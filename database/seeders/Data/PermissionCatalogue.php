@@ -46,7 +46,7 @@ final class PermissionCatalogue
         ['slug' => 'app.hr.access',       'name_am' => 'የሰው ሀብት መድረስ',           'name_en' => 'Access HR',       'category' => 'app_access', 'scope' => 'application', 'is_system' => false],
         ['slug' => 'app.admin.access',    'name_am' => 'አስተዳደር መድረስ',              'name_en' => 'Access Admin',    'category' => 'app_access', 'scope' => 'application', 'is_system' => true],
         ['slug' => 'app.arna.access',     'name_am' => 'ዓርና መድረስ',                 'name_en' => 'Access ARNA',     'category' => 'app_access', 'scope' => 'application', 'is_system' => false],
-        ['slug' => 'app.app.access',      'name_am' => 'ማሴስ ወርክስፔስ መድረስ',        'name_en' => 'Access App',      'category' => 'app_access', 'scope' => 'application', 'is_system' => false],
+        ['slug' => 'app.app.access',      'name_am' => 'ዓርና ወርክስፔስ መድረስ',        'name_en' => 'Access App',      'category' => 'app_access', 'scope' => 'application', 'is_system' => false],
         ['slug' => 'app.launcher.access', 'name_am' => 'የአፕሊኬሽን መክፈቻ መድረስ',      'name_en' => 'Access Launcher', 'category' => 'app_access', 'scope' => 'application', 'is_system' => false],
         ['slug' => 'file.upload',        'name_am' => 'ፋይል መስቀል',              'name_en' => 'Upload Files',         'category' => 'file', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'file.download',      'name_am' => 'ፋይል ማውረድ',              'name_en' => 'Download Files',       'category' => 'file', 'scope' => 'tenant', 'is_system' => false],
@@ -93,5 +93,6 @@ final class PermissionCatalogue
             ['slug' => 'announcement.approve', 'name_am' => 'ማስታወቂያ ማጽደቅ', 'name_en' => 'Approve Announcements', 'category' => 'announcement', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'announcement.publish', 'name_am' => 'ማስታወቂያ ማተም', 'name_en' => 'Publish Announcements', 'category' => 'announcement', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'dashboard.executive.view', 'name_am' => 'የአስፈጻሚ አጠቃላይ እይታ ማየት', 'name_en' => 'View Executive Overview', 'category' => 'dashboard', 'scope' => 'tenant', 'is_system' => false],
+            ['slug' => 'dashboard.finance.executive.view', 'name_am' => 'የፋይናንስ አፕሊኬሽን አስፈጻሚ አጠቃላይ እይታ ማየት', 'name_en' => 'View Finance Executive Overview', 'category' => 'dashboard', 'scope' => 'application', 'is_system' => false],
 ];
 }
