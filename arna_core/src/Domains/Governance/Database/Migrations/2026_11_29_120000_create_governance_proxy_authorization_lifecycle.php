@@ -66,7 +66,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
             $table->foreignId('authorization_id')->constrained('governance_proxy_authorizations')->restrictOnDelete();
-            $table->foreignId('actor_id')->constrained('users')->restrictOnDelete();
+            $table->foreignId('actor_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('event_type', 48);
             $table->string('from_status', 32)->nullable();
             $table->string('to_status', 32)->nullable();
