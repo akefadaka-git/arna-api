@@ -389,10 +389,10 @@ final class GovernanceProxyAuthorizationController extends Controller
             throw ValidationException::withMessages(['meeting' => 'Shareholder proxy authorizations may only be assigned to General Assembly meetings.']);
         }
         $record = $this->authorization($tenantId, $authorization, true);
-        $today = CarbonImmutable::today();
+        $meetingDate = CarbonImmutable::parse($meetingRecord->starts_at)->startOfDay();
         if ($record->status !== 'approved'
-            || CarbonImmutable::parse($record->effective_from)->greaterThan($today)
-            || ($record->effective_until && CarbonImmutable::parse($record->effective_until)->lessThan($today))) {
+            || CarbonImmutable::parse($record->effective_from)->startOfDay()->greaterThan($meetingDate)
+            || ($record->effective_until && CarbonImmutable::parse($record->effective_until)->startOfDay()->lessThan($meetingDate))) {
             throw new ConflictHttpException('The authorization is not currently effective and approved.');
         }
         $this->event($tenantId, $authorization, 'meeting.assigned', $record->status, $record->status, ['meeting_id' => $meeting]);
