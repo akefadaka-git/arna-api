@@ -719,6 +719,119 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         ]);
     }
 
+    public function test_proxy_meeting_assignment_records_one_event_and_duplicate_attempt_records_none(): void
+    {
+        Sanctum::actingAs($this->admin, ['*']);
+        $assembly = GovernanceBody::create([
+            'tenant_id' => $this->tenant->id,
+            'code' => 'GA-PROXY-ATOMIC',
+            'body_type' => 'assembly',
+            'name_am' => 'ጠቅላላ ጉባኤ',
+            'name_en' => 'General Assembly',
+            'is_active' => true,
+        ]);
+        $meetingId = (int) DB::table('governance_meetings')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'governance_body_id' => $assembly->id,
+            'meeting_code' => 'GA-PROXY-ATOMIC',
+            'meeting_kind' => 'general_assembly',
+            'starts_at' => now()->addDays(2)->setTime(9, 0)->toDateTimeString(),
+            'status' => 'scheduled',
+            'created_by' => $this->admin->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $authorizationId = $this->createApprovedProxyAuthorization();
+        $route = route('api.governance.meetings.proxy-authorizations.assign', [
+            'meeting' => $meetingId, 'authorization' => $authorizationId,
+        ]);
+
+        $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->postJson($route)->assertCreated();
+        $this->assertSame(1, DB::table('governance_proxy_events')
+            ->where('authorization_id', $authorizationId)->where('event_type', 'meeting.assigned')->count());
+
+        $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->postJson($route)->assertConflict();
+        $this->assertSame(1, DB::table('governance_proxy_events')
+            ->where('authorization_id', $authorizationId)->where('event_type', 'meeting.assigned')->count());
+        $this->assertSame(1, DB::table('governance_meeting_proxies')
+            ->where('authorization_id', $authorizationId)->where('meeting_id', $meetingId)->count());
+    }
+
+    public function test_limited_proxy_without_attend_meeting_scope_cannot_be_assigned_to_general_assembly(): void
+    {
+        Sanctum::actingAs($this->admin, ['*']);
+        $assembly = GovernanceBody::create([
+            'tenant_id' => $this->tenant->id,
+            'code' => 'GA-PROXY-LIMITED',
+            'body_type' => 'assembly',
+            'name_am' => 'ጠቅላላ ጉባኤ',
+            'name_en' => 'General Assembly',
+            'is_active' => true,
+        ]);
+        $meetingId = (int) DB::table('governance_meetings')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'governance_body_id' => $assembly->id,
+            'meeting_code' => 'GA-PROXY-LIMITED',
+            'meeting_kind' => 'general_assembly',
+            'starts_at' => now()->addDays(2)->setTime(9, 0)->toDateTimeString(),
+            'status' => 'scheduled',
+            'created_by' => $this->admin->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $authorizationId = $this->createApprovedProxyAuthorization([
+            'authority_scope' => 'limited',
+            'permitted_activities' => json_encode(['vote'], JSON_THROW_ON_ERROR),
+        ]);
+
+        $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->postJson(route('api.governance.meetings.proxy-authorizations.assign', [
+                'meeting' => $meetingId, 'authorization' => $authorizationId,
+            ]))->assertConflict();
+
+        $this->assertSame(0, DB::table('governance_meeting_proxies')
+            ->where('authorization_id', $authorizationId)->count());
+        $this->assertSame(0, DB::table('governance_proxy_events')
+            ->where('authorization_id', $authorizationId)->where('event_type', 'meeting.assigned')->count());
+    }
+
+    private function createApprovedProxyAuthorization(array $overrides = []): int
+    {
+        $now = now();
+        return (int) DB::table('governance_proxy_authorizations')->insertGetId(array_merge([
+            'tenant_id' => $this->tenant->id,
+            'shareholder_id' => $this->shareholderId,
+            'representative_user_id' => null,
+            'representative_name_am' => 'የተወካይ ስም',
+            'representative_name_en' => 'Proxy Representative',
+            'representative_identity_ciphertext' => null,
+            'representative_contact' => null,
+            'reference_code' => 'PX-ACCEPT-' . strtoupper(bin2hex(random_bytes(4))),
+            'authority_scope' => 'general',
+            'permitted_activities' => null,
+            'restrictions' => null,
+            'effective_from' => $now->toDateString(),
+            'effective_until' => $now->copy()->addDays(10)->toDateString(),
+            'status' => 'approved',
+            'identity_verification_status' => 'verified',
+            'identity_verified_by' => $this->admin->id,
+            'identity_verified_at' => $now,
+            'document_verification_status' => 'verified',
+            'document_verified_by' => $this->plainUser->id,
+            'document_verified_at' => $now,
+            'submitted_by' => $this->admin->id,
+            'submitted_at' => $now,
+            'reviewed_by' => $this->plainUser->id,
+            'reviewed_at' => $now,
+            'decision_reason' => 'Acceptance fixture',
+            'created_by' => $this->admin->id,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ], $overrides));
+    }
+
     private function createMeeting(string $code): int
     {
         return (int) DB::table('governance_meetings')->insertGetId([
