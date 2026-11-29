@@ -147,3 +147,14 @@ The platform console exposes two separate read-only endpoints:
 Both endpoints query only records where `tenant_id IS NULL`. Tenant-context audit logs and security events remain available only through the existing tenant-bound audit/security routes and are not widened by this slice. The platform endpoints support bounded pagination and filters, recursively redact credential-shaped values, and expose no resolution or mutation operation. No new audit/security tables or parallel RBAC schema are introduced. The existing `platform_admin` global-scope grant strategy includes these additive permissions through the existing catalogue seeding path.
 
 Privileged session administration, audit export, approval-history aggregation, and tenant-wide audit oversight remain separate follow-on slices; they are not claimed implemented here.
+
+
+## Deployment prerequisites — deferred to A5
+
+These are configuration requirements only; A3 does not change production settings or execute migrations.
+
+- `CORS_ALLOWED_ORIGINS` must explicitly include the deployed Admin Console origin `https://admin.maalearna.com.et`, alongside the approved public-site and portal origins.
+- `SANCTUM_STATEFUL_DOMAINS` must include `admin.maalearna.com.et` if first-party cookie authentication is enabled for the Admin Console. The current frontend also supports bearer-token authentication.
+- `ARNA_PROVIDER_MUTATIONS_ENABLED`, `ARNA_PROVIDER_SANDBOX_MUTATIONS_ENABLED` and `ARNA_PROVIDER_SANDBOX_CERTIFICATION_ENABLED` remain false unless separately authorized.
+- Provider Owner public-key configuration is not provisioned by A3. No trust-anchor secret or private signing key is stored in the repository.
+
