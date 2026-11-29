@@ -327,6 +327,21 @@ final class GovernanceProxyAuthorizationController extends Controller
         return response()->json(['success' => true, 'data' => DB::table('governance_proxy_documents')->where('id', $id)->first()], 201);
     }
 
+    public function removeDocument(int $authorization, int $document): JsonResponse
+    {
+        $tenantId = $this->tenantId();
+        $record = $this->authorization($tenantId, $authorization);
+        $this->ownedShareholder($tenantId, (int) $record->shareholder_id);
+        if (!in_array($record->status, ['draft', 'correction_requested'], true)) {
+            throw new ConflictHttpException('Evidence can only be removed while drafting or correcting an authorization.');
+        }
+        $deleted = DB::table('governance_proxy_documents')->where('tenant_id', $tenantId)
+            ->where('authorization_id', $authorization)->where('id', $document)->delete();
+        if (!$deleted) throw new NotFoundHttpException('Proxy evidence document was not found.');
+        $this->event($tenantId, $authorization, 'document.removed', $record->status, $record->status, ['document_id' => $document]);
+        return response()->json(['success' => true, 'data' => ['removed' => true]]);
+    }
+
     public function submit(int $authorization): JsonResponse
     {
         $tenantId = $this->tenantId();
