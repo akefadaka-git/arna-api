@@ -66,6 +66,13 @@ final class StoreLegalEntityRequest extends FormRequest
                 'size:3',
                 'in:ETB',
             ],
+            'accounting_profile' => ['sometimes', 'array'],
+            'accounting_profile.accounting_basis' => ['sometimes', 'required', 'string', 'in:accrual'],
+            'accounting_profile.functional_currency' => ['sometimes', 'required', 'string', 'size:3', 'in:ETB'],
+            'accounting_profile.reporting_currency' => ['sometimes', 'required', 'string', 'size:3', 'in:ETB'],
+            'accounting_profile.calendar_system' => ['sometimes', 'required', 'string', 'in:gregorian'],
+            'accounting_profile.fiscal_year_start_month' => ['nullable', 'integer', 'between:1,12'],
+            'accounting_profile.fiscal_year_start_day' => ['nullable', 'integer', 'between:1,31'],
         ];
     }
 
