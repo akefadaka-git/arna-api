@@ -20,8 +20,7 @@ final class LegalEntity extends Model
 
     public function profile(): HasOne
     {
-        return $this->hasOne(FinanceEntityProfile::class, 'legal_entity_id')
-            ->where('tenant_id', $this->tenant_id);
+        return $this->hasOne(FinanceEntityProfile::class, 'legal_entity_id');
     }
 
     public function accounts(): HasMany
