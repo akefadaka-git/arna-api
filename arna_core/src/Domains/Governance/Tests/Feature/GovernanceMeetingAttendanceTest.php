@@ -1195,7 +1195,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             ]);
         };
         $attachRoute = route('api.governance.proxy-authorizations.documents.store', ['authorization' => $authorizationId]);
-        $this->withHeaders($headers)->postJson($attachRoute, [
+        $instrument = $this->withHeaders($headers)->postJson($attachRoute, [
             'file_id' => $makePrivateFile('independence-instrument.pdf', 'application/pdf'),
             'document_type' => 'signed_instrument',
         ])->assertCreated();
@@ -1222,7 +1222,11 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         ]), ['decision' => 'verified', 'note' => 'Identity independently checked.'])->assertOk();
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.verify-documents', [
             'authorization' => $authorizationId,
-        ]), ['decision' => 'verified', 'note' => 'Same verifier is prohibited.'])->assertConflict();
+        ]), [
+            'document_id' => (int) $instrument->json('data.id'),
+            'decision' => 'verified',
+            'note' => 'Same verifier is prohibited.',
+        ])->assertConflict();
 
         $documentVerifier = $this->createUser('proxy-independence-document');
         $documentVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
