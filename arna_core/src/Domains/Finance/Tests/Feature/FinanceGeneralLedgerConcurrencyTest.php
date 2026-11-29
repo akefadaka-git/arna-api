@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Finance\Models\AccountingPeriod;
 use MaaleArna\Arna\Core\Domains\Finance\Models\JournalEntry;
@@ -194,7 +195,28 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
             'approved_at' => now(),
         ])->save();
 
-        $import = static function (string $key) use ($tenant, $actor, $entity, $cash, $equity, $sourceId): JournalEntry {
+        // Both independent workers use one authoritative private File Management
+        // version. The Documents lifecycle serializes its capture and verifies
+        // the immutable snapshot before either Finance transaction can proceed.
+        $evidenceBytes = 'GL-20 concurrent opening-balance evidence for source '.$sourceId;
+        $evidencePath = 'documents/finance/gl20-opening-balance-'.bin2hex(random_bytes(6)).'.pdf';
+        Storage::disk('local')->put($evidencePath, $evidenceBytes);
+        $evidenceFileId = (int) DB::table('files')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'user_id' => $actor->id,
+            'original_name' => 'gl20-opening-balance-evidence.pdf',
+            'name' => 'gl20-opening-balance-evidence.pdf',
+            'size' => strlen($evidenceBytes),
+            'path' => $evidencePath,
+            'disk' => 'local',
+            'version' => 1,
+            'status' => 'published',
+            'is_public' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $import = static function (string $key) use ($tenant, $actor, $entity, $cash, $equity, $sourceId, $evidenceFileId): JournalEntry {
             return app(OpeningBalanceService::class)->createDraft(
                 (int) $tenant->id,
                 (int) $actor->id,
@@ -213,8 +235,8 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
                 [
                     'source_record_type' => 'shareholder',
                     'source_reference' => (string) $sourceId,
-                    'evidence_reference' => 'documents/finance/gl20-concurrent-opening-balance.pdf',
-                    'evidence_sha256' => str_repeat('a', 64),
+                    'evidence_file_id' => $evidenceFileId,
+                    'evidence_file_version' => 1,
                 ],
             );
         };
