@@ -281,6 +281,20 @@ final class JournalEntryService
                     || !preg_match('/^[a-f0-9]{64}$/', (string) $provenance->evidence_sha256)) {
                     throw ValidationException::withMessages(['provenance' => 'An opening-balance journal requires complete, matching source and evidence provenance before posting.']);
                 }
+
+                $provenanceSourceType = JournalSourceType::tryFrom((string) $provenance->source_record_type);
+                if ($provenanceSourceType === null || !$provenanceSourceType->requiresSourceReference()) {
+                    throw ValidationException::withMessages(['provenance' => 'The opening-balance source type is not enabled for authoritative ownership verification.']);
+                }
+
+                // Revalidate at posting time as an approved source-to-entity
+                // mapping may have been revoked after the draft was created.
+                $this->sourceReferenceResolvers->assertValid(
+                    $provenanceSourceType,
+                    (string) $provenance->source_reference,
+                    $tenantId,
+                    (int) $entry->legal_entity_id,
+                );
             }
 
             $period = AccountingPeriod::query()->where('tenant_id', $tenantId)
