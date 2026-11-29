@@ -14,6 +14,9 @@ use MaaleArna\Arna\Core\Audit\Models\AuditLog;
 use MaaleArna\Arna\Core\Domains\PublicContent\Models\CorporateSitePage;
 use MaaleArna\Arna\Core\Domains\Documents\Services\DocumentEvidenceCaptureReconciler;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarReminderDispatcher;
+use MaaleArna\Arna\Core\Notifications\Services\NotificationService;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 
 /*
 |--------------------------------------------------------------------------
@@ -130,7 +133,7 @@ Artisan::command('governance:expire-proxy-authorizations', function (): int {
                         'resource_ref' => ['type' => 'proxy_authorization', 'id' => (int) $record->id],
                         'dedupe_key' => 'governance.proxy.expired:' . $record->id,
                     ]);
-                } catch (\\Throwable $exception) {
+                } catch (\Throwable $exception) {
                     report($exception);
                 }
             }
