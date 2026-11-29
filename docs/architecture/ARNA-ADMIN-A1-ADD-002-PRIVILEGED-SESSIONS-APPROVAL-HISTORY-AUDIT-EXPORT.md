@@ -52,8 +52,8 @@ The PRs remain separate implementation candidates. Their existing verification a
 **Android recognized device sessions**
 
 - `database/migrations/2026_11_22_000001_create_auth_device_sessions_table.php` creates `auth_device_sessions`.
-- `mases_core/src/Auth/Models/DeviceSession.php` maps that table.
-- `mases_core/src/Auth/Services/DeviceSessionService.php` establishes, lists, refreshes and revokes recognized Android device sessions; it associates a session with a Sanctum personal-access-token row.
+- `arna_core/src/Auth/Models/DeviceSession.php` maps that table.
+- `arna_core/src/Auth/Services/DeviceSessionService.php` establishes, lists, refreshes and revokes recognized Android device sessions; it associates a session with a Sanctum personal-access-token row.
 - `app/Http/Controllers/Auth/AuthController.php` exposes self-service session listing/revocation through `GET /api/auth/sessions` and `DELETE /api/auth/sessions/{sessionId}`.
 - The service scopes those operations to the authenticated user's own sessions. These endpoints are not platform-wide privileged-session oversight.
 
@@ -136,7 +136,7 @@ The provider framework remains dormant: no vendor adapter is registered by defau
 - Migration: `database/migrations/2026_11_24_090000_create_admin_owner_approval_evidence_tables.php`.
 - Tables: `admin_owner_approval_trust_anchors`, `admin_owner_approval_trust_anchor_revocations`, `admin_owner_approval_challenges`, `admin_owner_approval_consumptions`.
 - Controller: `app/Http/Controllers/Admin/TenantRoleOwnerApprovalController.php`.
-- Service: `mases_core/src/Authorization/Services/TenantRoleOwnerApprovalService.php`.
+- Service: `arna_core/src/Authorization/Services/TenantRoleOwnerApprovalService.php`.
 - Routes are tenant-bound under `/api/admin/tenant/rbac/approval-challenges` and the corresponding execute endpoint.
 
 The signed challenge binds tenant, requester, Owner, key, action, target, role, complete permission set, reason, nonce and validity interval. Consumption stores the verified signature evidence and is one-use. The migration installs append-only update/delete protections for these evidence tables.
@@ -161,8 +161,8 @@ A2 must confirm full source-table/route/controller coverage, all state transitio
 
 ### 6.1 Existing authoritative sources
 
-- `audit_logs`, model `mases_core/src/Audit/Models/AuditLog.php`, migration `database/migrations/2026_09_07_000010_create_audit_logs_table.php`.
-- `security_events`, model `mases_core/src/Security/Models/SecurityEvent.php`, migration `database/migrations/2026_09_07_000011_create_security_events_table.php`.
+- `audit_logs`, model `arna_core/src/Audit/Models/AuditLog.php`, migration `database/migrations/2026_09_07_000010_create_audit_logs_table.php`.
+- `security_events`, model `arna_core/src/Security/Models/SecurityEvent.php`, migration `database/migrations/2026_09_07_000011_create_security_events_table.php`.
 - Platform read controller: `app/Http/Controllers/Admin/PlatformAuditSecurityController.php`.
 - Existing read endpoints: `GET /api/admin/platform/audit-logs` requiring `platform.audit.read`, and `GET /api/admin/platform/security-events` requiring `platform.security.read`.
 - Both platform endpoints explicitly query only `tenant_id IS NULL`. Existing tenant-bound records remain in tenant-scoped endpoints and are not widened.
