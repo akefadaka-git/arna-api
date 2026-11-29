@@ -23,6 +23,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
     private GovernanceBody $board;
     private int $directorMembershipId;
     private int $shareholderId;
+    private Permission $bodyManagePermission;
     private Permission $proxySubmitPermission;
     private Permission $proxyApprovePermission;
 
@@ -39,13 +40,13 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         ]);
 
         $view = $this->createPermission('governance.body.view');
-        $manage = $this->createPermission('governance.body.manage');
+        $this->bodyManagePermission = $this->createPermission('governance.body.manage');
         $this->proxySubmitPermission = $this->createPermission('governance.proxy.submit');
         $this->proxyApprovePermission = $this->createPermission('governance.proxy.approve');
 
         $this->admin = $this->createUser('meeting-admin');
         $this->admin->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $this->admin->permissions()->attach([$view->id, $manage->id, $this->proxySubmitPermission->id, $this->proxyApprovePermission->id]);
+        $this->admin->permissions()->attach([$view->id, $this->bodyManagePermission->id, $this->proxySubmitPermission->id, $this->proxyApprovePermission->id]);
         $this->admin->load('permissions');
 
         $this->plainUser = $this->createUser('meeting-plain');
@@ -345,7 +346,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $bodyManager = $this->createUser('body-manager-without-proxy-approval');
         $bodyManager->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $bodyManager->permissions()->attach($this->createPermission('governance.body.manage')->id);
+        $bodyManager->permissions()->attach($this->bodyManagePermission->id);
         $bodyManager->load('permissions');
         Sanctum::actingAs($bodyManager, ['*']);
 
