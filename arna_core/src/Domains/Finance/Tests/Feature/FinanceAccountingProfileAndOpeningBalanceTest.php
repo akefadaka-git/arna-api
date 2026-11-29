@@ -101,7 +101,9 @@ final class FinanceAccountingProfileAndOpeningBalanceTest extends TestCase
         $this->assertSame(JournalEntry::DRAFT, $draft->status);
         $this->assertSame('opening_balance', $draft->journal_type->value);
         $this->assertCount(2, $draft->lines);
-        $this->assertSame('1000.0000', $draft->lines->sum('debit_amount'));
+        $totals = DB::table('journal_lines')->where('journal_entry_id', $draft->id)->selectRaw('SUM(debit_amount) AS debits, SUM(credit_amount) AS credits')->first();
+        $this->assertSame(0, bccomp((string) $totals->debits, (string) $totals->credits, 4));
+        $this->assertSame(0, bccomp((string) $totals->debits, '1000.0000', 4));
         $this->assertDatabaseHas('journal_opening_balance_provenance', [
             'tenant_id' => $tenant->id,
             'legal_entity_id' => $entity->id,
@@ -117,7 +119,7 @@ final class FinanceAccountingProfileAndOpeningBalanceTest extends TestCase
     }
 
     #[Test]
-    public function opening_balance_rejects_missing_evidence_and_unbalanced_lines_without_persisting(): void
+    public function opening_balance_rejects_unbalanced_lines_without_persisting(): void
     {
         [$tenant, $actor, $entity, $cash, $equity] = $this->ledgerFixture();
         try {
