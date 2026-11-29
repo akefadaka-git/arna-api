@@ -119,6 +119,45 @@ final class FinanceAccountingProfileAndOpeningBalanceTest extends TestCase
     }
 
     #[Test]
+    public function opening_balance_requires_supporting_evidence_before_creating_a_journal(): void
+    {
+        [$tenant, $actor, $entity, $cash, $equity] = $this->ledgerFixture();
+
+        try {
+            app(OpeningBalanceService::class)->createDraft(
+                (int) $tenant->id,
+                (int) $actor->id,
+                [
+                    'legal_entity_id' => $entity->id,
+                    'journal_number' => 'OB-NO-EVIDENCE',
+                    'effective_date' => '2026-10-01',
+                    'description' => 'Missing evidence must fail closed',
+                    'currency' => 'ETB',
+                    'idempotency_key' => 'opening-balance-no-evidence',
+                ],
+                [
+                    ['account_id' => $cash->id, 'debit_amount' => '25', 'credit_amount' => '0'],
+                    ['account_id' => $equity->id, 'debit_amount' => '0', 'credit_amount' => '25'],
+                ],
+                [
+                    'source_record_type' => 'audited_trial_balance',
+                    'source_reference' => 'TB-NO-EVIDENCE',
+                    'evidence_reference' => '',
+                    'evidence_sha256' => str_repeat('d', 64),
+                ],
+            );
+            $this->fail('Opening balances require evidence.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('evidence', $exception->errors());
+        }
+
+        $this->assertDatabaseMissing('journal_entries', [
+            'tenant_id' => $tenant->id,
+            'idempotency_key' => 'opening-balance-no-evidence',
+        ]);
+    }
+
+    #[Test]
     public function opening_balance_rejects_unbalanced_lines_without_persisting(): void
     {
         [$tenant, $actor, $entity, $cash, $equity] = $this->ledgerFixture();
