@@ -26,6 +26,8 @@ jobs:
           --health-retries=12
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
@@ -38,11 +40,8 @@ jobs:
         env:
           EXPECTED_PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git fetch --no-tags origin "$EXPECTED_PR_HEAD"
-          git merge-base --is-ancestor "$EXPECTED_PR_HEAD" HEAD
-          echo "Verified merge checkout SHA: $(git rev-parse HEAD)"
-          echo "Verified PR head ancestor SHA: $EXPECTED_PR_HEAD"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_PR_HEAD"
+          echo "Verified exact PR head SHA: $(git rev-parse HEAD)"
       - name: Lint FIN-01 PHP files
         run: |
           php -l arna_core/src/Domains/Finance/Database/Migrations/2026_11_29_160000_create_finance_entity_profiles.php
