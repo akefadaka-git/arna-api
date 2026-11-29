@@ -16,6 +16,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Models\JournalSourceEntityMapping;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LedgerAccount;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 use MaaleArna\Arna\Core\Domains\Finance\Services\LegalEntityService;
+use MaaleArna\Arna\Core\Domains\Finance\Services\JournalEntryService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\OpeningBalanceService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
@@ -279,6 +280,50 @@ final class FinanceAccountingProfileAndOpeningBalanceTest extends TestCase
             'idempotency_key' => 'opening-balance-cross-entity',
         ]);
         $this->assertDatabaseCount('journal_opening_balance_provenance', 0);
+    }
+
+    #[Test]
+    public function opening_balance_posting_revalidates_source_mapping_after_draft_creation(): void
+    {
+        [$tenant, $actor, $entity, $cash, $equity, $sourceId] = $this->ledgerFixture();
+        $draft = app(OpeningBalanceService::class)->createDraft(
+            (int) $tenant->id,
+            (int) $actor->id,
+            [
+                'legal_entity_id' => $entity->id,
+                'journal_number' => 'OB-MAPPING-REVOKED',
+                'effective_date' => '2026-10-01',
+                'description' => 'Mapping revocation must block posting',
+                'currency' => 'ETB',
+                'idempotency_key' => 'opening-balance-mapping-revoked',
+            ],
+            [
+                ['account_id' => $cash->id, 'debit_amount' => '15', 'credit_amount' => '0'],
+                ['account_id' => $equity->id, 'debit_amount' => '0', 'credit_amount' => '15'],
+            ],
+            [
+                'source_record_type' => 'shareholder',
+                'source_reference' => (string) $sourceId,
+                'evidence_reference' => 'documents/finance/revoked-source.pdf',
+                'evidence_sha256' => str_repeat('9', 64),
+            ],
+        );
+
+        JournalSourceEntityMapping::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('legal_entity_id', $entity->id)
+            ->where('source_type', 'shareholder')
+            ->where('source_id', (string) $sourceId)
+            ->update(['status' => JournalSourceEntityMapping::STATUS_REVOKED, 'revoked_at' => now()]);
+
+        try {
+            app(JournalEntryService::class)->post((int) $tenant->id, (int) $actor->id, (int) $draft->id);
+            $this->fail('Posting must revalidate current source ownership and mapping approval.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('source_id', $exception->errors());
+        }
+
+        $this->assertSame(JournalEntry::DRAFT, $draft->fresh()->status);
     }
 
     private function ledgerFixture(): array
