@@ -535,6 +535,56 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             ])->assertCreated()->assertJsonPath('data.status', 'submitted');
     }
 
+
+    public function test_expiry_command_revokes_meeting_proxy_rights_and_records_system_event(): void
+    {
+        $authorizationId = (int) DB::table('governance_proxy_authorizations')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'shareholder_id' => $this->shareholderId,
+            'representative_user_id' => null,
+            'representative_name_am' => 'የተወካይ ስም',
+            'representative_name_en' => 'Proxy Representative',
+            'representative_identity_ciphertext' => null,
+            'representative_contact' => null,
+            'reference_code' => 'PX-EXPIRY-TEST-001',
+            'authority_scope' => 'general',
+            'permitted_activities' => null,
+            'restrictions' => null,
+            'effective_from' => now()->subDays(10)->toDateString(),
+            'effective_until' => now()->subDay()->toDateString(),
+            'status' => 'approved',
+            'identity_verification_status' => 'verified',
+            'identity_verified_by' => $this->admin->id,
+            'identity_verified_at' => now()->subDays(8),
+            'document_verification_status' => 'verified',
+            'document_verified_by' => $this->director->id,
+            'document_verified_at' => now()->subDays(7),
+            'submitted_by' => $this->shareholderUser->id,
+            'submitted_at' => now()->subDays(9),
+            'reviewed_by' => $this->admin->id,
+            'reviewed_at' => now()->subDays(6),
+            'decision_reason' => 'Approved test fixture',
+            'created_by' => $this->shareholderUser->id,
+            'created_at' => now()->subDays(10),
+            'updated_at' => now()->subDays(6),
+        ]);
+
+        Artisan::call('governance:expire-proxy-authorizations');
+
+        $this->assertDatabaseHas('governance_proxy_authorizations', [
+            'id' => $authorizationId,
+            'tenant_id' => $this->tenant->id,
+            'status' => 'expired',
+        ]);
+        $this->assertDatabaseHas('governance_proxy_events', [
+            'authorization_id' => $authorizationId,
+            'event_type' => 'expired',
+            'from_status' => 'approved',
+            'to_status' => 'expired',
+            'actor_id' => null,
+        ]);
+    }
+
     private function createDirectorUserForProxy(): User
     {
         $user = $this->createUser('meeting-proxy-director');
