@@ -12,10 +12,29 @@ use MaaleArna\Arna\Core\Authorization\Models\Role;
 use RuntimeException;
 
 /**
- * Resolves role grant specifications into permission pivots; runs after role and permission seeders and creates no catalogue rows.
+ * Model-validated role-permission grant seeder.
  *
- * @package Database\Seeders
+ * Resolves each role's grant spec from RolePermissionGrants and the persisted
+ * permission catalogue, applies audience-specific and wildcard exclusions,
+ * then calls Role::syncPermissions(). This is intentionally stricter than the
+ * former direct pivot synchronization: every grant must satisfy
+ * Role::assertPermissionScopeCompatible() for the role's platform, tenant, or
+ * application scope.
+ *
+ * Finance-specific grants remain explicit:
+ * - finance_manager receives Finance-application permissions and the Finance
+ *   Executive Overview/settlement execution variants.
+ * - cashier retains the tenant-scoped settlement execution permission.
+ * - both settlement execution variants are excluded from broad scope wildcards.
+ *
+ * seed(array $roles, array $permissions): void is the orchestrator entry point.
+ * run(): void resolves the persisted prerequisites and delegates to seed().
+ * Missing prerequisites or incompatible grants fail closed.
+ *
+ * @see Database\Seeders\Data\RolePermissionGrants
+ * @see MaaleArna\Arna\Core\Authorization\Models\Role::syncPermissions
  */
+
 final class RolePermissionSeeder extends Seeder
 {
     /**
@@ -78,7 +97,25 @@ final class RolePermissionSeeder extends Seeder
                 ));
             }
 
-            $roles[$roleSlug]->permissions()->syncWithoutDetaching($permissionIds);
+            // The two entry permissions are audience-specific even if a
+            // future wildcard or catalogue edit introduces an accidental grant.
+            $financeExecutivePermission = $permissions['dashboard.finance.executive.view'] ?? null;
+            if ($financeExecutivePermission !== null && $roleSlug !== 'finance_manager') {
+                $financeExecutivePermissionId = (int) $financeExecutivePermission->id;
+                $permissionIds = array_values(array_filter(
+                    $permissionIds,
+                    static fn (int $permissionId): bool => $permissionId !== $financeExecutivePermissionId
+                ));
+            }
+            if ($executivePermission !== null && $roleSlug === 'finance_manager') {
+                $executivePermissionId = (int) $executivePermission->id;
+                $permissionIds = array_values(array_filter(
+                    $permissionIds,
+                    static fn (int $permissionId): bool => $permissionId !== $executivePermissionId
+                ));
+            }
+
+            $roles[$roleSlug]->syncPermissions($permissionIds);
         }
     }
 
@@ -206,7 +243,7 @@ final class RolePermissionSeeder extends Seeder
                 'RolePermissionSeeder requires at least one role to '
                 . 'exist before it can attach permissions. '
                 . 'Run RoleSeeder first, or invoke the seeder through '
-                . 'the ArnaCoreSeeder orchestrator, which passes the '
+                . 'the MasesCoreSeeder orchestrator, which passes the '
                 . 'roles map explicitly.'
             );
         }
@@ -226,7 +263,7 @@ final class RolePermissionSeeder extends Seeder
                 . 'permission set: sync() would detach every '
                 . 'permission from every role. '
                 . 'Run PermissionSeeder first, or invoke the seeder '
-                . 'through the ArnaCoreSeeder orchestrator, which '
+                . 'through the MasesCoreSeeder orchestrator, which '
                 . 'passes the permissions map explicitly.'
             );
         }
