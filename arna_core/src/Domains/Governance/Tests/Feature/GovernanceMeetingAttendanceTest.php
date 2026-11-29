@@ -356,7 +356,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $reviewer = $this->createUser('proxy-review-only');
         $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $reviewer->permissions()->attach($this->proxyReviewPermission->id);
+        $reviewer->permissions()->attach([$this->proxyReviewPermission->id, $this->proxyApprovePermission->id]);
         $reviewer->load('permissions');
         Sanctum::actingAs($reviewer, ['*']);
 
@@ -865,7 +865,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $identityVerifier = $this->createUser('proxy-identity-verifier');
         $identityVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
         $identityPermission = $this->createPermission('governance.proxy.verify_identity');
-        $identityVerifier->permissions()->attach([$identityPermission->id, $documentPermission->id]);
+        $identityVerifier->permissions()->attach([$identityPermission->id, $documentPermission->id, $this->proxyReviewPermission->id]);
         $identityVerifier->load('permissions');
         Sanctum::actingAs($identityVerifier, ['*']);
         $this->withHeaders($headers)
