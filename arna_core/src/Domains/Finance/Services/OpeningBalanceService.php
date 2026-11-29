@@ -45,7 +45,7 @@ final class OpeningBalanceService
             throw ValidationException::withMessages(['evidence' => 'A supporting-evidence reference and valid SHA-256 digest are required.']);
         }
 
-        return DB::transaction(function () use ($tenantId, $actorId, $header, $lines, $type, $reference, $evidence, $digest): JournalEntry {
+        return DB::transaction(function () use ($tenantId, $actorId, $header, $lines, $type, $sourceType, $reference, $evidence, $digest): JournalEntry {
             $entity = LegalEntity::query()->where('tenant_id', $tenantId)
                 ->whereKey((int) ($header['legal_entity_id'] ?? 0))->lockForUpdate()->firstOrFail();
             $this->sourceResolvers->assertValid($sourceType, $reference, $tenantId, (int) $entity->id);
