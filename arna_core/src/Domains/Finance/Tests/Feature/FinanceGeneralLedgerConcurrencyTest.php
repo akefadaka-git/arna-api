@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Domains\Finance\Tests\Feature;
 
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -17,6 +18,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Services\AccountingPeriodService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\JournalEntryService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\SourceLegalEntityMappingService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 use Throwable;
@@ -28,7 +30,10 @@ use Throwable;
  */
 final class FinanceGeneralLedgerConcurrencyTest extends TestCase
 {
-    use DatabaseMigrations;
+    use RefreshDatabase;
+
+    /** @var array<int, string> */
+    protected array $connectionsToTransact = [];
 
     protected function setUp(): void
     {
@@ -106,7 +111,8 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
             'mapping_reason' => 'GL-20 concurrency approval fixture',
         ]);
 
-        auth()->setUser($actor);
+        $this->app->instance('request', Request::create('/gl20-mapping-approval'));
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $this->assertSame((int) $tenant->id, (int) arna_tenant_id());
 
         $approve = static function () use ($actor, $mapping): JournalSourceEntityMapping {
