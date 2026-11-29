@@ -86,6 +86,9 @@ use App\Http\Controllers\CorporateSiteEntryController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\LocalePreferenceController;
 use App\Http\Controllers\CommunicationAnnouncementController;
+use App\Http\Controllers\Admin\AdminControlPlaneController;
+use App\Http\Controllers\Admin\TenantMembershipAdminController;
+use App\Http\Controllers\Admin\TenantRoleOwnerApprovalController;
 use MaaleArna\Arna\Core\Auth\Models\User;
 
 // =============================================================================
@@ -489,6 +492,59 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
     Route::get('/tenant-context', [TenantContextController::class, 'show'])
         ->name('api.tenant.context');
 });
+
+// =============================================================================
+// Platform Admin Control Plane — global, independently permission-gated reads
+// =============================================================================
+Route::middleware(['auth:sanctum', 'auth.permission:platform.identity.read'])
+    ->prefix('admin/platform/identity')
+    ->name('api.admin.platform.identity.')
+    ->group(static function (): void {
+        Route::get('/users', [AdminControlPlaneController::class, 'users'])->name('users.index');
+    });
+
+Route::middleware(['auth:sanctum', 'auth.permission:platform.rbac.read'])
+    ->prefix('admin/platform/rbac')
+    ->name('api.admin.platform.rbac.')
+    ->group(static function (): void {
+        Route::get('/roles', [AdminControlPlaneController::class, 'roles'])->name('roles.index');
+        Route::get('/permissions', [AdminControlPlaneController::class, 'permissions'])->name('permissions.index');
+    });
+
+Route::middleware(['auth:sanctum', 'auth.permission:platform.tenancy.read'])
+    ->prefix('admin/platform/tenants')
+    ->name('api.admin.platform.tenants.')
+    ->group(static function (): void {
+        Route::get('/', [AdminControlPlaneController::class, 'tenants'])->name('index');
+        Route::get('/{tenant}/memberships', [AdminControlPlaneController::class, 'memberships'])
+            ->whereNumber('tenant')->name('memberships.index');
+    });
+
+// =============================================================================
+// Tenant Admin Control Plane — membership lifecycle under trusted tenant scope
+// =============================================================================
+Route::middleware(['auth:sanctum', 'tenant.membership', 'auth.permission:tenant.membership.manage'])
+    ->prefix('admin/tenant/memberships/users')
+    ->name('api.admin.tenant.memberships.users.')
+    ->group(static function (): void {
+        $controller = TenantMembershipAdminController::class;
+        Route::post('/{user}', [$controller, 'attach'])->whereNumber('user')->name('attach');
+        Route::post('/{user}/suspend', [$controller, 'suspend'])->whereNumber('user')->name('suspend');
+        Route::post('/{user}/reactivate', [$controller, 'reactivate'])->whereNumber('user')->name('reactivate');
+        Route::post('/{user}/revoke', [$controller, 'revoke'])->whereNumber('user')->name('revoke');
+    });
+
+// Consequential tenant role changes are challenge/execute only. The service
+// verifies one-use Owner-signed evidence bound to the exact mutation payload.
+Route::middleware(['auth:sanctum', 'tenant.membership', 'auth.permission:tenant.membership.manage'])
+    ->prefix('admin/tenant/rbac')
+    ->name('api.admin.tenant.rbac.')
+    ->group(static function (): void {
+        Route::post('/approval-challenges', [TenantRoleOwnerApprovalController::class, 'challenge'])
+            ->name('approval-challenges.create');
+        Route::post('/approval-challenges/{challenge}/execute', [TenantRoleOwnerApprovalController::class, 'execute'])
+            ->whereUuid('challenge')->name('approval-challenges.execute');
+    });
 
 // =============================================================================
 // Corporate Site CMS Administration — platform-wide, permission-gated
