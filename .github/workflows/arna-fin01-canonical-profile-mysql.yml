@@ -1,0 +1,67 @@
+name: ARNA FIN-01 canonical profile MySQL gate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "arna_core/src/Domains/Finance/**"
+      - "tests/Feature/FinanceEntityProfileCanonicalContractTest.php"
+      - ".github/workflows/arna-fin01-canonical-profile-mysql.yml"
+
+jobs:
+  fin01-mysql:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_fin01_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, bcmath, intl, pdo_mysql, redis, gd, zip
+          coverage: none
+      - run: composer validate --strict
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Verify exact checkout
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "Verified SHA: $(git rev-parse HEAD)"
+      - name: Lint FIN-01 PHP files
+        run: |
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_11_29_160000_create_finance_entity_profiles.php
+          php -l arna_core/src/Domains/Finance/Models/FinanceEntityProfile.php
+          php -l arna_core/src/Domains/Finance/Models/LegalEntity.php
+          php -l arna_core/src/Domains/Finance/Services/LegalEntityService.php
+          php -l arna_core/src/Domains/Finance/Http/Resources/LegalEntityResource.php
+          php -l arna_core/src/Domains/Finance/Repositories/LegalEntityRepository.php
+          php -l tests/Feature/FinanceEntityProfileCanonicalContractTest.php
+      - name: Run focused FIN-01 tests on disposable MySQL
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_DATABASE: arna_fin01_test
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: php artisan test --compact tests/Feature/FinanceEntityProfileCanonicalContractTest.php
+      - name: Run complete registered migration set on empty MySQL
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_DATABASE: arna_fin01_test
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: php artisan migrate --force -vvv
