@@ -52,14 +52,6 @@ final class AuthorizationService
      */
     private const CACHE_DURATION = 300;
 
-    /**
-     * Cache duration for the per-user key registry, in seconds.
-     *
-     * MUST be greater than CACHE_DURATION. See the class docblock section
-     * "Registry lifetime" for the reasoning.
-     *
-     * @var int
-     */
     /** Generation counters outlive permission-result entries. */
     private const VERSION_DURATION = 31536000;
 
@@ -131,9 +123,9 @@ final class AuthorizationService
      *
      * Cache behaviour:
      *   The result is cached under a key that embeds user, permission, tenant,
-     *   and application — so different contexts do not collide. The key is
-     *   registered with the per-user registry so `clearUserCache()` can find
-     *   and remove it later. See the class docblock.
+     *   and application — so different contexts do not collide. Atomic user,
+     *   tenant and application generations make stale entries unreachable
+     *   after a permission or membership mutation.
      *
      * @param string          $permissionSlug    Permission slug, e.g. 'finance.transaction.create'.
      * @param User|null       $user              User to check. Null = current authenticated user.
