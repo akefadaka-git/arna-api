@@ -27,7 +27,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
     private Permission $proxySubmitPermission;
     private Permission $proxyReviewPermission;
     private Permission $proxyApprovePermission;
-    private Permission $proxyRejectPermission;
+    private Permission $proxyRejectPermission;\n    private Permission $proxyCreateOwnPermission;
 
     protected function setUp(): void
     {
@@ -46,11 +46,11 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $this->proxySubmitPermission = $this->createPermission('governance.proxy.submit');
         $this->proxyReviewPermission = $this->createPermission('governance.proxy.review');
         $this->proxyApprovePermission = $this->createPermission('governance.proxy.approve');
-        $this->proxyRejectPermission = $this->createPermission('governance.proxy.reject');
+        $this->proxyRejectPermission = $this->createPermission('governance.proxy.reject');\n        $this->proxyCreateOwnPermission = $this->createPermission('governance.proxy.create_own');
 
         $this->admin = $this->createUser('meeting-admin');
         $this->admin->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $this->admin->permissions()->attach([$view->id, $this->bodyManagePermission->id, $this->proxySubmitPermission->id, $this->proxyReviewPermission->id, $this->proxyApprovePermission->id, $this->proxyRejectPermission->id]);
+        $this->admin->permissions()->attach([$view->id, $this->bodyManagePermission->id, $this->proxySubmitPermission->id, $this->proxyReviewPermission->id, $this->proxyApprovePermission->id, $this->proxyRejectPermission->id, $this->proxyCreateOwnPermission->id]);
         $this->admin->load('permissions');
 
         $this->plainUser = $this->createUser('meeting-plain');
@@ -466,6 +466,70 @@ final class GovernanceMeetingAttendanceTest extends TestCase
                 'decision' => 'approved',
                 'reason' => 'Cross-tenant access must not resolve.',
             ])->assertNotFound();
+    }
+
+
+    public function test_proxy_authorization_draft_encrypts_identity_and_records_creation_event(): void
+    {
+        DB::table('shareholders')->where('id', $this->shareholderId)->update(['user_id' => $this->admin->id]);
+        Sanctum::actingAs($this->admin, ['*']);
+
+        $response = $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->postJson(route('api.governance.proxy-authorizations.store'), [
+                'shareholder_id' => $this->shareholderId,
+                'representative_name_am' => 'የሙከራ ተወካይ',
+                'representative_name_en' => 'Test Representative',
+                'representative_identity_number' => 'ETH-IDENTITY-SECRET-001',
+                'authority_scope' => 'limited',
+                'permitted_activities' => ['attend_meeting', 'vote'],
+                'effective_from' => now()->toDateString(),
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('success', true)
+            ->assertJsonMissingPath('data.representative_identity_ciphertext');
+        $authorizationId = (int) $response->json('data.id');
+        $ciphertext = (string) DB::table('governance_proxy_authorizations')
+            ->where('id', $authorizationId)->value('representative_identity_ciphertext');
+        $this->assertNotSame('ETH-IDENTITY-SECRET-001', $ciphertext);
+        $this->assertSame('ETH-IDENTITY-SECRET-001', Crypt::decryptString($ciphertext));
+        $this->assertDatabaseHas('governance_proxy_events', [
+            'tenant_id' => $this->tenant->id,
+            'authorization_id' => $authorizationId,
+            'event_type' => 'created',
+            'actor_id' => $this->admin->id,
+        ]);
+    }
+
+    public function test_general_assembly_proxy_is_not_blocked_by_unverified_three_day_deadline(): void
+    {
+        Sanctum::actingAs($this->admin, ['*']);
+        $assembly = GovernanceBody::create([
+            'tenant_id' => $this->tenant->id,
+            'code' => 'GA-NO-UNVERIFIED-DEADLINE',
+            'body_type' => 'assembly',
+            'name_am' => 'ጠቅላላ ጉባኤ',
+            'name_en' => 'General Assembly',
+            'is_active' => true,
+        ]);
+        $meetingId = (int) DB::table('governance_meetings')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'governance_body_id' => $assembly->id,
+            'meeting_code' => 'GA-DEADLINE-NOT-VERIFIED',
+            'meeting_kind' => 'general_assembly',
+            'starts_at' => now()->addDays(2)->setTime(9, 0)->toDateTimeString(),
+            'status' => 'scheduled',
+            'created_by' => $this->admin->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->postJson(route('api.governance.meetings.proxies.store', ['meeting' => $meetingId]), [
+                'principal_type' => 'shareholder',
+                'principal_id' => $this->shareholderId,
+                'proxy_name_en' => 'External representative',
+            ])->assertCreated()->assertJsonPath('data.status', 'submitted');
     }
 
     private function createDirectorUserForProxy(): User
