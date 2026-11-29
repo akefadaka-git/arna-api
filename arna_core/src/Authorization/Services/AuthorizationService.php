@@ -303,12 +303,8 @@ final class AuthorizationService
      * Check whether a user has a specific role.
      *
      * Role scoping follows the same tenant/application rules as
-     * `hasPermission()`. Unlike `hasPermission()`, this method is currently
-     * NOT cached — see "Known limitations" note in the class docblock if
-     * one is added in future. The reason: roles are queried less frequently
-     * than permissions on the hot path, and caching them consistently with
-     * `clearUserCache()` would require extending the registry to track both
-     * role lookups remain uncached; permission results use generation counters.
+     * `hasPermission()`. Role lookups are deliberately uncached; permission
+     * result caching uses atomic generation counters for invalidation.
      *
      * @param string          $roleSlug
      * @param User|null       $user
