@@ -1014,6 +1014,32 @@ final class FinanceGeneralLedgerTest extends TestCase
             'evidence_reference' => 'finance/evidence/opening-tb-0001.pdf',
             'evidence_sha256' => str_repeat('e', 64),
         ]);
+
+        // The service creates a draft only; posting remains an explicit action.
+        $posted = app(JournalEntryService::class)->post((int) $tenant->id, (int) $user->id, (int) $draft->id);
+        $this->assertSame(JournalEntry::POSTED, $posted->status);
+    }
+
+    #[Test]
+    public function opening_balance_cannot_post_without_matching_provenance(): void
+    {
+        [$tenant, $user, $entity, $period, $cash, $equity] = $this->ledgerFixture();
+        $draft = app(JournalEntryService::class)->createDraft((int) $tenant->id, (int) $user->id, [
+            'legal_entity_id' => $entity->id,
+            'journal_number' => 'OB-GL11-NO-PROVENANCE',
+            'effective_date' => '2026-10-01',
+            'description' => 'Opening balance missing provenance',
+            'currency' => 'ETB',
+            'idempotency_key' => 'gl11-opening-balance-no-provenance',
+        ], [
+            ['account_id' => $cash->id, 'debit_amount' => '10', 'credit_amount' => '0'],
+            ['account_id' => $equity->id, 'debit_amount' => '0', 'credit_amount' => '10'],
+        ]);
+        $draft->journal_type = JournalEntryType::OPENING_BALANCE;
+        $draft->save();
+
+        $this->expectException(ValidationException::class);
+        app(JournalEntryService::class)->post((int) $tenant->id, (int) $user->id, (int) $draft->id);
     }
 
     #[Test]
