@@ -1214,7 +1214,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $identityVerifier = $this->createUser('proxy-independence-identity');
         $identityVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $identityVerifier->permissions()->attach([$identityPermission->id, $documentPermission->id]);
+        $identityVerifier->permissions()->attach([$identityPermission->id, $documentPermission->id, $this->proxyReviewPermission->id]);
         $identityVerifier->load('permissions');
         Sanctum::actingAs($identityVerifier, ['*']);
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.verify-identity', [
@@ -1248,7 +1248,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $reviewer = $this->createUser('proxy-independence-reviewer');
         $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $reviewer->permissions()->attach($this->proxyReviewPermission->id);
+        $reviewer->permissions()->attach([$this->proxyReviewPermission->id, $this->proxyApprovePermission->id]);
         $reviewer->load('permissions');
         Sanctum::actingAs($reviewer, ['*']);
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.review', [
