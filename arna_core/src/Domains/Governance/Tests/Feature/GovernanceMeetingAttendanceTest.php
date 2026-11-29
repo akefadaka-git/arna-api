@@ -309,6 +309,28 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             ])->assertOk()->assertJsonPath('data.status', 'approved');
     }
 
+    public function test_proxy_permission_seeder_registers_distinct_verification_and_approval_capabilities(): void
+    {
+        (new \\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\ProxyPermissionsSeeder())->run();
+
+        foreach ([
+            'governance.proxy.verify_identity',
+            'governance.proxy.verify_document',
+            'governance.proxy.approve',
+        ] as $slug) {
+            $this->assertDatabaseHas('permissions', [
+                'slug' => $slug,
+                'scope' => 'tenant',
+                'is_active' => true,
+            ]);
+        }
+
+        $before = Permission::query()->where('slug', 'like', 'governance.proxy.%')->count();
+        (new \\MaaleArna\\Core\\Domains\\Governance\\Database\\Seeders\\ProxyPermissionsSeeder())->run();
+        $after = Permission::query()->where('slug', 'like', 'governance.proxy.%')->count();
+        $this->assertSame($before, $after, 'Proxy permission seeding must be idempotent.');
+    }
+
     public function test_broad_body_manage_permission_does_not_authorize_proxy_approval(): void
     {
         Sanctum::actingAs($this->admin, ['*']);
