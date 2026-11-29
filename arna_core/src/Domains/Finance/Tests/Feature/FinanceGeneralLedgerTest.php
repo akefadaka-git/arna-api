@@ -33,6 +33,9 @@ use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 use MaaleArna\Arna\Core\Domains\Finance\Models\FinanceAiProposal;
+use MaaleArna\Arna\Core\Domains\Finance\Models\FinanceEntityProfile;
+use MaaleArna\Arna\Core\Domains\Finance\Models\JournalOpeningBalanceProvenance;
+use MaaleArna\Arna\Core\Domains\Finance\Services\OpeningBalanceService;
 use MaaleArna\Arna\Core\Domains\Finance\Models\FinanceInboxEvent;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceSubledgerInboxService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceIntelligenceService;
@@ -950,6 +953,113 @@ final class FinanceGeneralLedgerTest extends TestCase
             'tenant_id' => $tenant->id,
             'idempotency_key' => 'cross-tenant-account-key',
         ]);
+    }
+
+
+    #[Test]
+    public function legal_entity_creation_persists_its_accounting_profile_atomically(): void
+    {
+        [$tenant, $user] = $this->ledgerFixture();
+        $entity = app(LegalEntityService::class)->create((int) $tenant->id, [
+            'code' => 'PROFILE-ATOMIC',
+            'name_en' => 'Accounting Profile Test',
+            'base_currency' => 'ETB',
+        ], (int) $user->id);
+
+        $profile = FinanceEntityProfile::query()->where('tenant_id', $tenant->id)
+            ->where('legal_entity_id', $entity->id)->firstOrFail();
+        $this->assertSame('accrual', $profile->accounting_basis);
+        $this->assertSame('ETB', $profile->functional_currency);
+        $this->assertSame('ETB', $profile->reporting_currency);
+        $this->assertSame('gregorian', $profile->calendar_system);
+        $this->assertSame('setup_required', $profile->status);
+        $this->assertNull($profile->fiscal_year_start_month);
+    }
+
+    #[Test]
+    public function opening_balance_draft_and_immutable_provenance_are_created_together(): void
+    {
+        [$tenant, $user, $entity, $period, $cash, $equity] = $this->ledgerFixture();
+        $draft = app(OpeningBalanceService::class)->createDraft((int) $tenant->id, (int) $user->id, [
+            'legal_entity_id' => $entity->id,
+            'journal_number' => 'OB-GL11-0001',
+            'effective_date' => '2026-10-01',
+            'description' => 'GL-11 opening balance',
+            'currency' => 'ETB',
+            'idempotency_key' => 'gl11-opening-balance-0001',
+        ], [
+            ['account_id' => $cash->id, 'debit_amount' => '250.0000', 'credit_amount' => '0'],
+            ['account_id' => $equity->id, 'debit_amount' => '0', 'credit_amount' => '250.0000'],
+        ], [
+            'source_record_type' => 'audited_trial_balance',
+            'source_reference' => 'GL11-TB-0001',
+            'evidence_reference' => 'finance/evidence/opening-tb-0001.pdf',
+            'evidence_sha256' => str_repeat('e', 64),
+        ]);
+
+        $totals = DB::table('journal_lines')->where('journal_entry_id', $draft->id)
+            ->selectRaw('SUM(debit_amount) AS debits, SUM(credit_amount) AS credits')->first();
+        $this->assertSame(JournalEntry::DRAFT, $draft->status);
+        $this->assertSame(JournalEntryType::OPENING_BALANCE, $draft->journal_type);
+        $this->assertSame(0, bccomp((string) $totals->debits, (string) $totals->credits, 4));
+        $this->assertDatabaseHas('journal_opening_balance_provenance', [
+            'tenant_id' => $tenant->id,
+            'legal_entity_id' => $entity->id,
+            'journal_entry_id' => $draft->id,
+            'source_record_type' => 'audited_trial_balance',
+            'source_reference' => 'GL11-TB-0001',
+            'effective_date' => '2026-10-01',
+            'currency' => 'ETB',
+            'created_by' => $user->id,
+            'evidence_reference' => 'finance/evidence/opening-tb-0001.pdf',
+            'evidence_sha256' => str_repeat('e', 64),
+        ]);
+    }
+
+    #[Test]
+    public function opening_balance_provenance_rejects_missing_evidence_and_duplicate_source_imports(): void
+    {
+        [$tenant, $user, $entity, $period, $cash, $equity] = $this->ledgerFixture();
+        $service = app(OpeningBalanceService::class);
+        $header = [
+            'legal_entity_id' => $entity->id,
+            'journal_number' => 'OB-GL11-0002',
+            'effective_date' => '2026-10-01',
+            'description' => 'GL-11 duplicate source protection',
+            'currency' => 'ETB',
+            'idempotency_key' => 'gl11-opening-balance-0002',
+        ];
+        $lines = [
+            ['account_id' => $cash->id, 'debit_amount' => '25', 'credit_amount' => '0'],
+            ['account_id' => $equity->id, 'debit_amount' => '0', 'credit_amount' => '25'],
+        ];
+
+        try {
+            $service->createDraft((int) $tenant->id, (int) $user->id, $header, $lines, [
+                'source_record_type' => 'audited_trial_balance',
+                'source_reference' => 'GL11-TB-NO-EVIDENCE',
+                'evidence_reference' => '',
+                'evidence_sha256' => str_repeat('f', 64),
+            ]);
+            $this->fail('Opening-balance evidence is mandatory.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('evidence', $exception->errors());
+        }
+        $this->assertDatabaseMissing('journal_entries', ['idempotency_key' => $header['idempotency_key']]);
+
+        $provenance = [
+            'source_record_type' => 'audited_trial_balance',
+            'source_reference' => 'GL11-TB-DUPLICATE',
+            'evidence_reference' => 'finance/evidence/opening-tb-duplicate.pdf',
+            'evidence_sha256' => str_repeat('f', 64),
+        ];
+        $first = $service->createDraft((int) $tenant->id, (int) $user->id, $header, $lines, $provenance);
+        $this->assertSame($first->id, $service->createDraft((int) $tenant->id, (int) $user->id, $header, $lines, $provenance)->id);
+
+        $header['journal_number'] = 'OB-GL11-0003';
+        $header['idempotency_key'] = 'gl11-opening-balance-0003';
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\ConflictHttpException::class);
+        $service->createDraft((int) $tenant->id, (int) $user->id, $header, $lines, $provenance);
     }
 
     private function ledgerFixture(): array
