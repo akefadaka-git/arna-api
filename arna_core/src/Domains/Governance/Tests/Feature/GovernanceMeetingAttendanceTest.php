@@ -28,7 +28,8 @@ final class GovernanceMeetingAttendanceTest extends TestCase
     private Permission $proxySubmitPermission;
     private Permission $proxyReviewPermission;
     private Permission $proxyApprovePermission;
-    private Permission $proxyRejectPermission;\n    private Permission $proxyCreateOwnPermission;
+    private Permission $proxyRejectPermission;
+    private Permission $proxyCreateOwnPermission;
 
     protected function setUp(): void
     {
@@ -47,7 +48,8 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $this->proxySubmitPermission = $this->createPermission('governance.proxy.submit');
         $this->proxyReviewPermission = $this->createPermission('governance.proxy.review');
         $this->proxyApprovePermission = $this->createPermission('governance.proxy.approve');
-        $this->proxyRejectPermission = $this->createPermission('governance.proxy.reject');\n        $this->proxyCreateOwnPermission = $this->createPermission('governance.proxy.create_own');
+        $this->proxyRejectPermission = $this->createPermission('governance.proxy.reject');
+        $this->proxyCreateOwnPermission = $this->createPermission('governance.proxy.create_own');
 
         $this->admin = $this->createUser('meeting-admin');
         $this->admin->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
