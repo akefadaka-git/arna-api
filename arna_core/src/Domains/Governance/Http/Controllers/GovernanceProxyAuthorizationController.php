@@ -306,8 +306,18 @@ final class GovernanceProxyAuthorizationController extends Controller
         if (!in_array($record->status, ['draft', 'correction_requested'], true)) {
             throw new ConflictHttpException('Documents can only be attached while drafting or correcting an authorization.');
         }
-        $file = DB::table('files')->where('tenant_id', $tenantId)->where('id', $data['file_id'])->whereNull('deleted_at')->first(['id']);
+        $file = DB::table('files')->where('tenant_id', $tenantId)->where('id', $data['file_id'])
+            ->whereNull('deleted_at')->first(['id', 'user_id', 'mime_type', 'is_public', 'status']);
         if (!$file) throw new NotFoundHttpException('Uploaded file was not found in this tenant.');
+        if ((int) $file->user_id !== $this->actorId()) {
+            abort(403, 'Only the authenticated applicant may attach files they uploaded.');
+        }
+        if ((bool) $file->is_public || !in_array(strtolower((string) $file->mime_type), ['application/pdf', 'image/jpeg', 'image/png'], true)) {
+            throw ValidationException::withMessages(['file_id' => 'Proxy evidence must be a private PDF, JPEG or PNG file.']);
+        }
+        if (($file->status ?? 'published') === 'archived') {
+            throw ValidationException::withMessages(['file_id' => 'Archived files cannot be attached as proxy evidence.']);
+        }
         $id = DB::table('governance_proxy_documents')->insertGetId([
             'tenant_id' => $tenantId, 'authorization_id' => $authorization, 'file_id' => $data['file_id'],
             'document_type' => $data['document_type'], 'verification_status' => 'pending',
