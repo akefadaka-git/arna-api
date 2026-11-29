@@ -8,6 +8,8 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use MaaleArna\Arna\Core\Events\AuthorizationFailureEvent;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
 
@@ -132,7 +134,7 @@ final class AuthorizationMiddleware
         // ---------------------------------------------------------------------
         // 2. Resolve the authenticated user.
         // ---------------------------------------------------------------------
-        $user = auth()->user();
+        $user = $request->user('sanctum');
 
         if (!$user) {
             $this->emitFailureEvent(
@@ -151,14 +153,14 @@ final class AuthorizationMiddleware
         // ---------------------------------------------------------------------
         // 3. Perform the check (named arguments — see class docblock).
         // ---------------------------------------------------------------------
-        $tenantId = arna_tenant_id();
+        $tenantId = app(TenantContextService::class)->getTenantId();
         $applicationSlug = $this->resolveApplicationSlug($request);
 
         $allowed = match ($type) {
-            'permission' => $this->authService->hasPermission(
-                permissionSlug:  $value,
-                user:            $user,
-                tenantId:        $tenantId,
+            'permission' => $this->hasAnyPermission(
+                value: $value,
+                user: $user,
+                tenantId: $tenantId,
                 applicationSlug: $applicationSlug,
             ),
             'role' => $this->authService->hasRole(
@@ -206,6 +208,30 @@ final class AuthorizationMiddleware
     // =========================================================================
     // Private helpers
     // =========================================================================
+
+    /**
+     * Check pipe-delimited permission alternatives independently under the
+     * same trusted tenant and application context. This adds no wildcard grant.
+     */
+    private function hasAnyPermission(
+        string $value,
+        User $user,
+        int|string|null $tenantId,
+        ?string $applicationSlug
+    ): bool {
+        foreach (array_filter(explode('|', $value), static fn (string $slug): bool => $slug !== '') as $permissionSlug) {
+            if ($this->authService->hasPermission(
+                permissionSlug: $permissionSlug,
+                user: $user,
+                tenantId: $tenantId,
+                applicationSlug: $applicationSlug,
+            )) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /**
      * Infer the check type from the route's middleware alias.
@@ -300,6 +326,7 @@ final class AuthorizationMiddleware
      */
     private function inferActionFromPermission(string $permissionSlug): ?string
     {
+        $permissionSlug = explode('|', $permissionSlug, 2)[0];
         $parts = explode('.', $permissionSlug);
 
         if (count($parts) < 2) {
