@@ -123,7 +123,7 @@ final class FinanceAccountingProfileAndOpeningBalanceTest extends TestCase
     #[Test]
     public function opening_balance_requires_supporting_evidence_before_creating_a_journal(): void
     {
-        [$tenant, $actor, $entity, $cash, $equity] = $this->ledgerFixture();
+        [$tenant, $actor, $entity, $cash, $equity, $sourceId] = $this->ledgerFixture();
 
         try {
             app(OpeningBalanceService::class)->createDraft(
@@ -162,7 +162,7 @@ final class FinanceAccountingProfileAndOpeningBalanceTest extends TestCase
     #[Test]
     public function opening_balance_rejects_unbalanced_lines_without_persisting(): void
     {
-        [$tenant, $actor, $entity, $cash, $equity] = $this->ledgerFixture();
+        [$tenant, $actor, $entity, $cash, $equity, $sourceId] = $this->ledgerFixture();
         try {
             app(OpeningBalanceService::class)->createDraft(
                 (int) $tenant->id,
@@ -199,7 +199,7 @@ final class FinanceAccountingProfileAndOpeningBalanceTest extends TestCase
     #[Test]
     public function opening_balance_source_reference_cannot_be_imported_twice(): void
     {
-        [$tenant, $actor, $entity, $cash, $equity] = $this->ledgerFixture();
+        [$tenant, $actor, $entity, $cash, $equity, $sourceId] = $this->ledgerFixture();
         $service = app(OpeningBalanceService::class);
         $header = [
             'legal_entity_id' => $entity->id,
