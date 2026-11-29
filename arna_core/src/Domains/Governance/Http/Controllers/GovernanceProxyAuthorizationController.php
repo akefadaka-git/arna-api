@@ -401,6 +401,18 @@ final class GovernanceProxyAuthorizationController extends Controller
         return response()->json(['success' => true, 'data' => $this->authorization($tenantId, $authorization)]);
     }
 
+    public function approve(Request $request, int $authorization): JsonResponse
+    {
+        $request->merge(['decision' => 'approved']);
+        return $this->decide($request, $authorization);
+    }
+
+    public function reject(Request $request, int $authorization): JsonResponse
+    {
+        $request->merge(['decision' => 'rejected']);
+        return $this->decide($request, $authorization);
+    }
+
     public function decide(Request $request, int $authorization): JsonResponse
     {
         $data = $request->validate(['decision' => ['required', 'in:approved,rejected'], 'reason' => ['required', 'string', 'max:2000']]);
