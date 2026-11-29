@@ -2,7 +2,7 @@
 
 **Status:** A3 implementation contract / draft  
 **Authority:** Owner-authorized A3.1–A3.8  
-**Baseline:** `main` at `6e274c25ecc55b84e026e879d735b77f0e51592f`  
+**Baseline:** `main` at `55f8240cffbec4b312178d41588d74e6ca87fc35`  
 **Scope:** `admin.maalearna.com.et` and the central ARNA API  
 **Deployment:** Not authorized
 
