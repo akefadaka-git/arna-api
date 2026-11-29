@@ -1068,7 +1068,8 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         ]))->assertCreated();
 
         $suspendPermission = $this->createPermission('governance.proxy.suspend');
-        $this->admin->permissions()->attach($suspendPermission->id);
+        $revokePermission = $this->createPermission('governance.proxy.revoke');
+        $this->admin->permissions()->attach([$suspendPermission->id, $revokePermission->id]);
         $this->admin->load('permissions');
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.suspend', [
             'authorization' => $authorizationId,
