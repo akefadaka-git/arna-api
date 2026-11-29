@@ -13,6 +13,7 @@ use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductRulesPolicySeed
 use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use Database\Seeders\RolePermissionSeeder;
 use Tests\TestCase;
 
 final class ArnaBaselineSeederTest extends TestCase
@@ -55,6 +56,24 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertSame(0, $exitCode, Artisan::output());
 
         $tenant = Tenant::query()->firstOrFail();
+
+        // Re-run the broad platform role grant seeder after proxy permissions
+        // exist. The super-admin wildcard must not silently acquire any
+        // proxy identity, verification, review, approval, rejection or audit
+        // authority; those require explicit role-spec entries.
+        $superAdminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
+        $this->runSeeder(RolePermissionSeeder::class);
+        $proxyPermissionIds = DB::table('permissions')
+            ->where('slug', 'like', 'governance.proxy.%')
+            ->pluck('id');
+        $this->assertSame(
+            0,
+            DB::table('role_has_permissions')
+                ->where('role_id', $superAdminRole->id)
+                ->whereIn('permission_id', $proxyPermissionIds)
+                ->count(),
+            'Proxy permissions must be excluded from broad wildcard role grants.',
+        );
 
         // An Owner-managed, non-catalogue grant must survive the default baseline.
         $shareholderRole = Role::query()->where('slug', 'shareholder')->firstOrFail();
