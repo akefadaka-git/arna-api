@@ -801,6 +801,9 @@ final class GovernanceMeetingAttendanceTest extends TestCase
     {
         DB::table('shareholders')->where('id', $this->shareholderId)
             ->update(['user_id' => $this->admin->id]);
+        $updateOwnPermission = $this->createPermission('governance.proxy.update_own');
+        $this->admin->permissions()->attach($updateOwnPermission->id);
+        $this->admin->load('permissions');
         Sanctum::actingAs($this->admin, ['*']);
 
         $created = $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
