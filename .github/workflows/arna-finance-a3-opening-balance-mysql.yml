@@ -1,0 +1,90 @@
+name: ARNA Finance A3 exact-SHA MySQL regressions
+
+on:
+  push:
+    branches:
+      - a3/finance-api-gl11-gl20-governance
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-finance-a3-opening-balance-mysql
+  cancel-in-progress: false
+
+jobs:
+  finance-mysql:
+    name: Finance GL-11 profile and provenance on MySQL 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_finance_a3
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_finance_a3
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - name: Check out exact push SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Create runner-local environment file
+        run: touch .env
+
+      - name: Verify exact SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          echo "Expected: ${GITHUB_SHA}"
+          echo "Actual:   ${actual}"
+          test "${actual}" = "${GITHUB_SHA}"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, pcntl, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Lint tracked PHP files
+        shell: bash
+        run: git ls-files -z -- '*.php' | xargs -0 -n1 php -l
+
+      - name: Validate Composer manifest
+        run: composer validate --no-check-publish
+
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Run Finance General Ledger feature tests on MySQL 8
+        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php
+
+      - name: Run accounting profile and opening-balance feature tests on MySQL 8
+        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceAccountingProfileAndOpeningBalanceTest.php
+
+      - name: Run Governance penalty settlement accounting tests on MySQL 8
+        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/GovernancePenaltySettlementAccountingTest.php
