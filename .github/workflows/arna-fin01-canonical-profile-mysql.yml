@@ -35,9 +35,13 @@ jobs:
       - run: composer install --no-interaction --prefer-dist --no-progress
       - name: Verify exact checkout
         shell: bash
+        env:
+          EXPECTED_PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          echo "Verified SHA: $(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD^2)" = "$EXPECTED_PR_HEAD"
+          echo "Verified merge checkout SHA: $(git rev-parse HEAD)"
+          echo "Verified PR head SHA: $(git rev-parse HEAD^2)"
       - name: Lint FIN-01 PHP files
         run: |
           php -l arna_core/src/Domains/Finance/Database/Migrations/2026_11_29_160000_create_finance_entity_profiles.php
