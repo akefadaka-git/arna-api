@@ -86,5 +86,8 @@ jobs:
       - name: Run accounting profile and opening-balance feature tests on MySQL 8
         run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceAccountingProfileAndOpeningBalanceTest.php
 
+      - name: Run independent-session GL-20 concurrency tests on MySQL 8
+        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerConcurrencyTest.php
+
       - name: Run Governance penalty settlement accounting tests on MySQL 8
         run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/GovernancePenaltySettlementAccountingTest.php
