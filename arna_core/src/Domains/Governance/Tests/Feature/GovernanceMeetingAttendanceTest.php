@@ -1149,6 +1149,86 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             ])->assertUnprocessable();
     }
 
+    public function test_proxy_verification_review_and_approval_reject_same_actor_conflicts(): void
+    {
+        DB::table('shareholders')->where('id', $this->shareholderId)
+            ->update(['user_id' => $this->admin->id]);
+        $this->admin->permissions()->attach([
+            $this->createPermission('governance.proxy.update_own')->id,
+            $this->createPermission('governance.proxy.submit')->id,
+            $this->createPermission('governance.proxy.verify_identity')->id,
+            $this->createPermission('governance.proxy.verify_document')->id,
+        ]);
+        $this->admin->load('permissions');
+        Sanctum::actingAs($this->admin, ['*']);
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+
+        $created = $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.store'), [
+            'shareholder_id' => $this->shareholderId,
+            'representative_name_en' => 'Independence Representative',
+            'representative_identity_number' => 'IDENTITY-INDEPENDENCE-001',
+            'authority_scope' => 'general',
+            'effective_from' => now()->toDateString(),
+        ])->assertCreated();
+        $authorizationId = (int) $created->json('data.id');
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.submit', [
+            'authorization' => $authorizationId,
+        ]))->assertOk();
+
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.verify-identity', [
+            'authorization' => $authorizationId,
+        ]), ['decision' => 'verified', 'note' => 'Submitter cannot verify.'])->assertConflict();
+
+        $identityVerifier = $this->createUser('proxy-independence-identity');
+        $identityVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $identityVerifier->permissions()->attach($this->createPermission('governance.proxy.verify_identity')->id);
+        $identityVerifier->load('permissions');
+        Sanctum::actingAs($identityVerifier, ['*']);
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.verify-identity', [
+            'authorization' => $authorizationId,
+        ]), ['decision' => 'verified', 'note' => 'Identity independently checked.'])->assertOk();
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.verify-documents', [
+            'authorization' => $authorizationId,
+        ]), ['decision' => 'verified', 'note' => 'Same verifier is prohibited.'])->assertConflict();
+
+        $documentVerifier = $this->createUser('proxy-independence-document');
+        $documentVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $documentVerifier->permissions()->attach($this->createPermission('governance.proxy.verify_document')->id);
+        $documentVerifier->load('permissions');
+        Sanctum::actingAs($documentVerifier, ['*']);
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.verify-documents', [
+            'authorization' => $authorizationId,
+        ]), ['decision' => 'verified', 'note' => 'Documents independently checked.'])->assertOk();
+
+        Sanctum::actingAs($identityVerifier, ['*']);
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.review', [
+            'authorization' => $authorizationId,
+        ]), ['decision' => 'reviewed', 'reason' => 'Verifier cannot review.'])->assertConflict();
+
+        $reviewer = $this->createUser('proxy-independence-reviewer');
+        $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $reviewer->permissions()->attach($this->proxyReviewPermission->id);
+        $reviewer->load('permissions');
+        Sanctum::actingAs($reviewer, ['*']);
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.review', [
+            'authorization' => $authorizationId,
+        ]), ['decision' => 'reviewed', 'reason' => 'Independent review completed.'])->assertOk();
+
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.approve', [
+            'authorization' => $authorizationId,
+        ]), ['reason' => 'Reviewer cannot approve.'])->assertConflict();
+
+        $approver = $this->createUser('proxy-independence-approver');
+        $approver->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $approver->permissions()->attach($this->proxyApprovePermission->id);
+        $approver->load('permissions');
+        Sanctum::actingAs($approver, ['*']);
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.approve', [
+            'authorization' => $authorizationId,
+        ]), ['reason' => 'Independent approval completed.'])->assertOk()
+            ->assertJsonPath('data.status', 'approved');
+    }
+
     private function createApprovedProxyAuthorization(array $overrides = []): int
     {
         $now = now();
