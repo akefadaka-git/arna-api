@@ -1149,7 +1149,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             ])->assertUnprocessable();
     }
 
-    public function test_proxy_verification_review_and_approval_reject_same_actor_conflicts(): void
+    public function test_proxy_verification_and_review_reject_same_actor_conflicts(): void
     {
         DB::table('shareholders')->where('id', $this->shareholderId)
             ->update(['user_id' => $this->admin->id]);
