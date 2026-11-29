@@ -117,6 +117,7 @@ jobs:
           php -l arna_core/src/Domains/Governance/Routes/api.php
           php -l arna_core/src/Domains/Governance/Http/Controllers/GovernanceProxyAuthorizationController.php
           php -l arna_core/src/Domains/Governance/Database/Migrations/2026_11_29_120000_create_governance_proxy_authorization_lifecycle.php
+          php -l routes/console.php
           php -l arna_core/src/Domains/Governance/Http/Controllers/GovernanceMeetingAttendanceController.php
           php -l arna_core/src/Domains/Governance/Database/Seeders/ProxyPermissionsSeeder.php
           php -l arna_core/src/Domains/Governance/Database/Seeders/GovernanceSeeder.php
