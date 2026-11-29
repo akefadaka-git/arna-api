@@ -547,6 +547,98 @@ Route::middleware(['auth:sanctum', 'tenant.membership', 'auth.permission:tenant.
     });
 
 // =============================================================================
+// Platform Control Plane — read-only overview, applications, audit and security
+// =============================================================================
+Route::get('/admin/platform/overview', \App\Http\Controllers\Admin\PlatformOverviewController::class)
+    ->middleware(['auth:sanctum', 'auth.permission:platform.overview.read'])
+    ->name('api.admin.platform.overview');
+
+Route::get('/admin/platform/applications', [\App\Http\Controllers\Admin\PlatformApplicationsController::class, 'index'])
+    ->middleware(['auth:sanctum', 'auth.permission:platform.applications.read'])
+    ->name('api.admin.platform.applications.index');
+
+// Platform-wide audit/security is deliberately distinct from tenant audit/security.
+Route::get('/admin/platform/audit-logs', [\App\Http\Controllers\Admin\PlatformAuditSecurityController::class, 'auditLogs'])
+    ->middleware(['auth:sanctum', 'auth.permission:platform.audit.read'])
+    ->name('api.admin.platform.audit-logs.index');
+Route::get('/admin/platform/security-events', [\App\Http\Controllers\Admin\PlatformAuditSecurityController::class, 'securityEvents'])
+    ->middleware(['auth:sanctum', 'auth.permission:platform.security.read'])
+    ->name('api.admin.platform.security-events.index');
+
+// Platform domain registry: separate read, mutation and verification authority.
+Route::get('/admin/platform/domains', [\App\Http\Controllers\Admin\PlatformDomainRegistryController::class, 'index'])
+    ->middleware(['auth:sanctum', 'auth.permission:platform.domains.read'])
+    ->name('api.admin.platform.domains.index');
+Route::post('/admin/platform/domains', [\App\Http\Controllers\Admin\PlatformDomainRegistryController::class, 'store'])
+    ->middleware(['auth:sanctum', 'auth.permission:platform.domains.manage'])
+    ->name('api.admin.platform.domains.store');
+Route::patch('/admin/platform/domains/{domain}', [\App\Http\Controllers\Admin\PlatformDomainRegistryController::class, 'update'])
+    ->whereNumber('domain')->middleware(['auth:sanctum', 'auth.permission:platform.domains.manage'])
+    ->name('api.admin.platform.domains.update');
+Route::post('/admin/platform/domains/{domain}/verify', [\App\Http\Controllers\Admin\PlatformDomainRegistryController::class, 'verify'])
+    ->whereNumber('domain')->middleware(['auth:sanctum', 'auth.permission:platform.domains.verify'])
+    ->name('api.admin.platform.domains.verify');
+Route::get('/admin/platform/domains/{domain}/history', [\App\Http\Controllers\Admin\PlatformDomainRegistryController::class, 'history'])
+    ->whereNumber('domain')->middleware(['auth:sanctum', 'auth.permission:platform.domains.read'])
+    ->name('api.admin.platform.domains.history');
+
+// Settings/configuration use separate read/request/approve permissions.
+Route::middleware('auth:sanctum')->prefix('admin/platform')->name('api.admin.platform.')->group(static function (): void {
+    $controller = \App\Http\Controllers\Admin\PlatformSettingsController::class;
+
+    Route::get('/settings', [$controller, 'settings'])
+        ->middleware('auth.permission:platform.settings.read')->name('settings.index');
+    Route::get('/settings/change-requests', [$controller, 'settingRequests'])
+        ->middleware('auth.permission:platform.settings.approve')->name('settings.requests.index');
+    Route::post('/settings/change-requests', [$controller, 'requestSettingChange'])
+        ->middleware('auth.permission:platform.settings.manage')->name('settings.requests.store');
+    Route::post('/settings/change-requests/{changeRequest}/approve', [$controller, 'approveSettingChange'])
+        ->whereNumber('changeRequest')->middleware('auth.permission:platform.settings.approve')->name('settings.requests.approve');
+    Route::post('/settings/change-requests/{changeRequest}/reject', [$controller, 'rejectSettingChange'])
+        ->whereNumber('changeRequest')->middleware('auth.permission:platform.settings.approve')->name('settings.requests.reject');
+
+    Route::get('/configuration', [$controller, 'configuration'])
+        ->middleware('auth.permission:platform.configuration.read')->name('configuration.index');
+    Route::get('/configuration/change-requests', [$controller, 'configurationRequests'])
+        ->middleware('auth.permission:platform.configuration.approve')->name('configuration.requests.index');
+    Route::post('/configuration/change-requests', [$controller, 'requestConfigurationChange'])
+        ->middleware('auth.permission:platform.configuration.manage')->name('configuration.requests.store');
+    Route::post('/configuration/change-requests/{changeRequest}/approve', [$controller, 'approveConfigurationChange'])
+        ->whereNumber('changeRequest')->middleware('auth.permission:platform.configuration.approve')->name('configuration.requests.approve');
+    Route::post('/configuration/change-requests/{changeRequest}/reject', [$controller, 'rejectConfigurationChange'])
+        ->whereNumber('changeRequest')->middleware('auth.permission:platform.configuration.approve')->name('configuration.requests.reject');
+});
+
+// Provider and operations inventory remains read-only until an action is separately approved.
+Route::get('/admin/platform/integrations', [\App\Http\Controllers\Admin\PlatformOperationsController::class, 'integrations'])
+    ->middleware(['auth:sanctum', 'auth.permission:platform.integrations.read'])
+    ->name('api.admin.platform.integrations.index');
+Route::get('/admin/platform/operations/health', [\App\Http\Controllers\Admin\PlatformOperationsController::class, 'health'])
+    ->middleware(['auth:sanctum', 'auth.permission:platform.operations.read'])
+    ->name('api.admin.platform.operations.health');
+Route::get('/admin/platform/operations/observations', [\App\Http\Controllers\Admin\PlatformOperationsController::class, 'observations'])
+    ->middleware(['auth:sanctum', 'auth.permission:platform.operations.read'])
+    ->name('api.admin.platform.operations.observations');
+
+// Provider action requests have distinct request/approve/Owner-authorize gates.
+Route::middleware('auth:sanctum')->prefix('admin/platform/provider-actions')->name('api.admin.platform.provider-actions.')->group(static function (): void {
+    $controller = \App\Http\Controllers\Admin\PlatformProviderActionsController::class;
+
+    Route::get('/', [$controller, 'index'])
+        ->middleware('auth.permission:platform.providers.actions.read')->name('index');
+    Route::post('/', [$controller, 'store'])
+        ->middleware('auth.permission:platform.providers.actions.request')->name('store');
+    Route::get('/{publicId}/history', [$controller, 'history'])
+        ->whereUuid('publicId')->middleware('auth.permission:platform.providers.actions.read')->name('history');
+    Route::post('/{publicId}/approve', [$controller, 'approve'])
+        ->whereUuid('publicId')->middleware('auth.permission:platform.providers.actions.approve')->name('approve');
+    Route::post('/{publicId}/reject', [$controller, 'reject'])
+        ->whereUuid('publicId')->middleware('auth.permission:platform.providers.actions.approve')->name('reject');
+    Route::post('/{publicId}/owner-authorization', [$controller, 'ownerAuthorize'])
+        ->whereUuid('publicId')->middleware('auth.permission:platform.providers.actions.owner-authorize')->name('owner-authorize');
+});
+
+// =============================================================================
 // Corporate Site CMS Administration — platform-wide, permission-gated
 // =============================================================================
 Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
