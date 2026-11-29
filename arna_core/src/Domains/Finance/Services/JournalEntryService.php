@@ -18,6 +18,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Events\JournalReversed;
 use MaaleArna\Arna\Core\Domains\Finance\Models\AccountingPeriod;
 use MaaleArna\Arna\Core\Domains\Finance\Models\JournalEntry;
 use MaaleArna\Arna\Core\Domains\Finance\Models\JournalLine;
+use MaaleArna\Arna\Core\Domains\Finance\Models\JournalOpeningBalanceProvenance;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LedgerAccount;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceReferenceResolverRegistry;
@@ -260,8 +261,25 @@ final class JournalEntryService
                 if (!$original || $original->status !== JournalEntry::POSTED || $original->reversal_of_id !== null) {
                     throw ValidationException::withMessages(['reversal_of_id' => 'The referenced journal is not eligible for reversal.']);
                 }
-            } elseif ($entry->reversal_of_id !== null || !$type->isOrdinaryManualEntryAllowed()) {
+            } elseif ($entry->reversal_of_id !== null
+                || (!$type->isOrdinaryManualEntryAllowed() && $type !== JournalEntryType::OPENING_BALANCE)) {
                 throw ValidationException::withMessages(['journal_type' => 'This journal type is not permitted through the ordinary posting workflow.']);
+            }
+
+            if ($type === JournalEntryType::OPENING_BALANCE) {
+                $provenance = JournalOpeningBalanceProvenance::query()
+                    ->where('tenant_id', $tenantId)
+                    ->where('legal_entity_id', $entry->legal_entity_id)
+                    ->where('journal_entry_id', $entry->id)
+                    ->whereDate('effective_date', $entry->effective_date->toDateString())
+                    ->where('currency', $entry->currency)
+                    ->where('created_by', $entry->created_by)
+                    ->first();
+
+                if (!$provenance || trim((string) $provenance->evidence_reference) === ''
+                    || !preg_match('/^[a-f0-9]{64}$/', (string) $provenance->evidence_sha256)) {
+                    throw ValidationException::withMessages(['provenance' => 'An opening-balance journal requires complete, matching source and evidence provenance before posting.']);
+                }
             }
 
             $period = AccountingPeriod::query()->where('tenant_id', $tenantId)
