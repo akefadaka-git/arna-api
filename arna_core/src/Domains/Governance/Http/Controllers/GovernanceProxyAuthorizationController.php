@@ -538,6 +538,12 @@ final class GovernanceProxyAuthorizationController extends Controller
             || ($record->effective_until && CarbonImmutable::parse($record->effective_until)->startOfDay()->lessThan($meetingDate))) {
             throw new ConflictHttpException('The authorization is not currently effective and approved.');
         }
+        if ($record->authority_scope === 'limited') {
+            $activities = json_decode((string) $record->permitted_activities, true);
+            if (!is_array($activities) || !in_array('attend_meeting', $activities, true)) {
+                throw new ConflictHttpException('Limited proxy authority does not include meeting attendance.');
+            }
+        }
         $this->event($tenantId, $authorization, 'meeting.assigned', $record->status, $record->status, ['meeting_id' => $meeting]);
         try {
             $id = DB::table('governance_meeting_proxies')->insertGetId([
