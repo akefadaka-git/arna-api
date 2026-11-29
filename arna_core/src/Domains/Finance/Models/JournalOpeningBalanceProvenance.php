@@ -23,6 +23,8 @@ final class JournalOpeningBalanceProvenance extends Model
         'created_by',
         'evidence_reference',
         'evidence_sha256',
+        'evidence_version_id',
+        'capture_intent_id',
     ];
 
     protected $casts = [
@@ -31,6 +33,8 @@ final class JournalOpeningBalanceProvenance extends Model
         'journal_entry_id' => 'integer',
         'effective_date' => 'date',
         'created_by' => 'integer',
+        'evidence_version_id' => 'integer',
+        'capture_intent_id' => 'integer',
     ];
 
     public function journalEntry(): BelongsTo

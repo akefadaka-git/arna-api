@@ -101,3 +101,27 @@ jobs:
 
       - name: Run Governance penalty settlement accounting tests on MySQL 8
         run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/GovernancePenaltySettlementAccountingTest.php
+
+      - name: Run shared Documents immutable evidence lifecycle regressions on MySQL 8
+        run: php artisan test --compact tests/Feature/DocumentWorkflowAggregateServiceTest.php
+
+      - name: Capture FIN-02 exact-SHA migration evidence
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "Expected SHA: ${GITHUB_SHA}"
+            echo "Actual SHA: $(git rev-parse HEAD)"
+            php --version
+            mysql --version
+            php artisan migrate:status --no-ansi || true
+          } > fin02-mysql-evidence.txt
+
+      - name: Upload FIN-02 verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-fin02-mysql-evidence-${{ github.run_id }}
+          path: fin02-mysql-evidence.txt
+          if-no-files-found: warn
+          retention-days: 14
