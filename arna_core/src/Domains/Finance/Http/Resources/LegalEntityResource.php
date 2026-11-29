@@ -10,9 +10,6 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /**
  * Stable API representation for a Finance legal entity.
  *
- * Keeps the existing model-backed response fields explicit rather than
- * exposing future internal model attributes automatically.
- *
  * @mixin \MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity
  */
 final class LegalEntityResource extends JsonResource
@@ -30,6 +27,23 @@ final class LegalEntityResource extends JsonResource
             'name_en' => $this->name_en,
             'base_currency' => $this->base_currency,
             'status' => $this->status,
+            'accounting_profile' => $this->whenLoaded('profile', fn () => $this->profile === null ? null : [
+                'accounting_basis' => $this->profile->accounting_basis,
+                'functional_currency_code' => $this->profile->functional_currency_code,
+                'reporting_currency_code' => $this->profile->reporting_currency_code,
+                'transaction_currency_mode' => $this->profile->transaction_currency_mode,
+                'profile_status' => $this->profile->profile_status,
+                'fiscal_year_start_month' => $this->profile->fiscal_year_start_month,
+                'fiscal_year_start_day' => $this->profile->fiscal_year_start_day,
+                'fiscal_calendar_policy_version' => $this->profile->fiscal_calendar_policy_version,
+                'tax_profile_status' => $this->profile->tax_profile_status,
+                'tax_policy_version' => $this->profile->tax_policy_version,
+                'document_numbering_policy_version' => $this->profile->document_numbering_policy_version,
+                'approval_status' => $this->profile->approval_status,
+                'approved_at' => $this->profile->approved_at,
+                'approval_authority_reference' => $this->profile->approval_authority_reference,
+                'approval_policy_version' => $this->profile->approval_policy_version,
+            ]),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
