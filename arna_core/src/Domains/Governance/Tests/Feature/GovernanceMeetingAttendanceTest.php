@@ -1039,6 +1039,115 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         ]);
     }
 
+    public function test_suspended_or_revoked_lifecycle_proxy_cannot_authorize_represented_attendance(): void
+    {
+        Sanctum::actingAs($this->admin, ['*']);
+        $assembly = GovernanceBody::create([
+            'tenant_id' => $this->tenant->id,
+            'code' => 'GA-PROXY-ATTENDANCE-STATE',
+            'body_type' => 'assembly',
+            'name_am' => 'ጠቅላላ ጉባኤ',
+            'name_en' => 'General Assembly',
+            'is_active' => true,
+        ]);
+        $meetingId = (int) DB::table('governance_meetings')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'governance_body_id' => $assembly->id,
+            'meeting_code' => 'GA-PROXY-ATTENDANCE-STATE',
+            'meeting_kind' => 'general_assembly',
+            'starts_at' => now()->addDays(2)->setTime(9, 0)->toDateTimeString(),
+            'status' => 'scheduled',
+            'created_by' => $this->admin->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $authorizationId = $this->createApprovedProxyAuthorization();
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+        $this->withHeaders($headers)->postJson(route('api.governance.meetings.proxy-authorizations.assign', [
+            'meeting' => $meetingId, 'authorization' => $authorizationId,
+        ]))->assertCreated();
+
+        $suspendPermission = $this->createPermission('governance.proxy.suspend');
+        $this->admin->permissions()->attach($suspendPermission->id);
+        $this->admin->load('permissions');
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.suspend', [
+            'authorization' => $authorizationId,
+        ]), ['reason' => 'Suspended for attendance eligibility regression.'])->assertOk();
+
+        $this->withHeaders($headers)->postJson(route('api.governance.meetings.attendance.store', [
+            'meeting' => $meetingId,
+        ]), [
+            'subject_type' => 'shareholder',
+            'subject_id' => $this->shareholderId,
+            'attendance_status' => 'represented',
+        ])->assertUnprocessable();
+
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.revoke', [
+            'authorization' => $authorizationId,
+        ]), ['reason' => 'Revoked for attendance eligibility regression.'])->assertOk();
+
+        $this->withHeaders($headers)->postJson(route('api.governance.meetings.attendance.store', [
+            'meeting' => $meetingId,
+        ]), [
+            'subject_type' => 'shareholder',
+            'subject_id' => $this->shareholderId,
+            'attendance_status' => 'represented',
+        ])->assertUnprocessable();
+    }
+
+    public function test_expired_authorization_cannot_authorize_represented_attendance_even_if_meeting_proxy_row_is_approved(): void
+    {
+        Sanctum::actingAs($this->admin, ['*']);
+        $assembly = GovernanceBody::create([
+            'tenant_id' => $this->tenant->id,
+            'code' => 'GA-PROXY-ATTENDANCE-EXPIRED',
+            'body_type' => 'assembly',
+            'name_am' => 'ጠቅላላ ጉባኤ',
+            'name_en' => 'General Assembly',
+            'is_active' => true,
+        ]);
+        $meetingDate = now()->addDays(2)->startOfDay();
+        $meetingId = (int) DB::table('governance_meetings')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'governance_body_id' => $assembly->id,
+            'meeting_code' => 'GA-PROXY-ATTENDANCE-EXPIRED',
+            'meeting_kind' => 'general_assembly',
+            'starts_at' => $meetingDate->copy()->setTime(9, 0)->toDateTimeString(),
+            'status' => 'scheduled',
+            'created_by' => $this->admin->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $authorizationId = $this->createApprovedProxyAuthorization([
+            'effective_until' => $meetingDate->copy()->subDay()->toDateString(),
+        ]);
+        DB::table('governance_meeting_proxies')->insert([
+            'tenant_id' => $this->tenant->id,
+            'meeting_id' => $meetingId,
+            'authorization_id' => $authorizationId,
+            'principal_type' => 'shareholder',
+            'principal_id' => $this->shareholderId,
+            'proxy_user_id' => null,
+            'proxy_name_am' => 'የተወካይ ስም',
+            'proxy_name_en' => 'Proxy Representative',
+            'proxy_reference' => 'PX-EXPIRED-ATTENDANCE',
+            'submitted_by' => $this->admin->id,
+            'submitted_at' => now(),
+            'deadline_at' => $meetingDate->copy()->setTime(9, 0),
+            'status' => 'approved',
+            'instrument_reference' => 'PX-EXPIRED-ATTENDANCE',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->postJson(route('api.governance.meetings.attendance.store', ['meeting' => $meetingId]), [
+                'subject_type' => 'shareholder',
+                'subject_id' => $this->shareholderId,
+                'attendance_status' => 'represented',
+            ])->assertUnprocessable();
+    }
+
     private function createApprovedProxyAuthorization(array $overrides = []): int
     {
         $now = now();
