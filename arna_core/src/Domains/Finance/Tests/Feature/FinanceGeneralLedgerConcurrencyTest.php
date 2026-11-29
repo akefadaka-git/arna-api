@@ -88,6 +88,7 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
     public function concurrent_mapping_approvals_transition_one_pending_mapping_once(): void
     {
         [$tenant, $actor, $entity] = $this->fixture();
+        $actor->forceFill(['default_tenant_id' => $tenant->id])->save();
         $sourceId = (int) DB::table('shareholders')->insertGetId([
             'tenant_id' => $tenant->id,
             'shareholder_type' => 'individual',
