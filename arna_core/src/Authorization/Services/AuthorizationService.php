@@ -212,21 +212,36 @@ final class AuthorizationService
             $hasDirect = $user->permissions()
                 ->where('slug', $permissionSlug)
                 ->where('is_active', true)
-                ->when(
-                    $tenantId !== null,
-                    function ($query) use ($tenantId) {
-                        $query->where(function ($q) use ($tenantId) {
-                            $q->where('tenant_id', $tenantId)
-                                ->orWhereNull('tenant_id');
-                        });
-                    },
-                    fn ($query) => $query->whereNull('tenant_id')
-                )
-                ->when($applicationId !== null, function ($query) use ($applicationId) {
-                    $query->where(function ($q) use ($applicationId) {
-                        $q->where('application_id', $applicationId)
-                            ->orWhereNull('application_id');
+                ->where(function ($scope) use ($tenantId, $applicationId): void {
+                    $scope->where(function ($global): void {
+                        $global->where('scope', 'global')
+                            ->whereNull('tenant_id')
+                            ->whereNull('application_id');
                     });
+
+                    if ($tenantId !== null) {
+                        $scope->orWhere(function ($tenant) use ($tenantId): void {
+                            $tenant->where('scope', 'tenant')
+                                ->whereNull('application_id')
+                                ->where(function ($binding) use ($tenantId): void {
+                                    $binding->whereNull('tenant_id')
+                                        ->orWhere('tenant_id', $tenantId);
+                                });
+                        });
+                    }
+
+                    if ($applicationId !== null) {
+                        $scope->orWhere(function ($application) use ($tenantId, $applicationId): void {
+                            $application->where('scope', 'application')
+                                ->where('application_id', $applicationId)
+                                ->where(function ($binding) use ($tenantId): void {
+                                    $binding->whereNull('tenant_id');
+                                    if ($tenantId !== null) {
+                                        $binding->orWhere('tenant_id', $tenantId);
+                                    }
+                                });
+                        });
+                    }
                 })
                 ->exists();
 
