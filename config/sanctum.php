@@ -26,7 +26,7 @@ return [
     |
     | Requests from these domains / hosts will receive stateful API
     | authentication cookies. In production set SANCTUM_STATEFUL_DOMAINS in .env to exactly the
-    | Workspace and Shareholder Portal hosts. Bearer-token clients and public
+    | Admin Console, Workspace and Shareholder Portal hosts. Bearer-token clients and public
     | browser origins are not Sanctum stateful hosts.
     |
     | The fallback list below is local-development only. It includes
