@@ -410,6 +410,6 @@ final class GovernanceProxyAuthorizationController extends Controller
             if ((string) $exception->getCode() === '23000') throw new ConflictHttpException('A proxy is already assigned to this shareholder for this meeting.');
             throw $exception;
         }
-        return response()->json(['success' => true, 'data' => DB::table('governance_meeting_proxies')->where('tenant_id', $tenantId)->find($id)], 201);
+        $this->event($tenantId, $authorization, 'meeting.assigned', $record->status, $record->status, ['meeting_id' => $meeting, 'meeting_proxy_id' => $id]);\n        return response()->json(['success' => true, 'data' => DB::table('governance_meeting_proxies')->where('tenant_id', $tenantId)->find($id)], 201);
     }
 }
