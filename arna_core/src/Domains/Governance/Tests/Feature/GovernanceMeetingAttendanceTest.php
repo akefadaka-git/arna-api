@@ -922,6 +922,122 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         ]);
     }
 
+    public function test_proxy_correction_is_editable_only_by_shareholder_owner_and_tenant_isolation_is_enforced(): void
+    {
+        DB::table('shareholders')->where('id', $this->shareholderId)
+            ->update(['user_id' => $this->admin->id]);
+        $updatePermission = $this->createPermission('governance.proxy.update_own');
+        $this->admin->permissions()->attach($updatePermission->id);
+        $this->admin->load('permissions');
+        Sanctum::actingAs($this->admin, ['*']);
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+
+        $created = $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.store'), [
+            'shareholder_id' => $this->shareholderId,
+            'representative_name_en' => 'Correction Candidate',
+            'authority_scope' => 'general',
+            'effective_from' => now()->toDateString(),
+        ])->assertCreated();
+        $authorizationId = (int) $created->json('data.id');
+
+        $otherApplicant = $this->createUser('proxy-non-owner');
+        $otherApplicant->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $otherApplicant->permissions()->attach($updatePermission->id);
+        $otherApplicant->load('permissions');
+        Sanctum::actingAs($otherApplicant, ['*']);
+        $this->withHeaders($headers)->patchJson(route('api.governance.proxy-authorizations.update', [
+            'authorization' => $authorizationId,
+        ]), ['representative_name_en' => 'Unauthorized edit'])->assertForbidden();
+
+        Sanctum::actingAs($this->admin, ['*']);
+        DB::table('governance_proxy_authorizations')->where('id', $authorizationId)
+            ->update(['status' => 'correction_requested']);
+        $this->withHeaders($headers)->patchJson(route('api.governance.proxy-authorizations.update', [
+            'authorization' => $authorizationId,
+        ]), ['representative_name_en' => 'Corrected Representative'])
+            ->assertOk()->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.representative_name_en', 'Corrected Representative');
+
+        DB::table('governance_proxy_authorizations')->where('id', $authorizationId)
+            ->update(['status' => 'submitted']);
+        $this->withHeaders($headers)->patchJson(route('api.governance.proxy-authorizations.update', [
+            'authorization' => $authorizationId,
+        ]), ['representative_name_en' => 'Edit after submission'])->assertConflict();
+
+        $otherTenant = Tenant::create([
+            'slug' => 'proxy-show-isolation',
+            'name_am' => 'ሌላ ቴናንት',
+            'name_en' => 'Other Proxy Tenant',
+            'domain' => 'proxy-show-isolation.test',
+            'is_active' => true,
+        ]);
+        $this->admin->tenants()->attach($otherTenant->id, ['joined_at' => now()]);
+        $this->app->instance('tenant', $otherTenant);
+        $this->app->instance('arna.tenant', $otherTenant);
+        $this->app->instance('current_tenant', $otherTenant);
+        Sanctum::actingAs($this->admin, ['*']);
+        $this->withHeaders(['X-Tenant-ID' => (string) $otherTenant->id])
+            ->getJson(route('api.governance.proxy-authorizations.show', ['authorization' => $authorizationId]))
+            ->assertNotFound();
+    }
+
+    public function test_suspension_and_revocation_propagate_to_assigned_general_assembly_proxy(): void
+    {
+        Sanctum::actingAs($this->admin, ['*']);
+        $assembly = GovernanceBody::create([
+            'tenant_id' => $this->tenant->id,
+            'code' => 'GA-PROXY-STATE-CASCADE',
+            'body_type' => 'assembly',
+            'name_am' => 'ጠቅላላ ጉባኤ',
+            'name_en' => 'General Assembly',
+            'is_active' => true,
+        ]);
+        $meetingId = (int) DB::table('governance_meetings')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'governance_body_id' => $assembly->id,
+            'meeting_code' => 'GA-PROXY-STATE-CASCADE',
+            'meeting_kind' => 'general_assembly',
+            'starts_at' => now()->addDays(2)->setTime(9, 0)->toDateTimeString(),
+            'status' => 'scheduled',
+            'created_by' => $this->admin->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $authorizationId = $this->createApprovedProxyAuthorization();
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+        $this->withHeaders($headers)->postJson(route('api.governance.meetings.proxy-authorizations.assign', [
+            'meeting' => $meetingId, 'authorization' => $authorizationId,
+        ]))->assertCreated();
+
+        $suspender = $this->createUser('proxy-suspender');
+        $suspender->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $suspendPermission = $this->createPermission('governance.proxy.suspend');
+        $suspender->permissions()->attach($suspendPermission->id);
+        $suspender->load('permissions');
+        Sanctum::actingAs($suspender, ['*']);
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.suspend', [
+            'authorization' => $authorizationId,
+        ]), ['reason' => 'Temporary suspension pending review.'])
+            ->assertOk()->assertJsonPath('data.status', 'suspended');
+        $this->assertDatabaseHas('governance_meeting_proxies', [
+            'authorization_id' => $authorizationId, 'status' => 'suspended',
+        ]);
+
+        $revoker = $this->createUser('proxy-revoker');
+        $revoker->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $revokePermission = $this->createPermission('governance.proxy.revoke');
+        $revoker->permissions()->attach($revokePermission->id);
+        $revoker->load('permissions');
+        Sanctum::actingAs($revoker, ['*']);
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.revoke', [
+            'authorization' => $authorizationId,
+        ]), ['reason' => 'Mandate revoked by authorized decision.'])
+            ->assertOk()->assertJsonPath('data.status', 'revoked');
+        $this->assertDatabaseHas('governance_meeting_proxies', [
+            'authorization_id' => $authorizationId, 'status' => 'revoked',
+        ]);
+    }
+
     private function createApprovedProxyAuthorization(array $overrides = []): int
     {
         $now = now();
