@@ -242,45 +242,6 @@ final class JournalEntryService
                 throw ValidationException::withMessages(['reason' => 'A cancellation reason is required.']);
             }
 
-            if ($type === JournalEntryType::OPENING_BALANCE) {
-                $provenance = JournalOpeningBalanceProvenance::query()
-                    ->where('tenant_id', $tenantId)
-                    ->where('legal_entity_id', $entry->legal_entity_id)
-                    ->where('journal_entry_id', $entry->id)
-                    ->whereDate('effective_date', $entry->effective_date->toDateString())
-                    ->where('currency', $entry->currency)
-                    ->where('created_by', $entry->created_by)
-                    ->where('source_record_type', (string) $entry->source_type)
-                    ->where('source_reference', (string) $entry->source_id)
-                    ->first();
-
-                if (!$provenance
-                    || trim((string) $provenance->source_record_type) === ''
-                    || trim((string) $provenance->source_reference) === ''
-                    || trim((string) $provenance->evidence_reference) === ''
-                    || !preg_match('/^[a-f0-9]{64}$/', (string) $provenance->evidence_sha256)) {
-                    throw ValidationException::withMessages([
-                        'provenance' => 'A complete, matching immutable evidence record is required before an opening balance can be posted.',
-                    ]);
-                }
-
-                $provenanceSourceType = JournalSourceType::tryFrom((string) $provenance->source_record_type);
-                if ($provenanceSourceType === null || !$provenanceSourceType->requiresSourceReference()) {
-                    throw ValidationException::withMessages([
-                        'provenance' => 'The opening-balance source type is not enabled for authoritative ownership verification.',
-                    ]);
-                }
-
-                // The resolver rechecks source existence and approved tenant/entity
-                // mapping inside this posting transaction. Revocation is fail-closed.
-                $this->sourceReferenceResolvers->assertValid(
-                    $provenanceSourceType,
-                    (string) $provenance->source_reference,
-                    $tenantId,
-                    (int) $entry->legal_entity_id,
-                );
-            }
-
             $period = AccountingPeriod::query()->where('tenant_id', $tenantId)
                 ->where('legal_entity_id', $entry->legal_entity_id)
                 ->lockForUpdate()->findOrFail($entry->accounting_period_id);
@@ -331,6 +292,45 @@ final class JournalEntryService
                 }
             } elseif ($entry->reversal_of_id !== null || (!$type->isOrdinaryManualEntryAllowed() && $type !== JournalEntryType::OPENING_BALANCE)) {
                 throw ValidationException::withMessages(['journal_type' => 'This journal type is not permitted through the ordinary posting workflow.']);
+            }
+
+            if ($type === JournalEntryType::OPENING_BALANCE) {
+                $provenance = JournalOpeningBalanceProvenance::query()
+                    ->where('tenant_id', $tenantId)
+                    ->where('legal_entity_id', $entry->legal_entity_id)
+                    ->where('journal_entry_id', $entry->id)
+                    ->whereDate('effective_date', $entry->effective_date->toDateString())
+                    ->where('currency', $entry->currency)
+                    ->where('created_by', $entry->created_by)
+                    ->where('source_record_type', (string) $entry->source_type)
+                    ->where('source_reference', (string) $entry->source_id)
+                    ->first();
+
+                if (!$provenance
+                    || trim((string) $provenance->source_record_type) === ''
+                    || trim((string) $provenance->source_reference) === ''
+                    || trim((string) $provenance->evidence_reference) === ''
+                    || !preg_match('/^[a-f0-9]{64}$/', (string) $provenance->evidence_sha256)) {
+                    throw ValidationException::withMessages([
+                        'provenance' => 'A complete, matching immutable evidence record is required before an opening balance can be posted.',
+                    ]);
+                }
+
+                $provenanceSourceType = JournalSourceType::tryFrom((string) $provenance->source_record_type);
+                if ($provenanceSourceType === null || !$provenanceSourceType->requiresSourceReference()) {
+                    throw ValidationException::withMessages([
+                        'provenance' => 'The opening-balance source type is not enabled for authoritative ownership verification.',
+                    ]);
+                }
+
+                // The resolver rechecks source existence and approved tenant/entity
+                // mapping inside this posting transaction. Revocation is fail-closed.
+                $this->sourceReferenceResolvers->assertValid(
+                    $provenanceSourceType,
+                    (string) $provenance->source_reference,
+                    $tenantId,
+                    (int) $entry->legal_entity_id,
+                );
             }
 
             $period = AccountingPeriod::query()->where('tenant_id', $tenantId)
