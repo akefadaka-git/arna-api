@@ -76,6 +76,8 @@ return new class extends Migration
                           AND p.effective_date = NEW.effective_date
                           AND p.currency = NEW.currency
                           AND p.created_by = NEW.created_by
+                          AND p.source_record_type = NEW.source_type
+                          AND p.source_reference = NEW.source_id
                           AND TRIM(p.source_record_type) <> ''
                           AND TRIM(p.source_reference) <> ''
                           AND TRIM(p.evidence_reference) <> ''
