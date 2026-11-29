@@ -57,6 +57,9 @@ final class GovernanceProxyAuthorizationController extends Controller
         if (!$record) {
             throw new NotFoundHttpException('Proxy authorization was not found in this tenant.');
         }
+        // The ciphertext is storage-only. Never expose even encrypted identity
+        // values through the API; verification uses the submitted evidence.
+        unset($record->representative_identity_ciphertext);
         return $record;
     }
 
