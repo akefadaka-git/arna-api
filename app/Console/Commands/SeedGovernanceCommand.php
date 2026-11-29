@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use Illuminate\Console\Command;
 use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceApplicationSeeder;
 use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernancePermissionsSeeder;
+use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyPermissionsSeeder;
 use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder;
 
 /** Runs Governance domain seeders in dependency order. */
@@ -25,6 +26,7 @@ final class SeedGovernanceCommand extends Command
 
         $this->call('db:seed', ['--class' => GovernanceApplicationSeeder::class]);
         $this->call('db:seed', ['--class' => GovernancePermissionsSeeder::class]);
+        $this->call('db:seed', ['--class' => ProxyPermissionsSeeder::class]);
         $this->call('db:seed', ['--class' => GovernanceRolesSeeder::class]);
 
         $this->info('Governance domain seeded.');

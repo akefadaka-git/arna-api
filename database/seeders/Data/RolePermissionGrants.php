@@ -35,6 +35,21 @@ final class RolePermissionGrants
      */
     public const WILDCARD_EXCLUSIONS = [
         'people.workforce.view',
+        // Proxy identity, verification and approval are consequential
+        // corporate authorities. They require explicit role grants and
+        // must never be inherited from the platform super-admin wildcard.
+        'governance.proxy.view',
+        'governance.proxy.create_own',
+        'governance.proxy.update_own',
+        'governance.proxy.submit',
+        'governance.proxy.verify_identity',
+        'governance.proxy.verify_document',
+        'governance.proxy.review',
+        'governance.proxy.approve',
+        'governance.proxy.reject',
+        'governance.proxy.suspend',
+        'governance.proxy.revoke',
+        'governance.proxy.audit.view',
     ];
 
     public const MAP = [

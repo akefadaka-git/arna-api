@@ -14,13 +14,14 @@ final class GovernanceSeeder extends Seeder
     /**
      * Run the database seeds.
      *
-     * Chains the three G1 seeders in dependency order. The order is
-     * dictated by two foreign-key references:
+     * Chains the four Governance seeders in dependency order. The order is
+     * dictated by the application and permission foreign-key references:
      *
      *   · `app.governance.access` references the
      *     `platform_applications` row created by the first seeder.
-     *   · `role_has_permissions.permission_id` references the
-     *     permission rows created by the second seeder.
+     *   · `role_has_permissions.permission_id` references permission
+     *     rows created by the second and third seeders; both must run
+     *     before the role matrix is synchronized.
      *
      * See the file-level change-verification block
      * §"Why application-first, then permissions, then roles" for the
@@ -33,6 +34,7 @@ final class GovernanceSeeder extends Seeder
         $this->call([
             GovernanceApplicationSeeder::class,
             GovernancePermissionsSeeder::class,
+            ProxyPermissionsSeeder::class,
             GovernanceRolesSeeder::class,
         ]);
     }

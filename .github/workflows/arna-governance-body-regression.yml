@@ -116,6 +116,9 @@ jobs:
           php -l arna_core/src/Domains/Governance/Http/Controllers/GovernanceAuthorityGrantController.php
           php -l arna_core/src/Domains/Governance/Routes/api.php
           php -l arna_core/src/Domains/Governance/Http/Controllers/GovernanceMeetingAttendanceController.php
+          php -l arna_core/src/Domains/Governance/Database/Seeders/ProxyPermissionsSeeder.php
+          php -l arna_core/src/Domains/Governance/Database/Seeders/GovernanceSeeder.php
+          php -l app/Console/Commands/SeedGovernanceCommand.php
           php -l arna_core/src/Domains/Governance/Database/Migrations/2026_11_02_110000_create_governance_attendance_review_tables.php
           php -l arna_core/src/Domains/Governance/Database/Migrations/2026_11_02_100000_create_governance_meeting_attendance_tables.php
           php -l arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingAttendanceTest.php
