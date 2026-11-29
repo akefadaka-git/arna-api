@@ -70,6 +70,25 @@ final class GovernanceProxyAuthorizationController extends Controller
         ]);
     }
 
+    private function assertTenantRepresentative(?int $representativeUserId, int $tenantId, object $shareholder): void
+    {
+        if (!$representativeUserId) return;
+        if ((int) ($shareholder->user_id ?? 0) === $representativeUserId
+            || (int) ($shareholder->representative_user_id ?? 0) === $representativeUserId) {
+            throw ValidationException::withMessages(['representative_user_id' => 'The shareholder or current representative cannot appoint themselves as proxy.']);
+        }
+        $active = DB::table('users')
+            ->join('tenant_memberships', 'tenant_memberships.user_id', '=', 'users.id')
+            ->where('users.id', $representativeUserId)
+            ->where('users.is_active', true)
+            ->whereNull('users.deleted_at')
+            ->where('tenant_memberships.tenant_id', $tenantId)
+            ->exists();
+        if (!$active) {
+            throw ValidationException::withMessages(['representative_user_id' => 'The selected ARNA account is not an active member of this tenant.']);
+        }
+    }
+
     private function ownedShareholder(int $tenantId, int $shareholderId): object
     {
         $shareholder = DB::table('shareholders')
@@ -146,7 +165,8 @@ final class GovernanceProxyAuthorizationController extends Controller
             'effective_until' => ['nullable', 'date', 'after_or_equal:effective_from'],
         ]);
         $tenantId = $this->tenantId();
-        $this->ownedShareholder($tenantId, (int) $data['shareholder_id']);
+        $shareholder = $this->ownedShareholder($tenantId, (int) $data['shareholder_id']);
+        $this->assertTenantRepresentative(isset($data['representative_user_id']) ? (int) $data['representative_user_id'] : null, $tenantId, $shareholder);
         if (empty($data['representative_user_id'])
             && trim((string) ($data['representative_name_am'] ?? '')) === ''
             && trim((string) ($data['representative_name_en'] ?? '')) === '') {
@@ -198,7 +218,8 @@ final class GovernanceProxyAuthorizationController extends Controller
         ]);
         $tenantId = $this->tenantId();
         $record = $this->authorization($tenantId, $authorization);
-        $this->ownedShareholder($tenantId, (int) $record->shareholder_id);
+        $shareholder = $this->ownedShareholder($tenantId, (int) $record->shareholder_id);
+        $this->assertTenantRepresentative(isset($data['representative_user_id']) ? (int) $data['representative_user_id'] : null, $tenantId, $shareholder);
         if ($record->status !== 'draft' && $record->status !== 'correction_requested') {
             throw new ConflictHttpException('Only draft or correction-requested authorizations may be edited.');
         }
