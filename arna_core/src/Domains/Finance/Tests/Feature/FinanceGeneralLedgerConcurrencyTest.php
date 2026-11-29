@@ -33,7 +33,11 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
     use RefreshDatabase;
 
     /** @var array<int, string> */
-    protected array $connectionsToTransact = [];
+    protected function beginDatabaseTransaction(): void
+    {
+        // Forked MySQL workers must see committed fixture rows. The CI database
+        // is disposable, so this class deliberately does not wrap tests in a transaction.
+    }
 
     protected function setUp(): void
     {
@@ -113,6 +117,7 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
 
         $this->app->instance('request', Request::create('/gl20-mapping-approval'));
         app(TenantContextService::class)->setTenantById((int) $tenant->id);
+        auth()->setUser($actor);
         $this->assertSame((int) $tenant->id, (int) arna_tenant_id());
 
         $approve = static function () use ($actor, $mapping): JournalSourceEntityMapping {
