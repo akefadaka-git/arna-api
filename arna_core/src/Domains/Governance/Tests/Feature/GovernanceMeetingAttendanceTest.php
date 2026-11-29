@@ -1214,7 +1214,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $identityVerifier = $this->createUser('proxy-independence-identity');
         $identityVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $identityVerifier->permissions()->attach($identityPermission->id);
+        $identityVerifier->permissions()->attach([$identityPermission->id, $documentPermission->id]);
         $identityVerifier->load('permissions');
         Sanctum::actingAs($identityVerifier, ['*']);
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.verify-identity', [
