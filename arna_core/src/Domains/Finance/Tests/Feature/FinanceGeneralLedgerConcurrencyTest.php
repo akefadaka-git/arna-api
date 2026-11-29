@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Gate;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Finance\Models\AccountingPeriod;
 use MaaleArna\Arna\Core\Domains\Finance\Models\JournalEntry;
+use MaaleArna\Arna\Core\Domains\Finance\Services\OpeningBalanceService;
 use MaaleArna\Arna\Core\Domains\Finance\Models\JournalSourceEntityMapping;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LedgerAccount;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
@@ -164,6 +165,80 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
         $this->assertSame(AccountingPeriod::OPEN, $period->fresh()->status);
         $this->assertSame(JournalEntry::POSTED, $draft->fresh()->status);
         $this->assertSame(AccountingPeriod::OPEN, $draft->fresh()->period->status);
+    }
+
+    #[Test]
+    public function concurrent_imports_of_one_source_create_exactly_one_opening_balance(): void
+    {
+        [$tenant, $actor, $entity, $period, $cash, $equity] = $this->fixture();
+        $approver = User::factory()->create();
+        $sourceId = (int) DB::table('shareholders')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'shareholder_type' => 'individual',
+            'first_name_en' => 'GL20 Opening Balance Source',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $mapping = JournalSourceEntityMapping::query()->create([
+            'tenant_id' => $tenant->id,
+            'legal_entity_id' => $entity->id,
+            'source_type' => 'shareholder',
+            'source_id' => (string) $sourceId,
+            'created_by' => $actor->id,
+            'mapping_reason' => 'GL-20 concurrent opening-balance fixture',
+        ]);
+        $mapping->forceFill([
+            'status' => JournalSourceEntityMapping::STATUS_APPROVED,
+            'approved_by' => $approver->id,
+            'approved_at' => now(),
+        ])->save();
+
+        $import = static function (string $key) use ($tenant, $actor, $entity, $cash, $equity, $sourceId): JournalEntry {
+            return app(OpeningBalanceService::class)->createDraft(
+                (int) $tenant->id,
+                (int) $actor->id,
+                [
+                    'legal_entity_id' => $entity->id,
+                    'journal_number' => strtoupper($key),
+                    'effective_date' => '2026-10-01',
+                    'description' => 'Concurrent source import',
+                    'currency' => 'ETB',
+                    'idempotency_key' => $key,
+                ],
+                [
+                    ['account_id' => $cash->id, 'debit_amount' => '10.0000', 'credit_amount' => '0'],
+                    ['account_id' => $equity->id, 'debit_amount' => '0', 'credit_amount' => '10.0000'],
+                ],
+                [
+                    'source_record_type' => 'shareholder',
+                    'source_reference' => (string) $sourceId,
+                    'evidence_reference' => 'documents/finance/gl20-concurrent-opening-balance.pdf',
+                    'evidence_sha256' => str_repeat('a', 64),
+                ],
+            );
+        };
+
+        $results = $this->raceWithRowLock(
+            'journal_source_entity_mappings',
+            (int) $mapping->id,
+            static fn () => $import('gl20-opening-import-a'),
+            static fn () => $import('gl20-opening-import-b'),
+        );
+
+        $this->assertSame(1, count(array_filter($results, static fn (array $r): bool => $r['outcome'] === 'success')));
+        $this->assertSame(1, count(array_filter($results, static fn (array $r): bool => $r['outcome'] === 'exception')));
+        $this->assertSame(1, JournalEntry::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('legal_entity_id', $entity->id)
+            ->where('journal_type', 'opening_balance')
+            ->count());
+        $this->assertSame(1, DB::table('journal_opening_balance_provenance')
+            ->where('tenant_id', $tenant->id)
+            ->where('legal_entity_id', $entity->id)
+            ->where('source_record_type', 'shareholder')
+            ->where('source_reference', (string) $sourceId)
+            ->count());
     }
 
     private function fixture(): array
