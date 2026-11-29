@@ -30,6 +30,15 @@ final class LegalEntityResource extends JsonResource
             'name_en' => $this->name_en,
             'base_currency' => $this->base_currency,
             'status' => $this->status,
+            'accounting_profile' => $this->whenLoaded('accountingProfile', fn () => [
+                'accounting_basis' => $this->accountingProfile->accounting_basis,
+                'functional_currency' => $this->accountingProfile->functional_currency,
+                'reporting_currency' => $this->accountingProfile->reporting_currency,
+                'fiscal_year_start_month' => $this->accountingProfile->fiscal_year_start_month,
+                'fiscal_year_start_day' => $this->accountingProfile->fiscal_year_start_day,
+                'calendar_system' => $this->accountingProfile->calendar_system,
+                'status' => $this->accountingProfile->status,
+            ]),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
