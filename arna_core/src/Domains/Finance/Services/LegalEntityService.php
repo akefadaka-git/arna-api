@@ -65,7 +65,7 @@ final class LegalEntityService
                 'accounting_profile' => ['Only accrual accounting, entity-functional currency reporting, and Gregorian stored dates are currently supported.'],
             ]);
         }
-        if (($month === null) !== ($day === null) || ($month !== null && ($month < 1 || $month > 12 || $day < 1 || $day > 31 || !checkdate($month, $day, 2024)))) {
+        if (($month === null) !== ($day === null) || ($month !== null && ($month < 1 || $month > 12 || $day < 1 || $day > 31 || !checkdate($month, $day, 2023)))) {
             throw ValidationException::withMessages([
                 'accounting_profile.fiscal_year_start' => ['Fiscal-year start month and day must both be omitted or form a valid calendar date.'],
             ]);
