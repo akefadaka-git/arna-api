@@ -17,6 +17,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Events\JournalCancelled;
 use MaaleArna\Arna\Core\Domains\Finance\Events\JournalReversed;
 use MaaleArna\Arna\Core\Domains\Finance\Models\AccountingPeriod;
 use MaaleArna\Arna\Core\Domains\Finance\Models\JournalEntry;
+use MaaleArna\Arna\Core\Domains\Finance\Models\JournalOpeningBalanceProvenance;
 use MaaleArna\Arna\Core\Domains\Finance\Models\JournalLine;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LedgerAccount;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
@@ -39,10 +40,39 @@ final class JournalEntryService
      */
     public function createDraft(int $tenantId, int $actorId, array $header, array $lines): JournalEntry
     {
+        return $this->createDraftInternal($tenantId, $actorId, $header, $lines, false);
+    }
+
+    /**
+     * Dedicated system-service path for opening balances. Ordinary callers
+     * continue to use createDraft(), which rejects OPENING_BALANCE.
+     *
+     * @param array<string, mixed> $header
+     * @param list<array<string, mixed>> $lines
+     */
+    public function createOpeningBalanceDraft(int $tenantId, int $actorId, array $header, array $lines): JournalEntry
+    {
+        $header['journal_type'] = JournalEntryType::OPENING_BALANCE->value;
+
+        return $this->createDraftInternal($tenantId, $actorId, $header, $lines, true);
+    }
+
+    /**
+     * @param array<string, mixed> $header
+     * @param list<array<string, mixed>> $lines
+     */
+    private function createDraftInternal(
+        int $tenantId,
+        int $actorId,
+        array $header,
+        array $lines,
+        bool $allowOpeningBalance,
+    ): JournalEntry
+    {
         $typeValue = (string) ($header['journal_type'] ?? JournalEntryType::STANDARD->value);
         $journalType = JournalEntryType::tryFrom($typeValue);
 
-        if ($journalType === null || !$journalType->isOrdinaryManualEntryAllowed()) {
+        if ($journalType === null || (!$journalType->isOrdinaryManualEntryAllowed() && !($allowOpeningBalance && $journalType === JournalEntryType::OPENING_BALANCE))) {
             throw ValidationException::withMessages([
                 'journal_type' => 'Only standard or adjusting journals may be created through the ordinary draft workflow.',
             ]);
@@ -212,6 +242,43 @@ final class JournalEntryService
                 throw ValidationException::withMessages(['reason' => 'A cancellation reason is required.']);
             }
 
+            if ($type === JournalEntryType::OPENING_BALANCE) {
+                $provenance = JournalOpeningBalanceProvenance::query()
+                    ->where('tenant_id', $tenantId)
+                    ->where('legal_entity_id', $entry->legal_entity_id)
+                    ->where('journal_entry_id', $entry->id)
+                    ->whereDate('effective_date', $entry->effective_date->toDateString())
+                    ->where('currency', $entry->currency)
+                    ->where('created_by', $entry->created_by)
+                    ->first();
+
+                if (!$provenance
+                    || trim((string) $provenance->source_record_type) === ''
+                    || trim((string) $provenance->source_reference) === ''
+                    || trim((string) $provenance->evidence_reference) === ''
+                    || !preg_match('/^[a-f0-9]{64}$/', (string) $provenance->evidence_sha256)) {
+                    throw ValidationException::withMessages([
+                        'provenance' => 'A complete, matching immutable evidence record is required before an opening balance can be posted.',
+                    ]);
+                }
+
+                $provenanceSourceType = JournalSourceType::tryFrom((string) $provenance->source_record_type);
+                if ($provenanceSourceType === null || !$provenanceSourceType->requiresSourceReference()) {
+                    throw ValidationException::withMessages([
+                        'provenance' => 'The opening-balance source type is not enabled for authoritative ownership verification.',
+                    ]);
+                }
+
+                // The resolver rechecks source existence and approved tenant/entity
+                // mapping inside this posting transaction. Revocation is fail-closed.
+                $this->sourceReferenceResolvers->assertValid(
+                    $provenanceSourceType,
+                    (string) $provenance->source_reference,
+                    $tenantId,
+                    (int) $entry->legal_entity_id,
+                );
+            }
+
             $period = AccountingPeriod::query()->where('tenant_id', $tenantId)
                 ->where('legal_entity_id', $entry->legal_entity_id)
                 ->lockForUpdate()->findOrFail($entry->accounting_period_id);
@@ -260,7 +327,7 @@ final class JournalEntryService
                 if (!$original || $original->status !== JournalEntry::POSTED || $original->reversal_of_id !== null) {
                     throw ValidationException::withMessages(['reversal_of_id' => 'The referenced journal is not eligible for reversal.']);
                 }
-            } elseif ($entry->reversal_of_id !== null || !$type->isOrdinaryManualEntryAllowed()) {
+            } elseif ($entry->reversal_of_id !== null || (!$type->isOrdinaryManualEntryAllowed() && $type !== JournalEntryType::OPENING_BALANCE)) {
                 throw ValidationException::withMessages(['journal_type' => 'This journal type is not permitted through the ordinary posting workflow.']);
             }
 
