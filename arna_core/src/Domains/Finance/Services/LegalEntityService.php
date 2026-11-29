@@ -52,7 +52,10 @@ final class LegalEntityService
             ]);
         }
 
-        $profile = is_array($data['accounting_profile'] ?? null) ? $data['accounting_profile'] : [];
+        if (array_key_exists('accounting_profile', $data) && !is_array($data['accounting_profile'])) {
+            throw ValidationException::withMessages(['accounting_profile' => ['Accounting profile must be an object.']]);
+        }
+        $profile = $data['accounting_profile'] ?? [];
         $basis = strtolower(trim((string) ($profile['accounting_basis'] ?? 'accrual')));
         $functionalCurrency = strtoupper(trim((string) ($profile['functional_currency'] ?? $currency)));
         $reportingCurrency = strtoupper(trim((string) ($profile['reporting_currency'] ?? $functionalCurrency)));
