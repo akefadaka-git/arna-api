@@ -47,6 +47,12 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
         if (DB::getDriverName() !== 'mysql' || !function_exists('pcntl_fork')) {
             $this->markTestSkipped('GL-20 concurrency tests require MySQL and pcntl.');
         }
+
+        // Keep Finance evidence fixtures off the shared default local disk so
+        // later Documents tests start with an empty storage namespace.
+        Storage::fake('local');
+        Storage::fake('finance-evidence-test');
+        config(['arna.documents.evidence_disk' => 'finance-evidence-test']);
     }
 
     #[Test]
