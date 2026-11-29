@@ -270,11 +270,12 @@ final class GovernanceMeetingAttendanceController extends Controller
             throw ValidationException::withMessages(['principal_type' => 'Proxy principal type does not match this meeting body.']);
         }
 
-        $deadline = $isGa ? $startsAt->subDays(3) : $startsAt->subHours(3);
+        // The governing instrument's proxy filing deadline has not yet been
+        // verified. Do not enforce the former hard-coded GA/Board offsets.
+        // The legacy column is retained for compatibility and records the
+        // meeting start as the latest operational cutoff, not a legal claim.
+        $deadline = $startsAt;
         $submittedAt = CarbonImmutable::now();
-        if ($submittedAt->greaterThan($deadline)) {
-            throw ValidationException::withMessages(['submitted_at' => 'The proxy submission deadline has passed.']);
-        }
 
         if ($isGa) {
             $principalExists = DB::table('shareholders')
