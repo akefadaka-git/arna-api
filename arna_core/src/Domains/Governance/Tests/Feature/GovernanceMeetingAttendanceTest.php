@@ -307,7 +307,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $reviewer = $this->createUser('proxy-reviewer');
         $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $reviewer->permissions()->attach($this->proxyReviewPermission->id);
+        $reviewer->permissions()->attach($this->proxyApprovePermission->id);
         $reviewer->load('permissions');
         Sanctum::actingAs($reviewer, ['*']);
 
