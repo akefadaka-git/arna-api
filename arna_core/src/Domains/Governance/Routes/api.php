@@ -529,4 +529,36 @@ Route::name('api.governance.')->group(static function (): void {
     Route::post('/elections/{election}/candidates/{candidate}/eligibility-decision', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'decide'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidates.eligibility-decision');
 
+
+    // Shareholder proxy authorization lifecycle (A3).
+    Route::get('/proxy-authorizations/mine', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'mine'])
+        ->name('proxy-authorizations.mine');
+    Route::get('/proxy-authorizations', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'index'])
+        ->middleware('auth.permission:governance.proxy.view')->name('proxy-authorizations.index');
+    Route::post('/proxy-authorizations', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'store'])
+        ->middleware('auth.permission:governance.proxy.create_own')->name('proxy-authorizations.store');
+    Route::get('/proxy-authorizations/{authorization}', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'show'])
+        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.view')->name('proxy-authorizations.show');
+    Route::patch('/proxy-authorizations/{authorization}', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'update'])
+        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.update_own')->name('proxy-authorizations.update');
+    Route::post('/proxy-authorizations/{authorization}/documents', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'attachDocument'])
+        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.update_own')->name('proxy-authorizations.documents.store');
+    Route::post('/proxy-authorizations/{authorization}/submit', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'submit'])
+        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.submit')->name('proxy-authorizations.submit');
+    Route::post('/proxy-authorizations/{authorization}/verify-identity', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'verifyIdentity'])
+        ->whereNumber('authorization')->name('proxy-authorizations.verify-identity');
+    Route::post('/proxy-authorizations/{authorization}/verify-documents', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'verifyDocuments'])
+        ->whereNumber('authorization')->name('proxy-authorizations.verify-documents');
+    Route::post('/proxy-authorizations/{authorization}/review', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'review'])
+        ->whereNumber('authorization')->name('proxy-authorizations.review');
+    Route::post('/proxy-authorizations/{authorization}/decision', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'decide'])
+        ->whereNumber('authorization')->name('proxy-authorizations.decision');
+    Route::post('/proxy-authorizations/{authorization}/suspend', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'suspend'])
+        ->whereNumber('authorization')->name('proxy-authorizations.suspend');
+    Route::post('/proxy-authorizations/{authorization}/revoke', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'revoke'])
+        ->whereNumber('authorization')->name('proxy-authorizations.revoke');
+    Route::post('/meetings/{meeting}/proxy-authorizations/{authorization}', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'assignMeeting'])
+        ->whereNumber('meeting')->whereNumber('authorization')
+        ->middleware('auth.permission:governance.proxy.approve')->name('meetings.proxy-authorizations.assign');
+
 });
