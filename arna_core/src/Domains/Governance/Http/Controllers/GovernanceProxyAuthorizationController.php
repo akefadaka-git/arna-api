@@ -544,7 +544,6 @@ final class GovernanceProxyAuthorizationController extends Controller
                 throw new ConflictHttpException('Limited proxy authority does not include meeting attendance.');
             }
         }
-        $this->event($tenantId, $authorization, 'meeting.assigned', $record->status, $record->status, ['meeting_id' => $meeting]);
         try {
             $id = DB::table('governance_meeting_proxies')->insertGetId([
                 'tenant_id' => $tenantId, 'meeting_id' => $meeting, 'authorization_id' => $authorization,
