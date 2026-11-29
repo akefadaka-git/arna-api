@@ -797,6 +797,130 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             ->where('authorization_id', $authorizationId)->where('event_type', 'meeting.assigned')->count());
     }
 
+    public function test_proxy_authorization_runs_private_evidence_and_separated_verification_review_and_approval_lifecycle(): void
+    {
+        DB::table('shareholders')->where('id', $this->shareholderId)
+            ->update(['user_id' => $this->admin->id]);
+        Sanctum::actingAs($this->admin, ['*']);
+
+        $created = $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->postJson(route('api.governance.proxy-authorizations.store'), [
+                'shareholder_id' => $this->shareholderId,
+                'representative_name_en' => 'Lifecycle Representative',
+                'representative_identity_number' => 'IDENTITY-LIFECYCLE-001',
+                'authority_scope' => 'general',
+                'effective_from' => now()->toDateString(),
+            ])->assertCreated();
+        $authorizationId = (int) $created->json('data.id');
+
+        $makeFile = function (string $name, string $mime, bool $public = false): int {
+            return (int) DB::table('files')->insertGetId([
+                'user_id' => $this->admin->id,
+                'tenant_id' => $this->tenant->id,
+                'original_name' => $name,
+                'display_name_en' => $name,
+                'name' => $name,
+                'mime_type' => $mime,
+                'extension' => $mime === 'application/pdf' ? 'pdf' : 'jpg',
+                'size' => 128,
+                'path' => 'proxy-evidence/' . $name,
+                'disk' => 'local',
+                'version' => 1,
+                'parent_file_id' => null,
+                'status' => 'published',
+                'is_public' => $public,
+                'metadata' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        };
+        $publicFileId = $makeFile('public-proxy.pdf', 'application/pdf', true);
+        $invalidMimeFileId = $makeFile('invalid-proxy.txt', 'text/plain');
+        $instrumentFileId = $makeFile('signed-instrument.pdf', 'application/pdf');
+        $identityFileId = $makeFile('representative-id.jpg', 'image/jpeg');
+
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+        $attachRoute = route('api.governance.proxy-authorizations.documents.store', ['authorization' => $authorizationId]);
+        $this->withHeaders($headers)->postJson($attachRoute, [
+            'file_id' => $publicFileId, 'document_type' => 'signed_instrument',
+        ])->assertUnprocessable();
+        $this->withHeaders($headers)->postJson($attachRoute, [
+            'file_id' => $invalidMimeFileId, 'document_type' => 'signed_instrument',
+        ])->assertUnprocessable();
+
+        $instrument = $this->withHeaders($headers)->postJson($attachRoute, [
+            'file_id' => $instrumentFileId, 'document_type' => 'signed_instrument',
+        ])->assertCreated();
+        $identity = $this->withHeaders($headers)->postJson($attachRoute, [
+            'file_id' => $identityFileId, 'document_type' => 'representative_identity',
+        ])->assertCreated();
+
+        $this->withHeaders($headers)
+            ->postJson(route('api.governance.proxy-authorizations.submit', ['authorization' => $authorizationId]))
+            ->assertOk()->assertJsonPath('data.status', 'submitted');
+
+        $identityVerifier = $this->createUser('proxy-identity-verifier');
+        $identityVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $identityPermission = $this->createPermission('governance.proxy.verify_identity');
+        $identityVerifier->permissions()->attach($identityPermission->id);
+        $identityVerifier->load('permissions');
+        Sanctum::actingAs($identityVerifier, ['*']);
+        $this->withHeaders($headers)
+            ->postJson(route('api.governance.proxy-authorizations.verify-identity', ['authorization' => $authorizationId]), [
+                'decision' => 'verified', 'note' => 'Identity evidence matched.',
+            ])->assertOk()->assertJsonPath('data.identity_verification_status', 'verified');
+
+        $documentVerifier = $this->createUser('proxy-document-verifier');
+        $documentVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $documentPermission = $this->createPermission('governance.proxy.verify_document');
+        $documentVerifier->permissions()->attach($documentPermission->id);
+        $documentVerifier->load('permissions');
+        Sanctum::actingAs($documentVerifier, ['*']);
+        foreach ([$instrument, $identity] as $documentResponse) {
+            $this->withHeaders($headers)
+                ->postJson(route('api.governance.proxy-authorizations.verify-documents', ['authorization' => $authorizationId]), [
+                    'document_id' => (int) $documentResponse->json('data.id'),
+                    'decision' => 'verified',
+                    'note' => 'Document checked against the original.',
+                ])->assertOk();
+        }
+        $this->assertDatabaseHas('governance_proxy_authorizations', [
+            'id' => $authorizationId,
+            'document_verification_status' => 'verified',
+            'document_verified_by' => $documentVerifier->id,
+        ]);
+
+        $reviewer = $this->createUser('proxy-lifecycle-reviewer');
+        $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $reviewPermission = $this->createPermission('governance.proxy.review');
+        $reviewer->permissions()->attach($reviewPermission->id);
+        $reviewer->load('permissions');
+        Sanctum::actingAs($reviewer, ['*']);
+        $this->withHeaders($headers)
+            ->postJson(route('api.governance.proxy-authorizations.review', ['authorization' => $authorizationId]), [
+                'decision' => 'reviewed', 'reason' => 'Identity and required evidence independently verified.',
+            ])->assertOk()->assertJsonPath('data.status', 'reviewed');
+
+        $approver = $this->createUser('proxy-lifecycle-approver');
+        $approver->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $approvePermission = $this->createPermission('governance.proxy.approve');
+        $approver->permissions()->attach($approvePermission->id);
+        $approver->load('permissions');
+        Sanctum::actingAs($approver, ['*']);
+        $this->withHeaders($headers)
+            ->postJson(route('api.governance.proxy-authorizations.approve', ['authorization' => $authorizationId]), [
+                'reason' => 'Independent approval after all verification stages.',
+            ])->assertOk()->assertJsonPath('data.status', 'approved');
+
+        $this->assertDatabaseHas('governance_proxy_events', [
+            'authorization_id' => $authorizationId, 'event_type' => 'submitted',
+        ]);
+        $this->assertDatabaseHas('governance_proxy_events', [
+            'authorization_id' => $authorizationId, 'event_type' => 'decision.approved',
+            'actor_id' => $approver->id,
+        ]);
+    }
+
     private function createApprovedProxyAuthorization(array $overrides = []): int
     {
         $now = now();
