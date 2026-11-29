@@ -148,4 +148,28 @@ final class TenantMembershipLifecycleTest extends TestCase
 
         return [$tenant, $member, $actor];
     }
+
+    public function test_membership_suspension_advances_only_the_members_tenant_permission_generation(): void
+    {
+        [$tenant, $member, $actor] = $this->createMembership();
+
+        $cache = Cache::store();
+        $tenantVersionKey = sprintf('auth:user_tenant_version:%d:%d', $member->id, $tenant->id);
+        $otherTenantVersionKey = sprintf('auth:user_tenant_version:%d:%d', $member->id, $tenant->id + 1000);
+        $cache->put($tenantVersionKey, 0, 31536000);
+        $cache->put($otherTenantVersionKey, 0, 31536000);
+
+        app(TenantMembershipService::class)->suspend(
+            (int) $tenant->id,
+            (int) $member->id,
+            $actor,
+            'Cache invalidation regression',
+        );
+
+        $this->assertSame(1, $cache->get($tenantVersionKey));
+        $this->assertSame(0, $cache->get($otherTenantVersionKey));
+    }
+
+
+
 }
