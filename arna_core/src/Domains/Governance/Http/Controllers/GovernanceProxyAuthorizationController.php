@@ -362,8 +362,43 @@ final class GovernanceProxyAuthorizationController extends Controller
 
     public function verifyDocuments(Request $request, int $authorization): JsonResponse
     {
-        $data = $request->validate(['decision' => ['required', 'in:verified,failed'], 'note' => ['nullable', 'string', 'max:2000']]);
-        return $this->verifyStage($request, $authorization, 'document', $data);
+        $data = $request->validate([
+            'document_id' => ['required', 'integer', 'min:1'],
+            'decision' => ['required', 'in:verified,failed'],
+            'note' => ['nullable', 'string', 'max:2000'],
+        ]);
+        $tenantId = $this->tenantId();
+        app(AuthorizationService::class)->requirePermission('governance.proxy.verify_document', $request->user(), $tenantId);
+        $record = $this->authorization($tenantId, $authorization, true);
+        if ($record->status !== 'submitted') throw new ConflictHttpException('Only submitted authorizations may be verified.');
+        if ((int) $record->submitted_by === $this->actorId()
+            || (int) ($record->identity_verified_by ?? 0) === $this->actorId()) {
+            throw new ConflictHttpException('The document verifier must be independent of the submitter and identity verifier.');
+        }
+        $document = DB::table('governance_proxy_documents')->where('tenant_id', $tenantId)
+            ->where('authorization_id', $authorization)->where('id', $data['document_id'])->first();
+        if (!$document) throw new NotFoundHttpException('Proxy evidence document was not found.');
+        DB::table('governance_proxy_documents')->where('tenant_id', $tenantId)->where('id', $document->id)->update([
+            'verification_status' => $data['decision'], 'verified_by' => $this->actorId(),
+            'verified_at' => now(), 'verification_note' => $data['note'] ?? null, 'updated_at' => now(),
+        ]);
+        $documents = DB::table('governance_proxy_documents')->where('tenant_id', $tenantId)
+            ->where('authorization_id', $authorization)->get(['verification_status']);
+        $allVerified = $documents->isNotEmpty() && $documents->every(fn ($item): bool => $item->verification_status === 'verified');
+        $anyFailed = $documents->contains('verification_status', 'failed');
+        $parentStatus = $allVerified ? 'verified' : ($anyFailed ? 'failed' : 'pending');
+        DB::table('governance_proxy_authorizations')->where('tenant_id', $tenantId)->where('id', $authorization)->update([
+            'document_verification_status' => $parentStatus,
+            'document_verified_by' => $parentStatus === 'pending' ? null : $this->actorId(),
+            'document_verified_at' => $parentStatus === 'pending' ? null : now(),
+            'updated_at' => now(),
+        ]);
+        $this->event($tenantId, $authorization, 'document.verification', $record->status, $record->status, [
+            'document_id' => (int) $document->id, 'decision' => $data['decision'], 'note' => $data['note'] ?? null,
+            'aggregate_status' => $parentStatus,
+        ]);
+        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.document.verification', 'የሰነድ ማረጋገጫ ተዘምኗል', 'Proxy document verification updated', $data['note'] ?? 'የሰነድ ሁኔታ ተዘምኗል።', $data['note'] ?? 'A proxy evidence document status was updated.');
+        return response()->json(['success' => true, 'data' => $this->authorization($tenantId, $authorization)]);
     }
 
     private function verifyStage(Request $request, int $authorization, string $stage, array $data): JsonResponse
@@ -382,10 +417,6 @@ final class GovernanceProxyAuthorizationController extends Controller
         DB::table('governance_proxy_authorizations')->where('tenant_id', $tenantId)->where('id', $authorization)->update([
             $statusColumn => $data['decision'], $actorColumn => $this->actorId(), $timeColumn => now(), 'updated_at' => now(),
         ]);
-        if ($stage === 'document') {
-            DB::table('governance_proxy_documents')->where('tenant_id', $tenantId)->where('authorization_id', $authorization)
-                ->update(['verification_status' => $data['decision'], 'verified_by' => $this->actorId(), 'verified_at' => now(), 'verification_note' => $data['note'] ?? null, 'updated_at' => now()]);
-        }
         $this->event($tenantId, $authorization, $stage . '.verification', $record->status, $record->status, ['decision' => $data['decision'], 'note' => $data['note'] ?? null]);
         $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.' . $stage . '.verification', $data['decision'] === 'verified' ? 'ማረጋገጫ ተጠናቋል' : 'የማረጋገጫ ችግር ተገኝቷል', $stage === 'identity' ? 'Identity verification updated' : 'Document verification updated', $data['note'] ?? 'የማረጋገጫ ሁኔታ ተቀይሯል።', $data['note'] ?? 'A verification status was updated.');
         return response()->json(['success' => true, 'data' => $this->authorization($tenantId, $authorization)]);
