@@ -376,7 +376,7 @@ Route::name('api.governance.')->group(static function (): void {
         ->name('meetings.proxies.store');
     Route::patch('/proxies/{proxy}/review', [GovernanceMeetingAttendanceController::class, 'reviewProxy'])
         ->whereNumber('proxy')
-        ->middleware('auth.permission:governance.proxy.approve')
+        ->middleware('auth.permission:governance.proxy.review')
         ->name('proxies.review');
     Route::post('/meetings/{meeting}/penalties', [GovernanceMeetingAttendanceController::class, 'assessPenalty'])
         ->whereNumber('meeting')
