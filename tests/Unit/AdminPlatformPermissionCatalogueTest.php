@@ -22,6 +22,20 @@ final class AdminPlatformPermissionCatalogueTest extends TestCase
             'platform.domains.read',
             'platform.audit.read',
             'platform.security.read',
+            'platform.domains.manage',
+            'platform.domains.verify',
+            'platform.settings.read',
+            'platform.settings.manage',
+            'platform.settings.approve',
+            'platform.configuration.read',
+            'platform.configuration.manage',
+            'platform.configuration.approve',
+            'platform.integrations.read',
+            'platform.operations.read',
+            'platform.providers.actions.read',
+            'platform.providers.actions.request',
+            'platform.providers.actions.approve',
+            'platform.providers.actions.owner-authorize',
         ] as $slug) {
             $this->assertArrayHasKey($slug, $rows, sprintf('Missing permission %s', $slug));
             $this->assertSame('global', $rows[$slug]['scope'], sprintf('Permission %s must be global', $slug));
