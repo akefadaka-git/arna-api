@@ -55,12 +55,14 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
     public function ordinary_manual_workflow_cannot_create_opening_balance_type(): void
     {
         [$tenant, $actor, $entity, $cash, $equity] = $this->fixture();
+        $header = $this->header($entity, 'ob-manual-bypass');
+        $header['journal_type'] = 'opening_balance';
 
         try {
             app(JournalEntryService::class)->createDraft(
                 (int) $tenant->id,
                 (int) $actor->id,
-                $this->header($entity, 'ob-manual-bypass'),
+                $header,
                 $this->lines($cash, $equity),
             );
             $this->fail('The ordinary journal workflow must reject opening_balance.');
