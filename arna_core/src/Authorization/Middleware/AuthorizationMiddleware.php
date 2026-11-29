@@ -347,6 +347,7 @@ final class AuthorizationMiddleware
      */
     private function inferResourceFromPermission(string $permissionSlug): ?string
     {
+        $permissionSlug = explode('|', $permissionSlug, 2)[0];
         $parts = explode('.', $permissionSlug);
 
         if (count($parts) < 3) {
@@ -373,13 +374,23 @@ final class AuthorizationMiddleware
             return $routeApplication;
         }
 
-        // 2. Header.
+        // 2. Registered application route prefix (for domain route groups such as /api/finance).
+        $pathSegments = explode('/', trim($request->path(), '/'));
+        if (($pathSegments[0] ?? null) === 'api' && isset($pathSegments[1])) {
+            $applicationSlugs = config('arna.applications', []);
+            $slugs = array_column($applicationSlugs, 'slug');
+            if (in_array($pathSegments[1], $slugs, true)) {
+                return $pathSegments[1];
+            }
+        }
+
+        // 3. Header.
         $headerApp = $request->header('X-Application');
         if (is_string($headerApp) && $headerApp !== '') {
             return $headerApp;
         }
 
-        // 3. Subdomain, when it matches a configured application slug.
+        // 4. Subdomain, when it matches a configured application slug.
         $host = $request->getHost();
         $parts = explode('.', $host);
         if (count($parts) >= 3) {
