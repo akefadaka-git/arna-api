@@ -63,6 +63,11 @@ final class JournalEntry extends Model
         return $this->belongsTo(self::class, 'reversal_of_id');
     }
 
+    public function openingBalanceProvenance(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(JournalOpeningBalanceProvenance::class, 'journal_entry_id');
+    }
+
     public function lines(): HasMany
     {
         return $this->hasMany(JournalLine::class, 'journal_entry_id');
