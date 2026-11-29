@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders;
+namespace MaaleArna\Arna\Core\Domains\Governance\Database\Seeders;
 
-use Illuminate\\Database\\Seeder;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
+use Illuminate\Database\Seeder;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
 
 /**
  * Registers the least-privilege proxy permission vocabulary.
