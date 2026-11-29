@@ -121,7 +121,7 @@ final class GovernanceProxyAuthorizationController extends Controller
                 'resource_ref' => ['type' => 'proxy_authorization', 'id' => $authorizationId],
                 'dedupe_key' => $eventKey . ':' . $authorizationId . ':' . now()->format('YmdHis'),
             ]);
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             // The lifecycle event remains authoritative if delivery fails;
             // notification delivery failure is logged, never reported as a
             // failed authorization transition after the transition committed.
