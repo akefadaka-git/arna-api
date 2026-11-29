@@ -142,7 +142,7 @@ Artisan::command('governance:expire-proxy-authorizations', function (): int {
     }
 
     $this->info("Expired {$expiredCount} proxy authorization(s).");
-    return self::SUCCESS;
+    return 0;
 })->purpose('Expire proxy authorizations after their effective-until date');
 
 Schedule::command('governance:expire-proxy-authorizations')->everyMinute()->withoutOverlapping();
