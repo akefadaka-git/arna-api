@@ -980,7 +980,8 @@ final class FinanceGeneralLedgerTest extends TestCase
     #[Test]
     public function opening_balance_draft_and_immutable_provenance_are_created_together(): void
     {
-        [$tenant, $user, $entity, $period, $cash, $equity, $sourceId] = $this->ledgerFixture();
+        [$tenant, $user, $entity, $period, $cash, $equity] = $this->ledgerFixture();
+        $sourceId = $this->createApprovedShareholderSource((int) $tenant->id, (int) $entity->id, (int) $user->id);
         $draft = app(OpeningBalanceService::class)->createDraft((int) $tenant->id, (int) $user->id, [
             'legal_entity_id' => $entity->id,
             'journal_number' => 'OB-GL11-0001',
@@ -1046,7 +1047,8 @@ final class FinanceGeneralLedgerTest extends TestCase
     #[Test]
     public function opening_balance_provenance_rejects_missing_evidence_and_duplicate_source_imports(): void
     {
-        [$tenant, $user, $entity, $period, $cash, $equity, $sourceId] = $this->ledgerFixture();
+        [$tenant, $user, $entity, $period, $cash, $equity] = $this->ledgerFixture();
+        $sourceId = $this->createApprovedShareholderSource((int) $tenant->id, (int) $entity->id, (int) $user->id);
         $service = app(OpeningBalanceService::class);
         $header = [
             'legal_entity_id' => $entity->id,
@@ -1113,8 +1115,13 @@ final class FinanceGeneralLedgerTest extends TestCase
             'is_posting_allowed' => true, 'status' => 'active',
         ]);
 
+        return [$tenant, $user, $entity, $period, $cash, $equity];
+    }
+
+    private function createApprovedShareholderSource(int $tenantId, int $entityId, int $creatorId): int
+    {
         $sourceId = (int) DB::table('shareholders')->insertGetId([
-            'tenant_id' => $tenant->id,
+            'tenant_id' => $tenantId,
             'shareholder_type' => 'individual',
             'first_name_en' => 'GL-11 Source Record',
             'is_active' => true,
@@ -1123,11 +1130,11 @@ final class FinanceGeneralLedgerTest extends TestCase
         ]);
         $approver = User::factory()->create();
         $mapping = JournalSourceEntityMapping::query()->create([
-            'tenant_id' => $tenant->id,
-            'legal_entity_id' => $entity->id,
+            'tenant_id' => $tenantId,
+            'legal_entity_id' => $entityId,
             'source_type' => 'shareholder',
             'source_id' => (string) $sourceId,
-            'created_by' => $user->id,
+            'created_by' => $creatorId,
             'mapping_reason' => 'Approved GL-11 source fixture',
         ]);
         $mapping->forceFill([
@@ -1136,7 +1143,7 @@ final class FinanceGeneralLedgerTest extends TestCase
             'approved_at' => now(),
         ])->save();
 
-        return [$tenant, $user, $entity, $period, $cash, $equity, $sourceId];
+        return $sourceId;
     }
 
     public function test_posted_journal_event_is_persisted_and_leased_for_delivery(): void
