@@ -15,6 +15,10 @@ use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Notifications\Services\NotificationService;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 
 /**
  * Shareholder proxy authorization lifecycle.
@@ -225,7 +229,8 @@ final class GovernanceProxyAuthorizationController extends Controller
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-        $this->event($tenantId, $id, 'created', null, 'draft', ['reference_code' => $reference]);\n        $this->notifyApplicant($tenantId, (int) $data['shareholder_id'], $id, 'governance.proxy.created', 'ረቂቅ ውክልና ተፈጥሯል', 'Proxy draft created', 'የውክልና ማመልከቻዎ ተፈጥሯል።', 'Your proxy authorization draft was created.');
+        $this->event($tenantId, $id, 'created', null, 'draft', ['reference_code' => $reference]);
+        $this->notifyApplicant($tenantId, (int) $data['shareholder_id'], $id, 'governance.proxy.created', 'ረቂቅ ውክልና ተፈጥሯል', 'Proxy draft created', 'የውክልና ማመልከቻዎ ተፈጥሯል።', 'Your proxy authorization draft was created.');
         return response()->json(['success' => true, 'data' => $this->authorization($tenantId, $id)], 201);
     }
 
@@ -318,7 +323,8 @@ final class GovernanceProxyAuthorizationController extends Controller
             'status' => 'submitted', 'submitted_at' => now(), 'submitted_by' => $this->actorId(), 'updated_at' => now(),
             'identity_verification_status' => 'pending', 'document_verification_status' => 'pending',
         ]);
-        $this->event($tenantId, $authorization, 'submitted', $record->status, 'submitted');\n        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.submitted', 'ውክልና ተልኳል', 'Proxy submitted', 'ውክልናዎ ለማንነትና ሰነድ ማረጋገጫ ተልኳል።', 'Your proxy authorization was submitted for independent verification.');
+        $this->event($tenantId, $authorization, 'submitted', $record->status, 'submitted');
+        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.submitted', 'ውክልና ተልኳል', 'Proxy submitted', 'ውክልናዎ ለማንነትና ሰነድ ማረጋገጫ ተልኳል።', 'Your proxy authorization was submitted for independent verification.');
         return response()->json(['success' => true, 'data' => $this->authorization($tenantId, $authorization)]);
     }
 
@@ -354,7 +360,8 @@ final class GovernanceProxyAuthorizationController extends Controller
             DB::table('governance_proxy_documents')->where('tenant_id', $tenantId)->where('authorization_id', $authorization)
                 ->update(['verification_status' => $data['decision'], 'verified_by' => $this->actorId(), 'verified_at' => now(), 'verification_note' => $data['note'] ?? null, 'updated_at' => now()]);
         }
-        $this->event($tenantId, $authorization, $stage . '.verification', $record->status, $record->status, ['decision' => $data['decision'], 'note' => $data['note'] ?? null]);\n        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.' . $stage . '.verification', $data['decision'] === 'verified' ? 'ማረጋገጫ ተጠናቋል' : 'የማረጋገጫ ችግር ተገኝቷል', $stage === 'identity' ? 'Identity verification updated' : 'Document verification updated', $data['note'] ?? 'የማረጋገጫ ሁኔታ ተቀይሯል።', $data['note'] ?? 'A verification status was updated.');
+        $this->event($tenantId, $authorization, $stage . '.verification', $record->status, $record->status, ['decision' => $data['decision'], 'note' => $data['note'] ?? null]);
+        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.' . $stage . '.verification', $data['decision'] === 'verified' ? 'ማረጋገጫ ተጠናቋል' : 'የማረጋገጫ ችግር ተገኝቷል', $stage === 'identity' ? 'Identity verification updated' : 'Document verification updated', $data['note'] ?? 'የማረጋገጫ ሁኔታ ተቀይሯል።', $data['note'] ?? 'A verification status was updated.');
         return response()->json(['success' => true, 'data' => $this->authorization($tenantId, $authorization)]);
     }
 
@@ -378,7 +385,8 @@ final class GovernanceProxyAuthorizationController extends Controller
             'status' => $next, 'reviewed_by' => $this->actorId(), 'reviewed_at' => now(),
             'decision_reason' => $data['reason'], 'updated_at' => now(),
         ]);
-        $this->event($tenantId, $authorization, 'review.' . $next, $record->status, $next, ['reason' => $data['reason']]);\n        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.review.' . $next, $next === 'correction_requested' ? 'ማስተካከያ ያስፈልጋል' : 'የውክልና ግምገማ ተጠናቋል', $next === 'correction_requested' ? 'Proxy correction requested' : 'Proxy review completed', $data['reason'], $data['reason']);
+        $this->event($tenantId, $authorization, 'review.' . $next, $record->status, $next, ['reason' => $data['reason']]);
+        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.review.' . $next, $next === 'correction_requested' ? 'ማስተካከያ ያስፈልጋል' : 'የውክልና ግምገማ ተጠናቋል', $next === 'correction_requested' ? 'Proxy correction requested' : 'Proxy review completed', $data['reason'], $data['reason']);
         return response()->json(['success' => true, 'data' => $this->authorization($tenantId, $authorization)]);
     }
 
@@ -398,7 +406,8 @@ final class GovernanceProxyAuthorizationController extends Controller
         DB::table('governance_proxy_authorizations')->where('tenant_id', $tenantId)->where('id', $authorization)->update([
             'status' => $next, 'decision_reason' => $data['reason'], 'updated_at' => now(),
         ]);
-        $this->event($tenantId, $authorization, 'decision.' . $next, $record->status, $next, ['reason' => $data['reason']]);\n        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.' . $next, $next === 'approved' ? 'ውክልና ጸድቋል' : 'ውክልና ውድቅ ተደርጓል', $next === 'approved' ? 'Proxy approved' : 'Proxy rejected', $data['reason'], $data['reason']);
+        $this->event($tenantId, $authorization, 'decision.' . $next, $record->status, $next, ['reason' => $data['reason']]);
+        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.' . $next, $next === 'approved' ? 'ውክልና ጸድቋል' : 'ውክልና ውድቅ ተደርጓል', $next === 'approved' ? 'Proxy approved' : 'Proxy rejected', $data['reason'], $data['reason']);
         return response()->json(['success' => true, 'data' => $this->authorization($tenantId, $authorization)]);
     }
 
@@ -425,7 +434,8 @@ final class GovernanceProxyAuthorizationController extends Controller
         ]);
         DB::table('governance_meeting_proxies')->where('tenant_id', $tenantId)->where('authorization_id', $authorization)
             ->update(['status' => $next, 'updated_at' => now()]);
-        $this->event($tenantId, $authorization, $event, $record->status, $next, ['reason' => $data['reason']]);\n        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.' . $event, $next === 'suspended' ? 'ውክልና ታግዷል' : 'ውክልና ተሰርዟል', $next === 'suspended' ? 'Proxy suspended' : 'Proxy revoked', $data['reason'], $data['reason']);
+        $this->event($tenantId, $authorization, $event, $record->status, $next, ['reason' => $data['reason']]);
+        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.' . $event, $next === 'suspended' ? 'ውክልና ታግዷል' : 'ውክልና ተሰርዟል', $next === 'suspended' ? 'Proxy suspended' : 'Proxy revoked', $data['reason'], $data['reason']);
         return response()->json(['success' => true, 'data' => $this->authorization($tenantId, $authorization)]);
     }
 
@@ -459,6 +469,8 @@ final class GovernanceProxyAuthorizationController extends Controller
             if ((string) $exception->getCode() === '23000') throw new ConflictHttpException('A proxy is already assigned to this shareholder for this meeting.');
             throw $exception;
         }
-        $this->event($tenantId, $authorization, 'meeting.assigned', $record->status, $record->status, ['meeting_id' => $meeting, 'meeting_proxy_id' => $id]);\n        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.meeting_assigned', 'ውክልና ለጉባኤ ተመድቧል', 'Proxy assigned to meeting', 'የተፈቀደው ውክልና ለጠቅላላ ጉባኤ ተመድቧል።', 'Your approved proxy authorization was assigned to the meeting.');\n        return response()->json(['success' => true, 'data' => DB::table('governance_meeting_proxies')->where('tenant_id', $tenantId)->find($id)], 201);
+        $this->event($tenantId, $authorization, 'meeting.assigned', $record->status, $record->status, ['meeting_id' => $meeting, 'meeting_proxy_id' => $id]);
+        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.meeting_assigned', 'ውክልና ለጉባኤ ተመድቧል', 'Proxy assigned to meeting', 'የተፈቀደው ውክልና ለጠቅላላ ጉባኤ ተመድቧል።', 'Your approved proxy authorization was assigned to the meeting.');
+        return response()->json(['success' => true, 'data' => DB::table('governance_meeting_proxies')->where('tenant_id', $tenantId)->find($id)], 201);
     }
 }
