@@ -87,6 +87,7 @@ final class GovernanceProxyAuthorizationController extends Controller
             ->where('users.is_active', true)
             ->whereNull('users.deleted_at')
             ->where('tenant_memberships.tenant_id', $tenantId)
+            ->where('tenant_memberships.status', TenantMembership::STATUS_ACTIVE)
             ->exists();
         if (!$active) {
             throw ValidationException::withMessages(['representative_user_id' => 'The selected ARNA account is not an active member of this tenant.']);
