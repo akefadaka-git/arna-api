@@ -110,16 +110,23 @@ final class GovernanceProxyAuthorizationController extends Controller
             ->whereIn('user_id', $ids)->where('status', TenantMembership::STATUS_ACTIVE)->pluck('user_id');
         $recipients = User::query()->whereIn('id', $activeIds)->where('is_active', true)->get();
         if ($recipients->isEmpty()) return;
-        app(NotificationService::class)->publish($tenant, $recipients->all(), [
-            'event_key' => $eventKey,
-            'category' => 'governance',
-            'priority' => 'normal',
-            'title' => ['am' => $titleAm, 'en' => $titleEn],
-            'body' => ['am' => $bodyAm, 'en' => $bodyEn],
-            'action_route_name' => 'portal-my-proxies',
-            'resource_ref' => ['type' => 'proxy_authorization', 'id' => $authorizationId],
-            'dedupe_key' => $eventKey . ':' . $authorizationId . ':' . now()->format('YmdHis'),
-        ]);
+        try {
+            app(NotificationService::class)->publish($tenant, $recipients->all(), [
+                'event_key' => $eventKey,
+                'category' => 'governance',
+                'priority' => 'normal',
+                'title' => ['am' => $titleAm, 'en' => $titleEn],
+                'body' => ['am' => $bodyAm, 'en' => $bodyEn],
+                'action_route_name' => 'portal-my-proxies',
+                'resource_ref' => ['type' => 'proxy_authorization', 'id' => $authorizationId],
+                'dedupe_key' => $eventKey . ':' . $authorizationId . ':' . now()->format('YmdHis'),
+            ]);
+        } catch (\\Throwable $exception) {
+            // The lifecycle event remains authoritative if delivery fails;
+            // notification delivery failure is logged, never reported as a
+            // failed authorization transition after the transition committed.
+            report($exception);
+        }
     }
 
     private function ownedShareholder(int $tenantId, int $shareholderId): object
