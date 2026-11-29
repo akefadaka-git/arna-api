@@ -8,18 +8,38 @@ use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceRolePermissionGr
 use MaaleArna\Arna\Core\Domains\Documents\Database\Seeders\DocumentsRolePermissionGrants;
 
 /**
- * RolePermissionGrants
+ * Canonical role-to-permission grant catalogue.
  *
- * The mapping of which permissions each of the twelve platform roles
- * holds. This is the join-table data the seeder writes into the
- * role-to-permission pivot; the pivot's name is discovered from the
- * Role model at runtime (typically `role_has_permissions` or
- * `permission_role`), not hardcoded here.
+ * Revision 1.2.0 records the approved platform/tenant/application scope matrix:
+ * - Platform roles receive global permissions only.
+ * - Tenant roles receive global and shared/same-tenant tenant permissions.
+ * - Application roles receive global and same-application permissions, with
+ *   tenant binding shared/null or matching the role tenant.
  *
- * =============================================================================
- * Historical changes are recorded in Git.
- * @package Database\Seeders\Data
+ * Current scope-sensitive grants:
+ * - super_admin and platform_admin use scope:global; neither is a wildcard role.
+ * - tenant_admin uses scope:tenant, with sensitive permissions excluded below.
+ * - finance_manager is Finance-application-scoped and receives Finance app
+ *   permissions plus dashboard.finance.executive.view.
+ * - hr_manager is HR-application-scoped.
+ * - cashier retains the tenant-scoped Finance settlement execute permission.
+ * - Finance Manager receives the separate Finance-app-scoped settlement
+ *   execute variant.
+ *
+ * Scope wildcards are convenience grant specs, not scope relaxations. Every
+ * resolved grant is passed through Role::syncPermissions(), which enforces the
+ * model-level compatibility matrix. Sensitive audience and settlement grants
+ * are excluded from wildcards and assigned only by explicit role grants.
+ *
+ * Supported grant forms:
+ * - '*' (legacy syntax; no current role uses it)
+ * - 'scope:global', 'scope:tenant', 'scope:application'
+ * - literal permission slug
+ *
+ * @see FinanceRolePermissionGrants
+ * @see RolePermissionSeeder
  */
+
 final class RolePermissionGrants
 {
     /**
@@ -34,67 +54,43 @@ final class RolePermissionGrants
      * @var array<int, string>
      */
     public const WILDCARD_EXCLUSIONS = [
-        'people.workforce.view',
-        // Proxy identity, verification and approval are consequential
-        // corporate authorities. They require explicit role grants and
-        // must never be inherited from the platform super-admin wildcard.
-        'governance.proxy.view',
-        'governance.proxy.create_own',
-        'governance.proxy.update_own',
-        'governance.proxy.submit',
-        'governance.proxy.verify_identity',
-        'governance.proxy.verify_document',
-        'governance.proxy.review',
-        'governance.proxy.approve',
-        'governance.proxy.reject',
-        'governance.proxy.suspend',
-        'governance.proxy.revoke',
-        'governance.proxy.audit.view',
+        'people.workforce.view', 'dashboard.finance.executive.view',
+        'finance.governance_settlement.execute', 'finance.governance_settlement.execute.app',
     ];
 
     public const MAP = [
-        'super_admin'     => ['*'],
+        'super_admin'     => ['scope:global'],
         'platform_admin'  => [
-            'scope:global', 'scope:tenant',
-            'app.admin.access', 'app.app.access', 'app.launcher.access',
+            'scope:global',
         ],
         'tenant_admin'    => [
             'scope:tenant',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['tenant_admin'], 'app.hr.access',
-            'app.admin.access', 'app.arna.access', 'app.app.access', 'app.launcher.access',
         ],
         'manager'         => [
             ...DocumentsRolePermissionGrants::MAP['manager'],
             'calendar.view', 'calendar.create', 'calendar.update',
-            'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
             'user.profile.view', 'user.list',
             'file.list', 'file.view', 'file.download', 'announcement.view',
-            ...FinanceRolePermissionGrants::MAP['manager'], 'app.hr.access', 'app.portal.access',
+            // Finance application access is assigned only to an application-scoped role.
         ],
-        'finance_manager' => [...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.executive.view',
-            'task.view', 'task.create', 'task.update'],
+        'finance_manager' => [...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.finance.executive.view'],
         'hr_manager'      => [
-            'task.view', 'task.create', 'task.update',
             'app.hr.access',
-            'file.upload', 'file.download', 'file.view', 'file.list',
             'user.profile.view',
         ],
         'shareholder'     => [
-            'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', 'user.profile.view',
+            'calendar.view', 'user.profile.view',
             'file.view', 'file.list', 'file.download',
         ],
         'board'           => [
             ...DocumentsRolePermissionGrants::MAP['board'],
-            'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['board'],
+            'calendar.view',
             'user.profile.view',
             'file.view', 'file.list', 'file.download',
         ],
         'president'       => [
             ...DocumentsRolePermissionGrants::MAP['president'],
-            'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['president'], 'app.admin.access',
+            'calendar.view',
             'user.profile.view', 'user.list',
             'file.view', 'file.list', 'file.download', 'announcement.view', 'announcement.approve', 'announcement.publish',
             'role.list', 'permission.list', 'dashboard.executive.view',
@@ -102,16 +98,14 @@ final class RolePermissionGrants
         'secretary'       => [
             ...DocumentsRolePermissionGrants::MAP['secretary'],
             'calendar.view', 'calendar.create', 'calendar.update',
-            'task.view', 'task.create', 'task.update',
-            'app.portal.access', 'user.profile.view', 'announcement.view', 'announcement.manage',
+            'user.profile.view', 'announcement.view', 'announcement.manage',
             'file.view', 'file.list', 'file.download', 'file.upload', 'file.update',
         ],
-        'cashier'         => [...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
+        'cashier'         => FinanceRolePermissionGrants::MAP['cashier'],
         'ceo'             => [
             ...DocumentsRolePermissionGrants::MAP['ceo'],
             'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
-            'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['ceo'], 'app.hr.access', 'app.admin.access',
+            ...FinanceRolePermissionGrants::MAP['ceo'],
             'user.profile.view', 'user.list', 'user.create', 'user.update',
             'role.list', 'permission.list', 'dashboard.executive.view',
             'file.view', 'file.list', 'file.download', 'file.upload', 'file.update',
