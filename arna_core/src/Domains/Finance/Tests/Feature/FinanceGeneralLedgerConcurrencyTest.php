@@ -32,7 +32,6 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** @var array<int, string> */
     protected function beginDatabaseTransaction()
     {
         // Forked MySQL workers must see committed fixture rows. The CI database
