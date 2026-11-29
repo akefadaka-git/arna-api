@@ -24,7 +24,7 @@ profile's tenant/entity pair is immutable by foreign key and unique constraint.
 An opening-balance draft has exactly one journal_opening_balance_provenance
 row. It records tenant, legal entity, journal, source-record type/reference,
 effective date, currency, creator, evidence reference, and evidence SHA-256.
-The source-record pair is unique within the tenant/legal entity; the journal
+The source-record type must be an enabled external JournalSourceType. Before a draft is created, the registered authoritative source resolver must prove that the referenced source exists in the tenant and has an approved mapping to the requested legal entity. Unsupported or unregistered source types fail closed. The source-record pair is unique within the tenant/legal entity; the journal
 has a one-to-one provenance record. The journal date and currency are copied
 from the validated journal header. Evidence is required and provenance is
 append-only on MySQL.
