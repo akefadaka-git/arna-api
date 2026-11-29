@@ -8,6 +8,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Domains\Finance\Events\LegalEntityCreated;
+use MaaleArna\Arna\Core\Domains\Finance\Models\FinanceEntityProfile;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 
 /**
@@ -51,8 +52,27 @@ final class LegalEntityService
             ]);
         }
 
+        $profile = is_array($data['accounting_profile'] ?? null) ? $data['accounting_profile'] : [];
+        $basis = strtolower(trim((string) ($profile['accounting_basis'] ?? 'accrual')));
+        $functionalCurrency = strtoupper(trim((string) ($profile['functional_currency'] ?? $currency)));
+        $reportingCurrency = strtoupper(trim((string) ($profile['reporting_currency'] ?? $functionalCurrency)));
+        $calendarSystem = strtolower(trim((string) ($profile['calendar_system'] ?? 'gregorian')));
+        $month = isset($profile['fiscal_year_start_month']) ? (int) $profile['fiscal_year_start_month'] : null;
+        $day = isset($profile['fiscal_year_start_day']) ? (int) $profile['fiscal_year_start_day'] : null;
+
+        if ($basis !== 'accrual' || $functionalCurrency !== $currency || $reportingCurrency !== $functionalCurrency || $calendarSystem !== 'gregorian') {
+            throw ValidationException::withMessages([
+                'accounting_profile' => ['Only accrual accounting, entity-functional currency reporting, and Gregorian stored dates are currently supported.'],
+            ]);
+        }
+        if (($month === null) !== ($day === null) || ($month !== null && ($month < 1 || $month > 12 || $day < 1 || $day > 31 || !checkdate($month, $day, 2024)))) {
+            throw ValidationException::withMessages([
+                'accounting_profile.fiscal_year_start' => ['Fiscal-year start month and day must both be omitted or form a valid calendar date.'],
+            ]);
+        }
+
         try {
-            return DB::transaction(function () use ($tenantId, $code, $nameAm, $nameEn, $currency, $actorId): LegalEntity {
+            return DB::transaction(function () use ($tenantId, $code, $nameAm, $nameEn, $currency, $actorId, $basis, $functionalCurrency, $reportingCurrency, $calendarSystem, $month, $day): LegalEntity {
                 $entity = LegalEntity::query()->create([
                     'tenant_id' => $tenantId,
                     'code' => $code,
@@ -60,6 +80,17 @@ final class LegalEntityService
                     'name_en' => $nameEn,
                     'base_currency' => $currency,
                     'status' => 'active',
+                ]);
+                FinanceEntityProfile::query()->create([
+                    'tenant_id' => $tenantId,
+                    'legal_entity_id' => $entity->id,
+                    'accounting_basis' => $basis,
+                    'functional_currency' => $functionalCurrency,
+                    'reporting_currency' => $reportingCurrency,
+                    'fiscal_year_start_month' => $month,
+                    'fiscal_year_start_day' => $day,
+                    'calendar_system' => $calendarSystem,
+                    'status' => $month === null ? 'setup_required' : 'active',
                 ]);
                 event(new LegalEntityCreated($entity, $actorId));
                 return $entity;
