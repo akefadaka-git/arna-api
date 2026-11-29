@@ -25,7 +25,9 @@ final class GovernanceMeetingAttendanceTest extends TestCase
     private int $shareholderId;
     private Permission $bodyManagePermission;
     private Permission $proxySubmitPermission;
+    private Permission $proxyReviewPermission;
     private Permission $proxyApprovePermission;
+    private Permission $proxyRejectPermission;
 
     protected function setUp(): void
     {
@@ -42,11 +44,13 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $view = $this->createPermission('governance.body.view');
         $this->bodyManagePermission = $this->createPermission('governance.body.manage');
         $this->proxySubmitPermission = $this->createPermission('governance.proxy.submit');
+        $this->proxyReviewPermission = $this->createPermission('governance.proxy.review');
         $this->proxyApprovePermission = $this->createPermission('governance.proxy.approve');
+        $this->proxyRejectPermission = $this->createPermission('governance.proxy.reject');
 
         $this->admin = $this->createUser('meeting-admin');
         $this->admin->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $this->admin->permissions()->attach([$view->id, $this->bodyManagePermission->id, $this->proxySubmitPermission->id, $this->proxyApprovePermission->id]);
+        $this->admin->permissions()->attach([$view->id, $this->bodyManagePermission->id, $this->proxySubmitPermission->id, $this->proxyReviewPermission->id, $this->proxyApprovePermission->id, $this->proxyRejectPermission->id]);
         $this->admin->load('permissions');
 
         $this->plainUser = $this->createUser('meeting-plain');
@@ -299,7 +303,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $reviewer = $this->createUser('proxy-reviewer');
         $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $reviewer->permissions()->attach([$this->proxyApprovePermission->id]);
+        $reviewer->permissions()->attach([$this->proxyReviewPermission->id, $this->proxyApprovePermission->id]);
         $reviewer->load('permissions');
         Sanctum::actingAs($reviewer, ['*']);
 
@@ -317,7 +321,9 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         foreach ([
             'governance.proxy.verify_identity',
             'governance.proxy.verify_document',
+            'governance.proxy.review',
             'governance.proxy.approve',
+            'governance.proxy.reject',
         ] as $slug) {
             $this->assertDatabaseHas('permissions', [
                 'slug' => $slug,
@@ -330,6 +336,73 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         (new \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyPermissionsSeeder())->run();
         $after = Permission::query()->where('slug', 'like', 'governance.proxy.%')->count();
         $this->assertSame($before, $after, 'Proxy permission seeding must be idempotent.');
+    }
+
+    public function test_proxy_review_permission_does_not_imply_approval_permission(): void
+    {
+        Sanctum::actingAs($this->admin, ['*']);
+        $meetingId = $this->createMeeting('BOARD-PROXY-REVIEW-ONLY');
+        $submitted = $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->postJson(route('api.governance.meetings.proxies.store', ['meeting' => $meetingId]), [
+                'principal_type' => 'director',
+                'principal_id' => $this->directorMembershipId,
+                'proxy_user_id' => $this->createDirectorUserForProxy()->id,
+            ])->assertCreated();
+        $proxyId = (int) $submitted->json('data.id');
+
+        $reviewer = $this->createUser('proxy-review-only');
+        $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $reviewer->permissions()->attach($this->proxyReviewPermission->id);
+        $reviewer->load('permissions');
+        Sanctum::actingAs($reviewer, ['*']);
+
+        $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->patchJson(route('api.governance.proxies.review', ['proxy' => $proxyId]), [
+                'decision' => 'approved',
+                'reason' => 'Review permission alone must not approve.',
+            ])->assertForbidden();
+    }
+
+    public function test_proxy_rejection_requires_review_and_reject_permissions_not_approval(): void
+    {
+        Sanctum::actingAs($this->admin, ['*']);
+        $meetingId = $this->createMeeting('BOARD-PROXY-REJECT');
+        $submitted = $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->postJson(route('api.governance.meetings.proxies.store', ['meeting' => $meetingId]), [
+                'principal_type' => 'director',
+                'principal_id' => $this->directorMembershipId,
+                'proxy_user_id' => $this->createDirectorUserForProxy()->id,
+            ])->assertCreated();
+        $proxyId = (int) $submitted->json('data.id');
+
+        $rejector = $this->createUser('proxy-reject-only');
+        $rejector->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $rejector->permissions()->attach([$this->proxyReviewPermission->id, $this->proxyRejectPermission->id]);
+        $rejector->load('permissions');
+        Sanctum::actingAs($rejector, ['*']);
+
+        $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->patchJson(route('api.governance.proxies.review', ['proxy' => $proxyId]), [
+                'decision' => 'rejected',
+                'reason' => 'Rejected under the separate rejection authority.',
+            ])->assertOk()->assertJsonPath('data.status', 'rejected');
+    }
+
+    public function test_broad_body_manage_permission_does_not_authorize_proxy_submission(): void
+    {
+        $meetingId = $this->createMeeting('BOARD-PROXY-SUBMIT-BOUNDARY');
+        $bodyManager = $this->createUser('body-manager-without-proxy-submit');
+        $bodyManager->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $bodyManager->permissions()->attach($this->bodyManagePermission->id);
+        $bodyManager->load('permissions');
+        Sanctum::actingAs($bodyManager, ['*']);
+
+        $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->postJson(route('api.governance.meetings.proxies.store', ['meeting' => $meetingId]), [
+                'principal_type' => 'director',
+                'principal_id' => $this->directorMembershipId,
+                'proxy_user_id' => $this->createDirectorUserForProxy()->id,
+            ])->assertForbidden();
     }
 
     public function test_broad_body_manage_permission_does_not_authorize_proxy_approval(): void
