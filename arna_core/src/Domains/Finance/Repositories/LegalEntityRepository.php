@@ -7,18 +7,13 @@ namespace MaaleArna\Arna\Core\Domains\Finance\Repositories;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 
-/**
- * Tenant-scoped read repository for Finance legal entities.
- *
- * All public queries require an explicit tenant id. Mutations belong to
- * LegalEntityService so domain invariants remain in one write path.
- */
 final class LegalEntityRepository
 {
     public function paginateForTenant(int $tenantId, int $perPage = 25): LengthAwarePaginator
     {
         return LegalEntity::query()
             ->where('tenant_id', $tenantId)
+            ->with('profile')
             ->orderBy('code')
             ->paginate(min(max($perPage, 1), 100));
     }
@@ -27,6 +22,7 @@ final class LegalEntityRepository
     {
         return LegalEntity::query()
             ->where('tenant_id', $tenantId)
+            ->with('profile')
             ->find($entityId);
     }
 }
