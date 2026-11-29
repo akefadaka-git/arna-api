@@ -80,6 +80,16 @@ jobs:
       - name: Install locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
+      - name: Verify clean install and repeatable migrations on MySQL 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          php artisan migrate:status --no-ansi > /tmp/finance-migrations-first.txt
+          php artisan migrate --force
+          php artisan migrate:status --no-ansi > /tmp/finance-migrations-second.txt
+          diff -u /tmp/finance-migrations-first.txt /tmp/finance-migrations-second.txt
+
       - name: Run existing Finance GL-11 regression on MySQL 8
         run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php
 
