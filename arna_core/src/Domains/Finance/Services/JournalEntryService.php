@@ -274,6 +274,7 @@ final class JournalEntryService
                     ->whereDate('effective_date', $entry->effective_date->toDateString())
                     ->where('currency', $entry->currency)
                     ->where('created_by', $entry->created_by)
+                    ->whereRaw("TRIM(source_record_type) <> '' AND TRIM(source_reference) <> '' AND TRIM(evidence_reference) <> ''")
                     ->first();
 
                 if (!$provenance || trim((string) $provenance->evidence_reference) === ''
