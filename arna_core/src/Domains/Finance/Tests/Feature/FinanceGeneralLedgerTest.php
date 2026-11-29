@@ -35,6 +35,7 @@ use Tests\TestCase;
 use MaaleArna\Arna\Core\Domains\Finance\Models\FinanceAiProposal;
 use MaaleArna\Arna\Core\Domains\Finance\Models\FinanceEntityProfile;
 use MaaleArna\Arna\Core\Domains\Finance\Models\JournalOpeningBalanceProvenance;
+use MaaleArna\Arna\Core\Domains\Finance\Models\JournalSourceEntityMapping;
 use MaaleArna\Arna\Core\Domains\Finance\Services\OpeningBalanceService;
 use MaaleArna\Arna\Core\Domains\Finance\Models\FinanceInboxEvent;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceSubledgerInboxService;
@@ -979,7 +980,7 @@ final class FinanceGeneralLedgerTest extends TestCase
     #[Test]
     public function opening_balance_draft_and_immutable_provenance_are_created_together(): void
     {
-        [$tenant, $user, $entity, $period, $cash, $equity] = $this->ledgerFixture();
+        [$tenant, $user, $entity, $period, $cash, $equity, $sourceId] = $this->ledgerFixture();
         $draft = app(OpeningBalanceService::class)->createDraft((int) $tenant->id, (int) $user->id, [
             'legal_entity_id' => $entity->id,
             'journal_number' => 'OB-GL11-0001',
@@ -991,8 +992,8 @@ final class FinanceGeneralLedgerTest extends TestCase
             ['account_id' => $cash->id, 'debit_amount' => '250.0000', 'credit_amount' => '0'],
             ['account_id' => $equity->id, 'debit_amount' => '0', 'credit_amount' => '250.0000'],
         ], [
-            'source_record_type' => 'audited_trial_balance',
-            'source_reference' => 'GL11-TB-0001',
+            'source_record_type' => 'shareholder',
+            'source_reference' => (string) $sourceId,
             'evidence_reference' => 'finance/evidence/opening-tb-0001.pdf',
             'evidence_sha256' => str_repeat('e', 64),
         ]);
@@ -1006,8 +1007,8 @@ final class FinanceGeneralLedgerTest extends TestCase
             'tenant_id' => $tenant->id,
             'legal_entity_id' => $entity->id,
             'journal_entry_id' => $draft->id,
-            'source_record_type' => 'audited_trial_balance',
-            'source_reference' => 'GL11-TB-0001',
+            'source_record_type' => 'shareholder',
+            'source_reference' => (string) $sourceId,
             'effective_date' => '2026-10-01',
             'currency' => 'ETB',
             'created_by' => $user->id,
@@ -1045,7 +1046,7 @@ final class FinanceGeneralLedgerTest extends TestCase
     #[Test]
     public function opening_balance_provenance_rejects_missing_evidence_and_duplicate_source_imports(): void
     {
-        [$tenant, $user, $entity, $period, $cash, $equity] = $this->ledgerFixture();
+        [$tenant, $user, $entity, $period, $cash, $equity, $sourceId] = $this->ledgerFixture();
         $service = app(OpeningBalanceService::class);
         $header = [
             'legal_entity_id' => $entity->id,
@@ -1062,8 +1063,8 @@ final class FinanceGeneralLedgerTest extends TestCase
 
         try {
             $service->createDraft((int) $tenant->id, (int) $user->id, $header, $lines, [
-                'source_record_type' => 'audited_trial_balance',
-                'source_reference' => 'GL11-TB-NO-EVIDENCE',
+                'source_record_type' => 'shareholder',
+                'source_reference' => (string) $sourceId,
                 'evidence_reference' => '',
                 'evidence_sha256' => str_repeat('f', 64),
             ]);
@@ -1074,8 +1075,8 @@ final class FinanceGeneralLedgerTest extends TestCase
         $this->assertDatabaseMissing('journal_entries', ['idempotency_key' => $header['idempotency_key']]);
 
         $provenance = [
-            'source_record_type' => 'audited_trial_balance',
-            'source_reference' => 'GL11-TB-DUPLICATE',
+            'source_record_type' => 'shareholder',
+            'source_reference' => (string) $sourceId,
             'evidence_reference' => 'finance/evidence/opening-tb-duplicate.pdf',
             'evidence_sha256' => str_repeat('f', 64),
         ];
@@ -1112,7 +1113,30 @@ final class FinanceGeneralLedgerTest extends TestCase
             'is_posting_allowed' => true, 'status' => 'active',
         ]);
 
-        return [$tenant, $user, $entity, $period, $cash, $equity];
+        $sourceId = (int) DB::table('shareholders')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'shareholder_type' => 'individual',
+            'first_name_en' => 'GL-11 Source Record',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $approver = User::factory()->create();
+        $mapping = JournalSourceEntityMapping::query()->create([
+            'tenant_id' => $tenant->id,
+            'legal_entity_id' => $entity->id,
+            'source_type' => 'shareholder',
+            'source_id' => (string) $sourceId,
+            'created_by' => $user->id,
+            'mapping_reason' => 'Approved GL-11 source fixture',
+        ]);
+        $mapping->forceFill([
+            'status' => JournalSourceEntityMapping::STATUS_APPROVED,
+            'approved_by' => $approver->id,
+            'approved_at' => now(),
+        ])->save();
+
+        return [$tenant, $user, $entity, $period, $cash, $equity, $sourceId];
     }
 
     public function test_posted_journal_event_is_persisted_and_leased_for_delivery(): void
