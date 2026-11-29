@@ -10,6 +10,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -350,6 +351,11 @@ final class GovernanceMeetingAttendanceController extends Controller
             'reason' => ['nullable', 'string', 'max:2000'],
         ]);
         $tenantId = $this->tenantId();
+        $decisionPermission = $data['decision'] === 'approved'
+            ? 'governance.proxy.approve'
+            : 'governance.proxy.reject';
+        app(AuthorizationService::class)->requirePermission($decisionPermission, $request->user(), $tenantId);
+
         $record = DB::table('governance_meeting_proxies')
             ->where('tenant_id', $tenantId)->where('id', $proxy)->first();
         if (!$record) {
