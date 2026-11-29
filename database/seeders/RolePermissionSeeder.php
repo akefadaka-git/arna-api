@@ -243,7 +243,7 @@ final class RolePermissionSeeder extends Seeder
                 'RolePermissionSeeder requires at least one role to '
                 . 'exist before it can attach permissions. '
                 . 'Run RoleSeeder first, or invoke the seeder through '
-                . 'the MasesCoreSeeder orchestrator, which passes the '
+                . 'the ArnaCoreSeeder orchestrator, which passes the '
                 . 'roles map explicitly.'
             );
         }
@@ -263,7 +263,7 @@ final class RolePermissionSeeder extends Seeder
                 . 'permission set: sync() would detach every '
                 . 'permission from every role. '
                 . 'Run PermissionSeeder first, or invoke the seeder '
-                . 'through the MasesCoreSeeder orchestrator, which '
+                . 'through the ArnaCoreSeeder orchestrator, which '
                 . 'passes the permissions map explicitly.'
             );
         }
