@@ -250,6 +250,8 @@ final class JournalEntryService
                     ->whereDate('effective_date', $entry->effective_date->toDateString())
                     ->where('currency', $entry->currency)
                     ->where('created_by', $entry->created_by)
+                    ->where('source_record_type', (string) $entry->source_type)
+                    ->where('source_reference', (string) $entry->source_id)
                     ->first();
 
                 if (!$provenance
