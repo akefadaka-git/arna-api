@@ -1153,9 +1153,11 @@ final class GovernanceMeetingAttendanceTest extends TestCase
     {
         DB::table('shareholders')->where('id', $this->shareholderId)
             ->update(['user_id' => $this->admin->id]);
+        $updateOwnPermission = $this->createPermission('governance.proxy.update_own');
         $identityPermission = $this->createPermission('governance.proxy.verify_identity');
         $documentPermission = $this->createPermission('governance.proxy.verify_document');
         $this->admin->permissions()->attach([
+            $updateOwnPermission->id,
             $identityPermission->id,
             $documentPermission->id,
         ]);
