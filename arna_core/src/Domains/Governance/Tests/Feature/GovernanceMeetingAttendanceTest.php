@@ -1156,8 +1156,6 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $identityPermission = $this->createPermission('governance.proxy.verify_identity');
         $documentPermission = $this->createPermission('governance.proxy.verify_document');
         $this->admin->permissions()->attach([
-            $this->proxyCreateOwnPermission->id,
-            $this->proxySubmitPermission->id,
             $identityPermission->id,
             $documentPermission->id,
         ]);
