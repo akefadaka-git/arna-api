@@ -101,7 +101,7 @@ return [
     | Allowed Origins
     |--------------------------------------------------------------------------
     |
-    | Explicit allow-list of ARNA frontend origins. Every value must be
+    | Explicit allow-list of ARNA Admin Console, Workspace, Portal and public frontend origins. Every value must be
     | a full origin (scheme + host, no trailing slash). Subdomains must
     | be listed individually — a bare `maalearna.com.et` entry does not
     | cover its subdomains.
