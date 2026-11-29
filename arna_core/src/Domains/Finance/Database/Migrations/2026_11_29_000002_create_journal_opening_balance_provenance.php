@@ -35,6 +35,21 @@ return new class extends Migration
         if (DB::getDriverName() === 'mysql') {
             DB::unprepared("CREATE TRIGGER journal_opening_balance_provenance_immutable_update BEFORE UPDATE ON journal_opening_balance_provenance FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Opening balance provenance is immutable'");
             DB::unprepared("CREATE TRIGGER journal_opening_balance_provenance_immutable_delete BEFORE DELETE ON journal_opening_balance_provenance FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Opening balance provenance is append-only'");
+            DB::unprepared("CREATE TRIGGER journal_entries_require_opening_balance_provenance BEFORE UPDATE ON journal_entries FOR EACH ROW BEGIN IF OLD.status = 'draft' AND NEW.status = 'posted' AND NEW.journal_type = 'opening_balance' THEN IF NOT EXISTS (SELECT 1 FROM journal_opening_balance_provenance p WHERE p.tenant_id = NEW.tenant_id AND p.legal_entity_id = NEW.legal_entity_id AND p.journal_entry_id = NEW.id AND p.effective_date = NEW.effective_date AND p.currency = NEW.currency AND p.created_by = NEW.created_by AND p.evidence_reference <> '' AND p.evidence_sha256 REGEXP '^[a-f0-9]{64}
+        }
+    }
+
+    public function down(): void
+    {
+        if (DB::getDriverName() === 'mysql') {
+            DB::unprepared('DROP TRIGGER IF EXISTS journal_entries_require_opening_balance_provenance');
+            DB::unprepared('DROP TRIGGER IF EXISTS journal_opening_balance_provenance_immutable_delete');
+            DB::unprepared('DROP TRIGGER IF EXISTS journal_opening_balance_provenance_immutable_update');
+        }
+        Schema::dropIfExists('journal_opening_balance_provenance');
+    }
+};
+) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Opening balance provenance is required before posting'; END IF; END IF; END");
         }
     }
 
