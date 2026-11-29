@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('journal_opening_balance_provenance', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
+            $table->unsignedBigInteger('legal_entity_id');
+            $table->unsignedBigInteger('journal_entry_id');
+            $table->string('source_record_type', 64);
+            $table->string('source_reference', 128);
+            $table->date('effective_date');
+            $table->char('currency', 3);
+            $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
+            $table->string('evidence_reference', 512);
+            $table->char('evidence_sha256', 64);
+            $table->timestamps();
+            $table->unique(['tenant_id', 'legal_entity_id', 'journal_entry_id'], 'opening_balance_journal_unique');
+            $table->unique(['tenant_id', 'legal_entity_id', 'source_record_type', 'source_reference'], 'opening_balance_source_unique');
+            $table->foreign(['tenant_id', 'legal_entity_id'], 'opening_balance_entity_fk')
+                ->references(['tenant_id', 'id'])->on('legal_entities')->restrictOnDelete();
+            $table->foreign(['tenant_id', 'legal_entity_id', 'journal_entry_id'], 'opening_balance_journal_fk')
+                ->references(['tenant_id', 'legal_entity_id', 'id'])->on('journal_entries')->restrictOnDelete();
+        });
+
+        if (DB::getDriverName() === 'mysql') {
+            DB::unprepared("CREATE TRIGGER journal_opening_balance_provenance_immutable_update BEFORE UPDATE ON journal_opening_balance_provenance FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Opening balance provenance is immutable'");
+            DB::unprepared("CREATE TRIGGER journal_opening_balance_provenance_immutable_delete BEFORE DELETE ON journal_opening_balance_provenance FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Opening balance provenance is append-only'");
+        }
+    }
+
+    public function down(): void
+    {
+        if (DB::getDriverName() === 'mysql') {
+            DB::unprepared('DROP TRIGGER IF EXISTS journal_opening_balance_provenance_immutable_delete');
+            DB::unprepared('DROP TRIGGER IF EXISTS journal_opening_balance_provenance_immutable_update');
+        }
+        Schema::dropIfExists('journal_opening_balance_provenance');
+    }
+};
