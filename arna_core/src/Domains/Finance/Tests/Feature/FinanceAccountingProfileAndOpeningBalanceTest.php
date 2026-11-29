@@ -142,7 +142,7 @@ final class FinanceAccountingProfileAndOpeningBalanceTest extends TestCase
                     ['account_id' => $equity->id, 'debit_amount' => '0', 'credit_amount' => '25'],
                 ],
                 [
-                    'source_record_type' => 'audited_trial_balance',
+                    'source_record_type' => 'shareholder',
                     'source_reference' => (string) $sourceId,
                     'evidence_reference' => '',
                     'evidence_sha256' => str_repeat('d', 64),
@@ -180,7 +180,7 @@ final class FinanceAccountingProfileAndOpeningBalanceTest extends TestCase
                     ['account_id' => $equity->id, 'debit_amount' => '0', 'credit_amount' => '90'],
                 ],
                 [
-                    'source_record_type' => 'audited_trial_balance',
+                    'source_record_type' => 'shareholder',
                     'source_reference' => (string) $sourceId,
                     'evidence_reference' => 'documents/finance/invalid.pdf',
                     'evidence_sha256' => str_repeat('b', 64),
@@ -214,7 +214,7 @@ final class FinanceAccountingProfileAndOpeningBalanceTest extends TestCase
             ['account_id' => $equity->id, 'debit_amount' => '0', 'credit_amount' => '50'],
         ];
         $provenance = [
-            'source_record_type' => 'audited_trial_balance',
+            'source_record_type' => 'shareholder',
             'source_reference' => (string) $sourceId,
             'evidence_reference' => 'documents/finance/duplicate.pdf',
             'evidence_sha256' => str_repeat('c', 64),
