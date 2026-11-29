@@ -16,6 +16,7 @@ enum JournalEntryType: string
     case ADJUSTING = 'adjusting';
     case CLOSING = 'closing';
     case REVERSAL = 'reversal';
+    case OPENING_BALANCE = 'opening_balance';
 
     /**
      * Whether this type must reference the journal entry it reverses.
