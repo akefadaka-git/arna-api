@@ -143,6 +143,7 @@ final class FinanceController extends Controller
             (int) $request->user()->getAuthIdentifier(),
         );
 
+        $entity->load('accountingProfile');
         return response()->json(['success' => true, 'data' => LegalEntityResource::make($entity)->resolve($request)], 201);
     }
 
