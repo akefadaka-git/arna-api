@@ -206,6 +206,13 @@ final class GovernanceMeetingAttendanceController extends Controller
                             ->where(function ($expiry) use ($meetingDate): void {
                                 $expiry->whereNull('governance_proxy_authorizations.effective_until')
                                     ->orWhereDate('governance_proxy_authorizations.effective_until', '>=', $meetingDate);
+                            })
+                            ->where(function ($scope): void {
+                                $scope->where('governance_proxy_authorizations.authority_scope', 'general')
+                                    ->orWhere(function ($limited): void {
+                                        $limited->where('governance_proxy_authorizations.authority_scope', 'limited')
+                                            ->whereJsonContains('governance_proxy_authorizations.permitted_activities', 'attend_meeting');
+                                    });
                             });
                     });
             })
