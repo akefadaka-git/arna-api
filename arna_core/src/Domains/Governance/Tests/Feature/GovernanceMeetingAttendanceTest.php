@@ -1235,7 +1235,11 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         Sanctum::actingAs($documentVerifier, ['*']);
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.verify-documents', [
             'authorization' => $authorizationId,
-        ]), ['decision' => 'verified', 'note' => 'Documents independently checked.'])->assertOk();
+        ]), [
+            'document_id' => (int) $instrument->json('data.id'),
+            'decision' => 'verified',
+            'note' => 'Documents independently checked.',
+        ])->assertOk();
 
         Sanctum::actingAs($identityVerifier, ['*']);
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.review', [
