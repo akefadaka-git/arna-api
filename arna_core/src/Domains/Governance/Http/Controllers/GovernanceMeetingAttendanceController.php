@@ -184,12 +184,38 @@ final class GovernanceMeetingAttendanceController extends Controller
         if (in_array($status, ['present', 'late'], true) && !$arrivedAt) {
             throw ValidationException::withMessages(['arrived_at' => 'Arrival time is required for present or late attendance.']);
         }
-        $approvedProxy = DB::table('governance_meeting_proxies')
-            ->where('tenant_id', $tenantId)
-            ->where('meeting_id', $meeting)
-            ->where('principal_type', $data['subject_type'])
-            ->where('principal_id', $data['subject_id'])
-            ->where('status', 'approved')
+        $meetingDate = CarbonImmutable::parse($meetingRecord->starts_at)->toDateString();
+        $approvedProxy = DB::table('governance_meeting_proxies as meeting_proxy')
+            ->where('meeting_proxy.tenant_id', $tenantId)
+            ->where('meeting_proxy.meeting_id', $meeting)
+            ->where('meeting_proxy.principal_type', $data['subject_type'])
+            ->where('meeting_proxy.principal_id', $data['subject_id'])
+            ->where('meeting_proxy.status', 'approved')
+            ->where(function ($query) use ($meetingDate): void {
+                // Legacy meeting-specific proxy rows remain compatible. New
+                // lifecycle-linked rows must also be approved and effective
+                // on the meeting date; a later expiry cannot retain voting rights.
+                $query->whereNull('meeting_proxy.authorization_id')
+                    ->orWhereExists(function ($authorization) use ($meetingDate): void {
+                        $authorization->selectRaw('1')
+                            ->from('governance_proxy_authorizations')
+                            ->whereColumn('governance_proxy_authorizations.id', 'meeting_proxy.authorization_id')
+                            ->whereColumn('governance_proxy_authorizations.tenant_id', 'meeting_proxy.tenant_id')
+                            ->where('governance_proxy_authorizations.status', 'approved')
+                            ->whereDate('governance_proxy_authorizations.effective_from', '<=', $meetingDate)
+                            ->where(function ($expiry) use ($meetingDate): void {
+                                $expiry->whereNull('governance_proxy_authorizations.effective_until')
+                                    ->orWhereDate('governance_proxy_authorizations.effective_until', '>=', $meetingDate);
+                            })
+                            ->where(function ($scope): void {
+                                $scope->where('governance_proxy_authorizations.authority_scope', 'general')
+                                    ->orWhere(function ($limited): void {
+                                        $limited->where('governance_proxy_authorizations.authority_scope', 'limited')
+                                            ->whereJsonContains('governance_proxy_authorizations.permitted_activities', 'attend_meeting');
+                                    });
+                            });
+                    });
+            })
             ->exists();
         if ($status === 'represented' && !$approvedProxy) {
             throw ValidationException::withMessages(['attendance_status' => 'Represented attendance requires an approved proxy for this principal and meeting.']);
@@ -251,11 +277,12 @@ final class GovernanceMeetingAttendanceController extends Controller
             throw ValidationException::withMessages(['principal_type' => 'Proxy principal type does not match this meeting body.']);
         }
 
-        $deadline = $isGa ? $startsAt->subDays(3) : $startsAt->subHours(3);
+        // The governing instrument's proxy filing deadline has not yet been
+        // verified. Do not enforce the former hard-coded GA/Board offsets.
+        // The legacy column is retained for compatibility and records the
+        // meeting start as the latest operational cutoff, not a legal claim.
+        $deadline = $startsAt;
         $submittedAt = CarbonImmutable::now();
-        if ($submittedAt->greaterThan($deadline)) {
-            throw ValidationException::withMessages(['submitted_at' => 'The proxy submission deadline has passed.']);
-        }
 
         if ($isGa) {
             $principalExists = DB::table('shareholders')
