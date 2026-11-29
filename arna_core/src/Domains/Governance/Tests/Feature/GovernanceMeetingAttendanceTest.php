@@ -326,7 +326,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         }
 
         $before = Permission::query()->where('slug', 'like', 'governance.proxy.%')->count();
-        (new \\MaaleArna\\Core\\Domains\\Governance\\Database\\Seeders\\ProxyPermissionsSeeder())->run();
+        (new \\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\ProxyPermissionsSeeder())->run();
         $after = Permission::query()->where('slug', 'like', 'governance.proxy.%')->count();
         $this->assertSame($before, $after, 'Proxy permission seeding must be idempotent.');
     }
