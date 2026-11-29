@@ -60,8 +60,6 @@ final class AuthorizationService
      *
      * @var int
      */
-    private const REGISTRY_DURATION = 600;
-
     /** Generation counters outlive permission-result entries. */
     private const VERSION_DURATION = 31536000;
 
@@ -318,7 +316,7 @@ final class AuthorizationService
      * one is added in future. The reason: roles are queried less frequently
      * than permissions on the hot path, and caching them consistently with
      * `clearUserCache()` would require extending the registry to track both
-     * kinds of keys. That is out of A5's approved scope.
+     * role lookups remain uncached; permission results use generation counters.
      *
      * @param string          $roleSlug
      * @param User|null       $user
@@ -523,31 +521,8 @@ final class AuthorizationService
     // =========================================================================
 
     /**
-     * Clear every authorization cache entry belonging to a specific user.
-     *
-     * This method MUST be called by any code that changes what a user can
-     * do. That includes, but is not limited to:
-     *
-     *   - Attaching or detaching a role from a user.
-     *   - Attaching or detaching a direct permission from a user.
-     *   - Modifying a role's permission set (which affects every user who
-     *     holds that role — those users' caches must be cleared too; this
-     *     method alone is not sufficient for that case).
-     *   - Deactivating or deleting a user.
-     *   - Moving a user between tenants.
-     *
-     * Invalidation algorithm:
-     *
-     *   1. Read the registry of cache keys for this user.
-     *   2. Delete every key in the registry in one `deleteMultiple` call.
-     *   3. Forget the registry key itself, so it does not accumulate stale
-     *      entries over time.
-     *
-     * If the registry is empty (e.g. the user has never had a permission
-     * check performed against them), step 2 is skipped and only step 3 runs.
-     * Forgetting a non-existent key is a no-op on every Laravel cache driver.
-     *
-     * @param User $user
+     * Invalidate all authorization result generations for one user.
+     * Generation changes make all previously cached results unreachable.
      */
     public function clearUserCache(User $user): void
     {
@@ -570,42 +545,14 @@ final class AuthorizationService
     }
 
     /**
-     * Clear cached application-ID lookups.
-     *
-     * Intended for the rare case where an application's slug is changed or
-     * an application is deactivated. In practice this is close to never.
-     *
-     * -----------------------------------------------------------------------------
-     * DEFERRED FINDING — P1-A5-FLUSH-001
-     * -----------------------------------------------------------------------------
-     * The current implementation calls `$this->cache->flush()`, which on the
-     * database cache driver deletes EVERY row from the `cache` table. That
-     * includes:
-     *
-     *   - Every `auth:permission:*` entry (forcing re-query for every user).
-     *   - Every `auth:app_id:*` entry (forcing re-query for every app slug).
-     *   - Every `auth:user_keys:*` registry.
-     *   - EVERY OTHER CACHED VALUE written by ANY other service on the platform.
-     *
-     * This is a hazard. It was acknowledged and NOT fixed in A5 because A5's
-     * approved scope was limited to per-user cache invalidation. A separate
-     * Change Request should replace `flush()` with a targeted loop over
-     * `PlatformApplication::pluck('slug')` forgetting each `auth:app_id:*` key.
-     *
-     * Do not call this method casually in production code.
-     * -----------------------------------------------------------------------------
-     *
-     * @return void
+     * Invalidate application-ID lookup results without flushing unrelated cache data.
+     * The generation is part of every application lookup key.
      */
     public function clearApplicationCache(): void
     {
-        // We can't easily wildcard delete with all cache drivers, but we can
-        // flush the entire cache or rely on expiration. For simplicity,
-        // we'll leave this method as a placeholder; implement as needed.
-        // A possible approach is to keep a list of known application slugs.
-        // For now, we simply flush all cached app IDs.
-        $this->cache->flush(); // Heavy-handed; use with caution. See P1-A5-FLUSH-001.
+        $this->bumpCacheVersion('auth:app_id_generation');
     }
+
 
     // =========================================================================
     // PRIVATE HELPERS
@@ -662,111 +609,19 @@ final class AuthorizationService
     }
 
     /**
-     * Resolve an application slug to its platform application ID, caching
-     * the result.
-     *
-     * Application slugs are effectively immutable in ARNA. Caching the
-     * lookup avoids one DB round trip on every permission check that scopes
-     * to an application. The cache key is NOT registered with the user
-     * registry, because the application-ID mapping is not user-specific —
-     * it is shared across every check. Invalidation of these entries is the
-     * responsibility of `clearApplicationCache()`.
-     *
-     * Returns null if no application exists with that slug. A null
-     * application ID passed into `hasPermission()` means "no application
-     * scoping", which is not equivalent to "any application" — the caller
-     * should decide how to interpret an unknown slug.
-     *
-     * @param string $slug
-     *
-     * @return int|null
+     * Resolve an application slug using a generation-versioned cache key.
+     * Clearing application mappings advances the generation atomically.
      */
     private function resolveApplicationId(string $slug): ?int
     {
-        $cacheKey = sprintf('auth:app_id:%s', $slug);
+        $generation = $this->cacheVersion('auth:app_id_generation');
+        $cacheKey = sprintf('auth:app_id:%d:%s', $generation, $slug);
 
         return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use ($slug) {
             return PlatformApplication::where('slug', $slug)->value('id');
         });
     }
 
-    /**
-     * Build the cache key of the per-user invalidation registry.
-     *
-     * Format: `auth:user_keys:{userId}`. One registry per user.
-     *
-     * @param User $user
-     *
-     * @return string
-     */
-    private function registryKeyFor(User $user): string
-    {
-        return sprintf('auth:user_keys:%d', $user->id);
-    }
-
-    /**
-     * Read the registry of cache keys belonging to a user.
-     *
-     * Returns an empty array if the registry does not exist (i.e. this user
-     * has never had a permission check performed against them, or their
-     * registry has already been cleared).
-     *
-     * The registry key itself is NOT included in the returned array. This is
-     * a deliberate difference from the pre-A5 version of this method, which
-     * appended the registry key into the list of keys to delete. Including
-     * it was harmless but blurred the separation of concerns between
-     * "these are the tracked keys" and "this is the registry"; the new
-     * version keeps them distinct and lets `clearUserCache()` explicitly
-     * forget the registry after deleting the tracked keys.
-     *
-     * @param User $user
-     *
-     * @return array<int, string>
-     */
-    private function getUserCacheKeys(User $user): array
-    {
-        $keys = $this->cache->get($this->registryKeyFor($user), []);
-
-        return is_array($keys) ? array_values($keys) : [];
-    }
-
-    /**
-     * Register a cache key in the user's invalidation registry.
-     *
-     * Idempotent: if the key is already present in the registry, nothing is
-     * written. This keeps the hot path cheap — a repeated `hasPermission()`
-     * call for the same (user, permission, tenant, application) tuple does
-     * exactly one cache read (for the registry) and one cache read (for the
-     * boolean result), and zero writes.
-     *
-     * If the registry does not yet exist, it is created with a single-entry
-     * list. If it exists but is not an array (possible if something else
-     * wrote to the same key), it is overwritten with a fresh array — this
-     * is defensive against cache-key collisions but should never trigger
-     * given the `auth:` namespace prefix.
-     *
-     * TTL is REGISTRY_DURATION (longer than CACHE_DURATION) so the registry
-     * always outlives the keys it tracks.
-     *
-     * @param User   $user
-     * @param string $cacheKey
-     *
-     * @return void
-     */
-    private function addUserCacheKey(User $user, string $cacheKey): void
-    {
-        $registryKey = $this->registryKeyFor($user);
-        $keys        = $this->cache->get($registryKey, []);
-
-        if (!is_array($keys)) {
-            $keys = [];
-        }
-
-        if (!in_array($cacheKey, $keys, true)) {
-            $keys[] = $cacheKey;
-            $this->cache->put($registryKey, array_values($keys), self::REGISTRY_DURATION);
-        }
-    }
     private function userVersionKey(User $user): string
     {
         return sprintf('auth:user_version:%d', $user->id);
