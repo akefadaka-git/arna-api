@@ -267,8 +267,9 @@ final class GovernanceProxyAuthorizationController extends Controller
         if ($record->status !== 'draft' && $record->status !== 'correction_requested') {
             throw new ConflictHttpException('Only draft or correction-requested authorizations may be edited.');
         }
-        if (isset($data['effective_from']) && isset($data['effective_until'])
-            && $data['effective_until'] !== null && $data['effective_until'] < $data['effective_from']) {
+        $effectiveFrom = $data['effective_from'] ?? $record->effective_from;
+        $effectiveUntil = array_key_exists('effective_until', $data) ? $data['effective_until'] : $record->effective_until;
+        if ($effectiveUntil !== null && $effectiveUntil < $effectiveFrom) {
             throw ValidationException::withMessages(['effective_until' => 'Expiry must not precede the effective date.']);
         }
         $updates = [];
@@ -332,8 +333,12 @@ final class GovernanceProxyAuthorizationController extends Controller
         }
         DB::table('governance_proxy_authorizations')->where('tenant_id', $tenantId)->where('id', $authorization)->update([
             'status' => 'submitted', 'submitted_at' => now(), 'submitted_by' => $this->actorId(), 'updated_at' => now(),
-            'identity_verification_status' => 'pending', 'document_verification_status' => 'pending',
+            'identity_verification_status' => 'pending', 'identity_verified_by' => null, 'identity_verified_at' => null,
+            'document_verification_status' => 'pending', 'document_verified_by' => null, 'document_verified_at' => null,
+            'reviewed_by' => null, 'reviewed_at' => null, 'decision_reason' => null,
         ]);
+        DB::table('governance_proxy_documents')->where('tenant_id', $tenantId)->where('authorization_id', $authorization)
+            ->update(['verification_status' => 'pending', 'verified_by' => null, 'verified_at' => null, 'verification_note' => null, 'updated_at' => now()]);
         $this->event($tenantId, $authorization, 'submitted', $record->status, 'submitted');
         $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.submitted', 'ውክልና ተልኳል', 'Proxy submitted', 'ውክልናዎ ለማንነትና ሰነድ ማረጋገጫ ተልኳል።', 'Your proxy authorization was submitted for independent verification.');
         return response()->json(['success' => true, 'data' => $this->authorization($tenantId, $authorization)]);
