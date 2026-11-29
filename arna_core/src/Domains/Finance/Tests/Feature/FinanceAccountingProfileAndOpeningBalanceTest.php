@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Domains\Finance\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Finance\Models\AccountingPeriod;
