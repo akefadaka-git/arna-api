@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\Admin\Providers\ProviderAdapterRegistry;
+
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
@@ -19,7 +21,8 @@ class AppServiceProvider extends ServiceProvider
  
     public function register(): void
     {
-        //
+        // Explicit registry only: no provider auto-discovery or activation.
+        $this->app->singleton(ProviderAdapterRegistry::class, static fn (): ProviderAdapterRegistry => new ProviderAdapterRegistry());
     }
 
     /** Registers the API limiter and applies its middleware. */
