@@ -26,7 +26,7 @@ use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
  * tenant, applications, roles, and users are seeded by sibling
  * classes.
  *
- * The class was extracted from MasesCoreSeeder during the seeder
+ * The class was extracted from ArnaCoreSeeder during the seeder
  * refactoring (Unit S-12). Its behavior is byte-for-byte identical to
  * the private seedPermissions() method it replaces.
  *
