@@ -1171,6 +1171,37 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'effective_from' => now()->toDateString(),
         ])->assertCreated();
         $authorizationId = (int) $created->json('data.id');
+        $makePrivateFile = function (string $name, string $mime): int {
+            return (int) DB::table('files')->insertGetId([
+                'user_id' => $this->admin->id,
+                'tenant_id' => $this->tenant->id,
+                'original_name' => $name,
+                'display_name_en' => $name,
+                'name' => $name,
+                'mime_type' => $mime,
+                'extension' => $mime === 'application/pdf' ? 'pdf' : 'jpg',
+                'size' => 128,
+                'path' => 'proxy-independence/' . $name,
+                'disk' => 'local',
+                'version' => 1,
+                'parent_file_id' => null,
+                'status' => 'published',
+                'is_public' => false,
+                'metadata' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        };
+        $attachRoute = route('api.governance.proxy-authorizations.documents.store', ['authorization' => $authorizationId]);
+        $this->withHeaders($headers)->postJson($attachRoute, [
+            'file_id' => $makePrivateFile('independence-instrument.pdf', 'application/pdf'),
+            'document_type' => 'signed_instrument',
+        ])->assertCreated();
+        $this->withHeaders($headers)->postJson($attachRoute, [
+            'file_id' => $makePrivateFile('independence-identity.jpg', 'image/jpeg'),
+            'document_type' => 'representative_identity',
+        ])->assertCreated();
+
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.submit', [
             'authorization' => $authorizationId,
         ]))->assertOk();
