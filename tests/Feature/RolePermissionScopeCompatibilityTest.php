@@ -318,4 +318,42 @@ final class RolePermissionScopeCompatibilityTest extends TestCase
             'permission_id' => $permission->id,
         ]);
     }
+    public function test_direct_application_permission_requires_the_matching_application_context(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $user = User::factory()->create(['is_active' => true, 'default_tenant_id' => $tenant->id]);
+        $application = PlatformApplication::query()->create([
+            'name_am' => 'Direct grant application',
+            'name_en' => 'Direct grant application',
+            'slug' => 'direct-grant-' . uniqid(),
+            'domain' => 'direct-grant-' . uniqid() . '.example.test',
+            'is_active' => true,
+        ]);
+        $permission = Permission::query()->create([
+            'name_am' => 'Application direct grant',
+            'name_en' => 'Application direct grant',
+            'slug' => 'scope.direct.application.' . $tenant->id,
+            'category' => 'test',
+            'scope' => 'application',
+            'tenant_id' => null,
+            'application_id' => $application->id,
+            'is_active' => true,
+            'is_system' => false,
+        ]);
+        $user->permissions()->attach($permission->id);
+
+        $context = app(\\MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantContextService::class);
+        $context->setTenantById((int) $tenant->id);
+        $authorization = app(AuthorizationService::class);
+
+        $this->assertFalse($authorization->hasPermission($permission->slug, $user, $tenant->id));
+        $this->assertTrue($authorization->hasPermission(
+            $permission->slug,
+            $user,
+            $tenant->id,
+            $application->slug,
+        ));
+    }
+
+
 }
