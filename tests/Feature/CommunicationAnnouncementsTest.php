@@ -38,8 +38,8 @@ final class CommunicationAnnouncementsTest extends TestCase
     {
         $catalogue = collect(PermissionCatalogue::ROWS)->keyBy('slug');
 
-        // Merged catalogue includes three tenant-scoped shareholder import workflow capabilities.
-        $this->assertCount(96, PermissionCatalogue::ROWS);
+        // Includes the current platform admin permissions and Finance application-scoped capability.
+        $this->assertCount(102, PermissionCatalogue::ROWS);
 
         foreach (['announcement.view', 'announcement.manage', 'announcement.approve', 'announcement.publish'] as $slug) {
             $this->assertTrue($catalogue->has($slug), "Missing canonical permission: {$slug}");
@@ -65,11 +65,10 @@ final class CommunicationAnnouncementsTest extends TestCase
         $this->assertContains('announcement.approve', $grants['president']);
         $this->assertContains('announcement.publish', $grants['president']);
 
-        // Existing platform-wide role policy grants tenant-scoped permissions
-        // to platform_admin and tenant_admin; super_admin remains wildcard.
-        $this->assertContains('scope:tenant', $grants['platform_admin']);
+        // Platform roles are global-only; tenant_admin receives tenant-scope grants.
+        $this->assertContains('scope:global', $grants['platform_admin']);
         $this->assertContains('scope:tenant', $grants['tenant_admin']);
-        $this->assertSame(['*'], $grants['super_admin']);
+        $this->assertSame(['scope:global'], $grants['super_admin']);
     }
 
     public function test_user_without_manage_permission_cannot_create_announcement(): void
