@@ -12,6 +12,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
+use RuntimeException;
 
 /**
  * =============================================================================
@@ -60,6 +61,9 @@ final class AuthorizationService
      * @var int
      */
     private const REGISTRY_DURATION = 600;
+
+    /** Generation counters outlive permission-result entries. */
+    private const VERSION_DURATION = 31536000;
 
     /**
      * The cache repository instance.
@@ -168,26 +172,31 @@ final class AuthorizationService
             ? $this->resolveApplicationId($applicationSlug)
             : null;
 
-        // Build the fully-qualified cache key for this specific check.
-        // Every dimension of the check appears in the key, so different
-        // contexts (same user, different tenant) never collide.
+        // Versioned keys avoid a mutable key registry. Concurrent invalidation
+        // advances a generation atomically, so a stale cache write cannot be
+        // reached by any subsequent permission check.
+        $userVersion = $this->cacheVersion($this->userVersionKey($user));
+        $tenantVersion = $tenantId === null
+            ? 0
+            : $this->cacheVersion($this->tenantVersionKey($user, $tenantId));
+        $applicationWildcardVersion = $applicationId === null
+            ? 0
+            : $this->cacheVersion($this->applicationVersionKey($user, $applicationId, null));
+        $applicationTenantVersion = ($applicationId === null || $tenantId === null)
+            ? 0
+            : $this->cacheVersion($this->applicationVersionKey($user, $applicationId, $tenantId));
+
         $cacheKey = sprintf(
-            'auth:permission:%d:%s:%s:%s',
+            'auth:permission:%d:%d:%d:%d:%d:%s:%s:%s',
             $user->id,
+            $userVersion,
+            $tenantVersion,
+            $applicationWildcardVersion,
+            $applicationTenantVersion,
             $permissionSlug,
             $tenantId ?: 'null',
             $applicationId ?: 'null'
         );
-
-        // Register the key BEFORE the remember() call. Two reasons:
-        //   1. If the closure throws (e.g. DB error), the key was still
-        //      tracked, so an invalidation later will still attempt to
-        //      remove it — harmless if it never got written.
-        //   2. The registry is consulted by addUserCacheKey() to decide
-        //      whether a write is needed; registering first means the very
-        //      first check on a cold cache performs one write, subsequent
-        //      checks on the same key perform zero writes.
-        $this->addUserCacheKey($user, $cacheKey);
 
         return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
             $user,
@@ -231,39 +240,57 @@ final class AuthorizationService
             // permissions matches the requested slug, subject to the same
             // tenant and application scoping rules as Path A.
             // ------------------------------------------------------------
-            return $user->roles()
-                ->where('is_active', true)
-                ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
-                    $query->where('slug', $permissionSlug)
-                        ->where('is_active', true)
-                        ->when(
-                            $tenantId !== null,
-                            function ($permissionQuery) use ($tenantId) {
-                                $permissionQuery->where(function ($q) use ($tenantId) {
-                                    $q->where('tenant_id', $tenantId)
-                                        ->orWhereNull('tenant_id');
-                                });
-                            },
-                            fn ($permissionQuery) => $permissionQuery->whereNull('tenant_id')
-                        );
-                })
-                ->when(
-                    $tenantId !== null,
-                    function ($query) use ($tenantId) {
-                        $query->where(function ($q) use ($tenantId) {
-                            $q->where('tenant_id', $tenantId)
-                                ->orWhereNull('tenant_id');
-                        });
-                    },
-                    fn ($query) => $query->whereNull('tenant_id')
-                )
-                ->when($applicationId !== null, function ($query) use ($applicationId) {
-                    $query->where(function ($q) use ($applicationId) {
-                        $q->where('application_id', $applicationId)
-                            ->orWhereNull('application_id');
+            $roles = $user->roles()
+                ->where('roles.is_active', true)
+                ->where(function ($roleScope) use ($tenantId, $applicationId): void {
+                    $roleScope->where(function ($query): void {
+                        $query->where('roles.scope', 'platform')
+                            ->whereNull('roles.tenant_id')
+                            ->whereNull('roles.application_id');
                     });
+
+                    if ($tenantId !== null) {
+                        $roleScope->orWhere(function ($query) use ($tenantId): void {
+                            $query->where('roles.scope', 'tenant')
+                                ->where('roles.tenant_id', $tenantId)
+                                ->whereNull('roles.application_id');
+                        });
+                    }
+
+                    if ($applicationId !== null) {
+                        $roleScope->orWhere(function ($query) use ($tenantId, $applicationId): void {
+                            $query->where('roles.scope', 'application')
+                                ->where('roles.application_id', $applicationId)
+                                ->where(function ($tenantQuery) use ($tenantId): void {
+                                    $tenantQuery->whereNull('roles.tenant_id');
+                                    if ($tenantId !== null) {
+                                        $tenantQuery->orWhere('roles.tenant_id', $tenantId);
+                                    }
+                                });
+                        });
+                    }
                 })
-                ->exists();
+                ->with(['permissions' => function ($query) use ($permissionSlug): void {
+                    $query->where('permissions.slug', $permissionSlug)
+                        ->where('permissions.is_active', true);
+                }])
+                ->get();
+
+            foreach ($roles as $role) {
+                foreach ($role->permissions as $permission) {
+                    try {
+                        $role->assertPermissionScopeCompatible($permission);
+
+                        return true;
+                    } catch (\DomainException) {
+                        // A legacy or externally written pivot must never
+                        // turn an incompatible scope binding into a grant.
+                        continue;
+                    }
+                }
+            }
+
+            return false;
         });
     }
 
@@ -509,14 +536,22 @@ final class AuthorizationService
      */
     public function clearUserCache(User $user): void
     {
-        $registryKey = $this->registryKeyFor($user);
-        $keys        = $this->getUserCacheKeys($user);
+        $this->bumpCacheVersion($this->userVersionKey($user));
+    }
 
-        if (!empty($keys)) {
-            $this->cache->deleteMultiple($keys);
-        }
+    /** Invalidate one user's authorization results within a tenant. */
+    public function clearUserTenantCache(User $user, int|string $tenantId): void
+    {
+        $this->bumpCacheVersion($this->tenantVersionKey($user, $tenantId));
+    }
 
-        $this->cache->forget($registryKey);
+    /** Invalidate one user's application grants globally or within a tenant. */
+    public function clearUserApplicationCache(
+        User $user,
+        int|string $applicationId,
+        int|string|null $tenantId = null
+    ): void {
+        $this->bumpCacheVersion($this->applicationVersionKey($user, $applicationId, $tenantId));
     }
 
     /**
@@ -717,4 +752,44 @@ final class AuthorizationService
             $this->cache->put($registryKey, array_values($keys), self::REGISTRY_DURATION);
         }
     }
+    private function userVersionKey(User $user): string
+    {
+        return sprintf('auth:user_version:%d', $user->id);
+    }
+
+    private function tenantVersionKey(User $user, int|string $tenantId): string
+    {
+        return sprintf('auth:user_tenant_version:%d:%s', $user->id, (string) $tenantId);
+    }
+
+    private function applicationVersionKey(
+        User $user,
+        int|string $applicationId,
+        int|string|null $tenantId
+    ): string {
+        return sprintf(
+            'auth:user_application_version:%d:%s:%s',
+            $user->id,
+            (string) $applicationId,
+            $tenantId === null ? '*' : (string) $tenantId,
+        );
+    }
+
+    private function cacheVersion(string $key): int
+    {
+        $version = $this->cache->get($key, 0);
+
+        return is_numeric($version) ? (int) $version : 0;
+    }
+
+    private function bumpCacheVersion(string $key): void
+    {
+        $this->cache->add($key, 0, self::VERSION_DURATION);
+        $version = $this->cache->increment($key);
+
+        if ($version === false) {
+            throw new RuntimeException('Authorization cache generation could not be advanced.');
+        }
+    }
+
 }
