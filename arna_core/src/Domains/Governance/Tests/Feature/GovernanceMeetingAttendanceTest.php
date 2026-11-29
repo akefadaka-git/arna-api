@@ -1153,11 +1153,13 @@ final class GovernanceMeetingAttendanceTest extends TestCase
     {
         DB::table('shareholders')->where('id', $this->shareholderId)
             ->update(['user_id' => $this->admin->id]);
+        $identityPermission = $this->createPermission('governance.proxy.verify_identity');
+        $documentPermission = $this->createPermission('governance.proxy.verify_document');
         $this->admin->permissions()->attach([
-            $this->createPermission('governance.proxy.update_own')->id,
-            $this->createPermission('governance.proxy.submit')->id,
-            $this->createPermission('governance.proxy.verify_identity')->id,
-            $this->createPermission('governance.proxy.verify_document')->id,
+            $this->proxyCreateOwnPermission->id,
+            $this->proxySubmitPermission->id,
+            $identityPermission->id,
+            $documentPermission->id,
         ]);
         $this->admin->load('permissions');
         Sanctum::actingAs($this->admin, ['*']);
@@ -1181,7 +1183,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $identityVerifier = $this->createUser('proxy-independence-identity');
         $identityVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $identityVerifier->permissions()->attach($this->createPermission('governance.proxy.verify_identity')->id);
+        $identityVerifier->permissions()->attach($identityPermission->id);
         $identityVerifier->load('permissions');
         Sanctum::actingAs($identityVerifier, ['*']);
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.verify-identity', [
@@ -1193,7 +1195,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $documentVerifier = $this->createUser('proxy-independence-document');
         $documentVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $documentVerifier->permissions()->attach($this->createPermission('governance.proxy.verify_document')->id);
+        $documentVerifier->permissions()->attach($documentPermission->id);
         $documentVerifier->load('permissions');
         Sanctum::actingAs($documentVerifier, ['*']);
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.verify-documents', [
