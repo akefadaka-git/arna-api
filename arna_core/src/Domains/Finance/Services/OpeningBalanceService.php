@@ -8,13 +8,17 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use MaaleArna\Arna\Core\Domains\Finance\Enums\JournalEntryType;
+use MaaleArna\Arna\Core\Domains\Finance\Enums\JournalSourceType;
 use MaaleArna\Arna\Core\Domains\Finance\Models\JournalEntry;
 use MaaleArna\Arna\Core\Domains\Finance\Models\JournalOpeningBalanceProvenance;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 
 final class OpeningBalanceService
 {
-    public function __construct(private readonly JournalEntryService $journals)
+    public function __construct(
+        private readonly JournalEntryService $journals,
+        private readonly JournalSourceReferenceResolverRegistry $sourceResolvers,
+    )
     {
     }
 
@@ -33,7 +37,8 @@ final class OpeningBalanceService
         $evidence = trim((string) ($provenance['evidence_reference'] ?? ''));
         $digest = strtolower(trim((string) ($provenance['evidence_sha256'] ?? '')));
 
-        if ($type === '' || strlen($type) > 64 || $reference === '' || strlen($reference) > 128) {
+        $sourceType = JournalSourceType::tryFrom($type);
+        if ($sourceType === null || !$sourceType->requiresSourceReference() || strlen($type) > 64 || $reference === '' || strlen($reference) > 128) {
             throw ValidationException::withMessages(['provenance' => 'A source-record type and source reference are required.']);
         }
         if ($evidence === '' || strlen($evidence) > 512 || !preg_match('/^[a-f0-9]{64}$/', $digest)) {
@@ -43,6 +48,8 @@ final class OpeningBalanceService
         return DB::transaction(function () use ($tenantId, $actorId, $header, $lines, $type, $reference, $evidence, $digest): JournalEntry {
             $entity = LegalEntity::query()->where('tenant_id', $tenantId)
                 ->whereKey((int) ($header['legal_entity_id'] ?? 0))->lockForUpdate()->firstOrFail();
+            $this->sourceResolvers->assertValid($sourceType, $reference, $tenantId, (int) $entity->id);
+
             $currency = strtoupper((string) ($header['currency'] ?? $entity->base_currency));
             $date = (string) ($header['effective_date'] ?? '');
 
