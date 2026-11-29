@@ -177,6 +177,35 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
         }
     }
 
+    #[Test]
+    public function approved_evidence_backed_opening_balance_can_be_explicitly_posted(): void
+    {
+        [$tenant, $actor, $entity, $cash, $equity, $sourceId] = $this->fixture();
+        $draft = app(OpeningBalanceService::class)->createDraft(
+            (int) $tenant->id,
+            (int) $actor->id,
+            $this->header($entity, 'ob-explicit-post'),
+            $this->lines($cash, $equity),
+            $this->provenance($sourceId),
+        );
+
+        $posted = app(JournalEntryService::class)->post(
+            (int) $tenant->id,
+            (int) $actor->id,
+            (int) $draft->id,
+        );
+
+        $this->assertSame(JournalEntry::POSTED, $posted->status);
+        $this->assertSame('opening_balance', $posted->journal_type->value);
+        $this->assertSame((int) $actor->id, (int) $posted->posted_by);
+        $this->assertNotNull($posted->posted_at);
+        $this->assertDatabaseHas('journal_entries', [
+            'id' => $draft->id,
+            'status' => JournalEntry::POSTED,
+            'journal_type' => 'opening_balance',
+        ]);
+    }
+
     private function fixture(): array
     {
         $tenant = Tenant::factory()->create(['is_active' => true]);
