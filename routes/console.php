@@ -57,6 +57,93 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+
+Artisan::command('governance:expire-proxy-authorizations', function (): int {
+    $expiredCount = 0;
+    $ids = DB::table('governance_proxy_authorizations')
+        ->where('status', 'approved')
+        ->whereNotNull('effective_until')
+        ->whereDate('effective_until', '<', now()->toDateString())
+        ->orderBy('id')
+        ->limit(500)
+        ->pluck('id');
+
+    foreach ($ids as $id) {
+        $record = DB::transaction(function () use ($id): ?object {
+            $authorization = DB::table('governance_proxy_authorizations')
+                ->where('id', $id)
+                ->lockForUpdate()
+                ->first();
+            if (!$authorization || $authorization->status !== 'approved'
+                || !$authorization->effective_until
+                || $authorization->effective_until >= now()->toDateString()) {
+                return null;
+            }
+
+            DB::table('governance_proxy_authorizations')->where('id', $id)->update([
+                'status' => 'expired',
+                'updated_at' => now(),
+            ]);
+            DB::table('governance_meeting_proxies')
+                ->where('authorization_id', $id)
+                ->where('status', 'approved')
+                ->update(['status' => 'expired', 'updated_at' => now()]);
+            DB::table('governance_proxy_events')->insert([
+                'tenant_id' => $authorization->tenant_id,
+                'authorization_id' => $authorization->id,
+                'actor_id' => null,
+                'event_type' => 'expired',
+                'from_status' => 'approved',
+                'to_status' => 'expired',
+                'payload' => json_encode(['reason' => 'effective_until elapsed'], JSON_THROW_ON_ERROR),
+                'occurred_at' => now(),
+            ]);
+            return $authorization;
+        });
+
+        if (!$record) {
+            continue;
+        }
+
+        $tenant = Tenant::query()->find($record->tenant_id);
+        $shareholder = DB::table('shareholders')->where('tenant_id', $record->tenant_id)
+            ->where('id', $record->shareholder_id)->first(['user_id', 'representative_user_id']);
+        if ($tenant && $shareholder) {
+            $recipientIds = array_values(array_unique(array_filter([
+                (int) ($shareholder->user_id ?? 0),
+                (int) ($shareholder->representative_user_id ?? 0),
+            ])));
+            $activeIds = TenantMembership::query()->where('tenant_id', $record->tenant_id)
+                ->whereIn('user_id', $recipientIds)
+                ->where('status', TenantMembership::STATUS_ACTIVE)
+                ->pluck('user_id');
+            $recipients = User::query()->whereIn('id', $activeIds)->where('is_active', true)->get();
+            if ($recipients->isNotEmpty()) {
+                try {
+                    app(NotificationService::class)->publish($tenant, $recipients->all(), [
+                        'event_key' => 'governance.proxy.expired',
+                        'category' => 'governance',
+                        'priority' => 'normal',
+                        'title' => ['am' => 'የውክልና ጊዜ አብቅቷል', 'en' => 'Proxy authorization expired'],
+                        'body' => ['am' => 'የውክልና ፈቃዱ የሚያበቃበት ቀን አልፏል።', 'en' => 'The proxy authorization has reached its expiry date.'],
+                        'action_route_name' => 'portal-my-proxies',
+                        'resource_ref' => ['type' => 'proxy_authorization', 'id' => (int) $record->id],
+                        'dedupe_key' => 'governance.proxy.expired:' . $record->id,
+                    ]);
+                } catch (\\Throwable $exception) {
+                    report($exception);
+                }
+            }
+        }
+        $expiredCount++;
+    }
+
+    $this->info("Expired {$expiredCount} proxy authorization(s).");
+    return self::SUCCESS;
+})->purpose('Expire proxy authorizations after their effective-until date');
+
+Schedule::command('governance:expire-proxy-authorizations')->everyMinute()->withoutOverlapping();
+
 Schedule::command('loan:accrue-interest')->daily();
 Schedule::command('loan:detect-arrears')->daily();
 Schedule::command('public-content:publish-scheduled')->everyMinute()->withoutOverlapping();
