@@ -23,6 +23,11 @@ final class LegalEntity extends Model
         return $this->hasOne(FinanceEntityProfile::class, 'legal_entity_id');
     }
 
+    public function documentLinks(): HasMany
+    {
+        return $this->hasMany(FinanceDocumentLink::class, 'legal_entity_id');
+    }
+
     public function accounts(): HasMany
     {
         return $this->hasMany(LedgerAccount::class, 'legal_entity_id');
