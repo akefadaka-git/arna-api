@@ -52,10 +52,10 @@ final class FinanceJournalDimensionIntegrationTest extends TestCase
             ->where('dimension_id', $dimension->id)
             ->where('status', 'active')
             ->where(function ($query): void {
-                $query->whereNull('effective_from')->orWhere('effective_from', '<=', '2026-10-01');
+                $query->whereNull('effective_from')->orWhereDate('effective_from', '<=', '2026-10-01');
             })
             ->where(function ($query): void {
-                $query->whereNull('effective_to')->orWhere('effective_to', '>=', '2026-10-01');
+                $query->whereNull('effective_to')->orWhereDate('effective_to', '>=', '2026-10-01');
             })
             ->exists(), 'The fixture dimension value must satisfy the journal effective-date policy.');
 

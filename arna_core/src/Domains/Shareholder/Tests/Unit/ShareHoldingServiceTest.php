@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Domains\Shareholder\Tests\Unit;
 
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Tests\Concerns\FreshDatabaseMigrations;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -96,7 +96,7 @@ use Tests\TestCase;
  */
 final class ShareHoldingServiceTest extends TestCase
 {
-    use DatabaseMigrations;
+    use FreshDatabaseMigrations;
 
     private ShareHoldingService $service;
     private Tenant $tenant;

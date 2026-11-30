@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -28,9 +27,7 @@ return new class extends Migration
     {
         Schema::table('governance_proxy_authorizations', function (Blueprint $table): void {
             $table->dropIndex('gpa_tenant_rep_shareholder_status_ix');
-            if (DB::getDriverName() !== 'sqlite') {
-                $table->dropForeign('gpa_rep_shareholder_fk');
-            }
+            $table->dropForeign('gpa_rep_shareholder_fk');
             $table->dropColumn('representative_shareholder_id');
         });
     }
