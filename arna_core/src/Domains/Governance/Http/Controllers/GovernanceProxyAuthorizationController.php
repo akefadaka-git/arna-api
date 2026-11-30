@@ -547,25 +547,52 @@ final class GovernanceProxyAuthorizationController extends Controller
     {
         $data = $request->validate(['decision' => ['required', 'in:correction_requested,reviewed'], 'reason' => ['required', 'string', 'max:2000']]);
         $tenantId = $this->tenantId();
-        $record = $this->authorization($tenantId, $authorization, true);
-        if ($record->status !== 'submitted') throw new ConflictHttpException('Only submitted authorizations may enter review.');
-        if ((int) $record->submitted_by === $this->actorId()
-            || (int) ($record->identity_verified_by ?? 0) === $this->actorId()
-            || (int) ($record->document_verified_by ?? 0) === $this->actorId()) {
-            throw new ConflictHttpException('The reviewer must be independent of the submitter and both verifiers.');
-        }
-        if ($data['decision'] === 'reviewed'
-            && ($record->identity_verification_status !== 'verified' || $record->document_verification_status !== 'verified')) {
-            throw new ConflictHttpException('Identity and document verification must both pass before review completion.');
-        }
-        $next = $data['decision'];
-        DB::table('governance_proxy_authorizations')->where('tenant_id', $tenantId)->where('id', $authorization)->update([
-            'status' => $next, 'reviewed_by' => $this->actorId(), 'reviewed_at' => now(),
-            'decision_reason' => $data['reason'], 'updated_at' => now(),
-        ]);
-        $this->event($tenantId, $authorization, 'review.' . $next, $record->status, $next, ['reason' => $data['reason']]);
-        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.review.' . $next, $next === 'correction_requested' ? 'ማስተካከያ ያስፈልጋል' : 'የውክልና ግምገማ ተጠናቋል', $next === 'correction_requested' ? 'Proxy correction requested' : 'Proxy review completed', $data['reason'], $data['reason']);
-        return response()->json(['success' => true, 'data' => $this->authorization($tenantId, $authorization)]);
+        $result = DB::transaction(function () use ($tenantId, $authorization, $data): object {
+            $record = $this->authorization($tenantId, $authorization, true);
+            if ($record->status !== 'submitted') {
+                throw new ConflictHttpException('Only submitted authorizations may enter review.');
+            }
+            if ((int) $record->submitted_by === $this->actorId()
+                || (int) ($record->identity_verified_by ?? 0) === $this->actorId()
+                || (int) ($record->document_verified_by ?? 0) === $this->actorId()) {
+                throw new ConflictHttpException('The reviewer must be independent of the submitter and both verifiers.');
+            }
+            if ($data['decision'] === 'reviewed'
+                && ($record->identity_verification_status !== 'verified' || $record->document_verification_status !== 'verified')) {
+                throw new ConflictHttpException('Identity and document verification must both pass before review completion.');
+            }
+
+            $next = $data['decision'];
+            $updated = DB::table('governance_proxy_authorizations')
+                ->where('tenant_id', $tenantId)->where('id', $authorization)
+                ->where('status', 'submitted')
+                ->update([
+                    'status' => $next,
+                    'reviewed_by' => $this->actorId(),
+                    'reviewed_at' => now(),
+                    'decision_reason' => $data['reason'],
+                    'updated_at' => now(),
+                ]);
+            if ($updated !== 1) {
+                throw new ConflictHttpException('The proxy authorization changed concurrently; reload before reviewing.');
+            }
+
+            $this->event($tenantId, $authorization, 'review.' . $next, $record->status, $next, ['reason' => $data['reason']]);
+            return $this->authorization($tenantId, $authorization);
+        }, 3);
+
+        $this->notifyApplicant(
+            $tenantId,
+            (int) $result->shareholder_id,
+            $authorization,
+            'governance.proxy.review.' . $data['decision'],
+            $data['decision'] === 'correction_requested' ? 'ማስተካከያ ያስፈልጋል' : 'የውክልና ግምገማ ተጠናቋል',
+            $data['decision'] === 'correction_requested' ? 'Proxy correction requested' : 'Proxy review completed',
+            $data['reason'],
+            $data['reason']
+        );
+
+        return response()->json(['success' => true, 'data' => $result]);
     }
 
     public function approve(Request $request, int $authorization): JsonResponse
