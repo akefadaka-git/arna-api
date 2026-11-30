@@ -30,14 +30,15 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
 
     private int $evidenceFileId = 0;
     private string $evidenceBytes = '';
+    private string $evidenceDisk = '';
 
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake('local');
-        $evidenceDisk = 'finance-evidence-test-'.bin2hex(random_bytes(8));
-        Storage::fake($evidenceDisk);
-        config(['arna.documents.evidence_disk' => $evidenceDisk]);
+        $this->evidenceDisk = 'finance-evidence-test-'.bin2hex(random_bytes(8));
+        Storage::fake($this->evidenceDisk);
+        config(['arna.documents.evidence_disk' => $this->evidenceDisk]);
     }
 
     #[Test]
@@ -130,7 +131,7 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
             (int) $actor->id,
         );
 
-        $absolutePath = Storage::disk('finance-evidence-test')->path($prepared['snapshot']['path']);
+        $absolutePath = Storage::disk($this->evidenceDisk)->path($prepared['snapshot']['path']);
         chmod($absolutePath, 0600);
         file_put_contents($absolutePath, 'tampered immutable evidence bytes');
 
