@@ -1422,6 +1422,13 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             ->assertJsonMissingPath('data.0.phone')
             ->assertJsonMissingPath('data.0.holdings');
         $this->assertCount(1, $response->json('data'));
+
+        $searchUrl = route('api.governance.proxy-authorizations.shareholder-search')
+            . '?principal_shareholder_id=' . $this->shareholderId . '&search=';
+        $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->getJson($searchUrl . '%20%20')->assertUnprocessable();
+        $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->getJson($searchUrl . '%25%25')->assertUnprocessable();
     }
 
     public function test_proxy_can_select_another_shareholder_as_representative_and_cannot_select_self(): void
