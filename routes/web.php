@@ -17,10 +17,9 @@ $serveCorporateSite = static function () {
     return response()->view('welcome', [], 503);
 };
 
-// The same static corporate-site build is installed at www and at the API
-// document root. Laravel serves the SPA entry for browser routes while the
-// /api namespace remains owned exclusively by routes/api.php.
+// Serve the corporate Vue SPA at the API host's browser root and deep links.
+// Laravel's API route group retains ownership of /api/*, including its JSON
+// 404 fallback. Route::fallback also ensures explicit application/test routes
+// always take precedence over the public-site catch-all.
 Route::get('/', $serveCorporateSite)->name('corporate-site.home');
-Route::get('/{path}', $serveCorporateSite)
-    ->where('path', '^(?!api(?:/|$)).*')
-    ->name('corporate-site.spa');
+Route::fallback($serveCorporateSite)->name('corporate-site.spa');
