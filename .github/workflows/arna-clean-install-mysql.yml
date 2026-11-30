@@ -419,7 +419,22 @@ jobs:
           DB_PORT: "3306"
           DB_USERNAME: root
           DB_PASSWORD: root
-        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php
+        run: |
+          php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php
+          php artisan test --compact tests/Feature/FinanceDimensionServiceTest.php tests/Feature/FinanceJournalDimensionIntegrationTest.php tests/Unit/FinancePhase01DomainIntegrationContractTest.php
+          php artisan test --compact arna_core/src/Domains/Finance/Tests/Unit/FinancePermissionCatalogueTest.php
+
+      - name: Lint Finance dimensions and Documents integration
+        run: |
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_11_28_000002_create_finance_document_links.php
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_11_28_000003_create_finance_accounting_dimensions.php
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_11_28_000004_add_required_flag_to_finance_dimensions.php
+          php -l arna_core/src/Domains/Finance/Services/FinanceDimensionService.php
+          php -l arna_core/src/Domains/Finance/Services/FinanceDocumentLinkService.php
+          php -l arna_core/src/Domains/Finance/Services/JournalEntryService.php
+          php -l tests/Feature/FinanceDimensionServiceTest.php
+          php -l tests/Feature/FinanceJournalDimensionIntegrationTest.php
+          php -l tests/Unit/FinancePhase01DomainIntegrationContractTest.php
 
       - name: Lint Finance settlement authorization tests
         run: php -l arna_core/src/Domains/Finance/Tests/Feature/GovernancePenaltySettlementAuthorizationTest.php
