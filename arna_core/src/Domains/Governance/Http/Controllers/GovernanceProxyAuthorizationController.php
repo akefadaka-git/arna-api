@@ -307,7 +307,12 @@ final class GovernanceProxyAuthorizationController extends Controller
             $query->where('shareholder_id', (int) $request->input('shareholder_id'));
         }
         $rows = $query->limit(100)->get();
-        $rows->each(static function ($row): void { unset($row->representative_identity_ciphertext); });
+        $rows->each(function ($row) use ($tenantId): void {
+            unset($row->representative_identity_ciphertext);
+            $row->entitlement_claims = DB::table('governance_election_entitlement_claims')
+                ->where('tenant_id', $tenantId)->where('proxy_authorization_id', $row->id)
+                ->orderByDesc('id')->get();
+        });
         return response()->json(['success' => true, 'data' => $rows]);
     }
 
@@ -323,7 +328,12 @@ final class GovernanceProxyAuthorizationController extends Controller
         $rows = DB::table('governance_proxy_authorizations')->where('tenant_id', $tenantId)
             ->whereNull('deleted_at')->whereIn('shareholder_id', $shareholderIds)
             ->orderByDesc('created_at')->limit(100)->get();
-        $rows->each(static function ($row): void { unset($row->representative_identity_ciphertext); });
+        $rows->each(function ($row) use ($tenantId): void {
+            unset($row->representative_identity_ciphertext);
+            $row->entitlement_claims = DB::table('governance_election_entitlement_claims')
+                ->where('tenant_id', $tenantId)->where('proxy_authorization_id', $row->id)
+                ->orderByDesc('id')->get();
+        });
         return response()->json(['success' => true, 'data' => $rows]);
     }
 
@@ -350,6 +360,15 @@ final class GovernanceProxyAuthorizationController extends Controller
             ]);
         $record->events = DB::table('governance_proxy_events')
             ->where('tenant_id', $tenantId)->where('authorization_id', $authorization)->orderBy('id')->get();
+        $record->entitlement_claims = DB::table('governance_election_entitlement_claims')
+            ->where('tenant_id', $tenantId)->where('proxy_authorization_id', $authorization)
+            ->orderByDesc('id')->get()
+            ->map(function ($claim) use ($tenantId) {
+                $claim->events = DB::table('governance_election_entitlement_claim_events')
+                    ->where('tenant_id', $tenantId)->where('claim_id', $claim->id)
+                    ->orderBy('id')->get();
+                return $claim;
+            });
         return response()->json(['success' => true, 'data' => $record]);
     }
 
@@ -875,9 +894,15 @@ final class GovernanceProxyAuthorizationController extends Controller
             if ($record->status !== 'approved' && !($next === 'revoked' && $record->status === 'suspended')) {
                 throw new ConflictHttpException('Only an approved authorization, or suspended authorization for revocation, may be changed.');
             }
-            DB::table('governance_proxy_authorizations')->where('tenant_id', $tenantId)->where('id', $authorization)->update([
-                'status' => $next, 'decision_reason' => $data['reason'], 'updated_at' => now(),
-            ]);
+            $updated = DB::table('governance_proxy_authorizations')
+                ->where('tenant_id', $tenantId)->where('id', $authorization)
+                ->whereIn('status', $next === 'revoked' ? ['approved', 'suspended'] : ['approved'])
+                ->update([
+                    'status' => $next, 'decision_reason' => $data['reason'], 'updated_at' => now(),
+                ]);
+            if ($updated !== 1) {
+                throw new ConflictHttpException('The proxy authorization changed concurrently; reload before changing its active state.');
+            }
             DB::table('governance_meeting_proxies')->where('tenant_id', $tenantId)->where('authorization_id', $authorization)
                 ->whereIn('status', ['submitted', 'approved', 'suspended'])
                 ->update(['status' => $next, 'updated_at' => now()]);
