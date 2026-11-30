@@ -204,22 +204,16 @@ final class GovernanceProxyAuthorizationController extends Controller
      */
     public function searchRepresentativeShareholders(Request $request): JsonResponse
     {
-        $data = $request->validate(['search' => ['required', 'string', 'min:2', 'max:100']]);
+        $data = $request->validate([
+            'search' => ['required', 'string', 'min:2', 'max:100'],
+            'principal_shareholder_id' => ['required', 'integer', 'min:1'],
+        ]);
         $tenantId = $this->tenantId();
-        $actorId = $this->actorId();
-
-        $canCreateOwnProxy = DB::table('shareholders')
-            ->where('tenant_id', $tenantId)->where('is_active', true)->whereNull('deleted_at')
-            ->where(function ($query) use ($actorId): void {
-                $query->where('user_id', $actorId)->orWhere('representative_user_id', $actorId);
-            })->exists();
-        if (!$canCreateOwnProxy) {
-            abort(403, 'Only an active shareholder or their registered representative may search proxy representatives.');
-        }
-
+        $principal = $this->ownedShareholder($tenantId, (int) $data['principal_shareholder_id']);
         $term = trim($data['search']);
         $rows = DB::table('shareholders')
             ->where('tenant_id', $tenantId)
+            ->where('id', '<>', (int) $principal->id)
             ->where('shareholder_type', 'individual')
             ->where('is_active', true)
             ->whereNull('deleted_at')
