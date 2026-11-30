@@ -11,12 +11,15 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Notifications\Services\NotificationService;
+use MaaleArna\Arna\Core\Domains\FileManagement\Models\File;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 
@@ -185,7 +188,19 @@ final class GovernanceProxyAuthorizationController extends Controller
         $tenantId = $this->tenantId();
         $record = $this->authorization($tenantId, $authorization);
         $record->documents = DB::table('governance_proxy_documents')
-            ->where('tenant_id', $tenantId)->where('authorization_id', $authorization)->orderBy('id')->get();
+            ->leftJoin('files', function ($join): void {
+                $join->on('files.id', '=', 'governance_proxy_documents.file_id')
+                    ->on('files.tenant_id', '=', 'governance_proxy_documents.tenant_id');
+            })
+            ->where('governance_proxy_documents.tenant_id', $tenantId)
+            ->where('governance_proxy_documents.authorization_id', $authorization)
+            ->orderBy('governance_proxy_documents.id')
+            ->get([
+                'governance_proxy_documents.*',
+                'files.original_name',
+                'files.mime_type',
+                'files.size',
+            ]);
         $record->events = DB::table('governance_proxy_events')
             ->where('tenant_id', $tenantId)->where('authorization_id', $authorization)->orderBy('id')->get();
         return response()->json(['success' => true, 'data' => $record]);
@@ -327,6 +342,36 @@ final class GovernanceProxyAuthorizationController extends Controller
         return response()->json(['success' => true, 'data' => DB::table('governance_proxy_documents')->where('id', $id)->first()], 201);
     }
 
+    /**
+     * Download private evidence only through its owning proxy authorization.
+     * Applicants may retrieve their own evidence; governance viewers may
+     * retrieve evidence only within the active tenant. No public URL is issued.
+     */
+    public function downloadDocument(Request $request, int $authorization, int $document): StreamedResponse
+    {
+        $tenantId = $this->tenantId();
+        $record = $this->authorization($tenantId, $authorization);
+        $actorId = $this->actorId();
+        $isApplicant = DB::table('shareholders')->where('tenant_id', $tenantId)->where('id', $record->shareholder_id)
+            ->where(function ($query) use ($actorId): void { $query->where('user_id', $actorId)->orWhere('representative_user_id', $actorId); })
+            ->exists();
+        if (!$isApplicant) {
+            app(AuthorizationService::class)->requirePermission('governance.proxy.view', $request->user(), $tenantId);
+        }
+        $evidence = DB::table('governance_proxy_documents')->where('tenant_id', $tenantId)
+            ->where('authorization_id', $authorization)->where('id', $document)->first(['file_id']);
+        if (!$evidence) throw new NotFoundHttpException('Proxy evidence document was not found.');
+        $file = File::query()->where('tenant_id', $tenantId)->whereKey($evidence->file_id)
+            ->where('is_public', false)->where('status', 'published')->first();
+        if (!$file) throw new NotFoundHttpException('Private proxy evidence is unavailable.');
+        $this->event($tenantId, $authorization, 'document.downloaded', $record->status, $record->status, [
+            'document_id' => $document, 'file_id' => (int) $file->id, 'actor_id' => $actorId,
+        ]);
+        return Storage::disk($file->disk)->download($file->path, $file->original_name, [
+            'Content-Type' => $file->mime_type ?: 'application/octet-stream',
+            'Cache-Control' => 'private, no-store, max-age=0', 'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
     public function removeDocument(int $authorization, int $document): JsonResponse
     {
         $tenantId = $this->tenantId();
