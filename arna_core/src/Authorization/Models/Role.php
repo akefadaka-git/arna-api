@@ -210,19 +210,30 @@ final class Role extends Model
             return (int) $permission;
         })->filter(static fn ($id) => $id !== null)->unique()->values()->all();
 
-        // Enforce the selected current-main scope model before any pivot write.
-        // A tenant role may only carry permissions bound to that same tenant;
-        // an application role may only carry permissions bound to that app.
-        $permissionsById = Permission::query()->whereIn('id', $permissionIds)->where('is_active', true)->get();
-        if ($permissionsById->count() !== count($permissionIds)) {
-            throw new \InvalidArgumentException('One or more role permissions do not exist.');
-        }
-
-        foreach ($permissionsById as $permission) {
-            $this->assertPermissionScopeCompatible($permission);
-        }
-
         DB::transaction(function () use ($permissionIds): void {
+            // Validate only newly introduced grants. Existing grants may have
+            // been explicitly Owner-managed or created by another domain
+            // authority; a baseline sync may preserve them but must not
+            // re-authorize or silently revoke those prior decisions.
+            $existingPermissionIds = $this->permissions()
+                ->pluck('permissions.id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+            $permissionsById = Permission::query()
+                ->whereIn('id', $permissionIds)
+                ->where('is_active', true)
+                ->get();
+
+            if ($permissionsById->count() !== count($permissionIds)) {
+                throw new \InvalidArgumentException('One or more role permissions do not exist.');
+            }
+
+            foreach ($permissionsById as $permission) {
+                if (! in_array((int) $permission->id, $existingPermissionIds, true)) {
+                    $this->assertPermissionScopeCompatible($permission);
+                }
+            }
+
             $this->permissions()->sync($permissionIds);
 
             // Cache invalidation runs synchronously inside the transaction.
