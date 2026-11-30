@@ -15,6 +15,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionAu
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCommitteeAppointmentController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMeetingAttendanceController;
+use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMembershipController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernancePingController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernancePositionController;
@@ -542,7 +543,7 @@ Route::name('api.governance.')->group(static function (): void {
         ->whereNumber('election')->middleware('auth.permission:governance.election.entitlement.manage')->name('elections.entitlement-claims.reserve');
 
     // Shareholder proxy authorization lifecycle (A3).
-    Route::get('/proxy-authorizations/shareholder-search', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'searchRepresentativeShareholders'])
+    Route::get('/proxy-authorizations/shareholder-search', [GovernanceProxyAuthorizationController::class, 'searchRepresentativeShareholders'])
         ->middleware('auth.permission:governance.proxy.create_own')->name('proxy-authorizations.shareholder-search');
     Route::get('/proxy-authorizations/mine', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'mine'])
         ->middleware('auth.permission:governance.proxy.view_own')->name('proxy-authorizations.mine');
