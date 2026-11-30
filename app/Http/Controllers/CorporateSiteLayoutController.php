@@ -279,10 +279,21 @@ final class CorporateSiteLayoutController extends Controller
 
         $this->validateNestedValues($config);
 
+        $componentIds = [];
         foreach ($config['components'] as $component) {
             abort_unless(is_array($component) && is_string($component['id'] ?? null) && is_string($component['type'] ?? null), 422, 'Component definition is invalid.');
             abort_unless(in_array($component['type'], self::COMPONENT_TYPES, true), 422, 'Component type is not allowed.');
+            abort_unless(!in_array($component['id'], $componentIds, true), 422, 'Component IDs must be unique.');
+            $componentIds[] = $component['id'];
             abort_unless(!array_intersect(array_keys($component), ['html', 'raw_html', 'script', 'javascript', 'css', 'iframe']), 422, 'Executable or raw markup component properties are forbidden.');
+        }
+
+        foreach ($config['page_templates'] as $path => $ids) {
+            abort_unless(is_string($path) && str_starts_with($path, '/') && !str_starts_with($path, '//'), 422, 'Page template route must be a same-origin path.');
+            abort_unless(is_array($ids) && count($ids) <= 50, 422, 'Page template component list is invalid.');
+            foreach ($ids as $id) {
+                abort_unless(is_string($id) && in_array($id, $componentIds, true), 422, 'Page templates may reference only defined components.');
+            }
         }
 
         $encoded = json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
