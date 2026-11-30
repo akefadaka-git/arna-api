@@ -201,6 +201,7 @@ final class GovernanceElectionProxyEntitlementService
                 'status' => 'reserved',
                 'reserved_by' => $actorId,
                 'reserved_at' => now(),
+                'consumed_by' => null,
                 'consumed_at' => null,
                 'revoked_by' => null,
                 'revoked_at' => null,
