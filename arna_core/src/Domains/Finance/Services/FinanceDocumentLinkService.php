@@ -61,7 +61,7 @@ final class FinanceDocumentLinkService
 
         return DB::transaction(function () use (
             $tenantId, $legalEntityId, $documentId, $sourceDomain,
-            $sourceType, $sourceId, $purpose, $actorId, $metadata,
+            $sourceType, $sourceId, $purpose, $actorId, $metadata, $registry,
         ): FinanceDocumentLink {
             $entity = DB::table('legal_entities')
                 ->where('tenant_id', $tenantId)
@@ -93,14 +93,11 @@ final class FinanceDocumentLinkService
                 ]);
             }
 
-            $canonicalTypeCode = trim((string) ($document->document_type_code ?? ''));
-            $documentTypeCode = DocumentTypeRegistry::legacyCode(
-                $canonicalTypeCode !== '' ? $canonicalTypeCode : (string) $document->document_type_number,
-            );
+            $documentTypeCode = DocumentTypeRegistry::legacyCode((string) $document->document_type_number);
             $allowedUses = $registry['documents']['uses'][$documentTypeCode] ?? [];
             if (! in_array($sourceType, $allowedUses, true)) {
                 throw ValidationException::withMessages([
-                    'source_type' => sprintf('Source type [%s] is not registered for canonical document type [%s]; registered uses: [%s].', $sourceType, $documentTypeCode, implode(', ', $allowedUses)),
+                    'source_type' => 'The source type is not registered for this canonical document type.',
                 ]);
             }
 
