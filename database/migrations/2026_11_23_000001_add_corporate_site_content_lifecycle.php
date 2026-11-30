@@ -25,6 +25,7 @@ return new class extends Migration
             Schema::table($tableName, function (Blueprint $table): void {
                 $table->dropSoftDeletes();
                 $table->dropIndex($tableName . '_archived_at_index');
+                $table->dropIndex($tableName . '_is_enabled_index');
                 $table->dropColumn(['archived_at', 'is_enabled']);
             });
         }
