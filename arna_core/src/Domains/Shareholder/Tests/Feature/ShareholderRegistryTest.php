@@ -9,6 +9,7 @@ use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
+use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderNumberReconciler;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Tests\TestCase;
 
@@ -117,6 +118,10 @@ final class ShareholderRegistryTest extends TestCase
             'father_name_am'   => 'አየለ',
             'is_active'        => true,
         ]);
+
+        // Existing register rows must be reconciled before the service allows
+        // new numbers to be allocated for this tenant.
+        app(ShareholderNumberReconciler::class)->reconcile();
 
         gc_collect_cycles();
     }
