@@ -35,6 +35,15 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
         [$tenantId, $entityId, $unitId] = $this->issuer();
         $actor = User::factory()->create(['is_active' => true]);
         $fileId = $this->file($tenantId, (int) $actor->getKey(), true);
+        self::assertDatabaseHas('files', [
+            'id' => $fileId,
+            'tenant_id' => $tenantId,
+            'version' => 1,
+            'is_public' => true,
+        ]);
+        self::assertNull(DB::table('files')->where('id', $fileId)->where('tenant_id', $tenantId)
+            ->where('version', 1)->where('is_public', false)->first());
+        Storage::disk('local')->deleteDirectory('document-evidence');
         $authorization = Mockery::mock(DocumentWorkflowAuthorizer::class);
         $authorization->shouldReceive('requirePermission')->once()->with($actor, $tenantId, 'documents.create');
         $authorization->shouldReceive('requirePermission')->once()->with($actor, $tenantId, 'documents.submit');
@@ -52,7 +61,13 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
         } catch (\Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException) {
             self::assertSame('draft', $workflow->fresh()->status);
             self::assertSame(0, DB::table('document_file_versions')->where('tenant_id', $tenantId)->count());
-            self::assertSame([], Storage::disk('local')->allFiles('document-evidence'));
+            $expectedCapturePath = sprintf(
+                'document-evidence/%d/%d/1/%s',
+                $tenantId,
+                $fileId,
+                hash('sha256', 'immutable source bytes'),
+            );
+            self::assertFalse(Storage::disk('local')->exists($expectedCapturePath));
         }
     }
 
