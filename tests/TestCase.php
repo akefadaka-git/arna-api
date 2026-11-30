@@ -19,6 +19,8 @@ abstract class TestCase extends BaseTestCase
      */
     protected function grantStepUpForNextRequest(int $tenantId): void
     {
+        // The pending fixture is cleared before dispatch so a failed request
+        // cannot leak its token into the next HTTP operation in the test.
         $this->nextStepUpFixtureTenantId = $tenantId;
     }
 
