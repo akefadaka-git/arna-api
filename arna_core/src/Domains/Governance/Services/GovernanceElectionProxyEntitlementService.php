@@ -92,6 +92,10 @@ final class GovernanceElectionProxyEntitlementService
         if ($authorization->status !== 'approved') {
             $reasons[] = 'The written proxy appointment is not independently approved.';
         }
+        if (($authorization->appointment_scope_type ?? null) !== 'election'
+            || (int) ($authorization->appointment_scope_id ?? 0) !== $electionId) {
+            $reasons[] = 'The written appointment does not identify this specific election.';
+        }
         $approvalEvent = DB::table('governance_proxy_events')
             ->where('tenant_id', $tenantId)->where('authorization_id', $authorizationId)
             ->where('event_type', 'decision.approved')->orderByDesc('id')->first();

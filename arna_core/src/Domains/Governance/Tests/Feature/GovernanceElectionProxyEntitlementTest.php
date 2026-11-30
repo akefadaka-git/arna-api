@@ -82,6 +82,8 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
             'representative_name_en' => 'Independent proxy',
             'reference_code' => 'PX-TEST-' . strtoupper(substr(uniqid(), -8)),
             'authority_scope' => 'limited',
+            'appointment_scope_type' => 'election',
+            'appointment_scope_id' => $electionId,
             'permitted_activities' => json_encode(['vote'], JSON_THROW_ON_ERROR),
             'effective_from' => now()->toDateString(),
             'effective_until' => now()->addDays(20)->toDateString(),

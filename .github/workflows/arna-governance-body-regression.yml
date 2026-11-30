@@ -120,6 +120,7 @@ jobs:
           php -l arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionProxyEntitlementController.php
           php -l arna_core/src/Domains/Governance/Services/GovernanceElectionProxyEntitlementService.php
           php -l arna_core/src/Domains/Governance/Database/Migrations/2026_11_30_100000_create_governance_election_entitlement_claims.php
+          php -l arna_core/src/Domains/Governance/Database/Migrations/2026_11_30_100001_add_proxy_appointment_target_scope.php
           php -l arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionProxyEntitlementTest.php
           if [[ -f "arna_core/src/Domains/Governance/Database/Seeders/ProxyPermissionsSeeder.php" ]]; then
             php -l arna_core/src/Domains/Governance/Database/Seeders/ProxyPermissionsSeeder.php

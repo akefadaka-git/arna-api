@@ -42,6 +42,41 @@ final class GovernanceProxyAuthorizationController extends Controller
         return $tenantId;
     }
 
+    private function assertAppointmentScopeTarget(int $tenantId, ?string $scopeType, int $scopeId, array $activities): void
+    {
+        if (!in_array($scopeType, ['meeting', 'election'], true) || $scopeId < 1) {
+            throw ValidationException::withMessages([
+                'appointment_scope_id' => 'A written proxy appointment must identify one specific meeting or election.',
+            ]);
+        }
+
+        if ($scopeType === 'meeting') {
+            $exists = DB::table('governance_meetings')
+                ->where('tenant_id', $tenantId)->where('id', $scopeId)
+                ->where('meeting_kind', 'general_assembly')->exists();
+            if (!$exists) {
+                throw ValidationException::withMessages(['appointment_scope_id' => 'The target must be a General Assembly meeting in this tenant.']);
+            }
+            if (!in_array('attend_meeting', $activities, true) || in_array('vote', $activities, true)) {
+                throw ValidationException::withMessages([
+                    'permitted_activities' => 'A meeting-scoped appointment must explicitly grant attendance only. Election voting requires a separate election-scoped written appointment.',
+                ]);
+            }
+            return;
+        }
+
+        $exists = DB::table('governance_elections')
+            ->where('tenant_id', $tenantId)->where('id', $scopeId)->exists();
+        if (!$exists) {
+            throw ValidationException::withMessages(['appointment_scope_id' => 'The target election was not found in this tenant.']);
+        }
+        if (!in_array('vote', $activities, true) || in_array('attend_meeting', $activities, true)) {
+            throw ValidationException::withMessages([
+                'permitted_activities' => 'An election-scoped appointment must explicitly grant voting only. Meeting attendance requires a separate meeting-scoped written appointment.',
+            ]);
+        }
+    }
+
     private function actorId(): int
     {
         return (int) auth()->id();
@@ -231,6 +266,8 @@ final class GovernanceProxyAuthorizationController extends Controller
             'representative_identity_number' => ['nullable', 'string', 'max:100'],
             'representative_contact' => ['nullable', 'string', 'max:100'],
             'authority_scope' => ['required', 'in:general,limited'],
+            'appointment_scope_type' => ['required', 'in:meeting,election'],
+            'appointment_scope_id' => ['required', 'integer', 'min:1'],
             'permitted_activities' => ['required', 'array', 'min:1', 'max:2'],
             'permitted_activities.*' => ['required', 'string', 'in:attend_meeting,vote'],
             'restrictions' => ['nullable', 'string', 'max:4000'],
@@ -238,6 +275,7 @@ final class GovernanceProxyAuthorizationController extends Controller
             'effective_until' => ['nullable', 'date', 'after_or_equal:effective_from'],
         ]);
         $tenantId = $this->tenantId();
+        $this->assertAppointmentScopeTarget($tenantId, $data['appointment_scope_type'], (int) $data['appointment_scope_id'], $data['permitted_activities']);
         $shareholder = $this->ownedShareholder($tenantId, (int) $data['shareholder_id']);
         $this->assertTenantRepresentative(isset($data['representative_user_id']) ? (int) $data['representative_user_id'] : null, $tenantId, $shareholder);
         if (empty($data['representative_user_id'])
@@ -260,6 +298,8 @@ final class GovernanceProxyAuthorizationController extends Controller
             'representative_contact' => $data['representative_contact'] ?? null,
             'reference_code' => $reference,
             'authority_scope' => $data['authority_scope'],
+            'appointment_scope_type' => $data['appointment_scope_type'],
+            'appointment_scope_id' => (int) $data['appointment_scope_id'],
             'permitted_activities' => isset($data['permitted_activities']) ? json_encode(array_values(array_unique($data['permitted_activities'])), JSON_THROW_ON_ERROR) : null,
             'restrictions' => $data['restrictions'] ?? null,
             'effective_from' => $data['effective_from'],
@@ -284,6 +324,8 @@ final class GovernanceProxyAuthorizationController extends Controller
             'representative_identity_number' => ['nullable', 'string', 'max:100'],
             'representative_contact' => ['nullable', 'string', 'max:100'],
             'authority_scope' => ['sometimes', 'in:general,limited'],
+            'appointment_scope_type' => ['sometimes', 'required', 'in:meeting,election'],
+            'appointment_scope_id' => ['sometimes', 'required', 'integer', 'min:1'],
             'permitted_activities' => ['sometimes', 'required', 'array', 'min:1', 'max:2'],
             'permitted_activities.*' => ['required', 'string', 'in:attend_meeting,vote'],
             'restrictions' => ['nullable', 'string', 'max:4000'],
@@ -303,7 +345,7 @@ final class GovernanceProxyAuthorizationController extends Controller
             throw ValidationException::withMessages(['effective_until' => 'Expiry must not precede the effective date.']);
         }
         $updates = [];
-        foreach (['representative_user_id','representative_name_am','representative_name_en','representative_contact','authority_scope','restrictions','effective_from','effective_until'] as $field) {
+        foreach (['representative_user_id','representative_name_am','representative_name_en','representative_contact','authority_scope','appointment_scope_type','appointment_scope_id','restrictions','effective_from','effective_until'] as $field) {
             if (array_key_exists($field, $data)) $updates[$field] = $data[$field];
         }
         if (array_key_exists('representative_identity_number', $data)) {
@@ -321,6 +363,9 @@ final class GovernanceProxyAuthorizationController extends Controller
         if ($activities === []) {
             throw ValidationException::withMessages(['permitted_activities' => 'Every proxy appointment must explicitly identify its permitted activities.']);
         }
+        $scopeType = $data['appointment_scope_type'] ?? $record->appointment_scope_type;
+        $scopeId = (int) ($data['appointment_scope_id'] ?? $record->appointment_scope_id ?? 0);
+        $this->assertAppointmentScopeTarget($tenantId, $scopeType, $scopeId, $activities);
         $updates['status'] = 'draft';
         $updates['updated_at'] = now();
         DB::table('governance_proxy_authorizations')->where('tenant_id', $tenantId)->where('id', $authorization)->update($updates);
@@ -611,6 +656,9 @@ final class GovernanceProxyAuthorizationController extends Controller
             }
 
             $record = $this->authorization($tenantId, $authorization, true);
+            if ($record->appointment_scope_type !== 'meeting' || (int) $record->appointment_scope_id !== $meeting) {
+                throw new ConflictHttpException('The written proxy appointment does not identify this General Assembly meeting.');
+            }
             $meetingDate = CarbonImmutable::parse($meetingRecord->starts_at)->startOfDay();
             if ($record->status !== 'approved'
                 || CarbonImmutable::parse($record->effective_from)->startOfDay()->greaterThan($meetingDate)
