@@ -584,21 +584,43 @@ final class GovernanceProxyAuthorizationController extends Controller
     {
         $data = $request->validate(['decision' => ['required', 'in:approved,rejected'], 'reason' => ['required', 'string', 'max:2000']]);
         $tenantId = $this->tenantId();
-        $record = $this->authorization($tenantId, $authorization, true);
-        if ($record->status !== 'reviewed') throw new ConflictHttpException('Only independently reviewed authorizations may be decided.');
-        if ((int) $record->submitted_by === $this->actorId()
-            || (int) ($record->identity_verified_by ?? 0) === $this->actorId()
-            || (int) ($record->document_verified_by ?? 0) === $this->actorId()
-            || (int) ($record->reviewed_by ?? 0) === $this->actorId()) {
-            throw new ConflictHttpException('The approver must be independent of the submitter, verifiers and reviewer.');
-        }
-        $next = $data['decision'];
-        DB::table('governance_proxy_authorizations')->where('tenant_id', $tenantId)->where('id', $authorization)->update([
-            'status' => $next, 'decision_reason' => $data['reason'], 'updated_at' => now(),
-        ]);
-        $this->event($tenantId, $authorization, 'decision.' . $next, $record->status, $next, ['reason' => $data['reason']]);
-        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.' . $next, $next === 'approved' ? 'ውክልና ጸድቋል' : 'ውክልና ውድቅ ተደርጓል', $next === 'approved' ? 'Proxy approved' : 'Proxy rejected', $data['reason'], $data['reason']);
-        return response()->json(['success' => true, 'data' => $this->authorization($tenantId, $authorization)]);
+        $result = DB::transaction(function () use ($tenantId, $authorization, $data): object {
+            $record = $this->authorization($tenantId, $authorization, true);
+            if ($record->status !== 'reviewed') {
+                throw new ConflictHttpException('Only independently reviewed authorizations may be decided.');
+            }
+            if ((int) $record->submitted_by === $this->actorId()
+                || (int) ($record->identity_verified_by ?? 0) === $this->actorId()
+                || (int) ($record->document_verified_by ?? 0) === $this->actorId()
+                || (int) ($record->reviewed_by ?? 0) === $this->actorId()) {
+                throw new ConflictHttpException('The approver must be independent of the submitter, verifiers and reviewer.');
+            }
+
+            $next = $data['decision'];
+            $updated = DB::table('governance_proxy_authorizations')
+                ->where('tenant_id', $tenantId)->where('id', $authorization)
+                ->where('status', 'reviewed')
+                ->update(['status' => $next, 'decision_reason' => $data['reason'], 'updated_at' => now()]);
+            if ($updated !== 1) {
+                throw new ConflictHttpException('The proxy authorization changed concurrently; reload before deciding.');
+            }
+
+            $this->event($tenantId, $authorization, 'decision.' . $next, $record->status, $next, ['reason' => $data['reason']]);
+            return $this->authorization($tenantId, $authorization);
+        }, 3);
+
+        $this->notifyApplicant(
+            $tenantId,
+            (int) $result->shareholder_id,
+            $authorization,
+            'governance.proxy.' . $data['decision'],
+            $data['decision'] === 'approved' ? 'ውክልና ጸድቋል' : 'ውክልና ውድቅ ተደርጓል',
+            $data['decision'] === 'approved' ? 'Proxy approved' : 'Proxy rejected',
+            $data['reason'],
+            $data['reason']
+        );
+
+        return response()->json(['success' => true, 'data' => $result]);
     }
 
     public function suspend(Request $request, int $authorization): JsonResponse
