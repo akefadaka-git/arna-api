@@ -482,7 +482,7 @@ final class JournalEntryService
                     throw new ConflictHttpException('The persisted reversal does not match the original journal state.');
                 }
 
-                return $existing->load('lines');
+                return $this->loadLinesWithDimensions($existing);
             }
 
             if ($original->status !== JournalEntry::POSTED) {
