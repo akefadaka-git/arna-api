@@ -286,8 +286,14 @@ final class GovernanceElectionProxyEntitlementService
             $authorityVerified = DB::table('governance_election_authority_evidence')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)
                 ->where('id', $election->authority_evidence_id ?? 0)
+                ->where('document_id', $election->authority_document_id ?? 0)
+                ->where('content_sha256', $election->authority_evidence_digest ?? '')
                 ->where('status', 'verified')
                 ->where('verified_by', $election->authority_verified_by ?? 0)
+                ->whereNotNull('reviewed_by')->whereNotNull('reviewed_at')
+                ->whereNotNull('review_reason')
+                ->whereColumn('recorded_by', '!=', 'reviewed_by')
+                ->whereColumn('recorded_by', '!=', 'verified_by')
                 ->whereNotNull('verified_at')->exists();
             if (!in_array($election->status, ['authorized', 'scheduled'], true)
                 || !$authorityVerified
@@ -321,13 +327,20 @@ final class GovernanceElectionProxyEntitlementService
             $existing = DB::table('governance_election_entitlement_claims')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)
                 ->where('shareholder_id', $shareholderId)->lockForUpdate()->first();
-            if ($existing && $existing->status !== 'revoked') {
+            $hasChannelConflict = $existing !== null && $existing->status !== 'revoked';
+            if ($hasChannelConflict) {
                 $reasons[] = 'The shareholder already has an active entitlement claim on another channel.';
             }
             if ($reasons !== []) {
                 return [
                     'eligible' => false,
-                    'status' => 'blocked',
+                    'status' => $hasChannelConflict ? 'conflict' : 'blocked',
+                    'conflict' => $hasChannelConflict,
+                    'existing_claim' => $hasChannelConflict ? [
+                        'claim_id' => (int) $existing->id,
+                        'channel' => (string) $existing->channel,
+                        'status' => (string) $existing->status,
+                    ] : null,
                     'election_id' => $electionId,
                     'shareholder_id' => $shareholderId,
                     'channel' => $channel,
