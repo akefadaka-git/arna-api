@@ -1281,13 +1281,15 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         ])->assertCreated();
         $authorizationId = (int) $created->json('data.id');
 
+        $expectedContent = "%PDF-1.4\nARNA private evidence fixture\n%%EOF\n";
         $upload = $this->withHeaders($headers)->post(route('api.files.upload'), [
-            'file' => UploadedFile::fake()->create('signed-instrument.pdf', 128, 'application/pdf'),
+            'file' => UploadedFile::fake()->createWithContent('signed-instrument.pdf', $expectedContent),
         ]);
         $upload->assertCreated();
         $uploadedFile = $upload->json('data');
         $this->assertFalse((bool) $uploadedFile['is_public']);
         Storage::disk('local')->assertExists($uploadedFile['path']);
+        $this->assertSame($expectedContent, Storage::disk('local')->get($uploadedFile['path']));
 
         $attached = $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.documents.store', [
             'authorization' => $authorizationId,
@@ -1302,7 +1304,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'document' => $documentId,
         ]));
         $response->assertOk();
-        $this->assertNotSame('', $response->streamedContent());
+        $this->assertSame($expectedContent, $response->streamedContent());
         $response->assertHeader('Cache-Control', 'max-age=0, no-store, private');
         $response->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->assertDatabaseHas('governance_proxy_events', [
