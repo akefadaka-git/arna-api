@@ -1,4 +1,5 @@
 name: ARNA election shareholder source snapshot MySQL integration
+# Exact-head MySQL gate includes proxy entitlement event history and channel races.
 
 on:
   pull_request:
