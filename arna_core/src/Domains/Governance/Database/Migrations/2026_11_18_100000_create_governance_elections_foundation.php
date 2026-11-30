@@ -6,6 +6,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
@@ -130,6 +131,24 @@ return new class extends Migration
         // Only disposable test databases may tear down this forward-only schema.
         // Production must recover through a verified database backup.
         if (app()->environment('testing')) {
+            if (DB::getDriverName() === 'sqlite') {
+                // SQLite cannot drop foreign keys by name. These are disposable
+                // test databases, so remove the election schema as a unit.
+                Schema::disableForeignKeyConstraints();
+
+                try {
+                    Schema::dropIfExists('governance_election_lifecycle_transitions');
+                    Schema::dropIfExists('governance_elections');
+                    Schema::dropIfExists('governance_election_committee_security_events');
+                    Schema::dropIfExists('governance_election_committee_conflicts');
+                    Schema::dropIfExists('governance_election_committee_admins');
+                } finally {
+                    Schema::enableForeignKeyConstraints();
+                }
+
+                return;
+            }
+
             Schema::disableForeignKeyConstraints();
 
             try {
