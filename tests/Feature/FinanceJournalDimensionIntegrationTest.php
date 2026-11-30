@@ -30,6 +30,35 @@ final class FinanceJournalDimensionIntegrationTest extends TestCase
         [$tenant, $actor, $entity, $cash, $equity] = $this->fixture();
         [$dimension, $value] = $this->requiredDepartment($tenant, $actor, $entity);
 
+        $this->assertDatabaseHas('finance_dimensions', [
+            'id' => $dimension->id,
+            'tenant_id' => $tenant->id,
+            'legal_entity_id' => $entity->id,
+            'status' => 'active',
+        ]);
+        $this->assertDatabaseHas('finance_dimension_values', [
+            'id' => $value->id,
+            'tenant_id' => $tenant->id,
+            'legal_entity_id' => $entity->id,
+            'dimension_id' => $dimension->id,
+            'status' => 'active',
+            'effective_from' => '2026-10-01',
+            'effective_to' => null,
+        ]);
+        self::assertTrue(DB::table('finance_dimension_values')
+            ->where('id', $value->id)
+            ->where('tenant_id', $tenant->id)
+            ->where('legal_entity_id', $entity->id)
+            ->where('dimension_id', $dimension->id)
+            ->where('status', 'active')
+            ->where(function ($query): void {
+                $query->whereNull('effective_from')->orWhere('effective_from', '<=', '2026-10-01');
+            })
+            ->where(function ($query): void {
+                $query->whereNull('effective_to')->orWhere('effective_to', '>=', '2026-10-01');
+            })
+            ->exists(), 'The fixture dimension value must satisfy the journal effective-date policy.');
+
         $journal = app(JournalEntryService::class)->createDraft((int) $tenant->id, (int) $actor->id, [
             'legal_entity_id' => $entity->id,
             'journal_number' => 'JV-DIM-001',
