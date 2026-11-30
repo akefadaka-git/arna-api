@@ -153,6 +153,23 @@ final class GovernanceProxyAuthorizationController extends Controller
         return $shareholder;
     }
 
+    private function isShareholderOwner(int $tenantId, int $shareholderId, int $actorId): bool
+    {
+        return DB::table('shareholders')->where('tenant_id', $tenantId)->where('id', $shareholderId)
+            ->whereNull('deleted_at')
+            ->where(function ($query) use ($actorId): void {
+                $query->where('user_id', $actorId)->orWhere('representative_user_id', $actorId);
+            })->exists();
+    }
+
+    private function authorizeProxyView(Request $request, int $tenantId, object $record): void
+    {
+        if ($this->isShareholderOwner($tenantId, (int) $record->shareholder_id, $this->actorId())) {
+            return;
+        }
+        app(AuthorizationService::class)->requirePermission('governance.proxy.view', $request->user(), $tenantId);
+    }
+
     public function index(Request $request): JsonResponse
     {
         $tenantId = $this->tenantId();
@@ -183,10 +200,11 @@ final class GovernanceProxyAuthorizationController extends Controller
         return response()->json(['success' => true, 'data' => $rows]);
     }
 
-    public function show(int $authorization): JsonResponse
+    public function show(Request $request, int $authorization): JsonResponse
     {
         $tenantId = $this->tenantId();
         $record = $this->authorization($tenantId, $authorization);
+        $this->authorizeProxyView($request, $tenantId, $record);
         $record->documents = DB::table('governance_proxy_documents')
             ->leftJoin('files', function ($join): void {
                 $join->on('files.id', '=', 'governance_proxy_documents.file_id')
@@ -352,12 +370,7 @@ final class GovernanceProxyAuthorizationController extends Controller
         $tenantId = $this->tenantId();
         $record = $this->authorization($tenantId, $authorization);
         $actorId = $this->actorId();
-        $isApplicant = DB::table('shareholders')->where('tenant_id', $tenantId)->where('id', $record->shareholder_id)
-            ->where(function ($query) use ($actorId): void { $query->where('user_id', $actorId)->orWhere('representative_user_id', $actorId); })
-            ->exists();
-        if (!$isApplicant) {
-            app(AuthorizationService::class)->requirePermission('governance.proxy.view', $request->user(), $tenantId);
-        }
+        $this->authorizeProxyView($request, $tenantId, $record);
         $evidence = DB::table('governance_proxy_documents')->where('tenant_id', $tenantId)
             ->where('authorization_id', $authorization)->where('id', $document)->first(['file_id']);
         if (!$evidence) throw new NotFoundHttpException('Proxy evidence document was not found.');
