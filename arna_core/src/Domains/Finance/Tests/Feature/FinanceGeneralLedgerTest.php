@@ -29,6 +29,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 use MaaleArna\Arna\Core\Domains\Finance\Contracts\JournalSourceReferenceResolver;
 use MaaleArna\Arna\Core\Domains\Finance\Services\JournalEntryService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceReferenceResolverRegistry;
+use MaaleArna\Arna\Core\Domains\Finance\Http\Requests\StoreJournalRequest;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -43,6 +44,14 @@ use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceOutboxDispatcher;
 final class FinanceGeneralLedgerTest extends TestCase
 {
     use RefreshDatabase;
+
+    #[Test]
+    public function test_store_journal_request_validation_data_override_is_public(): void
+    {
+        $method = new \ReflectionMethod(StoreJournalRequest::class, 'validationData');
+
+        $this->assertTrue($method->isPublic());
+    }
 
     #[Test]
     public function test_balanced_journal_can_be_posted_and_is_marked_with_actor(): void

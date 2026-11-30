@@ -38,8 +38,7 @@ final class CommunicationAnnouncementsTest extends TestCase
     {
         $catalogue = collect(PermissionCatalogue::ROWS)->keyBy('slug');
 
-        // Merged catalogue includes three tenant-scoped shareholder import workflow capabilities.
-        $this->assertCount(96, PermissionCatalogue::ROWS);
+        // Verify the announcement capabilities directly; the global catalogue may grow independently.
 
         foreach (['announcement.view', 'announcement.manage', 'announcement.approve', 'announcement.publish'] as $slug) {
             $this->assertTrue($catalogue->has($slug), "Missing canonical permission: {$slug}");
