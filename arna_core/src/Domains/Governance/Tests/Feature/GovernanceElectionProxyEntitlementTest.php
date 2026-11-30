@@ -180,7 +180,7 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
         try {
             app(GovernanceElectionProxyEntitlementService::class)
                 ->consumeClaim((int) $tenant->id, (int) $revokedClaim->id, $actorId);
-        } catch (\\Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException) {
+        } catch (\Symfony\Component\HttpKernel\Exception\ConflictHttpException) {
             $consumeRejected = true;
         }
         self::assertTrue($consumeRejected, 'A revoked unused entitlement must never be consumed.');
