@@ -9,6 +9,7 @@ name: ARNA clean-install MySQL verification
 # Preserve Owner-managed grants without revalidating their original scope decisions.
 # Role sync validates only newly introduced permission grants.
 # Baseline sync retains Owner-managed pivot rows without detach/reattach.
+# Document evidence migrations now use SQLite-safe disposable teardown.
 
 on:
   push:
