@@ -1371,6 +1371,96 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'document' => $documentId,
         ]))->assertOk();
     }
+    public function test_proxy_representative_search_is_tenant_scoped_and_returns_minimal_active_individuals(): void
+    {
+        DB::table('shareholders')->where('id', $this->shareholderId)->update(['user_id' => $this->admin->id]);
+        $candidateId = (int) DB::table('shareholders')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'shareholder_number' => 'SH-REP-0002',
+            'shareholder_type' => 'individual',
+            'first_name_am' => 'ሌላ',
+            'father_name_am' => 'ባለአክሲዮን',
+            'first_name_en' => 'Another',
+            'father_name_en' => 'Shareholder',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('shareholders')->insert([
+            'tenant_id' => $this->tenant->id,
+            'shareholder_number' => 'SH-REP-INACTIVE',
+            'shareholder_type' => 'individual',
+            'first_name_en' => 'Inactive Shareholder',
+            'is_active' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        Sanctum::actingAs($this->admin, ['*']);
+        $response = $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->getJson(route('api.governance.proxy-authorizations.shareholder-search') . '?search=Shareholder');
+
+        $response->assertOk()
+            ->assertJsonPath('data.0.id', $this->shareholderId)
+            ->assertJsonPath('data.1.id', $candidateId)
+            ->assertJsonPath('data.1.shareholder_number', 'SH-REP-0002')
+            ->assertJsonPath('data.1.name_en', 'Another Shareholder')
+            ->assertJsonMissingPath('data.1.national_id')
+            ->assertJsonMissingPath('data.1.phone')
+            ->assertJsonMissingPath('data.1.holdings');
+        $this->assertCount(2, $response->json('data'));
+    }
+
+    public function test_proxy_can_select_another_shareholder_as_representative_and_cannot_select_self(): void
+    {
+        DB::table('shareholders')->where('id', $this->shareholderId)->update(['user_id' => $this->admin->id]);
+        $representativeId = (int) DB::table('shareholders')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'shareholder_number' => 'SH-REP-0003',
+            'shareholder_type' => 'individual',
+            'first_name_am' => 'ተወካይ',
+            'father_name_am' => 'ባለአክሲዮን',
+            'first_name_en' => 'Proxy',
+            'father_name_en' => 'Shareholder',
+            'user_id' => $this->plainUser->id,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $meetingId = $this->createGeneralAssemblyMeeting('GA-SHAREHOLDER-PROXY');
+        Sanctum::actingAs($this->admin, ['*']);
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+
+        $created = $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.store'), [
+            'shareholder_id' => $this->shareholderId,
+            'representative_shareholder_id' => $representativeId,
+            'authority_scope' => 'general',
+            'appointment_scope_type' => 'meeting',
+            'appointment_scope_id' => $meetingId,
+            'permitted_activities' => ['attend_meeting'],
+            'effective_from' => now()->toDateString(),
+        ])->assertCreated();
+
+        $authorizationId = (int) $created->json('data.id');
+        $this->assertDatabaseHas('governance_proxy_authorizations', [
+            'id' => $authorizationId,
+            'representative_shareholder_id' => $representativeId,
+            'representative_user_id' => $this->plainUser->id,
+            'representative_name_am' => 'ተወካይ ባለአክሲዮን',
+            'representative_name_en' => 'Proxy Shareholder',
+        ]);
+
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.store'), [
+            'shareholder_id' => $this->shareholderId,
+            'representative_shareholder_id' => $this->shareholderId,
+            'authority_scope' => 'general',
+            'appointment_scope_type' => 'meeting',
+            'appointment_scope_id' => $meetingId,
+            'permitted_activities' => ['attend_meeting'],
+            'effective_from' => now()->toDateString(),
+        ])->assertUnprocessable();
+    }
+
     private function createGeneralAssemblyMeeting(string $code): int
     {
         $body = GovernanceBody::create([
