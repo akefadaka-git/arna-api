@@ -280,7 +280,7 @@ final class FinanceController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => FinanceDocumentLinkResource::collection($links),
+'data' => $links->through(static fn ($link) => FinanceDocumentLinkResource::make($link)->resolve($request)),
         ]);
     }
 
