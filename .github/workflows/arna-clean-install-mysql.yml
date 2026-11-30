@@ -421,7 +421,7 @@ jobs:
           DB_PASSWORD: root
         run: |
           php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php
-          php artisan test --compact tests/Feature/FinanceDimensionServiceTest.php tests/Feature/FinanceJournalDimensionIntegrationTest.php tests/Unit/FinancePhase01DomainIntegrationContractTest.php
+          php artisan test --compact tests/Feature/FinanceDimensionServiceTest.php tests/Feature/FinanceJournalDimensionIntegrationTest.php tests/Feature/FinanceDocumentLinkServiceTest.php tests/Unit/FinancePhase01DomainIntegrationContractTest.php
           php artisan test --compact arna_core/src/Domains/Finance/Tests/Unit/FinancePermissionCatalogueTest.php
 
       - name: Lint Finance dimensions and Documents integration
@@ -434,6 +434,7 @@ jobs:
           php -l arna_core/src/Domains/Finance/Services/JournalEntryService.php
           php -l tests/Feature/FinanceDimensionServiceTest.php
           php -l tests/Feature/FinanceJournalDimensionIntegrationTest.php
+          php -l tests/Feature/FinanceDocumentLinkServiceTest.php
           php -l tests/Unit/FinancePhase01DomainIntegrationContractTest.php
 
       - name: Lint Finance settlement authorization tests
