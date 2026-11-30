@@ -28,6 +28,12 @@ final class GovernanceElectionProxyEntitlementController extends Controller
                 'status', 'reserved_by', 'reserved_at', 'consumed_by', 'consumed_at',
                 'revoked_by', 'revoked_at', 'revocation_reason',
             ]);
+        $rows->each(function ($claim) {
+            $claim->events = \\Illuminate\\Support\\Facades\\DB::table('governance_election_entitlement_claim_events')
+                ->where('tenant_id', $this->tenantId())
+                ->where('claim_id', $claim->id)
+                ->orderBy('id')->get();
+        });
 
         return response()->json(['success' => true, 'data' => $rows]);
     }
