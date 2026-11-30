@@ -1398,15 +1398,14 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         Sanctum::actingAs($this->admin, ['*']);
         $response = $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
-            ->getJson(route('api.governance.proxy-authorizations.shareholder-search') . '?search=Shareholder');
+            ->getJson(route('api.governance.proxy-authorizations.shareholder-search') . '?search=Shareholder&principal_shareholder_id=' . $this->shareholderId);
 
         $response->assertOk()
-            ->assertJsonFragment(['id' => $this->shareholderId, 'shareholder_number' => 'SH-000027'])
             ->assertJsonFragment(['id' => $candidateId, 'shareholder_number' => 'SH-REP-0002', 'name_en' => 'Another Shareholder'])
             ->assertJsonMissingPath('data.0.national_id')
             ->assertJsonMissingPath('data.0.phone')
             ->assertJsonMissingPath('data.0.holdings');
-        $this->assertCount(2, $response->json('data'));
+        $this->assertCount(1, $response->json('data'));
     }
 
     public function test_proxy_can_select_another_shareholder_as_representative_and_cannot_select_self(): void
