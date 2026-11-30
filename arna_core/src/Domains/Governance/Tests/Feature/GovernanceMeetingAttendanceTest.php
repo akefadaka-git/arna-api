@@ -33,6 +33,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
     private Permission $proxyApprovePermission;
     private Permission $proxyRejectPermission;
     private Permission $proxyCreateOwnPermission;
+    private Permission $proxyViewOwnPermission;
 
     protected function setUp(): void
     {
@@ -53,10 +54,11 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $this->proxyApprovePermission = $this->createPermission('governance.proxy.approve');
         $this->proxyRejectPermission = $this->createPermission('governance.proxy.reject');
         $this->proxyCreateOwnPermission = $this->createPermission('governance.proxy.create_own');
+        $this->proxyViewOwnPermission = $this->createPermission('governance.proxy.view_own');
 
         $this->admin = $this->createUser('meeting-admin');
         $this->admin->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $this->admin->permissions()->attach([$view->id, $this->bodyManagePermission->id, $this->proxySubmitPermission->id, $this->proxyReviewPermission->id, $this->proxyApprovePermission->id, $this->proxyRejectPermission->id, $this->proxyCreateOwnPermission->id]);
+        $this->admin->permissions()->attach([$view->id, $this->bodyManagePermission->id, $this->proxySubmitPermission->id, $this->proxyReviewPermission->id, $this->proxyApprovePermission->id, $this->proxyRejectPermission->id, $this->proxyCreateOwnPermission->id, $this->proxyViewOwnPermission->id]);
         $this->admin->load('permissions');
 
         $this->plainUser = $this->createUser('meeting-plain');
@@ -325,6 +327,8 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         (new \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyPermissionsSeeder())->run();
 
         foreach ([
+            'governance.proxy.view',
+            'governance.proxy.view_own',
             'governance.proxy.verify_identity',
             'governance.proxy.verify_document',
             'governance.proxy.review',
@@ -1267,7 +1271,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $viewPermission = $this->createPermission('governance.proxy.view');
         $updatePermission = $this->createPermission('governance.proxy.update_own');
         $uploadPermission = $this->createPermission('file.upload');
-        $this->admin->permissions()->attach([$viewPermission->id, $updatePermission->id, $uploadPermission->id]);
+        $this->admin->permissions()->attach([$updatePermission->id, $uploadPermission->id]);
         $this->admin->load('permissions');
         Sanctum::actingAs($this->admin, ['*']);
         Storage::fake('local');
@@ -1280,6 +1284,9 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'effective_from' => now()->toDateString(),
         ])->assertCreated();
         $authorizationId = (int) $created->json('data.id');
+        $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.mine'))->assertOk();
+        $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.show', ['authorization' => $authorizationId]))->assertOk();
+        $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.index'))->assertForbidden();
 
         $expectedContent = "%PDF-1.4\nARNA private evidence fixture\n%%EOF\n";
         $upload = $this->withHeaders($headers)->post(route('api.files.upload'), [
@@ -1319,6 +1326,16 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'authorization' => $authorizationId,
             'document' => $documentId,
         ]))->assertForbidden();
+
+        $reviewer = $this->createUser('proxy-evidence-reviewer');
+        $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $reviewer->permissions()->attach($viewPermission->id);
+        $reviewer->load('permissions');
+        Sanctum::actingAs($reviewer, ['*']);
+        $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.documents.download', [
+            'authorization' => $authorizationId,
+            'document' => $documentId,
+        ]))->assertOk();
     }
     private function createApprovedProxyAuthorization(array $overrides = []): int
     {
