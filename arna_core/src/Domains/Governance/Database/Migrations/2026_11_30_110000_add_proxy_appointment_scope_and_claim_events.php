@@ -49,8 +49,8 @@ return new class extends Migration
                 $table->string('to_status', 16)->nullable();
                 $table->text('reason')->nullable();
                 $table->dateTime('occurred_at');
-                $table->foreign('election_id', 'geece_election_fk')
-                    ->references('id')->on('governance_elections')->restrictOnDelete();
+                $table->foreign(['tenant_id', 'election_id'], 'geece_election_fk')
+                    ->references(['tenant_id', 'id'])->on('governance_elections')->restrictOnDelete();
                 $table->foreign('claim_id', 'geece_claim_fk')
                     ->references('id')->on('governance_election_entitlement_claims')->restrictOnDelete();
                 $table->index(['tenant_id', 'claim_id', 'occurred_at'], 'geece_claim_time_ix');
