@@ -24,11 +24,22 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    private string $evidenceDisk;
+
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake('local');
-        Storage::disk('local')->deleteDirectory('document-evidence');
+
+        // Immutable evidence snapshots are deliberately read-only on disk.
+        // Give every test a unique fake target so prior snapshots cannot leak
+        // into later assertions or resist cleanup because of sealed perms.
+        $this->evidenceDisk = 'document-workflow-evidence-'.str_replace('-', '', (string) \Illuminate\Support\Str::uuid());
+        config([
+            'filesystems.disks.'.$this->evidenceDisk => config('filesystems.disks.local'),
+            'arna.documents.evidence_disk' => $this->evidenceDisk,
+        ]);
+        Storage::fake($this->evidenceDisk);
     }
 
     public function test_public_file_is_rejected_as_formal_evidence_before_snapshot_capture(): void
@@ -53,7 +64,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
         } catch (\Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException) {
             self::assertSame('draft', $workflow->fresh()->status);
             self::assertSame(0, DB::table('document_file_versions')->where('tenant_id', $tenantId)->count());
-            self::assertSame([], Storage::disk('local')->allFiles('document-evidence'));
+            self::assertSame([], Storage::disk($this->evidenceDisk)->allFiles('document-evidence'));
         }
     }
 
@@ -665,7 +676,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
             self::assertNotNull($intent);
             self::assertSame('captured', $intent->status);
             self::assertSame(hash('sha256', 'immutable source bytes'), $intent->sha256);
-            self::assertTrue(Storage::disk('local')->exists($intent->storage_path));
+            self::assertTrue(Storage::disk($this->evidenceDisk)->exists($intent->storage_path));
 
             // A new workflow can retry against the same durable CAPTURED
             // intent; the evidence row and LINKED transition then commit.
@@ -702,7 +713,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
         } catch (\Symfony\Component\HttpKernel\Exception\ConflictHttpException) {
             self::assertSame('cleanup_claimed', DB::table('document_evidence_capture_intents')
                 ->where('id', $prepared['intent_id'])->value('status'));
-            self::assertTrue(Storage::disk('local')->exists($prepared['snapshot']['path']));
+            self::assertTrue(Storage::disk($this->evidenceDisk)->exists($prepared['snapshot']['path']));
         }
     }
 
@@ -719,13 +730,13 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
         $reconciler = $this->app->make(\MaaleArna\Arna\Core\Domains\Documents\Services\DocumentEvidenceCaptureReconciler::class);
         $dryRun = $reconciler->run(100, 1440, false);
         self::assertSame(1, $dryRun['eligible']);
-        self::assertTrue(Storage::disk('local')->exists($prepared['snapshot']['path']));
+        self::assertTrue(Storage::disk($this->evidenceDisk)->exists($prepared['snapshot']['path']));
 
         $applied = $reconciler->run(100, 1440, true);
         self::assertSame(1, $applied['deleted']);
         self::assertSame('deleted', DB::table('document_evidence_capture_intents')
             ->where('id', $prepared['intent_id'])->value('status'));
-        self::assertFalse(Storage::disk('local')->exists($prepared['snapshot']['path']));
+        self::assertFalse(Storage::disk($this->evidenceDisk)->exists($prepared['snapshot']['path']));
 
         $again = $reconciler->run(100, 1440, true);
         self::assertSame(0, $again['deleted']);
@@ -759,7 +770,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
         self::assertSame(0, $result['deleted']);
         self::assertSame('linked', DB::table('document_evidence_capture_intents')
             ->where('id', $prepared['intent_id'])->value('status'));
-        self::assertTrue(Storage::disk('local')->exists($snapshot['path']));
+        self::assertTrue(Storage::disk($this->evidenceDisk)->exists($snapshot['path']));
     }
 
     public function test_reserved_intent_recovers_an_object_written_before_capture_state_commit(): void
@@ -815,7 +826,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
         self::assertSame(1, $result['deleted']);
         self::assertSame('deleted', DB::table('document_evidence_capture_intents')
             ->where('id', $prepared['intent_id'])->value('status'));
-        self::assertFalse(Storage::disk('local')->exists($prepared['snapshot']['path']));
+        self::assertFalse(Storage::disk($this->evidenceDisk)->exists($prepared['snapshot']['path']));
     }
 
     public function test_digest_mismatch_quarantines_capture_without_deleting_binary(): void
@@ -837,7 +848,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
         self::assertSame(1, $result['quarantined']);
         self::assertSame('quarantined', DB::table('document_evidence_capture_intents')
             ->where('id', $prepared['intent_id'])->value('status'));
-        self::assertTrue(Storage::disk('local')->exists($prepared['snapshot']['path']));
+        self::assertTrue(Storage::disk($this->evidenceDisk)->exists($prepared['snapshot']['path']));
     }
 
     public function test_stale_reserved_intent_is_reported_but_never_auto_deleted(): void
@@ -882,7 +893,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
             'cleanup_claimed_at' => now()->subMinutes(20),
             'cleanup_lease_until' => now()->subMinutes(10),
         ]);
-        Storage::disk('local')->delete($prepared['snapshot']['path']);
+        Storage::disk($this->evidenceDisk)->delete($prepared['snapshot']['path']);
 
         $result = $this->app->make(\MaaleArna\Arna\Core\Domains\Documents\Services\DocumentEvidenceCaptureReconciler::class)
             ->run(100, 1440, true);
@@ -890,7 +901,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
         self::assertSame(1, $result['deleted']);
         self::assertSame('deleted', DB::table('document_evidence_capture_intents')
             ->where('id', $prepared['intent_id'])->value('status'));
-        self::assertFalse(Storage::disk('local')->exists($prepared['snapshot']['path']));
+        self::assertFalse(Storage::disk($this->evidenceDisk)->exists($prepared['snapshot']['path']));
     }
 
     public function test_path_traversal_candidate_is_quarantined_without_deleting_evidence(): void
@@ -912,21 +923,21 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
         self::assertSame(1, $result['quarantined']);
         self::assertSame('quarantined', DB::table('document_evidence_capture_intents')
             ->where('id', $prepared['intent_id'])->value('status'));
-        self::assertTrue(Storage::disk('local')->exists($prepared['snapshot']['path']));
+        self::assertTrue(Storage::disk($this->evidenceDisk)->exists($prepared['snapshot']['path']));
     }
 
     public function test_reconciler_never_scans_or_deletes_legacy_untracked_objects(): void
     {
         [$tenantId] = $this->issuer();
         $legacyPath = 'document-evidence/legacy/untracked.bin';
-        Storage::disk('local')->put($legacyPath, 'legacy evidence object without capture intent');
+        Storage::disk($this->evidenceDisk)->put($legacyPath, 'legacy evidence object without capture intent');
 
         $result = $this->app->make(\MaaleArna\Arna\Core\Domains\Documents\Services\DocumentEvidenceCaptureReconciler::class)
             ->run(100, 1440, true);
 
         self::assertSame(0, $result['scanned']);
         self::assertSame(0, $result['deleted']);
-        self::assertTrue(Storage::disk('local')->exists($legacyPath));
+        self::assertTrue(Storage::disk($this->evidenceDisk)->exists($legacyPath));
     }
 
     public function test_reservation_without_prior_capture_can_be_retried_safely(): void
@@ -953,7 +964,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
 
         self::assertSame($intentId, $prepared['intent_id']);
         self::assertSame('captured', DB::table('document_evidence_capture_intents')->where('id', $intentId)->value('status'));
-        self::assertTrue(Storage::disk('local')->exists($prepared['snapshot']['path']));
+        self::assertTrue(Storage::disk($this->evidenceDisk)->exists($prepared['snapshot']['path']));
     }
 
     private function workflowReadyToIssue(
