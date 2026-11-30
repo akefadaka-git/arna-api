@@ -607,7 +607,10 @@ final class CalendarAppointmentBookingTest extends TestCase
             ->postJson('/api/calendar/appointments/'.$appointmentId.'/reschedule-proposals/'.$proposalId.'/accept')
             ->assertStatus(409);
 
-        $this->assertDatabaseHas('calendar_events', ['id' => $eventId, 'starts_at' => $originalStart]);
+        $this->assertDatabaseHas('calendar_events', [
+            'id' => $eventId,
+            'starts_at' => Carbon::parse($originalStart)->format('Y-m-d H:i:s'),
+        ]);
         $unchangedReservation = DB::table('calendar_reservations')->where('id', $originalReservation->id)->first();
         $this->assertSame($originalReservation->starts_at, $unchangedReservation->starts_at);
         $this->assertSame($originalReservation->ends_at, $unchangedReservation->ends_at);
