@@ -100,7 +100,7 @@ final class FinanceDocumentLinkService
             $allowedUses = $registry['documents']['uses'][$documentTypeCode] ?? [];
             if (! in_array($sourceType, $allowedUses, true)) {
                 throw ValidationException::withMessages([
-                    'source_type' => sprintf('Source type [%s] is not registered for canonical document type [%s].', $sourceType, $documentTypeCode),
+                    'source_type' => sprintf('Source type [%s] is not registered for canonical document type [%s]; registered uses: [%s].', $sourceType, $documentTypeCode, implode(', ', $allowedUses)),
                 ]);
             }
 
