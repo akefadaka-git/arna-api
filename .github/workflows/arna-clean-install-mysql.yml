@@ -4,6 +4,7 @@ name: ARNA clean-install MySQL verification
 # Final acceptance candidate includes test-only rollback and storage assertions.
 # Owner-managed role grants are preserved by the canonical baseline seeder.
 # Election forward-only schemas now have disposable-test-only teardown.
+# SQLite test rollback now drops the disposable election schema without named-FK operations.
 
 on:
   push:
