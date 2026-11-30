@@ -20,6 +20,7 @@ use MaaleArna\Arna\Core\Domains\Wallet\Models\Wallet;
 use MaaleArna\Arna\Core\Policy\Models\VersionedPolicy;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Tests\TestCase;
+use Tests\Concerns\IssuesAdaptiveStepUpGrantsForHttpTests;
 
 /**
  * LoanDisbursementTest
@@ -93,6 +94,8 @@ use Tests\TestCase;
  */
 final class LoanDisbursementTest extends TestCase
 {
+    use IssuesAdaptiveStepUpGrantsForHttpTests;
+
     use RefreshDatabase;
 
     private Tenant $tenant;

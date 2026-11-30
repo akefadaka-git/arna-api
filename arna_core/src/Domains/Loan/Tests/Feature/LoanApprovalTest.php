@@ -16,6 +16,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Policy\Models\VersionedPolicy;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Tests\TestCase;
+use Tests\Concerns\IssuesAdaptiveStepUpGrantsForHttpTests;
 
 /**
  * LoanApprovalTest
@@ -96,6 +97,8 @@ use Tests\TestCase;
  */
 final class LoanApprovalTest extends TestCase
 {
+    use IssuesAdaptiveStepUpGrantsForHttpTests;
+
     use RefreshDatabase;
 
     private Tenant $tenant;

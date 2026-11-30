@@ -35,8 +35,10 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
     {
         parent::setUp();
         Storage::fake('local');
-        Storage::fake('finance-evidence-test');
-        config(['arna.documents.evidence_disk' => 'finance-evidence-test']);
+        // Isolate sealed evidence snapshots when rolled-back fixtures reuse IDs.
+        $evidenceDisk = 'finance-evidence-test-'.bin2hex(random_bytes(6));
+        Storage::fake($evidenceDisk);
+        config(['arna.documents.evidence_disk' => $evidenceDisk]);
     }
 
     #[Test]

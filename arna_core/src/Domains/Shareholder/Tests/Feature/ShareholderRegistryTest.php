@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Domains\Shareholder\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
@@ -116,6 +117,15 @@ final class ShareholderRegistryTest extends TestCase
             'first_name_am'    => 'አቀፋ',
             'father_name_am'   => 'አየለ',
             'is_active'        => true,
+        ]);
+        // The existing fixture is a reconciled legacy record; the next
+        // sequence value is reserved for the registration test.
+        $this->individualShareholder->forceFill(['shareholder_number' => 'SH-000001'])->save();
+        DB::table('shareholder_number_sequences')->insert([
+            'tenant_id' => $this->tenant->id,
+            'next_number' => 2,
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
 
         gc_collect_cycles();

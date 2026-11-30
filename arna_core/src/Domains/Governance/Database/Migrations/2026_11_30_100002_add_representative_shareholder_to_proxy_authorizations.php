@@ -27,7 +27,10 @@ return new class extends Migration
     {
         Schema::table('governance_proxy_authorizations', function (Blueprint $table): void {
             $table->dropIndex('gpa_tenant_rep_shareholder_status_ix');
-            $table->dropForeign('gpa_rep_shareholder_fk');
+            // SQLite removes the inline FK while rebuilding for dropColumn.
+            if (Schema::getConnection()->getDriverName() !== 'sqlite') {
+                $table->dropForeign('gpa_rep_shareholder_fk');
+            }
             $table->dropColumn('representative_shareholder_id');
         });
     }
