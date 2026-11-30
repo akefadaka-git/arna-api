@@ -68,28 +68,33 @@ final class RolePermissionGrants
         ],
         'manager'         => [
             ...DocumentsRolePermissionGrants::MAP['manager'],
+            'task.view', 'task.create', 'task.update',
             'calendar.view', 'calendar.create', 'calendar.update',
             'user.profile.view', 'user.list',
             'file.list', 'file.view', 'file.download', 'announcement.view',
             // Finance application access is assigned only to an application-scoped role.
         ],
-        'finance_manager' => [...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.finance.executive.view'],
+        'finance_manager' => [...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.finance.executive.view', 'task.view', 'task.create', 'task.update'], 
         'hr_manager'      => [
+            'task.view', 'task.create', 'task.update',
             'app.hr.access',
             'user.profile.view',
         ],
         'shareholder'     => [
+            'task.view', 'task.create', 'task.update',
             'calendar.view', 'user.profile.view',
             'file.view', 'file.list', 'file.download',
         ],
         'board'           => [
             ...DocumentsRolePermissionGrants::MAP['board'],
+            'task.view', 'task.create', 'task.update',
             'calendar.view',
             'user.profile.view',
             'file.view', 'file.list', 'file.download',
         ],
         'president'       => [
             ...DocumentsRolePermissionGrants::MAP['president'],
+            'task.view', 'task.create', 'task.update',
             'calendar.view',
             'user.profile.view', 'user.list',
             'file.view', 'file.list', 'file.download', 'announcement.view', 'announcement.approve', 'announcement.publish',
@@ -97,13 +102,15 @@ final class RolePermissionGrants
         ],
         'secretary'       => [
             ...DocumentsRolePermissionGrants::MAP['secretary'],
+            'task.view', 'task.create', 'task.update',
             'calendar.view', 'calendar.create', 'calendar.update',
             'user.profile.view', 'announcement.view', 'announcement.manage',
             'file.view', 'file.list', 'file.download', 'file.upload', 'file.update',
         ],
-        'cashier'         => FinanceRolePermissionGrants::MAP['cashier'],
+        'cashier'         => [...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'], 
         'ceo'             => [
             ...DocumentsRolePermissionGrants::MAP['ceo'],
+            'task.view', 'task.create', 'task.update',
             'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
             ...FinanceRolePermissionGrants::MAP['ceo'],
             'user.profile.view', 'user.list', 'user.create', 'user.update',
