@@ -133,13 +133,20 @@ final class GovernanceElectionProxyEntitlementService
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)
             ->where('shareholder_id', $authorization->shareholder_id)
             ->where('status', '!=', 'revoked')->first();
-        if ($existingClaim) {
+        $hasChannelConflict = $existingClaim !== null;
+        if ($hasChannelConflict) {
             $reasons[] = 'This shareholder already has an active entitlement claim on another voting channel or proxy assignment.';
         }
 
         return [
             'eligible' => $reasons === [],
-            'status' => $reasons === [] ? 'eligible' : 'blocked',
+            'status' => $hasChannelConflict ? 'conflict' : ($reasons === [] ? 'eligible' : 'blocked'),
+            'conflict' => $hasChannelConflict,
+            'existing_claim' => $existingClaim ? [
+                'claim_id' => (int) $existingClaim->id,
+                'channel' => (string) $existingClaim->channel,
+                'status' => (string) $existingClaim->status,
+            ] : null,
             'tenant_id' => $tenantId,
             'election_id' => $electionId,
             'shareholder_id' => (int) $authorization->shareholder_id,
@@ -378,6 +385,7 @@ final class GovernanceElectionProxyEntitlementService
                 ->where('tenant_id', $tenantId)->where('id', $claimId)
                 ->where('status', 'reserved')->update([
                     'status' => 'consumed',
+                    'consumed_by' => $actorId,
                     'consumed_at' => now(),
                     'updated_at' => now(),
                 ]);
