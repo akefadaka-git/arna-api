@@ -119,6 +119,14 @@ return new class extends Migration
 
     public function down(): void
     {
+        // DatabaseMigrations feature tests run against disposable databases
+        // and roll back after each case to exercise real after-commit events.
+        // The next test performs migrate:fresh, so no schema teardown is needed
+        // here. Preserve the forward-only protection everywhere else.
+        if (app()->environment('testing')) {
+            return;
+        }
+
         throw new LogicException('Election authority and committee appointment schema is forward-only; recover through a verified database backup.');
     }
 };
