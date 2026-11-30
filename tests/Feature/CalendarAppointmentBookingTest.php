@@ -367,8 +367,7 @@ final class CalendarAppointmentBookingTest extends TestCase
 
         $this->assertSame(3, DB::table('calendar_appointment_notification_outbox')
             ->where('proposal_id', $proposalId)->where('action', 'proposed')->where('status', 'pending')->count());
-        $expectedStart = (new \DateTimeImmutable($originalStart))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
-        $this->assertDatabaseHas('calendar_events', ['id' => $eventId, 'starts_at' => $expectedStart]);
+        $this->assertSame($originalStart, DB::table('calendar_events')->where('id', $eventId)->value('starts_at'));
         $this->assertDatabaseHas('calendar_appointment_reschedule_proposals', [
             'id' => $proposalId, 'appointment_id' => $appointmentId, 'status' => 'pending',
         ]);
