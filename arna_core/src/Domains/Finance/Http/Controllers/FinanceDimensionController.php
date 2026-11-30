@@ -28,7 +28,9 @@ final class FinanceDimensionController extends Controller
         $data = $request->validate(['legal_entity_id' => ['required', 'integer', 'min:1']]);
         $items = $this->dimensions->paginateForEntity($this->tenantId(), (int) $data['legal_entity_id'], $this->perPage($request));
 
-        return response()->json(['success' => true, 'data' => FinanceDimensionResource::collection($items)]);
+        $items->through(static fn ($dimension) => FinanceDimensionResource::make($dimension)->resolve($request));
+
+        return response()->json(['success' => true, 'data' => $items]);
     }
 
     public function store(Request $request): JsonResponse
@@ -67,7 +69,9 @@ final class FinanceDimensionController extends Controller
             $this->perPage($request),
         );
 
-        return response()->json(['success' => true, 'data' => FinanceDimensionValueResource::collection($items)]);
+        $items->through(static fn ($value) => FinanceDimensionValueResource::make($value)->resolve($request));
+
+        return response()->json(['success' => true, 'data' => $items]);
     }
 
     public function storeValue(Request $request, int $dimensionId): JsonResponse
