@@ -367,7 +367,11 @@ final class CalendarAppointmentBookingTest extends TestCase
 
         $this->assertSame(3, DB::table('calendar_appointment_notification_outbox')
             ->where('proposal_id', $proposalId)->where('action', 'proposed')->where('status', 'pending')->count());
-        $this->assertDatabaseHas('calendar_events', ['id' => $eventId, 'starts_at' => $originalStart]);
+        $persistedStart = DB::table('calendar_events')->where('id', $eventId)->value('starts_at');
+        $this->assertTrue(
+            Illuminate\Support\Carbon::parse($persistedStart)->equalTo(Illuminate\Support\Carbon::parse($originalStart)),
+            'The rejected reschedule must preserve the original instant, independent of database timestamp formatting.',
+        );
         $this->assertDatabaseHas('calendar_appointment_reschedule_proposals', [
             'id' => $proposalId, 'appointment_id' => $appointmentId, 'status' => 'pending',
         ]);
