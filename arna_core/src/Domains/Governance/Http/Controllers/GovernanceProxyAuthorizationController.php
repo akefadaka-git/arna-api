@@ -162,14 +162,6 @@ final class GovernanceProxyAuthorizationController extends Controller
             })->exists();
     }
 
-    private function authorizeProxyView(Request $request, int $tenantId, object $record): void
-    {
-        if ($this->isShareholderOwner($tenantId, (int) $record->shareholder_id, $this->actorId())) {
-            return;
-        }
-        app(AuthorizationService::class)->requirePermission('governance.proxy.view', $request->user(), $tenantId);
-    }
-
     public function index(Request $request): JsonResponse
     {
         $tenantId = $this->tenantId();
@@ -204,7 +196,9 @@ final class GovernanceProxyAuthorizationController extends Controller
     {
         $tenantId = $this->tenantId();
         $record = $this->authorization($tenantId, $authorization);
-        $this->authorizeProxyView($request, $tenantId, $record);
+        if (!$this->isShareholderOwner($tenantId, (int) $record->shareholder_id, $this->actorId())) {
+            app(AuthorizationService::class)->requirePermission('governance.proxy.view', $request->user(), $tenantId);
+        }
         $record->documents = DB::table('governance_proxy_documents')
             ->leftJoin('files', function ($join): void {
                 $join->on('files.id', '=', 'governance_proxy_documents.file_id')
@@ -370,7 +364,9 @@ final class GovernanceProxyAuthorizationController extends Controller
         $tenantId = $this->tenantId();
         $record = $this->authorization($tenantId, $authorization);
         $actorId = $this->actorId();
-        $this->authorizeProxyView($request, $tenantId, $record);
+        if (!$this->isShareholderOwner($tenantId, (int) $record->shareholder_id, $this->actorId())) {
+            app(AuthorizationService::class)->requirePermission('governance.proxy.view', $request->user(), $tenantId);
+        }
         $evidence = DB::table('governance_proxy_documents')->where('tenant_id', $tenantId)
             ->where('authorization_id', $authorization)->where('id', $document)->first(['file_id']);
         if (!$evidence) throw new NotFoundHttpException('Proxy evidence document was not found.');
