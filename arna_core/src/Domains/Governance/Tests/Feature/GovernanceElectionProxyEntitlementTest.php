@@ -174,6 +174,14 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
             'status' => 'revoked',
             'revoked_by' => $actorId,
         ]);
+        self::assertDatabaseHas('governance_election_entitlement_claim_events', [
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'event_type' => 'revoked',
+            'from_status' => 'reserved',
+            'to_status' => 'revoked',
+            'reason' => 'Appointment revoked before use.',
+        ]);
 
         self::assertTrue(Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_type'));
         self::assertTrue(Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_id'));
