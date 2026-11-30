@@ -2,6 +2,11 @@ name: ARNA election shareholder source snapshot MySQL integration
 # Exact-head MySQL gate includes proxy entitlement event history and channel races.
 
 on:
+  push:
+    branches:
+      - feat/proxy-voting-lifecycle-current-main-2026-11-30
+    paths:
+      - ".github/workflows/arna-election-source-snapshot-mysql.yml"
   pull_request:
     branches: [main]
     paths:
