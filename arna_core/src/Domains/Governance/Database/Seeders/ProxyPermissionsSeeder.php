@@ -17,7 +17,8 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
 final class ProxyPermissionsSeeder extends Seeder
 {
     private const PERMISSIONS = [
-        'governance.proxy.view' => ['View proxy authorizations', 'የውክልና ፈቃዶችን ማየት'],
+        'governance.proxy.view' => ['View all proxy authorizations', 'ሁሉንም የውክልና ፈቃዶች ማየት'],
+        'governance.proxy.view_own' => ['View own proxy authorizations', 'የራስን ውክልና ፈቃዶች ማየት'],
         'governance.proxy.create_own' => ['Create own proxy authorization', 'የራስን ውክልና ፈቃድ መፍጠር'],
         'governance.proxy.update_own' => ['Update own draft proxy authorization', 'የራስን ረቂቅ ውክልና ፈቃድ ማሻሻል'],
         'governance.proxy.submit' => ['Submit proxy authorization', 'የውክልና ፈቃድ ማስገባት'],

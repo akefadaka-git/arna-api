@@ -39,6 +39,8 @@ final class RolePermissionGrants
         // corporate authorities. They require explicit role grants and
         // must never be inherited from the platform super-admin wildcard.
         'governance.proxy.view',
+        // Own-record visibility is scoped too; do not grant it platform-wide.
+        'governance.proxy.view_own',
         'governance.proxy.create_own',
         'governance.proxy.update_own',
         'governance.proxy.submit',

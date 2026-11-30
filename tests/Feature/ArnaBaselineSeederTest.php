@@ -66,7 +66,7 @@ final class ArnaBaselineSeederTest extends TestCase
         $proxyPermissionIds = DB::table('permissions')
             ->where('slug', 'like', 'governance.proxy.%')
             ->pluck('id');
-        $this->assertCount(12, $proxyPermissionIds, 'The baseline must register the complete proxy permission catalogue.');
+        $this->assertCount(13, $proxyPermissionIds, 'The baseline must register the complete proxy permission catalogue, including own-record access.');
         $this->assertSame(
             0,
             DB::table('role_has_permissions')

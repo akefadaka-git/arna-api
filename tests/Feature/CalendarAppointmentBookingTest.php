@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
@@ -23,8 +24,17 @@ final class CalendarAppointmentBookingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Keep the fixed November 2026 booking fixtures future-dated and
+        // deterministic regardless of when CI runs.
+        Carbon::setTestNow('2026-11-25 00:00:00');
         Config::set('arna.tenant.isolation_enabled', true);
         Config::set('arna.tenant.context_resolver', RequestTenantResolver::class);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 
     private function tenant(): Tenant

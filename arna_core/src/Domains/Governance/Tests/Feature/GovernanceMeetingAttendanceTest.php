@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Artisan;
 use Laravel\Sanctum\Sanctum;
@@ -31,6 +33,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
     private Permission $proxyApprovePermission;
     private Permission $proxyRejectPermission;
     private Permission $proxyCreateOwnPermission;
+    private Permission $proxyViewOwnPermission;
 
     protected function setUp(): void
     {
@@ -51,10 +54,11 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $this->proxyApprovePermission = $this->createPermission('governance.proxy.approve');
         $this->proxyRejectPermission = $this->createPermission('governance.proxy.reject');
         $this->proxyCreateOwnPermission = $this->createPermission('governance.proxy.create_own');
+        $this->proxyViewOwnPermission = $this->createPermission('governance.proxy.view_own');
 
         $this->admin = $this->createUser('meeting-admin');
         $this->admin->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $this->admin->permissions()->attach([$view->id, $this->bodyManagePermission->id, $this->proxySubmitPermission->id, $this->proxyReviewPermission->id, $this->proxyApprovePermission->id, $this->proxyRejectPermission->id, $this->proxyCreateOwnPermission->id]);
+        $this->admin->permissions()->attach([$view->id, $this->bodyManagePermission->id, $this->proxySubmitPermission->id, $this->proxyReviewPermission->id, $this->proxyApprovePermission->id, $this->proxyRejectPermission->id, $this->proxyCreateOwnPermission->id, $this->proxyViewOwnPermission->id]);
         $this->admin->load('permissions');
 
         $this->plainUser = $this->createUser('meeting-plain');
@@ -323,6 +327,8 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         (new \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyPermissionsSeeder())->run();
 
         foreach ([
+            'governance.proxy.view',
+            'governance.proxy.view_own',
             'governance.proxy.verify_identity',
             'governance.proxy.verify_document',
             'governance.proxy.review',
@@ -815,6 +821,11 @@ final class GovernanceMeetingAttendanceTest extends TestCase
                 'effective_from' => now()->toDateString(),
             ])->assertCreated();
         $authorizationId = (int) $created->json('data.id');
+        $this->assertDatabaseHas('platform_notifications', [
+            'tenant_id' => $this->tenant->id,
+            'user_id' => $this->admin->id,
+            'event_key' => 'governance.proxy.created',
+        ]);
 
         $makeFile = function (string $name, string $mime, bool $public = false): int {
             return (int) DB::table('files')->insertGetId([
@@ -861,6 +872,11 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $this->withHeaders($headers)
             ->postJson(route('api.governance.proxy-authorizations.submit', ['authorization' => $authorizationId]))
             ->assertOk()->assertJsonPath('data.status', 'submitted');
+        $this->assertDatabaseHas('platform_notifications', [
+            'tenant_id' => $this->tenant->id,
+            'user_id' => $this->admin->id,
+            'event_key' => 'governance.proxy.submitted',
+        ]);
 
         $identityVerifier = $this->createUser('proxy-identity-verifier');
         $identityVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
@@ -1249,6 +1265,87 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
     }
 
+    public function test_proxy_evidence_upload_and_private_download_are_tenant_scoped_and_audited(): void
+    {
+        DB::table('shareholders')->where('id', $this->shareholderId)->update(['user_id' => $this->admin->id]);
+        $viewPermission = $this->createPermission('governance.proxy.view');
+        $updatePermission = $this->createPermission('governance.proxy.update_own');
+        $uploadPermission = $this->createPermission('file.upload');
+        $this->admin->permissions()->attach([$updatePermission->id, $uploadPermission->id]);
+        $this->admin->load('permissions');
+        Sanctum::actingAs($this->admin, ['*']);
+        Storage::fake('local');
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+
+        $created = $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.store'), [
+            'shareholder_id' => $this->shareholderId,
+            'representative_name_en' => 'Evidence Download Representative',
+            'representative_identity_number' => 'PRIVATE-IDENTITY-API-REDACTION-001',
+            'authority_scope' => 'general',
+            'effective_from' => now()->toDateString(),
+        ])->assertCreated();
+        $created->assertJsonMissingPath('data.representative_identity_ciphertext');
+        $authorizationId = (int) $created->json('data.id');
+        $mineResponse = $this->withHeaders($headers)->getJson(route('api.governance.proxy-authorizations.mine'))->assertOk();
+        $mineResponse->assertJsonMissingPath('data.0.representative_identity_ciphertext');
+        $showResponse = $this->withHeaders($headers)->getJson(route('api.governance.proxy-authorizations.show', ['authorization' => $authorizationId]))->assertOk();
+        $showResponse->assertJsonMissingPath('data.representative_identity_ciphertext');
+        $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.index'))->assertForbidden();
+
+        $expectedContent = "%PDF-1.4\nARNA private evidence fixture\n%%EOF\n";
+        $upload = $this->withHeaders($headers)->post(route('api.files.upload'), [
+            'file' => UploadedFile::fake()->createWithContent('signed-instrument.pdf', $expectedContent),
+        ]);
+        $upload->assertCreated();
+        $uploadedFile = $upload->json('data');
+        $this->assertFalse((bool) $uploadedFile['is_public']);
+        Storage::disk('local')->assertExists($uploadedFile['path']);
+        $this->assertSame($expectedContent, Storage::disk('local')->get($uploadedFile['path']));
+
+        $attached = $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.documents.store', [
+            'authorization' => $authorizationId,
+        ]), [
+            'file_id' => (int) $uploadedFile['id'],
+            'document_type' => 'signed_instrument',
+        ])->assertCreated();
+        $documentId = (int) $attached->json('data.id');
+
+        $response = $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.documents.download', [
+            'authorization' => $authorizationId,
+            'document' => $documentId,
+        ]));
+        $response->assertOk();
+        $this->assertSame($expectedContent, $response->streamedContent());
+        $response->assertHeader('Cache-Control', 'max-age=0, no-store, private');
+        $response->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertDatabaseHas('governance_proxy_events', [
+            'tenant_id' => $this->tenant->id,
+            'authorization_id' => $authorizationId,
+            'actor_id' => $this->admin->id,
+            'event_type' => 'document.downloaded',
+        ]);
+
+        $this->plainUser->permissions()->attach($this->proxyViewOwnPermission->id);
+        $this->plainUser->load('permissions');
+        Sanctum::actingAs($this->plainUser, ['*']);
+        $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.show', ['authorization' => $authorizationId]))->assertForbidden();
+        $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.documents.download', [
+            'authorization' => $authorizationId,
+            'document' => $documentId,
+        ]))->assertForbidden();
+
+        $reviewer = $this->createUser('proxy-evidence-reviewer');
+        $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $reviewer->permissions()->attach($viewPermission->id);
+        $reviewer->load('permissions');
+        Sanctum::actingAs($reviewer, ['*']);
+        $indexResponse = $this->withHeaders($headers)->getJson(route('api.governance.proxy-authorizations.index'))->assertOk();
+        $indexResponse->assertJsonMissingPath('data.0.representative_identity_ciphertext');
+        $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.documents.download', [
+            'authorization' => $authorizationId,
+            'document' => $documentId,
+        ]))->assertOk();
+    }
     private function createApprovedProxyAuthorization(array $overrides = []): int
     {
         $now = now();

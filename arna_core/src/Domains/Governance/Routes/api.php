@@ -532,17 +532,20 @@ Route::name('api.governance.')->group(static function (): void {
 
     // Shareholder proxy authorization lifecycle (A3).
     Route::get('/proxy-authorizations/mine', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'mine'])
-        ->middleware('auth.permission:governance.proxy.view')->name('proxy-authorizations.mine');
+        ->middleware('auth.permission:governance.proxy.view_own')->name('proxy-authorizations.mine');
     Route::get('/proxy-authorizations', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'index'])
         ->middleware('auth.permission:governance.proxy.view')->name('proxy-authorizations.index');
     Route::post('/proxy-authorizations', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'store'])
         ->middleware('auth.permission:governance.proxy.create_own')->name('proxy-authorizations.store');
     Route::get('/proxy-authorizations/{authorization}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'show'])
-        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.view')->name('proxy-authorizations.show');
+        ->whereNumber('authorization')->name('proxy-authorizations.show');
     Route::patch('/proxy-authorizations/{authorization}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'update'])
         ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.update_own')->name('proxy-authorizations.update');
     Route::post('/proxy-authorizations/{authorization}/documents', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'attachDocument'])
         ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.update_own')->name('proxy-authorizations.documents.store');
+    Route::get('/proxy-authorizations/{authorization}/documents/{document}/download', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'downloadDocument'])
+        ->whereNumber('authorization')->whereNumber('document')
+        ->name('proxy-authorizations.documents.download');
     Route::delete('/proxy-authorizations/{authorization}/documents/{document}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'removeDocument'])
         ->whereNumber('authorization')->whereNumber('document')->middleware('auth.permission:governance.proxy.update_own')->name('proxy-authorizations.documents.destroy');
     Route::post('/proxy-authorizations/{authorization}/submit', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'submit'])
