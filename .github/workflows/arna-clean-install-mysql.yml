@@ -11,6 +11,7 @@ name: ARNA clean-install MySQL verification
 # Baseline sync retains Owner-managed pivot rows without detach/reattach.
 # Document evidence migrations now use SQLite-safe disposable teardown.
 # Shareholder numbering history remains forward-only outside test databases.
+# SQLite tests clear only ephemeral reconciliation rows before rollback.
 
 on:
   push:
