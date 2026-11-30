@@ -120,19 +120,35 @@ final class FinanceDocumentLinkServiceTest extends TestCase
     {
         Storage::fake('local');
         [$tenantId, $entityId, $unitId, $actorId, $fileId] = $this->issuer();
-        $documentId = $this->issuedDocument($tenantId, $entityId, $unitId, $fileId, $actorId, 3, '01', '01', 'revoked');
+        foreach (['voided', 'revoked'] as $offset => $status) {
+            $documentId = $this->issuedDocument(
+                $tenantId,
+                $entityId,
+                $unitId,
+                $fileId,
+                $actorId,
+                3 + $offset,
+                '01',
+                '01',
+                $status,
+            );
 
-        $this->expectException(ValidationException::class);
-        app(FinanceDocumentLinkService::class)->linkIssuedDocument(
-            $tenantId,
-            $entityId,
-            $documentId,
-            'finance',
-            'trial_balance',
-            'trial-balance:2026-10',
-            'reconciliation_evidence',
-            $actorId,
-        );
+            try {
+                app(FinanceDocumentLinkService::class)->linkIssuedDocument(
+                    $tenantId,
+                    $entityId,
+                    $documentId,
+                    'finance',
+                    'trial_balance',
+                    'trial-balance:2026-10',
+                    'reconciliation_evidence',
+                    $actorId,
+                );
+                self::fail('A voided or revoked document must not be linked.');
+            } catch (ValidationException) {
+                self::assertSame(0, FinanceDocumentLink::query()->where('document_id', $documentId)->count());
+            }
+        }
     }
 
     private function issuer(): array
@@ -188,24 +204,28 @@ final class FinanceDocumentLinkServiceTest extends TestCase
         string $departmentCode = '01',
         string $status = 'issued',
     ): int {
-        DB::table('document_entity_code_assignments')->insert([
-            'tenant_id' => $tenantId,
-            'legal_entity_id' => $entityId,
-            'entity_code' => $entityCode,
-            'is_active' => true,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        DB::table('document_department_code_assignments')->insert([
-            'tenant_id' => $tenantId,
-            'legal_entity_id' => $entityId,
-            'organization_unit_id' => $unitId,
-            'entity_code' => $entityCode,
-            'department_code' => $departmentCode,
-            'is_active' => true,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        if (! DB::table('document_entity_code_assignments')->where('tenant_id', $tenantId)->where('legal_entity_id', $entityId)->exists()) {
+            DB::table('document_entity_code_assignments')->insert([
+                'tenant_id' => $tenantId,
+                'legal_entity_id' => $entityId,
+                'entity_code' => $entityCode,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+        if (! DB::table('document_department_code_assignments')->where('tenant_id', $tenantId)->where('legal_entity_id', $entityId)->where('organization_unit_id', $unitId)->exists()) {
+            DB::table('document_department_code_assignments')->insert([
+                'tenant_id' => $tenantId,
+                'legal_entity_id' => $entityId,
+                'organization_unit_id' => $unitId,
+                'entity_code' => $entityCode,
+                'department_code' => $departmentCode,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
 
         return (int) DB::table('documents')->insertGetId([
             'uuid' => (string) \Illuminate\Support\Str::uuid(),
@@ -230,6 +250,9 @@ final class FinanceDocumentLinkServiceTest extends TestCase
             'metadata' => null,
             'issued_by' => $actorId,
             'issued_at' => now(),
+            'voided_by' => $status === 'voided' ? $actorId : null,
+            'voided_at' => $status === 'voided' ? now() : null,
+            'void_reason' => $status === 'voided' ? 'Test voided document' : null,
             'revoked_by' => $status === 'revoked' ? $actorId : null,
             'revoked_at' => $status === 'revoked' ? now() : null,
             'revoke_reason' => $status === 'revoked' ? 'Test revoked document' : null,
