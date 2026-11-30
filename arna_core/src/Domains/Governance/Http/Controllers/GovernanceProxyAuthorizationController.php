@@ -250,7 +250,6 @@ final class GovernanceProxyAuthorizationController extends Controller
                     'shareholder_type' => $row->shareholder_type,
                     'name_am' => $join([$row->first_name_am, $row->father_name_am, $row->grandfather_name_am]),
                     'name_en' => $join([$row->first_name_en, $row->father_name_en, $row->grandfather_name_en]),
-                    'user_id' => $row->user_id === null ? null : (int) $row->user_id,
                 ];
             })
             ->values();
