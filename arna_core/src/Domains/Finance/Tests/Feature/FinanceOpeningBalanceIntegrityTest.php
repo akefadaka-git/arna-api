@@ -29,6 +29,7 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
     use RefreshDatabase;
 
     private int $evidenceFileId = 0;
+    private string $evidenceDisk = '';
     private string $evidenceBytes = '';
 
     protected function setUp(): void
@@ -38,6 +39,7 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
         // Isolate sealed evidence snapshots when rolled-back fixtures reuse IDs.
         $evidenceDisk = 'finance-evidence-test-'.bin2hex(random_bytes(6));
         Storage::fake($evidenceDisk);
+        $this->evidenceDisk = $evidenceDisk;
         config(['arna.documents.evidence_disk' => $evidenceDisk]);
     }
 
@@ -131,7 +133,7 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
             (int) $actor->id,
         );
 
-        $absolutePath = Storage::disk('finance-evidence-test')->path($prepared['snapshot']['path']);
+        $absolutePath = Storage::disk($this->evidenceDisk)->path($prepared['snapshot']['path']);
         chmod($absolutePath, 0600);
         file_put_contents($absolutePath, 'tampered immutable evidence bytes');
 
