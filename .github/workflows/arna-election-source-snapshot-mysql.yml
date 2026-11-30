@@ -21,6 +21,7 @@ on:
       - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceProxyAuthorizationController.php"
       - "arna_core/src/Domains/Governance/Database/Seeders/GovernanceElectionCommitteePermissionsSeeder.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionProxyEntitlementTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionEntitlementMySqlConcurrencyTest.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingAttendanceTest.php"
 
 permissions:
@@ -90,9 +91,13 @@ jobs:
       - name: Run MySQL source snapshot, tenant and append-only integration tests
         run: vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php
       - name: Run MySQL proxy appointment and entitlement integration tests
+        env:
+          ARNA_RUN_MYSQL_CONCURRENCY: "1"
+          DB_CONNECTION: mysql
         run: |
           vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingAttendanceTest.php
           vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionProxyEntitlementTest.php
+          vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionEntitlementMySqlConcurrencyTest.php
       - name: Run shareholder source adapter unit tests
         env:
           DB_CONNECTION: sqlite
