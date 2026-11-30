@@ -3,6 +3,7 @@ name: ARNA clean-install MySQL verification
 # Candidate verification request renewed for the latest tested feature commit.
 # Final acceptance candidate includes test-only rollback and storage assertions.
 # Owner-managed role grants are preserved by the canonical baseline seeder.
+# Election forward-only schemas now have disposable-test-only teardown.
 
 on:
   push:
