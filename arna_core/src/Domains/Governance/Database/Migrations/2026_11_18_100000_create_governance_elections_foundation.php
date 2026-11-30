@@ -127,6 +127,43 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Only disposable test databases may tear down this forward-only schema.
+        // Production must recover through a verified database backup.
+        if (app()->environment('testing')) {
+            Schema::disableForeignKeyConstraints();
+
+            try {
+                $committeeTables = [
+                    'governance_election_committee_admins' => 'gov_elec_admin_election_fk',
+                    'governance_election_committee_conflicts' => 'gov_elec_conflict_election_fk',
+                    'governance_election_committee_security_events' => 'gov_elec_security_election_fk',
+                ];
+
+                foreach ($committeeTables as $tableName => $constraint) {
+                    if (!Schema::hasTable($tableName)) {
+                        continue;
+                    }
+
+                    $hasConstraint = collect(Schema::getForeignKeys($tableName))->contains(
+                        static fn (array $foreignKey): bool => ($foreignKey['name'] ?? null) === $constraint
+                    );
+
+                    if ($hasConstraint) {
+                        Schema::table($tableName, function (Blueprint $table) use ($constraint): void {
+                            $table->dropForeign($constraint);
+                        });
+                    }
+                }
+
+                Schema::dropIfExists('governance_election_lifecycle_transitions');
+                Schema::dropIfExists('governance_elections');
+            } finally {
+                Schema::enableForeignKeyConstraints();
+            }
+
+            return;
+        }
+
         throw new \LogicException('Election lifecycle schema is forward-only; recover through a verified database backup, not migration rollback.');
     }
 };
