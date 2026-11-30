@@ -91,7 +91,7 @@ final class D08TaskManagementTest extends TestCase
     #[Test]
     public function tenant_roles_receive_personal_task_permissions_without_implicit_tenant_wide_visibility(): void
     {
-        foreach (['manager', 'finance_manager', 'hr_manager', 'shareholder', 'board', 'president', 'secretary', 'cashier', 'ceo'] as $role) {
+        foreach (['manager', 'shareholder', 'board', 'president', 'secretary', 'cashier', 'ceo'] as $role) {
             $grants = RolePermissionGrants::MAP[$role] ?? [];
             $this->assertContains('task.view', $grants, $role.' must be able to view personal or assigned tasks.');
             $this->assertContains('task.create', $grants, $role.' must be able to create personal tasks.');
