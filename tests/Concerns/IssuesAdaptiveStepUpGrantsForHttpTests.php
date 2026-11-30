@@ -19,11 +19,11 @@ use RuntimeException;
  */
 trait IssuesAdaptiveStepUpGrantsForHttpTests
 {
-    public function postJson($uri, array $data = [], array $headers = [])
+    public function postJson($uri, array $data = [], array $headers = [], $options = 0)
     {
         $headers = $this->addContextBoundStepUpGrant($uri, $data, $headers);
 
-        return parent::postJson($uri, $data, $headers);
+        return parent::postJson($uri, $data, $headers, $options);
     }
 
     private function addContextBoundStepUpGrant(string $uri, array $data, array $headers): array
