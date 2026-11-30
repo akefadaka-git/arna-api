@@ -543,6 +543,9 @@ Route::name('api.governance.')->group(static function (): void {
         ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.update_own')->name('proxy-authorizations.update');
     Route::post('/proxy-authorizations/{authorization}/documents', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'attachDocument'])
         ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.update_own')->name('proxy-authorizations.documents.store');
+    Route::get('/proxy-authorizations/{authorization}/documents/{document}/download', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'downloadDocument'])
+        ->whereNumber('authorization')->whereNumber('document')
+        ->middleware('auth.permission:governance.proxy.view')->name('proxy-authorizations.documents.download');
     Route::delete('/proxy-authorizations/{authorization}/documents/{document}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'removeDocument'])
         ->whereNumber('authorization')->whereNumber('document')->middleware('auth.permission:governance.proxy.update_own')->name('proxy-authorizations.documents.destroy');
     Route::post('/proxy-authorizations/{authorization}/submit', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'submit'])
