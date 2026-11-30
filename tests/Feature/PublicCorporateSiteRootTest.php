@@ -68,6 +68,14 @@ final class PublicCorporateSiteRootTest extends TestCase
             ->assertJsonPath('data.status', 'ok');
     }
 
+    public function test_unknown_api_paths_keep_the_canonical_json_not_found_response(): void
+    {
+        $this->getJson('/api/not-a-real-endpoint')
+            ->assertNotFound()
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('error.code', 'ROUTE_NOT_FOUND');
+    }
+
     public function test_missing_corporate_site_artifact_returns_a_clear_service_unavailable_fallback(): void
     {
         $this->get('/')
