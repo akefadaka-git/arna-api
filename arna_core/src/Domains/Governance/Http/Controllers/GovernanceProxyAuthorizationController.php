@@ -174,7 +174,9 @@ final class GovernanceProxyAuthorizationController extends Controller
         if ($request->filled('shareholder_id')) {
             $query->where('shareholder_id', (int) $request->input('shareholder_id'));
         }
-        return response()->json(['success' => true, 'data' => $query->limit(100)->get()]);
+        $rows = $query->limit(100)->get();
+        $rows->each(static function ($row): void { unset($row->representative_identity_ciphertext); });
+        return response()->json(['success' => true, 'data' => $rows]);
     }
 
     public function mine(): JsonResponse
@@ -189,6 +191,7 @@ final class GovernanceProxyAuthorizationController extends Controller
         $rows = DB::table('governance_proxy_authorizations')->where('tenant_id', $tenantId)
             ->whereNull('deleted_at')->whereIn('shareholder_id', $shareholderIds)
             ->orderByDesc('created_at')->limit(100)->get();
+        $rows->each(static function ($row): void { unset($row->representative_identity_ciphertext); });
         return response()->json(['success' => true, 'data' => $rows]);
     }
 
