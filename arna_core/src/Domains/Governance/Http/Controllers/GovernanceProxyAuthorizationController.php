@@ -197,6 +197,104 @@ final class GovernanceProxyAuthorizationController extends Controller
             })->exists();
     }
 
+    /**
+     * Search active individual shareholders who may be selected as a proxy.
+     * The response is intentionally minimal and tenant-scoped; KYC,
+     * contact details and holdings are not exposed by this lookup.
+     */
+    public function searchRepresentativeShareholders(Request $request): JsonResponse
+    {
+        $data = $request->validate(['search' => ['required', 'string', 'min:2', 'max:100']]);
+        $tenantId = $this->tenantId();
+        $actorId = $this->actorId();
+
+        $canCreateOwnProxy = DB::table('shareholders')
+            ->where('tenant_id', $tenantId)->where('is_active', true)->whereNull('deleted_at')
+            ->where(function ($query) use ($actorId): void {
+                $query->where('user_id', $actorId)->orWhere('representative_user_id', $actorId);
+            })->exists();
+        if (!$canCreateOwnProxy) {
+            abort(403, 'Only an active shareholder or their registered representative may search proxy representatives.');
+        }
+
+        $term = addcslashes(trim($data['search']), '\\\\%_');
+        $rows = DB::table('shareholders')
+            ->where('tenant_id', $tenantId)
+            ->where('shareholder_type', 'individual')
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->where(function ($query) use ($term): void {
+                foreach ([
+                    'shareholder_number', 'first_name_am', 'first_name_en',
+                    'father_name_am', 'father_name_en',
+                    'grandfather_name_am', 'grandfather_name_en',
+                ] as $column) {
+                    $query->orWhere($column, 'like', '%' . $term . '%');
+                }
+            })
+            ->orderBy('first_name_am')->orderBy('first_name_en')->orderBy('id')
+            ->limit(10)
+            ->get([
+                'id', 'shareholder_number', 'shareholder_type',
+                'first_name_am', 'first_name_en', 'father_name_am', 'father_name_en',
+                'grandfather_name_am', 'grandfather_name_en', 'user_id',
+            ])
+            ->map(static function ($row): array {
+                $join = static fn (array $parts): string => implode(' ', array_filter(
+                    $parts,
+                    static fn ($part): bool => is_string($part) && trim($part) !== ''
+                ));
+                return [
+                    'id' => (int) $row->id,
+                    'shareholder_number' => $row->shareholder_number,
+                    'shareholder_type' => $row->shareholder_type,
+                    'name_am' => $join([$row->first_name_am, $row->father_name_am, $row->grandfather_name_am]),
+                    'name_en' => $join([$row->first_name_en, $row->father_name_en, $row->grandfather_name_en]),
+                    'user_id' => $row->user_id === null ? null : (int) $row->user_id,
+                ];
+            })
+            ->values();
+
+        return response()->json(['success' => true, 'data' => $rows]);
+    }
+
+    private function resolveRepresentativeShareholder(int $tenantId, int $representativeShareholderId, int $principalShareholderId): object
+    {
+        if ($representativeShareholderId === $principalShareholderId) {
+            throw ValidationException::withMessages(['representative_shareholder_id' => 'A shareholder cannot appoint themselves as their own proxy.']);
+        }
+
+        $representative = DB::table('shareholders')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $representativeShareholderId)
+            ->where('shareholder_type', 'individual')
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->first([
+                'id', 'shareholder_number', 'user_id',
+                'first_name_am', 'first_name_en', 'father_name_am', 'father_name_en',
+                'grandfather_name_am', 'grandfather_name_en',
+            ]);
+
+        if (!$representative) {
+            throw ValidationException::withMessages(['representative_shareholder_id' => 'Select an active individual shareholder from this tenant.']);
+        }
+
+        return $representative;
+    }
+
+    private function representativeNamesFromShareholder(object $representative): array
+    {
+        $join = static fn (array $parts): string => implode(' ', array_filter(
+            $parts,
+            static fn ($part): bool => is_string($part) && trim($part) !== ''
+        ));
+        return [
+            $join([$representative->first_name_am, $representative->father_name_am, $representative->grandfather_name_am]),
+            $join([$representative->first_name_en, $representative->father_name_en, $representative->grandfather_name_en]),
+        ];
+    }
+
     public function index(Request $request): JsonResponse
     {
         $tenantId = $this->tenantId();
@@ -260,6 +358,7 @@ final class GovernanceProxyAuthorizationController extends Controller
     {
         $data = $request->validate([
             'shareholder_id' => ['required', 'integer', 'min:1'],
+            'representative_shareholder_id' => ['nullable', 'integer', 'min:1'],
             'representative_user_id' => ['nullable', 'integer', 'min:1', 'exists:users,id'],
             'representative_name_am' => ['nullable', 'string', 'max:190'],
             'representative_name_en' => ['nullable', 'string', 'max:190'],
@@ -277,8 +376,24 @@ final class GovernanceProxyAuthorizationController extends Controller
         $tenantId = $this->tenantId();
         $this->assertAppointmentScopeTarget($tenantId, $data['appointment_scope_type'], (int) $data['appointment_scope_id'], $data['permitted_activities']);
         $shareholder = $this->ownedShareholder($tenantId, (int) $data['shareholder_id']);
-        $this->assertTenantRepresentative(isset($data['representative_user_id']) ? (int) $data['representative_user_id'] : null, $tenantId, $shareholder);
-        if (empty($data['representative_user_id'])
+        $representativeShareholder = !empty($data['representative_shareholder_id'])
+            ? $this->resolveRepresentativeShareholder($tenantId, (int) $data['representative_shareholder_id'], (int) $data['shareholder_id'])
+            : null;
+        if ($representativeShareholder && !empty($data['representative_user_id'])
+            && (int) $data['representative_user_id'] !== (int) ($representativeShareholder->user_id ?? 0)) {
+            throw ValidationException::withMessages(['representative_user_id' => 'The ARNA account must belong to the selected shareholder representative.']);
+        }
+        $representativeUserId = $representativeShareholder
+            ? (($representativeShareholder->user_id && DB::table('users')->where('id', $representativeShareholder->user_id)->where('is_active', true)->whereNull('deleted_at')->exists()
+                && DB::table('tenant_memberships')->where('tenant_id', $tenantId)->where('user_id', $representativeShareholder->user_id)->where('status', TenantMembership::STATUS_ACTIVE)->exists())
+                ? (int) $representativeShareholder->user_id : null)
+            : (isset($data['representative_user_id']) ? (int) $data['representative_user_id'] : null);
+        $this->assertTenantRepresentative($representativeUserId, $tenantId, $shareholder);
+        [$representativeNameAm, $representativeNameEn] = $representativeShareholder
+            ? $this->representativeNamesFromShareholder($representativeShareholder)
+            : [$data['representative_name_am'] ?? null, $data['representative_name_en'] ?? null];
+        if (!$representativeUserId
+            && !$representativeShareholder
             && trim((string) ($data['representative_name_am'] ?? '')) === ''
             && trim((string) ($data['representative_name_en'] ?? '')) === '') {
             throw ValidationException::withMessages(['representative_name_am' => 'Provide a representative account or legal name.']);
@@ -290,9 +405,10 @@ final class GovernanceProxyAuthorizationController extends Controller
         $id = DB::table('governance_proxy_authorizations')->insertGetId([
             'tenant_id' => $tenantId,
             'shareholder_id' => $data['shareholder_id'],
-            'representative_user_id' => $data['representative_user_id'] ?? null,
-            'representative_name_am' => $data['representative_name_am'] ?? null,
-            'representative_name_en' => $data['representative_name_en'] ?? null,
+            'representative_shareholder_id' => $representativeShareholder ? (int) $representativeShareholder->id : null,
+            'representative_user_id' => $representativeUserId,
+            'representative_name_am' => $representativeNameAm,
+            'representative_name_en' => $representativeNameEn,
             'representative_identity_ciphertext' => !empty($data['representative_identity_number'])
                 ? Crypt::encryptString($data['representative_identity_number']) : null,
             'representative_contact' => $data['representative_contact'] ?? null,
@@ -318,6 +434,7 @@ final class GovernanceProxyAuthorizationController extends Controller
     public function update(Request $request, int $authorization): JsonResponse
     {
         $data = $request->validate([
+            'representative_shareholder_id' => ['nullable', 'integer', 'min:1'],
             'representative_user_id' => ['nullable', 'integer', 'min:1', 'exists:users,id'],
             'representative_name_am' => ['nullable', 'string', 'max:190'],
             'representative_name_en' => ['nullable', 'string', 'max:190'],
@@ -335,7 +452,22 @@ final class GovernanceProxyAuthorizationController extends Controller
         $tenantId = $this->tenantId();
         $record = $this->authorization($tenantId, $authorization);
         $shareholder = $this->ownedShareholder($tenantId, (int) $record->shareholder_id);
-        $this->assertTenantRepresentative(isset($data['representative_user_id']) ? (int) $data['representative_user_id'] : null, $tenantId, $shareholder);
+        $representativeShareholderId = array_key_exists('representative_shareholder_id', $data)
+            ? ($data['representative_shareholder_id'] === null ? null : (int) $data['representative_shareholder_id'])
+            : ($record->representative_shareholder_id === null ? null : (int) $record->representative_shareholder_id);
+        $representativeShareholder = $representativeShareholderId
+            ? $this->resolveRepresentativeShareholder($tenantId, $representativeShareholderId, (int) $record->shareholder_id)
+            : null;
+        if ($representativeShareholder && !empty($data['representative_user_id'])
+            && (int) $data['representative_user_id'] !== (int) ($representativeShareholder->user_id ?? 0)) {
+            throw ValidationException::withMessages(['representative_user_id' => 'The ARNA account must belong to the selected shareholder representative.']);
+        }
+        $representativeUserId = $representativeShareholder
+            ? (($representativeShareholder->user_id && DB::table('users')->where('id', $representativeShareholder->user_id)->where('is_active', true)->whereNull('deleted_at')->exists()
+                && DB::table('tenant_memberships')->where('tenant_id', $tenantId)->where('user_id', $representativeShareholder->user_id)->where('status', TenantMembership::STATUS_ACTIVE)->exists())
+                ? (int) $representativeShareholder->user_id : null)
+            : (array_key_exists('representative_user_id', $data) ? ($data['representative_user_id'] === null ? null : (int) $data['representative_user_id']) : ($record->representative_user_id === null ? null : (int) $record->representative_user_id));
+        $this->assertTenantRepresentative($representativeUserId, $tenantId, $shareholder);
         if ($record->status !== 'draft' && $record->status !== 'correction_requested') {
             throw new ConflictHttpException('Only draft or correction-requested authorizations may be edited.');
         }
@@ -345,8 +477,18 @@ final class GovernanceProxyAuthorizationController extends Controller
             throw ValidationException::withMessages(['effective_until' => 'Expiry must not precede the effective date.']);
         }
         $updates = [];
-        foreach (['representative_user_id','representative_name_am','representative_name_en','representative_contact','authority_scope','appointment_scope_type','appointment_scope_id','restrictions','effective_from','effective_until'] as $field) {
+        foreach (['representative_user_id','representative_shareholder_id','representative_name_am','representative_name_en','representative_contact','authority_scope','appointment_scope_type','appointment_scope_id','restrictions','effective_from','effective_until'] as $field) {
             if (array_key_exists($field, $data)) $updates[$field] = $data[$field];
+        }
+        if ($representativeShareholder) {
+            [$nameAm, $nameEn] = $this->representativeNamesFromShareholder($representativeShareholder);
+            $updates['representative_shareholder_id'] = (int) $representativeShareholder->id;
+            $updates['representative_user_id'] = $representativeUserId;
+            $updates['representative_name_am'] = $nameAm;
+            $updates['representative_name_en'] = $nameEn;
+        } elseif (array_key_exists('representative_shareholder_id', $data)) {
+            $updates['representative_shareholder_id'] = null;
+            if (!array_key_exists('representative_user_id', $data)) $updates['representative_user_id'] = null;
         }
         if (array_key_exists('representative_identity_number', $data)) {
             $updates['representative_identity_ciphertext'] = $data['representative_identity_number'] !== null
