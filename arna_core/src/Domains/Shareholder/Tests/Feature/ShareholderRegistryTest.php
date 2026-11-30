@@ -113,12 +113,16 @@ final class ShareholderRegistryTest extends TestCase
 
         $this->individualShareholder = Shareholder::create([
             'tenant_id'        => $this->tenant->id,
-            'shareholder_number' => 'SH-000001',
             'shareholder_type' => 'individual',
             'first_name_am'    => 'አቀፋ',
             'father_name_am'   => 'አየለ',
             'is_active'        => true,
         ]);
+
+        // Persist immutable identity data directly; the Eloquent write
+        // whitelist intentionally excludes shareholder_number.
+        DB::table('shareholders')->where('id', $this->individualShareholder->id)
+            ->update(['shareholder_number' => 'SH-000001']);
 
         // The registration invariant requires all legacy records to be
         // numbered before new registrations can allocate from the sequence.
