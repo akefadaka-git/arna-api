@@ -28,6 +28,8 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
     {
         parent::setUp();
         Storage::fake('local');
+        Storage::fake('document-workflow-evidence-test');
+        config(['arna.documents.evidence_disk' => 'document-workflow-evidence-test']);
     }
 
     public function test_public_file_is_rejected_as_formal_evidence_before_snapshot_capture(): void
@@ -52,7 +54,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
         } catch (\Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException) {
             self::assertSame('draft', $workflow->fresh()->status);
             self::assertSame(0, DB::table('document_file_versions')->where('tenant_id', $tenantId)->count());
-            self::assertSame([], Storage::disk('local')->allFiles('document-evidence'));
+            self::assertSame([], Storage::disk('document-workflow-evidence-test')->allFiles('document-evidence'));
         }
     }
 
