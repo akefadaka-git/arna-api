@@ -121,6 +121,12 @@ final class ShareholderRegistryTest extends TestCase
         // legacy fixture explicitly so registration tests start from a
         // reconciled tenant without weakening the production guard.
         $this->individualShareholder->forceFill(['shareholder_number' => 'SH-000001'])->save();
+        \\Illuminate\\Support\\Facades\\DB::table('shareholder_number_sequences')->insert([
+            'tenant_id' => $this->tenant->id,
+            'next_number' => 2,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         gc_collect_cycles();
     }
