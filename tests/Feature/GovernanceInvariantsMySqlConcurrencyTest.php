@@ -308,7 +308,7 @@ final class GovernanceInvariantsMySqlConcurrencyTest extends TestCase
                             'created_at' => now(),
                             'updated_at' => now(),
                         ]);
-                    } catch (\\Illuminate\\Database\\QueryException $exception) {
+                    } catch (\Illuminate\Database\QueryException $exception) {
                         throw ValidationException::withMessages([
                             'entitlement' => 'A concurrent channel already reserved this shareholder election entitlement.',
                         ]);
