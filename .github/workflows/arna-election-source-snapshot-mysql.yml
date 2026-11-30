@@ -14,6 +14,14 @@ on:
       - "arna_core/src/Domains/Governance/Database/Seeders/GovernancePermissionsSeeder.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php"
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionShareholderSourceServiceTest.php"
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_11_30_100000_create_governance_election_entitlement_claims.php"
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_11_30_100001_add_proxy_appointment_target_scope.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceElectionProxyEntitlementService.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionProxyEntitlementController.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceProxyAuthorizationController.php"
+      - "arna_core/src/Domains/Governance/Database/Seeders/GovernanceElectionCommitteePermissionsSeeder.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionProxyEntitlementTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingAttendanceTest.php"
 
 permissions:
   contents: read
@@ -75,8 +83,16 @@ jobs:
         run: php artisan migrate --force -vvv
       - name: Confirm the source snapshot migration was applied
         run: php artisan migrate:status --no-ansi | grep -F "2026_11_27_000001_create_governance_election_source_snapshots"
+      - name: Confirm proxy entitlement migrations were applied
+        run: |
+          php artisan migrate:status --no-ansi | grep -F "2026_11_30_100000_create_governance_election_entitlement_claims"
+          php artisan migrate:status --no-ansi | grep -F "2026_11_30_100001_add_proxy_appointment_target_scope"
       - name: Run MySQL source snapshot, tenant and append-only integration tests
         run: vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php
+      - name: Run MySQL proxy appointment and entitlement integration tests
+        run: |
+          vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingAttendanceTest.php
+          vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionProxyEntitlementTest.php
       - name: Run shareholder source adapter unit tests
         env:
           DB_CONNECTION: sqlite

@@ -6,6 +6,7 @@ namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionProxyEntitlementService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
@@ -163,5 +164,24 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
             'status' => 'revoked',
             'revoked_by' => $actorId,
         ]);
+
+        $duplicateRejected = false;
+        try {
+            DB::table('governance_election_entitlement_claims')->insert([
+                'tenant_id' => $tenant->id,
+                'election_id' => $electionId,
+                'shareholder_id' => $shareholderId,
+                'channel' => 'physical',
+                'status' => 'reserved',
+                'reserved_by' => $actorId,
+                'reserved_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        } catch (QueryException $exception) {
+            $duplicateRejected = true;
+        }
+        self::assertTrue($duplicateRejected, 'The database must enforce one entitlement row per shareholder and election even after revocation.');
+
     }
 }
