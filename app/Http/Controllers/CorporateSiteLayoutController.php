@@ -220,7 +220,9 @@ final class CorporateSiteLayoutController extends Controller
             $this->validateLinks($column['links']);
         }
 
-        $this->validateNestedValues($config);\n\n        foreach ($config['components'] as $component) {
+        $this->validateNestedValues($config);
+
+        foreach ($config['components'] as $component) {
             abort_unless(is_array($component) && is_string($component['id'] ?? null) && is_string($component['type'] ?? null), 422, 'Component definition is invalid.');
             abort_unless(in_array($component['type'], self::COMPONENT_TYPES, true), 422, 'Component type is not allowed.');
             abort_unless(!array_intersect(array_keys($component), ['html', 'raw_html', 'script', 'javascript', 'css', 'iframe']), 422, 'Executable or raw markup component properties are forbidden.');
