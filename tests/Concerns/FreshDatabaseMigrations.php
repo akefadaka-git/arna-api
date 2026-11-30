@@ -7,11 +7,11 @@ namespace Tests\Concerns;
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 
 /**
- * Run a fresh migration before each test without invoking migration down().
+ * Fresh schema per test without running migration down() methods.
  *
- * These suites require real commits for DB::afterCommit() assertions. A fresh
- * in-memory schema per test provides isolation while avoiding rollback paths
- * that SQLite cannot execute for named foreign-key constraints.
+ * These suites need real commits for DB::afterCommit() assertions. Running
+ * migrate:fresh before each test keeps isolation while avoiding SQLite's
+ * unsupported named-foreign-key rollback path.
  */
 trait FreshDatabaseMigrations
 {
@@ -21,7 +21,6 @@ trait FreshDatabaseMigrations
 
     public function runDatabaseMigrations(): void
     {
-        $this->artisan('migrate:fresh', $this->migrateFreshUsing());
-        $this->app[\Illuminate\Contracts\Console\Kernel::class]->setArtisan(null);
+        $this->artisan('migrate:fresh');
     }
 }

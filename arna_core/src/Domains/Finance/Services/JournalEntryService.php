@@ -239,10 +239,10 @@ final class JournalEntryService
                         if (! $allowHistoricalDimensionValues) {
                             $valueQuery->where('status', 'active')
                                 ->where(function ($query) use ($date): void {
-                                    $query->whereNull('effective_from')->orWhere('effective_from', '<=', $date);
+                                    $query->whereNull('effective_from')->orWhereDate('effective_from', '<=', $date);
                                 })
                                 ->where(function ($query) use ($date): void {
-                                    $query->whereNull('effective_to')->orWhere('effective_to', '>=', $date);
+                                    $query->whereNull('effective_to')->orWhereDate('effective_to', '>=', $date);
                                 });
                         }
                         $value = $valueQuery->first();
