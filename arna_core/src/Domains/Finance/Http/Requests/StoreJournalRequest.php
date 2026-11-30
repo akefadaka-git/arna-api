@@ -34,7 +34,7 @@ final class StoreJournalRequest extends FormRequest
         }
     }
 
-    protected function validationData(): array
+    public function validationData(): array
     {
         $data = $this->all();
         unset($data['effective_date_ec']);
