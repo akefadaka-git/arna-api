@@ -139,6 +139,6 @@ return new class extends Migration
             return;
         }
 
-        throw new \\LogicException('Election lifecycle schema is forward-only; recover through a verified database backup, not migration rollback.');
+        throw new \LogicException('Election lifecycle schema is forward-only; recover through a verified database backup, not migration rollback.');
     }
 };
