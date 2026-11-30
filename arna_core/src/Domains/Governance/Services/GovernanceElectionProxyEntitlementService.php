@@ -54,6 +54,12 @@ final class GovernanceElectionProxyEntitlementService
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)
             ->where('instrument_type', 'proxy_rules')
             ->where('status', 'verified')
+            ->where('document_id', $election->rule_set_document_id ?? 0)
+            ->where('content_sha256', $election->rule_set_digest ?? '')
+            ->whereNotNull('reviewed_by')->whereNotNull('reviewed_at')
+            ->whereNotNull('review_reason')
+            ->whereColumn('recorded_by', '!=', 'reviewed_by')
+            ->whereColumn('recorded_by', '!=', 'verified_by')
             ->whereNotNull('verified_by')->whereNotNull('verified_at')
             ->exists();
         if (!$proxyRulesVerified) {
