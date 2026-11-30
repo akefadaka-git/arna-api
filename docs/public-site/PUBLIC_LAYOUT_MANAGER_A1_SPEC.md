@@ -31,6 +31,8 @@ Create `corporate_site_layouts`, singleton by `site_key='public'`:
 - `published_at`, timestamps.
 Unique index on site_key. No automatic default public content is seeded: when no published config exists, the public app uses its accessible built-in baseline layout.
 
+Create `corporate_site_layout_revisions` as an immutable publication ledger with `layout_id`, unique `(layout_id, version)`, full published config snapshot, publisher and publication timestamp. Every successful publish inserts one revision. Restoring a revision copies its snapshot into a new draft version; it never overwrites the current published snapshot.
+
 ## 4. Configuration schema (schema_version 1)
 
 All user-facing labels are localized objects `{am, en}`; missing translations fall back to the other locale and then a safe generic label.
@@ -53,10 +55,12 @@ Protected (Sanctum + `public-content.review`):
 - `GET /api/admin/corporate-site/layout` — draft and workflow metadata.
 - `PUT /api/admin/corporate-site/layout` — save complete draft with `expected_version`; stale writes return 409 and every save resets approval.
 - `POST /api/admin/corporate-site/layout/approve` — approve current version; author/latest editor cannot approve own version.
-- `POST /api/admin/corporate-site/layout/publish` — publish only the exact approved current version; snapshot is copied atomically.
+- `POST /api/admin/corporate-site/layout/publish` — publish only the exact approved current version; snapshot and immutable revision are written atomically.
+- `GET /api/admin/corporate-site/layout/history` — list recent published versions without exposing their full config payloads.
+- `POST /api/admin/corporate-site/layout/restore` — copy a selected published revision into a new versioned draft; previous public snapshot stays live until re-approved and published.
 - `GET /api/admin/corporate-site/layout/preview` — authenticated preview of draft, never public cacheable.
 
-All mutations run in transactions with row locks, optimistic version checks and append-only AuditLog events. Public response contains only `published_config`, published version and timestamp. Admin responses may contain draft/workflow metadata but never auth tokens or secrets.
+All mutations run in transactions with row locks, optimistic version checks and append-only AuditLog events. Public reads use the last published snapshot regardless of whether a newer draft is currently being edited. Public response contains only `published_config`, published version and timestamp. Admin responses may contain draft/workflow metadata but never auth tokens or secrets.
 
 ## 6. Admin visual editor
 
