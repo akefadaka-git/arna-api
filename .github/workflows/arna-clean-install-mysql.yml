@@ -7,6 +7,7 @@ name: ARNA clean-install MySQL verification
 # SQLite test rollback now drops the disposable election schema without named-FK operations.
 # Duplicate DB facade import removed from the election lifecycle migration.
 # Preserve Owner-managed grants without revalidating their original scope decisions.
+# Role sync validates only newly introduced permission grants.
 
 on:
   push:
