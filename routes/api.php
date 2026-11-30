@@ -519,6 +519,8 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
         Route::put('/', [CorporateSiteLayoutController::class, 'save'])->name('save');
         Route::post('/approve', [CorporateSiteLayoutController::class, 'approve'])->name('approve');
         Route::post('/publish', [CorporateSiteLayoutController::class, 'publish'])->name('publish');
+        Route::get('/history', [CorporateSiteLayoutController::class, 'history'])->name('history');
+        Route::post('/restore', [CorporateSiteLayoutController::class, 'restore'])->name('restore');
         Route::get('/preview', [CorporateSiteLayoutController::class, 'preview'])->name('preview');
     });
 
