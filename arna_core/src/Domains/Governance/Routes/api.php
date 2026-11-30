@@ -542,6 +542,8 @@ Route::name('api.governance.')->group(static function (): void {
         ->whereNumber('election')->middleware('auth.permission:governance.election.entitlement.manage')->name('elections.entitlement-claims.reserve');
 
     // Shareholder proxy authorization lifecycle (A3).
+    Route::get('/proxy-authorizations/shareholder-search', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceProxyAuthorizationController::class, 'searchRepresentativeShareholders'])
+        ->middleware('auth.permission:governance.proxy.create_own')->name('proxy-authorizations.shareholder-search');
     Route::get('/proxy-authorizations/mine', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'mine'])
         ->middleware('auth.permission:governance.proxy.view_own')->name('proxy-authorizations.mine');
     Route::get('/proxy-authorizations', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'index'])
