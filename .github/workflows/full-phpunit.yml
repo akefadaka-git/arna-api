@@ -5,9 +5,9 @@ on:
     inputs:
       target_sha:
         description: Exact API commit SHA to test
-        required: true
+        required: false
         type: string
-        default: "616ff4ba2b98e844f5936040386cc4ba48ba6fad"
+        default: ""
   push:
     branches:
       - main
@@ -57,7 +57,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_sqlite, session, tokenizer, xml, zip
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
           tools: composer:v2
           coverage: none
 
