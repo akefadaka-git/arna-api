@@ -30,9 +30,6 @@ final class ProxyPermissionsSeeder extends Seeder
         'governance.proxy.suspend' => ['Suspend proxy authorization', 'የውክልና ፈቃድን ማገድ'],
         'governance.proxy.revoke' => ['Revoke proxy authorization', 'የውክልና ፈቃድን መሰረዝ'],
         'governance.proxy.audit.view' => ['View proxy audit history', 'የውክልና ኦዲት ታሪክን ማየት'],
-        'governance.election.proxy.view' => ['View election proxy entitlement claims', 'የምርጫ ውክልና መብቶችን ማየት'],
-        'governance.election.proxy.manage' => ['Reserve election proxy entitlement', 'የምርጫ ውክልና መብትን መያዝ'],
-        'governance.election.entitlement.manage' => ['Reserve personal or physical election entitlement', 'የግል ወይም አካላዊ የምርጫ መብትን መያዝ'],
     ];
 
     public function run(): void
