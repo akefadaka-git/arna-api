@@ -1280,12 +1280,15 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $created = $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.store'), [
             'shareholder_id' => $this->shareholderId,
             'representative_name_en' => 'Evidence Download Representative',
+            'representative_identity_number' => 'PRIVATE-IDENTITY-API-REDACTION-001',
             'authority_scope' => 'general',
             'effective_from' => now()->toDateString(),
         ])->assertCreated();
         $authorizationId = (int) $created->json('data.id');
-        $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.mine'))->assertOk();
-        $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.show', ['authorization' => $authorizationId]))->assertOk();
+        $mineResponse = $this->withHeaders($headers)->getJson(route('api.governance.proxy-authorizations.mine'))->assertOk();
+        $mineResponse->assertJsonMissingPath('data.0.representative_identity_ciphertext');
+        $showResponse = $this->withHeaders($headers)->getJson(route('api.governance.proxy-authorizations.show', ['authorization' => $authorizationId]))->assertOk();
+        $showResponse->assertJsonMissingPath('data.representative_identity_ciphertext');
         $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.index'))->assertForbidden();
 
         $expectedContent = "%PDF-1.4\nARNA private evidence fixture\n%%EOF\n";
@@ -1332,6 +1335,8 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $reviewer->permissions()->attach($viewPermission->id);
         $reviewer->load('permissions');
         Sanctum::actingAs($reviewer, ['*']);
+        $indexResponse = $this->withHeaders($headers)->getJson(route('api.governance.proxy-authorizations.index'))->assertOk();
+        $indexResponse->assertJsonMissingPath('data.0.representative_identity_ciphertext');
         $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.documents.download', [
             'authorization' => $authorizationId,
             'document' => $documentId,
