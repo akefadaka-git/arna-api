@@ -1284,6 +1284,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'authority_scope' => 'general',
             'effective_from' => now()->toDateString(),
         ])->assertCreated();
+        $created->assertJsonMissingPath('data.representative_identity_ciphertext');
         $authorizationId = (int) $created->json('data.id');
         $mineResponse = $this->withHeaders($headers)->getJson(route('api.governance.proxy-authorizations.mine'))->assertOk();
         $mineResponse->assertJsonMissingPath('data.0.representative_identity_ciphertext');
@@ -1324,7 +1325,10 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'event_type' => 'document.downloaded',
         ]);
 
+        $this->plainUser->permissions()->attach($this->proxyViewOwnPermission->id);
+        $this->plainUser->load('permissions');
         Sanctum::actingAs($this->plainUser, ['*']);
+        $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.show', ['authorization' => $authorizationId]))->assertForbidden();
         $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.documents.download', [
             'authorization' => $authorizationId,
             'document' => $documentId,
