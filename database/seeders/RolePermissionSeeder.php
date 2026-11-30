@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use Database\Seeders\Data\RolePermissionGrants;
+use Database\Seeders\Data\PermissionCatalogue;
 use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
 use Illuminate\Database\Seeder;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
@@ -16,10 +17,12 @@ use RuntimeException;
  *
  * Resolves each role's grant spec from RolePermissionGrants and the persisted
  * permission catalogue, applies audience-specific and wildcard exclusions,
- * then calls Role::syncPermissions(). This is intentionally stricter than the
- * former direct pivot synchronization: every grant must satisfy
- * Role::assertPermissionScopeCompatible() for the role's platform, tenant, or
- * application scope.
+ * merges the target baseline grants with existing grants outside the
+ * canonical PermissionCatalogue, then calls Role::syncPermissions(). The
+ * baseline seeder therefore owns only its catalogue; domain-specific and
+ * Owner-managed custom grants remain under their own authorities. Every
+ * retained or new grant must satisfy Role::assertPermissionScopeCompatible()
+ * for the role's platform, tenant, or application scope.
  *
  * Finance-specific grants remain explicit:
  * - finance_manager receives Finance-application permissions and the Finance
@@ -115,7 +118,27 @@ final class RolePermissionSeeder extends Seeder
                 ));
             }
 
-            $roles[$roleSlug]->syncPermissions($permissionIds);
+            // This seeder owns only permissions in the canonical core
+            // catalogue. Preserve existing grants outside that catalogue:
+            // domain seeders and Owner-approved custom permissions are managed
+            // by their respective authorities and must not be detached here.
+            $managedPermissionIds = array_map(
+                static fn (Permission $permission): int => (int) $permission->id,
+                array_values($permissions),
+            );
+            $existingPermissionIds = $roles[$roleSlug]->permissions()
+                ->pluck('permissions.id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+            $preservedPermissionIds = array_values(array_filter(
+                $existingPermissionIds,
+                static fn (int $id): bool => ! in_array($id, $managedPermissionIds, true),
+            ));
+
+            $roles[$roleSlug]->syncPermissions(array_values(array_unique([
+                ...$permissionIds,
+                ...$preservedPermissionIds,
+            ])));
         }
     }
 
@@ -252,7 +275,9 @@ final class RolePermissionSeeder extends Seeder
          * Query the permissions and key them by slug. Same shape
          * PermissionSeeder::seed() returns.
          */
+        $managedSlugs = array_column(PermissionCatalogue::ROWS, 'slug');
         $permissions = Permission::query()
+            ->whereIn('slug', $managedSlugs)
             ->get()
             ->keyBy('slug')
             ->all();
