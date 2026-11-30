@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  TARGET_SHA: ${{ github.event.inputs.target_sha || 'a628c26297072026d5de090152f6b74cce533717' }}
+  TARGET_SHA: ${{ github.event.inputs.target_sha || 'bfffecc9c237e54078d3dbd149ede6477be3c326' }}
 
 jobs:
   phpunit:
