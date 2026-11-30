@@ -191,4 +191,33 @@ final class CorporateSiteLayoutTest extends TestCase
         $this->getJson('/api/admin/corporate-site/layout')->assertForbidden();
         $this->getJson('/api/admin/corporate-site/layout/preview')->assertForbidden();
     }
+
+    public function test_new_draft_keeps_the_previous_published_snapshot_public(): void
+    {
+        $author = $this->reviewer();
+        $reviewer = $this->reviewer();
+        Sanctum::actingAs($author);
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $this->config(),
+        ])->assertOk();
+
+        Sanctum::actingAs($reviewer);
+        $this->postJson('/api/admin/corporate-site/layout/approve', ['expected_version' => 1])->assertOk();
+        $this->postJson('/api/admin/corporate-site/layout/publish', ['expected_version' => 1])->assertOk();
+
+        Sanctum::actingAs($author);
+        $newDraft = $this->config();
+        $newDraft['header']['sticky'] = false;
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 1,
+            'config' => $newDraft,
+        ])->assertOk()->assertJsonPath('data.status', 'draft');
+
+        $this->getJson('/api/public/site/layout?locale=en')
+            ->assertOk()
+            ->assertJsonPath('data.version', 1)
+            ->assertJsonPath('data.config.header.sticky', true);
+    }
+
 }
