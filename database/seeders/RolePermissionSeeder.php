@@ -135,10 +135,15 @@ final class RolePermissionSeeder extends Seeder
                 static fn (int $id): bool => ! in_array($id, $managedPermissionIds, true),
             ));
 
-            $roles[$roleSlug]->syncPermissions(array_values(array_unique([
-                ...$permissionIds,
-                ...$preservedPermissionIds,
-            ])));
+            // Validate only the grants owned by this baseline seeder.
+            // Restore pre-existing non-catalogue grants without revalidating
+            // them: this seeder is not their authority and must not rewrite
+            // Owner-managed or domain-managed permission decisions.
+            $roles[$roleSlug]->syncPermissions($permissionIds);
+
+            if ($preservedPermissionIds !== []) {
+                $roles[$roleSlug]->permissions()->syncWithoutDetaching($preservedPermissionIds);
+            }
         }
     }
 
