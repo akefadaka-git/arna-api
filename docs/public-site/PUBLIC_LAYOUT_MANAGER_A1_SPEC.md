@@ -44,7 +44,7 @@ All user-facing labels are localized objects `{am, en}`; missing translations fa
 - `components`: reusable component presets with stable IDs and an allow-listed type.
 - `page_templates`: per-route ordered component references and visibility settings.
 
-Allow-listed component types: hero, rich_text, image, card_grid, statistics, call_to_action, news_feed, publication_list, contact_panel, divider. No arbitrary HTML, JavaScript, CSS, iframe, external script or executable expressions. Links are same-origin paths or HTTPS URLs only. Media must use approved public media URLs; no private storage paths.
+Allow-listed component types in v1: hero, rich_text, image, call_to_action and divider. Data-bound news feeds, publication lists, statistics and contact panels remain future component adapters and are not offered until their authoritative public data contracts are connected. No arbitrary HTML, JavaScript, CSS, iframe, external script or executable expressions. Links are same-origin paths or HTTPS URLs only. Media must use approved public media URLs; no private storage paths.
 
 ## 5. API contract
 
