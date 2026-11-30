@@ -117,7 +117,7 @@ Route::get('/health', static function (): JsonResponse {
 // -----------------------------------------------------------------------------
 // Public corporate site pages: published locale-specific pages only.
 // -----------------------------------------------------------------------------
-Route::get('/public/site/home', [CorporateSiteController::class, 'home'])->middleware('throttle:60,1')->name('api.public.site.home');
+Route::get('/public/site/layout', [CorporateSiteLayoutController::class, 'publicShow'])->middleware('throttle:60,1')->name('api.public.site.layout');\nRoute::get('/public/site/home', [CorporateSiteController::class, 'home'])->middleware('throttle:60,1')->name('api.public.site.home');
 Route::get('/public/site/pages', [CorporateSiteController::class, 'pages'])->middleware('throttle:60,1')->name('api.public.site.pages.index');
 Route::get('/public/site/pages/{locale}/{slug}', [CorporateSiteController::class, 'page'])->whereIn('locale', ['am', 'en'])->middleware('throttle:60,1')->name('api.public.site.pages.show');
 Route::get('/public/site/sitemap.xml', [CorporateSiteEntryController::class, 'sitemap'])->middleware('throttle:30,1')->name('api.public.site.sitemap');
@@ -507,6 +507,18 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
             ->name('review');
     });
 
+
+// Public website layout manager — authenticated, permission-gated.
+Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+    ->prefix('admin/corporate-site/layout')
+    ->name('api.admin.corporate-site.layout.')
+    ->group(static function (): void {
+        Route::get('/', [CorporateSiteLayoutController::class, 'adminShow'])->name('show');
+        Route::put('/', [CorporateSiteLayoutController::class, 'save'])->name('save');
+        Route::post('/approve', [CorporateSiteLayoutController::class, 'approve'])->name('approve');
+        Route::post('/publish', [CorporateSiteLayoutController::class, 'publish'])->name('publish');
+        Route::get('/preview', [CorporateSiteLayoutController::class, 'preview'])->name('preview');
+    });
 
 // Corporate editorial entries and contact-inquiry administration.
 Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
