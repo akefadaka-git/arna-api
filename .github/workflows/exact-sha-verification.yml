@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  TARGET_SHA: ${{ github.event.inputs.target_sha || 'a4ccc90d52853b175cdbb99e5c2afc71a018ec76' }}
+  TARGET_SHA: ${{ github.event.inputs.target_sha || 'a39011c3b9cc194c98e15483986fe8b021dd7233' }}
 
 jobs:
   phpunit:
@@ -70,6 +70,7 @@ jobs:
           - 3306:3306
         options: >-
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --command="--log-bin-trust-function-creators=1"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=12
