@@ -1299,7 +1299,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         ]));
         $response->assertOk();
         $this->assertSame('ARNA private proxy evidence fixture', $response->streamedContent());
-        $response->assertHeader('Cache-Control', 'private, no-store, max-age=0');
+        $response->assertHeader('Cache-Control', 'max-age=0, no-store, private');
         $response->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->assertDatabaseHas('governance_proxy_events', [
             'tenant_id' => $this->tenant->id,
