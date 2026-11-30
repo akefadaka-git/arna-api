@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('governance_proxy_authorizations', function (Blueprint $table): void {
+            if (!Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_type')) {
+                $table->string('appointment_scope_type', 16)->nullable()->after('authority_scope');
+            }
+            if (!Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_id')) {
+                $table->unsignedBigInteger('appointment_scope_id')->nullable()->after('appointment_scope_type');
+            }
+            $table->index(
+                ['tenant_id', 'appointment_scope_type', 'appointment_scope_id', 'status'],
+                'gpa_tenant_target_status_ix'
+            );
+        });
+
+        Schema::create('governance_election_entitlement_claims', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
+            $table->foreignId('election_id')->constrained('governance_elections')->restrictOnDelete();
+            $table->foreignId('shareholder_id')->constrained('shareholders')->restrictOnDelete();
+            $table->string('channel', 16);
+            $table->foreignId('proxy_authorization_id')->nullable()
+                ->constrained('governance_proxy_authorizations')->restrictOnDelete();
+            $table->foreignId('source_snapshot_id')->nullable()
+                ->constrained('governance_election_source_snapshots')->restrictOnDelete();
+            $table->string('status', 16)->default('reserved');
+            $table->foreignId('reserved_by')->constrained('users')->restrictOnDelete();
+            $table->dateTime('reserved_at');
+            $table->foreignId('consumed_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->dateTime('consumed_at')->nullable();
+            $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->dateTime('revoked_at')->nullable();
+            $table->text('revocation_reason')->nullable();
+            $table->timestamps();
+            $table->unique(
+                ['tenant_id', 'election_id', 'shareholder_id'],
+                'geec_one_channel_per_holder_uq'
+            );
+            $table->index(['tenant_id', 'election_id', 'channel', 'status'], 'geec_channel_status_ix');
+            $table->index(['tenant_id', 'proxy_authorization_id', 'status'], 'geec_proxy_status_ix');
+        });
+
+        Schema::create('governance_election_entitlement_claim_events', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
+            $table->foreignId('election_id')->constrained('governance_elections')->restrictOnDelete();
+            $table->foreignId('claim_id')->constrained('governance_election_entitlement_claims')->restrictOnDelete();
+            $table->foreignId('actor_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('event_type', 32);
+            $table->string('from_status', 16)->nullable();
+            $table->string('to_status', 16)->nullable();
+            $table->text('reason')->nullable();
+            $table->dateTime('occurred_at');
+            $table->index(['tenant_id', 'claim_id', 'occurred_at'], 'geece_claim_time_ix');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('governance_election_entitlement_claim_events');
+        Schema::dropIfExists('governance_election_entitlement_claims');
+
+        Schema::table('governance_proxy_authorizations', function (Blueprint $table): void {
+            $table->dropIndex('gpa_tenant_target_status_ix');
+            if (Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_id')) {
+                $table->dropColumn('appointment_scope_id');
+            }
+            if (Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_type')) {
+                $table->dropColumn('appointment_scope_type');
+            }
+        });
+    }
+};
