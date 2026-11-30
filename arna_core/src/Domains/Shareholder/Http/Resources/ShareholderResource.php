@@ -24,7 +24,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
  * =============================================================================
  * The shareholder's IDENTITY, as defined by decision D8:
  *
- *   - The primary key and tenant id.
+ *   - The primary key, tenant id and shareholder number.
  *   - The shareholder type (D9 vocabulary).
  *   - The six bilingual individual-name columns (null for legal entities).
  *   - The two bilingual entity-name columns (null for individuals).
@@ -199,6 +199,7 @@ final class ShareholderResource extends JsonResource
             // -----------------------------------------------------------------
             'id'                 => $shareholder->id,
             'tenant_id'          => $shareholder->tenant_id,
+            'shareholder_number' => $shareholder->shareholder_number,
             'shareholder_type'   => $shareholder->shareholder_type,
 
             // -----------------------------------------------------------------
