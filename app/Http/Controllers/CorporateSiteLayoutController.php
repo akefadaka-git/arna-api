@@ -15,8 +15,7 @@ use MaaleArna\Arna\Core\Domains\PublicContent\Models\CorporateSiteLayoutRevision
 final class CorporateSiteLayoutController extends Controller
 {
     private const COMPONENT_TYPES = [
-        'hero', 'rich_text', 'image', 'card_grid', 'statistics',
-        'call_to_action', 'news_feed', 'publication_list', 'contact_panel', 'divider',
+        'hero', 'rich_text', 'image', 'call_to_action', 'divider',
     ];
 
     public function publicShow(Request $request): JsonResponse
