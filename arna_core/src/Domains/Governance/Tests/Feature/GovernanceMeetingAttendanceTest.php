@@ -1035,7 +1035,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-        $authorizationId = $this->createApprovedProxyAuthorization();
+        $authorizationId = $this->createApprovedProxyAuthorization(['appointment_scope_type' => 'meeting', 'appointment_scope_id' => $meetingId]);
         $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
         $this->withHeaders($headers)->postJson(route('api.governance.meetings.proxy-authorizations.assign', [
             'meeting' => $meetingId, 'authorization' => $authorizationId,
@@ -1092,7 +1092,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-        $authorizationId = $this->createApprovedProxyAuthorization();
+        $authorizationId = $this->createApprovedProxyAuthorization(['appointment_scope_type' => 'meeting', 'appointment_scope_id' => $meetingId]);
         $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
         $this->withHeaders($headers)->postJson(route('api.governance.meetings.proxy-authorizations.assign', [
             'meeting' => $meetingId, 'authorization' => $authorizationId,
