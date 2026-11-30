@@ -273,8 +273,9 @@ final class GovernanceElectionProxyEntitlementService
                 || !$authorityVerified
                 || empty($election->authority_verified_at)
                 || empty($election->rule_set_version)
-                || empty($election->rule_set_digest)) {
-                $reasons[] = 'Election authority and versioned rules are not verified and active.';
+                || empty($election->rule_set_digest)
+                || empty($election->scheduled_start_at)) {
+                $reasons[] = 'Election authority, versioned rules and scheduled voting date are not verified and active.';
             }
             $snapshot = DB::table('governance_election_source_snapshots')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)

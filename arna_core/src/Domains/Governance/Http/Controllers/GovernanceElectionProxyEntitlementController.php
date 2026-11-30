@@ -47,6 +47,27 @@ final class GovernanceElectionProxyEntitlementController extends Controller
         return response()->json(['success' => true, 'data' => $result]);
     }
 
+
+    public function reserveChannel(
+        int $election,
+        Request $request,
+        GovernanceElectionProxyEntitlementService $service
+    ): JsonResponse {
+        $data = $request->validate([
+            'shareholder_id' => ['required', 'integer', 'min:1'],
+            'channel' => ['required', 'in:personal,physical'],
+        ]);
+        $result = $service->reserveNonProxyChannel(
+            $this->tenantId(),
+            $election,
+            (int) $data['shareholder_id'],
+            $data['channel'],
+            (int) $request->user()->getAuthIdentifier(),
+        );
+
+        return response()->json(['success' => true, 'data' => $result], $result['eligible'] ? 201 : 409);
+    }
+
     public function reserve(
         int $election,
         Request $request,

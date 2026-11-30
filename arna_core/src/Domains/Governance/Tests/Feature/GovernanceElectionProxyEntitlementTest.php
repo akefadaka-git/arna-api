@@ -102,6 +102,15 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
         self::assertFalse($result['eligible']);
         self::assertSame('blocked', $result['status']);
         self::assertSame('disabled_pending_legal_evidence', $result['ballot_activation']);
+        $personalResult = app(GovernanceElectionProxyEntitlementService::class)
+            ->reserveNonProxyChannel((int) $tenant->id, $electionId, $shareholderId, 'physical', $actorId);
+        self::assertFalse($personalResult['eligible']);
+        self::assertSame('blocked', $personalResult['status']);
+        self::assertDatabaseMissing('governance_election_entitlement_claims', [
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'shareholder_id' => $shareholderId,
+        ]);
         self::assertNotEmpty($result['reasons']);
         self::assertDatabaseMissing('governance_election_entitlement_claims', [
             'tenant_id' => $tenant->id,
