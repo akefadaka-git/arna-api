@@ -22,7 +22,7 @@ return new class extends Migration
     public function down(): void
     {
         foreach (['corporate_site_pages', 'corporate_site_entries'] as $tableName) {
-            Schema::table($tableName, function (Blueprint $table): void {
+            Schema::table($tableName, function (Blueprint $table) use ($tableName): void {
                 $table->dropSoftDeletes();
                 $table->dropIndex($tableName . '_archived_at_index');
                 $table->dropIndex($tableName . '_is_enabled_index');
