@@ -21,6 +21,7 @@ return new class extends Migration
             $table->string('status', 16)->default('reserved');
             $table->foreignId('reserved_by')->constrained('users')->restrictOnDelete();
             $table->dateTime('reserved_at');
+            $table->foreignId('consumed_by')->nullable()->constrained('users')->nullOnDelete();
             $table->dateTime('consumed_at')->nullable();
             $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
             $table->dateTime('revoked_at')->nullable();
