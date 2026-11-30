@@ -1,0 +1,84 @@
+name: ARNA Full PHPUnit Suite
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact API commit SHA to test
+        required: true
+        type: string
+        default: "616ff4ba2b98e844f5936040386cc4ba48ba6fad"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-full-phpunit-${{ inputs.target_sha }}
+  cancel-in-progress: false
+
+jobs:
+  full-phpunit:
+    name: Full PHPUnit (Unit, Feature, Domain)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      TARGET_SHA: ${{ inputs.target_sha }}
+    steps:
+      - name: Validate target SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${TARGET_SHA}" =~ ^[0-9a-f]{40}$ ]] || { echo "target_sha must be a full 40-character commit SHA"; exit 2; }
+
+      - name: Check out exact target commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Verify exact tested revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual_sha="$(git rev-parse HEAD)"
+          echo "Requested SHA: ${TARGET_SHA}"
+          echo "Checked-out SHA: ${actual_sha}"
+          test "${actual_sha}" = "${TARGET_SHA}"
+          echo "tested_sha=${actual_sha}" >> "$GITHUB_OUTPUT"
+        id: exact
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate Composer manifest and lock
+        run: composer validate --no-check-publish
+
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress --no-scripts
+
+      - name: Generate Laravel package manifest
+        run: php artisan package:discover --ansi
+
+      - name: Run complete PHPUnit suite
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p storage/logs
+          vendor/bin/phpunit --log-junit storage/logs/phpunit-junit.xml
+
+      - name: Upload full PHPUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-full-phpunit-${{ inputs.target_sha }}
+          path: |
+            storage/logs/phpunit-junit.xml
+            .phpunit.cache/
+          if-no-files-found: warn
+          retention-days: 14
