@@ -16,6 +16,8 @@ on:
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionShareholderSourceServiceTest.php"
       - "arna_core/src/Domains/Governance/Database/Migrations/2026_11_30_100000_create_governance_election_entitlement_claims.php"
       - "arna_core/src/Domains/Governance/Database/Migrations/2026_11_30_100001_add_proxy_appointment_target_scope.php"
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_11_30_100000_add_proxy_appointment_scope_to_governance_proxy_authorizations.php"
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_11_30_110000_create_governance_election_entitlement_claims.php"
       - "arna_core/src/Domains/Governance/Services/GovernanceElectionProxyEntitlementService.php"
       - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionProxyEntitlementController.php"
       - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceProxyAuthorizationController.php"
