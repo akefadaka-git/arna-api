@@ -43,8 +43,14 @@ final class GovernanceElectionProxyEntitlementService
         $electionAuthorityEvidenceVerified = DB::table('governance_election_authority_evidence')
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)
             ->where('id', $election->authority_evidence_id ?? 0)
+            ->where('document_id', $election->authority_document_id ?? 0)
+            ->where('content_sha256', $election->authority_evidence_digest ?? '')
             ->where('status', 'verified')
             ->where('verified_by', $election->authority_verified_by ?? 0)
+            ->whereNotNull('reviewed_by')->whereNotNull('reviewed_at')
+            ->whereNotNull('review_reason')
+            ->whereColumn('recorded_by', '!=', 'reviewed_by')
+            ->whereColumn('recorded_by', '!=', 'verified_by')
             ->whereNotNull('verified_at')->exists();
         if (!$electionAuthorityEvidenceVerified) {
             $reasons[] = 'The election authority evidence record is not independently verified.';
