@@ -24,10 +24,15 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    private string $evidenceDisk;
+
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake('local');
+        $this->evidenceDisk = 'document-evidence-test-'.bin2hex(random_bytes(8));
+        Storage::fake($this->evidenceDisk);
+        config(['arna.documents.evidence_disk' => $this->evidenceDisk]);
     }
 
     public function test_public_file_is_rejected_as_formal_evidence_before_snapshot_capture(): void
@@ -52,7 +57,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
         } catch (\Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException) {
             self::assertSame('draft', $workflow->fresh()->status);
             self::assertSame(0, DB::table('document_file_versions')->where('tenant_id', $tenantId)->count());
-            self::assertSame([], Storage::disk('local')->allFiles('document-evidence'));
+            self::assertSame([], Storage::disk($this->evidenceDisk)->allFiles('document-evidence'));
         }
     }
 
