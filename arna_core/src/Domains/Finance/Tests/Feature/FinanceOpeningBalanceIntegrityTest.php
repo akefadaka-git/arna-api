@@ -35,8 +35,9 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
     {
         parent::setUp();
         Storage::fake('local');
-        Storage::fake('finance-evidence-test');
-        config(['arna.documents.evidence_disk' => 'finance-evidence-test']);
+        $evidenceDisk = 'finance-evidence-test-'.bin2hex(random_bytes(8));
+        Storage::fake($evidenceDisk);
+        config(['arna.documents.evidence_disk' => $evidenceDisk]);
     }
 
     #[Test]
