@@ -139,6 +139,15 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
             'This shareholder already has an active entitlement claim on another voting channel or proxy assignment.',
             $conflicted['reasons']
         );
+        self::assertSame('conflict', $conflicted['status']);
+        self::assertTrue($conflicted['conflict']);
+        self::assertSame('personal', $conflicted['existing_claim']['channel']);
+
+        $physicalConflict = app(GovernanceElectionProxyEntitlementService::class)
+            ->reserveNonProxyChannel((int) $tenant->id, $electionId, $shareholderId, 'physical', $actorId);
+        self::assertFalse($physicalConflict['eligible']);
+        self::assertSame('conflict', $physicalConflict['status']);
+        self::assertSame('personal', $physicalConflict['existing_claim']['channel']);
         DB::table('governance_election_entitlement_claims')
             ->where('tenant_id', $tenant->id)->where('election_id', $electionId)
             ->where('shareholder_id', $shareholderId)->delete();
