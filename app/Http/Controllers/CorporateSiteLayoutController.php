@@ -220,7 +220,7 @@ final class CorporateSiteLayoutController extends Controller
             $this->validateLinks($column['links']);
         }
 
-        foreach ($config['components'] as $component) {
+        $this->validateNestedValues($config);\n\n        foreach ($config['components'] as $component) {
             abort_unless(is_array($component) && is_string($component['id'] ?? null) && is_string($component['type'] ?? null), 422, 'Component definition is invalid.');
             abort_unless(in_array($component['type'], self::COMPONENT_TYPES, true), 422, 'Component type is not allowed.');
             abort_unless(!array_intersect(array_keys($component), ['html', 'raw_html', 'script', 'javascript', 'css', 'iframe']), 422, 'Executable or raw markup component properties are forbidden.');
@@ -228,6 +228,25 @@ final class CorporateSiteLayoutController extends Controller
 
         $encoded = json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         abort_if($encoded === false || preg_match('/<(script|iframe|object|embed)\b/i', $encoded) === 1, 422, 'Executable markup is not allowed in layout configuration.');
+    }
+
+
+    private function validateNestedValues(array $value): void
+    {
+        foreach ($value as $key => $item) {
+            $name = is_string($key) ? strtolower($key) : '';
+            abort_if(in_array($name, ['html', 'raw_html', 'script', 'javascript', 'css', 'iframe', 'srcdoc'], true), 422, 'Executable or raw markup properties are forbidden.');
+
+            if (is_string($item) && in_array($name, ['href', 'url', 'cta_url', 'image_url', 'canonical_url', 'asset_url'], true) && trim($item) !== '') {
+                $safe = (str_starts_with($item, '/') && !str_starts_with($item, '//'))
+                    || preg_match('/^https:\\/\\//i', $item) === 1;
+                abort_unless($safe && preg_match('/[\\r\\n]/', $item) !== 1, 422, 'Layout URLs must be same-origin paths or HTTPS URLs.');
+            }
+
+            if (is_array($item)) {
+                $this->validateNestedValues($item);
+            }
+        }
     }
 
     private function validateLinks(array $links): void
