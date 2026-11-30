@@ -406,7 +406,11 @@ final class JournalEntryService
             }
 
             $this->assertBalanced($entry);
-            $this->assertRequiredDimensionsAssigned($entry);
+            // A reversal must remain possible for historical journals even if
+            // the entity adds new required dimensions after the original post.
+            if (! $type->requiresReversalReference()) {
+                $this->assertRequiredDimensionsAssigned($entry);
+            }
             $entry->status = JournalEntry::POSTED;
             $entry->posted_by = $actorId;
             $entry->posted_at = now();
