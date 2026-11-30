@@ -188,6 +188,44 @@ final class FinanceJournalDimensionIntegrationTest extends TestCase
         }
     }
 
+    #[Test]
+    public function it_allows_historical_reversals_after_new_required_dimensions_are_added(): void
+    {
+        [$tenant, $actor, $entity, $cash, $equity] = $this->fixture();
+        $service = app(JournalEntryService::class);
+
+        $original = $service->createDraft((int) $tenant->id, (int) $actor->id, [
+            'legal_entity_id' => $entity->id,
+            'journal_number' => 'JV-DIM-HIST-001',
+            'effective_date' => '2026-10-01',
+            'description' => 'Historical journal before required dimension policy',
+            'currency' => 'ETB',
+            'idempotency_key' => 'journal-dimension-historical-source',
+        ], [
+            ['account_id' => $cash->id, 'debit_amount' => '20.0000', 'credit_amount' => '0'],
+            ['account_id' => $equity->id, 'debit_amount' => '0', 'credit_amount' => '20.0000'],
+        ]);
+        $service->post((int) $tenant->id, (int) $actor->id, (int) $original->id);
+
+        // A new required dimension must not make an already-posted journal
+        // impossible to reverse. The reversal preserves the original snapshot.
+        $this->requiredDepartment($tenant, $actor, $entity);
+
+        $reversal = $service->reverse(
+            (int) $tenant->id,
+            (int) $actor->id,
+            (int) $original->id,
+            'JV-DIM-HIST-002',
+            '2026-10-11',
+            'Reverse historical journal under later dimension policy',
+        );
+
+        self::assertSame(JournalEntry::POSTED, $reversal->status);
+        self::assertSame(0, DB::table('journal_line_dimensions')
+            ->where('journal_entry_id', $reversal->id)
+            ->count());
+    }
+
     private function requiredDepartment(Tenant $tenant, User $actor, LegalEntity $entity, ?string $effectiveTo = null): array
     {
         $service = app(FinanceDimensionService::class);
