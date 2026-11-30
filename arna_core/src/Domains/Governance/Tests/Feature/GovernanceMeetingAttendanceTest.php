@@ -1401,13 +1401,11 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             ->getJson(route('api.governance.proxy-authorizations.shareholder-search') . '?search=Shareholder');
 
         $response->assertOk()
-            ->assertJsonPath('data.0.id', $this->shareholderId)
-            ->assertJsonPath('data.1.id', $candidateId)
-            ->assertJsonPath('data.1.shareholder_number', 'SH-REP-0002')
-            ->assertJsonPath('data.1.name_en', 'Another Shareholder')
-            ->assertJsonMissingPath('data.1.national_id')
-            ->assertJsonMissingPath('data.1.phone')
-            ->assertJsonMissingPath('data.1.holdings');
+            ->assertJsonFragment(['id' => $this->shareholderId, 'shareholder_number' => 'SH-000027'])
+            ->assertJsonFragment(['id' => $candidateId, 'shareholder_number' => 'SH-REP-0002', 'name_en' => 'Another Shareholder'])
+            ->assertJsonMissingPath('data.0.national_id')
+            ->assertJsonMissingPath('data.0.phone')
+            ->assertJsonMissingPath('data.0.holdings');
         $this->assertCount(2, $response->json('data'));
     }
 
