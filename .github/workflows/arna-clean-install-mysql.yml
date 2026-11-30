@@ -1,4 +1,5 @@
 name: ARNA clean-install MySQL verification
+# Trusted main-branch commit messages may pin this gate to an exact candidate SHA.
 
 on:
   push:
