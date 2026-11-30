@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 $serveCorporateSite = static function () {
     $index = public_path('index.html');
@@ -18,8 +20,13 @@ $serveCorporateSite = static function () {
 };
 
 // Serve the corporate Vue SPA at the API host's browser root and deep links.
-// Laravel's API route group retains ownership of /api/*, including its JSON
-// 404 fallback. Route::fallback also ensures explicit application/test routes
-// always take precedence over the public-site catch-all.
+// The API namespace must never fall through to HTML: preserve the canonical
+// JSON 404 contract for unknown /api/* requests as well as all known endpoints.
 Route::get('/', $serveCorporateSite)->name('corporate-site.home');
-Route::fallback($serveCorporateSite)->name('corporate-site.spa');
+Route::fallback(static function (Request $request) use ($serveCorporateSite) {
+    if ($request->is('api') || $request->is('api/*')) {
+        throw new NotFoundHttpException('The requested endpoint does not exist.');
+    }
+
+    return $serveCorporateSite();
+})->name('corporate-site.spa');
