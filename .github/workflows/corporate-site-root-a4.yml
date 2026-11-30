@@ -59,6 +59,8 @@ jobs:
         run: cp .env.example .env
       - name: Install locked Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Prepare verification artifact directory
+        run: mkdir -p artifacts
       - name: Run corporate SPA root and API isolation tests
         run: vendor/bin/phpunit tests/Feature/PublicCorporateSiteRootTest.php --log-junit artifacts/corporate-site-root-junit.xml
       - name: Record exact-SHA evidence
