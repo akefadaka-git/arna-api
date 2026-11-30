@@ -93,11 +93,17 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
         $this->assertNotContains('finance.entity.view', $financeGrants['president']);
 
         foreach (RolePermissionGrants::MAP as $roleSlug => $grants) {
-            $this->assertSame(
-                in_array($roleSlug, $allowed, true),
-                in_array('dashboard.executive.view', $grants, true),
-                "Unexpected executive permission grant for role [{$roleSlug}]."
-            );
+            $expectedPermission = match ($roleSlug) {
+                'ceo', 'president' => 'dashboard.executive.view',
+                'finance_manager' => 'dashboard.finance.executive.view',
+                default => null,
+            };
+            if ($expectedPermission === null) {
+                $this->assertNotContains('dashboard.executive.view', $grants);
+                $this->assertNotContains('dashboard.finance.executive.view', $grants);
+            } else {
+                $this->assertContains($expectedPermission, $grants, "Missing executive permission for role [{$roleSlug}].");
+            }
         }
     }
 
@@ -134,7 +140,7 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
         );
 
         foreach ($roles as $slug => $role) {
-            $expected = in_array($slug, ExecutiveOverviewAccessPolicy::ROLE_SLUGS, true);
+            $expected = in_array($slug, ['ceo', 'president'], true);
             $this->assertSame(
                 $expected,
                 $role->fresh()->hasPermission('dashboard.executive.view'),
@@ -222,8 +228,10 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
             'is_active' => true,
         ]);
         $permission = Permission::factory()->create([
-            'slug' => 'dashboard.executive.view',
-            'scope' => 'tenant',
+            'slug' => 'dashboard.finance.executive.view',
+            'scope' => 'application',
+            'application_id' => $finance->id,
+            'tenant_id' => null,
             'is_active' => true,
             'is_system' => false,
         ]);
