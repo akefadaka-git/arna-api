@@ -14,7 +14,7 @@ return new class extends Migration
             $table->foreignId('representative_shareholder_id')
                 ->nullable()
                 ->after('shareholder_id')
-                ->constrained('shareholders')
+                ->constrained('shareholders', 'id', 'gpa_rep_shareholder_fk')
                 ->nullOnDelete();
             $table->index(
                 ['tenant_id', 'representative_shareholder_id', 'status'],
@@ -27,7 +27,8 @@ return new class extends Migration
     {
         Schema::table('governance_proxy_authorizations', function (Blueprint $table): void {
             $table->dropIndex('gpa_tenant_rep_shareholder_status_ix');
-            $table->dropConstrainedForeignId('representative_shareholder_id');
+            $table->dropForeign('gpa_rep_shareholder_fk');
+            $table->dropColumn('representative_shareholder_id');
         });
     }
 };
