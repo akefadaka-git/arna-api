@@ -369,7 +369,7 @@ final class CalendarAppointmentBookingTest extends TestCase
             ->where('proposal_id', $proposalId)->where('action', 'proposed')->where('status', 'pending')->count());
         $persistedStart = DB::table('calendar_events')->where('id', $eventId)->value('starts_at');
         $this->assertTrue(
-            \\Carbon\\Carbon::parse($persistedStart)->equalTo(\\Carbon\\Carbon::parse($originalStart)),
+            \Carbon\Carbon::parse($persistedStart)->equalTo(\Carbon\Carbon::parse($originalStart)),
             'The rejected reschedule must preserve the original instant, independent of database timestamp formatting.',
         );
         $this->assertDatabaseHas('calendar_appointment_reschedule_proposals', [
