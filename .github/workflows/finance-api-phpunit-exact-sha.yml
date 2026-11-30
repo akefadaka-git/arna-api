@@ -1,0 +1,51 @@
+name: ARNA Finance branch exact-SHA PHPUnit
+
+on:
+  push:
+    branches:
+      - feat/finance-phase01-foundation
+
+permissions:
+  contents: read
+
+jobs:
+  phpunit:
+    name: Full PHPUnit suite on exact branch commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout triggering commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Assert exact commit
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          echo "Expected SHA: $EXPECTED_SHA"
+          echo "Actual SHA:   $ACTUAL_SHA"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+          coverage: none
+      - name: Prepare application environment
+        run: cp .env.example .env
+      - name: Install locked Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Run full PHPUnit suite
+        run: |
+          mkdir -p artifacts
+          vendor/bin/phpunit --log-junit artifacts/phpunit-junit.xml
+      - name: Upload PHPUnit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-finance-phpunit-${{ github.sha }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
