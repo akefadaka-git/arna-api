@@ -231,7 +231,7 @@ final class GovernanceProxyAuthorizationController extends Controller
             ->get([
                 'id', 'shareholder_number', 'shareholder_type',
                 'first_name_am', 'first_name_en', 'father_name_am', 'father_name_en',
-                'grandfather_name_am', 'grandfather_name_en', 'user_id',
+                'grandfather_name_am', 'grandfather_name_en',
             ])
             ->map(static function ($row): array {
                 $join = static fn (array $parts): string => implode(' ', array_filter(
