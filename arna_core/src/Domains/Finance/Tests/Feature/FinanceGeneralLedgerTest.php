@@ -572,9 +572,17 @@ final class FinanceGeneralLedgerTest extends TestCase
             DB::table('journal_entries')->insert($duplicate);
             $this->fail('The database must reject a second reversal for one original journal.');
         } catch (QueryException $exception) {
-            $this->assertStringContainsString(
-                'journal_entries_single_reversal_unique',
-                $exception->getMessage()
+            $message = strtolower($exception->getMessage());
+            $this->assertTrue(
+                str_contains($message, 'journal_entries_single_reversal_unique')
+                || (
+                    str_contains($message, 'unique constraint failed')
+                    && str_contains($message, 'journal_entries.tenant_id')
+                    && str_contains($message, 'journal_entries.legal_entity_id')
+                    && str_contains($message, 'journal_entries.reversal_of_id')
+                ),
+                'Expected the single-reversal unique constraint to reject the duplicate. Actual error: '
+                    . $exception->getMessage()
             );
         }
 
