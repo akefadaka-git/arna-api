@@ -177,17 +177,19 @@ final class GovernanceElectionProxyEntitlementService
     public function reserveProxy(int $tenantId, int $electionId, int $authorizationId, int $actorId): array
     {
         return DB::transaction(function () use ($tenantId, $electionId, $authorizationId, $actorId): array {
-            $election = DB::table('governance_elections')
-                ->where('tenant_id', $tenantId)->where('id', $electionId)
-                ->lockForUpdate()->first();
-            if (!$election) {
-                throw new NotFoundHttpException('Election was not found in this tenant.');
-            }
+            // Lock order is authorization -> election -> claim. Revocation uses
+            // the same order so reserve/revoke cannot deadlock through inverse locks.
             $authorization = DB::table('governance_proxy_authorizations')
                 ->where('tenant_id', $tenantId)->where('id', $authorizationId)
                 ->whereNull('deleted_at')->lockForUpdate()->first();
             if (!$authorization) {
                 throw new NotFoundHttpException('Proxy authorization was not found in this tenant.');
+            }
+            $election = DB::table('governance_elections')
+                ->where('tenant_id', $tenantId)->where('id', $electionId)
+                ->lockForUpdate()->first();
+            if (!$election) {
+                throw new NotFoundHttpException('Election was not found in this tenant.');
             }
 
             $evaluation = $this->evaluateProxyEligibility($tenantId, $electionId, $authorizationId);
@@ -223,6 +225,7 @@ final class GovernanceElectionProxyEntitlementService
                 DB::table('governance_election_entitlement_claims')
                     ->where('tenant_id', $tenantId)->where('id', $existing->id)->update($values);
                 $claimId = (int) $existing->id;
+                $this->recordClaimEvent($tenantId, $electionId, $claimId, $actorId, 'reactivated', 'revoked', 'reserved', null);
             } else {
                 try {
                     $claimId = (int) DB::table('governance_election_entitlement_claims')->insertGetId(array_merge($values, [
@@ -236,12 +239,22 @@ final class GovernanceElectionProxyEntitlementService
                 }
             }
 
+            $this->recordClaimEvent(
+                $tenantId,
+                $electionId,
+                $claimId,
+                $actorId,
+                'reserved',
+                $existing && $existing->status === 'revoked' ? 'revoked' : null,
+                'reserved',
+                null,
+            );
             DB::table('governance_proxy_events')->insert([
                 'tenant_id' => $tenantId,
                 'authorization_id' => $authorizationId,
                 'actor_id' => $actorId,
                 'event_type' => 'election.entitlement.reserved',
-                'from_status' => null,
+                'from_status' => $existing && $existing->status === 'revoked' ? 'revoked' : null,
                 'to_status' => 'reserved',
                 'payload' => json_encode(['election_id' => $electionId, 'claim_id' => $claimId], JSON_THROW_ON_ERROR),
                 'occurred_at' => now(),
@@ -366,6 +379,7 @@ final class GovernanceElectionProxyEntitlementService
                 DB::table('governance_election_entitlement_claims')
                     ->where('tenant_id', $tenantId)->where('id', $existing->id)->update($claimValues);
                 $claimId = (int) $existing->id;
+                $this->recordClaimEvent($tenantId, $electionId, $claimId, $actorId, 'reactivated', 'revoked', 'reserved', null);
             } else {
                 try {
                     $claimId = (int) DB::table('governance_election_entitlement_claims')->insertGetId(array_merge($claimValues, [
@@ -378,6 +392,17 @@ final class GovernanceElectionProxyEntitlementService
                     throw new ConflictHttpException('A concurrent personal, proxy or physical entitlement claim already exists.');
                 }
             }
+
+            $this->recordClaimEvent(
+                $tenantId,
+                $electionId,
+                $claimId,
+                $actorId,
+                'reserved',
+                $existing && $existing->status === 'revoked' ? 'revoked' : null,
+                'reserved',
+                null,
+            );
 
             return [
                 'eligible' => true,
@@ -407,7 +432,7 @@ final class GovernanceElectionProxyEntitlementService
             if ($claim->status !== 'reserved') {
                 throw new ConflictHttpException('Only an unused reserved entitlement can be consumed.');
             }
-            DB::table('governance_election_entitlement_claims')
+            $updated = DB::table('governance_election_entitlement_claims')
                 ->where('tenant_id', $tenantId)->where('id', $claimId)
                 ->where('status', 'reserved')->update([
                     'status' => 'consumed',
@@ -415,6 +440,10 @@ final class GovernanceElectionProxyEntitlementService
                     'consumed_at' => now(),
                     'updated_at' => now(),
                 ]);
+            if ($updated !== 1) {
+                throw new ConflictHttpException('The entitlement changed concurrently and can no longer be consumed.');
+            }
+            $this->recordClaimEvent($tenantId, (int) $claim->election_id, $claimId, $actorId, 'consumed', 'reserved', 'consumed', null);
             if ($claim->channel === 'proxy' && $claim->proxy_authorization_id !== null) {
                 DB::table('governance_proxy_events')->insert([
                     'tenant_id' => $tenantId,
@@ -433,13 +462,53 @@ final class GovernanceElectionProxyEntitlementService
         }, 3);
     }
 
+
+    /**
+     * Append-only entitlement evidence. The claim row is the current state;
+     * this event stream preserves each reservation, consumption and revocation.
+     */
+    private function recordClaimEvent(
+        int $tenantId,
+        int $electionId,
+        int $claimId,
+        int $actorId,
+        string $eventType,
+        ?string $fromStatus,
+        ?string $toStatus,
+        ?string $reason,
+    ): void {
+        DB::table('governance_election_entitlement_claim_events')->insert([
+            'tenant_id' => $tenantId,
+            'election_id' => $electionId,
+            'claim_id' => $claimId,
+            'actor_id' => $actorId,
+            'event_type' => $eventType,
+            'from_status' => $fromStatus,
+            'to_status' => $toStatus,
+            'reason' => $reason,
+            'occurred_at' => now(),
+        ]);
+    }
+
     /** Revoke only an unused reservation; consumed records remain immutable evidence. */
     public function revokeUnusedProxyEntitlements(int $tenantId, int $authorizationId, int $actorId, string $reason): int
     {
+        // Match reserveProxy lock ordering: authorization is already locked
+        // by the caller, then lock affected elections in ascending order, then claims.
+        $electionIds = DB::table('governance_election_entitlement_claims')
+            ->where('tenant_id', $tenantId)
+            ->where('proxy_authorization_id', $authorizationId)
+            ->where('channel', 'proxy')->where('status', 'reserved')
+            ->orderBy('election_id')->pluck('election_id')->unique()->values();
+        if ($electionIds->isNotEmpty()) {
+            DB::table('governance_elections')->where('tenant_id', $tenantId)
+                ->whereIn('id', $electionIds)->orderBy('id')->lockForUpdate()->get(['id']);
+        }
         $claims = DB::table('governance_election_entitlement_claims')
             ->where('tenant_id', $tenantId)
             ->where('proxy_authorization_id', $authorizationId)
             ->where('channel', 'proxy')->where('status', 'reserved')
+            ->orderBy('election_id')->orderBy('id')
             ->lockForUpdate()->get(['id', 'election_id']);
 
         foreach ($claims as $claim) {
@@ -452,6 +521,7 @@ final class GovernanceElectionProxyEntitlementService
                     'revocation_reason' => $reason,
                     'updated_at' => now(),
                 ]);
+            $this->recordClaimEvent($tenantId, (int) $claim->election_id, (int) $claim->id, $actorId, 'revoked', 'reserved', 'revoked', $reason);
             DB::table('governance_proxy_events')->insert([
                 'tenant_id' => $tenantId,
                 'authorization_id' => $authorizationId,
