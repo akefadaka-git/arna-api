@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
@@ -25,6 +26,13 @@ final class CalendarAppointmentBookingTest extends TestCase
         parent::setUp();
         Config::set('arna.tenant.isolation_enabled', true);
         Config::set('arna.tenant.context_resolver', RequestTenantResolver::class);
+        Carbon::setTestNow('2026-11-25 00:00:00');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 
     private function tenant(): Tenant
