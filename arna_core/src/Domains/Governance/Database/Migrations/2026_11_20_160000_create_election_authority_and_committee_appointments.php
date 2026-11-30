@@ -119,11 +119,35 @@ return new class extends Migration
 
     public function down(): void
     {
-        // DatabaseMigrations feature tests run against disposable databases
-        // and roll back after each case to exercise real after-commit events.
-        // The next test performs migrate:fresh, so no schema teardown is needed
-        // here. Preserve the forward-only protection everywhere else.
+        // Test databases are disposable. Remove only this migration's schema
+        // additions so DatabaseMigrations can exercise real after-commit events.
+        // Production remains strictly forward-only.
         if (app()->environment('testing')) {
+            Schema::disableForeignKeyConstraints();
+
+            try {
+                Schema::dropIfExists('governance_election_committee_members');
+
+                if (Schema::hasTable('governance_elections')) {
+                    Schema::table('governance_elections', function (Blueprint $table): void {
+                        $table->dropForeign('gov_elections_authority_evidence_fk');
+                        $table->dropForeign('gov_elections_authority_verifier_fk');
+                        $table->dropIndex('governance_elections_authority_evidence_id_index');
+                        $table->dropIndex('governance_elections_authority_verified_by_index');
+                        $table->dropColumn([
+                            'authority_evidence_id',
+                            'authority_verified_by',
+                            'authority_verified_at',
+                            'authority_verification_reason',
+                        ]);
+                    });
+                }
+
+                Schema::dropIfExists('governance_election_authority_evidence');
+            } finally {
+                Schema::enableForeignKeyConstraints();
+            }
+
             return;
         }
 
