@@ -1,0 +1,190 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Domains\PublicContent\Models\CorporateSiteLayout;
+use Tests\TestCase;
+
+final class CorporateSiteLayoutTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function reviewer(): User
+    {
+        $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'public-content.review'],
+            [
+                'name_am' => 'ይፋዊ ይዘት መገምገምና ማተም',
+                'name_en' => 'Review and publish public content',
+                'scope' => 'global',
+                'is_active' => true,
+            ],
+        );
+        $user->permissions()->attach($permission->id);
+
+        return $user;
+    }
+
+    private function config(): array
+    {
+        return [
+            'schema_version' => 1,
+            'header' => [
+                'sticky' => true,
+                'show_brand' => true,
+                'show_locale_switcher' => true,
+                'show_search' => false,
+                'navigation' => [[
+                    'id' => 'home',
+                    'label' => ['am' => 'መነሻ', 'en' => 'Home'],
+                    'href' => '/',
+                    'visible' => true,
+                ]],
+            ],
+            'sidebar' => ['enabled' => false, 'position' => 'start', 'width' => 'normal', 'groups' => []],
+            'footer' => [
+                'columns' => [],
+                'show_contact' => true,
+                'show_social' => false,
+                'copyright' => ['am' => 'መብቱ በሕግ የተጠበቀ ነው', 'en' => 'All rights reserved'],
+            ],
+            'theme' => ['content_width' => 'wide', 'density' => 'comfortable', 'radius' => 'medium'],
+            'components' => [['id' => 'hero-1', 'type' => 'hero', 'visible' => true]],
+            'page_templates' => [],
+        ];
+    }
+
+    public function test_public_layout_returns_only_the_published_snapshot(): void
+    {
+        CorporateSiteLayout::query()->create([
+            'site_key' => 'public',
+            'draft_config' => $this->config(),
+            'version' => 1,
+            'status' => 'draft',
+        ]);
+
+        $this->getJson('/api/public/site/layout?locale=en')
+            ->assertOk()
+            ->assertJsonPath('data', null);
+
+        $layout = CorporateSiteLayout::query()->firstOrFail();
+        $layout->forceFill([
+            'published_config' => $this->config(),
+            'published_version' => 1,
+            'published_at' => now(),
+            'status' => 'published',
+        ])->save();
+
+        $this->getJson('/api/public/site/layout?locale=en')
+            ->assertOk()
+            ->assertJsonPath('data.locale', 'en')
+            ->assertJsonPath('data.version', 1)
+            ->assertJsonPath('data.config.header.navigation.0.label.en', 'Home')
+            ->assertJsonMissingPath('data.draft_config');
+    }
+
+    public function test_layout_draft_save_is_version_checked_and_audited(): void
+    {
+        Sanctum::actingAs($this->reviewer());
+
+        $this->getJson('/api/admin/corporate-site/layout')
+            ->assertOk()
+            ->assertJsonPath('data.version', 0);
+
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $this->config(),
+        ])->assertOk()->assertJsonPath('data.version', 1)->assertJsonPath('data.status', 'draft');
+
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $this->config(),
+        ])->assertStatus(409);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'corporate_site_layout.saved',
+            'resource_type' => 'corporate_site_layout',
+        ]);
+    }
+
+    public function test_layout_requires_independent_approval_and_approval_before_publication(): void
+    {
+        $author = $this->reviewer();
+        $reviewer = $this->reviewer();
+        Sanctum::actingAs($author);
+
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $this->config(),
+        ])->assertOk()->assertJsonPath('data.version', 1);
+
+        $this->postJson('/api/admin/corporate-site/layout/approve', [
+            'expected_version' => 1,
+        ])->assertForbidden();
+
+        $this->postJson('/api/admin/corporate-site/layout/publish', [
+            'expected_version' => 1,
+        ])->assertUnprocessable();
+
+        Sanctum::actingAs($reviewer);
+        $this->postJson('/api/admin/corporate-site/layout/approve', [
+            'expected_version' => 1,
+        ])->assertOk()->assertJsonPath('data.status', 'approved');
+
+        $this->postJson('/api/admin/corporate-site/layout/publish', [
+            'expected_version' => 1,
+        ])->assertOk()->assertJsonPath('data.published_version', 1)->assertJsonPath('data.status', 'published');
+
+        $this->getJson('/api/public/site/layout?locale=am')
+            ->assertOk()
+            ->assertJsonPath('data.version', 1);
+    }
+
+    public function test_edit_after_approval_invalidates_approval_and_cannot_be_published(): void
+    {
+        $author = $this->reviewer();
+        $reviewer = $this->reviewer();
+        Sanctum::actingAs($author);
+        $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 0, 'config' => $this->config()])->assertOk();
+
+        Sanctum::actingAs($reviewer);
+        $this->postJson('/api/admin/corporate-site/layout/approve', ['expected_version' => 1])->assertOk();
+
+        Sanctum::actingAs($author);
+        $changed = $this->config();
+        $changed['header']['sticky'] = false;
+        $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 1, 'config' => $changed])
+            ->assertOk()->assertJsonPath('data.version', 2)->assertJsonPath('data.status', 'draft');
+
+        Sanctum::actingAs($reviewer);
+        $this->postJson('/api/admin/corporate-site/layout/publish', ['expected_version' => 2])->assertUnprocessable();
+    }
+
+    public function test_layout_rejects_unsafe_links_and_unapproved_component_types(): void
+    {
+        Sanctum::actingAs($this->reviewer());
+        $unsafe = $this->config();
+        $unsafe['header']['navigation'][0]['href'] = 'javascript:alert(1)';
+        $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 0, 'config' => $unsafe])->assertUnprocessable();
+
+        $unsafe = $this->config();
+        $unsafe['components'][0]['type'] = 'raw_html';
+        $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 0, 'config' => $unsafe])->assertUnprocessable();
+    }
+
+    public function test_layout_admin_endpoints_require_the_existing_corporate_content_permission(): void
+    {
+        $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+        Sanctum::actingAs($user);
+
+        $this->getJson('/api/admin/corporate-site/layout')->assertForbidden();
+        $this->getJson('/api/admin/corporate-site/layout/preview')->assertForbidden();
+    }
+}
