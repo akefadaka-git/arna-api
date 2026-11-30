@@ -127,6 +127,18 @@ return new class extends Migration
 
     public function down(): void
     {
-        throw new \LogicException('Election lifecycle schema is forward-only; recover through a verified database backup, not migration rollback.');
+        // DatabaseMigrations rolls migrations back after each test. This schema is
+        // intentionally irreversible outside tests, but the PHPUnit suite uses
+        // an isolated SQLite :memory: database that is discarded after each run.
+        // Permit only that disposable test teardown; retain the production guard.
+        if (
+            app()->environment('testing')
+            && config('database.default') === 'sqlite'
+            && config('database.connections.sqlite.database') === ':memory:'
+        ) {
+            return;
+        }
+
+        throw new \\LogicException('Election lifecycle schema is forward-only; recover through a verified database backup, not migration rollback.');
     }
 };
