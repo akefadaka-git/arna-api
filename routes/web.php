@@ -10,10 +10,15 @@ $serveCorporateSite = static function () {
     $index = public_path('index.html');
 
     if (is_file($index)) {
-        return response()->file($index, [
-            'Cache-Control' => 'no-cache, no-store, must-revalidate',
-            'Pragma' => 'no-cache',
-        ]);
+        $html = file_get_contents($index);
+
+        if ($html !== false) {
+            return response($html, 200, [
+                'Content-Type' => 'text/html; charset=UTF-8',
+                'Cache-Control' => 'no-cache, no-store, must-revalidate',
+                'Pragma' => 'no-cache',
+            ]);
+        }
     }
 
     return response()->view('welcome', [], 503);
