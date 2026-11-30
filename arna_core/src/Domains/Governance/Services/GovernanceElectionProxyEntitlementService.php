@@ -438,9 +438,12 @@ final class GovernanceElectionProxyEntitlementService
                     ->whereNull('deleted_at')
                     ->lockForUpdate()->first();
                 if (!$authorization || $authorization->status !== 'approved'
+                    || (int) $authorization->shareholder_id !== (int) $preview->shareholder_id
                     || ($authorization->appointment_scope_type ?? null) !== 'election'
-                    || (int) ($authorization->appointment_scope_id ?? 0) !== (int) $preview->election_id) {
-                    throw new ConflictHttpException('The proxy appointment is not approved and active for this election.');
+                    || (int) ($authorization->appointment_scope_id ?? 0) !== (int) $preview->election_id
+                    || ($authorization->identity_verification_status ?? null) !== 'verified'
+                    || ($authorization->document_verification_status ?? null) !== 'verified') {
+                    throw new ConflictHttpException('The proxy appointment is not independently verified, approved and active for this shareholder election.');
                 }
                 $activities = is_array($authorization->permitted_activities)
                     ? $authorization->permitted_activities
