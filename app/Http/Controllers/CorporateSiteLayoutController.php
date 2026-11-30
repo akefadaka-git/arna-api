@@ -149,10 +149,66 @@ final class CorporateSiteLayoutController extends Controller
             $layout->published_by = $request->user()->id;
             $layout->status = 'published';
             $layout->save();
+            CorporateSiteLayoutRevision::query()->create([
+                'layout_id' => $layout->id,
+                'version' => $layout->version,
+                'config' => $layout->published_config,
+                'published_by' => $request->user()->id,
+                'published_at' => $layout->published_at,
+            ]);
             $this->audit($request, 'corporate_site_layout.published', $layout, $old, [
                 'version' => $layout->version,
                 'published_version' => $layout->published_version,
                 'status' => $layout->status,
+            ]);
+
+            return response()->json(['success' => true, 'data' => $this->adminResource($layout)]);
+        });
+    }
+
+    public function history(): JsonResponse
+    {
+        $layout = CorporateSiteLayout::query()->where('site_key', 'public')->first();
+        if (!$layout) {
+            return response()->json(['success' => true, 'data' => []]);
+        }
+
+        $revisions = CorporateSiteLayoutRevision::query()
+            ->where('layout_id', $layout->id)
+            ->orderByDesc('version')
+            ->limit(30)
+            ->get(['id', 'version', 'published_by', 'published_at']);
+
+        return response()->json(['success' => true, 'data' => $revisions]);
+    }
+
+    public function restore(Request $request): JsonResponse
+    {
+        $validated = Validator::make($request->all(), [
+            'expected_version' => ['required', 'integer', 'min:1'],
+            'revision_id' => ['required', 'integer', 'min:1'],
+        ])->validate();
+
+        return DB::transaction(function () use ($request, $validated): JsonResponse {
+            $layout = CorporateSiteLayout::query()->where('site_key', 'public')->lockForUpdate()->firstOrFail();
+            abort_unless($layout->version === (int) $validated['expected_version'], 409, 'The layout changed. Reload before restoring a revision.');
+            $revision = CorporateSiteLayoutRevision::query()
+                ->where('layout_id', $layout->id)
+                ->findOrFail((int) $validated['revision_id']);
+
+            $old = ['version' => $layout->version, 'status' => $layout->status];
+            $layout->draft_config = $revision->config;
+            $layout->version++;
+            $layout->approved_version = null;
+            $layout->reviewed_by = null;
+            $layout->status = 'draft';
+            $layout->updated_by = $request->user()->id;
+            $layout->save();
+
+            $this->audit($request, 'corporate_site_layout.revision_restored', $layout, $old, [
+                'version' => $layout->version,
+                'restored_from_version' => $revision->version,
+                'status' => 'draft',
             ]);
 
             return response()->json(['success' => true, 'data' => $this->adminResource($layout)]);
