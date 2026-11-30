@@ -6,6 +6,7 @@ namespace MaaleArna\Arna\Core\Domains\Governance\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use App\Http\Controllers\Controller;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionProxyEntitlementService;
 
@@ -29,7 +30,7 @@ final class GovernanceElectionProxyEntitlementController extends Controller
                 'revoked_by', 'revoked_at', 'revocation_reason',
             ]);
         $rows->each(function ($claim) {
-            $claim->events = \\Illuminate\\Support\\Facades\\DB::table('governance_election_entitlement_claim_events')
+            $claim->events = DB::table('governance_election_entitlement_claim_events')
                 ->where('tenant_id', $this->tenantId())
                 ->where('claim_id', $claim->id)
                 ->orderBy('id')->get();
