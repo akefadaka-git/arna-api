@@ -1418,6 +1418,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $response->assertOk()
             ->assertJsonFragment(['id' => $candidateId, 'shareholder_number' => 'SH-REP-0002', 'name_en' => 'Another Shareholder'])
+            ->assertJsonFragment(['id' => $candidateId, 'name_am' => 'ሌላ ባለአክሲዮን'])
             ->assertJsonMissingPath('data.0.national_id')
             ->assertJsonMissingPath('data.0.phone')
             ->assertJsonMissingPath('data.0.holdings');
