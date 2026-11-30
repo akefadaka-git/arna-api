@@ -65,7 +65,10 @@ final class JournalSourceEntityMappingResolver implements JournalSourceReference
             $this->rejectReference();
         }
 
-        $mappingExists = JournalSourceEntityMapping::query()
+        // Serialize posting validation with mapping revocation/reassignment.
+        // Revocation takes the same row lock, so a post cannot race past a
+        // concurrently committed revocation.
+        $mapping = JournalSourceEntityMapping::query()
             ->where('tenant_id', $tenantId)
             ->where('legal_entity_id', $legalEntityId)
             ->where('source_type', $sourceType->value)
@@ -78,9 +81,10 @@ final class JournalSourceEntityMappingResolver implements JournalSourceReference
                     ->whereKey($legalEntityId)
                     ->where('status', 'active');
             })
-            ->exists();
+            ->lockForUpdate()
+            ->first();
 
-        if (!$mappingExists) {
+        if (!$mapping) {
             $this->rejectReference();
         }
     }
