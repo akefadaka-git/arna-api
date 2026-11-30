@@ -25,7 +25,7 @@ final class GovernanceElectionProxyEntitlementController extends Controller
             ->get([
                 'id', 'election_id', 'shareholder_id', 'channel',
                 'proxy_authorization_id', 'source_snapshot_id',
-                'status', 'reserved_by', 'reserved_at', 'consumed_at',
+                'status', 'reserved_by', 'reserved_at', 'consumed_by', 'consumed_at',
                 'revoked_by', 'revoked_at', 'revocation_reason',
             ]);
 
