@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Domains\Finance\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use MaaleArna\Arna\Core\Domains\Finance\Enums\JournalEntryType;
 use MaaleArna\Arna\Core\Domains\Finance\Support\FinanceCalendarDateAdapter;
 
@@ -61,6 +62,11 @@ final class JournalEntry extends Model
     public function reversalOf(): BelongsTo
     {
         return $this->belongsTo(self::class, 'reversal_of_id');
+    }
+
+    public function openingBalanceProvenance(): HasOne
+    {
+        return $this->hasOne(JournalOpeningBalanceProvenance::class, 'journal_entry_id');
     }
 
     public function lines(): HasMany

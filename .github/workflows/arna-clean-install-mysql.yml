@@ -119,7 +119,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-clean-install-${{ github.event.pull_request.number || inputs.target_sha || github.sha }}
+  group: arna-clean-install-${{ github.event.pull_request.head.sha || inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:

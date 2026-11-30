@@ -8,6 +8,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Domains\Finance\Events\LegalEntityCreated;
+use MaaleArna\Arna\Core\Domains\Finance\Models\FinanceEntityProfile;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 
 /**
@@ -61,12 +62,32 @@ final class LegalEntityService
                     'base_currency' => $currency,
                     'status' => 'active',
                 ]);
+
+                FinanceEntityProfile::query()->create([
+                    'tenant_id' => $tenantId,
+                    'legal_entity_id' => $entity->id,
+                    'accounting_basis' => null,
+                    'functional_currency_code' => $entity->base_currency,
+                    'reporting_currency_code' => null,
+                    'transaction_currency_mode' => 'base_only',
+                    'profile_status' => 'setup_required',
+                    'fiscal_year_start_month' => null,
+                    'fiscal_year_start_day' => null,
+                    'fiscal_calendar_policy_version' => null,
+                    'tax_profile_status' => 'unconfigured',
+                    'tax_policy_version' => null,
+                    'document_numbering_policy_version' => null,
+                    'approval_status' => 'pending',
+                    'approved_by' => null,
+                    'approved_at' => null,
+                    'approval_authority_reference' => null,
+                    'approval_policy_version' => null,
+                ]);
+
                 event(new LegalEntityCreated($entity, $actorId));
-                return $entity;
+                return $entity->load('profile');
             });
         } catch (QueryException $exception) {
-            // The tenant/code unique index is the race-safe authority. Convert
-            // duplicate-key failures into the same field-level API contract.
             $sqlState = (string) ($exception->errorInfo[0] ?? $exception->getCode());
             $driverCode = (int) ($exception->errorInfo[1] ?? 0);
             $message = strtolower($exception->getMessage());
