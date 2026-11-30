@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use MaaleArna\Arna\Core\Audit\Models\AuditLog;
 use MaaleArna\Arna\Core\Domains\PublicContent\Models\CorporateSiteLayout;
+use MaaleArna\Arna\Core\Domains\PublicContent\Models\CorporateSiteLayoutRevision;
 
 final class CorporateSiteLayoutController extends Controller
 {
