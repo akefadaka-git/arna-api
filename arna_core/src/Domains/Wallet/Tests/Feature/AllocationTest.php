@@ -847,6 +847,7 @@ final class AllocationTest extends TestCase
 
     public function test_reverse_creates_reversal_row(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $allocation = $this->makeAllocationFor($this->wallet, $this->payment, $this->obligation, '200.0000');
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -874,6 +875,7 @@ final class AllocationTest extends TestCase
 
     public function test_reverse_increments_payment_unapplied(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $allocation = $this->makeAllocationFor($this->wallet, $this->payment, $this->obligation, '200.0000');
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -902,6 +904,7 @@ final class AllocationTest extends TestCase
 
     public function test_reverse_increments_obligation_outstanding(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $allocation = $this->makeAllocationFor($this->wallet, $this->payment, $this->obligation, '200.0000');
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -927,6 +930,7 @@ final class AllocationTest extends TestCase
 
     public function test_reverse_does_not_change_wallet_balance(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $allocation = $this->makeAllocationFor($this->wallet, $this->payment, $this->obligation, '200.0000');
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -952,6 +956,7 @@ final class AllocationTest extends TestCase
 
     public function test_reverse_produces_no_ledger_entry(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $allocation = $this->makeAllocationFor($this->wallet, $this->payment, $this->obligation, '200.0000');
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -982,6 +987,7 @@ final class AllocationTest extends TestCase
 
     public function test_reverse_preserves_original_allocation(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $allocation = $this->makeAllocationFor($this->wallet, $this->payment, $this->obligation, '200.0000');
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -1034,6 +1040,7 @@ final class AllocationTest extends TestCase
 
     public function test_reverse_rejects_amount_exceeding_effective(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $allocation = $this->makeAllocationFor($this->wallet, $this->payment, $this->obligation, '200.0000');
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -1206,6 +1213,7 @@ final class AllocationTest extends TestCase
 
     public function test_reverse_response_has_expected_envelope_shape(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $allocation = $this->makeAllocationFor($this->wallet, $this->payment, $this->obligation, '200.0000');
 
         Sanctum::actingAs($this->admin, ['*']);
