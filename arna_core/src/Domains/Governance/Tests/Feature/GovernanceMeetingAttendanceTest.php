@@ -6,6 +6,7 @@ namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Artisan;
 use Laravel\Sanctum\Sanctum;
@@ -1249,6 +1250,70 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
     }
 
+    public function test_proxy_evidence_download_is_private_tenant_scoped_and_audited(): void
+    {
+        DB::table('shareholders')->where('id', $this->shareholderId)->update(['user_id' => $this->admin->id]);
+        $viewPermission = $this->createPermission('governance.proxy.view');
+        $this->admin->permissions()->attach($viewPermission->id);
+        $this->admin->load('permissions');
+        Sanctum::actingAs($this->admin, ['*']);
+
+        Storage::fake('local');
+        $path = 'proxy-evidence/private-instrument.pdf';
+        Storage::disk('local')->put($path, 'ARNA private proxy evidence fixture');
+        $authorizationId = $this->createApprovedProxyAuthorization();
+        $fileId = (int) DB::table('files')->insertGetId([
+            'user_id' => $this->admin->id,
+            'tenant_id' => $this->tenant->id,
+            'original_name' => 'signed-instrument.pdf',
+            'display_name_en' => 'Signed instrument',
+            'name' => 'signed-instrument.pdf',
+            'mime_type' => 'application/pdf',
+            'extension' => 'pdf',
+            'size' => strlen('ARNA private proxy evidence fixture'),
+            'path' => $path,
+            'disk' => 'local',
+            'version' => 1,
+            'parent_file_id' => null,
+            'status' => 'published',
+            'is_public' => false,
+            'metadata' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $documentId = (int) DB::table('governance_proxy_documents')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'authorization_id' => $authorizationId,
+            'file_id' => $fileId,
+            'document_type' => 'signed_instrument',
+            'verification_status' => 'verified',
+            'uploaded_by' => $this->admin->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+        $response = $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.documents.download', [
+            'authorization' => $authorizationId,
+            'document' => $documentId,
+        ]));
+        $response->assertOk();
+        $this->assertSame('ARNA private proxy evidence fixture', $response->streamedContent());
+        $response->assertHeader('Cache-Control', 'private, no-store, max-age=0');
+        $response->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertDatabaseHas('governance_proxy_events', [
+            'tenant_id' => $this->tenant->id,
+            'authorization_id' => $authorizationId,
+            'actor_id' => $this->admin->id,
+            'event_type' => 'document.downloaded',
+        ]);
+
+        Sanctum::actingAs($this->plainUser, ['*']);
+        $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.documents.download', [
+            'authorization' => $authorizationId,
+            'document' => $documentId,
+        ]))->assertForbidden();
+    }
     private function createApprovedProxyAuthorization(array $overrides = []): int
     {
         $now = now();
