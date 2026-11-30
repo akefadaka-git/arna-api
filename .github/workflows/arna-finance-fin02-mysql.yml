@@ -26,8 +26,6 @@ jobs:
     name: FIN-02 provenance and GL integrity on MySQL 8
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     services:
       mysql:
         image: mysql:8.0
@@ -42,6 +40,7 @@ jobs:
           --health-timeout=5s
           --health-retries=20
     env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       APP_ENV: testing
       APP_DEBUG: "false"
       APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
