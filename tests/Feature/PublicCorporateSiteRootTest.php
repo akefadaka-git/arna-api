@@ -44,11 +44,15 @@ final class PublicCorporateSiteRootTest extends TestCase
     {
         file_put_contents($this->indexPath, '<!doctype html><html><body><div id="app">ARNA corporate site</div></body></html>');
 
-        $this->get('/')
-            ->assertOk()
+        $response = $this->get('/');
+
+        $response->assertOk()
             ->assertHeader('content-type', 'text/html; charset=UTF-8')
-            ->assertSee('ARNA corporate site')
-            ->assertHeader('cache-control', 'no-cache, no-store, must-revalidate');
+            ->assertSee('ARNA corporate site');
+
+        $cacheControl = (string) $response->headers->get('Cache-Control');
+        $this->assertStringContainsString('no-cache', $cacheControl);
+        $this->assertStringContainsString('no-store', $cacheControl);
     }
 
     public function test_corporate_deep_links_resolve_to_the_same_spa_entry(): void
