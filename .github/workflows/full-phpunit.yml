@@ -13,12 +13,19 @@ on:
       - main
     paths:
       - ".github/workflows/full-phpunit.yml"
+      - "arna_core/**"
+      - "app/**"
+      - "tests/**"
+      - "database/**"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: arna-full-phpunit-${{ github.event.inputs.target_sha || '616ff4ba2b98e844f5936040386cc4ba48ba6fad' }}
+  group: arna-full-phpunit-${{ github.event.inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -26,8 +33,27 @@ jobs:
     name: Full PHPUnit (Unit, Feature, Domain)
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     env:
-      TARGET_SHA: ${{ github.event.inputs.target_sha || '616ff4ba2b98e844f5936040386cc4ba48ba6fad' }}
+      TARGET_SHA: ${{ github.event.inputs.target_sha || github.sha }}
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: arna_test
+      DB_USERNAME: root
+      DB_PASSWORD: root
     steps:
       - name: Validate target SHA
         shell: bash
