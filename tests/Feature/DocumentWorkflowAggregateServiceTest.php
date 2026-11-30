@@ -930,7 +930,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
 
         self::assertSame(0, $result['scanned']);
         self::assertSame(0, $result['deleted']);
-        self::assertTrue(Storage::disk('local')->exists($legacyPath));
+        self::assertTrue(Storage::disk($this->evidenceDisk)->exists($legacyPath));
     }
 
     public function test_reservation_without_prior_capture_can_be_retried_safely(): void
