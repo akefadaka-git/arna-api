@@ -156,8 +156,9 @@ final class DocumentWorkflowAggregateService
                 ->where('tenant_id', $tenantId)
                 ->whereNull('deleted_at')
                 ->where('version', $fileVersion)
-                ->first(['id', 'is_public']);
-            if ($sourceFile === null || $fileId < 1 || $fileVersion < 1 || (bool) $sourceFile->is_public) {
+                ->where('is_public', false)
+                ->first(['id']);
+            if ($sourceFile === null || $fileId < 1 || $fileVersion < 1) {
                 throw new UnprocessableEntityHttpException(
                     'Submission must bind an existing, non-deleted, private file version owned by the same tenant.'
                 );
