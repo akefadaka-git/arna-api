@@ -555,7 +555,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'representative_contact' => null,
             'reference_code' => 'PX-EXPIRY-TEST-001',
             'authority_scope' => 'general',
-            'permitted_activities' => null,
+            'permitted_activities' => json_encode(['attend_meeting'], JSON_THROW_ON_ERROR),
             'restrictions' => null,
             'effective_from' => now()->subDays(10)->toDateString(),
             'effective_until' => now()->subDay()->toDateString(),
@@ -818,6 +818,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
                 'representative_name_en' => 'Lifecycle Representative',
                 'representative_identity_number' => 'IDENTITY-LIFECYCLE-001',
                 'authority_scope' => 'general',
+                'permitted_activities' => ['attend_meeting'],
                 'effective_from' => now()->toDateString(),
             ])->assertCreated();
         $authorizationId = (int) $created->json('data.id');
@@ -953,6 +954,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'shareholder_id' => $this->shareholderId,
             'representative_name_en' => 'Correction Candidate',
             'authority_scope' => 'general',
+            'permitted_activities' => ['attend_meeting'],
             'effective_from' => now()->toDateString(),
         ])->assertCreated();
         $authorizationId = (int) $created->json('data.id');
@@ -1186,6 +1188,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'representative_name_en' => 'Independence Representative',
             'representative_identity_number' => 'IDENTITY-INDEPENDENCE-001',
             'authority_scope' => 'general',
+            'permitted_activities' => ['attend_meeting'],
             'effective_from' => now()->toDateString(),
         ])->assertCreated();
         $authorizationId = (int) $created->json('data.id');
@@ -1282,6 +1285,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'representative_name_en' => 'Evidence Download Representative',
             'representative_identity_number' => 'PRIVATE-IDENTITY-API-REDACTION-001',
             'authority_scope' => 'general',
+            'permitted_activities' => ['attend_meeting'],
             'effective_from' => now()->toDateString(),
         ])->assertCreated();
         $created->assertJsonMissingPath('data.representative_identity_ciphertext');
@@ -1359,7 +1363,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'representative_contact' => null,
             'reference_code' => 'PX-ACCEPT-' . strtoupper(bin2hex(random_bytes(4))),
             'authority_scope' => 'general',
-            'permitted_activities' => null,
+            'permitted_activities' => json_encode(['attend_meeting'], JSON_THROW_ON_ERROR),
             'restrictions' => null,
             'effective_from' => $now->toDateString(),
             'effective_until' => $now->copy()->addDays(10)->toDateString(),

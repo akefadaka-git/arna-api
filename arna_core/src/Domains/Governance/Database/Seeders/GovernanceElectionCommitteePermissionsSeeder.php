@@ -17,6 +17,8 @@ final class GovernanceElectionCommitteePermissionsSeeder extends Seeder
 {
     private const PERMISSIONS = [
         ['slug' => 'governance.election.view', 'name_am' => 'ምርጫዎችን ማየት', 'name_en' => 'View elections'],
+        ['slug' => 'governance.election.proxy.view', 'name_am' => 'የምርጫ ውክልና መብቶችን ማየት', 'name_en' => 'View election proxy entitlements'],
+        ['slug' => 'governance.election.proxy.manage', 'name_am' => 'የምርጫ ውክልና መብቶችን ማስተዳደር', 'name_en' => 'Manage election proxy entitlements'],
         ['slug' => 'governance.election.manage', 'name_am' => 'ምርጫዎችን ማስተዳደር', 'name_en' => 'Manage elections'],
         ['slug' => 'governance.election.authority.review', 'name_am' => 'የምርጫ ሥልጣን ማስረጃን መገምገም', 'name_en' => 'Review election authority evidence'],
         ['slug' => 'governance.election.authority.verify', 'name_am' => 'የምርጫ ሥልጣንን ማረጋገጥ', 'name_en' => 'Verify election authority'],

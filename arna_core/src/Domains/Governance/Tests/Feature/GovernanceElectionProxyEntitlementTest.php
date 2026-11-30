@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionProxyEntitlementService;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use Tests\TestCase;
+
+final class GovernanceElectionProxyEntitlementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        if (getenv('ARNA_MIGRATIONS_PRELOADED') === 'true') {
+            RefreshDatabaseState::$migrated = true;
+        }
+        parent::setUp();
+    }
+
+    public function test_proxy_vote_entitlement_fails_closed_without_verified_electorate_and_proxy_rules(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name_am' => 'የውክልና ሙከራ',
+            'name_en' => 'Proxy entitlement test',
+            'slug' => 'proxy-entitlement-' . uniqid(),
+            'domain' => 'proxy-entitlement-' . uniqid() . '.example.test',
+            'is_active' => true,
+        ]);
+
+        $actorId = (int) DB::table('users')->insertGetId([
+            'first_name_en' => 'Proxy',
+            'father_name_en' => 'Test',
+            'email' => 'proxy-test-' . uniqid() . '@example.test',
+            'password' => bcrypt('not-used-in-test'),
+            'locale' => 'am',
+            'is_active' => true,
+            'default_tenant_id' => $tenant->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $shareholderId = (int) DB::table('shareholders')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'shareholder_number' => 'PX-' . strtoupper(substr(uniqid(), -8)),
+            'shareholder_type' => 'individual',
+            'first_name_en' => 'Proxy Holder',
+            'father_name_en' => 'Test',
+            'grandfather_name_en' => 'User',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $electionId = (int) DB::table('governance_elections')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'code' => 'PX-ELECTION-' . strtoupper(substr(uniqid(), -8)),
+            'election_scope' => 'board',
+            'election_type' => 'board',
+            'governance_model' => 'share_company',
+            'electorate_basis' => 'shareholders_on_record_date',
+            'vote_weight_basis' => 'eligible_shares',
+            'ballot_secrecy' => 'secret',
+            'status' => 'authorized',
+            'rule_set_version' => 'test-v1',
+            'rule_set_digest' => str_repeat('a', 64),
+            'timezone' => 'Africa/Addis_Ababa',
+            'scheduled_start_at' => now()->addDays(10),
+            'version' => 2,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $authorizationId = (int) DB::table('governance_proxy_authorizations')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'shareholder_id' => $shareholderId,
+            'representative_name_en' => 'Independent proxy',
+            'reference_code' => 'PX-TEST-' . strtoupper(substr(uniqid(), -8)),
+            'authority_scope' => 'limited',
+            'permitted_activities' => json_encode(['vote'], JSON_THROW_ON_ERROR),
+            'effective_from' => now()->toDateString(),
+            'effective_until' => now()->addDays(20)->toDateString(),
+            'status' => 'approved',
+            'identity_verification_status' => 'verified',
+            'document_verification_status' => 'verified',
+            'submitted_by' => $actorId,
+            'created_by' => $actorId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $result = app(GovernanceElectionProxyEntitlementService::class)
+            ->reserveProxy((int) $tenant->id, $electionId, $authorizationId, $actorId);
+
+        self::assertFalse($result['eligible']);
+        self::assertSame('blocked', $result['status']);
+        self::assertSame('disabled_pending_legal_evidence', $result['ballot_activation']);
+        self::assertNotEmpty($result['reasons']);
+        self::assertDatabaseMissing('governance_election_entitlement_claims', [
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'shareholder_id' => $shareholderId,
+        ]);
+
+
+
+        DB::table('governance_election_entitlement_claims')->insert([
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'shareholder_id' => $shareholderId,
+            'channel' => 'personal',
+            'status' => 'reserved',
+            'reserved_by' => $actorId,
+            'reserved_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $conflicted = app(GovernanceElectionProxyEntitlementService::class)
+            ->evaluateProxyEligibility((int) $tenant->id, $electionId, $authorizationId);
+        self::assertContains(
+            'This shareholder already has an active entitlement claim on another voting channel or proxy assignment.',
+            $conflicted['reasons']
+        );
+        DB::table('governance_election_entitlement_claims')
+            ->where('tenant_id', $tenant->id)->where('election_id', $electionId)
+            ->where('shareholder_id', $shareholderId)->delete();
+
+        DB::table('governance_election_entitlement_claims')->insert([
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'shareholder_id' => $shareholderId,
+            'channel' => 'proxy',
+            'proxy_authorization_id' => $authorizationId,
+            'status' => 'reserved',
+            'reserved_by' => $actorId,
+            'reserved_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $revoked = app(GovernanceElectionProxyEntitlementService::class)
+            ->revokeUnusedProxyEntitlements((int) $tenant->id, $authorizationId, $actorId, 'Appointment revoked before use.');
+        self::assertSame(1, $revoked);
+        self::assertDatabaseHas('governance_election_entitlement_claims', [
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'shareholder_id' => $shareholderId,
+            'status' => 'revoked',
+            'revoked_by' => $actorId,
+        ]);
+    }
+}

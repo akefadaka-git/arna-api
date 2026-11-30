@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionSourceSnapshotController;
+use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionProxyEntitlementController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceAppointmentController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceAuthorityGrantController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceBodyController;
@@ -529,6 +530,14 @@ Route::name('api.governance.')->group(static function (): void {
     Route::post('/elections/{election}/candidates/{candidate}/eligibility-decision', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'decide'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidates.eligibility-decision');
 
+
+    // Election-specific proxy eligibility and single-channel entitlement reservation.
+    Route::get('/elections/{election}/proxy-entitlements', [GovernanceElectionProxyEntitlementController::class, 'index'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.proxy.view')->name('elections.proxy-entitlements.index');
+    Route::get('/elections/{election}/proxy-eligibility', [GovernanceElectionProxyEntitlementController::class, 'eligibility'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.proxy.view')->name('elections.proxy-eligibility.show');
+    Route::post('/elections/{election}/proxy-entitlements', [GovernanceElectionProxyEntitlementController::class, 'reserve'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.proxy.manage')->name('elections.proxy-entitlements.reserve');
 
     // Shareholder proxy authorization lifecycle (A3).
     Route::get('/proxy-authorizations/mine', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'mine'])

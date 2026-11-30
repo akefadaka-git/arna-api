@@ -231,8 +231,8 @@ final class GovernanceProxyAuthorizationController extends Controller
             'representative_identity_number' => ['nullable', 'string', 'max:100'],
             'representative_contact' => ['nullable', 'string', 'max:100'],
             'authority_scope' => ['required', 'in:general,limited'],
-            'permitted_activities' => ['nullable', 'array', 'max:30'],
-            'permitted_activities.*' => ['string', 'max:80'],
+            'permitted_activities' => ['required', 'array', 'min:1', 'max:2'],
+            'permitted_activities.*' => ['required', 'string', 'in:attend_meeting,vote'],
             'restrictions' => ['nullable', 'string', 'max:4000'],
             'effective_from' => ['required', 'date'],
             'effective_until' => ['nullable', 'date', 'after_or_equal:effective_from'],
@@ -284,8 +284,8 @@ final class GovernanceProxyAuthorizationController extends Controller
             'representative_identity_number' => ['nullable', 'string', 'max:100'],
             'representative_contact' => ['nullable', 'string', 'max:100'],
             'authority_scope' => ['sometimes', 'in:general,limited'],
-            'permitted_activities' => ['nullable', 'array', 'max:30'],
-            'permitted_activities.*' => ['string', 'max:80'],
+            'permitted_activities' => ['sometimes', 'required', 'array', 'min:1', 'max:2'],
+            'permitted_activities.*' => ['required', 'string', 'in:attend_meeting,vote'],
             'restrictions' => ['nullable', 'string', 'max:4000'],
             'effective_from' => ['sometimes', 'date'],
             'effective_until' => ['nullable', 'date'],
@@ -313,9 +313,13 @@ final class GovernanceProxyAuthorizationController extends Controller
         if (array_key_exists('permitted_activities', $data)) {
             $updates['permitted_activities'] = json_encode(array_values(array_unique($data['permitted_activities'] ?? [])), JSON_THROW_ON_ERROR);
         }
-        if (($data['authority_scope'] ?? $record->authority_scope) === 'limited'
-            && empty($data['permitted_activities']) && empty($record->permitted_activities)) {
-            throw ValidationException::withMessages(['permitted_activities' => 'Limited authority must specify permitted activities.']);
+        $activities = array_key_exists('permitted_activities', $data)
+            ? ($data['permitted_activities'] ?? [])
+            : (is_array($record->permitted_activities)
+                ? $record->permitted_activities
+                : (json_decode((string) $record->permitted_activities, true) ?: []));
+        if ($activities === []) {
+            throw ValidationException::withMessages(['permitted_activities' => 'Every proxy appointment must explicitly identify its permitted activities.']);
         }
         $updates['status'] = 'draft';
         $updates['updated_at'] = now();
@@ -566,42 +570,69 @@ final class GovernanceProxyAuthorizationController extends Controller
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:2000']]);
         $tenantId = $this->tenantId();
-        $record = $this->authorization($tenantId, $authorization, true);
-        if ($record->status !== 'approved' && !($next === 'revoked' && $record->status === 'suspended')) {
-            throw new ConflictHttpException('Only an approved authorization, or suspended authorization for revocation, may be changed.');
-        }
-        DB::table('governance_proxy_authorizations')->where('tenant_id', $tenantId)->where('id', $authorization)->update([
-            'status' => $next, 'decision_reason' => $data['reason'], 'updated_at' => now(),
-        ]);
-        DB::table('governance_meeting_proxies')->where('tenant_id', $tenantId)->where('authorization_id', $authorization)
-            ->update(['status' => $next, 'updated_at' => now()]);
-        $this->event($tenantId, $authorization, $event, $record->status, $next, ['reason' => $data['reason']]);
-        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.' . $event, $next === 'suspended' ? 'ውክልና ታግዷል' : 'ውክልና ተሰርዟል', $next === 'suspended' ? 'Proxy suspended' : 'Proxy revoked', $data['reason'], $data['reason']);
-        return response()->json(['success' => true, 'data' => $this->authorization($tenantId, $authorization)]);
+        $result = DB::transaction(function () use ($tenantId, $authorization, $next, $event, $data): object {
+            $record = $this->authorization($tenantId, $authorization, true);
+            if ($record->status !== 'approved' && !($next === 'revoked' && $record->status === 'suspended')) {
+                throw new ConflictHttpException('Only an approved authorization, or suspended authorization for revocation, may be changed.');
+            }
+            DB::table('governance_proxy_authorizations')->where('tenant_id', $tenantId)->where('id', $authorization)->update([
+                'status' => $next, 'decision_reason' => $data['reason'], 'updated_at' => now(),
+            ]);
+            DB::table('governance_meeting_proxies')->where('tenant_id', $tenantId)->where('authorization_id', $authorization)
+                ->whereIn('status', ['submitted', 'approved', 'suspended'])
+                ->update(['status' => $next, 'updated_at' => now()]);
+
+            $revokedEntitlements = 0;
+            if (in_array($next, ['suspended', 'revoked'], true)) {
+                $revokedEntitlements = app(\MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionProxyEntitlementService::class)
+                    ->revokeUnusedProxyEntitlements($tenantId, $authorization, $this->actorId(), $data['reason']);
+            }
+
+            $this->event($tenantId, $authorization, $event, $record->status, $next, [
+                'reason' => $data['reason'],
+                'unused_election_entitlements_revoked' => $revokedEntitlements,
+            ]);
+            return $this->authorization($tenantId, $authorization);
+        }, 3);
+
+        $this->notifyApplicant($tenantId, (int) $result->shareholder_id, $authorization, 'governance.proxy.' . $event, $next === 'suspended' ? 'ውክልና ታግዷል' : 'ውክልና ተሰርዟል', $next === 'suspended' ? 'Proxy suspended' : 'Proxy revoked', $data['reason'], $data['reason']);
+        return response()->json(['success' => true, 'data' => $result]);
     }
 
     public function assignMeeting(Request $request, int $meeting, int $authorization): JsonResponse
     {
         $tenantId = $this->tenantId();
-        $meetingRecord = DB::table('governance_meetings')->where('tenant_id', $tenantId)->where('id', $meeting)->first();
-        if (!$meetingRecord) throw new NotFoundHttpException('Meeting was not found in this tenant.');
-        if ($meetingRecord->meeting_kind !== 'general_assembly') {
-            throw ValidationException::withMessages(['meeting' => 'Shareholder proxy authorizations may only be assigned to General Assembly meetings.']);
-        }
-        $record = $this->authorization($tenantId, $authorization, true);
-        $meetingDate = CarbonImmutable::parse($meetingRecord->starts_at)->startOfDay();
-        if ($record->status !== 'approved'
-            || CarbonImmutable::parse($record->effective_from)->startOfDay()->greaterThan($meetingDate)
-            || ($record->effective_until && CarbonImmutable::parse($record->effective_until)->startOfDay()->lessThan($meetingDate))) {
-            throw new ConflictHttpException('The authorization is not currently effective and approved.');
-        }
-        if ($record->authority_scope === 'limited') {
-            $activities = json_decode((string) $record->permitted_activities, true);
-            if (!is_array($activities) || !in_array('attend_meeting', $activities, true)) {
-                throw new ConflictHttpException('Limited proxy authority does not include meeting attendance.');
+        $result = DB::transaction(function () use ($tenantId, $meeting, $authorization): array {
+            $meetingRecord = DB::table('governance_meetings')
+                ->where('tenant_id', $tenantId)->where('id', $meeting)->lockForUpdate()->first();
+            if (!$meetingRecord) throw new NotFoundHttpException('Meeting was not found in this tenant.');
+            if ($meetingRecord->meeting_kind !== 'general_assembly' || $meetingRecord->status !== 'scheduled') {
+                throw ValidationException::withMessages(['meeting' => 'Shareholder proxy authorizations may only be assigned to scheduled General Assembly meetings.']);
             }
-        }
-        try {
+
+            $record = $this->authorization($tenantId, $authorization, true);
+            $meetingDate = CarbonImmutable::parse($meetingRecord->starts_at)->startOfDay();
+            if ($record->status !== 'approved'
+                || CarbonImmutable::parse($record->effective_from)->startOfDay()->greaterThan($meetingDate)
+                || ($record->effective_until && CarbonImmutable::parse($record->effective_until)->startOfDay()->lessThan($meetingDate))) {
+                throw new ConflictHttpException('The authorization is not currently effective and approved.');
+            }
+
+            $activities = is_array($record->permitted_activities)
+                ? $record->permitted_activities
+                : json_decode((string) $record->permitted_activities, true);
+            if (!is_array($activities) || !in_array('attend_meeting', $activities, true)) {
+                throw new ConflictHttpException('The written proxy appointment does not explicitly authorize meeting attendance.');
+            }
+
+            $existing = DB::table('governance_meeting_proxies')
+                ->where('tenant_id', $tenantId)->where('meeting_id', $meeting)
+                ->where('principal_type', 'shareholder')->where('principal_id', $record->shareholder_id)
+                ->lockForUpdate()->first();
+            if ($existing) {
+                throw new ConflictHttpException('A proxy assignment already exists for this shareholder and meeting.');
+            }
+
             $id = DB::table('governance_meeting_proxies')->insertGetId([
                 'tenant_id' => $tenantId, 'meeting_id' => $meeting, 'authorization_id' => $authorization,
                 'principal_type' => 'shareholder', 'principal_id' => $record->shareholder_id,
@@ -611,12 +642,19 @@ final class GovernanceProxyAuthorizationController extends Controller
                 'submitted_at' => now(), 'deadline_at' => $meetingRecord->starts_at, 'status' => 'approved',
                 'instrument_reference' => $record->reference_code, 'created_at' => now(), 'updated_at' => now(),
             ]);
-        } catch (QueryException $exception) {
-            if ((string) $exception->getCode() === '23000') throw new ConflictHttpException('A proxy is already assigned to this shareholder for this meeting.');
-            throw $exception;
+            $this->event($tenantId, $authorization, 'meeting.assigned', $record->status, $record->status, [
+                'meeting_id' => $meeting, 'meeting_proxy_id' => $id,
+            ]);
+            return [
+                'row' => DB::table('governance_meeting_proxies')->where('tenant_id', $tenantId)->find($id),
+                'created' => true,
+                'shareholder_id' => (int) $record->shareholder_id,
+            ];
+        }, 3);
+
+        if ($result['created']) {
+            $this->notifyApplicant($tenantId, $result['shareholder_id'], $authorization, 'governance.proxy.meeting_assigned', 'ውክልና ለጉባኤ ተመድቧል', 'Proxy assigned to meeting', 'የተፈቀደው ውክልና ለጠቅላላ ጉባኤ ተመድቧል።', 'Your approved proxy authorization was assigned to the meeting.');
         }
-        $this->event($tenantId, $authorization, 'meeting.assigned', $record->status, $record->status, ['meeting_id' => $meeting, 'meeting_proxy_id' => $id]);
-        $this->notifyApplicant($tenantId, (int) $record->shareholder_id, $authorization, 'governance.proxy.meeting_assigned', 'ውክልና ለጉባኤ ተመድቧል', 'Proxy assigned to meeting', 'የተፈቀደው ውክልና ለጠቅላላ ጉባኤ ተመድቧል።', 'Your approved proxy authorization was assigned to the meeting.');
-        return response()->json(['success' => true, 'data' => DB::table('governance_meeting_proxies')->where('tenant_id', $tenantId)->find($id)], 201);
+        return response()->json(['success' => true, 'data' => $result['row']], 201);
     }
 }
