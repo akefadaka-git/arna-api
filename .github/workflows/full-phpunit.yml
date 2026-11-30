@@ -113,18 +113,20 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p storage/logs
-          for test_file in \\
-            tests/Feature/CalendarAppointmentBookingTest.php \\
-            tests/Feature/DocumentWorkflowAggregateServiceTest.php \\
-            tests/Feature/DocumentsWorkflowAuthorizationCatalogueTest.php \\
-            arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php \\
-            arna_core/src/Domains/Finance/Tests/Feature/FinanceOpeningBalanceIntegrityTest.php \\
-            arna_core/src/Domains/Shareholder/Tests/Feature/ShareholderRegistryTest.php \\
-            arna_core/src/Domains/Loan/Tests/Feature/LoanApprovalTest.php \\
-            arna_core/src/Domains/Loan/Tests/Feature/LoanDisbursementTest.php \\
-            arna_core/src/Domains/Wallet/Tests/Feature/AllocationTest.php \\
-            arna_core/src/Domains/Wallet/Tests/Feature/PaymentTest.php \\
-            arna_core/src/Domains/Wallet/Tests/Feature/WalletTest.php; do
+          test_files=(
+            "tests/Feature/CalendarAppointmentBookingTest.php"
+            "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
+            "tests/Feature/DocumentsWorkflowAuthorizationCatalogueTest.php"
+            "arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php"
+            "arna_core/src/Domains/Finance/Tests/Feature/FinanceOpeningBalanceIntegrityTest.php"
+            "arna_core/src/Domains/Shareholder/Tests/Feature/ShareholderRegistryTest.php"
+            "arna_core/src/Domains/Loan/Tests/Feature/LoanApprovalTest.php"
+            "arna_core/src/Domains/Loan/Tests/Feature/LoanDisbursementTest.php"
+            "arna_core/src/Domains/Wallet/Tests/Feature/AllocationTest.php"
+            "arna_core/src/Domains/Wallet/Tests/Feature/PaymentTest.php"
+            "arna_core/src/Domains/Wallet/Tests/Feature/WalletTest.php"
+          )
+          for test_file in "${test_files[@]}"; do
             suite_name="$(basename "$test_file" .php)"
             echo "Running affected suite: $test_file"
             vendor/bin/phpunit "$test_file" --log-junit "storage/logs/affected-${suite_name}.xml"
