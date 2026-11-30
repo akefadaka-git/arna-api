@@ -10,6 +10,13 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // SQLite cannot drop a foreign-key column by constraint name. During
+        // a full rollback the preceding lifecycle migration drops this table,
+        // so leave this additive column in place for SQLite rollback batches.
+        if (Schema::hasColumn('governance_proxy_authorizations', 'representative_shareholder_id')) {
+            return;
+        }
+
         Schema::table('governance_proxy_authorizations', function (Blueprint $table): void {
             $table->foreignId('representative_shareholder_id')
                 ->nullable()
@@ -25,16 +32,16 @@ return new class extends Migration
 
     public function down(): void
     {
+        // SQLite cannot remove this named foreign-key column without
+        // rebuilding the entire authorization table. Full rollback batches
+        // subsequently drop that table in the preceding lifecycle migration.
+        if (Schema::getConnection()->getDriverName() === 'sqlite') {
+            return;
+        }
+
         Schema::table('governance_proxy_authorizations', function (Blueprint $table): void {
             $table->dropIndex('gpa_tenant_rep_shareholder_status_ix');
-
-            // SQLite rebuilds the table to remove a foreign-key column and
-            // cannot compile DROP FOREIGN KEY by constraint name. Dropping
-            // the column removes its inline FK during that rebuild.
-            if (Schema::getConnection()->getDriverName() !== 'sqlite') {
-                $table->dropForeign('gpa_rep_shareholder_fk');
-            }
-
+            $table->dropForeign('gpa_rep_shareholder_fk');
             $table->dropColumn('representative_shareholder_id');
         });
     }
