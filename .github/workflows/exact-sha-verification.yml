@@ -3,8 +3,8 @@ name: ARNA API exact-SHA verification
 on:
   push:
     branches: [main]
-    paths:
-      - ".github/workflows/exact-sha-verification.yml"
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       target_sha:
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  TARGET_SHA: ${{ github.event.inputs.target_sha || '29375745a2ab34708da34a62ce2d35481ece071a' }}
+  TARGET_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
 
 jobs:
   phpunit:
