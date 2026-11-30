@@ -220,4 +220,51 @@ final class CorporateSiteLayoutTest extends TestCase
             ->assertJsonPath('data.config.header.sticky', true);
     }
 
+
+    public function test_published_layout_history_can_be_restored_as_a_new_draft_without_changing_public_snapshot(): void
+    {
+        $author = $this->reviewer();
+        $reviewer = $this->reviewer();
+        Sanctum::actingAs($author);
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $this->config(),
+        ])->assertOk();
+
+        Sanctum::actingAs($reviewer);
+        $this->postJson('/api/admin/corporate-site/layout/approve', ['expected_version' => 1])->assertOk();
+        $this->postJson('/api/admin/corporate-site/layout/publish', ['expected_version' => 1])->assertOk();
+
+        Sanctum::actingAs($author);
+        $second = $this->config();
+        $second['header']['sticky'] = false;
+        $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 1, 'config' => $second])->assertOk();
+
+        Sanctum::actingAs($reviewer);
+        $this->postJson('/api/admin/corporate-site/layout/approve', ['expected_version' => 2])->assertOk();
+        $this->postJson('/api/admin/corporate-site/layout/publish', ['expected_version' => 2])->assertOk();
+
+        $history = $this->getJson('/api/admin/corporate-site/layout/history')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+        $revisionOne = collect($history->json('data'))->firstWhere('version', 1);
+        self::assertNotNull($revisionOne);
+
+        Sanctum::actingAs($author);
+        $this->postJson('/api/admin/corporate-site/layout/restore', [
+            'expected_version' => 2,
+            'revision_id' => $revisionOne['id'],
+        ])->assertOk()->assertJsonPath('data.version', 3)->assertJsonPath('data.status', 'draft');
+
+        $this->getJson('/api/public/site/layout?locale=en')
+            ->assertOk()
+            ->assertJsonPath('data.version', 2)
+            ->assertJsonPath('data.config.header.sticky', false);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'corporate_site_layout.revision_restored',
+            'resource_type' => 'corporate_site_layout',
+        ]);
+    }
+
 }
