@@ -816,6 +816,11 @@ final class GovernanceMeetingAttendanceTest extends TestCase
                 'effective_from' => now()->toDateString(),
             ])->assertCreated();
         $authorizationId = (int) $created->json('data.id');
+        $this->assertDatabaseHas('platform_notifications', [
+            'tenant_id' => $this->tenant->id,
+            'user_id' => $this->admin->id,
+            'event_key' => 'governance.proxy.created',
+        ]);
 
         $makeFile = function (string $name, string $mime, bool $public = false): int {
             return (int) DB::table('files')->insertGetId([
@@ -862,6 +867,11 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $this->withHeaders($headers)
             ->postJson(route('api.governance.proxy-authorizations.submit', ['authorization' => $authorizationId]))
             ->assertOk()->assertJsonPath('data.status', 'submitted');
+        $this->assertDatabaseHas('platform_notifications', [
+            'tenant_id' => $this->tenant->id,
+            'user_id' => $this->admin->id,
+            'event_key' => 'governance.proxy.submitted',
+        ]);
 
         $identityVerifier = $this->createUser('proxy-identity-verifier');
         $identityVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
