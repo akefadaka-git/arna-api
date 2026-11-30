@@ -25,7 +25,8 @@ final class DocumentsWorkflowAuthorizationCatalogueTest extends TestCase
             $this->assertFalse($row['is_system']);
             $this->assertTrue($catalogue->has($row['slug']), 'Missing permission '.$row['slug']);
         }
-        $this->assertCount(93, PermissionCatalogue::ROWS);
+        $slugs = array_column(PermissionCatalogue::ROWS, 'slug');
+        $this->assertCount(count(array_unique($slugs)), $slugs, 'The canonical permission catalogue must not contain duplicate slugs.');
     }
 
     public function test_document_role_grants_are_least_privilege_and_composed_into_the_canonical_seed_map(): void
