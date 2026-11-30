@@ -115,6 +115,7 @@ final class ShareholderRegistryTest extends TestCase
             'shareholder_type' => 'individual',
             'first_name_am'    => 'አቀፋ',
             'father_name_am'   => 'አየለ',
+            'shareholder_number' => 'SH-000001',
             'is_active'        => true,
         ]);
 
