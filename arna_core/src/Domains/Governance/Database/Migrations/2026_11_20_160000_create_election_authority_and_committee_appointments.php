@@ -119,6 +119,29 @@ return new class extends Migration
 
     public function down(): void
     {
+        // The SQLite test database is disposable. Remove only the schema
+        // introduced by this migration so DatabaseMigrations can isolate
+        // tests without weakening the production forward-only safeguard.
+        if (Schema::getConnection()->getDriverName() === 'sqlite') {
+            Schema::table('governance_elections', function (Blueprint $table): void {
+                $table->dropForeign('gov_elections_authority_evidence_fk');
+                $table->dropForeign('gov_elections_authority_verifier_fk');
+                $table->dropIndex(['authority_evidence_id']);
+                $table->dropIndex(['authority_verified_by']);
+                $table->dropColumn([
+                    'authority_evidence_id',
+                    'authority_verified_by',
+                    'authority_verified_at',
+                    'authority_verification_reason',
+                ]);
+            });
+
+            Schema::dropIfExists('governance_election_committee_members');
+            Schema::dropIfExists('governance_election_authority_evidence');
+
+            return;
+        }
+
         throw new LogicException('Election authority and committee appointment schema is forward-only; recover through a verified database backup.');
     }
 };
