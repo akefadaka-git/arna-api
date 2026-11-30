@@ -154,7 +154,7 @@ final class JournalEntryService
 
                 $period = AccountingPeriod::query()->where('tenant_id', $tenantId)
                     ->where('legal_entity_id', $entity->id)
-                    ->where('starts_on', '<=', $date)->where('ends_on', '>=', $date)
+                    ->whereDate('starts_on', '<=', $date)->whereDate('ends_on', '>=', $date)
                     ->lockForUpdate()->first();
 
                 if (!$period || $period->status !== AccountingPeriod::OPEN) {
