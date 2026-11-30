@@ -40,6 +40,7 @@ final class RolePermissionGrants
         // must never be inherited from the platform super-admin wildcard.
         'governance.proxy.view',
         'governance.proxy.view_own',
+        'governance.proxy.view_own',
         'governance.proxy.create_own',
         'governance.proxy.update_own',
         'governance.proxy.submit',
