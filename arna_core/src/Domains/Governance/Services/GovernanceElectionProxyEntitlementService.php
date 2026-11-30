@@ -423,15 +423,56 @@ final class GovernanceElectionProxyEntitlementService
     public function consumeClaim(int $tenantId, int $claimId, int $actorId): object
     {
         return DB::transaction(function () use ($tenantId, $claimId, $actorId): object {
+            $preview = DB::table('governance_election_entitlement_claims')
+                ->where('tenant_id', $tenantId)->where('id', $claimId)->first();
+            if (!$preview) {
+                throw new NotFoundHttpException('Election entitlement claim was not found in this tenant.');
+            }
+
+            // Proxy claim consumption follows authorization -> election -> claim
+            // lock ordering, matching reservation and revocation.
+            if ($preview->channel === 'proxy' && $preview->proxy_authorization_id !== null) {
+                $authorization = DB::table('governance_proxy_authorizations')
+                    ->where('tenant_id', $tenantId)
+                    ->where('id', $preview->proxy_authorization_id)
+                    ->whereNull('deleted_at')
+                    ->lockForUpdate()->first();
+                if (!$authorization || $authorization->status !== 'approved'
+                    || ($authorization->appointment_scope_type ?? null) !== 'election'
+                    || (int) ($authorization->appointment_scope_id ?? 0) !== (int) $preview->election_id) {
+                    throw new ConflictHttpException('The proxy appointment is not approved and active for this election.');
+                }
+                $activities = is_array($authorization->permitted_activities)
+                    ? $authorization->permitted_activities
+                    : json_decode((string) $authorization->permitted_activities, true);
+                if (!is_array($activities) || !in_array('vote', $activities, true)) {
+                    throw new ConflictHttpException('The proxy appointment does not explicitly authorize voting.');
+                }
+                $electionDate = DB::table('governance_elections')
+                    ->where('tenant_id', $tenantId)->where('id', $preview->election_id)
+                    ->lockForUpdate()->value('scheduled_start_at');
+                if (!$electionDate
+                    || (string) $authorization->effective_from > substr((string) $electionDate, 0, 10)
+                    || ($authorization->effective_until !== null
+                        && (string) $authorization->effective_until < substr((string) $electionDate, 0, 10))) {
+                    throw new ConflictHttpException('The proxy appointment is not effective on the election date.');
+                }
+            } else {
+                $electionExists = DB::table('governance_elections')
+                    ->where('tenant_id', $tenantId)->where('id', $preview->election_id)
+                    ->lockForUpdate()->exists();
+                if (!$electionExists) {
+                    throw new NotFoundHttpException('Election was not found in this tenant.');
+                }
+            }
+
             $claim = DB::table('governance_election_entitlement_claims')
                 ->where('tenant_id', $tenantId)->where('id', $claimId)
                 ->lockForUpdate()->first();
-            if (!$claim) {
-                throw new NotFoundHttpException('Election entitlement claim was not found in this tenant.');
-            }
-            if ($claim->status !== 'reserved') {
+            if (!$claim || $claim->status !== 'reserved') {
                 throw new ConflictHttpException('Only an unused reserved entitlement can be consumed.');
             }
+
             $updated = DB::table('governance_election_entitlement_claims')
                 ->where('tenant_id', $tenantId)->where('id', $claimId)
                 ->where('status', 'reserved')->update([
@@ -444,6 +485,7 @@ final class GovernanceElectionProxyEntitlementService
                 throw new ConflictHttpException('The entitlement changed concurrently and can no longer be consumed.');
             }
             $this->recordClaimEvent($tenantId, (int) $claim->election_id, $claimId, $actorId, 'consumed', 'reserved', 'consumed', null);
+
             if ($claim->channel === 'proxy' && $claim->proxy_authorization_id !== null) {
                 DB::table('governance_proxy_events')->insert([
                     'tenant_id' => $tenantId,
