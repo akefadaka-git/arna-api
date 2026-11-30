@@ -42,9 +42,9 @@ final class FinanceJournalDimensionIntegrationTest extends TestCase
             'legal_entity_id' => $entity->id,
             'dimension_id' => $dimension->id,
             'status' => 'active',
-            'effective_from' => '2026-10-01',
             'effective_to' => null,
         ]);
+        self::assertSame('2026-10-01', $value->fresh()->effective_from->format('Y-m-d'));
         self::assertTrue(DB::table('finance_dimension_values')
             ->where('id', $value->id)
             ->where('tenant_id', $tenant->id)
