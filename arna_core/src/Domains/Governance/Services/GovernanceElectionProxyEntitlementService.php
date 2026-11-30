@@ -472,6 +472,13 @@ final class GovernanceElectionProxyEntitlementService
             if (!$claim || $claim->status !== 'reserved') {
                 throw new ConflictHttpException('Only an unused reserved entitlement can be consumed.');
             }
+            if ((string) $claim->channel !== (string) $preview->channel
+                || (int) ($claim->proxy_authorization_id ?? 0) !== (int) ($preview->proxy_authorization_id ?? 0)) {
+                // A revoked claim may be reactivated on a different channel.
+                // Do not consume a row whose channel changed after the initial
+                // read; reload so the correct authority lock can be acquired.
+                throw new ConflictHttpException('The entitlement channel changed concurrently; reload before consuming it.');
+            }
 
             $updated = DB::table('governance_election_entitlement_claims')
                 ->where('tenant_id', $tenantId)->where('id', $claimId)
