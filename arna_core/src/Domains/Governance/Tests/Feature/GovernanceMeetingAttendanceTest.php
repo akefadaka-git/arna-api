@@ -1395,6 +1395,22 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        $otherTenant = Tenant::create([
+            'slug' => 'other-proxy-tenant',
+            'name_am' => 'ሌላ ቴናንት',
+            'name_en' => 'Other Proxy Tenant',
+            'domain' => 'other-proxy.test',
+            'is_active' => true,
+        ]);
+        DB::table('shareholders')->insert([
+            'tenant_id' => $otherTenant->id,
+            'shareholder_number' => 'SH-OTHER-TENANT',
+            'shareholder_type' => 'individual',
+            'first_name_en' => 'Another Shareholder',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         Sanctum::actingAs($this->admin, ['*']);
         $response = $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
