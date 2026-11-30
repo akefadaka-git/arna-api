@@ -25,20 +25,20 @@ return new class extends Migration
 
         Schema::create('governance_election_entitlement_claims', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
-            $table->foreignId('election_id')->constrained('governance_elections')->restrictOnDelete();
-            $table->foreignId('shareholder_id')->constrained('shareholders')->restrictOnDelete();
+            $table->foreignId('tenant_id')->constrained('tenants', 'id', 'geec_tenant_fk')->restrictOnDelete();
+            $table->foreignId('election_id')->constrained('governance_elections', 'id', 'geec_election_fk')->restrictOnDelete();
+            $table->foreignId('shareholder_id')->constrained('shareholders', 'id', 'geec_shareholder_fk')->restrictOnDelete();
             $table->string('channel', 16);
             $table->foreignId('proxy_authorization_id')->nullable()
-                ->constrained('governance_proxy_authorizations')->restrictOnDelete();
+                ->constrained('governance_proxy_authorizations', 'id', 'geec_proxy_fk')->restrictOnDelete();
             $table->foreignId('source_snapshot_id')->nullable()
-                ->constrained('governance_election_source_snapshots')->restrictOnDelete();
+                ->constrained('governance_election_source_snapshots', 'id', 'geec_snapshot_fk')->restrictOnDelete();
             $table->string('status', 16)->default('reserved');
-            $table->foreignId('reserved_by')->constrained('users')->restrictOnDelete();
+            $table->foreignId('reserved_by')->constrained('users', 'id', 'geec_reserved_by_fk')->restrictOnDelete();
             $table->dateTime('reserved_at');
-            $table->foreignId('consumed_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('consumed_by')->nullable()->constrained('users', 'id', 'geec_consumed_by_fk')->nullOnDelete();
             $table->dateTime('consumed_at')->nullable();
-            $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('revoked_by')->nullable()->constrained('users', 'id', 'geec_revoked_by_fk')->nullOnDelete();
             $table->dateTime('revoked_at')->nullable();
             $table->text('revocation_reason')->nullable();
             $table->timestamps();
@@ -52,10 +52,10 @@ return new class extends Migration
 
         Schema::create('governance_election_entitlement_claim_events', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
-            $table->foreignId('election_id')->constrained('governance_elections')->restrictOnDelete();
-            $table->foreignId('claim_id')->constrained('governance_election_entitlement_claims')->restrictOnDelete();
-            $table->foreignId('actor_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('tenant_id')->constrained('tenants', 'id', 'geece_tenant_fk')->restrictOnDelete();
+            $table->foreignId('election_id')->constrained('governance_elections', 'id', 'geece_election_fk')->restrictOnDelete();
+            $table->foreignId('claim_id')->constrained('governance_election_entitlement_claims', 'id', 'geece_claim_fk')->restrictOnDelete();
+            $table->foreignId('actor_id')->nullable()->constrained('users', 'id', 'geece_actor_fk')->nullOnDelete();
             $table->string('event_type', 32);
             $table->string('from_status', 16)->nullable();
             $table->string('to_status', 16)->nullable();
