@@ -93,7 +93,10 @@ final class FinanceDocumentLinkService
                 ]);
             }
 
-            $documentTypeCode = DocumentTypeRegistry::legacyCode((string) $document->document_type_number);
+            $canonicalTypeCode = trim((string) ($document->document_type_code ?? ''));
+            $documentTypeCode = DocumentTypeRegistry::legacyCode(
+                $canonicalTypeCode !== '' ? $canonicalTypeCode : (string) $document->document_type_number,
+            );
             $allowedUses = $registry['documents']['uses'][$documentTypeCode] ?? [];
             if (! in_array($sourceType, $allowedUses, true)) {
                 throw ValidationException::withMessages([
