@@ -8,6 +8,17 @@ on:
         required: false
         type: string
         default: ""
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "arna_core/**"
+      - "app/**"
+      - "tests/**"
+      - "database/**"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
   push:
     branches:
       - main
@@ -25,7 +36,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-full-phpunit-${{ github.event.inputs.target_sha || github.sha }}
+  group: arna-full-phpunit-${{ github.event.inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -47,7 +58,7 @@ jobs:
           --health-timeout=5s
           --health-retries=10
     env:
-      TARGET_SHA: ${{ github.event.inputs.target_sha || github.sha }}
+      TARGET_SHA: ${{ github.event.inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
       DB_CONNECTION: mysql
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
@@ -96,6 +107,28 @@ jobs:
       - name: Generate Laravel package manifest
         run: php artisan package:discover --ansi
 
+      - name: Run affected regression suites first
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p storage/logs
+          for test_file in \\
+            tests/Feature/CalendarAppointmentBookingTest.php \\
+            tests/Feature/DocumentWorkflowAggregateServiceTest.php \\
+            tests/Feature/DocumentsWorkflowAuthorizationCatalogueTest.php \\
+            arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php \\
+            arna_core/src/Domains/Finance/Tests/Feature/FinanceOpeningBalanceIntegrityTest.php \\
+            arna_core/src/Domains/Shareholder/Tests/Feature/ShareholderRegistryTest.php \\
+            arna_core/src/Domains/Loan/Tests/Feature/LoanApprovalTest.php \\
+            arna_core/src/Domains/Loan/Tests/Feature/LoanDisbursementTest.php \\
+            arna_core/src/Domains/Wallet/Tests/Feature/AllocationTest.php \\
+            arna_core/src/Domains/Wallet/Tests/Feature/PaymentTest.php \\
+            arna_core/src/Domains/Wallet/Tests/Feature/WalletTest.php; do
+            suite_name="$(basename "$test_file" .php)"
+            echo "Running affected suite: $test_file"
+            vendor/bin/phpunit "$test_file" --log-junit "storage/logs/affected-${suite_name}.xml"
+          done
+
       - name: Run complete PHPUnit suite
         shell: bash
         run: |
@@ -110,6 +143,7 @@ jobs:
           name: arna-full-phpunit-${{ env.TARGET_SHA }}
           path: |
             storage/logs/phpunit-junit.xml
+            storage/logs/affected-*.xml
             .phpunit.cache/
           if-no-files-found: warn
           retention-days: 14
