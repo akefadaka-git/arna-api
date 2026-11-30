@@ -2,7 +2,7 @@ name: ARNA API exact-SHA verification
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/exact-sha-phpunit-regressions]
   pull_request:
     branches: [main]
   workflow_dispatch:
