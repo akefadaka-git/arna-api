@@ -8,12 +8,17 @@ on:
         required: true
         type: string
         default: "616ff4ba2b98e844f5936040386cc4ba48ba6fad"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/full-phpunit.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: arna-full-phpunit-${{ inputs.target_sha }}
+  group: arna-full-phpunit-${{ github.event.inputs.target_sha || '616ff4ba2b98e844f5936040386cc4ba48ba6fad' }}
   cancel-in-progress: false
 
 jobs:
@@ -22,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      TARGET_SHA: ${{ inputs.target_sha }}
+      TARGET_SHA: ${{ github.event.inputs.target_sha || '616ff4ba2b98e844f5936040386cc4ba48ba6fad' }}
     steps:
       - name: Validate target SHA
         shell: bash
@@ -34,10 +39,11 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ github.repository }}
-          ref: ${{ inputs.target_sha }}
+          ref: ${{ env.TARGET_SHA }}
           persist-credentials: false
 
       - name: Verify exact tested revision
+        id: exact
         shell: bash
         run: |
           set -euo pipefail
@@ -46,7 +52,6 @@ jobs:
           echo "Checked-out SHA: ${actual_sha}"
           test "${actual_sha}" = "${TARGET_SHA}"
           echo "tested_sha=${actual_sha}" >> "$GITHUB_OUTPUT"
-        id: exact
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
@@ -76,7 +81,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: arna-full-phpunit-${{ inputs.target_sha }}
+          name: arna-full-phpunit-${{ env.TARGET_SHA }}
           path: |
             storage/logs/phpunit-junit.xml
             .phpunit.cache/
