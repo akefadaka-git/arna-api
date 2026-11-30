@@ -210,7 +210,11 @@ final class GovernanceProxyAuthorizationController extends Controller
         ]);
         $tenantId = $this->tenantId();
         $principal = $this->ownedShareholder($tenantId, (int) $data['principal_shareholder_id']);
-        $term = trim($data['search']);
+        $term = trim(preg_replace('/\\s+/u', ' ', $data['search']) ?? $data['search']);
+        $term = str_replace(['%', '_'], '', $term);
+        if (mb_strlen($term) < 2) {
+            throw ValidationException::withMessages(['search' => 'Enter at least two non-space characters.']);
+        }
         $rows = DB::table('shareholders')
             ->where('tenant_id', $tenantId)
             ->where('id', '<>', (int) $principal->id)
