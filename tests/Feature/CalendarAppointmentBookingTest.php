@@ -589,7 +589,7 @@ final class CalendarAppointmentBookingTest extends TestCase
                 'expected_event_version' => $confirmed->json('data.event.version'),
             ])->assertCreated();
         $proposalId = $proposal->json('data.id');
-        $originalStart = $confirmed->json('data.event.starts_at');
+        $originalStart = DB::table('calendar_events')->where('id', $eventId)->value('starts_at');
         $originalReservation = DB::table('calendar_reservations')->where('event_id', $eventId)->first();
 
         Sanctum::actingAs($requesterB);
