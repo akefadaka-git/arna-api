@@ -10,19 +10,29 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('governance_proxy_authorizations', function (Blueprint $table): void {
-            if (!Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_type')) {
-                $table->string('appointment_scope_type', 16)->nullable()->after('authority_scope');
-            }
-            if (!Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_id')) {
-                $table->unsignedBigInteger('appointment_scope_id')->nullable()->after('appointment_scope_type');
-            }
-            $table->index(
-                ['tenant_id', 'appointment_scope_type', 'appointment_scope_id', 'status'],
-                'gpa_tenant_target_status_ix'
-            );
-        });
+        $addScopeType = !Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_type');
+        $addScopeId = !Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_id');
+        if ($addScopeType || $addScopeId) {
+            Schema::table('governance_proxy_authorizations', function (Blueprint $table) use ($addScopeType, $addScopeId): void {
+                if ($addScopeType) {
+                    $table->string('appointment_scope_type', 16)->nullable()->after('authority_scope');
+                }
+                if ($addScopeId) {
+                    $table->unsignedBigInteger('appointment_scope_id')->nullable()->after('appointment_scope_type');
+                }
+            });
+        }
+        $proxyIndexes = collect(Schema::getIndexes('governance_proxy_authorizations'));
+        if (!$proxyIndexes->contains(static fn (array $index): bool => ($index['name'] ?? null) === 'gpa_tenant_target_status_ix')) {
+            Schema::table('governance_proxy_authorizations', function (Blueprint $table): void {
+                $table->index(
+                    ['tenant_id', 'appointment_scope_type', 'appointment_scope_id', 'status'],
+                    'gpa_tenant_target_status_ix'
+                );
+            });
+        }
 
+        if (!Schema::hasTable('governance_election_entitlement_claims')) {
         Schema::create('governance_election_entitlement_claims', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants', 'id', 'geec_tenant_fk')->restrictOnDelete();
@@ -49,7 +59,9 @@ return new class extends Migration
             $table->index(['tenant_id', 'election_id', 'channel', 'status'], 'geec_channel_status_ix');
             $table->index(['tenant_id', 'proxy_authorization_id', 'status'], 'geec_proxy_status_ix');
         });
+        }
 
+        if (!Schema::hasTable('governance_election_entitlement_claim_events')) {
         Schema::create('governance_election_entitlement_claim_events', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants', 'id', 'geece_tenant_fk')->restrictOnDelete();
@@ -63,6 +75,7 @@ return new class extends Migration
             $table->dateTime('occurred_at');
             $table->index(['tenant_id', 'claim_id', 'occurred_at'], 'geece_claim_time_ix');
         });
+        }
     }
 
     public function down(): void
@@ -70,14 +83,21 @@ return new class extends Migration
         Schema::dropIfExists('governance_election_entitlement_claim_events');
         Schema::dropIfExists('governance_election_entitlement_claims');
 
-        Schema::table('governance_proxy_authorizations', function (Blueprint $table): void {
-            $table->dropIndex('gpa_tenant_target_status_ix');
-            if (Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_id')) {
-                $table->dropColumn('appointment_scope_id');
+        if (Schema::hasTable('governance_proxy_authorizations')) {
+            $indexes = collect(Schema::getIndexes('governance_proxy_authorizations'));
+            if ($indexes->contains(static fn (array $index): bool => ($index['name'] ?? null) === 'gpa_tenant_target_status_ix')) {
+                Schema::table('governance_proxy_authorizations', static function (Blueprint $table): void {
+                    $table->dropIndex('gpa_tenant_target_status_ix');
+                });
             }
-            if (Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_type')) {
-                $table->dropColumn('appointment_scope_type');
+            $hasScopeId = Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_id');
+            $hasScopeType = Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_type');
+            if ($hasScopeId || $hasScopeType) {
+                Schema::table('governance_proxy_authorizations', static function (Blueprint $table) use ($hasScopeId, $hasScopeType): void {
+                    if ($hasScopeId) $table->dropColumn('appointment_scope_id');
+                    if ($hasScopeType) $table->dropColumn('appointment_scope_type');
+                });
             }
-        });
+        }
     }
 };
