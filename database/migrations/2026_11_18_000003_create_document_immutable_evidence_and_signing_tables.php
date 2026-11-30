@@ -112,6 +112,50 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (app()->environment('testing') && DB::getDriverName() === 'sqlite') {
+            // SQLite cannot drop foreign keys by name. The test database is
+            // disposable, so remove this document schema slice and the earlier
+            // document tables it references; their own down methods are
+            // idempotent and use dropIfExists.
+            foreach ([
+                'document_file_versions',
+                'document_signing_keys',
+                'document_signing_key_revocations',
+                'document_signature_evidence',
+            ] as $table) {
+                DB::unprepared("DROP TRIGGER IF EXISTS {$table}_no_update");
+                DB::unprepared("DROP TRIGGER IF EXISTS {$table}_no_delete");
+            }
+
+            DB::unprepared('DROP TRIGGER IF EXISTS document_workflow_events_no_update');
+            DB::unprepared('DROP TRIGGER IF EXISTS document_workflow_events_no_delete');
+
+            Schema::disableForeignKeyConstraints();
+
+            try {
+                foreach ([
+                    'document_signature_evidence',
+                    'document_signing_key_revocations',
+                    'document_signing_keys',
+                    'document_file_versions',
+                    'document_workflow_events',
+                    'document_workflow_aggregates',
+                    'document_lifecycle_events',
+                    'documents',
+                    'document_number_counters',
+                    'document_department_code_assignments',
+                    'document_entity_code_assignments',
+                    'document_type_catalogue',
+                ] as $table) {
+                    Schema::dropIfExists($table);
+                }
+            } finally {
+                Schema::enableForeignKeyConstraints();
+            }
+
+            return;
+        }
+
         foreach ([
             'document_file_versions',
             'document_signing_keys',
