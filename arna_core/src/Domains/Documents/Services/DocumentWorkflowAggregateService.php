@@ -146,6 +146,23 @@ final class DocumentWorkflowAggregateService
                 throw new ConflictHttpException('This action is not valid from the current document workflow state.');
             }
             $this->authorization->requirePermission($actor, $tenantId, $definition['permission']);
+
+            // Reject missing, stale, cross-tenant, deleted, or public source
+            // files before the immutable capture lifecycle writes any bytes.
+            $fileId = (int) ($evidence['submitted_file_id'] ?? 0);
+            $fileVersion = (int) ($evidence['submitted_file_version'] ?? 0);
+            $sourceFile = DB::table('files')
+                ->where('id', $fileId)
+                ->where('tenant_id', $tenantId)
+                ->whereNull('deleted_at')
+                ->where('version', $fileVersion)
+                ->first(['id', 'is_public']);
+            if ($sourceFile === null || $fileId < 1 || $fileVersion < 1 || (bool) $sourceFile->is_public) {
+                throw new UnprocessableEntityHttpException(
+                    'Submission must bind an existing, non-deleted, private file version owned by the same tenant.'
+                );
+            }
+
             $preparedCapture = $this->captureLifecycle->prepare(
                 $tenantId,
                 (int) ($evidence['submitted_file_id'] ?? 0),
