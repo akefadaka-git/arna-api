@@ -217,7 +217,7 @@ final class GovernanceProxyAuthorizationController extends Controller
             abort(403, 'Only an active shareholder or their registered representative may search proxy representatives.');
         }
 
-        $term = addcslashes(trim($data['search']), '\\\\%_');
+        $term = trim($data['search']);
         $rows = DB::table('shareholders')
             ->where('tenant_id', $tenantId)
             ->where('shareholder_type', 'individual')
