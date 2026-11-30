@@ -181,6 +181,10 @@ final class CorporateSiteLayoutTest extends TestCase
         $unsafe = $this->config();
         $unsafe['components'][0]['content'] = ['en' => ['cta_url' => 'javascript:alert(1)']];
         $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 0, 'config' => $unsafe])->assertUnprocessable();
+
+        $invalidTemplate = $this->config();
+        $invalidTemplate['page_templates'] = ['/' => ['missing-component']];
+        $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 0, 'config' => $invalidTemplate])->assertUnprocessable();
     }
 
     public function test_layout_admin_endpoints_require_the_existing_corporate_content_permission(): void
