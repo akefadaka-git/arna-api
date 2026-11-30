@@ -22,8 +22,8 @@ final class CorporateSiteLayoutController extends Controller
     {
         $locale = $request->query('locale') === 'en' ? 'en' : 'am';
         $layout = CorporateSiteLayout::query()->where('site_key', 'public')
-            ->where('status', 'published')
             ->whereNotNull('published_config')
+            ->whereNotNull('published_version')
             ->first();
 
         if (!$layout) {
