@@ -233,7 +233,7 @@ final class CorporateSiteLayoutController extends Controller
             'schema_version' => 1,
             'header' => ['sticky' => true, 'show_brand' => true, 'show_locale_switcher' => true, 'show_search' => false, 'navigation' => []],
             'sidebar' => ['enabled' => false, 'position' => 'start', 'width' => 'narrow', 'groups' => []],
-            'footer' => ['columns' => [], 'show_contact' => true, 'show_social' => false, 'copyright' => ['am' => 'መብቱ በሕግ የተጠበቀ ነው', 'en' => 'All rights reserved']],
+            'footer' => ['columns' => [], 'show_contact' => false, 'show_social' => false, 'copyright' => ['am' => 'መብቱ በሕግ የተጠበቀ ነው', 'en' => 'All rights reserved']],
             'theme' => ['content_width' => 'wide', 'density' => 'comfortable', 'radius' => 'medium'],
             'components' => [],
             'page_templates' => [],
