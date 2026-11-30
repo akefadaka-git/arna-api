@@ -1,0 +1,123 @@
+name: ARNA API exact-SHA verification
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/exact-sha-verification.yml"
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: "Exact API commit SHA to verify"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  TARGET_SHA: ${{ inputs.target_sha || 'a4ccc90d52853b175cdbb99e5c2afc71a018ec76' }}
+
+jobs:
+  phpunit:
+    name: PHPUnit (isolated SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact API SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+      - name: Assert exact checkout
+        run: test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+          coverage: none
+      - name: Prepare application environment
+        run: cp .env.example .env
+      - name: Install locked Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Run full PHPUnit suite
+        run: |
+          mkdir -p artifacts
+          vendor/bin/phpunit --log-junit artifacts/phpunit-junit.xml
+      - name: Upload PHPUnit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-api-phpunit-${{ env.TARGET_SHA }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+  mysql-clean-install:
+    name: MySQL 8 clean install and migration regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_ci
+          MYSQL_USER: arna_ci
+          MYSQL_PASSWORD: arna_ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - name: Checkout exact API SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+      - name: Assert exact checkout
+        run: test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_mysql, tokenizer, xml, zip
+          coverage: none
+      - name: Prepare isolated CI environment
+        env:
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+        run: |
+          cp .env.example .env
+          {
+            echo "APP_ENV=testing"
+            echo "APP_KEY=$APP_KEY"
+            echo "DB_CONNECTION=mysql"
+            echo "DB_HOST=127.0.0.1"
+            echo "DB_PORT=3306"
+            echo "DB_DATABASE=arna_ci"
+            echo "DB_USERNAME=arna_ci"
+            echo "DB_PASSWORD=arna_ci_password"
+            echo "CACHE_STORE=array"
+            echo "SESSION_DRIVER=array"
+            echo "QUEUE_CONNECTION=sync"
+          } >> .env
+      - name: Install locked Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Run clean-install migrations against disposable MySQL
+        run: |
+          mkdir -p artifacts
+          php artisan config:clear
+          php artisan migrate:fresh --force
+          php artisan migrate:status | tee artifacts/mysql-migration-status.txt
+      - name: Upload MySQL migration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-api-mysql-clean-install-${{ env.TARGET_SHA }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
