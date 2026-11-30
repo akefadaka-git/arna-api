@@ -115,9 +115,12 @@ final class ShareholderRegistryTest extends TestCase
             'shareholder_type' => 'individual',
             'first_name_am'    => 'አቀፋ',
             'father_name_am'   => 'አየለ',
-            'shareholder_number' => 'SH-000001',
             'is_active'        => true,
         ]);
+        // The business number is intentionally not mass assignable. Seed the
+        // legacy fixture explicitly so registration tests start from a
+        // reconciled tenant without weakening the production guard.
+        $this->individualShareholder->forceFill(['shareholder_number' => 'SH-000001'])->save();
 
         gc_collect_cycles();
     }
