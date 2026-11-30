@@ -28,6 +28,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
     {
         parent::setUp();
         Storage::fake('local');
+        Storage::disk('local')->deleteDirectory('document-evidence');
     }
 
     public function test_public_file_is_rejected_as_formal_evidence_before_snapshot_capture(): void

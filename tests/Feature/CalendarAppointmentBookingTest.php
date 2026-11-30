@@ -367,7 +367,10 @@ final class CalendarAppointmentBookingTest extends TestCase
 
         $this->assertSame(3, DB::table('calendar_appointment_notification_outbox')
             ->where('proposal_id', $proposalId)->where('action', 'proposed')->where('status', 'pending')->count());
-        $this->assertDatabaseHas('calendar_events', ['id' => $eventId, 'starts_at' => $originalStart]);
+        $this->assertSame(
+            Carbon::parse($originalStart)->utc()->format('Y-m-d H:i:s'),
+            DB::table('calendar_events')->where('id', $eventId)->value('starts_at'),
+        );
         $this->assertDatabaseHas('calendar_appointment_reschedule_proposals', [
             'id' => $proposalId, 'appointment_id' => $appointmentId, 'status' => 'pending',
         ]);
@@ -606,7 +609,10 @@ final class CalendarAppointmentBookingTest extends TestCase
             ->postJson('/api/calendar/appointments/'.$appointmentId.'/reschedule-proposals/'.$proposalId.'/accept')
             ->assertStatus(409);
 
-        $this->assertDatabaseHas('calendar_events', ['id' => $eventId, 'starts_at' => $originalStart]);
+        $this->assertSame(
+            Carbon::parse($originalStart)->utc()->format('Y-m-d H:i:s'),
+            DB::table('calendar_events')->where('id', $eventId)->value('starts_at'),
+        );
         $unchangedReservation = DB::table('calendar_reservations')->where('id', $originalReservation->id)->first();
         $this->assertSame($originalReservation->starts_at, $unchangedReservation->starts_at);
         $this->assertSame($originalReservation->ends_at, $unchangedReservation->ends_at);
