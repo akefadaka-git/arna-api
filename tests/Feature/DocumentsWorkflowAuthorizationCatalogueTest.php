@@ -25,7 +25,7 @@ final class DocumentsWorkflowAuthorizationCatalogueTest extends TestCase
             $this->assertFalse($row['is_system']);
             $this->assertTrue($catalogue->has($row['slug']), 'Missing permission '.$row['slug']);
         }
-        $this->assertCount(93, PermissionCatalogue::ROWS);
+        $this->assertCount(121, PermissionCatalogue::ROWS);
     }
 
     public function test_document_role_grants_are_least_privilege_and_composed_into_the_canonical_seed_map(): void
@@ -45,7 +45,7 @@ final class DocumentsWorkflowAuthorizationCatalogueTest extends TestCase
         $this->assertContains('documents.approve', RolePermissionGrants::MAP['board']);
         $this->assertContains('documents.sign', RolePermissionGrants::MAP['president']);
         $this->assertContains('documents.issue', RolePermissionGrants::MAP['president']);
-        $this->assertSame(['*'], RolePermissionGrants::MAP['super_admin']);
+        $this->assertSame(['scope:global'], RolePermissionGrants::MAP['super_admin']);
     }
 
     public function test_governed_document_decisions_require_an_explicit_governance_action_grant(): void
