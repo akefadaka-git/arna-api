@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionProxyEntitlementService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Tests\TestCase;
@@ -164,6 +165,25 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
             'status' => 'revoked',
             'revoked_by' => $actorId,
         ]);
+
+        self::assertTrue(Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_type'));
+        self::assertTrue(Schema::hasColumn('governance_proxy_authorizations', 'appointment_scope_id'));
+        self::assertTrue(Schema::hasColumn('governance_election_entitlement_claims', 'consumed_by'));
+        self::assertTrue(Schema::hasColumn('governance_election_entitlement_claims', 'revocation_reason'));
+        self::assertFalse(Schema::hasColumn('governance_election_entitlement_claims', 'ballot_choice'));
+        self::assertFalse(Schema::hasColumn('governance_election_entitlement_claims', 'candidate_id'));
+
+        $revokedClaim = DB::table('governance_election_entitlement_claims')
+            ->where('tenant_id', $tenant->id)->where('election_id', $electionId)
+            ->where('shareholder_id', $shareholderId)->first();
+        $consumeRejected = false;
+        try {
+            app(GovernanceElectionProxyEntitlementService::class)
+                ->consumeClaim((int) $tenant->id, (int) $revokedClaim->id, $actorId);
+        } catch (\\Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException) {
+            $consumeRejected = true;
+        }
+        self::assertTrue($consumeRejected, 'A revoked unused entitlement must never be consumed.');
 
         $duplicateRejected = false;
         try {
