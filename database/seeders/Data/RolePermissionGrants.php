@@ -74,9 +74,8 @@ final class RolePermissionGrants
             'file.list', 'file.view', 'file.download', 'announcement.view',
             // Finance application access is assigned only to an application-scoped role.
         ],
-        'finance_manager' => [...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.finance.executive.view', 'task.view', 'task.create', 'task.update'], 
+        'finance_manager' => [...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.finance.executive.view'],
         'hr_manager'      => [
-            'task.view', 'task.create', 'task.update',
             'app.hr.access',
             'user.profile.view',
         ],
