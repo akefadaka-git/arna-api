@@ -342,7 +342,7 @@ final class RolePermissionScopeCompatibilityTest extends TestCase
         ]);
         $user->permissions()->attach($permission->id);
 
-        $context = app(\\MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantContextService::class);
+        $context = app(\MaaleArna\Arna\Core\Tenancy\Services\TenantContextService::class);
         $context->setTenantById((int) $tenant->id);
         $authorization = app(AuthorizationService::class);
 
