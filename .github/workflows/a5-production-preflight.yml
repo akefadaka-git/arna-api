@@ -6,6 +6,9 @@ on:
     branches: [ "main" ]
     paths:
       - ".env.production.example"
+      - "database/migrations/**"
+      - "arna_core/src/Domains/Finance/**"
+      - "arna_core/src/Domains/Shareholder/Database/Migrations/**"
       - "config/cors.php"
       - "docs/operations/A5-PRODUCTION-ENVIRONMENT-BASELINE.md"
       - "docs/operations/A5-ETHIOTELECOM-PLESK-DEPLOYMENT-CHECKLIST.md"
