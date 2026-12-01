@@ -99,8 +99,18 @@ final class ProductionIdentityManifest
                 $errors[] = "Record {$row}: legal entity requires an Amharic or English entity name.";
             }
 
-            if ($disposition === 'link' && empty($record['existing_person_id']) && empty($record['existing_user_id'])) {
-                $errors[] = "Record {$row}: link disposition requires an explicit existing Person or User ID.";
+            if ($disposition === 'insert' && $type === 'individual' && empty($record['existing_user_id'])) {
+                $errors[] = "Record {$row}: individual shareholder insertion requires an existing_user_id; accounts are never provisioned.";
+            }
+            if ($disposition === 'insert' && $type !== 'individual' && empty($record['representative_user_id'])) {
+                $errors[] = "Record {$row}: legal-entity shareholder insertion requires an existing representative_user_id.";
+            }
+            if ($disposition === 'link' && ($type !== 'individual' || empty($record['existing_person_id']) || empty($record['existing_shareholder_id']))) {
+                $errors[] = "Record {$row}: link disposition requires an individual record with explicit existing_person_id and existing_shareholder_id.";
+            }
+            if (isset($record['shareholder_number']) && is_string($record['shareholder_number'])
+                && ! preg_match('/^SH-\\d+$/', $record['shareholder_number'])) {
+                $errors[] = "Record {$row}: shareholder_number must use the exact established SH-numeric format.";
             }
         }
 
