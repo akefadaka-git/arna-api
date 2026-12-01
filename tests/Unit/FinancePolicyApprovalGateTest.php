@@ -28,7 +28,7 @@ final class FinancePolicyApprovalGateTest extends TestCase
     {
         $evidence = $this->completeEvidence();
         $result = (new FinancePolicyApprovalGate(new UnresolvedFinanceApprovalAuthorityResolver()))
-            ->evaluate(array_fill_keys(array_keys(config('finance.policy_approval_requirements_v1')), $evidence));
+            ->evaluate($this->evidenceForEveryRequirement($evidence));
 
         self::assertFalse($result['ready']);
         self::assertSame('competent_authority_not_verified', $result['requirements']['corporate_authority']['reason']);
@@ -45,6 +45,26 @@ final class FinancePolicyApprovalGateTest extends TestCase
             public function resolve(array $evidence): array
             {
                 throw new LogicException('Authority resolver must not run for an incomplete evidence envelope.');
+            }
+        };
+
+        $result = (new FinancePolicyApprovalGate($resolver))->evaluate([
+            'corporate_authority' => $evidence,
+        ]);
+
+        self::assertSame('approval_evidence_incomplete', $result['requirements']['corporate_authority']['reason']);
+    }
+
+    #[Test]
+    public function missing_requirement_specific_evidence_is_rejected(): void
+    {
+        $evidence = $this->completeEvidence();
+        $evidence['evidence_refs'] = [];
+
+        $resolver = new class implements FinanceApprovalAuthorityResolverContract {
+            public function resolve(array $evidence): array
+            {
+                throw new LogicException('Authority resolver must not run without requirement-specific evidence.');
             }
         };
 
@@ -76,6 +96,19 @@ final class FinancePolicyApprovalGateTest extends TestCase
         self::assertSame('approval_not_current', $result['requirements']['corporate_authority']['reason']);
     }
 
+    /** @return array<string, array<string, mixed>> */
+    private function evidenceForEveryRequirement(array $evidence): array
+    {
+        $result = [];
+        foreach (config('finance.policy_approval_requirements_v1') as $key => $requirement) {
+            $copy = $evidence;
+            $copy['evidence_refs'] = $requirement['required_evidence'];
+            $result[$key] = $copy;
+        }
+
+        return $result;
+    }
+
     /** @return array<string, mixed> */
     private function completeEvidence(): array
     {
@@ -90,6 +123,7 @@ final class FinancePolicyApprovalGateTest extends TestCase
             'approved_at' => gmdate(DATE_ATOM),
             'effective_from' => '2020-01-01T00:00:00+00:00',
             'effective_until' => null,
+            'evidence_refs' => [],
         ];
     }
 }

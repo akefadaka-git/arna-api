@@ -39,7 +39,7 @@ final class FinancePolicyApprovalGate
                 $reason = 'approval_evidence_missing';
             } elseif (($evidence['status'] ?? null) !== 'approved') {
                 $reason = 'approval_not_final';
-            } elseif (!$this->hasEvidenceEnvelope($evidence)) {
+            } elseif (!$this->hasEvidenceEnvelope($evidence, $requirement)) {
                 $reason = 'approval_evidence_incomplete';
             } else {
                 $authority = $this->authorityResolver->resolve($evidence);
@@ -69,8 +69,11 @@ final class FinancePolicyApprovalGate
         ];
     }
 
-    /** @param array<string, mixed> $evidence */
-    private function hasEvidenceEnvelope(array $evidence): bool
+    /**
+     * @param array<string, mixed> $evidence
+     * @param array<string, mixed> $requirement
+     */
+    private function hasEvidenceEnvelope(array $evidence, array $requirement): bool
     {
         foreach ([
             'decision_reference',
@@ -81,8 +84,19 @@ final class FinancePolicyApprovalGate
             'approver_office',
             'approved_at',
             'effective_from',
+            'evidence_refs',
         ] as $field) {
             if (!isset($evidence[$field]) || (is_string($evidence[$field]) && trim($evidence[$field]) === '')) {
+                return false;
+            }
+        }
+
+        if (!is_array($evidence['evidence_refs']) || !array_is_list($evidence['evidence_refs'])) {
+            return false;
+        }
+
+        foreach (($requirement['required_evidence'] ?? []) as $requiredEvidence) {
+            if (!in_array($requiredEvidence, $evidence['evidence_refs'], true)) {
                 return false;
             }
         }
