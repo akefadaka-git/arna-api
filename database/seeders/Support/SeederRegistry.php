@@ -162,6 +162,8 @@ final class SeederRegistry
                 [], [
                     \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceApplicationSeeder::class,
                     \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernancePermissionsSeeder::class,
+                    \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyPermissionsSeeder::class,
+                    \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceElectionCommitteePermissionsSeeder::class,
                     \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder::class,
                 ], 'baseline', 'orchestrator_only',
                 [], 'Delegates to Governance reference seeders; no direct table writes.', 'low',
@@ -199,9 +201,9 @@ final class SeederRegistry
             ),
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceElectionCommitteePermissionsSeeder::class => self::entry(
                 'governance', 'Registers election committee permission definitions; deliberately grants no role or user authority.',
-                ['permissions'], [], 'domain_reference', 'controlled_reference',
-                ['permissions.slug'], 'Upserts permission definitions only.', 'medium',
-                'Idempotent slug-based upserts.', 'Explicit approval required before enabling or assigning election committee authority.', $controlled
+                ['permissions'], [], 'baseline', 'reference_only',
+                ['permissions.slug'], 'Upserts permission definitions only; does not assign election committee authority.', 'medium',
+                'Idempotent slug-based upserts.', 'Explicit approval required before enabling or assigning election committee authority.', $baseline
             ),
             \Database\Seeders\ArnaCoreSeeder::class => self::entry(
                 'platform identity fixtures', 'Legacy development/demo orchestrator for bootstrap administrators and synthetic shareholder identities.',
@@ -342,6 +344,27 @@ final class SeederRegistry
         unset($definition);
 
         return $definitions;
+    }
+
+    /**
+     * Return only executable reference seeders in dependency-first baseline order.
+     * Orchestrators are excluded; fixture and controlled-reference modes are never
+     * promoted into the default baseline by this selector.
+     *
+     * @param array<class-string, array<string, mixed>>|null $definitions
+     * @return list<class-string>
+     */
+    public static function baselineExecutionOrder(?array $definitions = null): array
+    {
+        $definitions ??= self::definitions();
+        self::validate($definitions);
+
+        return array_values(array_filter(
+            self::executionOrder($definitions),
+            static fn (string $class): bool =>
+                $definitions[$class]['execution_mode'] === 'baseline'
+                && $definitions[$class]['safety_classification'] !== 'orchestrator_only'
+        ));
     }
 
     /**
