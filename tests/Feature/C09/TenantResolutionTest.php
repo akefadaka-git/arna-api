@@ -606,7 +606,7 @@ final class TenantResolutionTest extends TestCase
         // The user is a member of A only.
         $user->tenants()->attach($tenantA->id);
 
-        \\MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication::query()->firstOrCreate(
+        \MaaleArna\Arna\Core\Authorization\Models\PlatformApplication::query()->firstOrCreate(
             ['slug' => 'portal'],
             [
                 'name_am' => 'የባለአክሲዮኖች ፖርታል',
