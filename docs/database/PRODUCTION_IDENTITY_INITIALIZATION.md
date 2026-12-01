@@ -76,6 +76,7 @@ The A3 code path is an explicitly invoked application service, not a seeder, Art
 - `App\\Domain\\Identity\\ProductionIdentityImporter` processes each record in its own transaction and returns inserted, linked, skipped, already-applied, and rejected counts.
 - `production_identity_import_records` stores the tenant, immutable source reference/key, canonical record hash, disposition, resulting Person/shareholder IDs, actor, evidence reference, reason, and timestamps. A unique tenant/source/key constraint prevents duplicate application.
 - Exact replay with the same hash returns `already_applied`. Reuse of a source key with changed content is rejected; it is never treated as an update.
+- Shareholder creation uses `ShareholderService::registerWithStatutoryNumber`, which reuses the domain's type/name/account validation and domain event lifecycle while preserving the exact supplied statutory number.
 - Individual inserts require an existing active User with active membership in the target tenant. Person creation and account association use `PersonIdentityService`; the importer cannot create an account or credential.
 - Legal-entity inserts require an existing active representative User with active membership. They create no Person and no direct user link.
 - Existing individual Person/shareholder linking requires both explicit IDs and matching existing User associations; `PersonIdentityService::linkShareholder` enforces the tenant, permission, and audit lifecycle.
@@ -86,6 +87,6 @@ The A3 code path is an explicitly invoked application service, not a seeder, Art
 
 ## A3 test coverage added
 
-`ProductionIdentityImporterTest` covers individual insertion using an existing account, replay idempotency, changed-source conflict rejection, legal-entity representation without Person creation, explicit linking of an existing Person/shareholder pair, and mandatory-audit rollback. Unit tests cover manifest validation, duplicate keys/numbers, legal-entity name requirements, and JSON-root validation.
+`ProductionIdentityImporterTest` covers individual insertion using an existing account, replay idempotency, changed-source conflict rejection, legal-entity representation without Person creation, explicit linking of an existing Person/shareholder pair, and mandatory-audit rollback. Unit tests cover manifest validation, duplicate keys/numbers, legal-entity name requirements, explicit existing-account/link requirements, and JSON-root validation. Feature tests cover tenant membership denial, skip-only provenance, and monotonic preservation of existing number reservations.
 
 These tests are source additions only until executed by CI. The MySQL-specific concurrency, clean-install, migration-upgrade, and full regression gates remain required in A4 against the final exact commit SHA.
