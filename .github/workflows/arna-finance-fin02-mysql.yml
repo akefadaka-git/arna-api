@@ -13,12 +13,6 @@ on:
       - main
       - a3/fin01-canonical-profile
       - a3/fin02-gl-integrity-opening-balance
-  workflow_dispatch:
-    inputs:
-      target_sha:
-        description: "Exact 40-character commit SHA to verify"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -46,7 +40,7 @@ jobs:
           --health-timeout=5s
           --health-retries=20
     env:
-      EXPECTED_SHA: ${{ inputs.target_sha || (github.event_name == 'push' && contains(github.event.head_commit.message, 'ARNA-A4-EXACT-SHA-DISPATCH') && '4c44b77ec16fe310c730801ba48d25f9965efac4') || github.event.pull_request.head.sha || github.sha }}
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       APP_ENV: testing
       APP_DEBUG: "false"
       APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
