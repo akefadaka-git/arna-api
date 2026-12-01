@@ -50,7 +50,7 @@ final class SeederRegistry
     public static function definitions(): array
     {
         $baseline = ['local', 'testing', 'staging', 'production'];
-        $controlled = ['local', 'testing', 'staging'];
+        $controlled = ['local', 'testing', 'staging', 'production (explicit approval only)'];
         $fixtures = ['local', 'testing'];
 
         return [
