@@ -73,7 +73,7 @@ final class GovernancePenaltySettlementAccountingTest extends TestCase
         ]);
         $maker->tenants()->attach($tenant->id,['joined_at'=>now()]);
         $maker->permissions()->attach($reportPermission->id);
-        \\MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication::query()->firstOrCreate(
+        \MaaleArna\Arna\Core\Authorization\Models\PlatformApplication::query()->firstOrCreate(
             ['slug' => 'finance'],
             ['name_am' => 'ፋይናንስ', 'name_en' => 'Finance', 'domain' => 'finance.maalearna.com.et', 'is_active' => true],
         );
