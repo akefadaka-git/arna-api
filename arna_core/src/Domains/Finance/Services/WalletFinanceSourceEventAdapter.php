@@ -24,17 +24,21 @@ final class WalletFinanceSourceEventAdapter
 
     public function __construct(
         private readonly FinanceSubledgerInboxService $inbox,
+        private readonly FinancePersistedSourceValidator $sourceValidator,
     ) {
     }
 
     public function paymentReceived(PaymentReceived $event): void
     {
         $payment = $event->payment;
-        $payment->loadMissing('wallet');
-        $wallet = $payment->wallet;
-
+        try {
+            $tenantId = $this->sourceValidator->walletPayment($payment);
+        } catch (Throwable $exception) {
+            Log::warning('Finance rejected a Wallet payment event that failed persisted-source validation.', ['source_event_id' => 'payment:' . (string) $payment->getKey(), 'exception' => $exception::class]);
+            return;
+        }
         $this->capture(
-            $wallet === null ? 0 : (int) $wallet->tenant_id,
+            $tenantId,
             'payment:' . (string) $payment->getKey(),
             'wallet.payment.received',
             [
@@ -61,11 +65,14 @@ final class WalletFinanceSourceEventAdapter
     public function obligationRecorded(ObligationRecorded $event): void
     {
         $obligation = $event->obligation;
-        $obligation->loadMissing('wallet');
-        $wallet = $obligation->wallet;
-
+        try {
+            $tenantId = $this->sourceValidator->walletObligation($obligation);
+        } catch (Throwable $exception) {
+            Log::warning('Finance rejected a Wallet obligation event that failed persisted-source validation.', ['source_event_id' => 'obligation:' . (string) $obligation->getKey(), 'exception' => $exception::class]);
+            return;
+        }
         $this->capture(
-            $wallet === null ? 0 : (int) $wallet->tenant_id,
+            $tenantId,
             'obligation:' . (string) $obligation->getKey(),
             'wallet.obligation.recorded',
             [
@@ -90,6 +97,12 @@ final class WalletFinanceSourceEventAdapter
     public function paymentAllocated(PaymentAllocated $event): void
     {
         $allocation = $event->allocation;
+        try {
+            $tenantId = $this->sourceValidator->walletAllocation($allocation);
+        } catch (Throwable $exception) {
+            Log::warning('Finance rejected a Wallet allocation event that failed persisted-source validation.', ['source_event_id' => 'allocation:' . (string) $allocation->getKey(), 'exception' => $exception::class]);
+            return;
+        }
         $allocation->loadMissing(['wallet', 'payment', 'obligation']);
         $wallet = $allocation->wallet;
         $payment = $allocation->payment;
@@ -109,7 +122,7 @@ final class WalletFinanceSourceEventAdapter
         }
 
         $this->capture(
-            $wallet === null ? 0 : (int) $wallet->tenant_id,
+            $tenantId,
             'allocation:' . (string) $allocation->getKey(),
             'wallet.payment.allocated',
             [

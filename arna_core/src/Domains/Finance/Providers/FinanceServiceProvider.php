@@ -87,6 +87,7 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->singleton(FinanceCurrencyConverter::class);
         $this->app->singleton(FinanceOutboxDispatcher::class);
         $this->app->singleton(FinanceSubledgerInboxService::class);
+        $this->app->singleton(FinancePersistedSourceValidator::class);
         $this->app->singleton(WalletFinanceSourceEventAdapter::class);
         $this->app->singleton(LoanFinanceSourceEventAdapter::class);
         $this->app->singleton(FinanceIntegrationHealthService::class);

@@ -13,6 +13,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Models\JournalEntry;
 use MaaleArna\Arna\Core\Domains\Finance\Services\JournalEntryService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceSourceEventEnvelope;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceSubledgerInboxService;
+use MaaleArna\Arna\Core\Domains\Finance\Services\FinancePersistedSourceValidator;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceReferenceResolverRegistry;
 use MaaleArna\Arna\Core\Domains\Finance\Services\SubledgerIntegrationService;
@@ -40,6 +41,13 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
     public function it_captures_wallet_and_loan_facts_with_shared_payment_and_obligation_keys(): void
     {
         $tenant = Tenant::factory()->create(['is_active' => true]);
+        $sourceValidator = \\Mockery::mock(FinancePersistedSourceValidator::class);
+        $sourceValidator->shouldReceive('walletPayment')->twice()->andReturn((int) $tenant->id);
+        $sourceValidator->shouldReceive('walletObligation')->once()->andReturn((int) $tenant->id);
+        $sourceValidator->shouldReceive('walletAllocation')->once()->andReturn((int) $tenant->id);
+        $sourceValidator->shouldReceive('loanDisbursement')->once()->andReturn((int) $tenant->id);
+        $sourceValidator->shouldReceive('loanRepayment')->twice()->andReturn((int) $tenant->id);
+        app()->instance(FinancePersistedSourceValidator::class, $sourceValidator);
 
         $wallet = new Wallet();
         $wallet->forceFill([
@@ -181,6 +189,58 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
         }
 
         $this->assertSame(0, JournalEntry::query()->count());
+    }
+
+
+    #[Test]
+    public function it_rejects_wallet_event_snapshots_without_authoritative_persisted_source_records(): void
+    {
+        $validator = app(FinancePersistedSourceValidator::class);
+
+        $payment = new Payment();
+        $payment->forceFill(['id' => 99001, 'wallet_id' => 88001, 'currency' => 'ETB', 'amount' => '10.0000', 'received_at' => '2026-12-01 10:00:00']);
+        try {
+            $validator->walletPayment($payment);
+            $this->fail('An event snapshot without a persisted payment must be rejected.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+
+        $obligation = new Obligation();
+        $obligation->forceFill(['id' => 99002, 'wallet_id' => 88001, 'component' => 'principal', 'currency' => 'ETB', 'original_amount' => '10.0000', 'occurred_at' => '2026-12-01 10:00:00']);
+        try {
+            $validator->walletObligation($obligation);
+            $this->fail('An event snapshot without a persisted obligation must be rejected.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+
+        $allocation = new PaymentAllocation();
+        $allocation->forceFill(['id' => 99003, 'wallet_id' => 88001, 'payment_id' => 99001, 'obligation_id' => 99002, 'amount' => '10.0000', 'allocated_at' => '2026-12-01 10:00:00']);
+        try {
+            $validator->walletAllocation($allocation);
+            $this->fail('An event snapshot without a persisted allocation must be rejected.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+
+        $loan = new Loan();
+        $loan->forceFill(['id' => 99004, 'tenant_id' => 1, 'principal_amount' => '10.0000', 'currency' => 'ETB']);
+        try {
+            $validator->loanDisbursement(new LoanDisbursed($loan, 88001, 88002));
+            $this->fail('A disbursement event without a persisted Loan must be rejected.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+
+        $repaymentPayment = new Payment();
+        $repaymentPayment->forceFill(['id' => 99005, 'wallet_id' => 88001, 'currency' => 'ETB', 'amount' => '10.0000', 'received_at' => '2026-12-01 10:00:00']);
+        try {
+            $validator->loanRepayment(new LoanRepaymentRecorded($loan, $repaymentPayment, [], '10.0000'));
+            $this->fail('A repayment event without a persisted Loan and payment must be rejected.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
     }
 
     #[Test]

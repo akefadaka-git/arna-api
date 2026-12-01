@@ -24,15 +24,22 @@ final class LoanFinanceSourceEventAdapter
 
     public function __construct(
         private readonly FinanceSubledgerInboxService $inbox,
+        private readonly FinancePersistedSourceValidator $sourceValidator,
     ) {
     }
 
     public function disbursed(LoanDisbursed $event): void
     {
         $loan = $event->loan;
+        try {
+            $tenantId = $this->sourceValidator->loanDisbursement($event);
+        } catch (Throwable $exception) {
+            Log::warning('Finance rejected a Loan disbursement event that failed persisted-source validation.', ['source_event_id' => 'disbursement:' . (string) $event->loanId(), 'exception' => $exception::class]);
+            return;
+        }
 
         $this->capture(
-            (int) $event->tenantId(),
+            $tenantId,
             'disbursement:' . (string) $event->loanId(),
             'loan.disbursement.recorded',
             [
@@ -63,6 +70,12 @@ final class LoanFinanceSourceEventAdapter
     {
         $paymentId = $event->paymentId();
         $walletId = $event->walletId();
+        try {
+            $tenantId = $this->sourceValidator->loanRepayment($event);
+        } catch (Throwable $exception) {
+            Log::warning('Finance rejected a Loan repayment event that failed persisted-source validation.', ['source_event_id' => 'repayment:' . (string) $paymentId, 'exception' => $exception::class]);
+            return;
+        }
         $allocations = [];
         $correlationConsistent = (int) $event->payment->getKey() === $paymentId
             && (int) $event->payment->wallet_id === $walletId
@@ -94,7 +107,7 @@ final class LoanFinanceSourceEventAdapter
         }
 
         $this->capture(
-            (int) $event->tenantId(),
+            $tenantId,
             'repayment:' . (string) $paymentId,
             'loan.repayment.recorded',
             [
