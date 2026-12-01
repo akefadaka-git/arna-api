@@ -30,8 +30,6 @@ use MaaleArna\Arna\Core\Domains\Finance\Events\AccountingPeriodClosed;
 use MaaleArna\Arna\Core\Domains\Finance\Listeners\AuditFinanceLifecycleEvent;
 use MaaleArna\Arna\Core\Domains\Finance\Listeners\PersistFinanceJournalPostedOutbox;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceOutboxDispatcher;
-use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceEntityMappingResolver;
-use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceReferenceResolverRegistry;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceSubledgerInboxService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\WalletFinanceSourceEventAdapter;
 use MaaleArna\Arna\Core\Domains\Finance\Services\LoanFinanceSourceEventAdapter;
@@ -89,12 +87,6 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->singleton(FinanceCurrencyConverter::class);
         $this->app->singleton(FinanceOutboxDispatcher::class);
         $this->app->singleton(FinanceSubledgerInboxService::class);
-        $this->app->singleton(JournalSourceEntityMappingResolver::class);
-        $this->app->singleton(JournalSourceReferenceResolverRegistry::class, function ($app): JournalSourceReferenceResolverRegistry {
-            return new JournalSourceReferenceResolverRegistry([
-                $app->make(JournalSourceEntityMappingResolver::class),
-            ]);
-        });
         $this->app->singleton(FinancePersistedSourceValidator::class);
         $this->app->singleton(WalletFinanceSourceEventAdapter::class);
         $this->app->singleton(LoanFinanceSourceEventAdapter::class);

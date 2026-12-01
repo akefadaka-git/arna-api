@@ -105,14 +105,7 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
     {
         [$tenant, $actor, $entity] = $this->fixture();
         $actor->forceFill(['default_tenant_id' => $tenant->id])->save();
-        $sourceId = (int) DB::table('shareholders')->insertGetId([
-            'tenant_id' => $tenant->id,
-            'shareholder_type' => 'individual',
-            'first_name_en' => 'GL20 Mapping Source',
-            'is_active' => true,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $sourceId = $this->createShareHoldingEntry((int) $tenant->id, 'GL20 Mapping Source');
         $mapping = JournalSourceEntityMapping::query()->create([
             'tenant_id' => $tenant->id,
             'legal_entity_id' => $entity->id,
@@ -179,14 +172,7 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
     {
         [$tenant, $actor, $entity, $period, $cash, $equity] = $this->fixture();
         $approver = User::factory()->create();
-        $sourceId = (int) DB::table('shareholders')->insertGetId([
-            'tenant_id' => $tenant->id,
-            'shareholder_type' => 'individual',
-            'first_name_en' => 'GL20 Opening Balance Source',
-            'is_active' => true,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $sourceId = $this->createShareHoldingEntry((int) $tenant->id, 'GL20 Opening Balance Source');
         $mapping = JournalSourceEntityMapping::query()->create([
             'tenant_id' => $tenant->id,
             'legal_entity_id' => $entity->id,
@@ -267,6 +253,47 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
             ->where('source_record_type', 'shareholder')
             ->where('source_reference', (string) $sourceId)
             ->count());
+    }
+
+    private function createShareHoldingEntry(int $tenantId, string $label): string
+    {
+        $now = now();
+        $shareholderId = (int) DB::table('shareholders')->insertGetId([
+            'tenant_id' => $tenantId,
+            'shareholder_type' => 'individual',
+            'first_name_en' => $label,
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $shareClassId = (int) DB::table('share_classes')->insertGetId([
+            'code' => 'GL20-' . strtoupper(bin2hex(random_bytes(5))),
+            'name_en' => 'GL-20 source class',
+            'par_value' => '1.0000',
+            'currency' => 'ETB',
+            'is_active' => true,
+            'is_treasury_eligible' => false,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $holdingId = (int) DB::table('share_holdings')->insertGetId([
+            'shareholder_id' => $shareholderId,
+            'share_class_id' => $shareClassId,
+            'current_quantity' => '1.0000',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $entryId = (int) DB::table('share_holding_entries')->insertGetId([
+            'share_holding_id' => $holdingId,
+            'entry_type' => 'subscription',
+            'quantity' => '1.0000',
+            'balance_before' => '0.0000',
+            'balance_after' => '1.0000',
+            'occurred_at' => $now,
+            'created_at' => $now,
+        ]);
+
+        return 'share_holding_entry:' . $entryId;
     }
 
     private function fixture(): array

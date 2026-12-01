@@ -41,10 +41,10 @@ final class JournalSourceEntityMappingResolver implements JournalSourceReference
     ): void {
         $sourceId = trim($sourceId);
 
-        if ($sourceId === '' || $tenantId < 1 || $legalEntityId < 1 || !$this->supports($sourceType)
-            || !$this->sourceTransactionExists($sourceType, $sourceId, $tenantId)) {
+        if ($legalEntityId < 1) {
             $this->rejectReference();
         }
+        $this->assertSourceTransactionExists($sourceType, $sourceId, $tenantId);
 
         // Serialize validation with mapping revocation/reassignment.
         $mapping = JournalSourceEntityMapping::query()
@@ -64,6 +64,15 @@ final class JournalSourceEntityMappingResolver implements JournalSourceReference
             ->first();
 
         if (!$mapping) {
+            $this->rejectReference();
+        }
+    }
+
+    public function assertSourceTransactionExists(JournalSourceType $sourceType, string $sourceId, int $tenantId): void
+    {
+        $sourceId = trim($sourceId);
+        if ($sourceId === '' || $tenantId < 1 || !$this->supports($sourceType)
+            || !$this->sourceTransactionExists($sourceType, $sourceId, $tenantId)) {
             $this->rejectReference();
         }
     }
