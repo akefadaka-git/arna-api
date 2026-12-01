@@ -204,7 +204,7 @@ class FinancePersistedSourceValidator
 
     private function isLoanReference(?string $type): bool
     {
-        return strtolower(class_basename((string) $type)) === 'loan';
+        return in_array(strtolower(class_basename((string) $type)), ['loan', 'loanrepayment'], true);
     }
 
     private function same(mixed $persisted, mixed $event, string $field): void
