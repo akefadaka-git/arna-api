@@ -48,6 +48,8 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         ]);
 
         $view = $this->createPermission('governance.body.view');
+        $meetingView = $this->createPermission('governance.meeting.view');
+        $meetingCreate = $this->createPermission('governance.meeting.create');
         $this->bodyManagePermission = $this->createPermission('governance.body.manage');
         $this->proxySubmitPermission = $this->createPermission('governance.proxy.submit');
         $this->proxyReviewPermission = $this->createPermission('governance.proxy.review');
@@ -58,7 +60,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $this->admin = $this->createUser('meeting-admin');
         $this->admin->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $this->admin->permissions()->attach([$view->id, $this->bodyManagePermission->id, $this->proxySubmitPermission->id, $this->proxyReviewPermission->id, $this->proxyApprovePermission->id, $this->proxyRejectPermission->id, $this->proxyCreateOwnPermission->id, $this->proxyViewOwnPermission->id]);
+        $this->admin->permissions()->attach([$view->id, $meetingView->id, $meetingCreate->id, $this->bodyManagePermission->id, $this->proxySubmitPermission->id, $this->proxyReviewPermission->id, $this->proxyApprovePermission->id, $this->proxyRejectPermission->id, $this->proxyCreateOwnPermission->id, $this->proxyViewOwnPermission->id]);
         $this->admin->load('permissions');
 
         $this->plainUser = $this->createUser('meeting-plain');
