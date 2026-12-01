@@ -87,4 +87,16 @@ final class PublicCorporateSiteRootTest extends TestCase
             ->assertSee('ARNA corporate website')
             ->assertSee('package is not installed');
     }
+    public function test_api_fallback_uses_the_canonical_shared_platform_brand_assets(): void
+    {
+        $response = $this->get('/');
+
+        $response->assertStatus(503)
+            ->assertSee('https://www.maalearna.com.et/logo.png')
+            ->assertSee('https://www.maalearna.com.et/favicon.png')
+            ->assertSee('ARNA API | ዓርና')
+            ->assertDontSee('/arna-logo.svg')
+            ->assertDontSee('/favicon.svg');
+    }
+
 }
