@@ -265,6 +265,27 @@ final class ProductionIdentityImporterTest extends TestCase
     }
 
     #[Test]
+    public function it_requires_shareholder_create_permission_before_inserting_register_rows(): void
+    {
+        [$tenant, $actor, $existingUser] = $this->identityImportActors();
+        $role = Role::query()->where('slug', 'production-identity-manager-'.$tenant->getKey())->firstOrFail();
+        $permissionId = Permission::query()->where('slug', 'shareholder.create')->value('id');
+        DB::table('role_has_permissions')
+            ->where('role_id', $role->getKey())
+            ->where('permission_id', $permissionId)
+            ->delete();
+
+        $record = $this->individualRecord($tenant, $existingUser, 'REG-DENIED-001', 'SH-9032');
+        $result = app(ProductionIdentityImporter::class)->import([$record], $actor);
+
+        $this->assertFalse($result['complete']);
+        $this->assertSame(1, $result['counts']['rejected']);
+        $this->assertDatabaseCount('people', 0);
+        $this->assertDatabaseCount('shareholders', 0);
+        $this->assertDatabaseCount('production_identity_import_records', 0);
+    }
+
+    #[Test]
     public function skip_disposition_records_provenance_without_creating_identity_or_shareholder_rows(): void
     {
         [$tenant, $actor] = $this->identityImportActors();
