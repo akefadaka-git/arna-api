@@ -18,6 +18,23 @@ final class FinanceSubledgerInboxService
      * events remain quarantined until a separately approved posting adapter and
      * source-to-account mapping are registered.
      */
+    /**
+     * Persist the canonical versioned event envelope through the existing
+     * idempotent inbox. The legacy signature remains for existing callers.
+     */
+    public function receiveEnvelope(FinanceSourceEventEnvelope $envelope): array
+    {
+        return $this->receive(
+            $envelope->tenantId,
+            $envelope->sourceType,
+            $envelope->sourceEventId,
+            $envelope->sourceEventVersion,
+            $envelope->eventType,
+            $envelope->toInboxPayload(),
+            $envelope->evidenceRefs[0] ?? null,
+        );
+    }
+
     public function receive(
         int $tenantId,
         string $sourceType,
