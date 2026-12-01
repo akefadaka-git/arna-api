@@ -120,8 +120,13 @@ final class ProductionIdentityManifest
                 if (! empty($record['representative_user_id'])) {
                     $errors[] = "Record {$row}: individual cannot use representative_user_id.";
                 }
-            } elseif (! $this->hasName($record, ['entity_name_am', 'entity_name_en'])) {
-                $errors[] = "Record {$row}: legal entity requires an Amharic or English entity name.";
+            } else {
+                if ($this->hasName($record, ['first_name_am', 'father_name_am', 'grandfather_name_am', 'first_name_en', 'father_name_en', 'grandfather_name_en'])) {
+                    $errors[] = "Record {$row}: legal entities cannot contain natural-person name fields.";
+                }
+                if (! $this->hasName($record, ['entity_name_am', 'entity_name_en'])) {
+                    $errors[] = "Record {$row}: legal entity requires an Amharic or English entity name.";
+                }
             }
 
             if ($disposition === 'insert' && $type === 'individual' && empty($record['existing_user_id'])) {
