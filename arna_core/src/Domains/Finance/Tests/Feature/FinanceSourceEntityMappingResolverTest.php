@@ -143,6 +143,7 @@ final class FinanceSourceEntityMappingResolverTest extends TestCase
             $registry->assertValid(JournalSourceType::WALLET, $walletSourceId, (int) $tenant->id, (int) $entity->id);
             $registry->assertValid(JournalSourceType::LOAN, $loanSourceId, (int) $tenant->id, (int) $entity->id);
         });
+        $this->assertSame(2, JournalSourceEntityMapping::query()->where('tenant_id', $tenant->id)->count());
     }
 
     #[Test]
