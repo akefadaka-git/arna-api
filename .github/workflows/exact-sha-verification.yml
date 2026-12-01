@@ -85,7 +85,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_mysql, tokenizer, xml, zip
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pcntl, pdo, pdo_mysql, tokenizer, xml, zip
           coverage: none
       - name: Prepare isolated CI environment
         env:
@@ -116,6 +116,10 @@ jobs:
           php artisan config:clear
           php artisan migrate:fresh --force
           php artisan migrate:status | tee artifacts/mysql-migration-status.txt
+      - name: Run Organization hierarchy concurrency regression on MySQL
+        env:
+          ARNA_RUN_MYSQL_CONCURRENCY: "1"
+        run: php artisan test --compact tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php
       - name: Upload MySQL migration evidence
         if: always()
         uses: actions/upload-artifact@v4
