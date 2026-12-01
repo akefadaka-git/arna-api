@@ -108,25 +108,41 @@ return new class extends Migration
             }
         }
 
-        // Idempotent FK installation supports a retry after partial MySQL DDL.
-        foreach ($committeeTables as $tableName => $constraint) {
-            if (!Schema::hasTable($tableName)) {
-                continue;
-            }
-            $alreadyInstalled = collect(Schema::getForeignKeys($tableName))->contains(
-                static fn (array $foreignKey): bool => ($foreignKey['name'] ?? null) === $constraint
-            );
-            if (!$alreadyInstalled) {
-                Schema::table($tableName, function (Blueprint $table) use ($constraint): void {
-                    $table->foreign(['tenant_id', 'election_id'], $constraint)
-                        ->references(['tenant_id', 'id'])->on('governance_elections')->restrictOnDelete();
-                });
+        // SQLite is a disposable unit-test backend. Do not add constraints
+        // to legacy committee tables there: SQLite cannot drop named foreign
+        // keys during DatabaseMigrations teardown. Production MySQL retains
+        // the tenant-scoped constraints and retry-safe installation.
+        if (Schema::getConnection()->getDriverName() !== 'sqlite') {
+            foreach ($committeeTables as $tableName => $constraint) {
+                if (!Schema::hasTable($tableName)) {
+                    continue;
+                }
+                $alreadyInstalled = collect(Schema::getForeignKeys($tableName))->contains(
+                    static fn (array $foreignKey): bool => ($foreignKey['name'] ?? null) === $constraint
+                );
+                if (!$alreadyInstalled) {
+                    Schema::table($tableName, function (Blueprint $table) use ($constraint): void {
+                        $table->foreign(['tenant_id', 'election_id'], $constraint)
+                            ->references(['tenant_id', 'id'])->on('governance_elections')->restrictOnDelete();
+                    });
+                }
             }
         }
     }
 
     public function down(): void
     {
+        // Unit tests use an isolated SQLite database and DatabaseMigrations
+        // rolls migrations back after each test. Remove this migration's
+        // disposable foundation tables there; production schemas remain
+        // forward-only and must be recovered from a verified backup.
+        if (Schema::getConnection()->getDriverName() === 'sqlite') {
+            Schema::dropIfExists('governance_election_lifecycle_transitions');
+            Schema::dropIfExists('governance_elections');
+
+            return;
+        }
+
         throw new \LogicException('Election lifecycle schema is forward-only; recover through a verified database backup, not migration rollback.');
     }
 };

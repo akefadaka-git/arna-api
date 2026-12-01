@@ -61,19 +61,24 @@ return new class extends Migration
             }
         });
 
-        $electionForeignKeys = collect(Schema::getForeignKeys('governance_elections'));
-        if (!$electionForeignKeys->contains(static fn (array $foreignKey): bool => ($foreignKey['name'] ?? null) === 'gov_elections_authority_evidence_fk')) {
-            Schema::table('governance_elections', function (Blueprint $table): void {
-                $table->foreign('authority_evidence_id', 'gov_elections_authority_evidence_fk')
-                    ->references('id')->on('governance_election_authority_evidence')->restrictOnDelete();
-            });
-        }
-        $electionForeignKeys = collect(Schema::getForeignKeys('governance_elections'));
-        if (!$electionForeignKeys->contains(static fn (array $foreignKey): bool => ($foreignKey['name'] ?? null) === 'gov_elections_authority_verifier_fk')) {
-            Schema::table('governance_elections', function (Blueprint $table): void {
-                $table->foreign('authority_verified_by', 'gov_elections_authority_verifier_fk')
-                    ->references('id')->on('users')->restrictOnDelete();
-            });
+        // SQLite is used only as a disposable unit-test backend. Keep the
+        // production foreign-key constraints on MySQL, where the migration's
+        // forward-only schema lifecycle is enforced and verified.
+        if (Schema::getConnection()->getDriverName() !== 'sqlite') {
+            $electionForeignKeys = collect(Schema::getForeignKeys('governance_elections'));
+            if (!$electionForeignKeys->contains(static fn (array $foreignKey): bool => ($foreignKey['name'] ?? null) === 'gov_elections_authority_evidence_fk')) {
+                Schema::table('governance_elections', function (Blueprint $table): void {
+                    $table->foreign('authority_evidence_id', 'gov_elections_authority_evidence_fk')
+                        ->references('id')->on('governance_election_authority_evidence')->restrictOnDelete();
+                });
+            }
+            $electionForeignKeys = collect(Schema::getForeignKeys('governance_elections'));
+            if (!$electionForeignKeys->contains(static fn (array $foreignKey): bool => ($foreignKey['name'] ?? null) === 'gov_elections_authority_verifier_fk')) {
+                Schema::table('governance_elections', function (Blueprint $table): void {
+                    $table->foreign('authority_verified_by', 'gov_elections_authority_verifier_fk')
+                        ->references('id')->on('users')->restrictOnDelete();
+                });
+            }
         }
 
         if (!Schema::hasTable('governance_election_committee_members')) {
@@ -119,6 +124,27 @@ return new class extends Migration
 
     public function down(): void
     {
+        // The SQLite test database is disposable. Remove only the schema
+        // introduced by this migration so DatabaseMigrations can isolate
+        // tests without weakening the production forward-only safeguard.
+        if (Schema::getConnection()->getDriverName() === 'sqlite') {
+            Schema::table('governance_elections', function (Blueprint $table): void {
+                $table->dropIndex(['authority_evidence_id']);
+                $table->dropIndex(['authority_verified_by']);
+                $table->dropColumn([
+                    'authority_evidence_id',
+                    'authority_verified_by',
+                    'authority_verified_at',
+                    'authority_verification_reason',
+                ]);
+            });
+
+            Schema::dropIfExists('governance_election_committee_members');
+            Schema::dropIfExists('governance_election_authority_evidence');
+
+            return;
+        }
+
         throw new LogicException('Election authority and committee appointment schema is forward-only; recover through a verified database backup.');
     }
 };

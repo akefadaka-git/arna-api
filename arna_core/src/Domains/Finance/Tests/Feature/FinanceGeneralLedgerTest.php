@@ -48,7 +48,7 @@ final class FinanceGeneralLedgerTest extends TestCase
     #[Test]
     public function test_store_journal_request_validation_data_override_is_public(): void
     {
-        $method = new \ReflectionMethod(StoreJournalRequest::class, 'validationData');
+        $method = new \\ReflectionMethod(StoreJournalRequest::class, 'validationData');
 
         $this->assertTrue($method->isPublic());
     }
@@ -584,9 +584,12 @@ final class FinanceGeneralLedgerTest extends TestCase
             $message = strtolower($exception->getMessage());
             $this->assertTrue(
                 str_contains($message, 'journal_entries_single_reversal_unique')
-                || str_contains($message, 'journal_entries.tenant_id, journal_entries.legal_entity_id, journal_entries.reversal_of_id')
-                || str_contains($message, 'duplicate entry'),
-                'The database must reject a duplicate reversal through the unique tenant/entity/original-journal key.',
+                || (
+                    str_contains($message, 'journal_entries.tenant_id')
+                    && str_contains($message, 'journal_entries.legal_entity_id')
+                    && str_contains($message, 'journal_entries.reversal_of_id')
+                ),
+                'The database must reject a duplicate reversal using the unique reversal key.'
             );
         }
 

@@ -34,8 +34,8 @@ final class AccountingPeriodService
             $overlap = AccountingPeriod::query()
                 ->where('tenant_id', $tenantId)
                 ->where('legal_entity_id', $entity->id)
-                ->where('starts_on', '<=', $data['ends_on'])
-                ->where('ends_on', '>=', $data['starts_on'])
+                ->whereDate('starts_on', '<=', $data['ends_on'])
+                ->whereDate('ends_on', '>=', $data['starts_on'])
                 ->exists();
 
             if ($overlap) {

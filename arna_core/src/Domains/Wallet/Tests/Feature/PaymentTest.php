@@ -14,6 +14,7 @@ use MaaleArna\Arna\Core\Domains\Wallet\Models\Payment;
 use MaaleArna\Arna\Core\Domains\Wallet\Models\Wallet;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Tests\TestCase;
+use Tests\Concerns\IssuesAdaptiveStepUpGrantsForHttpTests;
 
 /**
  * PaymentTest
@@ -122,6 +123,8 @@ use Tests\TestCase;
  */
 final class PaymentTest extends TestCase
 {
+    use IssuesAdaptiveStepUpGrantsForHttpTests;
+
     use RefreshDatabase;
 
     private Tenant $tenant;

@@ -603,6 +603,19 @@ return Application::configure(basePath: dirname(__DIR__))
                 return null;
             }
 
+            // The MySQL hierarchy concurrency regression needs the actual
+            // driver error, but production responses must remain generic.
+            // Emit SQL template and driver metadata only in the test environment;
+            // never include bound values or expose this detail to the HTTP client.
+            if ($e instanceof QueryException && app()->environment('testing')) {
+                logger()->channel('stderr')->error('ARNA test-only database exception', [
+                    'sqlstate' => $e->errorInfo[0] ?? null,
+                    'driver_code' => $e->errorInfo[1] ?? null,
+                    'driver_message' => $e->errorInfo[2] ?? null,
+                    'sql' => $e->getSql(),
+                ]);
+            }
+
             // Compute the canonical error code, message, and status code.
             [$code, $message, $status] = arna_resolve_error($e);
 

@@ -18,6 +18,7 @@ use MaaleArna\Arna\Core\Domains\Wallet\Models\Wallet;
 use MaaleArna\Arna\Core\Domains\Wallet\Models\WalletEntry;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Tests\TestCase;
+use Tests\Concerns\IssuesAdaptiveStepUpGrantsForHttpTests;
 
 /**
  * AllocationTest
@@ -149,6 +150,8 @@ use Tests\TestCase;
  */
 final class AllocationTest extends TestCase
 {
+    use IssuesAdaptiveStepUpGrantsForHttpTests;
+
     use RefreshDatabase;
 
     private Tenant $tenant;
