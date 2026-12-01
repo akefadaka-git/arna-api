@@ -42,12 +42,17 @@ final class ProductionIdentityManifest
                 continue;
             }
 
-            foreach (['source_reference', 'source_record_key', 'record_type', 'tenant_id', 'shareholder_number', 'disposition', 'reason', 'evidence_reference'] as $field) {
-                if (! isset($record[$field]) || ! is_string($record[$field]) && ! is_int($record[$field]) || trim((string) $record[$field]) === '') {
-                    $errors[] = "Record {$row}: {$field} is required.";
+            foreach (['source_reference', 'source_record_key', 'shareholder_number', 'disposition', 'reason', 'evidence_reference'] as $field) {
+                if (! isset($record[$field]) || ! is_string($record[$field]) || trim($record[$field]) === '') {
+                    $errors[] = "Record {$row}: {$field} must be a non-empty string.";
                 }
             }
-
+            if (! isset($record['record_type']) || ! is_string($record['record_type']) || trim($record['record_type']) === '') {
+                $errors[] = "Record {$row}: record_type must be a non-empty string.";
+            }
+            if (! isset($record['tenant_id']) || ! is_int($record['tenant_id'])) {
+                $errors[] = "Record {$row}: tenant_id must be an integer.";
+            }
             $type = $record['record_type'] ?? null;
             if (! is_string($type) || ! in_array($type, self::ENTITY_TYPES, true)) {
                 $errors[] = "Record {$row}: record_type is not an approved ShareholderType.";
