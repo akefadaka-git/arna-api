@@ -73,6 +73,42 @@ final class ProductionIdentityImporterTest extends TestCase
     }
 
     #[Test]
+    public function it_never_moves_the_permanent_shareholder_sequence_behind_existing_reservations(): void
+    {
+        [$tenant, $actor, $existingUser] = $this->identityImportActors();
+        DB::table('shareholder_number_sequences')->insert([
+            'tenant_id' => $tenant->getKey(),
+            'next_number' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('shareholder_number_reservations')->insert([
+            'tenant_id' => $tenant->getKey(),
+            'number_sequence' => 9500,
+            'shareholder_number' => 'SH-9500',
+            'shareholder_id' => null,
+            'reserved_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $record = $this->individualRecord($tenant, $existingUser, 'REG-SEQ-001', 'SH-9400');
+        $result = app(ProductionIdentityImporter::class)->import([$record], $actor);
+
+        $this->assertTrue($result['complete']);
+        $this->assertDatabaseHas('shareholder_number_sequences', [
+            'tenant_id' => $tenant->getKey(),
+            'next_number' => 9501,
+        ]);
+        $this->assertDatabaseHas('shareholder_number_reservations', [
+            'tenant_id' => $tenant->getKey(),
+            'number_sequence' => 9500,
+            'shareholder_number' => 'SH-9500',
+            'shareholder_id' => null,
+        ]);
+    }
+
+    #[Test]
     public function it_rejects_changed_source_content_without_updating_the_previously_imported_record(): void
     {
         [$tenant, $actor, $existingUser] = $this->identityImportActors();
