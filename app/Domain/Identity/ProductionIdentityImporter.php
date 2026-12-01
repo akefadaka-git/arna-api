@@ -305,7 +305,14 @@ final class ProductionIdentityImporter
             'updated_at' => now(),
         ]);
 
-        $nextNumber = max((int) $sequence->next_number, $sequenceNumber + 1);
+        $highestReserved = (int) DB::table('shareholder_number_reservations')
+            ->where('tenant_id', $tenantId)
+            ->max('number_sequence');
+        $nextNumber = max(
+            (int) $sequence->next_number,
+            $highestReserved + 1,
+            $sequenceNumber + 1,
+        );
         if ($nextNumber !== (int) $sequence->next_number) {
             DB::table('shareholder_number_sequences')->where('tenant_id', $tenantId)->update([
                 'next_number' => $nextNumber,
