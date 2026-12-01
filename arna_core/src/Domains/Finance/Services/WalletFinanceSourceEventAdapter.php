@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaaleArna\Arna\Core\Domains\Finance\Services;
+
+use Illuminate\Support\Facades\Log;
+use MaaleArna\Arna\Core\Domains\Finance\Enums\JournalSourceType;
+use MaaleArna\Arna\Core\Domains\Wallet\Events\ObligationRecorded;
+use MaaleArna\Arna\Core\Domains\Wallet\Events\PaymentAllocated;
+use MaaleArna\Arna\Core\Domains\Wallet\Events\PaymentReceived;
+use Throwable;
+
+/**
+ * Captures committed Wallet facts in the Finance inbox.
+ *
+ * Intake deliberately does not create journals. Every event remains
+ * quarantined until the relevant source-to-account mapping and accounting
+ * treatment have been explicitly approved and registered.
+ */
+final class WalletFinanceSourceEventAdapter
+{
+    private const VERSION = '1';
+
+    public function __construct(
+        private readonly FinanceSubledgerInboxService $inbox,
+    ) {
+    }
+
+    public function paymentReceived(PaymentReceived $event): void
+    {
+        $payment = $event->payment;
+        $payment->loadMissing('wallet');
+        $wallet = $payment->wallet;
+
+        $this->capture(
+            $wallet === null ? 0 : (int) $wallet->tenant_id,
+            'payment:' . (string) $payment->getKey(),
+            'wallet.payment.received',
+            [
+                'source_record' => ['type' => 'wallet_payment', 'id' => (string) $payment->getKey()],
+                'correlation' => [
+                    'wallet_id' => (int) $payment->wallet_id,
+                    'payment_id' => (int) $payment->getKey(),
+                    'wallet_reference_type' => $payment->reference_type,
+                    'wallet_reference_id' => $payment->reference_id,
+                ],
+                'payment' => [
+                    'currency' => strtoupper((string) $payment->currency),
+                    'amount' => (string) $payment->amount,
+                    'received_at' => $payment->received_at?->toIso8601String(),
+                ],
+            ],
+        );
+    }
+
+    public function obligationRecorded(ObligationRecorded $event): void
+    {
+        $obligation = $event->obligation;
+        $obligation->loadMissing('wallet');
+        $wallet = $obligation->wallet;
+
+        $this->capture(
+            $wallet === null ? 0 : (int) $wallet->tenant_id,
+            'obligation:' . (string) $obligation->getKey(),
+            'wallet.obligation.recorded',
+            [
+                'source_record' => ['type' => 'wallet_obligation', 'id' => (string) $obligation->getKey()],
+                'correlation' => [
+                    'wallet_id' => (int) $obligation->wallet_id,
+                    'wallet_obligation_id' => (int) $obligation->getKey(),
+                    'wallet_reference_type' => $obligation->reference_type,
+                    'wallet_reference_id' => $obligation->reference_id,
+                ],
+                'obligation' => [
+                    'component' => (string) ($obligation->getAttributes()['component'] ?? ''),
+                    'currency' => strtoupper((string) $obligation->currency),
+                    'original_amount' => (string) $obligation->original_amount,
+                    'occurred_at' => $obligation->occurred_at?->toIso8601String(),
+                    'due_at' => $obligation->due_at?->toIso8601String(),
+                ],
+            ],
+        );
+    }
+
+    public function paymentAllocated(PaymentAllocated $event): void
+    {
+        $allocation = $event->allocation;
+        $allocation->loadMissing(['wallet', 'payment']);
+        $wallet = $allocation->wallet;
+        $payment = $allocation->payment;
+
+        $this->capture(
+            $wallet === null ? 0 : (int) $wallet->tenant_id,
+            'allocation:' . (string) $allocation->getKey(),
+            'wallet.payment.allocated',
+            [
+                'source_record' => ['type' => 'wallet_payment_allocation', 'id' => (string) $allocation->getKey()],
+                'correlation' => [
+                    'wallet_id' => (int) $allocation->wallet_id,
+                    'payment_id' => (int) $allocation->payment_id,
+                    'wallet_obligation_id' => (int) $allocation->obligation_id,
+                ],
+                'allocation' => [
+                    'amount' => (string) $allocation->amount,
+                    'currency' => $payment === null ? null : strtoupper((string) $payment->currency),
+                    'allocated_at' => $allocation->allocated_at?->toIso8601String(),
+                ],
+            ],
+        );
+    }
+
+    private function capture(int $tenantId, string $eventId, string $eventType, array $payload): void
+    {
+        if ($tenantId < 1) {
+            Log::error('Finance could not capture a Wallet event without a trusted tenant relation.', [
+                'source_event_id' => $eventId,
+                'event_type' => $eventType,
+            ]);
+
+            return;
+        }
+
+        try {
+            $this->inbox->receive(
+                $tenantId,
+                JournalSourceType::WALLET->value,
+                $eventId,
+                self::VERSION,
+                $eventType,
+                $payload,
+            );
+        } catch (Throwable $exception) {
+            // Wallet has already committed its business transaction. Do not
+            // turn a downstream Finance intake failure into a false rollback.
+            Log::error('Finance Wallet source-event capture failed after source commit.', [
+                'tenant_id' => $tenantId,
+                'source_event_id' => $eventId,
+                'event_type' => $eventType,
+                'exception' => $exception::class,
+            ]);
+        }
+    }
+}

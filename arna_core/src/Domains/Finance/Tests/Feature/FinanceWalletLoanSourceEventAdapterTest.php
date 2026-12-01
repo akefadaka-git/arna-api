@@ -1,0 +1,171 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaaleArna\Arna\Core\Domains\Finance\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+use MaaleArna\Arna\Core\Domains\Finance\Enums\JournalSourceType;
+use MaaleArna\Arna\Core\Domains\Finance\Models\FinanceInboxEvent;
+use MaaleArna\Arna\Core\Domains\Finance\Models\JournalEntry;
+use MaaleArna\Arna\Core\Domains\Finance\Services\JournalEntryService;
+use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceReferenceResolverRegistry;
+use MaaleArna\Arna\Core\Domains\Finance\Services\SubledgerIntegrationService;
+use MaaleArna\Arna\Core\Domains\Finance\Services\WalletFinanceSourceEventAdapter;
+use MaaleArna\Arna\Core\Domains\Finance\Services\LoanFinanceSourceEventAdapter;
+use MaaleArna\Arna\Core\Domains\Loan\Events\LoanDisbursed;
+use MaaleArna\Arna\Core\Domains\Loan\Events\LoanRepaymentRecorded;
+use MaaleArna\Arna\Core\Domains\Loan\Models\Loan;
+use MaaleArna\Arna\Core\Domains\Wallet\Events\ObligationRecorded;
+use MaaleArna\Arna\Core\Domains\Wallet\Events\PaymentAllocated;
+use MaaleArna\Arna\Core\Domains\Wallet\Events\PaymentReceived;
+use MaaleArna\Arna\Core\Domains\Wallet\Models\Obligation;
+use MaaleArna\Arna\Core\Domains\Wallet\Models\Payment;
+use MaaleArna\Arna\Core\Domains\Wallet\Models\PaymentAllocation;
+use MaaleArna\Arna\Core\Domains\Wallet\Models\Wallet;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
+
+final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
+{
+    use RefreshDatabase;
+
+    #[Test]
+    public function it_captures_wallet_and_loan_facts_with_shared_payment_and_obligation_keys(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+
+        $wallet = new Wallet();
+        $wallet->forceFill([
+            'id' => 701,
+            'tenant_id' => (int) $tenant->id,
+            'currency' => 'ETB',
+        ]);
+
+        $payment = new Payment();
+        $payment->forceFill([
+            'id' => 901,
+            'wallet_id' => 701,
+            'currency' => 'ETB',
+            'amount' => '50.0000',
+            'unapplied_amount' => '0.0000',
+            'received_at' => '2026-12-01 10:00:00',
+            'reference_type' => 'Loan',
+            'reference_id' => '501',
+        ]);
+        $payment->setRelation('wallet', $wallet);
+
+        $obligation = new Obligation();
+        $obligation->forceFill([
+            'id' => 801,
+            'wallet_id' => 701,
+            'component' => 'loan_principal',
+            'currency' => 'ETB',
+            'original_amount' => '100.0000',
+            'outstanding_amount' => '50.0000',
+            'occurred_at' => '2026-12-01 09:00:00',
+            'reference_type' => 'Loan',
+            'reference_id' => '501',
+        ]);
+        $obligation->setRelation('wallet', $wallet);
+
+        $allocation = new PaymentAllocation();
+        $allocation->forceFill([
+            'id' => 1001,
+            'wallet_id' => 701,
+            'payment_id' => 901,
+            'obligation_id' => 801,
+            'amount' => '50.0000',
+            'allocated_at' => '2026-12-01 10:01:00',
+        ]);
+        $allocation->setRelation('wallet', $wallet);
+        $allocation->setRelation('payment', $payment);
+
+        $loan = new Loan();
+        $loan->forceFill([
+            'id' => 501,
+            'tenant_id' => (int) $tenant->id,
+            'borrower_shareholder_id' => 301,
+            'loan_product_id' => 41,
+            'principal_amount' => '100.0000',
+            'currency' => 'ETB',
+            'disbursement_date' => '2026-11-01 09:00:00',
+        ]);
+
+        $walletAdapter = app(WalletFinanceSourceEventAdapter::class);
+        $loanAdapter = app(LoanFinanceSourceEventAdapter::class);
+
+        $walletAdapter->paymentReceived(new PaymentReceived($payment));
+        $walletAdapter->obligationRecorded(new ObligationRecorded($obligation));
+        $walletAdapter->paymentAllocated(new PaymentAllocated($allocation));
+        $loanAdapter->disbursed(new LoanDisbursed($loan, 701, 801));
+        $loanAdapter->repaymentRecorded(new LoanRepaymentRecorded($loan, $payment, [$allocation], '50.0000'));
+
+        // Replaying the same immutable Wallet event is idempotent.
+        $walletAdapter->paymentReceived(new PaymentReceived($payment));
+
+        $this->assertSame(5, FinanceInboxEvent::query()->where('tenant_id', $tenant->id)->count());
+
+        $walletPayment = FinanceInboxEvent::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('source_type', JournalSourceType::WALLET->value)
+            ->where('event_type', 'wallet.payment.received')
+            ->firstOrFail();
+        $walletObligation = FinanceInboxEvent::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('source_type', JournalSourceType::WALLET->value)
+            ->where('event_type', 'wallet.obligation.recorded')
+            ->firstOrFail();
+        $walletAllocation = FinanceInboxEvent::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('source_type', JournalSourceType::WALLET->value)
+            ->where('event_type', 'wallet.payment.allocated')
+            ->firstOrFail();
+        $loanDisbursement = FinanceInboxEvent::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('source_type', JournalSourceType::LOAN->value)
+            ->where('event_type', 'loan.disbursement.recorded')
+            ->firstOrFail();
+        $loanRepayment = FinanceInboxEvent::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('source_type', JournalSourceType::LOAN->value)
+            ->where('event_type', 'loan.repayment.recorded')
+            ->firstOrFail();
+
+        $this->assertSame(901, $walletPayment->payload['correlation']['payment_id']);
+        $this->assertSame(801, $walletObligation->payload['correlation']['wallet_obligation_id']);
+        $this->assertSame(901, $walletAllocation->payload['correlation']['payment_id']);
+        $this->assertSame(801, $walletAllocation->payload['correlation']['wallet_obligation_id']);
+        $this->assertSame(801, $loanDisbursement->payload['correlation']['wallet_obligation_id']);
+        $this->assertSame(901, $loanRepayment->payload['correlation']['payment_id']);
+        $this->assertTrue($loanRepayment->payload['correlation']['correlation_consistent']);
+        $this->assertSame(1001, $loanRepayment->payload['repayment']['allocations'][0]['allocation_id']);
+
+        foreach ([$walletPayment, $walletObligation, $walletAllocation, $loanDisbursement, $loanRepayment] as $inboxEvent) {
+            $this->assertSame(FinanceInboxEvent::QUARANTINED, $inboxEvent->status);
+            $this->assertNull($inboxEvent->journal_id);
+        }
+
+        $this->assertSame(0, JournalEntry::query()->count());
+    }
+
+    #[Test]
+    public function no_wallet_loan_or_shareholder_source_can_post_without_a_registered_accounting_adapter(): void
+    {
+        $posting = new SubledgerIntegrationService(
+            new JournalEntryService(new JournalSourceReferenceResolverRegistry()),
+            [],
+        );
+
+        foreach ([JournalSourceType::WALLET, JournalSourceType::LOAN, JournalSourceType::SHAREHOLDER] as $sourceType) {
+            try {
+                $posting->postSource($sourceType, 1, 1, 1, 'source-100');
+                $this->fail('A source without an approved posting adapter must remain disabled.');
+            } catch (ValidationException) {
+                $this->assertTrue(true);
+            }
+        }
+    }
+}

@@ -31,6 +31,8 @@ use MaaleArna\Arna\Core\Domains\Finance\Listeners\AuditFinanceLifecycleEvent;
 use MaaleArna\Arna\Core\Domains\Finance\Listeners\PersistFinanceJournalPostedOutbox;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceOutboxDispatcher;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceSubledgerInboxService;
+use MaaleArna\Arna\Core\Domains\Finance\Services\WalletFinanceSourceEventAdapter;
+use MaaleArna\Arna\Core\Domains\Finance\Services\LoanFinanceSourceEventAdapter;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceIntegrationHealthService;
 use MaaleArna\Arna\Core\Domains\Finance\Contracts\FinanceIntelligenceProviderContract;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceIntelligenceService;
@@ -55,6 +57,11 @@ use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceConsolidationService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceConsolidationMappingService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceExchangeRateService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceCurrencyConverter;
+use MaaleArna\Arna\Core\Domains\Wallet\Events\PaymentReceived;
+use MaaleArna\Arna\Core\Domains\Wallet\Events\ObligationRecorded;
+use MaaleArna\Arna\Core\Domains\Wallet\Events\PaymentAllocated;
+use MaaleArna\Arna\Core\Domains\Loan\Events\LoanDisbursed;
+use MaaleArna\Arna\Core\Domains\Loan\Events\LoanRepaymentRecorded;
 
 final class FinanceServiceProvider extends ServiceProvider
 {
@@ -80,6 +87,8 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->singleton(FinanceCurrencyConverter::class);
         $this->app->singleton(FinanceOutboxDispatcher::class);
         $this->app->singleton(FinanceSubledgerInboxService::class);
+        $this->app->singleton(WalletFinanceSourceEventAdapter::class);
+        $this->app->singleton(LoanFinanceSourceEventAdapter::class);
         $this->app->singleton(FinanceIntegrationHealthService::class);
         $this->app->singleton(FinanceIntelligenceProviderContract::class, UnavailableFinanceIntelligenceProvider::class);
         $this->app->singleton(FinanceIntelligenceService::class);
@@ -110,6 +119,14 @@ final class FinanceServiceProvider extends ServiceProvider
         if (!(bool) config('finance.enabled', true)) {
             return;
         }
+
+        // Capture committed operational facts for correlation in the Finance
+        // inbox. These listeners do not register posting adapters or create GL journals.
+        Event::listen(PaymentReceived::class, [WalletFinanceSourceEventAdapter::class, 'paymentReceived']);
+        Event::listen(ObligationRecorded::class, [WalletFinanceSourceEventAdapter::class, 'obligationRecorded']);
+        Event::listen(PaymentAllocated::class, [WalletFinanceSourceEventAdapter::class, 'paymentAllocated']);
+        Event::listen(LoanDisbursed::class, [LoanFinanceSourceEventAdapter::class, 'disbursed']);
+        Event::listen(LoanRepaymentRecorded::class, [LoanFinanceSourceEventAdapter::class, 'repaymentRecorded']);
 
         $this->loadMigrationsFrom(__DIR__ . '/../Database/Migrations');
         $this->loadDomainRoutes();
