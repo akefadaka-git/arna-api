@@ -132,8 +132,30 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         // forked HTTP workers. Without E in variables_order, DB_CONNECTION
         // falls back to the application's sqlite default despite being passed
         // in proc_open's environment array.
+        $driverProbePath = tempnam(sys_get_temp_dir(), 'arna-org-driver-probe-');
+        $driverLogPath = tempnam(sys_get_temp_dir(), 'arna-org-driver-log-');
+        $driverProbe = "<?php\n"
+            ."register_shutdown_function(static function (): void {\n"
+             ."    \$driver = null;\n"
+             ."    \$error = null;\n"
+            ."    try {\n"
+             ."        \$driver = \\Illuminate\\Support\\Facades\\DB::connection()->getDriverName();\n"
+             ."    } catch (\\Throwable \$exception) {\n"
+             ."        \$error = \$exception::class;\n"
+            ."    }\n"
+             ."    \$record = [\n"
+             ."        'request_id' => \$_SERVER['HTTP_X_REQUEST_ID'] ?? null,\n"
+             ."        'method' => \$_SERVER['REQUEST_METHOD'] ?? null,\n"
+             ."        'uri' => \$_SERVER['REQUEST_URI'] ?? null,\n"
+             ."        'driver' => \$driver,\n"
+             ."        'error' => \$error,\n"
+            ."    ];\n"
+             ."    file_put_contents(".var_export($driverLogPath, true).", json_encode($record, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR).PHP_EOL, FILE_APPEND | LOCK_EX);\n"
+            ."});\n";
+        file_put_contents($driverProbePath, $driverProbe);
+
         $server = proc_open(
-            [PHP_BINARY, '-d', 'variables_order=EGPCS', '-S', '127.0.0.1:'.$port, '-t', public_path(), public_path('index.php')],
+            [PHP_BINARY, '-d', 'variables_order=EGPCS', '-d', 'auto_prepend_file='.$driverProbePath, '-S', '127.0.0.1:'.$port, '-t', public_path(), public_path('index.php')],
             $descriptors,
             $pipes,
             base_path(),
@@ -141,6 +163,8 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         );
         if (! is_resource($server)) {
             @unlink($logPath);
+            @unlink($driverProbePath);
+            @unlink($driverLogPath);
             throw new RuntimeException('Could not start the local HTTP server for Organization concurrency requests.');
         }
 
@@ -226,9 +250,32 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 $outcomes,
             );
             $serverLog = (string) @file_get_contents($logPath);
+            $driverRecords = array_values(array_filter(
+                array_map(
+                    static function (string $line): array {
+                        $record = json_decode($line, true);
+                        return is_array($record) ? $record : [];
+                    },
+                    file($driverLogPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [],
+                ),
+                static fn (array $record): bool => in_array(
+                    $record['request_id'] ?? null,
+                    array_column(array_filter($outcomes, 'is_array'), 'request_id'),
+                    true,
+                ),
+            ));
             $diagnostics = 'Parent logging channel: '.json_encode($parentLogChannel)
                 .' HTTP outcomes (complete response bodies and request IDs): '.json_encode($outcomes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                .' Child HTTP worker resolved database drivers: '.json_encode($driverRecords, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
                 .' Full child HTTP server stdout/stderr (including Laravel exception and SQL diagnostics): '.$serverLog;
+
+            // Emit success-path evidence too: the prior version retained full
+            // request details only inside assertion messages, so successful
+            // runs discarded the runtime request IDs and response correlation.
+            fwrite(STDOUT, 'ARNA_MYSQL_CONCURRENCY_EVIDENCE '.json_encode([
+                'http_outcomes' => $outcomes,
+                'child_worker_database_drivers' => $driverRecords,
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR).PHP_EOL);
 
             foreach ($outcomes as $outcome) {
                 if (is_array($outcome) && (int) ($outcome['status'] ?? 0) >= 500) {
@@ -242,6 +289,11 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
 
             $this->assertSame($parentLogChannel, config('logging.default'), 'The child server must not alter PHPUnit parent logging configuration. '.$diagnostics);
             $this->assertSame([0, 0], $exitCodes, 'Both HTTP workers must finish without infrastructure errors: '.$diagnostics);
+            $this->assertCount(2, $driverRecords, 'Both HTTP requests must report their child worker database driver. '.$diagnostics);
+            foreach ($driverRecords as $driverRecord) {
+                $this->assertSame('mysql', $driverRecord['driver'] ?? null, 'Each child HTTP worker must resolve the disposable MySQL connection. '.$diagnostics);
+                $this->assertNull($driverRecord['error'] ?? null, 'Child HTTP worker driver probe must not fail. '.$diagnostics);
+            }
             $this->assertCount(1, array_filter($statuses, static fn (string $value): bool => $value === '200'), $diagnostics);
             $this->assertCount(1, array_filter($statuses, static fn (string $value): bool => $value === '409'), 'Exactly one incompatible concurrent mutation must be rejected. '.$diagnostics);
 
@@ -275,6 +327,8 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 @unlink($resultPath);
             }
             @unlink($logPath);
+            @unlink($driverProbePath);
+            @unlink($driverLogPath);
         }
     }
 
