@@ -81,7 +81,7 @@ final class ProductionIdentityManifest
                 $errors[] = "Record {$row}: tenant_id must be a positive integer.";
             }
 
-            foreach (['existing_user_id', 'existing_person_id', 'representative_user_id'] as $idField) {
+            foreach (['existing_user_id', 'existing_person_id', 'existing_shareholder_id', 'representative_user_id'] as $idField) {
                 if (array_key_exists($idField, $record) && $record[$idField] !== null
                     && (! is_int($record[$idField]) || $record[$idField] < 1)) {
                     $errors[] = "Record {$row}: {$idField} must be null or a positive integer.";
