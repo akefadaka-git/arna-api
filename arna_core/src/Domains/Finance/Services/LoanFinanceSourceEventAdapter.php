@@ -43,8 +43,8 @@ final class LoanFinanceSourceEventAdapter
                     'wallet_id' => $event->walletId(),
                     'wallet_obligation_id' => $event->walletObligationId(),
                 ],
-                'disbursement' => [
-                    'principal_amount' => (string) $loan->principal_amount,
+                'economic_effect' => ['owner' => 'loan', 'kind' => 'principal_obligation', 'cash_settlement_owner' => 'wallet'],
+                'disbursement' => [                    'principal_amount' => (string) $loan->principal_amount,
                     'currency' => $loan->currency === null ? null : strtoupper((string) $loan->currency),
                     'effective_on' => $event->disbursementDate() === null
                         ? null
@@ -94,8 +94,8 @@ final class LoanFinanceSourceEventAdapter
                     'payment_id' => $paymentId,
                     'correlation_consistent' => $correlationConsistent,
                 ],
-                'repayment' => [
-                    'amount' => $event->amount(),
+                'economic_effect' => ['owner' => 'loan', 'kind' => 'principal_interest_penalty_allocation', 'cash_settlement_owner' => 'wallet'],
+                'repayment' => [                    'amount' => $event->amount(),
                     'payment_amount' => (string) $event->payment->amount,
                     'currency' => strtoupper((string) $event->payment->currency),
                     'received_at' => $event->receivedAt(),
@@ -118,8 +118,17 @@ final class LoanFinanceSourceEventAdapter
         }
 
         try {
-            $sourceRecord = (array) ($payload['source_record'] ?? []);
             $correlation = (array) ($payload['correlation'] ?? []);
+            if ($eventType === 'loan.repayment.recorded' && ($correlation['correlation_consistent'] ?? false) !== true) {
+                Log::warning('Finance rejected a Loan repayment event with inconsistent Wallet payment/allocation references.', [
+                    'tenant_id' => $tenantId,
+                    'source_event_id' => $eventId,
+                ]);
+
+                return;
+            }
+
+            $sourceRecord = (array) ($payload['source_record'] ?? []);
             $detail = (array) ($payload['disbursement'] ?? $payload['repayment'] ?? []);
             $loanId = (string) ($correlation['loan_id'] ?? '');
             $occurredAt = $detail['received_at'] ?? $detail['effective_on'] ?? null;
