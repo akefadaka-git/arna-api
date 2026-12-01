@@ -90,7 +90,6 @@ final class FinanceSourceEntityMappingResolverTest extends TestCase
             'updated_at' => $now,
         ]);
         $walletSourceId = 'wallet_payment:' . $paymentId;
-        $this->createMapping((int) $tenant->id, (int) $entity->id, $walletSourceId, JournalSourceEntityMapping::STATUS_ACTIVE, JournalSourceType::WALLET);
 
         $productId = DB::table('loan_products')->insertGetId([
             'tenant_id' => (int) $tenant->id,
@@ -123,7 +122,7 @@ final class FinanceSourceEntityMappingResolverTest extends TestCase
             'created_at' => $now,
             'updated_at' => $now,
         ]);
-        DB::table('wallet_obligations')->insert([
+        $obligationId = DB::table('wallet_obligations')->insertGetId([
             'wallet_id' => $walletId,
             'component' => 'principal',
             'currency' => 'ETB',
@@ -135,15 +134,39 @@ final class FinanceSourceEntityMappingResolverTest extends TestCase
             'created_at' => $now,
             'updated_at' => $now,
         ]);
-        $loanSourceId = 'loan_disbursement:' . $loanId;
-        $this->createMapping((int) $tenant->id, (int) $entity->id, $loanSourceId, JournalSourceEntityMapping::STATUS_ACTIVE, JournalSourceType::LOAN);
+        DB::table('wallet_payments')->where('id', $paymentId)->update([
+            'reference_type' => 'LoanRepayment',
+            'reference_id' => (string) $loanId,
+        ]);
+        $allocationId = DB::table('wallet_payment_allocations')->insertGetId([
+            'wallet_id' => $walletId,
+            'payment_id' => $paymentId,
+            'obligation_id' => $obligationId,
+            'amount' => '20.0000',
+            'allocated_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
 
-        DB::transaction(function () use ($tenant, $entity, $walletSourceId, $loanSourceId): void {
+        $walletObligationSourceId = 'wallet_obligation:' . $obligationId;
+        $walletAllocationSourceId = 'wallet_allocation:' . $allocationId;
+        $loanSourceId = 'loan_disbursement:' . $loanId;
+        $loanRepaymentSourceId = 'loan_repayment:' . $paymentId;
+        $this->createMapping((int) $tenant->id, (int) $entity->id, $walletSourceId, JournalSourceEntityMapping::STATUS_ACTIVE, JournalSourceType::WALLET);
+        $this->createMapping((int) $tenant->id, (int) $entity->id, $walletObligationSourceId, JournalSourceEntityMapping::STATUS_ACTIVE, JournalSourceType::WALLET);
+        $this->createMapping((int) $tenant->id, (int) $entity->id, $walletAllocationSourceId, JournalSourceEntityMapping::STATUS_ACTIVE, JournalSourceType::WALLET);
+        $this->createMapping((int) $tenant->id, (int) $entity->id, $loanSourceId, JournalSourceEntityMapping::STATUS_ACTIVE, JournalSourceType::LOAN);
+        $this->createMapping((int) $tenant->id, (int) $entity->id, $loanRepaymentSourceId, JournalSourceEntityMapping::STATUS_ACTIVE, JournalSourceType::LOAN);
+
+        DB::transaction(function () use ($tenant, $entity, $walletSourceId, $walletObligationSourceId, $walletAllocationSourceId, $loanSourceId, $loanRepaymentSourceId): void {
             $registry = app(JournalSourceReferenceResolverRegistry::class);
             $registry->assertValid(JournalSourceType::WALLET, $walletSourceId, (int) $tenant->id, (int) $entity->id);
+            $registry->assertValid(JournalSourceType::WALLET, $walletObligationSourceId, (int) $tenant->id, (int) $entity->id);
+            $registry->assertValid(JournalSourceType::WALLET, $walletAllocationSourceId, (int) $tenant->id, (int) $entity->id);
             $registry->assertValid(JournalSourceType::LOAN, $loanSourceId, (int) $tenant->id, (int) $entity->id);
+            $registry->assertValid(JournalSourceType::LOAN, $loanRepaymentSourceId, (int) $tenant->id, (int) $entity->id);
         });
-        $this->assertSame(2, JournalSourceEntityMapping::query()->where('tenant_id', $tenant->id)->count());
+        $this->assertSame(5, JournalSourceEntityMapping::query()->where('tenant_id', $tenant->id)->count());
     }
 
     #[Test]
@@ -155,6 +178,21 @@ final class FinanceSourceEntityMappingResolverTest extends TestCase
         $this->assertRejected(
             JournalSourceType::SHAREHOLDER,
             'share_holding_entry:999999',
+            (int) $tenant->id,
+            (int) $entity->id,
+        );
+    }
+
+    #[Test]
+    public function test_bare_shareholder_aggregate_id_is_not_accepted_as_a_transaction_reference(): void
+    {
+        [$tenant, $entity] = $this->tenantAndEntity();
+        $shareholderId = $this->createShareholder((int) $tenant->id);
+        $this->createMapping((int) $tenant->id, (int) $entity->id, (string) $shareholderId);
+
+        $this->assertRejected(
+            JournalSourceType::SHAREHOLDER,
+            (string) $shareholderId,
             (int) $tenant->id,
             (int) $entity->id,
         );
