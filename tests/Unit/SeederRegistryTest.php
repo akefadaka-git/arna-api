@@ -75,6 +75,35 @@ final class SeederRegistryTest extends TestCase
         }
     }
 
+    public function test_default_baseline_execution_order_is_dependency_first_and_excludes_fixtures(): void
+    {
+        $this->assertSame([
+            \\Database\\Seeders\\TenantSeeder::class,
+            \\Database\\Seeders\\ApplicationSeeder::class,
+            \\Database\\Seeders\\PermissionSeeder::class,
+            \\Database\\Seeders\\RoleSeeder::class,
+            \\Database\\Seeders\\RolePermissionSeeder::class,
+            \\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Database\\Seeders\\ShareholderPermissionsSeeder::class,
+            \\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Database\\Seeders\\ShareholderRolesSeeder::class,
+            \\MaaleArna\\Arna\\Core\\Domains\\Wallet\\Database\\Seeders\\WalletPermissionsSeeder::class,
+            \\MaaleArna\\Arna\\Core\\Domains\\Wallet\\Database\\Seeders\\WalletRolesSeeder::class,
+            \\MaaleArna\\Arna\\Core\\Domains\\Loan\\Database\\Seeders\\LoanPermissionsSeeder::class,
+            \\MaaleArna\\Arna\\Core\\Domains\\Loan\\Database\\Seeders\\LoanRolesSeeder::class,
+            \\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\GovernanceApplicationSeeder::class,
+            \\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\GovernancePermissionsSeeder::class,
+            \\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\ProxyPermissionsSeeder::class,
+            \\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\GovernanceElectionCommitteePermissionsSeeder::class,
+            \\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\GovernanceRolesSeeder::class,
+        ], SeederRegistry::baselineExecutionOrder());
+
+        $definitions = SeederRegistry::definitions();
+        $this->assertSame('baseline', $definitions[\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\GovernanceElectionCommitteePermissionsSeeder::class]['execution_mode']);
+        $this->assertSame('reference_only', $definitions[\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\GovernanceElectionCommitteePermissionsSeeder::class]['safety_classification']);
+        $this->assertNotContains(ArnaCoreSeeder::class, SeederRegistry::baselineExecutionOrder());
+        $this->assertNotContains(ShareClassSeeder::class, SeederRegistry::baselineExecutionOrder());
+        $this->assertNotContains(LoanProductRulesPolicySeeder::class, SeederRegistry::baselineExecutionOrder());
+    }
+
     public function test_default_database_seeder_is_only_described_as_a_baseline_orchestrator(): void
     {
         $definition = SeederRegistry::definitions()[DatabaseSeeder::class];
