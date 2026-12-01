@@ -15,6 +15,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionAu
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCommitteeAppointmentController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMeetingAttendanceController;
+use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMeetingLifecycleController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMembershipController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernancePingController;
@@ -357,16 +358,38 @@ Route::name('api.governance.')->group(static function (): void {
         ->name('memberships.update');
 
 
+    // A3.1 — version-checked canonical meeting lifecycle transitions.
+    Route::post('/meetings/{meeting}/start', [GovernanceMeetingLifecycleController::class, 'start'])
+        ->whereNumber('meeting')
+        ->middleware('auth.permission:governance.meeting.manage')
+        ->name('meetings.lifecycle.start');
+    Route::post('/meetings/{meeting}/adjourn', [GovernanceMeetingLifecycleController::class, 'adjourn'])
+        ->whereNumber('meeting')
+        ->middleware('auth.permission:governance.meeting.manage')
+        ->name('meetings.lifecycle.adjourn');
+    Route::post('/meetings/{meeting}/resume', [GovernanceMeetingLifecycleController::class, 'resume'])
+        ->whereNumber('meeting')
+        ->middleware('auth.permission:governance.meeting.manage')
+        ->name('meetings.lifecycle.resume');
+    Route::post('/meetings/{meeting}/complete', [GovernanceMeetingLifecycleController::class, 'complete'])
+        ->whereNumber('meeting')
+        ->middleware('auth.permission:governance.meeting.manage')
+        ->name('meetings.lifecycle.complete');
+    Route::post('/meetings/{meeting}/cancel', [GovernanceMeetingLifecycleController::class, 'cancel'])
+        ->whereNumber('meeting')
+        ->middleware('auth.permission:governance.meeting.manage')
+        ->name('meetings.lifecycle.cancel');
+
     // G5 A3 — meeting attendance, proxies, penalties and Finance settlement requests.
     Route::get('/meetings', [GovernanceMeetingAttendanceController::class, 'index'])
-        ->middleware('auth.permission:governance.body.view')
+        ->middleware('auth.permission:governance.meeting.view')
         ->name('meetings.index');
     Route::post('/meetings', [GovernanceMeetingAttendanceController::class, 'store'])
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:governance.meeting.create')
         ->name('meetings.store');
     Route::get('/meetings/{meeting}', [GovernanceMeetingAttendanceController::class, 'show'])
         ->whereNumber('meeting')
-        ->middleware('auth.permission:governance.body.view')
+        ->middleware('auth.permission:governance.meeting.view')
         ->name('meetings.show');
     Route::post('/meetings/{meeting}/attendance', [GovernanceMeetingAttendanceController::class, 'recordAttendance'])
         ->whereNumber('meeting')
