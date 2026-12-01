@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Domains\People\Services\PersonIdentityService;
-use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareholderRegistered;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
+use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderService;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Throwable;
@@ -27,6 +27,7 @@ final class ProductionIdentityImporter
     public function __construct(
         private readonly ProductionIdentityManifest $manifest,
         private readonly PersonIdentityService $identities,
+        private readonly ShareholderService $shareholders,
         private readonly SecurityEventService $securityEvents,
     ) {
     }
@@ -169,10 +170,6 @@ final class ProductionIdentityImporter
                     );
                 }
 
-                DB::afterCommit(static function () use ($shareholder): void {
-                    ShareholderRegistered::dispatch($shareholder);
-                });
-
                 $this->logRequiredEvent('identity.import_record_inserted', $tenantId, $actor, [
                     'source_reference' => $sourceReference,
                     'source_record_key' => $sourceKey,
@@ -242,41 +239,11 @@ final class ProductionIdentityImporter
      */
     private function createShareholder(int $tenantId, array $record): Shareholder
     {
-        $number = trim((string) $record['shareholder_number']);
-        if (! preg_match('/^SH-(\d+)$/', $number, $matches)) {
-            throw new DomainException('The statutory shareholder number must use the established SH-numeric format.');
-        }
-        $sequenceNumber = (int) $matches[1];
-        if ($sequenceNumber < 1 || strlen($matches[1]) > 18 || $sequenceNumber >= PHP_INT_MAX) {
-            throw new DomainException('The statutory shareholder number sequence must be positive.');
-        }
-
-        if (DB::table('shareholders')->where('tenant_id', $tenantId)->where('shareholder_number', $number)->exists()
-            || DB::table('shareholder_number_reservations')->where('tenant_id', $tenantId)->where('shareholder_number', $number)->exists()) {
-            throw new DomainException('The shareholder number is already assigned or permanently reserved.');
-        }
-
-        DB::table('shareholder_number_sequences')->insertOrIgnore([
-            'tenant_id' => $tenantId,
-            'next_number' => 1,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        $sequence = DB::table('shareholder_number_sequences')
-            ->where('tenant_id', $tenantId)
-            ->lockForUpdate()
-            ->first();
-
-        if ($sequence === null) {
-            throw new DomainException('The shareholder number sequence could not be locked.');
-        }
-
         $attributes = [
-            'tenant_id' => $tenantId,
             'shareholder_type' => $record['record_type'],
             'user_id' => $record['record_type'] === 'individual' ? (int) $record['existing_user_id'] : null,
             'representative_user_id' => $record['record_type'] === 'individual'
-                ? ($record['representative_user_id'] ?? null)
+                ? null
                 : (int) $record['representative_user_id'],
             'is_active' => true,
         ];
@@ -290,37 +257,11 @@ final class ProductionIdentityImporter
             }
         }
 
-        $shareholder = new Shareholder();
-        $shareholder->fill($attributes);
-        $shareholder->forceFill(['shareholder_number' => $number]);
-        $shareholder->saveOrFail();
-
-        DB::table('shareholder_number_reservations')->insert([
-            'tenant_id' => $tenantId,
-            'number_sequence' => $sequenceNumber,
-            'shareholder_number' => $number,
-            'shareholder_id' => $shareholder->getKey(),
-            'reserved_at' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        $highestReserved = (int) DB::table('shareholder_number_reservations')
-            ->where('tenant_id', $tenantId)
-            ->max('number_sequence');
-        $nextNumber = max(
-            (int) $sequence->next_number,
-            $highestReserved + 1,
-            $sequenceNumber + 1,
+        return $this->shareholders->registerWithStatutoryNumber(
+            $attributes,
+            $tenantId,
+            (string) $record['shareholder_number'],
         );
-        if ($nextNumber !== (int) $sequence->next_number) {
-            DB::table('shareholder_number_sequences')->where('tenant_id', $tenantId)->update([
-                'next_number' => $nextNumber,
-                'updated_at' => now(),
-            ]);
-        }
-
-        return $shareholder;
     }
 
     private function assertActorCanManageTenant(int $tenantId, User $actor): void
