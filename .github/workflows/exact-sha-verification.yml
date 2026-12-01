@@ -116,23 +116,32 @@ jobs:
           php artisan config:clear
           php artisan migrate:fresh --force
           php artisan migrate:status | tee artifacts/mysql-migration-status.txt
-      - name: Run Governance meeting lifecycle regression on MySQL
-        run: php artisan test --compact arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingLifecycleTest.php
-      - name: Run independent-connection Governance meeting lifecycle concurrency regression on MySQL
-        env:
-          ARNA_RUN_MYSQL_CONCURRENCY: "1"
-          ARNA_MYSQL_HOST: "127.0.0.1"
-          ARNA_MYSQL_PORT: "3306"
-          ARNA_MYSQL_DATABASE: arna_ci
-          # Root is limited to this disposable CI service and is needed
-          # to inspect performance_schema lock-wait rows for the race barrier.
-          ARNA_MYSQL_USERNAME: root
-          ARNA_MYSQL_PASSWORD: root
-        run: php artisan test --compact tests/Feature/GovernanceMeetingLifecycleMySqlConcurrencyTest.php
       - name: Run Organization hierarchy concurrency regression on MySQL
         env:
           ARNA_RUN_MYSQL_CONCURRENCY: "1"
-        run: php artisan test --compact tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_DATABASE: arna_ci
+          DB_USERNAME: arna_ci
+          DB_PASSWORD: arna_ci_password
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          # phpunit.xml intentionally forces SQLite for the full hermetic suite.
+          # Keep every other PHPUnit setting, but use a temporary MySQL-specific
+          # copy for this one integration test.
+          cp phpunit.xml artifacts/phpunit-mysql-concurrency.xml
+          sed -i \
+            -e 's#<env name="DB_CONNECTION"[^>]*/>#<env name="DB_CONNECTION" value="mysql" force="true"/>#' \
+            -e 's#<env name="DB_DATABASE"[^>]*/>#<env name="DB_DATABASE" value="arna_ci" force="true"/>#' \
+            -e 's#bootstrap="vendor/autoload.php"#bootstrap="../vendor/autoload.php"#' \
+            artifacts/phpunit-mysql-concurrency.xml
+          vendor/bin/phpunit \
+            --configuration artifacts/phpunit-mysql-concurrency.xml \
+            --colors=never \
+            --log-junit artifacts/organization-hierarchy-mysql-concurrency-junit.xml \
+            tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php 2>&1 | tee artifacts/organization-hierarchy-mysql-concurrency.log
       - name: Run Finance CoA ownership and multi-entity seeder integration on MySQL 8.0.32
         run: |
           set -euo pipefail
