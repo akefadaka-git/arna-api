@@ -72,6 +72,8 @@ final class PermissionCatalogue
         ['slug' => 'shareholder.import.submit', 'name_am' => 'የባለአክሲዮን ማስገቢያ ጥያቄ ማስገባት', 'name_en' => 'Submit shareholder import for review', 'category' => 'shareholder_import', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'shareholder.import.review', 'name_am' => 'የባለአክሲዮን ማስገቢያ ጥያቄ መገምገም', 'name_en' => 'Review shareholder import submission', 'category' => 'shareholder_import', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'shareholder.import.approve', 'name_am' => 'የባለአክሲዮን ማስገቢያ ጥያቄ ማጽደቅ', 'name_en' => 'Approve shareholder import for import execution', 'category' => 'shareholder_import', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'shareholder.register_evidence.submit', 'name_am' => 'የሕጋዊ የባለአክሲዮን መዝገብ ማስረጃ ማስገባት', 'name_en' => 'Submit statutory shareholder register evidence', 'category' => 'shareholder_register', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'shareholder.register_evidence.verify', 'name_am' => 'የሕጋዊ የባለአክሲዮን መዝገብ ማስረጃ ማረጋገጥ', 'name_en' => 'Verify statutory shareholder register evidence', 'category' => 'shareholder_register', 'scope' => 'tenant', 'is_system' => false],
         ...FinancePermissionCatalogue::ROWS,
         ...DocumentsPermissionCatalogue::ROWS,
         ['slug' => 'calendar.view', 'name_am' => 'ቀን መቁጠሪያ ማየት', 'name_en' => 'View Calendar', 'category' => 'calendar', 'scope' => 'tenant', 'is_system' => false],
