@@ -41,7 +41,7 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
     public function it_captures_wallet_and_loan_facts_with_shared_payment_and_obligation_keys(): void
     {
         $tenant = Tenant::factory()->create(['is_active' => true]);
-        $sourceValidator = \\Mockery::mock(FinancePersistedSourceValidator::class);
+        $sourceValidator = \Mockery::mock(FinancePersistedSourceValidator::class);
         $sourceValidator->shouldReceive('walletPayment')->twice()->andReturn((int) $tenant->id);
         $sourceValidator->shouldReceive('walletObligation')->once()->andReturn((int) $tenant->id);
         $sourceValidator->shouldReceive('walletAllocation')->once()->andReturn((int) $tenant->id);
@@ -190,7 +190,6 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
 
         $this->assertSame(0, JournalEntry::query()->count());
     }
-
 
     #[Test]
     public function it_rejects_wallet_event_snapshots_without_authoritative_persisted_source_records(): void
