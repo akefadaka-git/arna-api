@@ -1697,7 +1697,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
     public function test_canonical_proxy_rejection_route_requires_reject_permission_and_records_rejection(): void
     {
         $authorizationId = $this->createApprovedProxyAuthorization(['status' => 'reviewed']);
-        $rejectPermission = $this->createPermission('governance.proxy.reject');
+        $rejectPermission = $this->proxyRejectPermission;
         $rejector = $this->createUser('canonical-proxy-rejector');
         $rejector->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
         $rejector->permissions()->attach($rejectPermission->id);
@@ -1720,7 +1720,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         ]);
 
         $secondAuthorizationId = $this->createApprovedProxyAuthorization(['status' => 'reviewed']);
-        $approvePermission = $this->createPermission('governance.proxy.approve');
+        $approvePermission = $this->proxyApprovePermission;
         $approverOnly = $this->createUser('canonical-proxy-approver-only');
         $approverOnly->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
         $approverOnly->permissions()->attach($approvePermission->id);
