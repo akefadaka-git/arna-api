@@ -326,6 +326,16 @@ final class ProductionIdentityImporterTest extends TestCase
             'is_active' => true,
         ]);
         $role->permissions()->attach($managePermission->getKey(), ['assigned_at' => now()]);
+        $createShareholderPermission = Permission::query()->create([
+            'name_en' => 'Create Shareholder',
+            'slug' => 'shareholder.create',
+            'category' => 'shareholder',
+            'scope' => 'tenant',
+            'tenant_id' => null,
+            'is_active' => true,
+            'is_system' => false,
+        ]);
+        $role->permissions()->attach($createShareholderPermission->getKey(), ['assigned_at' => now()]);
         $actor->roles()->attach($role->getKey(), ['assigned_at' => now()]);
 
         $accountLinkPermission = Permission::query()->create([
