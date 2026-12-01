@@ -35,13 +35,27 @@ final class SeederRegistryTest extends TestCase
             $this->assertNotSame('', $definition['owner_domain'], $class);
             $this->assertNotSame('', $definition['purpose'], $class);
             $this->assertArrayHasKey('tables_written', $definition, $class);
+            $this->assertArrayHasKey('required_migrations', $definition, $class);
             $this->assertArrayHasKey('prerequisites', $definition, $class);
+            if ($definition['tables_written'] !== []) {
+                $this->assertNotEmpty($definition['required_migrations'], $class . ' must declare its schema migrations.');
+            }
             $this->assertArrayHasKey('natural_keys', $definition, $class);
             $this->assertArrayHasKey('write_semantics', $definition, $class);
             $this->assertArrayHasKey('operator_data_overwrite_risk', $definition, $class);
             $this->assertArrayHasKey('idempotency', $definition, $class);
             $this->assertArrayHasKey('approval_requirements', $definition, $class);
             $this->assertArrayHasKey('environment_eligibility', $definition, $class);
+        }
+    }
+
+
+    public function test_every_declared_migration_path_exists(): void
+    {
+        foreach (SeederRegistry::definitions() as $class => $definition) {
+            foreach ($definition['required_migrations'] as $migration) {
+                $this->assertFileExists(base_path($migration), "{$class} references missing migration {$migration}.");
+            }
         }
     }
 
