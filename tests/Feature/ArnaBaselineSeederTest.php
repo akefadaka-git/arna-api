@@ -186,17 +186,20 @@ final class ArnaBaselineSeederTest extends TestCase
 
     private function runDefaultSeeder(): void
     {
-        $this->runSeeder(\Database\Seeders\DatabaseSeeder::class);
+        $output = $this->runSeeder(\Database\Seeders\DatabaseSeeder::class);
         $this->assertStringContainsString(
             'ARNA baseline complete: 16 registry-ordered reference seeders executed; identity and financial fixtures excluded.',
-            Artisan::output(),
+            $output,
         );
     }
 
-    private function runSeeder(string $seederClass): void
+    private function runSeeder(string $seederClass): string
     {
         $exitCode = Artisan::call('db:seed', ['--class' => $seederClass, '--force' => true]);
-        $this->assertSame(0, $exitCode, Artisan::output());
+        $output = Artisan::output();
+        $this->assertSame(0, $exitCode, $output);
+
+        return $output;
     }
 
     private function tableSnapshot(string $table): string
