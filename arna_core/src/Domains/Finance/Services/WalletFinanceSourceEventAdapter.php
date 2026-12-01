@@ -100,6 +100,8 @@ final class WalletFinanceSourceEventAdapter
                     'wallet_id' => (int) $allocation->wallet_id,
                     'payment_id' => (int) $allocation->payment_id,
                     'wallet_obligation_id' => (int) $allocation->obligation_id,
+                    'wallet_reference_type' => $payment?->reference_type,
+                    'wallet_reference_id' => $payment?->reference_id,
                 ],
                 'allocation' => [
                     'amount' => (string) $allocation->amount,
@@ -122,14 +124,35 @@ final class WalletFinanceSourceEventAdapter
         }
 
         try {
-            $this->inbox->receive(
-                $tenantId,
-                JournalSourceType::WALLET->value,
-                $eventId,
-                self::VERSION,
-                $eventType,
-                $payload,
-            );
+            $sourceRecord = (array) ($payload['source_record'] ?? []);
+            $correlation = (array) ($payload['correlation'] ?? []);
+            $walletId = (string) ($correlation['wallet_id'] ?? '');
+            $referenceType = strtolower((string) ($correlation['wallet_reference_type'] ?? ''));
+            $referenceId = (string) ($correlation['wallet_reference_id'] ?? '');
+            $loanId = $referenceType === 'loan' && $referenceId !== '' ? $referenceId : null;
+            $detail = (array) ($payload['payment'] ?? $payload['obligation'] ?? $payload['allocation'] ?? []);
+            $occurredAt = $detail['received_at'] ?? $detail['occurred_at'] ?? $detail['allocated_at'] ?? null;
+            $effectiveAt = $detail['effective_at'] ?? $detail['occurred_at'] ?? $detail['received_at'] ?? $detail['allocated_at'] ?? null;
+            $currency = $detail['currency'] ?? null;
+
+            $this->inbox->receiveEnvelope(new FinanceSourceEventEnvelope(
+                tenantId: $tenantId,
+                sourceType: JournalSourceType::WALLET->value,
+                sourceAggregateType: 'wallet',
+                sourceAggregateId: $walletId,
+                sourceTransactionId: (string) ($sourceRecord['id'] ?? $eventId),
+                sourceEventId: $eventId,
+                sourceEventVersion: self::VERSION,
+                eventType: $eventType,
+                occurredAt: $occurredAt === null ? null : (string) $occurredAt,
+                effectiveAt: $effectiveAt === null ? null : (string) $effectiveAt,
+                correlationId: $loanId === null ? null : 'loan:' . $loanId,
+                causationId: null,
+                reversalOfEventId: null,
+                currency: $currency === null ? null : (string) $currency,
+                evidenceRefs: [],
+                payload: $payload,
+            ));
         } catch (Throwable $exception) {
             // Wallet has already committed its business transaction. Do not
             // turn a downstream Finance intake failure into a false rollback.
