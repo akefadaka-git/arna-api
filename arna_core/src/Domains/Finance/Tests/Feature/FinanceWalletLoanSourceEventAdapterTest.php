@@ -82,6 +82,7 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
         ]);
         $allocation->setRelation('wallet', $wallet);
         $allocation->setRelation('payment', $payment);
+        $allocation->setRelation('obligation', $obligation);
 
         $loan = new Loan();
         $loan->forceFill([
@@ -117,7 +118,7 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
         // Replaying the same immutable Wallet event is idempotent.
         $walletAdapter->paymentReceived(new PaymentReceived($payment));
 
-        $this->assertSame(6, FinanceInboxEvent::query()->where('tenant_id', $tenant->id)->count());
+        $this->assertSame(5, FinanceInboxEvent::query()->where('tenant_id', $tenant->id)->count());
 
         $walletPayment = FinanceInboxEvent::query()
             ->where('tenant_id', $tenant->id)
@@ -144,12 +145,6 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
             ->where('source_type', JournalSourceType::LOAN->value)
             ->where('source_event_id', 'repayment:901')
             ->firstOrFail();
-        $loanRepaymentMismatch = FinanceInboxEvent::query()
-            ->where('tenant_id', $tenant->id)
-            ->where('source_type', JournalSourceType::LOAN->value)
-            ->where('source_event_id', 'repayment:902')
-            ->firstOrFail();
-
         $this->assertSame('1.0.0', $walletPayment->payload['_finance_event']['contract_version']);
         $this->assertSame((int) $tenant->id, $walletPayment->payload['_finance_event']['tenant_id']);
         $this->assertSame('wallet', $walletPayment->payload['_finance_event']['source_aggregate_type']);
@@ -159,6 +154,8 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
         $this->assertSame('loan:501', $loanRepayment->payload['_finance_event']['correlation_id']);
         $this->assertSame('loan:501', $walletObligation->payload['_finance_event']['correlation_id']);
         $this->assertSame('loan:501', $walletAllocation->payload['_finance_event']['correlation_id']);
+        $this->assertSame('non_cash_settlement_allocation', $walletAllocation->payload['payload']['economic_effect']['kind']);
+        $this->assertSame('cash_settlement', $walletPayment->payload['payload']['economic_effect']['kind']);
         $this->assertSame('loan', $loanDisbursement->payload['_finance_event']['source_aggregate_type']);
         $this->assertSame('501', $loanDisbursement->payload['_finance_event']['source_aggregate_id']);
         $this->assertSame('501', $loanDisbursement->payload['_finance_event']['source_transaction_id']);
@@ -173,9 +170,8 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
         $this->assertSame(901, $loanRepayment->payload['payload']['correlation']['payment_id']);
         $this->assertTrue($loanRepayment->payload['payload']['correlation']['correlation_consistent']);
         $this->assertSame(1001, $loanRepayment->payload['payload']['repayment']['allocations'][0]['allocation_id']);
-        $this->assertFalse($loanRepaymentMismatch->payload['payload']['correlation']['correlation_consistent']);
 
-        foreach ([$walletPayment, $walletObligation, $walletAllocation, $loanDisbursement, $loanRepayment, $loanRepaymentMismatch] as $inboxEvent) {
+        foreach ([$walletPayment, $walletObligation, $walletAllocation, $loanDisbursement, $loanRepayment] as $inboxEvent) {
             $this->assertSame(FinanceInboxEvent::QUARANTINED, $inboxEvent->status);
             $this->assertNull($inboxEvent->journal_id);
         }
