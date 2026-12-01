@@ -191,6 +191,84 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
         $this->assertSame(0, JournalEntry::query()->count());
     }
 
+
+    #[Test]
+    public function it_derives_wallet_tenant_from_persisted_records_and_rejects_tampered_source_snapshots(): void
+    {
+        $tenantA = Tenant::factory()->create(['is_active' => true]);
+        $tenantB = Tenant::factory()->create(['is_active' => true]);
+        $now = now();
+
+        $shareholderA = DB::table('shareholders')->insertGetId([
+            'tenant_id' => (int) $tenantA->id,
+            'shareholder_type' => 'individual',
+            'first_name_en' => 'Finance Test A',
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $shareholderB = DB::table('shareholders')->insertGetId([
+            'tenant_id' => (int) $tenantB->id,
+            'shareholder_type' => 'individual',
+            'first_name_en' => 'Finance Test B',
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $walletA = DB::table('wallets')->insertGetId([
+            'tenant_id' => (int) $tenantA->id,
+            'shareholder_id' => $shareholderA,
+            'currency' => 'ETB',
+            'current_balance' => '0.0000',
+            'is_active' => true,
+            'opened_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $walletB = DB::table('wallets')->insertGetId([
+            'tenant_id' => (int) $tenantB->id,
+            'shareholder_id' => $shareholderB,
+            'currency' => 'ETB',
+            'current_balance' => '0.0000',
+            'is_active' => true,
+            'opened_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $paymentId = DB::table('wallet_payments')->insertGetId([
+            'wallet_id' => $walletA,
+            'currency' => 'ETB',
+            'amount' => '50.0000',
+            'unapplied_amount' => '50.0000',
+            'received_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $validator = app(FinancePersistedSourceValidator::class);
+        $persistedSnapshot = Payment::query()->findOrFail($paymentId);
+        $this->assertSame((int) $tenantA->id, $validator->walletPayment($persistedSnapshot));
+
+        $crossTenantSnapshot = clone $persistedSnapshot;
+        $crossTenantSnapshot->forceFill(['wallet_id' => $walletB]);
+        try {
+            $validator->walletPayment($crossTenantSnapshot);
+            $this->fail('A Wallet event snapshot cannot redirect a persisted payment to another tenant wallet.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+
+        $alteredAmountSnapshot = clone $persistedSnapshot;
+        $alteredAmountSnapshot->forceFill(['amount' => '500.0000']);
+        try {
+            $validator->walletPayment($alteredAmountSnapshot);
+            $this->fail('A Wallet event snapshot cannot change the persisted payment amount.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+    }
+
     #[Test]
     public function it_rejects_wallet_event_snapshots_without_authoritative_persisted_source_records(): void
     {
