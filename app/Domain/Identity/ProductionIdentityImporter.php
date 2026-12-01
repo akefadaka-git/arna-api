@@ -99,6 +99,7 @@ final class ProductionIdentityImporter
             if ($tenant === null) {
                 throw new DomainException('The target tenant is not active or does not exist.');
             }
+            $this->assertActorCanManageTenant($tenantId, $actor);
 
             $existingImport = DB::table('production_identity_import_records')
                 ->where('tenant_id', $tenantId)
@@ -313,6 +314,39 @@ final class ProductionIdentityImporter
         }
 
         return $shareholder;
+    }
+
+    private function assertActorCanManageTenant(int $tenantId, User $actor): void
+    {
+        if (! $actor->is_active || ! DB::table('tenant_memberships')
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $actor->getKey())
+            ->where('status', 'active')
+            ->exists()) {
+            throw new DomainException('An active importer account with active membership in the target tenant is required.');
+        }
+
+        $directGlobal = $actor->permissions()
+            ->where('slug', 'people.manage')
+            ->where('scope', 'global')
+            ->whereNull('permissions.tenant_id')
+            ->where('is_active', true)
+            ->exists();
+
+        $tenantRole = $actor->roles()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->whereHas('permissions', function ($query): void {
+                $query->where('slug', 'people.manage')
+                    ->whereIn('scope', ['global', 'tenant'])
+                    ->whereNull('permissions.tenant_id')
+                    ->where('is_active', true);
+            })
+            ->exists();
+
+        if (! $directGlobal && ! $tenantRole) {
+            throw new DomainException('The importer requires the tenant-scoped people.manage permission.');
+        }
     }
 
     private function activeTenantUser(int $tenantId, int $userId): User
