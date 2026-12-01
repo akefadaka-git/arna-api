@@ -270,6 +270,83 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
     }
 
     #[Test]
+    public function it_rejects_loan_disbursement_snapshots_with_tampered_tenant_or_borrower_identity(): void
+    {
+        $tenantA = Tenant::factory()->create(['is_active' => true]);
+        $tenantB = Tenant::factory()->create(['is_active' => true]);
+        $now = now();
+
+        $borrowerA = DB::table('shareholders')->insertGetId([
+            'tenant_id' => (int) $tenantA->id,
+            'shareholder_type' => 'individual',
+            'first_name_en' => 'Loan Source A',
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $borrowerB = DB::table('shareholders')->insertGetId([
+            'tenant_id' => (int) $tenantB->id,
+            'shareholder_type' => 'individual',
+            'first_name_en' => 'Loan Source B',
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $productId = DB::table('loan_products')->insertGetId([
+            'tenant_id' => (int) $tenantA->id,
+            'code' => 'FIN-VAL-01',
+            'name_en' => 'Finance validation product',
+            'currency' => 'ETB',
+            'min_principal' => '10.0000',
+            'max_principal' => '1000.0000',
+            'min_term_months' => 1,
+            'max_term_months' => 24,
+            'default_installment_frequency' => 'monthly',
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $loanId = DB::table('loans')->insertGetId([
+            'tenant_id' => (int) $tenantA->id,
+            'borrower_shareholder_id' => $borrowerA,
+            'loan_product_id' => $productId,
+            'status' => 'disbursed',
+            'principal_amount' => '100.0000',
+            'term_months' => 12,
+            'currency' => 'ETB',
+            'settled_amount' => '0.0000',
+            'outstanding_principal' => '100.0000',
+            'outstanding_interest' => '0.0000',
+            'outstanding_penalty' => '0.0000',
+            'application_date' => $now,
+            'disbursement_date' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $persistedLoan = Loan::query()->findOrFail($loanId);
+        $validator = app(FinancePersistedSourceValidator::class);
+
+        $crossTenantSnapshot = clone $persistedLoan;
+        $crossTenantSnapshot->forceFill(['tenant_id' => (int) $tenantB->id]);
+        try {
+            $validator->loanDisbursement(new LoanDisbursed($crossTenantSnapshot, 1, 1));
+            $this->fail('A Loan event cannot claim a different tenant from its persisted Loan.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+
+        $alteredBorrowerSnapshot = clone $persistedLoan;
+        $alteredBorrowerSnapshot->forceFill(['borrower_shareholder_id' => $borrowerB]);
+        try {
+            $validator->loanDisbursement(new LoanDisbursed($alteredBorrowerSnapshot, 1, 1));
+            $this->fail('A Loan event cannot substitute a different borrower for its persisted Loan.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+    }
+
+    #[Test]
     public function it_rejects_wallet_event_snapshots_without_authoritative_persisted_source_records(): void
     {
         $validator = app(FinancePersistedSourceValidator::class);

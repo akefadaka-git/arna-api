@@ -8,6 +8,8 @@ use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Domains\Loan\Events\LoanDisbursed;
 use MaaleArna\Arna\Core\Domains\Loan\Events\LoanRepaymentRecorded;
 use MaaleArna\Arna\Core\Domains\Loan\Models\Loan;
+use MaaleArna\Arna\Core\Domains\Loan\Models\LoanProduct;
+use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Domains\Wallet\Models\Obligation;
 use MaaleArna\Arna\Core\Domains\Wallet\Models\Payment;
 use MaaleArna\Arna\Core\Domains\Wallet\Models\PaymentAllocation;
@@ -37,7 +39,9 @@ class FinancePersistedSourceValidator
         $this->same($this->date($payment->received_at), $this->date($eventPayment->received_at), 'received_at');
 
         $tenantId = (int) $payment->wallet->tenant_id;
-        if ($tenantId < 1 || strtoupper((string) $payment->wallet->currency) !== strtoupper((string) $payment->currency)) {
+        if ($tenantId < 1
+            || strtoupper((string) $payment->wallet->currency) !== strtoupper((string) $payment->currency)
+            || !Shareholder::query()->whereKey($payment->wallet->shareholder_id)->where('tenant_id', $tenantId)->exists()) {
             $this->reject('The persisted Wallet payment has no trusted tenant owner or violates wallet currency.');
         }
         $this->assertLoanReference($payment->reference_type, $payment->reference_id, $tenantId);
@@ -61,7 +65,9 @@ class FinancePersistedSourceValidator
         $this->same($this->date($obligation->occurred_at), $this->date($eventObligation->occurred_at), 'occurred_at');
 
         $tenantId = (int) $obligation->wallet->tenant_id;
-        if ($tenantId < 1 || strtoupper((string) $obligation->wallet->currency) !== strtoupper((string) $obligation->currency)) {
+        if ($tenantId < 1
+            || strtoupper((string) $obligation->wallet->currency) !== strtoupper((string) $obligation->currency)
+            || !Shareholder::query()->whereKey($obligation->wallet->shareholder_id)->where('tenant_id', $tenantId)->exists()) {
             $this->reject('The persisted Wallet obligation has no trusted tenant owner or violates wallet currency.');
         }
         $this->assertLoanReference($obligation->reference_type, $obligation->reference_id, $tenantId);
@@ -90,6 +96,7 @@ class FinancePersistedSourceValidator
         if ($tenantId < 1
             || (int) $allocation->payment->wallet->tenant_id !== $tenantId
             || (int) $allocation->obligation->wallet->tenant_id !== $tenantId
+            || !Shareholder::query()->whereKey($allocation->wallet->shareholder_id)->where('tenant_id', $tenantId)->exists()
             || (int) $allocation->payment->wallet_id !== (int) $allocation->wallet_id
             || (int) $allocation->obligation->wallet_id !== (int) $allocation->wallet_id
             || strtoupper((string) $allocation->wallet->currency) !== strtoupper((string) $allocation->payment->currency)
@@ -124,8 +131,11 @@ class FinancePersistedSourceValidator
         $wallet = Wallet::query()->whereKey($event->walletId())->first();
         $obligation = Obligation::query()->whereKey($event->walletObligationId())->first();
         $tenantId = (int) $loan->tenant_id;
-        if (!$wallet || !$obligation
+        if (!Shareholder::query()->whereKey($loan->borrower_shareholder_id)->where('tenant_id', $tenantId)->exists()
+            || !LoanProduct::query()->whereKey($loan->loan_product_id)->where('tenant_id', $tenantId)->exists()
+            || !$wallet || !$obligation
             || (int) $wallet->tenant_id !== $tenantId
+            || (int) $wallet->shareholder_id !== (int) $loan->borrower_shareholder_id
             || (int) $obligation->wallet_id !== (int) $wallet->getKey()
             || !$this->isLoanReference($obligation->reference_type)
             || (string) $obligation->reference_id !== (string) $loan->getKey()
@@ -146,8 +156,11 @@ class FinancePersistedSourceValidator
         $tenantId = $loan ? (int) $loan->tenant_id : 0;
 
         if (!$loan || !$payment || !$payment->wallet || $tenantId < 1
+            || !Shareholder::query()->whereKey($loan->borrower_shareholder_id)->where('tenant_id', $tenantId)->exists()
+            || !LoanProduct::query()->whereKey($loan->loan_product_id)->where('tenant_id', $tenantId)->exists()
             || (int) $event->tenantId() !== $tenantId
             || (int) $payment->wallet->tenant_id !== $tenantId
+            || (int) $payment->wallet->shareholder_id !== (int) $loan->borrower_shareholder_id
             || strtoupper((string) $payment->wallet->currency) !== strtoupper((string) $loan->currency)
             || (int) $payment->wallet_id !== (int) $event->walletId()
             || strtoupper((string) $payment->currency) !== strtoupper((string) $loan->currency)
