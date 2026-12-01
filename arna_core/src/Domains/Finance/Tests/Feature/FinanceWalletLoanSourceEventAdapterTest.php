@@ -157,6 +157,14 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
         $this->assertSame('901', $walletPayment->payload['_finance_event']['source_transaction_id']);
         $this->assertSame('loan:501', $walletPayment->payload['_finance_event']['correlation_id']);
         $this->assertSame('loan:501', $loanRepayment->payload['_finance_event']['correlation_id']);
+        $this->assertSame('loan:501', $walletObligation->payload['_finance_event']['correlation_id']);
+        $this->assertSame('loan:501', $walletAllocation->payload['_finance_event']['correlation_id']);
+        $this->assertSame('loan', $loanDisbursement->payload['_finance_event']['source_aggregate_type']);
+        $this->assertSame('501', $loanDisbursement->payload['_finance_event']['source_aggregate_id']);
+        $this->assertSame('501', $loanDisbursement->payload['_finance_event']['source_transaction_id']);
+        $this->assertSame('disbursement:501', $loanDisbursement->payload['_finance_event']['source_event_id']);
+        $this->assertSame('901', $loanRepayment->payload['_finance_event']['source_transaction_id']);
+        $this->assertSame('repayment:901', $loanRepayment->payload['_finance_event']['source_event_id']);
         $this->assertSame(901, $walletPayment->payload['payload']['correlation']['payment_id']);
         $this->assertSame(801, $walletObligation->payload['payload']['correlation']['wallet_obligation_id']);
         $this->assertSame(901, $walletAllocation->payload['payload']['correlation']['payment_id']);
