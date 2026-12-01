@@ -260,6 +260,22 @@ return new class extends Migration
 
     public function down(): void
     {
+        // DatabaseMigrations tears down an isolated in-memory SQLite database
+        // after each test. SQLite cannot drop named foreign keys; avoid a
+        // partial rollback only in this disposable test environment.
+        if (
+            app()->environment('testing')
+            && config('database.default') === 'sqlite'
+            && config('database.connections.sqlite.database') === ':memory:'
+        ) {
+            // Keep SQLite from validating partially rolled-back historical FK
+            // definitions while the remaining migrations tear down this
+            // disposable database. The connection is discarded after the test.
+            Schema::disableForeignKeyConstraints();
+
+            return;
+        }
+
         foreach ([
             'document_file_versions',
             'document_signing_keys',
