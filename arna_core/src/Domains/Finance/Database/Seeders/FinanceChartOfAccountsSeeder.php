@@ -7,6 +7,9 @@ namespace MaaleArna\Arna\Core\Domains\Finance\Database\Seeders;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use MaaleArna\Arna\Core\Domains\Finance\Services\CanonicalChartOfAccountsValidator;
+use MaaleArna\Arna\Core\Domains\Finance\Services\CanonicalChartOfAccountsSeederPreflight;
+use MaaleArna\Arna\Core\Domains\Finance\Services\ControlAccountOwnershipRegistry;
 use RuntimeException;
 
 /**
@@ -32,38 +35,70 @@ final class FinanceChartOfAccountsSeeder extends Seeder
         if (!Schema::hasTable('legal_entities') || !Schema::hasTable('ledger_accounts')) {
             throw new RuntimeException('ARNA CoA v1.0.0 requires legal_entities and ledger_accounts migrations.');
         }
+        foreach (['id', 'tenant_id', 'status'] as $column) {
+            if (!Schema::hasColumn('legal_entities', $column)) {
+                throw new RuntimeException("ARNA CoA v1.0.0 requires legal_entities.{$column}; verify the legal-entity schema before seeding.");
+            }
+        }
         foreach ($required as $column) {
             if (!Schema::hasColumn('ledger_accounts', $column)) {
                 throw new RuntimeException("ARNA CoA v1.0.0 requires ledger_accounts.{$column}; run migrations first.");
             }
         }
 
-        $register = require dirname(__DIR__, 2) . '/Config/chart_of_accounts_v1.php';
-        $this->validateRegister($register);
-        $entities = DB::table('legal_entities')->where('status', 'active')->orderBy('tenant_id')->orderBy('id')->get();
-        if ($entities->isEmpty()) {
-            throw new RuntimeException('ARNA CoA v1.0.0 found no active legal entities; no accounts were seeded.');
-        }
+        $register = config('finance.chart_of_accounts_v1', []);
+        app(CanonicalChartOfAccountsValidator::class)->validate($register);
+        // Validate control-account ownership before the first database write.
+        // Pending personnel designation is allowed for seeding, but the registry
+        // enforces that reconciliation adapters remain blocked until approval.
+        app(ControlAccountOwnershipRegistry::class)->validateAgainstChart($register);
 
-        foreach ($entities as $entity) {
-            DB::transaction(function () use ($entity, $register): void {
-                $existing = DB::table('ledger_accounts')
+        DB::transaction(function () use ($register): void {
+            // Lock all active entities and all existing account rows, then
+            // preflight every entity before the first canonical account write.
+            $entities = DB::table('legal_entities')
+                ->where('status', 'active')
+                ->orderBy('tenant_id')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            if ($entities->isEmpty()) {
+                throw new RuntimeException('ARNA CoA v1.0.0 found no active legal entities; no accounts were seeded.');
+            }
+
+            $existingByEntity = [];
+            foreach ($entities as $entity) {
+                $existingByEntity[(string) $entity->id] = DB::table('ledger_accounts')
                     ->where('tenant_id', $entity->tenant_id)
                     ->where('legal_entity_id', $entity->id)
-                    ->get()->keyBy('code');
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->all();
+            }
 
+            app(CanonicalChartOfAccountsSeederPreflight::class)->validate(
+                $register,
+                $entities->all(),
+                $existingByEntity
+            );
+
+            // The complete multi-entity preflight passed. Writes remain inside
+            // this one transaction, so a later entity failure rolls everything back.
+            foreach ($entities as $entity) {
+                $existing = collect($existingByEntity[(string) $entity->id])->keyBy('code');
                 $ids = [];
+
                 foreach ($register as $row) {
                     $code = $row[0];
                     $found = $existing->get($code);
-                    if ($found && !(bool)($found->is_system_account ?? false)) {
-                        throw new RuntimeException("CoA code {$code} already exists as a non-system account for legal entity {$entity->id}; refusing overwrite.");
-                    }
                     $ids[$code] = $found->id ?? null;
                 }
 
                 foreach ($register as $row) {
                     [$code, $parentCode, $nameEn, $nameAm, $type, $normal, $posting, $control, $domain, $tax] = $row;
+                    $found = $existing->get($code);
                     $parentId = $parentCode === null ? null : $ids[$parentCode];
                     $values = [
                         'tenant_id' => $entity->tenant_id,
@@ -81,39 +116,40 @@ final class FinanceChartOfAccountsSeeder extends Seeder
                         'default_tax_category' => $tax,
                         'coa_version' => self::VERSION,
                         'is_system_account' => true,
+                        'updated_at' => now(),
                     ];
+
                     if ($ids[$code] === null) {
                         $values['created_at'] = now();
-                        $values['updated_at'] = $values['created_at'];
                         $ids[$code] = DB::table('ledger_accounts')->insertGetId($values);
                     } else {
-                        $current = $existing->get($code);
-                        $hasChanges = false;
-                        $booleanColumns = [
-                            'is_posting_allowed',
-                            'is_control_account',
-                            'is_system_account',
-                        ];
+                        // A no-op seed must not rewrite updated_at. This keeps
+                        // repeatable baseline seeding byte-stable on MySQL, where
+                        // successive calls may cross a timestamp-second boundary.
+                        $changed = false;
                         foreach ($values as $column => $value) {
-                            $currentValue = $current->{$column} ?? null;
-                            if (in_array($column, $booleanColumns, true)) {
-                                $hasChanges = (bool) $currentValue !== (bool) $value;
-                            } elseif ($currentValue === null || $value === null) {
-                                $hasChanges = $currentValue !== $value;
-                            } else {
-                                $hasChanges = (string) $currentValue !== (string) $value;
+                            if ($column === 'updated_at') {
+                                continue;
                             }
 
-                            if ($hasChanges) {
+                            $currentValue = $found->{$column} ?? null;
+                            if ($value === null) {
+                                $differs = $currentValue !== null;
+                            } elseif (is_bool($value)) {
+                                $differs = $currentValue === null || (bool) $currentValue !== $value;
+                            } else {
+                                $differs = $currentValue === null || (string) $currentValue !== (string) $value;
+                            }
+
+                            if ($differs) {
+                                $changed = true;
                                 break;
                             }
                         }
 
-                        // Preserve updated_at when the canonical account is already
-                        // correct; snapshot-based repeatability depends on true no-op reruns.
-                        if ($hasChanges) {
-                            $values['updated_at'] = now();
-                            DB::table('ledger_accounts')->where('id', $ids[$code])
+                        if ($changed) {
+                            DB::table('ledger_accounts')
+                                ->where('id', $ids[$code])
                                 ->where('tenant_id', $entity->tenant_id)
                                 ->where('legal_entity_id', $entity->id)
                                 ->where('is_system_account', true)
@@ -121,33 +157,8 @@ final class FinanceChartOfAccountsSeeder extends Seeder
                         }
                     }
                 }
-            });
-        }
+            }
+        });
     }
 
-    private function validateRegister(array $register): void
-    {
-        $codes = [];
-        foreach ($register as $row) {
-            if (count($row) !== 10) {
-                throw new RuntimeException('Every CoA register row must contain exactly 10 fields.');
-            }
-            [$code, $parent, $en, $am, $type, $normal, $posting, $control, $domain, $tax] = $row;
-            if (isset($codes[$code])) {
-                throw new RuntimeException("Duplicate canonical CoA code: {$code}");
-            }
-            if ($parent !== null && !isset($codes[$parent])) {
-                throw new RuntimeException("Parent {$parent} must precede child {$code} in the canonical register.");
-            }
-            if (!in_array($type, ['asset', 'liability', 'equity', 'revenue', 'expense'], true)
-                || !in_array($normal, ['debit', 'credit'], true)
-                || !in_array($tax, ['taxable', 'non_taxable', 'exempt', 'zero_rated', 'out_of_scope', 'undetermined'], true)) {
-                throw new RuntimeException("Invalid type, normal balance, or tax category for CoA code {$code}.");
-            }
-            if (!$posting && $control) {
-                throw new RuntimeException("Non-posting CoA code {$code} cannot be a control account.");
-            }
-            $codes[$code] = true;
-        }
-    }
 }
