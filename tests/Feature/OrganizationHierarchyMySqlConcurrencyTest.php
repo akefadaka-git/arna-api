@@ -105,6 +105,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         $environment = array_merge(getenv(), [
             'APP_ENV' => 'testing',
             'APP_DEBUG' => 'true',
+            'ARNA_CAPTURE_SQL_DIAGNOSTICS' => '1',
             'PHP_CLI_SERVER_WORKERS' => '4',
             'LOG_CHANNEL' => 'single',
             'LOG_LEVEL' => 'debug',
