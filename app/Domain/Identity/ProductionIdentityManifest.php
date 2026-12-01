@@ -108,6 +108,20 @@ final class ProductionIdentityManifest
             if ($disposition === 'link' && ($type !== 'individual' || empty($record['existing_person_id']) || empty($record['existing_shareholder_id']))) {
                 $errors[] = "Record {$row}: link disposition requires an individual record with explicit existing_person_id and existing_shareholder_id.";
             }
+            if ($type !== 'individual' && (! empty($record['existing_user_id']) || ! empty($record['existing_person_id']))) {
+                $errors[] = "Record {$row}: legal entities cannot carry direct User or natural-person references.";
+            }
+            if ($disposition === 'link' && ! empty($record['existing_user_id'])) {
+                $errors[] = "Record {$row}: link disposition uses the existing shareholder and Person account relationship, not existing_user_id.";
+            }
+            foreach (['source_reference', 'source_record_key', 'evidence_reference'] as $boundedField) {
+                if (isset($record[$boundedField]) && is_string($record[$boundedField]) && mb_strlen($record[$boundedField]) > 191) {
+                    $errors[] = "Record {$row}: {$boundedField} exceeds 191 characters.";
+                }
+            }
+            if (isset($record['reason']) && is_string($record['reason']) && mb_strlen($record['reason']) > 500) {
+                $errors[] = "Record {$row}: reason exceeds 500 characters.";
+            }
             if (isset($record['shareholder_number']) && is_string($record['shareholder_number'])
                 && ! preg_match('/^SH-\\d+$/', $record['shareholder_number'])) {
                 $errors[] = "Record {$row}: shareholder_number must use the exact established SH-numeric format.";
