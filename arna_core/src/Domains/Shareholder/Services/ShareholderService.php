@@ -299,6 +299,13 @@ final class ShareholderService
 
         return DB::transaction(function () use ($attributes, $tenantId, $shareholderNumber, $numberSequence): Shareholder {
             if (DB::table('shareholders')->where('tenant_id', $tenantId)
+                ->whereNull('shareholder_number')->exists()) {
+                throw new \\LogicException(
+                    'Shareholder numbering must be reconciled for this tenant before statutory identity import.',
+                );
+            }
+
+            if (DB::table('shareholders')->where('tenant_id', $tenantId)
                 ->where('shareholder_number', $shareholderNumber)->exists()
                 || DB::table('shareholder_number_reservations')->where('tenant_id', $tenantId)
                     ->where('shareholder_number', $shareholderNumber)->exists()
