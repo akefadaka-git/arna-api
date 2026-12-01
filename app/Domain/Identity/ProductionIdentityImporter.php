@@ -100,7 +100,7 @@ final class ProductionIdentityImporter
             if ($tenant === null) {
                 throw new DomainException('The target tenant is not active or does not exist.');
             }
-            $this->assertActorCanManageTenant($tenantId, $actor);
+            $this->assertActorCanManageTenant($tenantId, $actor, $record['disposition'] === 'insert');
 
             $existingImport = DB::table('production_identity_import_records')
                 ->where('tenant_id', $tenantId)
@@ -264,7 +264,7 @@ final class ProductionIdentityImporter
         );
     }
 
-    private function assertActorCanManageTenant(int $tenantId, User $actor): void
+    private function assertActorCanManageTenant(int $tenantId, User $actor, bool $requiresShareholderCreate): void
     {
         if (! $actor->is_active || ! DB::table('tenant_memberships')
             ->where('tenant_id', $tenantId)
@@ -294,6 +294,23 @@ final class ProductionIdentityImporter
 
         if (! $directGlobal && ! $tenantRole) {
             throw new DomainException('The importer requires the tenant-scoped people.manage permission.');
+        }
+
+        if ($requiresShareholderCreate) {
+            $canCreateShareholder = $actor->roles()
+                ->where('tenant_id', $tenantId)
+                ->where('is_active', true)
+                ->whereHas('permissions', function ($query): void {
+                    $query->where('slug', 'shareholder.create')
+                        ->where('scope', 'tenant')
+                        ->whereNull('permissions.tenant_id')
+                        ->where('is_active', true);
+                })
+                ->exists();
+
+            if (! $canCreateShareholder) {
+                throw new DomainException('The importer requires the tenant-scoped shareholder.create permission for new register rows.');
+            }
         }
     }
 
