@@ -12,6 +12,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Enums\JournalSourceType;
 use MaaleArna\Arna\Core\Domains\Finance\Models\JournalSourceEntityMapping;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceEntityMappingResolver;
+use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceReferenceResolverRegistry;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -35,6 +36,31 @@ final class FinanceSourceEntityMappingResolverTest extends TestCase
         );
 
         $this->assertTrue(true);
+    }
+
+    #[Test]
+    public function test_container_registry_composes_authoritative_mapping_resolver_and_fails_closed_for_unmapped_types(): void
+    {
+        [$tenant, $entity] = $this->tenantAndEntity();
+        $sourceId = $this->createShareholder((int) $tenant->id);
+        $this->createMapping((int) $tenant->id, (int) $entity->id, $sourceId);
+
+        DB::transaction(function () use ($tenant, $entity, $sourceId): void {
+            app(JournalSourceReferenceResolverRegistry::class)->assertValid(
+                JournalSourceType::SHAREHOLDER,
+                (string) $sourceId,
+                (int) $tenant->id,
+                (int) $entity->id,
+            );
+        });
+
+        $this->expectException(ValidationException::class);
+        app(JournalSourceReferenceResolverRegistry::class)->assertValid(
+            JournalSourceType::PROCUREMENT,
+            'procurement-source-not-enabled',
+            (int) $tenant->id,
+            (int) $entity->id,
+        );
     }
 
     #[Test]

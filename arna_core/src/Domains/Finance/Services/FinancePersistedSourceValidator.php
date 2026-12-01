@@ -32,6 +32,8 @@ class FinancePersistedSourceValidator
         $this->same($payment->wallet_id, $eventPayment->wallet_id, 'wallet_id');
         $this->same($payment->currency, $eventPayment->currency, 'currency');
         $this->same($payment->amount, $eventPayment->amount, 'amount');
+        $this->same($payment->reference_type, $eventPayment->reference_type, 'reference_type');
+        $this->same($payment->reference_id, $eventPayment->reference_id, 'reference_id');
         $this->same($this->date($payment->received_at), $this->date($eventPayment->received_at), 'received_at');
 
         $tenantId = (int) $payment->wallet->tenant_id;
@@ -54,6 +56,8 @@ class FinancePersistedSourceValidator
         $this->same($obligation->getRawOriginal('component'), $eventObligation->getRawOriginal('component'), 'component');
         $this->same($obligation->currency, $eventObligation->currency, 'currency');
         $this->same($obligation->original_amount, $eventObligation->original_amount, 'original_amount');
+        $this->same($obligation->reference_type, $eventObligation->reference_type, 'reference_type');
+        $this->same($obligation->reference_id, $eventObligation->reference_id, 'reference_id');
         $this->same($this->date($obligation->occurred_at), $this->date($eventObligation->occurred_at), 'occurred_at');
 
         $tenantId = (int) $obligation->wallet->tenant_id;
@@ -114,6 +118,8 @@ class FinancePersistedSourceValidator
         $this->same($loan->tenant_id, $event->tenantId(), 'tenant_id');
         $this->same($loan->principal_amount, $event->loan->principal_amount, 'principal_amount');
         $this->same($loan->currency, $event->loan->currency, 'currency');
+        $this->same($loan->borrower_shareholder_id, $event->loan->borrower_shareholder_id, 'borrower_shareholder_id');
+        $this->same($this->date($loan->disbursement_date), $this->date($event->loan->disbursement_date), 'disbursement_date');
 
         $wallet = Wallet::query()->whereKey($event->walletId())->first();
         $obligation = Obligation::query()->whereKey($event->walletObligationId())->first();
@@ -153,7 +159,16 @@ class FinancePersistedSourceValidator
         $this->same($loan->tenant_id, $event->loan->tenant_id, 'loan.tenant_id');
         $this->same($loan->principal_amount, $event->loan->principal_amount, 'loan.principal_amount');
         $this->same($loan->currency, $event->loan->currency, 'loan.currency');
+        $this->same($loan->borrower_shareholder_id, $event->loan->borrower_shareholder_id, 'loan.borrower_shareholder_id');
+        $this->same($payment->wallet_id, $event->payment->wallet_id, 'payment.wallet_id');
+        $this->same($payment->currency, $event->payment->currency, 'payment.currency');
         $this->same($payment->amount, $event->payment->amount, 'payment.amount');
+        $this->same($payment->reference_type, $event->payment->reference_type, 'payment.reference_type');
+        $this->same($payment->reference_id, $event->payment->reference_id, 'payment.reference_id');
+        $this->same($payment->unapplied_amount, $event->payment->unapplied_amount, 'payment.unapplied_amount');
+        $this->same($this->date($payment->received_at), $this->date($event->payment->received_at), 'payment.received_at');
+        $this->same($payment->amount, $event->amount(), 'repayment.amount');
+        $this->same($payment->received_at?->toIso8601String(), $event->receivedAt(), 'repayment.received_at');
         $total = '0.0000';
         foreach ($event->allocations as $eventAllocation) {
             if (!$eventAllocation instanceof PaymentAllocation) {
@@ -176,7 +191,14 @@ class FinancePersistedSourceValidator
                 $this->reject('Loan repayment allocation is not backed by a persisted same-tenant Loan obligation.');
             }
 
-            $this->same($allocation->amount, $eventAllocation->amount, 'allocation.amount');
+            foreach (['wallet_id', 'payment_id', 'obligation_id', 'amount'] as $field) {
+                $this->same($allocation->{$field}, $eventAllocation->{$field}, 'allocation.' . $field);
+            }
+            $this->same($this->date($allocation->allocated_at), $this->date($eventAllocation->allocated_at), 'allocation.allocated_at');
+            if (strtoupper((string) $allocation->wallet->currency) !== strtoupper((string) $loan->currency)
+                || strtoupper((string) $allocation->obligation->currency) !== strtoupper((string) $loan->currency)) {
+                $this->reject('Loan repayment allocation currency differs from the persisted Loan currency.');
+            }
             $total = bcadd($total, (string) $allocation->amount, 4);
         }
 
