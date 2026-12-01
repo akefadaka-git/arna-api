@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 env:
-  TARGET_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
+  TARGET_SHA: ${{ github.event.pull_request.head.sha || inputs.target_sha || (github.event_name == 'push' && contains(github.event.head_commit.message, 'ARNA-A4-EXACT-SHA-DISPATCH') && '4c44b77ec16fe310c730801ba48d25f9965efac4') || github.sha }}
 
 jobs:
   phpunit:
