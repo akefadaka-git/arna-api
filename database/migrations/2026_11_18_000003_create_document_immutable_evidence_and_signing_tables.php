@@ -120,6 +120,11 @@ return new class extends Migration
             && config('database.default') === 'sqlite'
             && config('database.connections.sqlite.database') === ':memory:'
         ) {
+            // Keep SQLite from validating partially rolled-back historical FK
+            // definitions while the remaining migrations tear down this
+            // disposable database. The connection is discarded after the test.
+            Schema::disableForeignKeyConstraints();
+
             return;
         }
 
