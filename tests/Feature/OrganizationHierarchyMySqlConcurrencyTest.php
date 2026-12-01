@@ -126,8 +126,13 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         // Start PHP's HTTP server directly so the child-only environment is
         // inherited by the actual request workers, not merely Artisan's
         // ServeCommand wrapper process.
+        // Laravel's Env repository reads $_ENV/$_SERVER; make the proc_open
+        // environment visible to those superglobals in the CLI server and all
+        // forked HTTP workers. Without E in variables_order, DB_CONNECTION
+        // falls back to the application's sqlite default despite being passed
+        // in proc_open's environment array.
         $server = proc_open(
-            [PHP_BINARY, '-S', '127.0.0.1:'.$port, '-t', public_path(), public_path('index.php')],
+            [PHP_BINARY, '-d', 'variables_order=EGPCS', '-S', '127.0.0.1:'.$port, '-t', public_path(), public_path('index.php')],
             $descriptors,
             $pipes,
             base_path(),
