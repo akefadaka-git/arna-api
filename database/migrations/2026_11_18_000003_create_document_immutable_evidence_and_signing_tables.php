@@ -67,8 +67,9 @@ return new class extends Migration
             $table->string('algorithm', 16)->default('Ed25519');
             $table->text('signature_base64');
             $table->char('payload_sha256', 64);
-            $table->timestamp('signed_at');
-            $table->timestamp('verified_at');
+            // DATETIME avoids MySQL's legacy implicit default on a second TIMESTAMP column.
+            $table->dateTime('signed_at');
+            $table->dateTime('verified_at');
             $table->unique(['tenant_id', 'id'], 'doc_signature_tenant_id_unique');
             $table->unique(['tenant_id', 'workflow_id'], 'doc_signature_workflow_unique');
             $table->foreign(['tenant_id', 'workflow_id'], 'doc_signature_workflow_fk')
