@@ -67,6 +67,16 @@ final class ArnaBaselineSeederTest extends TestCase
             ->where('slug', 'like', 'governance.proxy.%')
             ->pluck('id');
         $this->assertCount(13, $proxyPermissionIds, 'The baseline must register the complete proxy permission catalogue, including own-record access.');
+
+        $electionCommitteePermissionIds = DB::table('permissions')
+            ->where('slug', 'like', 'governance.election.committee.%')
+            ->pluck('id');
+        $this->assertCount(7, $electionCommitteePermissionIds, 'The baseline must register the election committee permission definitions.');
+        $this->assertSame(
+            0,
+            DB::table('role_has_permissions')->whereIn('permission_id', $electionCommitteePermissionIds)->count(),
+            'Election committee permission definitions must not grant committee authority to any role.',
+        );
         $this->assertSame(
             0,
             DB::table('role_has_permissions')
@@ -177,6 +187,10 @@ final class ArnaBaselineSeederTest extends TestCase
     private function runDefaultSeeder(): void
     {
         $this->runSeeder(\Database\Seeders\DatabaseSeeder::class);
+        $this->assertStringContainsString(
+            'ARNA baseline complete: 16 registry-ordered reference seeders executed; identity and financial fixtures excluded.',
+            Artisan::output(),
+        );
     }
 
     private function runSeeder(string $seederClass): void
