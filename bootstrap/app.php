@@ -3,164 +3,9 @@
 declare(strict_types=1);
 
 /*
- * =============================================================================
- * CHANGE VERIFICATION — bootstrap/app.php (AMEND)
- * =============================================================================
- *
- * File:            bootstrap/app.php  (v1.1.0)
- * Unit:            Core bootstrap — canonical error envelope enhancement
- * Delivery type:   Amendment (full-file replacement)
- *
- * Before (v1.0.2):
- *   The `renderable()` callback dispatched on the raw exception class
- *   and mapped `ModelNotFoundException` and `AuthorizationException`
- *   to their semantic error codes (`RESOURCE_NOT_FOUND`,
- *   `AUTH_PERMISSION_DENIED`). Laravel's `Handler::prepareException()`
- *   however runs BEFORE `renderViaCallbacks()`, wrapping those two
- *   exception types in HTTP exception subclasses. The result was that
- *   the semantic branches in `mases_resolve_error()` were effectively
- *   dead code: a missing model produced `ROUTE_NOT_FOUND` instead of
- *   `RESOURCE_NOT_FOUND`.
- *
- *   This went unnoticed because every Governance feature test asserts
- *   the code against a permissive set:
- *
- *       $this->assertContains(
- *           $response->json('error.code'),
- *           ['RESOURCE_NOT_FOUND', 'ROUTE_NOT_FOUND'],
- *       );
- *
- *   The distinction is semantically meaningful: a client handling a
- *   missing row should not receive the same code as a client that
- *   mistyped a URL.
- *
- *   Three additional exception types were not handled explicitly and
- *   fell through to the generic HttpException status-code map, which
- *   produced generic codes but did not propagate subclass-specific
- *   response headers (`Retry-After`, `X-RateLimit-*` on 429) and did
- *   not redact SQL from a `QueryException`'s message in non-production
- *   environments.
- *
- * After (v1.1.0):
- *   `mases_resolve_error()` gains five explicit branches and two
- *   defensive unwraps:
- *
- *     · `ModelNotFoundException` (direct) — unchanged, defensive.
- *     · `NotFoundHttpException` whose `getPrevious()` is a
- *       `ModelNotFoundException` — NEW. Returns `RESOURCE_NOT_FOUND`.
- *     · `NotFoundHttpException` (direct) — `ROUTE_NOT_FOUND` as before.
- *     · `LaravelAuthorizationException` (direct) — unchanged,
- *       defensive.
- *     · `AccessDeniedHttpException` — unchanged.
- *     · `QueryException` — NEW. Returns `DATABASE_ERROR` with a
- *       generic message, never leaking SQL or bindings.
- *     · `ThrottleRequestsException` — NEW. Returns
- *       `TOO_MANY_REQUESTS` (429); the renderer additionally
- *       propagates the exception's own response headers.
- *     · `PostTooLargeException` — NEW. Returns
- *       `PAYLOAD_TOO_LARGE` (413).
- *     · `TokenMismatchException` — NEW. Returns
- *       `TOKEN_MISMATCH` (419).
- *
- *   The `renderable()` callback:
- *
- *     · Builds the same canonical envelope as before.
- *     · For 429 responses, propagates the exception's
- *       `getHeaders()` output (`Retry-After`, `X-RateLimit-Limit`,
- *       `X-RateLimit-Remaining`) onto the response.
- *     · Gates the `debug` block on `config('app.debug')` rather
- *       than `!app()->environment('production')`. Staging
- *       environments typically set `APP_ENV=staging` and
- *       `APP_DEBUG=false`; the previous gate would leak file paths
- *       and exception class names in that configuration.
- *
- * =============================================================================
- * What does NOT change
- * =============================================================================
- *   · The three original file-scoped helper functions
- *     (`mases_resolve_error`, `mases_resolve_request_id`,
- *     `mases_is_api_request`) — same signatures, same semantics.
- *
- *   · The `Application::configure(...)` chain.
- *
- *   · `->withRouting(web:, api:, commands:, health: '/up')`.
- *
- *   · The middleware stack: prepended `TenantContextMiddleware` and
- *     `HandleCors` (in the correct runtime order), `trustProxies`
- *     ranges, `statefulApi()`, appended `LocalizationMiddleware`,
- *     and the five aliases (`auth`, `auth.permission`, `auth.role`,
- *     `auth.application`, `tenant.membership`).
- *
- *   · The canonical error envelope shape:
- *       { success: false, error: { code, message, request_id,
- *         timestamp, [validation_errors], [context], [debug] } }
- *
- *   · The 422 top-level `errors` key emitted for
- *     `assertJsonValidationErrors()` compatibility.
- *
- *   · The `CoreException` context propagation and safe-key filter.
- *
- *   · The `Cache-Control: no-store, max-age=0` header on every error
- *     response.
- *
- * =============================================================================
- * Deployment
- * =============================================================================
- * Upload this file to:
- *
- *     bootstrap/app.php
- *
- * This file REPLACES the existing v1.0.2. No other changes are
- * required — the class references are unchanged, the middleware
- * stack is unchanged, and no new classes are introduced. Because
- * only this file changed:
- *
- *   · `composer dump-autoload` is NOT required (no new class files).
- *   · `php artisan optimize:clear` IS recommended — the framework
- *     caches the bootstrapped application in the compiled services
- *     cache on some deployments, and this file is read at bootstrap
- *     time.
- *
- * Verification (Plesk PHP Command runner, or a one-off Scheduled
- * Task):
- *
- *     php artisan optimize:clear
- *
- * Then confirm the semantic distinction with a manual HTTP check:
- *
- *     # A nonexistent route returns ROUTE_NOT_FOUND
- *     curl -i -H "Authorization: Bearer <token>" \
- *          -H "X-Tenant-ID: 1" \
- *          https://api.maalearna.com.et/api/governance/nonexistent
- *     # → 404, error.code === "ROUTE_NOT_FOUND"
- *
- *     # A nonexistent model id returns RESOURCE_NOT_FOUND
- *     curl -i -H "Authorization: Bearer <token>" \
- *          -H "X-Tenant-ID: 1" \
- *          https://api.maalearna.com.et/api/governance/bodies/99999
- *     # → 404, error.code === "RESOURCE_NOT_FOUND"
- *
- * Before v1.1.0, both returned "ROUTE_NOT_FOUND".
- *
- * =============================================================================
- * Files modified:            this file only
- * Files added:               none
- * Files deleted:             none
- * Imports added:             4 (QueryException, PostTooLargeException,
- *                               ThrottleRequestsException,
- *                               TokenMismatchException)
- * Branches added to
- *   mases_resolve_error():   6 (wrapped ModelNotFound, QueryException,
- *                               ThrottleRequestsException,
- *                               PostTooLargeException,
- *                               TokenMismatchException,
- *                               defensive direct checks)
- * Response-header
- *   enhancements:            1 (Retry-After / X-RateLimit-* on 429)
- * Debug-gate change:         1 (config('app.debug') instead of
- *                               app()->environment('production'))
- * Version:                   1.0.2 → 1.1.0 (MINOR)
- * =============================================================================
+ * Application bootstrap: middleware registration and canonical API errors.
+ * Error mapping preserves semantic 404/401 codes, redacts database details,
+ * propagates rate-limit headers, and exposes debug data only when APP_DEBUG is enabled.
  */
 
 use Illuminate\Auth\Access\AuthorizationException as LaravelAuthorizationException;
@@ -176,7 +21,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Session\TokenMismatchException;
 use Illuminate\Validation\ValidationException;
-use MaaleArna\MASES\Core\Exceptions\CoreException;
+use MaaleArna\Arna\Core\Exceptions\CoreException;
+use MaaleArna\Arna\Core\Exceptions\ErrorCodeRegistry;
+use MaaleArna\Arna\Core\Monitoring\ErrorDiagnosticEngine;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
@@ -184,7 +31,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /*
 |--------------------------------------------------------------------------
-| MASES Application Bootstrap
+| ARNA Application Bootstrap
 |--------------------------------------------------------------------------
 |
 | Single source of truth for:
@@ -192,7 +39,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 |   1. Routing (web, api, console, health).
 |   2. Global middleware stack, proxy trust, and route aliases.
 |   3. Sanctum stateful SPA middleware.
-|   4. Canonical MASES error envelope rendering.
+|   4. Canonical ARNA error envelope rendering.
 |
 | -----------------------------------------------------------------------------
 | Revision history
@@ -224,7 +71,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 |
 | 1.1.0 — Canonical error envelope enhancement:
 |
-|         · FIXED: `mases_resolve_error()` now correctly distinguishes
+|         · FIXED: `arna_resolve_error()` now correctly distinguishes
 |           `ModelNotFoundException` (→ `RESOURCE_NOT_FOUND`) from a
 |           missing route (→ `ROUTE_NOT_FOUND`). Laravel's
 |           `Handler::prepareException()` wraps the former in
@@ -289,7 +136,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 | API request detection
 | -----------------------------------------------------------------------------
 |
-| The renderer below applies only when `mases_is_api_request()` returns
+| The renderer below applies only when `arna_is_api_request()` returns
 | true. This covers three cases:
 |
 |   1. `Accept: application/json` (or similar) via $request->expectsJson().
@@ -297,7 +144,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 |   3. A request whose host matches APP_URL's host — i.e. requests
 |      arriving on the API subdomain `api.maalearna.com.et`.
 |
-| Case 3 is essential for MASES: the API is exposed on a dedicated
+| Case 3 is essential for ARNA: the API is exposed on a dedicated
 | subdomain, not under a path prefix, so a naive `$request->is('api/*')`
 | check would silently skip envelope rendering for browser requests
 | (which do not set Accept: application/json by default).
@@ -320,11 +167,11 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 | -----------------------------------------------------------------------------
 |
 | The `auth` alias is bound to App\Http\Middleware\Authenticate (the
-| MASES middleware), which performs the revoked-token cache check on
+| ARNA middleware), which performs the revoked-token cache check on
 | every authenticated request. Do not replace this alias with the
 | framework default.
 |
-| @package MASES
+| @package ARNA
 | @version 1.1.0
 */
 
@@ -338,7 +185,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 // reached and would remain undefined when the renderer fires.
 // -----------------------------------------------------------------------------
 
-if (!function_exists('mases_resolve_error')) {
+if (!function_exists('arna_resolve_error')) {
     /**
      * Resolve the canonical (code, message, status) tuple for a throwable.
      *
@@ -347,9 +194,9 @@ if (!function_exists('mases_resolve_error')) {
      *
      * @return array{0: string, 1: string, 2: int}
      */
-    function mases_resolve_error(\Throwable $e): array
+    function arna_resolve_error(\Throwable $e): array
     {
-        // 1. MASES CoreException hierarchy (Authorization, Tenant,
+        // 1. ARNA CoreException hierarchy (Authorization, Tenant,
         //    Authentication, File, …). These carry their own error code,
         //    message, and HTTP status.
         if ($e instanceof CoreException) {
@@ -534,7 +381,7 @@ if (!function_exists('mases_resolve_error')) {
     }
 }
 
-if (!function_exists('mases_resolve_request_id')) {
+if (!function_exists('arna_resolve_request_id')) {
     /**
      * Resolve a request identifier for the current request.
      *
@@ -543,11 +390,16 @@ if (!function_exists('mases_resolve_request_id')) {
      *   2. X-Correlation-ID header (alternative common name).
      *   3. A freshly generated UUID v4.
      */
-    function mases_resolve_request_id(Request $request): string
+    function arna_resolve_request_id(Request $request): string
     {
         foreach (['X-Request-ID', 'X-Correlation-ID'] as $header) {
             $value = $request->header($header);
-            if (is_string($value) && $value !== '') {
+            // Accept only bounded printable identifiers; reject control characters
+            // and oversized values before echoing them into responses or logs.
+            if (
+                is_string($value)
+                && preg_match('/\\A[a-zA-Z0-9._:-]{1,128}\\z/D', $value) === 1
+            ) {
                 return $value;
             }
         }
@@ -560,19 +412,19 @@ if (!function_exists('mases_resolve_request_id')) {
     }
 }
 
-if (!function_exists('mases_is_api_request')) {
+if (!function_exists('arna_is_api_request')) {
     /**
      * Determine whether the request should receive the canonical JSON
      * error envelope.
      *
      * Unlike a naive `$request->is('api/*')` check, this also matches
      * requests arriving on the API subdomain (api.maalearna.com.et),
-     * which is how the MASES deployment exposes its API.
+     * which is how the ARNA deployment exposes its API.
      *
      * @param  Request $request
      * @return bool
      */
-    function mases_is_api_request(Request $request): bool
+    function arna_is_api_request(Request $request): bool
     {
         // 1. Client explicitly asked for JSON.
         if ($request->expectsJson()) {
@@ -629,13 +481,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // Tenant context — prepended FIRST so it runs SECOND in the stack.
         // ---------------------------------------------------------------------
         // Runs after HandleCors. For a normal API request (not a preflight),
-        // it resolves the tenant from mases_tenant_id() and shares it with
+        // it resolves the tenant from arna_tenant_id() and shares it with
         // downstream consumers. For an OPTIONS preflight, it is never
         // reached: HandleCors answers and returns before the request
         // reaches this middleware.
         // ---------------------------------------------------------------------
         $middleware->prepend(
-            \MaaleArna\MASES\Core\Tenancy\Middleware\TenantContextMiddleware::class
+            \MaaleArna\Arna\Core\Tenancy\Middleware\TenantContextMiddleware::class
         );
 
         // ---------------------------------------------------------------------
@@ -699,26 +551,45 @@ return Application::configure(basePath: dirname(__DIR__))
         // locale defaults.
         // ---------------------------------------------------------------------
         $middleware->append(
-            \MaaleArna\MASES\Core\Localization\Middleware\LocalizationMiddleware::class
+            \MaaleArna\Arna\Core\Localization\Middleware\LocalizationMiddleware::class
         );
 
         // ---------------------------------------------------------------------
         // Middleware aliases
         // ---------------------------------------------------------------------
         $middleware->alias([
-            // Resolves the MASES Authenticate middleware, which performs
+            // Resolves the ARNA Authenticate middleware, which performs
             // the revoked-token cache check on every authenticated request.
             // Do NOT replace with the framework default.
             'auth'              => \App\Http\Middleware\Authenticate::class,
 
-            // MASES domain aliases (all backed by AuthorizationMiddleware).
-            'auth.permission'   => \MaaleArna\MASES\Core\Authorization\Middleware\AuthorizationMiddleware::class,
-            'auth.role'         => \MaaleArna\MASES\Core\Authorization\Middleware\AuthorizationMiddleware::class,
-            'auth.application'  => \MaaleArna\MASES\Core\Authorization\Middleware\AuthorizationMiddleware::class,
-            'tenant.membership' => \MaaleArna\MASES\Core\Tenancy\Middleware\TenantMembershipMiddleware::class,
+            // ARNA domain aliases (all backed by AuthorizationMiddleware).
+            'auth.permission'   => \MaaleArna\Arna\Core\Authorization\Middleware\AuthorizationMiddleware::class,
+            'auth.role'         => \MaaleArna\Arna\Core\Authorization\Middleware\AuthorizationMiddleware::class,
+            'auth.application'  => \MaaleArna\Arna\Core\Authorization\Middleware\AuthorizationMiddleware::class,
+            'tenant.membership' => \MaaleArna\Arna\Core\Tenancy\Middleware\TenantMembershipMiddleware::class,
+            'auth.step_up'       => \App\Http\Middleware\RequireAdaptiveStepUp::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+
+        // Server-side diagnostic enrichment is intentionally restricted to
+        // server failures. The diagnostic engine is deterministic and read-only.
+        $exceptions->reportable(function (\Throwable $e): void {
+            [$code, , $status] = arna_resolve_error($e);
+            if ($status < 500) {
+                return;
+            }
+
+            $diagnostic = app(ErrorDiagnosticEngine::class)->diagnose($e, $code);
+            logger()->error('ARNA exception diagnostic', [
+                'error_code' => $code,
+                'http_status' => $status,
+                'exception_class' => get_class($e),
+                'request_id' => arna_resolve_request_id(request()),
+                'diagnostic' => $diagnostic,
+            ]);
+        });
 
         // ---------------------------------------------------------------------
         // Canonical JSON error rendering
@@ -728,28 +599,47 @@ return Application::configure(basePath: dirname(__DIR__))
             // Non-API requests fall through to Laravel's default HTML
             // renderer. This keeps web routes, error pages, and any
             // non-JSON consumer untouched.
-            if (!mases_is_api_request($request)) {
+            if (!arna_is_api_request($request)) {
                 return null;
             }
 
-            // Compute the canonical error code, message, and status code.
-            [$code, $message, $status] = mases_resolve_error($e);
+            // The MySQL hierarchy concurrency regression needs the actual
+            // driver error, but production responses must remain generic.
+            // Emit SQL template and driver metadata only in the test environment;
+            // never include bound values or expose this detail to the HTTP client.
+            if ($e instanceof QueryException && app()->environment('testing')) {
+                logger()->channel('stderr')->error('ARNA test-only database exception', [
+                    'sqlstate' => $e->errorInfo[0] ?? null,
+                    'driver_code' => $e->errorInfo[1] ?? null,
+                    'driver_message' => $e->errorInfo[2] ?? null,
+                    'sql' => $e->getSql(),
+                ]);
+            }
 
-            // Build the canonical envelope.
+            // Compute the canonical error code, message, and status code.
+            [$code, $message, $status] = arna_resolve_error($e);
+
+            // Resolve governed metadata without changing legacy code/status behavior.
+            $errorMetadata = ErrorCodeRegistry::metadata($code);
+
+            // Build the canonical, backward-compatible envelope.
             $envelope = [
                 'success' => false,
                 'error'   => [
-                    'code'       => $code,
-                    'message'    => $message,
-                    'request_id' => mases_resolve_request_id($request),
-                    'timestamp'  => now()->toIso8601String(),
+                    'code'        => $code,
+                    'message'     => $message,
+                    'message_key' => $errorMetadata['message_key'],
+                    'severity'    => $errorMetadata['severity'],
+                    'retryable'   => $errorMetadata['retryable'],
+                    'request_id'  => arna_resolve_request_id($request),
+                    'timestamp'   => now()->toIso8601String(),
                 ],
             ];
 
             // -------------------------------------------------------------
             // 422 — attach per-field validation messages in two shapes:
             //
-            //   - `error.validation_errors.*` — MASES canonical location.
+            //   - `error.validation_errors.*` — ARNA canonical location.
             //   - `errors.*` at the response root — Laravel's conventional
             //     location, expected by assertJsonValidationErrors() and
             //     many HTTP clients. Emitted ONLY on 422 responses.

@@ -4,141 +4,18 @@ declare(strict_types=1);
 
 namespace Database\Seeders\Data;
 
-use MaaleArna\MASES\Core\Domains\Finance\Database\Seeders\FinancePermissionCatalogue;
+use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinancePermissionCatalogue;
+use MaaleArna\Arna\Core\Domains\Documents\Database\Seeders\DocumentsPermissionCatalogue;
 
 /**
- * PermissionCatalogue
- *
- * The platform's forty permissions — the atomic capabilities
- * the authorization system checks. Every permission is either a
- * global platform capability (user profiles, tenants) or a
- * tenant-scoped capability (roles, files, users), or an
- * application-scoped capability (access to one of the seven
- * registered applications).
- *
- * =============================================================================
- * What this class is — and is not
- * =============================================================================
- * This is a DATA class. It contains no logic, no queries, and no side
- * effects. It exists so that the permission catalogue — the list of
- * every capability the platform knows about — lives in a file whose
- * contents can be reviewed and corrected independently of the
- * seeding algorithm.
- *
- * The class was extracted from MasesCoreSeeder during the seeder
- * refactoring (Unit S-4). Its contents are byte-for-byte identical to
- * the PERMISSIONS constant it replaces; no field value was altered.
- *
- * =============================================================================
- * The row shape
- * =============================================================================
- * Each row carries the six columns the seeder writes to the
- * `permissions` table:
- *
- *   slug        — the permission's canonical identifier, used in
- *                 `auth.permission:{slug}` route middleware and in
- *                 `PermissionGate` UI gating. Immutable in practice:
- *                 renaming a slug is a coordinated CR across the
- *                 route files, the Vue components, and the database.
- *
- *   name_am     — the display name in Amharic, shown in the
- *                 permission management UI. Consistent with the
- *                 platform's Amharic-first policy.
- *
- *   name_en     — the display name in Latin script.
- *
- *   category    — the permission's functional group. One of:
- *                 'user', 'role', 'permission', 'app_access',
- *                 'file', 'tenant', 'test'.
- *
- *   scope       — the permission's scope of applicability. One of:
- *                 'global'      — platform-wide, not tied to a tenant.
- *                 'tenant'      — scoped to a single tenant.
- *                 'application' — scoped to a single application.
- *
- *   is_system   — whether the permission is considered a system
- *                 capability that cannot be removed or renamed via
- *                 the management UI. Two permissions carry this flag:
- *                 'user.profile.view' (every authenticated user can
- *                 view their own profile) and 'app.admin.access'
- *                 (administration access is a platform invariant).
- *
- * =============================================================================
- * The row is a list, not a map
- * =============================================================================
- * This catalogue is an INTEGER-INDEXED list, not a map keyed by slug.
- * That differs from the other extracted constants (APPLICATIONS is
- * keyed by slug; SHAREHOLDERS is keyed by SH-ID; TENANT is a single
- * row). The shape is preserved verbatim from the source constant.
- *
- * The seeder iterates the list and reads each row's 'slug' field to
- * perform the upsert. Keying the catalogue by slug would change the
- * shape of the data and require a corresponding change in the
- * seeder's loop; that is not this unit's job.
- *
- * =============================================================================
- * The seven categories, and why they are not the same as scope
- * =============================================================================
- * 'category' groups permissions by the resource they act on, for
- * display and filtering in the management UI. 'scope' describes the
- * boundary within which a grant of the permission is meaningful.
- *
- * The two are orthogonal. A category-'file' permission can have
- * scope 'tenant' (most of them do). A category-'tenant' permission
- * has scope 'global' (tenant management is a platform capability).
- * A category-'app_access' permission has scope 'application' (it is
- * meaningful only in the context of the named application).
- *
- * =============================================================================
- * The application-scoped permissions
- * =============================================================================
- * Seven permissions in the 'app_access' category carry the slug
- * shape `app.{slug}.access`, one per registered application:
- *
- *   app.portal.access    — portal
- *   app.finance.access   — finance
- *   app.hr.access        — hr
- *   app.admin.access     — admin   (is_system = true)
- *   app.arna.access      — arna
- *   app.app.access       — app
- *   app.launcher.access  — launcher
- *
- * The seeder reads the middle segment of each slug to look up the
- * corresponding application's id in the applications map, so that
- * each permission is written with its `application_id` set. This
- * slug-to-application resolution is the only place the seeder
- * interprets a slug's structure; no other permission's slug is
- * parsed.
- *
- * =============================================================================
- * What this class deliberately does NOT do
- * =============================================================================
- *   - It does NOT validate. A malformed row (missing 'slug', an
- *     unrecognized 'category', a duplicated 'slug') produces whatever
- *     the seeder does with it; the catalogue is not defended against
- *     its own editor.
- *
- *   - It does NOT enforce slug uniqueness. The `permissions` table's
- *     UNIQUE constraint on `slug` does that. This class is the source
- *     data; the schema is the enforcement.
- *
- *   - It does NOT carry a 'description_am' or 'description_en' field.
- *     The seeder writes the permission's `name_am` / `name_en` into
- *     both the name and the description columns of the model — the
- *     current catalogue does not distinguish names from
- *     descriptions. A future CR that adds distinct descriptions
- *     extends the row shape and the seeder's write list together.
- *
- *   - It does NOT carry primary keys. The rows are upserted by slug;
- *     the numeric IDs are assigned by the database on first insert
- *     and preserved on subsequent runs.
+ * Canonical permission vocabulary with platform, tenant and application scopes. Permission slugs are stable authorization identifiers.
  *
  * @package Database\Seeders\Data
  */
 final class PermissionCatalogue
 {
     /**
-     * The forty platform permissions, in source order.
+     * The core platform permissions, in source order; Finance and Admin security catalogues are appended separately.
      *
      * Each row is an associative array with the six keys documented
      * in the class docblock. The order below is preserved verbatim
@@ -185,9 +62,32 @@ final class PermissionCatalogue
         ['slug' => 'tenant.update', 'name_am' => 'ቴናንት ማዘመን',        'name_en' => 'Update Tenant',  'category' => 'tenant', 'scope' => 'global', 'is_system' => false],
         ['slug' => 'tenant.delete', 'name_am' => 'ቴናንት መሰረዝ',        'name_en' => 'Delete Tenant',  'category' => 'tenant', 'scope' => 'global', 'is_system' => false],
         ['slug' => 'test.permission', 'name_am' => 'ፈቃድ መሞከር', 'name_en' => 'Test Permission', 'category' => 'test', 'scope' => 'global', 'is_system' => false],
+        ['slug' => 'people.workforce.view', 'name_am' => 'የሰው ኃይል አጠቃላይ መረጃን ማየት', 'name_en' => 'View Workforce Aggregate', 'category' => 'user', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'people.manage', 'name_am' => 'የሰው መገለጫዎችን ማስተዳደር', 'name_en' => 'Manage People Profiles', 'category' => 'user', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'people.account-link.manage', 'name_am' => 'የሰው መገለጫና መለያ ግንኙነትን ማስተዳደር', 'name_en' => 'Manage Global Person Account Links', 'category' => 'user', 'scope' => 'global', 'is_system' => false],
         ['slug' => 'people.tenant-access.manage', 'name_am' => 'የሰው መገለጫን በቴናንት መካከል መፍቀድ', 'name_en' => 'Manage Global Person Tenant Access', 'category' => 'user', 'scope' => 'global', 'is_system' => false],
+        ['slug' => 'audit.view', 'name_am' => 'የኦዲት መዝገቦችን ማየት', 'name_en' => 'View Audit Logs', 'category' => 'security', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'security-event.view', 'name_am' => 'የደህንነት ክስተቶችን ማየት', 'name_en' => 'View Security Events', 'category' => 'security', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'security-event.resolve', 'name_am' => 'የደህንነት ክስተቶችን መፍታት', 'name_en' => 'Resolve Security Events', 'category' => 'security', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'shareholder.import.submit', 'name_am' => 'የባለአክሲዮን ማስገቢያ ጥያቄ ማስገባት', 'name_en' => 'Submit shareholder import for review', 'category' => 'shareholder_import', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'shareholder.import.review', 'name_am' => 'የባለአክሲዮን ማስገቢያ ጥያቄ መገምገም', 'name_en' => 'Review shareholder import submission', 'category' => 'shareholder_import', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'shareholder.import.approve', 'name_am' => 'የባለአክሲዮን ማስገቢያ ጥያቄ ማጽደቅ', 'name_en' => 'Approve shareholder import for import execution', 'category' => 'shareholder_import', 'scope' => 'tenant', 'is_system' => false],
         ...FinancePermissionCatalogue::ROWS,
-    ];
+        ...DocumentsPermissionCatalogue::ROWS,
+        ['slug' => 'calendar.view', 'name_am' => 'ቀን መቁጠሪያ ማየት', 'name_en' => 'View Calendar', 'category' => 'calendar', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'calendar.create', 'name_am' => 'የቀን መቁጠሪያ መፍጠር', 'name_en' => 'Create Calendar Items', 'category' => 'calendar', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'calendar.update', 'name_am' => 'ቀን መቁጠሪያ ማዘመን', 'name_en' => 'Manage Calendar', 'category' => 'calendar', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'calendar.reserve', 'name_am' => 'ሀብት ማስያዝ', 'name_en' => 'Reserve Calendar Resources', 'category' => 'calendar', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'task.view', 'name_am' => 'ተግባሮችን ማየት', 'name_en' => 'View Own and Assigned Tasks', 'category' => 'task', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'task.view_all', 'name_am' => 'የቴናንት ተግባሮችን ማየት', 'name_en' => 'View All Tenant Tasks', 'category' => 'task', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'task.create', 'name_am' => 'ተግባር መፍጠር', 'name_en' => 'Create Tasks', 'category' => 'task', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'task.update', 'name_am' => 'የተመደቡ ተግባሮችን ማዘመን', 'name_en' => 'Update Own and Assigned Tasks', 'category' => 'task', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'task.assign', 'name_am' => 'ተግባሮችን መመደብ', 'name_en' => 'Assign and Manage Corporate Tasks', 'category' => 'task', 'scope' => 'tenant', 'is_system' => false],
+            ['slug' => 'public-content.review', 'name_am' => 'ይፋዊ ይዘት መገምገምና ማተም', 'name_en' => 'Review and publish public content', 'category' => 'public_content', 'scope' => 'global', 'is_system' => false],
+            ['slug' => 'announcement.view', 'name_am' => 'ማስታወቂያዎችን ማየት', 'name_en' => 'View Announcements', 'category' => 'announcement', 'scope' => 'tenant', 'is_system' => false],
+            ['slug' => 'announcement.manage', 'name_am' => 'ማስታወቂያ ማዘጋጀትና ለማጽደቅ ማስገባት', 'name_en' => 'Create and Submit Announcements', 'category' => 'announcement', 'scope' => 'tenant', 'is_system' => false],
+            ['slug' => 'announcement.approve', 'name_am' => 'ማስታወቂያ ማጽደቅ', 'name_en' => 'Approve Announcements', 'category' => 'announcement', 'scope' => 'tenant', 'is_system' => false],
+            ['slug' => 'announcement.publish', 'name_am' => 'ማስታወቂያ ማተም', 'name_en' => 'Publish Announcements', 'category' => 'announcement', 'scope' => 'tenant', 'is_system' => false],
+            ['slug' => 'dashboard.executive.view', 'name_am' => 'የአስፈጻሚ አጠቃላይ እይታ ማየት', 'name_en' => 'View Executive Overview', 'category' => 'dashboard', 'scope' => 'tenant', 'is_system' => false],
+];
 }

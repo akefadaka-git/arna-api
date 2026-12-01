@@ -1,0 +1,99 @@
+name: ARNA FIN-01 canonical profile MySQL gate
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "arna_core/src/Domains/Finance/**"
+      - "tests/Feature/FinanceEntityProfileCanonicalContractTest.php"
+      - ".github/workflows/arna-fin01-canonical-profile-mysql.yml"
+
+jobs:
+  fin01-mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_fin01_test
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_fin01_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, bcmath, intl, pdo_mysql, redis, gd, zip
+          coverage: none
+      - name: Create empty non-secret dotenv file for test bootstrap
+        run: touch .env
+
+      - run: composer validate --strict
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Verify exact checkout
+        shell: bash
+        env:
+          EXPECTED_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_PR_HEAD"
+          echo "Verified exact PR head SHA: $(git rev-parse HEAD)"
+      - name: Lint FIN-01 and FIN-02 PHP files
+        run: |
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_11_29_160000_create_finance_entity_profiles.php
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_11_29_000002_create_journal_opening_balance_provenance.php
+          php -l arna_core/src/Domains/Finance/Models/FinanceEntityProfile.php
+          php -l arna_core/src/Domains/Finance/Models/JournalOpeningBalanceProvenance.php
+          php -l arna_core/src/Domains/Finance/Models/JournalEntry.php
+          php -l arna_core/src/Domains/Finance/Models/LegalEntity.php
+          php -l arna_core/src/Domains/Finance/Services/LegalEntityService.php
+          php -l arna_core/src/Domains/Finance/Services/JournalEntryService.php
+          php -l arna_core/src/Domains/Finance/Services/OpeningBalanceService.php
+          php -l arna_core/src/Domains/Finance/Services/JournalSourceEntityMappingResolver.php
+          php -l arna_core/src/Domains/Finance/Http/Resources/LegalEntityResource.php
+          php -l arna_core/src/Domains/Finance/Repositories/LegalEntityRepository.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/FinanceOpeningBalanceIntegrityTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerConcurrencyTest.php
+          php -l tests/Feature/FinanceEntityProfileCanonicalContractTest.php
+      - name: Run focused FIN-01 tests on disposable MySQL
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_DATABASE: arna_fin01_test
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: php artisan test --compact tests/Feature/FinanceEntityProfileCanonicalContractTest.php
+      - name: Run complete registered migration set on empty MySQL
+        run: php artisan migrate --force -vvv
+
+      - name: Run FIN-02 opening-balance and general-ledger integrity tests on MySQL
+        run: |
+          php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceOpeningBalanceIntegrityTest.php
+          php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerConcurrencyTest.php
+
+      - name: Run Governance settlement accounting and immutable evidence regressions on MySQL
+        run: |
+          php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/GovernancePenaltySettlementAccountingTest.php
+          php artisan test --compact tests/Feature/DocumentWorkflowAggregateServiceTest.php

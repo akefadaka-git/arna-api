@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 /*
 |--------------------------------------------------------------------------
-| MASES API Routes
+| ARNA API Routes
 |--------------------------------------------------------------------------
 |
-| This file defines every HTTP route served by the MASES central API.
+| This file defines every HTTP route served by the ARNA central API.
 | Routes are grouped into four tiers, each with a distinct trust model:
 |
 |   1. Public routes        – no authentication required.
@@ -16,7 +16,7 @@ declare(strict_types=1);
 |                             (reports the tenant context for debugging).
 |   4. Tenant-scoped routes – require authentication AND tenant membership.
 |
-| Every response follows the MASES standard JSON envelope:
+| Every response follows the ARNA standard JSON envelope:
 |
 |     Success:  { "success": true,  "data": ... }
 |     Failure:  { "success": false, "error": { "code": ..., "message": ... } }
@@ -46,7 +46,7 @@ declare(strict_types=1);
 |     APP_DEBUG=true    — full stack traces in responses and logs
 |     APP_DEBUG=false   — sanitized errors, no stack traces
 |
-| The MASES error renderer (bootstrap/app.php) reads APP_DEBUG and shapes
+| The ARNA error renderer (bootstrap/app.php) reads APP_DEBUG and shapes
 | the error envelope accordingly. The `request_id` and `timestamp` fields
 | are present in both modes; only the stack trace and internal detail
 | differ. In development, keep APP_DEBUG=true so failed requests produce
@@ -66,71 +66,7 @@ declare(strict_types=1);
 | consumers can rely on a single, consistent shape across every endpoint.
 |
 | -----------------------------------------------------------------------------
-| Revision history
-| -----------------------------------------------------------------------------
-| 1.3.2  — /api/launcher route registered.
-|
-|          Symptom: the launcher page rendered its Amharic empty state
-|          ("ምንም ተደራሽ አፕሊኬሽኖች የሉም") for every user, including platform
-|          administrators who hold app.* access permissions. Browser
-|          Network tab showed:
-|
-|              GET https://api.maalearna.com.et/api/launcher
-|              → HTTP/2 404
-|              { "code": "ROUTE_NOT_FOUND", ... }
-|
-|          Cause: the ApplicationController
-|          (app/Http/Controllers/ApplicationController.php) existed and
-|          the frontend service (src/features/launcher/service.ts)
-|          fetched GET /api/launcher — but no route was ever registered
-|          in this file for the endpoint. Every launcher request hit the
-|          fallback and returned 404 ROUTE_NOT_FOUND. The controller was
-|          delivered in isolation and never wired into the route table.
-|
-|          Fix: register the route inside the tenant-scoped group,
-|          immediately before the file-management block. The
-|          placement is deliberate — the controller assumes both an
-|          authenticated user (auth:sanctum) and a resolved,
-|          member-verified tenant (tenant.membership). It carries no
-|          additional middleware because the per-application
-|          authorization varies by row and is enforced inside the
-|          controller: the caller's `app.{slug}.access` permission is
-|          checked per registered application, and the response
-|          contains only the rows whose access permission the caller
-|          holds.
-|
-|          No other change to this file. Every route above and below
-|          the new entry is byte-for-byte identical to 1.3.1.
-|
-| 1.3.1  — /api/user permissions list fix.
-|
-|          The `permissions` field previously read `$user->permissions` —
-|          the relation that queries `user_has_permissions`, i.e. ONLY
-|          direct per-user grants. In the MASES deployment the
-|          `user_has_permissions` table is deliberately empty; every
-|          permission is granted via roles (`user_has_roles` →
-|          `role_has_permissions`). The response therefore returned
-|          `"permissions": []` for every user, even those with full
-|          platform-admin grants. The frontend's permission gate then
-|          denied every permission-gated route, producing a spurious
-|          Amharic 403 on /wallets and every other domain workspace.
-|
-|          The fix merges direct grants and role-derived grants into one
-|          deduplicated, slug-only list. The User model's `permissions`
-|          relation is left untouched — its documented contract ("directly
-|          assigned") is correct; only this endpoint's consumption of it
-|          was wrong. `roles.permissions` is eager-loaded via loadMissing
-|          to avoid an N+1 on the roles collection.
-|
-|          Response shape is unchanged: `permissions` remains a flat
-|          array of slug strings. Clients that already tolerate an empty
-|          array continue to work; clients that filter by slug now see
-|          the correct set.
-|
-| 1.3.0  — prior version (CR-003a envelope fix).
-|
-| @package MASES
-| @version 1.3.2
+ * Historical changes are recorded in Git.
 */
 
 use Illuminate\Support\Facades\Route;
@@ -144,7 +80,14 @@ use App\Http\Controllers\FileController;
 use App\Http\Controllers\TenantContextController;
 use App\Http\Controllers\PublicCertificateVerificationController;
 use App\Http\Controllers\PersonController;
-use MaaleArna\MASES\Core\Auth\Models\User;
+use App\Http\Controllers\PublicContentController;
+use App\Http\Controllers\CorporateSiteController;
+use App\Http\Controllers\CorporateSiteLayoutController;
+use App\Http\Controllers\CorporateSiteEntryController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\LocalePreferenceController;
+use App\Http\Controllers\CommunicationAnnouncementController;
+use MaaleArna\Arna\Core\Auth\Models\User;
 
 // =============================================================================
 // 1. Public Routes – No authentication required
@@ -156,7 +99,7 @@ use MaaleArna\MASES\Core\Auth\Models\User;
  * Used by monitoring tools, load balancers, and readiness probes.
  * Deliberately unauthenticated and tenant-independent.
  *
- * Response follows the MASES envelope:
+ * Response follows the ARNA envelope:
  *   { "success": true, "data": { status, timestamp, version, environment } }
  */
 Route::get('/health', static function (): JsonResponse {
@@ -171,6 +114,42 @@ Route::get('/health', static function (): JsonResponse {
     ]);
 })->name('api.health');
 
+
+// -----------------------------------------------------------------------------
+// Public corporate site pages: published locale-specific pages only.
+// -----------------------------------------------------------------------------
+Route::get('/public/site/layout', [CorporateSiteLayoutController::class, 'publicShow'])->middleware('throttle:60,1')->name('api.public.site.layout');
+Route::get('/public/site/home', [CorporateSiteController::class, 'home'])->middleware('throttle:60,1')->name('api.public.site.home');
+Route::get('/public/site/pages', [CorporateSiteController::class, 'pages'])->middleware('throttle:60,1')->name('api.public.site.pages.index');
+Route::get('/public/site/pages/{locale}/{slug}', [CorporateSiteController::class, 'page'])->whereIn('locale', ['am', 'en'])->middleware('throttle:60,1')->name('api.public.site.pages.show');
+Route::get('/public/site/sitemap.xml', [CorporateSiteEntryController::class, 'sitemap'])->middleware('throttle:30,1')->name('api.public.site.sitemap');
+Route::post('/public/site/inquiries', [CorporateSiteEntryController::class, 'submitInquiry'])->middleware('throttle:5,10')->name('api.public.site.inquiries.store');
+Route::get('/public/site/content/{type}', [CorporateSiteEntryController::class, 'index'])->whereIn('type', ['news', 'announcement', 'publication', 'media', 'career', 'opportunity', 'business', 'service', 'advertisement', 'marketplace'])->middleware('throttle:60,1')->name('api.public.site.content.index');
+Route::get('/public/site/content/{type}/{slug}', [CorporateSiteEntryController::class, 'show'])->whereIn('type', ['news', 'announcement', 'publication', 'media', 'career', 'opportunity', 'business', 'service', 'advertisement', 'marketplace'])->middleware('throttle:60,1')->name('api.public.site.content.show');
+Route::post('/public/site/submissions/{type}', [CorporateSiteEntryController::class, 'submit'])->whereIn('type', ['career', 'opportunity', 'advertisement', 'marketplace', 'business', 'service'])->middleware('throttle:5,10')->name('api.public.site.submissions.store');
+Route::get('/public/site/media/{publicId}/asset', [CorporateSiteEntryController::class, 'asset'])->whereUuid('publicId')->middleware('throttle:60,1')->name('api.public.site.media.asset');
+
+
+// -----------------------------------------------------------------------------
+// Public corporate content: only approved and published records are readable.
+// Submissions are always created in pending_review state by the server.
+// -----------------------------------------------------------------------------
+Route::get('/public/content', [PublicContentController::class, 'publicIndex'])
+    ->middleware('throttle:60,1')
+    ->name('api.public.content.index');
+Route::get('/public/content/{publicId}', [PublicContentController::class, 'publicShow'])
+    ->whereUuid('publicId')
+    ->middleware('throttle:60,1')
+    ->name('api.public.content.show');
+Route::post('/public/content/verification-challenges', [PublicContentController::class, 'requestContributorVerification'])
+    ->middleware('throttle:3,15')
+    ->name('api.public.content.verification.request');
+Route::post('/public/content/verification-challenges/verify', [PublicContentController::class, 'verifyContributorEmail'])
+    ->middleware('throttle:5,10')
+    ->name('api.public.content.verification.verify');
+Route::post('/public/content/submissions', [PublicContentController::class, 'submit'])
+    ->middleware('throttle:5,10')
+    ->name('api.public.content.submit');
 
 // -----------------------------------------------------------------------------
 // Public document verification
@@ -199,6 +178,20 @@ Route::post(
 Route::post('/login', [AuthController::class, 'login'])
     ->middleware('throttle:5,1')
     ->name('api.auth.login');
+
+// Recognized-device PIN login is a separate path and never bootstraps a
+// new device. First-time authentication remains password-only.
+Route::post('/login/pin', [AuthController::class, 'loginWithPin'])
+    ->middleware('throttle:5,1')
+    ->name('api.auth.login.pin');
+
+Route::post('/login/otp/challenge', [AuthController::class, 'requestLoginOtp'])
+    ->middleware('throttle:3,10')
+    ->name('api.auth.login.otp.challenge');
+
+Route::post('/login/authenticator', [AuthController::class, 'loginWithAuthenticator'])
+    ->middleware('throttle:5,1')
+    ->name('api.auth.login.authenticator');
 
 /**
  * Register
@@ -273,6 +266,43 @@ Route::post('/verify-email/resend', [AuthController::class, 'resendVerificationE
 
 Route::middleware(['auth:sanctum'])->group(static function (): void {
 
+    Route::get('/auth/sessions', [AuthController::class, 'deviceSessions'])
+        ->name('api.auth.sessions.index');
+
+    Route::delete('/auth/sessions/{sessionId}', [AuthController::class, 'revokeDeviceSession'])
+        ->whereUuid('sessionId')
+        ->middleware('throttle:10,1')
+        ->name('api.auth.sessions.revoke');
+
+    Route::post('/auth/step-up/challenges', [AuthController::class, 'requestStepUpChallenge'])
+        ->middleware('throttle:3,10')
+        ->name('api.auth.step-up.challenges');
+
+    Route::post('/auth/step-up/verify', [AuthController::class, 'verifyStepUpChallenge'])
+        ->middleware('throttle:5,1')
+        ->name('api.auth.step-up.verify');
+
+    Route::post('/auth/device-pin/enroll', [AuthController::class, 'enrollDevicePin'])
+        ->middleware('auth.step_up:identity_change')
+        ->name('api.auth.device-pin.enroll');
+
+    Route::post('/auth/identity-change/challenge', [AuthController::class, 'requestIdentityChangeChallenge'])
+        ->middleware('throttle:3,10')
+        ->name('api.auth.identity-change.challenge');
+
+    Route::post('/auth/identity-change/verify', [AuthController::class, 'verifyIdentityChangeChallenge'])
+        ->middleware('throttle:5,1')
+        ->name('api.auth.identity-change.verify');
+
+    Route::patch('/auth/identity', [AuthController::class, 'changeIdentity'])
+        ->middleware('throttle:5,1')
+        ->name('api.auth.identity.update');
+
+    // Account-level locale preference; intentionally independent of tenant context.
+    Route::post('/locale', [LocalePreferenceController::class, 'update'])
+        ->middleware('throttle:30,1')
+        ->name('api.locale.update');
+
     // -------------------------------------------------------------------------
     // Multi-factor Authentication
     // -------------------------------------------------------------------------
@@ -335,7 +365,7 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
      * Lightweight endpoint returning basic identity plus tenant / role /
      * permission slugs. Useful for frontend authorisation heuristics.
      *
-     * Response follows the MASES envelope:
+     * Response follows the ARNA envelope:
      *   {
      *     "success": true,
      *     "data": {
@@ -361,7 +391,7 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
      *      (`user_has_roles` → `role_has_permissions`, exposed via
      *      `$user->roles[*]->permissions`).
      *
-     * Both paths are needed. In the current MASES deployment, path (1) is
+     * Both paths are needed. In the current ARNA deployment, path (1) is
      * always empty — the platform grants permissions exclusively through
      * roles — but path (1) remains in the merge so that a future direct
      * grant (an executive override, an emergency elevation) is reflected
@@ -463,6 +493,70 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
 });
 
 // =============================================================================
+// Corporate Site CMS Administration — platform-wide, permission-gated
+// =============================================================================
+Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+    ->prefix('admin/corporate-site/pages')
+    ->name('api.admin.corporate-site.pages.')
+    ->group(static function (): void {
+        Route::get('/', [CorporateSiteController::class, 'adminIndex'])->name('index');
+        Route::post('/', [CorporateSiteController::class, 'adminStore'])->name('store');
+        Route::put('/{id}', [CorporateSiteController::class, 'adminUpdate'])->whereNumber('id')->name('update');
+        Route::post('/{id}/lifecycle', [CorporateSiteController::class, 'lifecycle'])->whereNumber('id')->name('lifecycle');
+        Route::post('/{id}/{decision}', [CorporateSiteController::class, 'adminReview'])
+            ->whereNumber('id')
+            ->whereIn('decision', ['approve', 'publish', 'schedule', 'unpublish'])
+            ->name('review');
+    });
+
+
+// Public website layout manager — authenticated, permission-gated.
+Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+    ->prefix('admin/corporate-site/layout')
+    ->name('api.admin.corporate-site.layout.')
+    ->group(static function (): void {
+        Route::get('/', [CorporateSiteLayoutController::class, 'adminShow'])->name('show');
+        Route::put('/', [CorporateSiteLayoutController::class, 'save'])->name('save');
+        Route::post('/approve', [CorporateSiteLayoutController::class, 'approve'])->name('approve');
+        Route::post('/publish', [CorporateSiteLayoutController::class, 'publish'])->name('publish');
+        Route::get('/history', [CorporateSiteLayoutController::class, 'history'])->name('history');
+        Route::post('/restore', [CorporateSiteLayoutController::class, 'restore'])->name('restore');
+        Route::get('/preview', [CorporateSiteLayoutController::class, 'preview'])->name('preview');
+    });
+
+// Corporate editorial entries and contact-inquiry administration.
+Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+    ->prefix('admin/corporate-site')
+    ->name('api.admin.corporate-site.')
+    ->group(static function (): void {
+        Route::post('/media', [CorporateSiteEntryController::class, 'uploadMedia'])->middleware('throttle:5,10')->name('media.store');
+        Route::get('/entries', [CorporateSiteEntryController::class, 'adminEntries'])->name('entries.index');
+        Route::post('/entries', [CorporateSiteEntryController::class, 'adminStore'])->name('entries.store');
+        Route::put('/entries/{id}', [CorporateSiteEntryController::class, 'adminUpdate'])->whereNumber('id')->name('entries.update');
+        Route::post('/entries/{id}/lifecycle', [CorporateSiteEntryController::class, 'lifecycle'])->whereNumber('id')->name('entries.lifecycle');
+        Route::post('/entries/{id}/scan', [CorporateSiteEntryController::class, 'scanMedia'])->whereNumber('id')->name('entries.scan');
+        Route::post('/entries/{id}/{decision}', [CorporateSiteEntryController::class, 'review'])
+            ->whereNumber('id')->whereIn('decision', ['approve', 'publish', 'reject', 'unpublish'])->name('entries.review');
+        Route::get('/inquiries', [CorporateSiteEntryController::class, 'adminInquiries'])->name('inquiries.index');
+        Route::put('/inquiries/{id}', [CorporateSiteEntryController::class, 'updateInquiry'])->whereNumber('id')->name('inquiries.update');
+    });
+
+// =============================================================================
+// Public Content Administration — platform-wide, permission-gated
+// =============================================================================
+Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+    ->prefix('admin/public-content')
+    ->name('api.admin.public-content.')
+    ->group(static function (): void {
+        Route::get('/', [PublicContentController::class, 'adminIndex'])->name('index');
+        Route::put('/{id}', [PublicContentController::class, 'update'])->whereNumber('id')->name('update');
+        Route::post('/{id}/{decision}', [PublicContentController::class, 'review'])
+            ->whereNumber('id')
+            ->whereIn('decision', ['approve', 'reject', 'request-changes', 'publish', 'unpublish'])
+            ->name('review');
+    });
+
+// =============================================================================
 // 4. Tenant-Scoped Routes – Require authentication AND tenant membership
 // =============================================================================
 //
@@ -484,6 +578,12 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
 // =============================================================================
 
 Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function (): void {
+
+    // Read-only Executive Overview; the controller enforces the frozen role audience
+    // and independently authorizes each Finance widget against the current tenant.
+    Route::get('/dashboard/v1/overview', [\App\Http\Controllers\ExecutiveOverviewController::class, 'show'])
+        ->middleware(['auth.permission:dashboard.executive.view', 'throttle:60,1'])
+        ->name('api.dashboard.executive-overview');
 
     // -------------------------------------------------------------------------
     // Launcher — the caller's launchable application catalog
@@ -512,6 +612,29 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function 
 
     Route::get('/launcher', [ApplicationController::class, 'index'])
         ->name('api.launcher');
+
+    // Central notification inbox: active tenant membership is enforced by
+    // this enclosing group; the service additionally scopes every record
+    // to the authenticated recipient and resolved tenant.
+    Route::prefix('/notifications')->name('api.notifications.')->group(static function (): void {
+        Route::get('/', [NotificationController::class, 'index'])->name('index');
+        Route::get('/unread-count', [NotificationController::class, 'unreadCount'])->name('unread-count');
+        Route::post('/{id}/read', [NotificationController::class, 'markRead'])
+            ->whereUuid('id')
+            ->name('read');
+        Route::post('/read-all', [NotificationController::class, 'markAllRead'])->name('read-all');
+    });
+
+    // Official announcements remain tenant-scoped. The controller applies
+    // distinct manage, approve and publish permissions and prevents self-approval.
+    Route::prefix('/announcements')->name('api.announcements.')->group(static function (): void {
+        Route::get('/', [CommunicationAnnouncementController::class, 'index'])->name('index');
+        Route::post('/', [CommunicationAnnouncementController::class, 'store'])->name('store');
+        Route::post('/{id}/submit', [CommunicationAnnouncementController::class, 'submit'])->whereUuid('id')->name('submit');
+        Route::post('/{id}/approve', [CommunicationAnnouncementController::class, 'approve'])->whereUuid('id')->name('approve');
+        Route::post('/{id}/publish', [CommunicationAnnouncementController::class, 'publish'])->whereUuid('id')->name('publish');
+        Route::post('/{id}/acknowledge', [CommunicationAnnouncementController::class, 'acknowledge'])->whereUuid('id')->name('acknowledge');
+    });
 
     // -------------------------------------------------------------------------
     // -------------------------------------------------------------------------
@@ -640,7 +763,7 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])
     ->prefix('organization')
     ->name('api.organization.')
     ->group(static function (): void {
-        $controller = \MaaleArna\MASES\Core\Domains\Organization\Http\Controllers\OrganizationController::class;
+        $controller = \MaaleArna\Arna\Core\Domains\Organization\Http\Controllers\OrganizationController::class;
 
         Route::get('/units', [$controller, 'index'])->name('units.index');
         Route::post('/units', [$controller, 'store'])->name('units.store');
@@ -653,42 +776,7 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])
     });
 
 
-/**
- * Financial & Accounting domain — all endpoints require resolved tenant membership
- * plus explicit finance permission. Legal entity IDs are always tenant-scoped.
- */
-Route::middleware(['auth:sanctum', 'tenant.membership'])
-    ->prefix('finance')
-    ->name('api.finance.')
-    ->group(static function (): void {
-        $controller = \MaaleArna\MASES\Core\Domains\Finance\Http\Controllers\FinanceController::class;
 
-        Route::get('/entities', [$controller, 'entities'])->middleware('auth.permission:finance.entity.view')->name('entities.index');
-        Route::post('/entities', [$controller, 'createEntity'])->middleware('auth.permission:finance.entity.manage')->name('entities.store');
-
-        Route::get('/source-mappings', [$controller, 'sourceMappings'])->middleware('auth.permission:finance.entity.view')->name('source-mappings.index');
-        Route::post('/source-mappings', [$controller, 'requestSourceMapping'])->middleware('auth.permission:finance.entity.manage')->name('source-mappings.store');
-        Route::post('/source-mappings/{mappingId}/approve', [$controller, 'approveSourceMapping'])->whereNumber('mappingId')->middleware('auth.permission:finance.entity.manage')->name('source-mappings.approve');
-        Route::post('/source-mappings/{mappingId}/revoke', [$controller, 'revokeSourceMapping'])->whereNumber('mappingId')->middleware('auth.permission:finance.entity.manage')->name('source-mappings.revoke');
-
-        Route::get('/accounts', [$controller, 'accounts'])->middleware('auth.permission:finance.account.view')->name('accounts.index');
-        Route::post('/accounts', [$controller, 'createAccount'])->middleware('auth.permission:finance.account.manage')->name('accounts.store');
-
-        Route::get('/periods', [$controller, 'periods'])->middleware('auth.permission:finance.period.view')->name('periods.index');
-        Route::post('/periods', [$controller, 'createPeriod'])->middleware('auth.permission:finance.period.manage')->name('periods.store');
-        Route::post('/periods/{periodId}/close', [$controller, 'closePeriod'])->whereNumber('periodId')->middleware('auth.permission:finance.period.manage')->name('periods.close');
-
-        Route::get('/journals', [$controller, 'journals'])->middleware('auth.permission:finance.journal.view')->name('journals.index');
-        Route::post('/journals', [$controller, 'createJournal'])->middleware('auth.permission:finance.journal.create')->name('journals.store');
-        Route::post('/journals/{journalId}/cancel', [$controller, 'cancelJournal'])->whereNumber('journalId')->middleware('auth.permission:finance.journal.cancel')->name('journals.cancel');
-        Route::post('/journals/{journalId}/post', [$controller, 'postJournal'])->whereNumber('journalId')->middleware('auth.permission:finance.journal.post')->name('journals.post');
-        Route::post('/journals/{journalId}/reverse', [$controller, 'reverseJournal'])->whereNumber('journalId')->middleware('auth.permission:finance.journal.reverse')->name('journals.reverse');
-
-        Route::get('/trial-balance', [$controller, 'trialBalance'])->middleware('auth.permission:finance.report.view')->name('reports.trial-balance');
-        Route::get('/income-statement', [$controller, 'incomeStatement'])->middleware('auth.permission:finance.report.view')->name('reports.income-statement');
-        Route::get('/balance-sheet', [$controller, 'balanceSheet'])->middleware('auth.permission:finance.report.view')->name('reports.balance-sheet');
-        Route::get('/cash-flow', [$controller, 'cashFlow'])->middleware('auth.permission:finance.report.view')->name('reports.cash-flow');
-    });
 
 // =============================================================================
 // 5. Fallback – Delegate to the canonical error renderer
@@ -713,6 +801,110 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])
 // `request_id` and `timestamp`. Delegating to the shared renderer removes
 // the divergence and is covered by `ApiErrorContractTest`.
 // =============================================================================
+
+// Admin audit and security investigation — read-only audit trail plus
+// explicitly audited security-event resolution. All reads and writes are tenant-bound.
+Route::middleware(['auth:sanctum', 'auth.permission:app.admin.access', 'tenant.membership'])
+    ->prefix('admin')
+    ->name('api.admin.audit-security.')
+    ->group(static function (): void {
+        Route::get('/audit-logs', [\App\Http\Controllers\Admin\AdminAuditSecurityController::class, 'auditLogs'])
+            ->middleware('auth.permission:audit.view')
+            ->name('audit.index');
+        Route::get('/audit-logs/{id}', [\App\Http\Controllers\Admin\AdminAuditSecurityController::class, 'auditLog'])
+            ->whereNumber('id')
+            ->middleware('auth.permission:audit.view')
+            ->name('audit.show');
+        Route::get('/security-events', [\App\Http\Controllers\Admin\AdminAuditSecurityController::class, 'securityEvents'])
+            ->middleware('auth.permission:security-event.view')
+            ->name('security.index');
+        Route::get('/security-events/{id}', [\App\Http\Controllers\Admin\AdminAuditSecurityController::class, 'securityEvent'])
+            ->whereNumber('id')
+            ->middleware('auth.permission:security-event.view')
+            ->name('security.show');
+        Route::post('/security-events/{id}/resolve', [\App\Http\Controllers\Admin\AdminAuditSecurityController::class, 'resolveSecurityEvent'])
+            ->whereNumber('id')
+            ->middleware('auth.permission:security-event.resolve')
+            ->name('security.resolve');
+    });
+
+
+
+// D08 Task & Work Management — the authoritative task lifecycle owner.
+Route::middleware(['auth:sanctum', 'tenant.membership'])->prefix('/tasks')->name('api.tasks.')->group(static function (): void {
+    $controller = \MaaleArna\Arna\Core\Domains\Task\Http\Controllers\TaskController::class;
+
+    Route::get('/', [$controller, 'index'])->middleware('auth.permission:task.view')->name('index');
+    Route::get('/deadlines', [$controller, 'deadlines'])->middleware('auth.permission:task.view')->name('deadlines');
+    Route::post('/', [$controller, 'store'])->middleware('auth.permission:task.create')->name('store');
+    Route::get('/{id}', [$controller, 'show'])->whereUuid('id')->middleware('auth.permission:task.view')->name('show');
+    Route::patch('/{id}', [$controller, 'update'])->whereUuid('id')->middleware('auth.permission:task.update')->name('update');
+    Route::post('/{id}/assign', [$controller, 'assign'])->whereUuid('id')->middleware('auth.permission:task.assign')->name('assign');
+    Route::post('/{id}/dependencies', [$controller, 'addDependency'])->whereUuid('id')->middleware('auth.permission:task.update')->name('dependencies.add');
+    Route::delete('/{id}/dependencies/{dependsOnId}', [$controller, 'removeDependency'])
+        ->whereUuid('id')->whereUuid('dependsOnId')
+        ->middleware('auth.permission:task.update')->name('dependencies.remove');
+});
+
+// Calendar — authenticated tenant members with explicit Calendar capabilities.
+Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function (): void {
+    // Calendar — tenant membership plus explicit Calendar capability checks.
+    Route::prefix('/calendar')->name('api.calendar.')->group(static function (): void {
+        $controller = \MaaleArna\Arna\Core\Calendar\Http\Controllers\CalendarController::class;
+
+        Route::get('/calendars', [$controller, 'calendars'])
+            ->middleware('auth.permission:calendar.view')->name('calendars.index');
+        Route::post('/calendars', [$controller, 'storeCalendar'])
+            ->middleware('auth.permission:calendar.create')->name('calendars.store');
+        Route::patch('/calendars/{id}', [$controller, 'updateCalendar'])
+            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('calendars.update');
+        Route::get('/events', [$controller, 'events'])
+            ->middleware('auth.permission:calendar.view')->name('events.index');
+        Route::post('/events', [$controller, 'storeEvent'])
+            ->middleware('auth.permission:calendar.create')->name('events.store');
+        Route::patch('/events/{id}', [$controller, 'updateEvent'])
+            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('events.update');
+        Route::post('/events/{eventId}/response', [$controller, 'respond'])
+            ->whereUuid('eventId')->middleware('auth.permission:calendar.view')->name('events.respond');
+        Route::get('/events/{eventId}/occurrences', [$controller, 'occurrences'])
+            ->whereUuid('eventId')->middleware('auth.permission:calendar.view')->name('events.occurrences');
+        Route::post('/events/{eventId}/occurrences/cancel', [$controller, 'cancelOccurrence'])
+            ->whereUuid('eventId')->middleware('auth.permission:calendar.update')->name('events.occurrences.cancel');
+        Route::post('/events/{eventId}/occurrences/move', [$controller, 'moveOccurrence'])
+            ->whereUuid('eventId')->middleware('auth.permission:calendar.update')->name('events.occurrences.move');
+        Route::get('/appointments', [$controller, 'appointments'])
+            ->middleware('auth.permission:calendar.view')->name('appointments.index');
+        Route::post('/appointments/availability', [$controller, 'appointmentAvailability'])
+            ->middleware('auth.permission:calendar.view')->name('appointments.availability');
+        Route::post('/appointments', [$controller, 'bookAppointment'])
+            ->middleware('auth.permission:calendar.create')->name('appointments.store');
+        Route::post('/appointments/{id}/confirm', [$controller, 'confirmAppointment'])
+            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('appointments.confirm');
+        Route::post('/appointments/{id}/decline', [$controller, 'declineAppointment'])
+            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('appointments.decline');
+        Route::post('/appointments/{id}/cancel', [$controller, 'cancelAppointment'])
+            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('appointments.cancel');
+        Route::get('/appointments/{id}/reschedule-proposals', [$controller, 'rescheduleProposals'])
+            ->whereUuid('id')->middleware('auth.permission:calendar.view')->name('appointments.reschedule-proposals.index');
+        Route::post('/appointments/{id}/reschedule-proposals', [$controller, 'createRescheduleProposal'])
+            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('appointments.reschedule-proposals.store');
+        Route::post('/appointments/{id}/reschedule-proposals/{proposalId}/accept', [$controller, 'acceptRescheduleProposal'])
+            ->whereUuid('id')->whereUuid('proposalId')->middleware('auth.permission:calendar.update')->name('appointments.reschedule-proposals.accept');
+        Route::post('/appointments/{id}/reschedule-proposals/{proposalId}/decline', [$controller, 'declineRescheduleProposal'])
+            ->whereUuid('id')->whereUuid('proposalId')->middleware('auth.permission:calendar.update')->name('appointments.reschedule-proposals.decline');
+        Route::post('/appointments/{id}/reschedule-proposals/{proposalId}/withdraw', [$controller, 'withdrawRescheduleProposal'])
+            ->whereUuid('id')->whereUuid('proposalId')->middleware('auth.permission:calendar.update')->name('appointments.reschedule-proposals.withdraw');
+
+        Route::get('/resources', [$controller, 'resources'])
+            ->middleware('auth.permission:calendar.view')->name('resources.index');
+        Route::post('/resources', [$controller, 'storeResource'])
+            ->middleware('auth.permission:calendar.create')->name('resources.store');
+        Route::patch('/resources/{id}', [$controller, 'updateResource'])
+            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('resources.update');
+        Route::post('/reservations', [$controller, 'reserve'])
+            ->middleware('auth.permission:calendar.reserve')->name('reservations.store');
+    });
+});
 
 Route::fallback(static function (): never {
     throw new NotFoundHttpException('The requested endpoint does not exist.');

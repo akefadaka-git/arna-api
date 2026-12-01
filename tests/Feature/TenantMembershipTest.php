@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use MaaleArna\MASES\Core\Tenancy\Services\RequestTenantResolver;
-use MaaleArna\MASES\Core\Tenancy\Middleware\TenantMembershipMiddleware;
+use MaaleArna\Arna\Core\Tenancy\Services\RequestTenantResolver;
+use MaaleArna\Arna\Core\Tenancy\Middleware\TenantMembershipMiddleware;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Support\Facades\Config;
-use MaaleArna\MASES\Core\Auth\Models\User;
-use MaaleArna\MASES\Core\Tenancy\Models\Tenant;
-use MaaleArna\MASES\Core\Tenancy\Models\TenantMembership;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use Tests\TestCase;
 
 /**
@@ -24,42 +24,7 @@ use Tests\TestCase;
  * with a real resolver (header-based) to test the full flow.
  *
  * -----------------------------------------------------------------------------
- * Revision history
- * -----------------------------------------------------------------------------
- * 1.0.0 — initial delivery.
- *
- * 1.0.1 — R-18 alignment. The unauthenticated-request assertion in
- *         `test_unauthenticated_user_rejected` is updated from the
- *         historical ad-hoc code `AUTH_REQUIRED` to the canonical
- *         `AUTH_UNAUTHENTICATED`.
- *
- *         Background: prior to R-18,
- *         `TenantMembershipMiddleware` threw a `TenantException` with
- *         the bespoke error code `AUTH_REQUIRED` when the request was
- *         unauthenticated. `AUTH_REQUIRED` was a literal, not a
- *         constant on any MASES exception class, and duplicated the
- *         semantic that `AuthenticationException::ERROR_UNAUTHENTICATED`
- *         already represents. D-15 (H-13) closed the same class of
- *         inconsistency in `App\Http\Middleware\Authenticate`;
- *         R-18 closes it here.
- *
- *         R-18 File 1 changed `TenantMembershipMiddleware` to throw
- *         `AuthenticationException::unauthenticated()` instead. That
- *         exception carries `AUTH_UNAUTHENTICATED` and HTTP status 401
- *         via the `CoreException` branch of the canonical renderer in
- *         `bootstrap/app.php`. This file's assertion is updated to
- *         match.
- *
- *         No other test in this file changes. The tenant-required,
- *         membership-denied, and success-path tests continue to
- *         assert their original codes (`TENANT_REQUIRED`,
- *         `TENANT_ACCESS_DENIED`) — those branches were not touched
- *         by R-18.
- *
- *         The related test in `TenantRequiredRouteTest::unauthenticated_request_is_rejected_with_401`
- *         asserts only `assertStatus(401)` with no code assertion, so
- *         it is unaffected and requires no change.
- *
+ * Covers tenant membership enforcement and unauthenticated access.
  * @package Tests\Feature
  * @version 1.0.1
  */
@@ -77,8 +42,8 @@ final class TenantMembershipTest extends TestCase
     {
         parent::setUp();
 
-        Config::set('mases.tenant.context_resolver', RequestTenantResolver::class);
-        Config::set('mases.tenant.isolation_enabled', true);
+        Config::set('arna.tenant.context_resolver', RequestTenantResolver::class);
+        Config::set('arna.tenant.isolation_enabled', true);
 
         // Register the tenant membership middleware alias for testing.
         // In real app, it's registered in bootstrap/app.php.
@@ -245,11 +210,11 @@ final class TenantMembershipTest extends TestCase
      * Test that unauthenticated users are rejected.
      *
      * A request that reaches `tenant.membership` without an authenticated
-     * user is rejected with the canonical MASES authentication code
+     * user is rejected with the canonical ARNA authentication code
      * `AUTH_UNAUTHENTICATED` and HTTP status 401.
      *
      * Prior to R-18 the middleware produced the ad-hoc code
-     * `AUTH_REQUIRED`; that string was not a constant on any MASES
+     * `AUTH_REQUIRED`; that string was not a constant on any ARNA
      * exception class and duplicated the semantic that
      * `AuthenticationException::ERROR_UNAUTHENTICATED` already
      * represents. See the class docblock §"Revision history" for the

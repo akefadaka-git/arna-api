@@ -6,19 +6,19 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use MaaleArna\MASES\Core\Auth\Models\User;
-use MaaleArna\MASES\Core\Authorization\Models\Permission;
-use MaaleArna\MASES\Core\Domains\Governance\Models\GovernanceSeat;
-use MaaleArna\MASES\Core\Domains\Governance\Services\GovernanceSeatService;
-use MaaleArna\MASES\Core\Domains\People\Models\Person;
-use MaaleArna\MASES\Core\Domains\People\Models\PersonTenantAccess;
-use MaaleArna\MASES\Core\Domains\Governance\Models\GovernanceAppointment;
-use MaaleArna\MASES\Core\Domains\Governance\Models\GovernanceBody;
-use MaaleArna\MASES\Core\Domains\Governance\Models\GovernancePosition;
-use MaaleArna\MASES\Core\Domains\Governance\Services\GovernanceAppointmentService;
-use MaaleArna\MASES\Core\Domains\Governance\Services\GovernanceMembershipService;
-use MaaleArna\MASES\Core\Domains\Governance\Services\GovernanceTermService;
-use MaaleArna\MASES\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceSeat;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceSeatService;
+use MaaleArna\Arna\Core\Domains\People\Models\Person;
+use MaaleArna\Arna\Core\Domains\People\Models\PersonTenantAccess;
+use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceAppointment;
+use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceBody;
+use MaaleArna\Arna\Core\Domains\Governance\Models\GovernancePosition;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceAppointmentService;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceMembershipService;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceTermService;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Throwable;
@@ -292,7 +292,7 @@ final class GovernanceInvariantsMySqlConcurrencyTest extends TestCase
                         file_put_contents($resultPaths[$index], 'conflict');
                         exit(0);
                     } catch (Throwable $exception) {
-                        file_put_contents($resultPaths[$index], 'error:'.get_class($exception));
+                        file_put_contents($resultPaths[$index], 'error:'.get_class($exception).':'.$exception->getMessage());
                         exit(3);
                     }
                 }
@@ -313,7 +313,7 @@ final class GovernanceInvariantsMySqlConcurrencyTest extends TestCase
                     : 'missing-result',
                 $resultPaths,
             );
-            $this->assertSame([0, 0], $exitCodes, 'Both concurrency workers must finish without infrastructure errors.');
+            $this->assertSame([0, 0], $exitCodes, 'Both concurrency workers must finish without infrastructure errors. Outcomes: '.json_encode($outcomes, JSON_UNESCAPED_SLASHES));
 
             return $outcomes;
         } finally {

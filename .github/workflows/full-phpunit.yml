@@ -1,0 +1,135 @@
+name: ARNA Full PHPUnit Suite
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact API commit SHA to test
+        required: false
+        type: string
+        default: ""
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "arna_core/**"
+      - "app/**"
+      - "tests/**"
+      - "database/**"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+  push:
+    branches:
+      - main
+      - feat/finance-phase01-foundation
+    paths:
+      - ".github/workflows/full-phpunit.yml"
+      - "arna_core/**"
+      - "app/**"
+      - "tests/**"
+      - "database/**"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-full-phpunit-${{ github.event.inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  full-phpunit:
+    name: Full PHPUnit (Unit, Feature, Domain)
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    # Use phpunit.xml's hermetic SQLite in-memory default for the full suite.
+    # MySQL-specific integration and clean-install checks run in their dedicated workflows.
+    env:
+      TARGET_SHA: ${{ github.event.inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Validate target SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${TARGET_SHA}" =~ ^[0-9a-f]{40}$ ]] || { echo "target_sha must be a full 40-character commit SHA"; exit 2; }
+
+      - name: Check out exact target commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+
+      - name: Verify exact tested revision
+        id: exact
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual_sha="$(git rev-parse HEAD)"
+          echo "Requested SHA: ${TARGET_SHA}"
+          echo "Checked-out SHA: ${actual_sha}"
+          test "${actual_sha}" = "${TARGET_SHA}"
+          echo "tested_sha=${actual_sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate Composer manifest and lock
+        run: composer validate --no-check-publish
+
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress --no-scripts
+
+      - name: Generate Laravel package manifest
+        run: php artisan package:discover --ansi
+
+      - name: Run affected regression suites first
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p storage/logs
+          test_files=(
+            "tests/Feature/CalendarAppointmentBookingTest.php"
+            "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
+            "tests/Feature/DocumentsWorkflowAuthorizationCatalogueTest.php"
+            "arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php"
+            "arna_core/src/Domains/Finance/Tests/Feature/FinanceOpeningBalanceIntegrityTest.php"
+            "arna_core/src/Domains/Shareholder/Tests/Feature/ShareholderRegistryTest.php"
+            "arna_core/src/Domains/Loan/Tests/Feature/LoanApprovalTest.php"
+            "arna_core/src/Domains/Loan/Tests/Feature/LoanDisbursementTest.php"
+            "arna_core/src/Domains/Wallet/Tests/Feature/AllocationTest.php"
+            "arna_core/src/Domains/Wallet/Tests/Feature/PaymentTest.php"
+            "arna_core/src/Domains/Wallet/Tests/Feature/WalletTest.php"
+          )
+          for test_file in "${test_files[@]}"; do
+            suite_name="$(basename "$test_file" .php)"
+            echo "Running affected suite: $test_file"
+            vendor/bin/phpunit "$test_file" --log-junit "storage/logs/affected-${suite_name}.xml"
+          done
+
+      - name: Run complete PHPUnit suite
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p storage/logs
+          vendor/bin/phpunit --log-junit storage/logs/phpunit-junit.xml
+
+      - name: Upload full PHPUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-full-phpunit-${{ env.TARGET_SHA }}
+          path: |
+            storage/logs/phpunit-junit.xml
+            storage/logs/affected-*.xml
+            .phpunit.cache/
+          if-no-files-found: warn
+          retention-days: 14

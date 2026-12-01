@@ -7,7 +7,7 @@ declare(strict_types=1);
 | Cross-Origin Resource Sharing (CORS) Configuration
 |--------------------------------------------------------------------------
 |
-| Enables the MASES frontend applications (running on sibling subdomains
+| Enables the ARNA frontend applications (running on sibling subdomains
 | of maalearna.com.et) to call the API with credentials (cookies).
 |
 | -----------------------------------------------------------------------------
@@ -22,7 +22,7 @@ declare(strict_types=1);
 |   - The browser rejects any response that combines
 |     `Access-Control-Allow-Origin: *` with a credentialed request.
 |
-| Because MASES uses Sanctum stateful cookies for first-party SPA
+| Because ARNA uses Sanctum stateful cookies for first-party SPA
 | authentication, this file is mandatory and `supports_credentials` MUST
 | be true.
 |
@@ -30,11 +30,11 @@ declare(strict_types=1);
 | Interaction with SANCTUM_STATEFUL_DOMAINS
 | -----------------------------------------------------------------------------
 |
-| The `allowed_origins` list below MUST match the origin list in
-| SANCTUM_STATEFUL_DOMAINS (see the production .env). If the two lists
-| diverge, a frontend may pass CORS but fail the stateful-domain check
-| (or vice versa), producing authentication failures that are difficult
-| to diagnose from the browser console alone.
+| The lists are intentionally different. CORS includes all approved browser
+| origins (nine hosts). SANCTUM_STATEFUL_DOMAINS contains only the two
+| cookie-authenticated SPA hosts: app and portal. Only origins present in
+| both lists may use the shared SSO cookie; CORS-only hosts are not SSO-enabled.
+| CORS permission alone does not grant API authorization.
 |
 | -----------------------------------------------------------------------------
 | Do NOT use wildcards here
@@ -50,7 +50,7 @@ declare(strict_types=1);
 |      origin not listed here is not permitted to make credentialed
 |      requests to the API.
 |
-| @package MASES
+| @package ARNA
 | @version 1.0.0
 */
 
@@ -101,27 +101,18 @@ return [
     | Allowed Origins
     |--------------------------------------------------------------------------
     |
-    | Explicit allow-list of MASES frontend origins. Every value must be
+    | Explicit allow-list of ARNA frontend origins. Every value must be
     | a full origin (scheme + host, no trailing slash). Subdomains must
     | be listed individually — a bare `maalearna.com.et` entry does not
     | cover its subdomains.
     |
-    | Keep this list in lock-step with SANCTUM_STATEFUL_DOMAINS in .env.
+    | This list is intentionally broader than SANCTUM_STATEFUL_DOMAINS.
     |
     */
-    'allowed_origins' => [
-        'http://localhost:5173',
-        'http://127.0.0.1:5173',
-        'https://www.maalearna.com.et',
-        'https://auth.maalearna.com.et',
-        'https://app.maalearna.com.et',
-        'https://portal.maalearna.com.et',
-        'https://finance.maalearna.com.et',
-        'https://admin.maalearna.com.et',
-        'https://arna.maalearna.com.et',
-        'https://ai.maalearna.com.et',
-        'https://file.maalearna.com.et',
-    ],
+    'allowed_origins' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173'))
+    ))),
 
     /*
     |--------------------------------------------------------------------------
@@ -143,7 +134,7 @@ return [
     | Request headers the browser is permitted to send. `*` allows all,
     | which is appropriate for first-party SPAs that need to send
     | Authorization, X-XSRF-TOKEN, X-Requested-With, Content-Type, and
-    | any MASES-specific headers.
+    | any ARNA-specific headers.
     |
     */
     'allowed_headers' => ['*'],
@@ -154,7 +145,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | Response headers the browser is allowed to read from a cross-origin
-    | response. Left empty: the MASES canonical envelope carries error
+    | response. Left empty: the ARNA canonical envelope carries error
     | metadata in the body, not in custom response headers.
     |
     | If the frontend ever needs to read X-Request-ID or similar for

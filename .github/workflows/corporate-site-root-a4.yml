@@ -1,0 +1,83 @@
+name: ARNA corporate-site root A4 verification
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "routes/web.php"
+      - "resources/views/welcome.blade.php"
+      - "tests/Feature/PublicCorporateSiteRootTest.php"
+      - ".github/workflows/corporate-site-root-a4.yml"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+  push:
+    branches: [feat/arna-public-portal-clean]
+    paths:
+      - "routes/web.php"
+      - "resources/views/welcome.blade.php"
+      - "tests/Feature/PublicCorporateSiteRootTest.php"
+      - ".github/workflows/corporate-site-root-a4.yml"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Exact-SHA corporate SPA and API route regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_TEST_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - name: Checkout exact pull request head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_TEST_SHA }}
+          persist-credentials: false
+      - name: Assert exact checked-out SHA
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_TEST_SHA"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Prepare deterministic test environment
+        run: cp .env.example .env
+      - name: Install locked Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Prepare verification artifact directory
+        run: mkdir -p artifacts
+      - name: Run corporate SPA root and API isolation tests
+        run: vendor/bin/phpunit tests/Feature/PublicCorporateSiteRootTest.php --log-junit artifacts/corporate-site-root-junit.xml
+      - name: Record exact-SHA evidence
+        if: always()
+        run: |
+          mkdir -p artifacts
+          {
+            echo "Expected SHA: $EXPECTED_TEST_SHA"
+            echo "Checked out SHA: $(git rev-parse HEAD)"
+            php --version
+            composer --version
+          } > artifacts/corporate-site-root-evidence.txt
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-corporate-site-root-a4-${{ env.EXPECTED_TEST_SHA }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14

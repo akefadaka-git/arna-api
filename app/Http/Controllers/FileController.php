@@ -8,23 +8,14 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
-use MaaleArna\MASES\Core\Audit\Traits\LogsAudit;
-use MaaleArna\MASES\Core\Authorization\Services\AuthorizationService;
-use MaaleArna\MASES\Core\Exceptions\FileException;
-use MaaleArna\MASES\Core\Files\Models\File;
-use MaaleArna\MASES\Core\Files\Services\FileService;
+use MaaleArna\Arna\Core\Audit\Traits\LogsAudit;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Exceptions\FileException;
+use MaaleArna\Arna\Core\Domains\FileManagement\Models\File;
+use MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-/**
- * FileController
- *
- * Handles file management API endpoints with full audit logging.
- * All successful upload and delete operations are recorded in the
- * `audit_logs` table via the `LogsAudit` trait.
- *
- * The audit trail includes request metadata (IP, user agent, request ID)
- * and automatically filters out sensitive data.
- */
+/** Handles tenant-scoped file operations and their audit events. */
 final class FileController extends Controller
 {
     use LogsAudit;
@@ -38,18 +29,11 @@ final class FileController extends Controller
         $this->authorizationService = $authorizationService;
     }
 
-    /**
-     * Upload a new file.
-     *
-     * @param Request $request
-     * @return JsonResponse
-     * @throws ValidationException
-     * @throws FileException
-     */
+    /** Uploads a file after authorization and validation. */
     public function upload(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'file'          => ['required', 'file', 'max:' . (config('mases.files.max_upload_size', 100) * 1024)],
+            'file'          => ['required', 'file', 'max:' . (config('arna.files.max_upload_size', 100) * 1024)],
             'directory'     => ['sometimes', 'string', 'max:255'],
             'is_public'     => ['sometimes', 'boolean'],
             'metadata'      => ['sometimes', 'array'],
@@ -68,7 +52,7 @@ final class FileController extends Controller
         $this->authorizationService->requirePermission(
             user: $user,
             permissionSlug: 'file.upload',
-            tenantId: mases_tenant_id()
+            tenantId: arna_tenant_id()
         );
 
         $file = $this->fileService->upload(
@@ -78,18 +62,11 @@ final class FileController extends Controller
             isPublic: $validated['is_public'] ?? false,
             metadata: $validated['metadata'] ?? [],
             user: $user,
-            tenantId: mases_tenant_id(),
+            tenantId: arna_tenant_id(),
             parentFileId: $validated['parent_file_id'] ?? null
         );
 
-        // --------------------------------------------------------------------
-        // AUDIT LOG: File Upload
-        // --------------------------------------------------------------------
-        // The `logAudit()` method automatically:
-        //   - Checks the `mases.features.audit_enabled` flag.
-        //   - Captures IP, user agent, request ID.
-        //   - Sanitises sensitive keys from `newValues`.
-        // --------------------------------------------------------------------
+        // Record the upload with sanitized request metadata.
         $this->logAudit(
             action: 'file.uploaded',
             resourceType: 'file',
@@ -110,14 +87,7 @@ final class FileController extends Controller
         ], 201);
     }
 
-    /**
-     * Delete (soft delete) a file.
-     *
-     * @param Request $request
-     * @param int|string $id
-     * @return JsonResponse
-     * @throws FileException
-     */
+    /** Soft-deletes a file after authorization. */
     public function destroy(Request $request, int|string $id): JsonResponse
     {
         $user = $request->user();
@@ -139,11 +109,7 @@ final class FileController extends Controller
 
         $this->fileService->delete($file, $user);
 
-        // --------------------------------------------------------------------
-        // AUDIT LOG: File Deletion
-        // --------------------------------------------------------------------
-        // Record the deletion with old values for traceability.
-        // --------------------------------------------------------------------
+        // Record the deleted file's previous metadata.
         $this->logAudit(
             action: 'file.deleted',
             resourceType: 'file',
@@ -161,10 +127,7 @@ final class FileController extends Controller
         ]);
     }
 
-    // =========================================================================
-    // Other endpoints (download, show, update, forceDestroy, restore, index…)
-    // =========================================================================
-
+ 
     /**
      * Download a file (streamed response).
      */
@@ -229,7 +192,7 @@ final class FileController extends Controller
             'status'    => ['sometimes', 'string', 'in:draft,published,archived'],
             'is_public' => ['sometimes', 'boolean'],
             'metadata'  => ['sometimes', 'array'],
-            'file'      => ['sometimes', 'file', 'max:' . (config('mases.files.max_upload_size', 100) * 1024)],
+            'file'      => ['sometimes', 'file', 'max:' . (config('arna.files.max_upload_size', 100) * 1024)],
         ]);
 
         $user = $request->user();
@@ -338,12 +301,12 @@ final class FileController extends Controller
         $this->authorizationService->requirePermission(
             user: $user,
             permissionSlug: 'file.list',
-            tenantId: mases_tenant_id()
+            tenantId: arna_tenant_id()
         );
 
         $filters = $request->only(['status', 'is_public', 'user_id', 'mime_type', 'order_by', 'order_direction', 'limit']);
         $files = $this->fileService->getFilesForTenant(
-            tenantId: mases_tenant_id(),
+            tenantId: arna_tenant_id(),
             filters: $filters
         );
 
@@ -421,12 +384,7 @@ final class FileController extends Controller
         ]);
     }
 
-    /**
-     * Format a file instance for API response.
-     *
-     * @param File $file
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     private function formatFileResponse(File $file): array
     {
         return [

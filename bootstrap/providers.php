@@ -3,170 +3,15 @@
 declare(strict_types=1);
 
 /*
- * =============================================================================
- * CHANGE VERIFICATION — Enhanced providers registry
- * =============================================================================
- *
- * File:            bootstrap/providers.php  (AMEND)
- * Unit:            Platform provider registry — Localization provider added
- * Delivery type:   Amendment
- * Net lines:       +1 provider class entry (LocalizationServiceProvider);
- *                  +1 header section documenting the addition;
- *                  +1 header section documenting the
- *                  MasesCoreServiceProvider duplicate as an
- *                  observation (no action);
- *                  the Provider Order list gains one numbered entry;
- *                  the array positions after the new entry shift by one;
- *                  +~180 lines for this change-verification block.
- *
- * Before:
- *   The file registered eight providers in this order:
- *
- *     1. App\Providers\AppServiceProvider
- *     2. MaaleArna\MASES\Core\Providers\CoreServiceProvider
- *     3. MaaleArna\MASES\Core\Auth\Providers\AuthServiceProvider
- *     4. MaaleArna\MASES\Core\Domains\Shareholder\Providers\ShareholderServiceProvider
- *     5. MaaleArna\MASES\Core\Policy\Providers\PolicyServiceProvider
- *     6. MaaleArna\MASES\Core\Domains\Wallet\Providers\WalletServiceProvider
- *     7. MaaleArna\MASES\Core\Domains\Loan\Providers\LoanServiceProvider
- *     8. MaaleArna\MASES\Core\Domains\Governance\Providers\GovernanceServiceProvider
- *
- *   The `LocalizationServiceProvider` file existed on disk at
- *   `mases_core/src/Providers/LocalizationServiceProvider.php` but was
- *   not registered. Its four bindings — `EthiopianFormatter`,
- *   `LocaleManager`, `LocalizationManager`, and the
- *   `mases.localization` alias — were therefore unbound. Nothing in
- *   the currently-deployed code consumes them; the current
- *   localization surface (`LocalizationService`, `EthiopianCalendar`,
- *   `LocalizationMiddleware`) is bound by `CoreServiceProvider` and
- *   works. The gap is latent, not active.
- *
- * After:
- *   One class entry is inserted at position 3, immediately after
- *   `CoreServiceProvider` and before `AuthServiceProvider`:
- *
- *     MaaleArna\MASES\Core\Providers\LocalizationServiceProvider::class,
- *
- *   The position is deliberate. `LocalizationServiceProvider` depends
- *   on nothing from Auth or any domain, but `CoreServiceProvider`'s
- *   binding of `EthiopianCalendar` and `LocalizationService` must be
- *   established before any domain provider that consumes them. Placing
- *   the Localization provider at position 3, after Core but before the
- *   authentication and domain providers, keeps the container's
- *   registration order aligned with the dependency graph.
- *
- *   What this activation does:
- *
- *     · `EthiopianFormatter`, `LocaleManager`, and
- *       `LocalizationManager` become resolvable from the container as
- *       singletons. Any future phase that injects one receives the
- *       bound instance rather than a reflection-built transient.
- *
- *     · The `mases.localization` alias resolves. A future caller that
- *       uses the `LocalizationFacade` (the facade file
- *       `MaaleArna\MASES\Core\Localization\LocalizationFacade` exists
- *       on disk and returns `'mases.localization'` from its
- *       `getFacadeAccessor()`) finds the binding.
- *
- *     · `EthiopianCalendar` is bound twice — once by
- *       `CoreServiceProvider` at position 2, once by
- *       `LocalizationServiceProvider` at position 3. Laravel's
- *       container uses the LAST binding, so the Localization
- *       provider's instance wins. The two bindings are equivalent in
- *       practice (both read the same config value with the same
- *       default), so the effective behaviour is unchanged. The
- *       duplication is documented below as a cleanup opportunity, not
- *       acted on.
- *
- * =============================================================================
- * What does NOT change
- * =============================================================================
- *   · The seven pre-existing provider entries remain, at their same
- *     array positions relative to each other. Only the numbering in
- *     the header's Provider Order list shifts (2–8 become 2 and 4–9).
- *
- *   · The header sections for the pre-existing providers are
- *     reproduced byte-for-byte.
- *
- *   · The array's structural shape — a flat list of class entries
- *     with comment blocks — is preserved.
- *
- * =============================================================================
- * Observation — MasesCoreServiceProvider (not acted on)
- * =============================================================================
- * A second file exists on disk at
- * `mases_core/src/Providers/MasesCoreServiceProvider.php`. It declares
- * bindings for `EthiopianCalendar`, `EthiopianFormatter`,
- * `LocaleManager`, and `LocalizationManager` — an overlapping set with
- * both `CoreServiceProvider` and `LocalizationServiceProvider`. It also
- * attempts to `loadMigrationsFrom()` a set of directories under
- * `Migrations/Platform`, `Migrations/Shareholder`, etc., which do not
- * match the current migration layout (`mases_core/src/Migrations/` plus
- * per-domain `Database/Migrations/` directories).
- *
- * This file is NOT registered here. Registering it would:
- *
- *   · Duplicate the `EthiopianCalendar` binding a third time,
- *   · Attempt to load migrations from paths that do not exist, and
- *   · Potentially fail at boot on a fresh deployment.
- *
- * The file appears to be a Phase 1 artefact superseded by the current
- * provider structure. It is flagged here so a future CR can decide
- * whether to delete it, archive it, or refactor it into a compatible
- * shape. Acting on it is out of scope for this delivery.
- *
- * =============================================================================
- * Deployment
- * =============================================================================
- * Upload this file to the same path it currently occupies:
- *
- *     bootstrap/providers.php
- *
- * The upload REPLACES the existing file.
- *
- * After uploading, run:
- *
- *     php artisan optimize:clear
- *
- * (Via Plesk PHP Command runner, or a one-off scheduled task.)
- *
- * Verification:
- *
- *     php artisan tinker
- *
- *     # The LocalizationManager resolves
- *     >>> app(\MaaleArna\MASES\Core\Localization\LocalizationManager::class)
- *     => MaaleArna\MASES\Core\Localization\LocalizationManager {#...}
- *
- *     # The alias resolves
- *     >>> app('mases.localization')
- *     => MaaleArna\MASES\Core\Localization\LocalizationManager {#...}
- *
- *     # The facade resolves
- *     >>> \MaaleArna\MASES\Core\Localization\LocalizationFacade::getLocaleManager()
- *     => MaaleArna\MASES\Core\Localization\LocaleManager {#...}
- *
- *     # Sanity check — the existing localization surface still works
- *     >>> app(\MaaleArna\MASES\Core\Localization\Services\LocalizationService::class)
- *         ->formatEthiopianDateMedium(now())
- *     => "መስከረም 10, 2019 ዓ.ም. (September 20, 2026)"
- *     # (exact output depends on today's date)
- *
- * =============================================================================
- * Files modified:            this file only
- * Files added:               none
- * Files deleted:             none
- * Provider entries added:    1 (LocalizationServiceProvider)
- * Existing entries changed:  0 (all eight preserved byte-for-byte)
- * Header sections added:     2 (LocalizationServiceProvider, plus
- *                               the MasesCoreServiceProvider
- *                               observation)
- * =============================================================================
+ * Application provider registry.
+ * LocalizationServiceProvider follows CoreServiceProvider and precedes
+ * authentication/domain providers. Do not register the legacy
+ * ArnaCoreServiceProvider: it duplicates bindings and references stale migration paths.
  */
 
 /*
  * -----------------------------------------------------------------------------
- * MASES Core Platform — Service Provider Registry
+ * ARNA Core Platform — Service Provider Registry
  * -----------------------------------------------------------------------------
  *
  * This file is the central registry for all service providers that
@@ -181,18 +26,18 @@ declare(strict_types=1);
  * CRITICAL: CoreServiceProvider must be registered here
  * -----------------------------------------------------------------------------
  *
- * The `MaaleArna\MASES\Core\Providers\CoreServiceProvider` is responsible
+ * The `MaaleArna\Arna\Core\Providers\CoreServiceProvider` is responsible
  * for:
  *
- *   1. Loading all Core migrations from `mases_core/src/Migrations/`
+ *   1. Loading all Core migrations from `arna_core/src/Migrations/`
  *      → Without this, the `php artisan migrate` command will not
- *        discover any MASES migration files and will report "Nothing
+ *        discover any ARNA migration files and will report "Nothing
  *        to migrate."
  *
  *   2. Merging the core configuration from
- *      `mases_core/src/Config/mases.php`
+ *      `arna_core/src/Config/arna.php`
  *      → This makes platform settings (tenancy, localization, security,
- *        etc.) available via `config('mases.*')`.
+ *        etc.) available via `config('arna.*')`.
  *
  *   3. Registering core container bindings (singletons and interfaces)
  *      → TenantContextResolverInterface → RequestTenantResolver
@@ -205,7 +50,7 @@ declare(strict_types=1);
  *      → LocalizationService (singleton)
  *
  *   4. Publishing the core configuration for customisation
- *      → `php artisan vendor:publish --tag=mases-config`
+ *      → `php artisan vendor:publish --tag=arna-config`
  *
  * If this provider is missing from this file, the platform will NOT work
  * correctly: migrations will fail, services will not be bound, and
@@ -215,7 +60,7 @@ declare(strict_types=1);
  * LocalizationServiceProvider
  * -----------------------------------------------------------------------------
  *
- * The `MaaleArna\MASES\Core\Providers\LocalizationServiceProvider`
+ * The `MaaleArna\Arna\Core\Providers\LocalizationServiceProvider`
  * registers the localization capability's additional services that
  * CoreServiceProvider does not bind:
  *
@@ -229,16 +74,16 @@ declare(strict_types=1);
  *      composes EthiopianCalendar, EthiopianFormatter, and
  *      LocaleManager into a single injectable service.
  *
- *   4. The `mases.localization` container alias, which the
+ *   4. The `arna.localization` container alias, which the
  *      `LocalizationFacade` (at
- *      `MaaleArna\MASES\Core\Localization\LocalizationFacade`) uses
+ *      `MaaleArna\Arna\Core\Localization\LocalizationFacade`) uses
  *      as its accessor.
  *
  * The provider also re-binds `EthiopianCalendar`. This duplicates
  * `CoreServiceProvider`'s binding. Laravel's container uses the last
  * registration, so the Localization provider's instance wins. The
  * two are functionally equivalent — both read
- * `config('mases.localization.timezone')` with the same default — so
+ * `config('arna.localization.timezone')` with the same default — so
  * the duplicate is inert. A future CR may consolidate the two
  * registrations into one; that is not this delivery's scope.
  *
@@ -251,7 +96,7 @@ declare(strict_types=1);
  * AuthServiceProvider (Phase 1 continuation — global permission gate)
  * -----------------------------------------------------------------------------
  *
- * The `MaaleArna\MASES\Core\Auth\Providers\AuthServiceProvider` is the
+ * The `MaaleArna\Arna\Core\Auth\Providers\AuthServiceProvider` is the
  * integration point for the platform's GLOBAL authorization gate. It
  * registers a `Gate::before` callback that resolves RAW ability strings
  * — abilities dispatched without a model argument, such as
@@ -278,7 +123,7 @@ declare(strict_types=1);
  * PolicyServiceProvider (Phase 2B — CORE.4 / ENH.1a)
  * -----------------------------------------------------------------------------
  *
- * The `MaaleArna\MASES\Core\Policy\Providers\PolicyServiceProvider` is
+ * The `MaaleArna\Arna\Core\Policy\Providers\PolicyServiceProvider` is
  * the integration point for the Core versioned-policy registry — the
  * capability introduced in Phase 2B to satisfy the three architectural
  * mandates that converged on a common primitive:
@@ -291,13 +136,13 @@ declare(strict_types=1);
  *
  * The provider is responsible for:
  *
- *   1. Merging `mases_core/src/Policy/Config/policy.php` into the
+ *   1. Merging `arna_core/src/Policy/Config/policy.php` into the
  *      container under the key `policy`.
  *
  *   2. Binding `VersionedPolicyRegistry` as a singleton.
  *
  *   3. Loading the capability's migrations from
- *      `mases_core/src/Policy/Database/Migrations/` when the capability
+ *      `arna_core/src/Policy/Database/Migrations/` when the capability
  *      is enabled.
  *
  * The provider has NO policies, NO event listeners, and NO routes — the
@@ -307,14 +152,14 @@ declare(strict_types=1);
  * ShareholderServiceProvider (Phase 2A — CR-017 / A14)
  * -----------------------------------------------------------------------------
  *
- * The `MaaleArna\MASES\Core\Domains\Shareholder\Providers\ShareholderServiceProvider`
+ * The `MaaleArna\Arna\Core\Domains\Shareholder\Providers\ShareholderServiceProvider`
  * is the Shareholder domain's integration point. It is responsible for:
  *
- *   1. Merging `mases_core/src/Domains/Shareholder/Config/shareholder.php`
+ *   1. Merging `arna_core/src/Domains/Shareholder/Config/shareholder.php`
  *      into the container under the key `shareholder`.
  *
  *   2. Loading the domain's translations from
- *      `mases_core/src/Domains/Shareholder/Resources/lang/` under the
+ *      `arna_core/src/Domains/Shareholder/Resources/lang/` under the
  *      namespace `shareholder`.
  *
  *   3. Binding the domain's five services and one repository as
@@ -330,24 +175,24 @@ declare(strict_types=1);
  *      `AuditShareholderEvent` listener.
  *
  *   6. Loading the domain's migrations from
- *      `mases_core/src/Domains/Shareholder/Database/Migrations/`.
+ *      `arna_core/src/Domains/Shareholder/Database/Migrations/`.
  *
  *   7. Loading the domain's HTTP routes from
- *      `mases_core/src/Domains/Shareholder/Routes/api.php` when the
+ *      `arna_core/src/Domains/Shareholder/Routes/api.php` when the
  *      domain is enabled and the file exists.
  *
  * -----------------------------------------------------------------------------
  * WalletServiceProvider (Phase 2B — 2B.2 / ENH.1b)
  * -----------------------------------------------------------------------------
  *
- * The `MaaleArna\MASES\Core\Domains\Wallet\Providers\WalletServiceProvider`
+ * The `MaaleArna\Arna\Core\Domains\Wallet\Providers\WalletServiceProvider`
  * is the Wallet domain's integration point. It is registered by ENH.1b
  * — the second half of the split ENH.1 — which is applied only after
  * every class the provider references has been deployed.
  *
  * The provider is responsible for:
  *
- *   1. Merging `mases_core/src/Domains/Wallet/Config/wallet.php` into
+ *   1. Merging `arna_core/src/Domains/Wallet/Config/wallet.php` into
  *      the container under the key `wallet`.
  *
  *   2. Binding the domain's four repositories and five services as
@@ -371,17 +216,17 @@ declare(strict_types=1);
  * LoanServiceProvider (Phase 2C — A.85 / C.2)
  * -----------------------------------------------------------------------------
  *
- * The `MaaleArna\MASES\Core\Domains\Loan\Providers\LoanServiceProvider`
+ * The `MaaleArna\Arna\Core\Domains\Loan\Providers\LoanServiceProvider`
  * is the Loan domain's integration point. It is registered by C.2, the
  * second of the ten modifications in Phase 2C's Block C.
  *
  * The provider is responsible for:
  *
- *   1. Merging `mases_core/src/Domains/Loan/Config/loan.php` into the
+ *   1. Merging `arna_core/src/Domains/Loan/Config/loan.php` into the
  *      container under the key `loan`.
  *
  *   2. Loading the domain's translations from
- *      `mases_core/src/Domains/Loan/Resources/lang/` under the
+ *      `arna_core/src/Domains/Loan/Resources/lang/` under the
  *      namespace `loan`.
  *
  *   3. Binding the domain's five repositories and twelve services as
@@ -404,15 +249,15 @@ declare(strict_types=1);
  * GovernanceServiceProvider (Phase 2E — G1 + G2a + G2b)
  * -----------------------------------------------------------------------------
  *
- * The `MaaleArna\MASES\Core\Domains\Governance\Providers\GovernanceServiceProvider`
+ * The `MaaleArna\Arna\Core\Domains\Governance\Providers\GovernanceServiceProvider`
  * is the Governance domain's integration point. As of G2b it is
  * responsible for:
  *
- *   1. Merging `mases_core/src/Domains/Governance/Config/governance.php`
+ *   1. Merging `arna_core/src/Domains/Governance/Config/governance.php`
  *      into the container under the key `governance`.
  *
  *   2. Loading the domain's translations from
- *      `mases_core/src/Domains/Governance/Resources/lang/` under the
+ *      `arna_core/src/Domains/Governance/Resources/lang/` under the
  *      namespace `governance`.
  *
  *   3. Binding six repositories and services as singletons:
@@ -439,11 +284,11 @@ declare(strict_types=1);
  * chronological registration order.
  *
  * -----------------------------------------------------------------------------
- * Observation — MasesCoreServiceProvider (NOT registered)
+ * Observation — ArnaCoreServiceProvider (NOT registered)
  * -----------------------------------------------------------------------------
  *
  * A second file exists at
- * `mases_core/src/Providers/MasesCoreServiceProvider.php`. It declares
+ * `arna_core/src/Providers/ArnaCoreServiceProvider.php`. It declares
  * an overlapping set of bindings (EthiopianCalendar, EthiopianFormatter,
  * LocaleManager, LocalizationManager), attempts to load migrations from
  * paths that do not exist in the current layout
@@ -468,50 +313,50 @@ declare(strict_types=1);
  *   1. App\Providers\AppServiceProvider
  *      - Standard Laravel entry point. Runs first.
  *
- *   2. MaaleArna\MASES\Core\Providers\CoreServiceProvider
+ *   2. MaaleArna\Arna\Core\Providers\CoreServiceProvider
  *      - Loads Core infrastructure: migrations, configuration,
  *        container bindings, Core event listeners. Must run before any
  *        provider that depends on Core services.
  *
- *   3. MaaleArna\MASES\Core\Providers\LocalizationServiceProvider
+ *   3. MaaleArna\Arna\Core\Providers\LocalizationServiceProvider
  *      - Binds `EthiopianFormatter`, `LocaleManager`,
- *        `LocalizationManager`, and the `mases.localization` alias.
+ *        `LocalizationManager`, and the `arna.localization` alias.
  *        Runs after Core (which binds `EthiopianCalendar` and
  *        `LocalizationService`) and before Auth and the domain
  *        providers, so any domain consumer of `LocalizationManager`
  *        receives the bound instance.
  *
- *   4. MaaleArna\MASES\Core\Auth\Providers\AuthServiceProvider
+ *   4. MaaleArna\Arna\Core\Auth\Providers\AuthServiceProvider
  *      - Installs the platform's global permission gate. Runs after
  *        Core because it depends on the `AuthorizationService` binding.
  *        Runs before every domain provider so the gate is available to
  *        all domain code.
  *
- *   5. MaaleArna\MASES\Core\Domains\Shareholder\Providers\ShareholderServiceProvider
+ *   5. MaaleArna\Arna\Core\Domains\Shareholder\Providers\ShareholderServiceProvider
  *      - Runs after Auth, because its policy resolution and event
  *        registration rely on Core singletons (`AuditService`,
  *        `AuthorizationService`).
  *
- *   6. MaaleArna\MASES\Core\Policy\Providers\PolicyServiceProvider
+ *   6. MaaleArna\Arna\Core\Policy\Providers\PolicyServiceProvider
  *      - Runs after Core. Domains (notably Wallet and Loan) depend on
  *        the versioned-policy registry.
  *
- *   7. MaaleArna\MASES\Core\Domains\Wallet\Providers\WalletServiceProvider
+ *   7. MaaleArna\Arna\Core\Domains\Wallet\Providers\WalletServiceProvider
  *      - Runs after PolicyServiceProvider, because the Wallet domain's
  *        `wallets` table carries three nullable FKs to
  *        `versioned_policies`.
  *
- *   8. MaaleArna\MASES\Core\Domains\Loan\Providers\LoanServiceProvider
+ *   8. MaaleArna\Arna\Core\Domains\Loan\Providers\LoanServiceProvider
  *      - Runs after WalletServiceProvider, because the Loan domain's
  *        services depend on Wallet-domain singletons.
  *
- *   9. MaaleArna\MASES\Core\Domains\Governance\Providers\GovernanceServiceProvider
+ *   9. MaaleArna\Arna\Core\Domains\Governance\Providers\GovernanceServiceProvider
  *      - Runs after LoanServiceProvider. Governance has no dependency
  *        on Wallet or Loan; the placement reflects the chronological
  *        registration order (Core → Localization → Auth → Shareholder
  *        → Policy → Wallet → Loan → Governance).
  *
- *   10. (FUTURE) Phase 2D and 2F domain providers
+ *   11. (FUTURE) Phase 2D and 2F domain providers
  *      - Transfers/Dividends/Meetings/Voting/Elections (Phase 2D) and
  *        Communications (Phase 2F). Each added under a small CR as its
  *        first test file lands.
@@ -547,7 +392,7 @@ return [
 
     /*
      * -------------------------------------------------------------------------
-     * 2. MASES Core Platform Foundation Provider
+     * 2. ARNA Core Platform Foundation Provider
      * -------------------------------------------------------------------------
      *
      * Registers the entire Core infrastructure: migrations, configuration,
@@ -555,7 +400,7 @@ return [
      * A6, A7b, A8, A9). Must run before any domain provider or capability
      * provider that depends on Core services.
      */
-    MaaleArna\MASES\Core\Providers\CoreServiceProvider::class,
+    MaaleArna\Arna\Core\Providers\CoreServiceProvider::class,
 
     /*
      * -------------------------------------------------------------------------
@@ -568,7 +413,7 @@ return [
      *   - `EthiopianFormatter`
      *   - `LocaleManager`
      *   - `LocalizationManager`
-     *   - the `mases.localization` alias (used by LocalizationFacade)
+     *   - the `arna.localization` alias (used by LocalizationFacade)
      *
      * Also re-binds `EthiopianCalendar`; the duplicate binding is
      * functionally equivalent to CoreServiceProvider's and the last
@@ -589,7 +434,7 @@ return [
      * Runs after CoreServiceProvider (which binds `AuthorizationService`)
      * and before every domain provider.
      */
-    MaaleArna\MASES\Core\Auth\Providers\AuthServiceProvider::class,
+    MaaleArna\Arna\Core\Auth\Providers\AuthServiceProvider::class,
 
     /*
      * -------------------------------------------------------------------------
@@ -599,7 +444,7 @@ return [
      * Registers the Shareholder domain's configuration, container
      * bindings, policies, event listeners, migrations, and HTTP routes.
      */
-    MaaleArna\MASES\Core\Domains\Shareholder\Providers\ShareholderServiceProvider::class,
+    MaaleArna\Arna\Core\Domains\Shareholder\Providers\ShareholderServiceProvider::class,
 
     /*
      * -------------------------------------------------------------------------
@@ -610,7 +455,7 @@ return [
      * `config('policy.*')`, the `VersionedPolicyRegistry` singleton, and
      * the capability's migration directory.
      */
-    MaaleArna\MASES\Core\Policy\Providers\PolicyServiceProvider::class,
+    MaaleArna\Arna\Core\Policy\Providers\PolicyServiceProvider::class,
 
     /*
      * -------------------------------------------------------------------------
@@ -620,7 +465,7 @@ return [
      * Registers the Wallet domain's configuration, container bindings,
      * policies, event listeners, migrations, and HTTP routes.
      */
-    MaaleArna\MASES\Core\Domains\Wallet\Providers\WalletServiceProvider::class,
+    MaaleArna\Arna\Core\Domains\Wallet\Providers\WalletServiceProvider::class,
 
     /*
      * -------------------------------------------------------------------------
@@ -630,7 +475,7 @@ return [
      * Registers the Loan domain's configuration, translations, container
      * bindings, policies, event listeners, migrations, and HTTP routes.
      */
-    MaaleArna\MASES\Core\Domains\Loan\Providers\LoanServiceProvider::class,
+    MaaleArna\Arna\Core\Domains\Loan\Providers\LoanServiceProvider::class,
 
     /*
      * -------------------------------------------------------------------------
@@ -644,22 +489,21 @@ return [
      * As of G2b, three entities are registered: GovernanceBody,
      * GovernancePosition, GovernanceTerm.
      */
-    MaaleArna\MASES\Core\Domains\Governance\Providers\GovernanceServiceProvider::class,
+    MaaleArna\Arna\Core\Domains\Governance\Providers\GovernanceServiceProvider::class,
 
     /*
      * -------------------------------------------------------------------------
      * 10. Finance Domain Provider
      * -------------------------------------------------------------------------
      *
-     * Registers Finance domain services and Amharic/English translation
-     * catalogues. Existing Finance routes and migrations remain centrally
-     * registered until their dedicated domain integration is approved.
+     * Registers Finance services, translations, domain configuration, Finance-owned
+     * migrations, and the Finance API routes from the domain directory.
      */
-    MaaleArna\MASES\Core\Domains\Finance\Providers\FinanceServiceProvider::class,
+    MaaleArna\Arna\Core\Domains\Finance\Providers\FinanceServiceProvider::class,
 
     /*
      * -------------------------------------------------------------------------
-     * 10. Future Domain Providers (Phase 2D and 2F)
+     * 11. Future Domain Providers (Phase 2D and 2F)
      * -------------------------------------------------------------------------
      *
      * Phase 2D (Transfers/Dividends/Meetings/Voting/Elections) and

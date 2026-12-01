@@ -1,0 +1,137 @@
+name: ARNA Finance FIN-02 exact-SHA MySQL acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "arna_core/src/Domains/Finance/**"
+      - "arna_core/src/Domains/Documents/**"
+      - "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
+      - ".github/workflows/arna-finance-fin02-mysql.yml"
+  push:
+    branches:
+      - main
+      - a3/fin01-canonical-profile
+      - a3/fin02-gl-integrity-opening-balance
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-finance-fin02-mysql-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  finance-mysql:
+    name: FIN-02 provenance and GL integrity on MySQL 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_finance_fin02
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_finance_fin02
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - name: Check out exact PR head or push SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+
+      - name: Create runner-local environment file
+        run: touch .env
+
+      - name: Verify exact SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          echo "Expected: ${EXPECTED_SHA}"
+          echo "Actual:   ${actual}"
+          test "${actual}" = "${EXPECTED_SHA}"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, pcntl, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Lint tracked PHP files
+        shell: bash
+        run: git ls-files -z -- '*.php' | xargs -0 -n1 php -l
+
+      - name: Validate Composer manifest
+        run: composer validate --no-check-publish
+
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Verify clean install and repeatable migrations on MySQL 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          php artisan migrate:status --no-ansi > /tmp/finance-migrations-first.txt
+          php artisan migrate --force
+          php artisan migrate:status --no-ansi > /tmp/finance-migrations-second.txt
+          diff -u /tmp/finance-migrations-first.txt /tmp/finance-migrations-second.txt
+
+      - name: Run existing Finance GL-11 regression on MySQL 8
+        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php
+
+      - name: Run FIN-02 opening-balance provenance tests on MySQL 8
+        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceOpeningBalanceIntegrityTest.php
+
+      - name: Run independent-session GL-20 concurrency tests on MySQL 8
+        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerConcurrencyTest.php
+
+      - name: Run Governance penalty settlement accounting tests on MySQL 8
+        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/GovernancePenaltySettlementAccountingTest.php
+
+      - name: Run shared Documents immutable evidence lifecycle regressions on MySQL 8
+        run: php artisan test --compact tests/Feature/DocumentWorkflowAggregateServiceTest.php
+
+      - name: Capture FIN-02 exact-SHA migration evidence
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "Expected SHA: ${EXPECTED_SHA}"
+            echo "Actual SHA: $(git rev-parse HEAD)"
+            php --version
+            mysql --version
+            php artisan migrate:status --no-ansi || true
+          } > fin02-mysql-evidence.txt
+
+      - name: Upload FIN-02 verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-fin02-mysql-evidence-${{ github.run_id }}
+          path: fin02-mysql-evidence.txt
+          if-no-files-found: warn
+          retention-days: 14

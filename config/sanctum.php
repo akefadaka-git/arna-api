@@ -5,50 +5,15 @@ declare(strict_types=1);
 use Laravel\Sanctum\Sanctum;
 
 /*
-|--------------------------------------------------------------------------
-| Sanctum Configuration
-|--------------------------------------------------------------------------
-|
-| Configuration for Laravel Sanctum, which provides API token
-| authentication and first-party SPA cookie authentication for the
-| MASES platform.
-|
-| -----------------------------------------------------------------------------
-| Production deployment notes
-| -----------------------------------------------------------------------------
-|
-| 1. Stateful domains
-|    The `stateful` array below resolves from SANCTUM_STATEFUL_DOMAINS. In
-|    production that variable MUST be set explicitly to the approved
-|    MASES frontend origins (see the production .env). The fallback list
-|    is local-development only and must never be relied on in production.
-|
-| 2. Custom User model
-|    Sanctum has NO `user_model` config key. The MASES Core User model
-|    (MaaleArna\MASES\Core\Auth\Models\User) is resolved exclusively via
-|    config/auth.php → providers.users.model. Adding a `user_model` key
-|    here would be dead code and misleading to future maintainers.
-|
-| 3. Rate limiting
-|    Sanctum has NO `rate_limiting` config key. Rate limiting is defined
-|    via the RateLimiter facade (typically in AppServiceProvider or
-|    bootstrap/app.php) and applied to routes with the `throttle:`
-|    middleware. Do not attempt to configure it here.
-|
-| 4. Stateful SPA middleware
-|    For the stateful-domain list below to take effect, the application
-|    MUST enable `$middleware->statefulApi()` in bootstrap/app.php.
-|    Without it, cookie-based SPA authentication silently fails and
-|    only bearer tokens are accepted.
-|
-| 5. Token lifecycle
-|    The `expiration` key only controls personal access tokens. Session
-|    lifetime, refresh, logout revocation, password-change revocation,
-|    inactive-user revocation, and device/session management are the
-|    responsibility of application code (listeners, middleware, and the
-|    MASES Authenticate middleware).
-|
-| @package MASES
+| Sanctum authentication configuration.
+| Stateful SPA hosts: app.maalearna.com.et and portal.maalearna.com.et only;
+| CORS origins are configured separately.
+| The User model is configured in auth.php; Sanctum has no user_model key.
+| Rate limits use Laravel RateLimiter and route throttle middleware.
+| Cookie SPA auth requires statefulApi() in bootstrap/app.php.
+| Token expiration covers personal access tokens; session/device lifecycle
+| is enforced by application services and middleware.
+| @package ARNA
 | @version 1.0.0
 */
 
@@ -60,9 +25,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | Requests from these domains / hosts will receive stateful API
-    | authentication cookies. In production you MUST set
-    | SANCTUM_STATEFUL_DOMAINS in .env to the explicit list of approved
-    | MASES frontend origins.
+    | authentication cookies. In production set SANCTUM_STATEFUL_DOMAINS in .env to exactly the
+    | Workspace and Shareholder Portal hosts. Bearer-token clients and public
+    | browser origins are not Sanctum stateful hosts.
     |
     | The fallback list below is local-development only. It includes
     | localhost variants plus the current application URL (which resolves
@@ -119,7 +84,7 @@ return [
     | Prefix applied to newly issued tokens. A deliberate prefix enables
     | secret-scanning tools to detect accidentally committed tokens.
     |
-    | Recommended for MASES production: `mases_` (set via
+    | Recommended for ARNA production: `arna_` (set via
     | SANCTUM_TOKEN_PREFIX in .env). This is not a substitute for secure
     | token handling — it is a detection aid only.
     |

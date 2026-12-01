@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
-use MaaleArna\MASES\Core\Auth\Models\User;
-use MaaleArna\MASES\Core\Authorization\Models\Permission;
-use MaaleArna\MASES\Core\Authorization\Models\Role;
-use MaaleArna\MASES\Core\Domains\Organization\Models\OrganizationUnit;
-use MaaleArna\MASES\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationUnit;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Tests\TestCase;
@@ -88,6 +88,11 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         $divisionId = $this->insertUnit((int) $tenant->getKey(), $companyId, 'DIV-'.$suffix, 'division', (int) $actor->getKey());
         $branchId = $this->insertUnit((int) $tenant->getKey(), $companyId, 'BR-'.$suffix, 'branch', (int) $actor->getKey());
 
+        // PHPUnit deliberately uses the null logger. The child HTTP server
+        // receives its own environment below; do not mutate the parent process.
+        $parentLogChannel = config('logging.default');
+        $this->assertNull($parentLogChannel, 'The PHPUnit parent process must retain its null logging configuration.');
+
         $port = random_int(19000, 24000);
         $logPath = tempnam(sys_get_temp_dir(), 'arna-org-server-');
         $descriptors = [
@@ -95,9 +100,69 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             1 => ['file', $logPath, 'a'],
             2 => ['file', $logPath, 'a'],
         ];
-        $environment = array_merge(getenv(), ['PHP_CLI_SERVER_WORKERS' => '4']);
+        // This environment array is passed only to proc_open's child server.
+        // The PHPUnit parent remains on its existing LOG_CHANNEL=null setting.
+        $databaseConnection = (string) config('database.default');
+        $databaseConfig = (array) config('database.connections.'.$databaseConnection, []);
+
+        $environment = array_merge(getenv(), [
+            'APP_ENV' => 'testing',
+            'APP_DEBUG' => 'true',
+            // PHPUnit's forced env values are not reliably present in getenv()
+            // for a spawned PHP server. Pass the resolved parent connection
+            // explicitly so HTTP workers use the same disposable MySQL schema.
+            'DB_CONNECTION' => $databaseConnection,
+            'DB_HOST' => (string) ($databaseConfig['host'] ?? ''),
+            'DB_PORT' => (string) ($databaseConfig['port'] ?? ''),
+            'DB_DATABASE' => (string) ($databaseConfig['database'] ?? ''),
+            'DB_USERNAME' => (string) ($databaseConfig['username'] ?? ''),
+            'DB_PASSWORD' => (string) ($databaseConfig['password'] ?? ''),
+            'DB_SOCKET' => (string) ($databaseConfig['unix_socket'] ?? ''),
+            'DB_URL' => (string) ($databaseConfig['url'] ?? ''),
+            'PHP_CLI_SERVER_WORKERS' => '4',
+            'LOG_CHANNEL' => 'stderr',
+            'LOG_LEVEL' => 'debug',
+        ]);
+        // Start PHP's HTTP server directly so the child-only environment is
+        // inherited by the actual request workers, not merely Artisan's
+        // ServeCommand wrapper process.
+        // Laravel's Env repository reads $_ENV/$_SERVER; make the proc_open
+        // environment visible to those superglobals in the CLI server and all
+        // forked HTTP workers. Without E in variables_order, DB_CONNECTION
+        // falls back to the application's sqlite default despite being passed
+        // in proc_open's environment array.
+        $driverProbePath = tempnam(sys_get_temp_dir(), 'arna-org-driver-probe-');
+        $driverLogPath = tempnam(sys_get_temp_dir(), 'arna-org-driver-log-');
+        $driverProbe = "<?php\n"
+            ."register_shutdown_function(static function (): void {\n"
+             ."    \$driver = null;\n"
+             ."    \$error = null;\n"
+            ."    try {\n"
+             ."        \$driver = \\Illuminate\\Support\\Facades\\DB::connection()->getDriverName();\n"
+             ."    } catch (\\Throwable \$exception) {\n"
+             ."        \$error = \$exception::class;\n"
+            ."    }\n"
+             ."    \$record = [\n"
+             ."        'request_id' => \$_SERVER['HTTP_X_REQUEST_ID'] ?? null,\n"
+             ."        'method' => \$_SERVER['REQUEST_METHOD'] ?? null,\n"
+             ."        'uri' => \$_SERVER['REQUEST_URI'] ?? null,\n"
+             ."        'driver' => \$driver,\n"
+             ."        'error' => \$error,\n"
+            ."    ];\n"
+             ."    file_put_contents(".var_export($driverLogPath, true).", json_encode(\$record, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR).PHP_EOL, FILE_APPEND | LOCK_EX);\n"
+            ."});\n";
+        file_put_contents($driverProbePath, $driverProbe);
+        // Use an explicit router wrapper rather than auto_prepend_file: the
+        // PHP CLI server's multi-worker mode did not execute the prepend probe
+        // in the request workers on the exact-SHA MySQL run.
+        $routerPath = tempnam(sys_get_temp_dir(), 'arna-org-router-');
+        $routerScript = "<?php\n"
+            ."require ".var_export($driverProbePath, true).";\n"
+            ."require ".var_export(public_path('index.php'), true).";\n";
+        file_put_contents($routerPath, $routerScript);
+
         $server = proc_open(
-            [PHP_BINARY, 'artisan', 'serve', '--host=127.0.0.1', '--port='.$port],
+            [PHP_BINARY, '-d', 'variables_order=EGPCS', '-S', '127.0.0.1:'.$port, '-t', public_path(), $routerPath],
             $descriptors,
             $pipes,
             base_path(),
@@ -105,6 +170,9 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         );
         if (! is_resource($server)) {
             @unlink($logPath);
+            @unlink($driverProbePath);
+            @unlink($driverLogPath);
+            @unlink($routerPath);
             throw new RuntimeException('Could not start the local HTTP server for Organization concurrency requests.');
         }
 
@@ -140,16 +208,23 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                         exit(2);
                     }
 
+                    $requestId = 'org-hierarchy-'.$suffix.'-'.$index;
                     $targetId = $index === 0 ? $divisionId : $branchId;
                     $payload = $index === 0
                         ? ['unit_type' => 'branch', 'reason' => 'Concurrent type change regression']
                         : ['parent_id' => $divisionId, 'reason' => 'Concurrent reparent regression'];
                     try {
-                        $status = $this->sendUpdate($port, $token, (int) $tenant->getKey(), $targetId, $payload);
-                        file_put_contents($resultPaths[$index], (string) $status);
+                        $result = $this->sendUpdate($port, $token, (int) $tenant->getKey(), $targetId, $payload, $requestId);
+                        file_put_contents($resultPaths[$index], json_encode($result, JSON_THROW_ON_ERROR));
                         exit(0);
                     } catch (\Throwable $exception) {
-                        file_put_contents($resultPaths[$index], 'error:'.$exception::class);
+                        file_put_contents($resultPaths[$index], json_encode([
+                            'status' => 0,
+                            'body' => '',
+                            'curl_error' => '',
+                            'request_id' => $requestId,
+                            'worker_error' => $exception::class.': '.$exception->getMessage(),
+                        ], JSON_THROW_ON_ERROR));
                         exit(3);
                     }
                 }
@@ -167,15 +242,68 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 $exitCodes[] = pcntl_wifexited($status) ? pcntl_wexitstatus($status) : 99;
             }
             $outcomes = array_map(
-                static fn (string $resultPath): string => is_file($resultPath)
-                    ? trim((string) file_get_contents($resultPath))
-                    : 'missing-result',
+                static function (string $resultPath): array|string {
+                    if (! is_file($resultPath)) {
+                        return 'missing-result';
+                    }
+                    $decoded = json_decode((string) file_get_contents($resultPath), true);
+                    return is_array($decoded) ? $decoded : trim((string) file_get_contents($resultPath));
+                },
                 $resultPaths,
             );
+            $statuses = array_map(
+                static fn (array|string $outcome): string => is_array($outcome)
+                    ? (string) ($outcome['status'] ?? 'missing-status')
+                    : $outcome,
+                $outcomes,
+            );
+            $serverLog = (string) @file_get_contents($logPath);
+            $driverRecords = array_values(array_filter(
+                array_map(
+                    static function (string $line): array {
+                        $record = json_decode($line, true);
+                        return is_array($record) ? $record : [];
+                    },
+                    file($driverLogPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [],
+                ),
+                static fn (array $record): bool => in_array(
+                    $record['request_id'] ?? null,
+                    array_column(array_filter($outcomes, 'is_array'), 'request_id'),
+                    true,
+                ),
+            ));
+            $diagnostics = 'Parent logging channel: '.json_encode($parentLogChannel)
+                .' HTTP outcomes (complete response bodies and request IDs): '.json_encode($outcomes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                .' Child HTTP worker resolved database drivers: '.json_encode($driverRecords, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                .' Full child HTTP server stdout/stderr (including Laravel exception and SQL diagnostics): '.$serverLog;
 
-            $this->assertSame([0, 0], $exitCodes, 'Both HTTP workers must finish without infrastructure errors: '.json_encode($outcomes));
-            $this->assertCount(1, array_filter($outcomes, static fn (string $value): bool => $value === '200'));
-            $this->assertCount(1, array_filter($outcomes, static fn (string $value): bool => $value === '409'), 'Exactly one incompatible concurrent mutation must be rejected.');
+            // Emit success-path evidence too: the prior version retained full
+            // request details only inside assertion messages, so successful
+            // runs discarded the runtime request IDs and response correlation.
+            fwrite(STDOUT, 'ARNA_MYSQL_CONCURRENCY_EVIDENCE '.json_encode([
+                'http_outcomes' => $outcomes,
+                'child_worker_database_drivers' => $driverRecords,
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR).PHP_EOL);
+
+            foreach ($outcomes as $outcome) {
+                if (is_array($outcome) && (int) ($outcome['status'] ?? 0) >= 500) {
+                    $this->assertStringContainsString(
+                        (string) ($outcome['request_id'] ?? ''),
+                        $serverLog,
+                        'A server-side failure must have correlated stderr diagnostics. '.$diagnostics,
+                    );
+                }
+            }
+
+            $this->assertSame($parentLogChannel, config('logging.default'), 'The child server must not alter PHPUnit parent logging configuration. '.$diagnostics);
+            $this->assertSame([0, 0], $exitCodes, 'Both HTTP workers must finish without infrastructure errors: '.$diagnostics);
+            $this->assertCount(2, $driverRecords, 'Both HTTP requests must report their child worker database driver. '.$diagnostics);
+            foreach ($driverRecords as $driverRecord) {
+                $this->assertSame('mysql', $driverRecord['driver'] ?? null, 'Each child HTTP worker must resolve the disposable MySQL connection. '.$diagnostics);
+                $this->assertNull($driverRecord['error'] ?? null, 'Child HTTP worker driver probe must not fail. '.$diagnostics);
+            }
+            $this->assertCount(1, array_filter($statuses, static fn (string $value): bool => $value === '200'), $diagnostics);
+            $this->assertCount(1, array_filter($statuses, static fn (string $value): bool => $value === '409'), 'Exactly one incompatible concurrent mutation must be rejected. '.$diagnostics);
 
             $division = OrganizationUnit::query()->findOrFail($divisionId);
             $branch = OrganizationUnit::query()->findOrFail($branchId);
@@ -207,6 +335,9 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 @unlink($resultPath);
             }
             @unlink($logPath);
+            @unlink($driverProbePath);
+            @unlink($driverLogPath);
+            @unlink($routerPath);
         }
     }
 
@@ -226,10 +357,14 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         ]);
     }
 
-    /** @param array<string, int|string> $payload */
-    private function sendUpdate(int $port, string $token, int $tenantId, int $unitId, array $payload): int
+    /**
+     * @param array<string, int|string> $payload
+     * @return array{status:int, body:string, curl_error:string, request_id:string, response_request_id:?string, response_headers:array<string, string>}
+     */
+    private function sendUpdate(int $port, string $token, int $tenantId, int $unitId, array $payload, string $requestId): array
     {
         $handle = curl_init('http://127.0.0.1:'.$port.'/api/organization/units/'.$unitId);
+        $responseHeaders = [];
         curl_setopt_array($handle, [
             CURLOPT_CUSTOMREQUEST => 'PUT',
             CURLOPT_POSTFIELDS => json_encode($payload, JSON_THROW_ON_ERROR),
@@ -238,20 +373,45 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 'Content-Type: application/json',
                 'Authorization: Bearer '.$token,
                 'X-Tenant-ID: '.$tenantId,
+                'X-Request-ID: '.$requestId,
             ],
+            CURLOPT_HEADERFUNCTION => static function ($curl, string $headerLine) use (&$responseHeaders): int {
+                $length = strlen($headerLine);
+                $parts = explode(':', $headerLine, 2);
+                if (count($parts) === 2) {
+                    $responseHeaders[strtolower(trim($parts[0]))] = trim($parts[1]);
+                }
+
+                return $length;
+            },
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_TIMEOUT => 20,
         ]);
-        curl_exec($handle);
+        $body = curl_exec($handle);
         $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
         $error = curl_error($handle);
         curl_close($handle);
-        if ($status === 0) {
-            throw new RuntimeException('Organization update HTTP request failed: '.$error);
-        }
 
-        return $status;
+        $decodedBody = json_decode((string) $body, true);
+        $bodyRequestId = is_array($decodedBody)
+            ? ($decodedBody['error']['request_id'] ?? $decodedBody['request_id'] ?? null)
+            : null;
+        $responseRequestId = $responseHeaders['x-request-id']
+            ?? $responseHeaders['x-correlation-id']
+            ?? (is_string($bodyRequestId) ? $bodyRequestId : null);
+
+        // Keep the complete HTTP body, all response headers, both request-ID
+        // forms, and transport errors. No response truncation is permitted:
+        // the failure payload is part of the regression evidence.
+        return [
+            'status' => $status,
+            'body' => (string) $body,
+            'curl_error' => $error,
+            'request_id' => $requestId,
+            'response_request_id' => $responseRequestId,
+            'response_headers' => $responseHeaders,
+        ];
     }
 
     private function waitForHttpServer(int $port, string $logPath): void
