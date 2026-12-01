@@ -610,7 +610,11 @@ final class CalendarAppointmentBookingTest extends TestCase
             ->postJson('/api/calendar/appointments/'.$appointmentId.'/reschedule-proposals/'.$proposalId.'/accept')
             ->assertStatus(409);
 
-        $this->assertDatabaseHas('calendar_events', ['id' => $eventId, 'starts_at' => $originalStart]);
+        $persistedStart = DB::table('calendar_events')->where('id', $eventId)->value('starts_at');
+        $this->assertTrue(
+            Carbon::parse($originalStart)->utc()->equalTo(Carbon::parse($persistedStart, 'UTC')),
+            'A rejected reschedule must preserve the original event instant.',
+        );
         $unchangedReservation = DB::table('calendar_reservations')->where('id', $originalReservation->id)->first();
         $this->assertSame($originalReservation->starts_at, $unchangedReservation->starts_at);
         $this->assertSame($originalReservation->ends_at, $unchangedReservation->ends_at);
