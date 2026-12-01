@@ -24,7 +24,21 @@ final class FinanceSubledgerInboxService
      */
     public function receiveEnvelope(FinanceSourceEventEnvelope $envelope): array
     {
-        return $this->receive(
+        return DB::transaction(function () use ($envelope): array {
+            if ($envelope->economicEffectKey !== null) {
+                $effect = (array) ($envelope->payload['economic_effect'] ?? []);
+                app(FinanceEconomicEffectClaimService::class)->claim(
+                    tenantId: $envelope->tenantId,
+                    economicEffectKey: $envelope->economicEffectKey,
+                    sourceType: $envelope->sourceType,
+                    sourceTransactionId: $envelope->sourceTransactionId,
+                    sourceEventId: $envelope->sourceEventId,
+                    effectKind: (string) ($effect['kind'] ?? $envelope->eventType),
+                    effectPayload: $effect === [] ? $envelope->payload : $effect,
+                );
+            }
+
+            return $this->receive(
             $envelope->tenantId,
             $envelope->sourceType,
             $envelope->sourceEventId,
@@ -38,7 +52,8 @@ final class FinanceSubledgerInboxService
                 'source_transaction_id' => $envelope->sourceTransactionId,
                 'correlation_id' => $envelope->correlationId,
             ],
-        );
+            );
+        });
     }
 
     public function receive(

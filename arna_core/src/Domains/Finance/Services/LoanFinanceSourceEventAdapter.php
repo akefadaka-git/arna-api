@@ -43,7 +43,12 @@ final class LoanFinanceSourceEventAdapter
                     'wallet_id' => $event->walletId(),
                     'wallet_obligation_id' => $event->walletObligationId(),
                 ],
-                'economic_effect' => ['owner' => 'loan', 'kind' => 'principal_obligation', 'cash_settlement_owner' => 'wallet'],
+                'economic_effect' => [
+                    'owner' => 'loan',
+                    'kind' => 'principal_obligation',
+                    'cash_settlement_owner' => 'wallet',
+                    'claim_key' => 'loan-principal-obligation:' . (string) $event->loanId(),
+                ],
                 'disbursement' => [                    'principal_amount' => (string) $loan->principal_amount,
                     'currency' => $loan->currency === null ? null : strtoupper((string) $loan->currency),
                     'effective_on' => $event->disbursementDate() === null
@@ -101,7 +106,12 @@ final class LoanFinanceSourceEventAdapter
                     'payment_id' => $paymentId,
                     'correlation_consistent' => $correlationConsistent,
                 ],
-                'economic_effect' => ['owner' => 'loan', 'kind' => 'principal_interest_penalty_allocation', 'cash_settlement_owner' => 'wallet'],
+                'economic_effect' => [
+                    'owner' => 'loan',
+                    'kind' => 'principal_interest_penalty_allocation',
+                    'cash_settlement_owner' => 'wallet',
+                    'claim_key' => 'loan-repayment-allocation:' . (string) $event->loanId() . ':' . (string) $paymentId,
+                ],
                 'repayment' => [                    'amount' => $event->amount(),
                     'payment_amount' => (string) $event->payment->amount,
                     'currency' => strtoupper((string) $event->payment->currency),
@@ -159,6 +169,7 @@ final class LoanFinanceSourceEventAdapter
                 currency: $currency === null ? null : (string) $currency,
                 evidenceRefs: [],
                 payload: $payload,
+                economicEffectKey: isset($payload['economic_effect']['claim_key']) ? (string) $payload['economic_effect']['claim_key'] : null,
             ));
         } catch (Throwable $exception) {
             // Loan has already committed its business transaction. Preserve

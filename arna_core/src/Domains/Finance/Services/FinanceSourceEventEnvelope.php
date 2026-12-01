@@ -34,6 +34,7 @@ final class FinanceSourceEventEnvelope
         public readonly ?string $currency,
         public readonly array $evidenceRefs,
         public readonly array $payload,
+        public readonly ?string $economicEffectKey = null,
     ) {
         $required = [
             'source_type' => $sourceType,
@@ -57,6 +58,10 @@ final class FinanceSourceEventEnvelope
 
         if ($currency !== null && (trim($currency) === '' || mb_strlen($currency) > 3)) {
             throw ValidationException::withMessages(['currency' => 'Currency must be a non-empty ISO-style code of at most three characters.']);
+        }
+
+        if ($economicEffectKey !== null && (trim($economicEffectKey) === '' || mb_strlen($economicEffectKey) > 191)) {
+            throw ValidationException::withMessages(['economic_effect_key' => 'Economic effect claim keys must be non-empty and at most 191 characters.']);
         }
 
         if (count($evidenceRefs) > 50) {
@@ -88,6 +93,7 @@ final class FinanceSourceEventEnvelope
                 'reversal_of_event_id' => $this->reversalOfEventId,
                 'currency' => $this->currency === null ? null : strtoupper($this->currency),
                 'evidence_refs' => $this->evidenceRefs,
+                'economic_effect_key' => $this->economicEffectKey,
             ],
             'payload' => $this->payload,
         ];

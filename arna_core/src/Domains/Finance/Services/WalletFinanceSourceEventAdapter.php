@@ -45,7 +45,11 @@ final class WalletFinanceSourceEventAdapter
                     'wallet_reference_type' => $payment->reference_type,
                     'wallet_reference_id' => $payment->reference_id,
                 ],
-                'economic_effect' => ['owner' => 'wallet', 'kind' => 'cash_settlement'],
+                'economic_effect' => [
+                    'owner' => 'wallet',
+                    'kind' => 'cash_settlement',
+                    'claim_key' => 'wallet-cash-settlement:' . (string) $payment->getKey(),
+                ],
                 'payment' => [                    'currency' => strtoupper((string) $payment->currency),
                     'amount' => (string) $payment->amount,
                     'received_at' => $payment->received_at?->toIso8601String(),
@@ -166,6 +170,7 @@ final class WalletFinanceSourceEventAdapter
                 currency: $currency === null ? null : (string) $currency,
                 evidenceRefs: [],
                 payload: $payload,
+                economicEffectKey: isset($payload['economic_effect']['claim_key']) ? (string) $payload['economic_effect']['claim_key'] : null,
             ));
         } catch (Throwable $exception) {
             // Wallet has already committed its business transaction. Do not
