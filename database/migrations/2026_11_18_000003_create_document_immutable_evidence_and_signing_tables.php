@@ -125,12 +125,18 @@ return new class extends Migration
         }
 
         Schema::table('documents', function (Blueprint $table): void {
-            $table->dropForeign('documents_signature_evidence_fk');
-            $table->dropForeign('documents_immutable_file_version_fk');
+            if (DB::getDriverName() === 'mysql') {
+                $table->dropForeign('documents_signature_evidence_fk');
+                $table->dropForeign('documents_immutable_file_version_fk');
+            }
+            // SQLite rebuilds the table when dropping these columns and their
+            // associated constraints; its grammar cannot drop a foreign key by name.
             $table->dropColumn(['signature_evidence_id', 'immutable_file_version_id']);
         });
         Schema::table('document_workflow_aggregates', function (Blueprint $table): void {
-            $table->dropForeign('doc_workflow_file_evidence_fk');
+            if (DB::getDriverName() === 'mysql') {
+                $table->dropForeign('doc_workflow_file_evidence_fk');
+            }
             $table->dropColumn('submitted_file_evidence_id');
         });
 
