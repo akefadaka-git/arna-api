@@ -241,7 +241,7 @@ final class ProductionIdentityImporter
      */
     private function createShareholder(int $tenantId, array $record): Shareholder
     {
-        $number = strtoupper(trim((string) $record['shareholder_number']));
+        $number = trim((string) $record['shareholder_number']);
         if (! preg_match('/^SH-(\d+)$/', $number, $matches)) {
             throw new DomainException('The statutory shareholder number must use the established SH-numeric format.');
         }
