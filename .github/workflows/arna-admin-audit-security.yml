@@ -1,6 +1,12 @@
 name: ARNA Admin audit and security regression
 
 on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: "Exact 40-character commit SHA to verify"
+        required: true
+        type: string
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
@@ -33,12 +39,18 @@ jobs:
       - name: Checkout exact PR head
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Verify exact revision
         env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          EXPECTED_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[[:xdigit:]]{40}$ ]]
+          git cat-file -e "${EXPECTED_SHA}^{commit}"
+          actual_sha="$(git rev-parse HEAD)"
+          test "${actual_sha,,}" = "${EXPECTED_SHA,,}"
+          echo "Verified exact candidate SHA: $actual_sha"
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
