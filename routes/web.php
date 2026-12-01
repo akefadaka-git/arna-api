@@ -21,7 +21,7 @@ $serveCorporateSite = static function () {
         }
     }
 
-    return response()->view('welcome');
+    return response()->view('welcome', [], 503);
 };
 
 // Serve the corporate Vue SPA when installed; otherwise show the branded API
