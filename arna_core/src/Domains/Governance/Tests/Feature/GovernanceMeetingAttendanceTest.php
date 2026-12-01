@@ -1585,4 +1585,158 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'is_system' => true,
         ]);
     }
+
+    public function test_proxy_correction_resubmission_resets_all_prior_verification_and_review_evidence(): void
+    {
+        DB::table('shareholders')->where('id', $this->shareholderId)->update(['user_id' => $this->admin->id]);
+        $updatePermission = $this->createPermission('governance.proxy.update_own');
+        $this->admin->permissions()->attach($updatePermission->id);
+        $this->admin->load('permissions');
+        Sanctum::actingAs($this->admin, ['*']);
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+        $meetingId = $this->createGeneralAssemblyMeeting('GA-PROXY-RESUBMIT');
+
+        $created = $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.store'), [
+            'shareholder_id' => $this->shareholderId,
+            'representative_name_en' => 'Resubmission Candidate',
+            'authority_scope' => 'general',
+            'appointment_scope_type' => 'meeting',
+            'appointment_scope_id' => $meetingId,
+            'permitted_activities' => ['attend_meeting'],
+            'effective_from' => now()->toDateString(),
+        ])->assertCreated();
+        $authorizationId = (int) $created->json('data.id');
+
+        $makePrivateFile = function (string $name, string $mime): int {
+            return (int) DB::table('files')->insertGetId([
+                'user_id' => $this->admin->id,
+                'tenant_id' => $this->tenant->id,
+                'original_name' => $name,
+                'display_name_en' => $name,
+                'name' => $name,
+                'mime_type' => $mime,
+                'extension' => $mime === 'application/pdf' ? 'pdf' : 'jpg',
+                'size' => 128,
+                'path' => 'proxy-resubmission/' . $name,
+                'disk' => 'local',
+                'version' => 1,
+                'parent_file_id' => null,
+                'status' => 'published',
+                'is_public' => false,
+                'metadata' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        };
+
+        foreach ([
+            ['signed_instrument', 'resubmission-instrument.pdf', 'application/pdf'],
+            ['representative_identity', 'resubmission-identity.jpg', 'image/jpeg'],
+        ] as [$type, $name, $mime]) {
+            $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.documents.store', [
+                'authorization' => $authorizationId,
+            ]), [
+                'file_id' => $makePrivateFile($name, $mime),
+                'document_type' => $type,
+            ])->assertCreated();
+        }
+
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.submit', [
+            'authorization' => $authorizationId,
+        ]))->assertOk();
+
+        DB::table('governance_proxy_authorizations')->where('tenant_id', $this->tenant->id)
+            ->where('id', $authorizationId)->update([
+                'status' => 'correction_requested',
+                'identity_verification_status' => 'failed',
+                'identity_verified_by' => $this->plainUser->id,
+                'identity_verified_at' => now(),
+                'document_verification_status' => 'failed',
+                'document_verified_by' => $this->plainUser->id,
+                'document_verified_at' => now(),
+                'reviewed_by' => $this->plainUser->id,
+                'reviewed_at' => now(),
+                'decision_reason' => 'Correct the representative evidence and resubmit.',
+            ]);
+        DB::table('governance_proxy_documents')->where('tenant_id', $this->tenant->id)
+            ->where('authorization_id', $authorizationId)->update([
+                'verification_status' => 'failed',
+                'verified_by' => $this->plainUser->id,
+                'verified_at' => now(),
+                'verification_note' => 'Prior review must not carry forward.',
+            ]);
+
+        $this->withHeaders($headers)->patchJson(route('api.governance.proxy-authorizations.update', [
+            'authorization' => $authorizationId,
+        ]), ['representative_name_en' => 'Corrected Representative'])
+            ->assertOk()->assertJsonPath('data.status', 'draft');
+
+        $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.submit', [
+            'authorization' => $authorizationId,
+        ]))->assertOk()->assertJsonPath('data.status', 'submitted');
+
+        $this->assertDatabaseHas('governance_proxy_authorizations', [
+            'id' => $authorizationId,
+            'status' => 'submitted',
+            'identity_verification_status' => 'pending',
+            'identity_verified_by' => null,
+            'identity_verified_at' => null,
+            'document_verification_status' => 'pending',
+            'document_verified_by' => null,
+            'document_verified_at' => null,
+            'reviewed_by' => null,
+            'reviewed_at' => null,
+            'decision_reason' => null,
+        ]);
+        $this->assertSame(2, DB::table('governance_proxy_documents')
+            ->where('tenant_id', $this->tenant->id)->where('authorization_id', $authorizationId)
+            ->where('verification_status', 'pending')->whereNull('verified_by')
+            ->whereNull('verified_at')->whereNull('verification_note')->count());
+    }
+
+    public function test_canonical_proxy_rejection_route_requires_reject_permission_and_records_rejection(): void
+    {
+        $authorizationId = $this->createApprovedProxyAuthorization(['status' => 'reviewed']);
+        $rejectPermission = $this->createPermission('governance.proxy.reject');
+        $rejector = $this->createUser('canonical-proxy-rejector');
+        $rejector->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $rejector->permissions()->attach($rejectPermission->id);
+        $rejector->load('permissions');
+        Sanctum::actingAs($rejector, ['*']);
+
+        $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->postJson(route('api.governance.proxy-authorizations.reject', [
+                'authorization' => $authorizationId,
+            ]), ['reason' => 'Rejected through the canonical rejection endpoint.'])
+            ->assertOk()->assertJsonPath('data.status', 'rejected');
+
+        $this->assertDatabaseHas('governance_proxy_events', [
+            'tenant_id' => $this->tenant->id,
+            'authorization_id' => $authorizationId,
+            'actor_id' => $rejector->id,
+            'event_type' => 'decision.rejected',
+            'from_status' => 'reviewed',
+            'to_status' => 'rejected',
+        ]);
+
+        $secondAuthorizationId = $this->createApprovedProxyAuthorization(['status' => 'reviewed']);
+        $approvePermission = $this->createPermission('governance.proxy.approve');
+        $approverOnly = $this->createUser('canonical-proxy-approver-only');
+        $approverOnly->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $approverOnly->permissions()->attach($approvePermission->id);
+        $approverOnly->load('permissions');
+        Sanctum::actingAs($approverOnly, ['*']);
+
+        $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
+            ->postJson(route('api.governance.proxy-authorizations.reject', [
+                'authorization' => $secondAuthorizationId,
+            ]), ['reason' => 'Approval authority must not imply rejection authority.'])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('governance_proxy_authorizations', [
+            'id' => $secondAuthorizationId,
+            'status' => 'reviewed',
+        ]);
+    }
+
 }
