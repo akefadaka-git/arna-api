@@ -18,6 +18,7 @@ final class ProductionIdentityManifestTest extends TestCase
             'record_type' => 'individual',
             'tenant_id' => 1,
             'shareholder_number' => 'SH-9001',
+            'existing_user_id' => 1,
             'first_name_am' => 'ሀና',
             'disposition' => 'insert',
             'reason' => 'Authoritative register import',
