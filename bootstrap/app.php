@@ -673,6 +673,19 @@ return Application::configure(basePath: dirname(__DIR__))
                     'file'      => $e->getFile(),
                     'line'      => $e->getLine(),
                 ];
+
+                // Narrow, opt-in SQL diagnostics for the disposable MySQL
+                // concurrency regression. Never expose SQL details unless the
+                // isolated test server explicitly enables this flag.
+                if (
+                    app()->environment('testing')
+                    && env('ARNA_CAPTURE_SQL_DIAGNOSTICS') === '1'
+                    && $e instanceof QueryException
+                ) {
+                    $envelope['error']['debug']['sqlstate'] = $e->errorInfo[0] ?? null;
+                    $envelope['error']['debug']['driver_code'] = $e->errorInfo[1] ?? null;
+                    $envelope['error']['debug']['database_message'] = $e->errorInfo[2] ?? $e->getMessage();
+                }
             }
 
             // -------------------------------------------------------------
