@@ -21,10 +21,10 @@ Set these values on the API host (Plesk environment file):
 - SESSION_DOMAIN=.maalearna.com.et
 - SESSION_SECURE_COOKIE=true
 - SESSION_SAME_SITE=lax
-- SANCTUM_STATEFUL_DOMAINS=app.maalearna.com.et,portal.maalearna.com.et
+- SANCTUM_STATEFUL_DOMAINS=app.maalearna.com.et,admin.maalearna.com.et,finance.maalearna.com.et,portal.maalearna.com.et
 - CORS_ALLOWED_ORIGINS=https://www.maalearna.com.et,https://auth.maalearna.com.et,https://app.maalearna.com.et,https://portal.maalearna.com.et,https://finance.maalearna.com.et,https://admin.maalearna.com.et,https://arna.maalearna.com.et,https://ai.maalearna.com.et,https://file.maalearna.com.et
 
-Only `app` and `portal` are currently cookie-authenticated SPA hosts and belong in `SANCTUM_STATEFUL_DOMAINS`. The broader nine-host CORS allow-list permits approved browser origins but does not make those hosts stateful or SSO-enabled. A host must be present in both lists to use the shared SSO cookie. Add another host to both lists only after approving it as a cookie-authenticated SPA. Credentialed CORS must remain enabled, without wildcards. All browser/API traffic must use HTTPS.
+`app`, `admin`, `finance` and `portal` are the approved cookie-authenticated SPA hosts and belong in `SANCTUM_STATEFUL_DOMAINS`. The broader nine-host CORS allow-list permits approved browser origins but does not make those hosts stateful or SSO-enabled. A host must be present in both lists to use the shared SSO cookie. The public `www` host and all other CORS-only hosts remain excluded from stateful authentication. Credentialed CORS must remain enabled, without wildcards. All browser/API traffic must use HTTPS.
 
 ## Security invariants
 
