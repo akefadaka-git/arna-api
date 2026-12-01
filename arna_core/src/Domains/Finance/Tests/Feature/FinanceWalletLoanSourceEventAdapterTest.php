@@ -347,6 +347,117 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
     }
 
     #[Test]
+    public function it_rejects_tampered_persisted_loan_repayment_payment_and_allocation_snapshots(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $now = now();
+        $shareholderId = DB::table('shareholders')->insertGetId([
+            'tenant_id' => (int) $tenant->id,
+            'shareholder_type' => 'individual',
+            'first_name_en' => 'Loan Repayment Source',
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $productId = DB::table('loan_products')->insertGetId([
+            'tenant_id' => (int) $tenant->id,
+            'code' => 'FIN-REPAY-VAL-01',
+            'name_en' => 'Finance repayment validation product',
+            'currency' => 'ETB',
+            'min_principal' => '10.0000',
+            'max_principal' => '1000.0000',
+            'min_term_months' => 1,
+            'max_term_months' => 24,
+            'default_installment_frequency' => 'monthly',
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $loanId = DB::table('loans')->insertGetId([
+            'tenant_id' => (int) $tenant->id,
+            'borrower_shareholder_id' => $shareholderId,
+            'loan_product_id' => $productId,
+            'status' => 'active',
+            'principal_amount' => '100.0000',
+            'term_months' => 12,
+            'currency' => 'ETB',
+            'settled_amount' => '20.0000',
+            'outstanding_principal' => '80.0000',
+            'outstanding_interest' => '0.0000',
+            'outstanding_penalty' => '0.0000',
+            'application_date' => $now,
+            'disbursement_date' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $walletId = DB::table('wallets')->insertGetId([
+            'tenant_id' => (int) $tenant->id,
+            'shareholder_id' => $shareholderId,
+            'currency' => 'ETB',
+            'current_balance' => '0.0000',
+            'is_active' => true,
+            'opened_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $paymentId = DB::table('wallet_payments')->insertGetId([
+            'wallet_id' => $walletId,
+            'currency' => 'ETB',
+            'amount' => '20.0000',
+            'unapplied_amount' => '0.0000',
+            'received_at' => $now,
+            'reference_type' => 'LoanRepayment',
+            'reference_id' => (string) $loanId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $obligationId = DB::table('wallet_obligations')->insertGetId([
+            'wallet_id' => $walletId,
+            'component' => 'principal',
+            'currency' => 'ETB',
+            'original_amount' => '100.0000',
+            'outstanding_amount' => '80.0000',
+            'occurred_at' => $now,
+            'reference_type' => 'Loan',
+            'reference_id' => (string) $loanId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $allocationId = DB::table('wallet_payment_allocations')->insertGetId([
+            'wallet_id' => $walletId,
+            'payment_id' => $paymentId,
+            'obligation_id' => $obligationId,
+            'amount' => '20.0000',
+            'allocated_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $loan = Loan::query()->findOrFail($loanId);
+        $payment = Payment::query()->findOrFail($paymentId);
+        $allocation = PaymentAllocation::query()->findOrFail($allocationId);
+        $validator = new FinancePersistedSourceValidator();
+
+        $alteredPayment = clone $payment;
+        $alteredPayment->forceFill(['amount' => '200.0000']);
+        try {
+            $validator->loanRepayment(new LoanRepaymentRecorded($loan, $alteredPayment, [$allocation], '20.0000'));
+            $this->fail('A repayment event cannot change the persisted Wallet payment amount.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+
+        $alteredAllocation = clone $allocation;
+        $alteredAllocation->forceFill(['obligation_id' => 999999]);
+        try {
+            $validator->loanRepayment(new LoanRepaymentRecorded($loan, $payment, [$alteredAllocation], '20.0000'));
+            $this->fail('A repayment event cannot redirect a persisted allocation to another obligation.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+    }
+
+    #[Test]
     public function it_rejects_wallet_event_snapshots_without_authoritative_persisted_source_records(): void
     {
         $validator = app(FinancePersistedSourceValidator::class);
