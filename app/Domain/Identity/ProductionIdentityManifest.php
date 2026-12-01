@@ -152,9 +152,11 @@ final class ProductionIdentityManifest
             if (isset($record['reason']) && is_string($record['reason']) && mb_strlen($record['reason']) > 500) {
                 $errors[] = "Record {$row}: reason exceeds 500 characters.";
             }
-            if (isset($record['shareholder_number']) && is_string($record['shareholder_number'])
-                && ! preg_match('/^SH-\\d+$/', $record['shareholder_number'])) {
-                $errors[] = "Record {$row}: shareholder_number must use the exact established SH-numeric format.";
+            if (isset($record['shareholder_number']) && is_string($record['shareholder_number'])) {
+                if (! preg_match('/^SH-(\\d+)$/', $record['shareholder_number'], $numberParts)
+                    || strlen($numberParts[1]) > 18) {
+                    $errors[] = "Record {$row}: shareholder_number must use the established SH-numeric format with at most 18 digits.";
+                }
             }
         }
 
