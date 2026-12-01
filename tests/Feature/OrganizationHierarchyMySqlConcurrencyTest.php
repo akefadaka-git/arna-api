@@ -97,7 +97,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         ];
         $environment = array_merge(getenv(), ['PHP_CLI_SERVER_WORKERS' => '4']);
         $server = proc_open(
-            [PHP_BINARY, 'artisan', 'serve', '--host=127.0.0.1', '--port='.$port],
+            [PHP_BINARY, 'artisan', 'serve', '--host=127.0.0.1', '--port='.$port, '--no-reload'],
             $descriptors,
             $pipes,
             base_path(),
