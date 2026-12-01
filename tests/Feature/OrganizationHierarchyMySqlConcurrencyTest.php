@@ -104,6 +104,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         // The PHPUnit parent remains on its existing LOG_CHANNEL=null setting.
         $environment = array_merge(getenv(), [
             'APP_ENV' => 'testing',
+            'APP_CONFIG_CACHE' => sys_get_temp_dir().'/arna-org-config-'.bin2hex(random_bytes(8)).'.php',
             'APP_DEBUG' => 'true',
             'ARNA_CAPTURE_SQL_DIAGNOSTICS' => '1',
             'PHP_CLI_SERVER_WORKERS' => '4',
