@@ -88,6 +88,11 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         $divisionId = $this->insertUnit((int) $tenant->getKey(), $companyId, 'DIV-'.$suffix, 'division', (int) $actor->getKey());
         $branchId = $this->insertUnit((int) $tenant->getKey(), $companyId, 'BR-'.$suffix, 'branch', (int) $actor->getKey());
 
+        // PHPUnit deliberately uses the null logger. The child HTTP server
+        // receives its own environment below; do not mutate the parent process.
+        $parentLogChannel = config('logging.default');
+        $this->assertSame('null', $parentLogChannel, 'The PHPUnit parent process must retain its null logging configuration.');
+
         $port = random_int(19000, 24000);
         $logPath = tempnam(sys_get_temp_dir(), 'arna-org-server-');
         $descriptors = [
@@ -95,6 +100,8 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             1 => ['file', $logPath, 'a'],
             2 => ['file', $logPath, 'a'],
         ];
+        // This environment array is passed only to proc_open's child server.
+        // The PHPUnit parent remains on its existing LOG_CHANNEL=null setting.
         $environment = array_merge(getenv(), [
             'APP_ENV' => 'testing',
             'PHP_CLI_SERVER_WORKERS' => '4',
@@ -145,12 +152,13 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                         exit(2);
                     }
 
+                    $requestId = 'org-hierarchy-'.$suffix.'-'.$index;
                     $targetId = $index === 0 ? $divisionId : $branchId;
                     $payload = $index === 0
                         ? ['unit_type' => 'branch', 'reason' => 'Concurrent type change regression']
                         : ['parent_id' => $divisionId, 'reason' => 'Concurrent reparent regression'];
                     try {
-                        $result = $this->sendUpdate($port, $token, (int) $tenant->getKey(), $targetId, $payload);
+                        $result = $this->sendUpdate($port, $token, (int) $tenant->getKey(), $targetId, $payload, $requestId);
                         file_put_contents($resultPaths[$index], json_encode($result, JSON_THROW_ON_ERROR));
                         exit(0);
                     } catch (\Throwable $exception) {
@@ -158,6 +166,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                             'status' => 0,
                             'body' => '',
                             'curl_error' => '',
+                            'request_id' => $requestId,
                             'worker_error' => $exception::class.': '.$exception->getMessage(),
                         ], JSON_THROW_ON_ERROR));
                         exit(3);
@@ -192,14 +201,12 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                     : $outcome,
                 $outcomes,
             );
-            $applicationLogs = glob(storage_path('logs/*.log')) ?: [];
-            $applicationLogTail = $applicationLogs !== []
-                ? substr((string) @file_get_contents($applicationLogs[count($applicationLogs) - 1]), -12000)
-                : '(no application log file)';
-            $diagnostics = 'HTTP outcomes: '.json_encode($outcomes)
-                .' Server log: '.(string) @file_get_contents($logPath)
-                .' Application log tail: '.$applicationLogTail;
+            $serverLog = (string) @file_get_contents($logPath);
+            $diagnostics = 'Parent logging channel: '.json_encode($parentLogChannel)
+                .' HTTP outcomes (complete response bodies and request IDs): '.json_encode($outcomes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                .' Full child HTTP server stdout/stderr (including Laravel exception and SQL diagnostics): '.$serverLog;
 
+            $this->assertSame($parentLogChannel, config('logging.default'), 'The child server must not alter PHPUnit parent logging configuration. '.$diagnostics);
             $this->assertSame([0, 0], $exitCodes, 'Both HTTP workers must finish without infrastructure errors: '.$diagnostics);
             $this->assertCount(1, array_filter($statuses, static fn (string $value): bool => $value === '200'), $diagnostics);
             $this->assertCount(1, array_filter($statuses, static fn (string $value): bool => $value === '409'), 'Exactly one incompatible concurrent mutation must be rejected. '.$diagnostics);
@@ -255,11 +262,12 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
 
     /**
      * @param array<string, int|string> $payload
-     * @return array{status:int, body:string, curl_error:string}
+     * @return array{status:int, body:string, curl_error:string, request_id:string, response_request_id:?string, response_headers:array<string, string>}
      */
-    private function sendUpdate(int $port, string $token, int $tenantId, int $unitId, array $payload): array
+    private function sendUpdate(int $port, string $token, int $tenantId, int $unitId, array $payload, string $requestId): array
     {
         $handle = curl_init('http://127.0.0.1:'.$port.'/api/organization/units/'.$unitId);
+        $responseHeaders = [];
         curl_setopt_array($handle, [
             CURLOPT_CUSTOMREQUEST => 'PUT',
             CURLOPT_POSTFIELDS => json_encode($payload, JSON_THROW_ON_ERROR),
@@ -268,7 +276,17 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 'Content-Type: application/json',
                 'Authorization: Bearer '.$token,
                 'X-Tenant-ID: '.$tenantId,
+                'X-Request-ID: '.$requestId,
             ],
+            CURLOPT_HEADERFUNCTION => static function ($curl, string $headerLine) use (&$responseHeaders): int {
+                $length = strlen($headerLine);
+                $parts = explode(':', $headerLine, 2);
+                if (count($parts) === 2) {
+                    $responseHeaders[strtolower(trim($parts[0]))] = trim($parts[1]);
+                }
+
+                return $length;
+            },
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_TIMEOUT => 20,
@@ -277,10 +295,26 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
         $error = curl_error($handle);
         curl_close($handle);
-        // Preserve transport failures as structured evidence too. The parent
-        // process reports status 0, any partial response body, and curl error
-        // alongside both workers' results and the HTTP server log.
-        return ['status' => $status, 'body' => substr((string) $body, 0, 2000), 'curl_error' => $error];
+
+        $decodedBody = json_decode((string) $body, true);
+        $bodyRequestId = is_array($decodedBody)
+            ? ($decodedBody['error']['request_id'] ?? $decodedBody['request_id'] ?? null)
+            : null;
+        $responseRequestId = $responseHeaders['x-request-id']
+            ?? $responseHeaders['x-correlation-id']
+            ?? (is_string($bodyRequestId) ? $bodyRequestId : null);
+
+        // Keep the complete HTTP body, all response headers, both request-ID
+        // forms, and transport errors. No response truncation is permitted:
+        // the failure payload is part of the regression evidence.
+        return [
+            'status' => $status,
+            'body' => (string) $body,
+            'curl_error' => $error,
+            'request_id' => $requestId,
+            'response_request_id' => $responseRequestId,
+            'response_headers' => $responseHeaders,
+        ];
     }
 
     private function waitForHttpServer(int $port, string $logPath): void
