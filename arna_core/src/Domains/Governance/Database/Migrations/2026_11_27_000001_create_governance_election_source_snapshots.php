@@ -162,7 +162,7 @@ return new class extends Migration
         ];
 
         $driver = DB::getDriverName();
-        if ($driver === 'mysql') {
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
             foreach ($tables as $table => $prefix) {
                 DB::unprepared("CREATE TRIGGER {$prefix}_bu BEFORE UPDATE ON {$table} FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Election source snapshot records are append-only'");
                 DB::unprepared("CREATE TRIGGER {$prefix}_bd BEFORE DELETE ON {$table} FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Election source snapshot records are append-only'");
@@ -200,7 +200,7 @@ return new class extends Migration
         ];
 
         $driver = DB::getDriverName();
-        if (in_array($driver, ['mysql', 'sqlite'], true)) {
+        if (in_array($driver, ['mysql', 'mariadb', 'sqlite'], true)) {
             foreach ($tables as $prefix) {
                 DB::unprepared("DROP TRIGGER IF EXISTS {$prefix}_bu");
                 DB::unprepared("DROP TRIGGER IF EXISTS {$prefix}_bd");
