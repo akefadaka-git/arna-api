@@ -131,7 +131,7 @@ final class ProductionIdentityImporter
             } elseif ($disposition === 'link') {
                 $personId = (int) $record['existing_person_id'];
                 $shareholderId = (int) $record['existing_shareholder_id'];
-                $this->assertIndividualLinkTargets($tenantId, $shareholderId, $personId);
+                $this->assertIndividualLinkTargets($tenantId, $shareholderId, $personId, (string) $record['shareholder_number']);
                 $this->identities->linkShareholder(
                     $tenantId,
                     $shareholderId,
@@ -247,7 +247,7 @@ final class ProductionIdentityImporter
             throw new DomainException('The statutory shareholder number must use the established SH-numeric format.');
         }
         $sequenceNumber = (int) $matches[1];
-        if ($sequenceNumber < 1) {
+        if ($sequenceNumber < 1 || strlen($matches[1]) > 18 || $sequenceNumber >= PHP_INT_MAX) {
             throw new DomainException('The statutory shareholder number sequence must be positive.');
         }
 
@@ -365,10 +365,10 @@ final class ProductionIdentityImporter
         return $user;
     }
 
-    private function assertIndividualLinkTargets(int $tenantId, int $shareholderId, int $personId): void
+    private function assertIndividualLinkTargets(int $tenantId, int $shareholderId, int $personId, string $shareholderNumber): void
     {
         $holder = DB::table('shareholders')->where('tenant_id', $tenantId)
-            ->where('id', $shareholderId)->where('shareholder_type', 'individual')
+            ->where('id', $shareholderId)->where('shareholder_number', $shareholderNumber)->where('shareholder_type', 'individual')
             ->whereNull('deleted_at')->where('is_active', true)->first();
 
         $person = Person::query()->whereKey($personId)->where('status', 'active')->first();
