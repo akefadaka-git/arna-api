@@ -517,6 +517,7 @@ final class WalletTest extends TestCase
 
     public function test_adjust_updates_current_balance(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $wallet = $this->openWalletFor($this->shareholder);
 
         Sanctum::actingAs($this->admin, ['*']);

@@ -367,9 +367,10 @@ final class CalendarAppointmentBookingTest extends TestCase
 
         $this->assertSame(3, DB::table('calendar_appointment_notification_outbox')
             ->where('proposal_id', $proposalId)->where('action', 'proposed')->where('status', 'pending')->count());
-        $this->assertSame(
-            Carbon::parse($originalStart)->utc()->format('Y-m-d H:i:s'),
-            DB::table('calendar_events')->where('id', $eventId)->value('starts_at'),
+        $persistedStart = DB::table('calendar_events')->where('id', $eventId)->value('starts_at');
+        $this->assertTrue(
+            \Carbon\Carbon::parse($persistedStart)->equalTo(\Carbon\Carbon::parse($originalStart)),
+            'The rejected reschedule must preserve the original instant, independent of database timestamp formatting.',
         );
         $this->assertDatabaseHas('calendar_appointment_reschedule_proposals', [
             'id' => $proposalId, 'appointment_id' => $appointmentId, 'status' => 'pending',
@@ -609,9 +610,10 @@ final class CalendarAppointmentBookingTest extends TestCase
             ->postJson('/api/calendar/appointments/'.$appointmentId.'/reschedule-proposals/'.$proposalId.'/accept')
             ->assertStatus(409);
 
-        $this->assertSame(
-            Carbon::parse($originalStart)->utc()->format('Y-m-d H:i:s'),
-            DB::table('calendar_events')->where('id', $eventId)->value('starts_at'),
+        $persistedStart = DB::table('calendar_events')->where('id', $eventId)->value('starts_at');
+        $this->assertTrue(
+            Carbon::parse($originalStart)->utc()->equalTo(Carbon::parse($persistedStart, 'UTC')),
+            'A rejected reschedule must preserve the original event instant.',
         );
         $unchangedReservation = DB::table('calendar_reservations')->where('id', $originalReservation->id)->first();
         $this->assertSame($originalReservation->starts_at, $unchangedReservation->starts_at);

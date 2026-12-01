@@ -303,6 +303,7 @@ final class PaymentTest extends TestCase
 
     public function test_store_creates_payment(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         Sanctum::actingAs($this->admin, ['*']);
 
         $response = $this->withHeaders([
@@ -332,6 +333,7 @@ final class PaymentTest extends TestCase
 
     public function test_store_creates_ledger_entry(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         Sanctum::actingAs($this->admin, ['*']);
 
         $this->withHeaders([
@@ -364,6 +366,7 @@ final class PaymentTest extends TestCase
 
     public function test_store_updates_wallet_balance_positively(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         Sanctum::actingAs($this->admin, ['*']);
 
         $this->withHeaders([
@@ -382,6 +385,7 @@ final class PaymentTest extends TestCase
         Sanctum::actingAs($this->admin, ['*']);
 
         foreach (['500.0000', '300.0000', '150.0000'] as $amount) {
+            $this->grantStepUpForNextRequest((int) $this->tenant->id);
             $this->withHeaders([
                 'X-Tenant-ID' => (string) $this->tenant->id,
             ])->postJson(
@@ -400,6 +404,7 @@ final class PaymentTest extends TestCase
 
     public function test_store_accepts_overpayment_without_error(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         // The wallet has no obligations. A payment of any size is
         // accepted; the unapplied remainder is recorded explicitly on
         // the payment row (D110). No error is raised.
@@ -419,6 +424,7 @@ final class PaymentTest extends TestCase
 
     public function test_store_accepts_amount_with_one_decimal(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         Sanctum::actingAs($this->admin, ['*']);
 
         $response = $this->withHeaders([
@@ -434,6 +440,7 @@ final class PaymentTest extends TestCase
 
     public function test_store_accepts_amount_with_no_decimal(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         Sanctum::actingAs($this->admin, ['*']);
 
         $response = $this->withHeaders([
@@ -449,6 +456,7 @@ final class PaymentTest extends TestCase
 
     public function test_store_accepts_explicit_received_at(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         Sanctum::actingAs($this->admin, ['*']);
 
         $response = $this->withHeaders([
@@ -474,6 +482,7 @@ final class PaymentTest extends TestCase
 
     public function test_store_accepts_complete_reference_pair(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         Sanctum::actingAs($this->admin, ['*']);
 
         $response = $this->withHeaders([
@@ -674,6 +683,7 @@ final class PaymentTest extends TestCase
 
     public function test_store_response_has_expected_envelope_shape(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         Sanctum::actingAs($this->admin, ['*']);
 
         $response = $this->withHeaders([

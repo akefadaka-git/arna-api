@@ -30,16 +30,9 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
     {
         parent::setUp();
         Storage::fake('local');
-
-        // Immutable evidence snapshots are deliberately read-only on disk.
-        // Give every test a unique fake target so prior snapshots cannot leak
-        // into later assertions or resist cleanup because of sealed perms.
-        $this->evidenceDisk = 'document-workflow-evidence-'.str_replace('-', '', (string) \Illuminate\Support\Str::uuid());
-        config([
-            'filesystems.disks.'.$this->evidenceDisk => config('filesystems.disks.local'),
-            'arna.documents.evidence_disk' => $this->evidenceDisk,
-        ]);
+        $this->evidenceDisk = 'document-evidence-test-'.bin2hex(random_bytes(8));
         Storage::fake($this->evidenceDisk);
+        config(['arna.documents.evidence_disk' => $this->evidenceDisk]);
     }
 
     public function test_public_file_is_rejected_as_formal_evidence_before_snapshot_capture(): void

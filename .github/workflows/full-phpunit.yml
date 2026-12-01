@@ -22,6 +22,7 @@ on:
   push:
     branches:
       - main
+      - feat/finance-phase01-foundation
     paths:
       - ".github/workflows/full-phpunit.yml"
       - "arna_core/**"
@@ -43,7 +44,9 @@ jobs:
   full-phpunit:
     name: Full PHPUnit (Unit, Feature, Domain)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 360
+    # Use phpunit.xml's hermetic SQLite in-memory default for the full suite.
+    # MySQL-specific integration and clean-install checks run in their dedicated workflows.
     env:
       TARGET_SHA: ${{ github.event.inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -75,7 +78,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_sqlite, session, tokenizer, xml, zip
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
           tools: composer:v2
           coverage: none
 
@@ -88,7 +91,31 @@ jobs:
       - name: Generate Laravel package manifest
         run: php artisan package:discover --ansi
 
-      - name: Run complete hermetic PHPUnit suite
+      - name: Run affected regression suites first
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p storage/logs
+          test_files=(
+            "tests/Feature/CalendarAppointmentBookingTest.php"
+            "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
+            "tests/Feature/DocumentsWorkflowAuthorizationCatalogueTest.php"
+            "arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php"
+            "arna_core/src/Domains/Finance/Tests/Feature/FinanceOpeningBalanceIntegrityTest.php"
+            "arna_core/src/Domains/Shareholder/Tests/Feature/ShareholderRegistryTest.php"
+            "arna_core/src/Domains/Loan/Tests/Feature/LoanApprovalTest.php"
+            "arna_core/src/Domains/Loan/Tests/Feature/LoanDisbursementTest.php"
+            "arna_core/src/Domains/Wallet/Tests/Feature/AllocationTest.php"
+            "arna_core/src/Domains/Wallet/Tests/Feature/PaymentTest.php"
+            "arna_core/src/Domains/Wallet/Tests/Feature/WalletTest.php"
+          )
+          for test_file in "${test_files[@]}"; do
+            suite_name="$(basename "$test_file" .php)"
+            echo "Running affected suite: $test_file"
+            vendor/bin/phpunit "$test_file" --log-junit "storage/logs/affected-${suite_name}.xml"
+          done
+
+      - name: Run complete PHPUnit suite
         shell: bash
         run: |
           set -o pipefail
@@ -102,6 +129,7 @@ jobs:
           name: arna-full-phpunit-${{ env.TARGET_SHA }}
           path: |
             storage/logs/phpunit-junit.xml
+            storage/logs/affected-*.xml
             .phpunit.cache/
           if-no-files-found: warn
           retention-days: 14

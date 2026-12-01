@@ -250,6 +250,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_transitions_approved_to_active(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeApprovedLoan();
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -268,6 +269,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_writes_currency_from_wallet(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeApprovedLoan();
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -283,6 +285,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_writes_disbursement_date(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeApprovedLoan();
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -298,6 +301,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_writes_outstanding_principal(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeApprovedLoan(principal: '5000.0000');
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -313,6 +317,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_records_wallet_principal_obligation(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeApprovedLoan(principal: '5000.0000');
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -334,6 +339,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_updates_wallet_balance_negatively(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeApprovedLoan(principal: '5000.0000');
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -349,6 +355,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_generates_schedule(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeApprovedLoan(principal: '5000.0000', termMonths: 4);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -366,6 +373,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_writes_schedule_summary_columns(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeApprovedLoan(principal: '5000.0000', termMonths: 4);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -384,6 +392,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_writes_two_history_rows(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeApprovedLoan();
 
         $baselineCount = LoanStatusHistory::query()
@@ -420,6 +429,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_accepts_optional_description(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeApprovedLoan();
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -441,6 +451,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_accepts_empty_body(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeApprovedLoan();
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -473,6 +484,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_rejects_draft_loan(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Draft);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -488,6 +500,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_rejects_submitted_loan(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Submitted);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -502,6 +515,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_rejects_already_active_loan(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Active);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -516,6 +530,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_rejects_written_off_loan(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::WrittenOff);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -534,6 +549,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_rejects_borrower_without_wallet(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         // A second borrower in the same tenant without a Wallet.
         $walletlessBorrower = Shareholder::create([
             'tenant_id'        => $this->tenant->id,
@@ -561,6 +577,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_rejects_currency_mismatch(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         // A product in USD against a wallet in ETB.
         $usdProduct = $this->makeProduct(
             $this->tenant,
@@ -649,6 +666,7 @@ final class LoanDisbursementTest extends TestCase
 
     public function test_disburse_response_has_expected_envelope_shape(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeApprovedLoan();
 
         Sanctum::actingAs($this->admin, ['*']);

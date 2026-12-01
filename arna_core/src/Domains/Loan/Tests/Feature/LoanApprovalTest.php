@@ -240,6 +240,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_approve_transitions_submitted_to_approved(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Submitted);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -258,6 +259,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_approve_records_decision_metadata(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Submitted);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -275,6 +277,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_approve_freezes_policy_version(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Submitted);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -293,6 +296,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_approve_from_submitted_writes_two_history_rows(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Submitted);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -328,6 +332,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_approve_from_under_review_writes_one_decision_row(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::UnderReview);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -358,6 +363,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_approve_accepts_optional_reason(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Submitted);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -378,6 +384,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_approve_accepts_empty_body(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Submitted);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -394,6 +401,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_approve_rejects_draft_loan(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Draft);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -410,6 +418,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_approve_rejects_already_approved_loan(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Approved);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -424,6 +433,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_approve_rejects_rejected_loan(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Rejected);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -541,6 +551,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_reject_transitions_submitted_to_rejected(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Submitted);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -560,6 +571,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_reject_records_decision_date_only(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Submitted);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -580,6 +592,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_reject_from_submitted_writes_two_history_rows(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Submitted);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -682,6 +695,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_reject_rejects_draft_loan(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Draft);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -698,6 +712,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_reject_rejects_already_rejected_loan(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Rejected);
 
         Sanctum::actingAs($this->admin, ['*']);
@@ -763,6 +778,7 @@ final class LoanApprovalTest extends TestCase
 
     public function test_approve_response_has_expected_envelope_shape(): void
     {
+        $this->grantStepUpForNextRequest((int) $this->tenant->id);
         $loan = $this->makeLoanInState(LoanStatus::Submitted);
 
         Sanctum::actingAs($this->admin, ['*']);
