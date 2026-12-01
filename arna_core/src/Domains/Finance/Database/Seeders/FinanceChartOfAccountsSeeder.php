@@ -122,12 +122,38 @@ final class FinanceChartOfAccountsSeeder extends Seeder
                         $values['created_at'] = now();
                         $ids[$code] = DB::table('ledger_accounts')->insertGetId($values);
                     } else {
-                        DB::table('ledger_accounts')
-                            ->where('id', $ids[$code])
-                            ->where('tenant_id', $entity->tenant_id)
-                            ->where('legal_entity_id', $entity->id)
-                            ->where('is_system_account', true)
-                            ->update($values);
+                        // A no-op seed must not rewrite updated_at. This keeps
+                        // repeatable baseline seeding byte-stable on MySQL, where
+                        // successive calls may cross a timestamp-second boundary.
+                        $changed = false;
+                        foreach ($values as $column => $value) {
+                            if ($column === 'updated_at') {
+                                continue;
+                            }
+
+                            $currentValue = $found->{$column} ?? null;
+                            if ($value === null) {
+                                $differs = $currentValue !== null;
+                            } elseif (is_bool($value)) {
+                                $differs = $currentValue === null || (bool) $currentValue !== $value;
+                            } else {
+                                $differs = $currentValue === null || (string) $currentValue !== (string) $value;
+                            }
+
+                            if ($differs) {
+                                $changed = true;
+                                break;
+                            }
+                        }
+
+                        if ($changed) {
+                            DB::table('ledger_accounts')
+                                ->where('id', $ids[$code])
+                                ->where('tenant_id', $entity->tenant_id)
+                                ->where('legal_entity_id', $entity->id)
+                                ->where('is_system_account', true)
+                                ->update($values);
+                        }
                     }
                 }
             }

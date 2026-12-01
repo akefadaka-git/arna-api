@@ -134,6 +134,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         $driverProbePath = tempnam(sys_get_temp_dir(), 'arna-org-driver-probe-');
         $driverLogPath = tempnam(sys_get_temp_dir(), 'arna-org-driver-log-');
         $driverProbe = "<?php\n"
+            ."file_put_contents(".var_export($driverLogPath, true).", json_encode(['probe_loaded' => true, 'pid' => getmypid()], JSON_THROW_ON_ERROR).PHP_EOL, FILE_APPEND | LOCK_EX);\n"
             ."register_shutdown_function(static function (): void {\n"
              ."    \$driver = null;\n"
              ."    \$error = null;\n"
@@ -258,6 +259,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 $outcomes,
             );
             $serverLog = (string) @file_get_contents($logPath);
+            $rawDriverLog = (string) @file_get_contents($driverLogPath);
             $driverRecords = array_values(array_filter(
                 array_map(
                     static function (string $line): array {
@@ -274,6 +276,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             ));
             $diagnostics = 'Parent logging channel: '.json_encode($parentLogChannel)
                 .' HTTP outcomes (complete response bodies and request IDs): '.json_encode($outcomes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+                .' Raw child prepend probe log: '.$rawDriverLog
                 .' Child HTTP worker resolved database drivers: '.json_encode($driverRecords, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
                 .' Full child HTTP server stdout/stderr (including Laravel exception and SQL diagnostics): '.$serverLog;
 
@@ -282,6 +285,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             // runs discarded the runtime request IDs and response correlation.
             fwrite(STDOUT, 'ARNA_MYSQL_CONCURRENCY_EVIDENCE '.json_encode([
                 'http_outcomes' => $outcomes,
+                'raw_child_probe_log' => $rawDriverLog,
                 'child_worker_database_drivers' => $driverRecords,
             ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR).PHP_EOL);
 

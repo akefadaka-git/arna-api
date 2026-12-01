@@ -35,6 +35,7 @@ final class FinanceChartOfAccountsSeederIntegrationTest extends TestCase
         $seeder->run();
 
         $firstRunIds = [];
+        $firstRunSnapshots = [];
         foreach ($entities as $entity) {
             $accounts = DB::table('ledger_accounts')
                 ->where('tenant_id', $entity->tenant_id)
@@ -60,6 +61,22 @@ final class FinanceChartOfAccountsSeederIntegrationTest extends TestCase
                 ->orderBy('code')
                 ->pluck('id', 'code')
                 ->all();
+
+            // Force a stable old timestamp so a no-op second run proves it
+            // does not touch updated_at (SQLite can otherwise hide this defect
+            // when both calls happen within the same second).
+            DB::table('ledger_accounts')
+                ->where('tenant_id', $entity->tenant_id)
+                ->where('legal_entity_id', $entity->id)
+                ->update(['updated_at' => '2020-01-01 00:00:00']);
+
+            $firstRunSnapshots[(string) $entity->id] = DB::table('ledger_accounts')
+                ->where('tenant_id', $entity->tenant_id)
+                ->where('legal_entity_id', $entity->id)
+                ->orderBy('code')
+                ->get()
+                ->map(static fn (object $row): array => (array) $row)
+                ->all();
         }
 
         $seeder->run();
@@ -76,6 +93,20 @@ final class FinanceChartOfAccountsSeederIntegrationTest extends TestCase
                 $firstRunIds[(string) $entity->id],
                 $secondRunIds,
                 'A repeat seed must preserve canonical account identity and must not create duplicates.',
+            );
+
+            $secondRunSnapshot = DB::table('ledger_accounts')
+                ->where('tenant_id', $entity->tenant_id)
+                ->where('legal_entity_id', $entity->id)
+                ->orderBy('code')
+                ->get()
+                ->map(static fn (object $row): array => (array) $row)
+                ->all();
+
+            $this->assertSame(
+                $firstRunSnapshots[(string) $entity->id],
+                $secondRunSnapshot,
+                'A no-op repeat seed must preserve account metadata and timestamps.',
             );
         }
 
