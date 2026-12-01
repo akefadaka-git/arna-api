@@ -118,14 +118,32 @@ final class LoanFinanceSourceEventAdapter
         }
 
         try {
-            $this->inbox->receive(
-                $tenantId,
-                JournalSourceType::LOAN->value,
-                $eventId,
-                self::VERSION,
-                $eventType,
-                $payload,
-            );
+            $sourceRecord = (array) ($payload['source_record'] ?? []);
+            $correlation = (array) ($payload['correlation'] ?? []);
+            $detail = (array) ($payload['disbursement'] ?? $payload['repayment'] ?? []);
+            $loanId = (string) ($correlation['loan_id'] ?? '');
+            $occurredAt = $detail['received_at'] ?? $detail['effective_on'] ?? null;
+            $effectiveAt = $detail['effective_at'] ?? $detail['received_at'] ?? $detail['effective_on'] ?? null;
+            $currency = $detail['currency'] ?? null;
+
+            $this->inbox->receiveEnvelope(new FinanceSourceEventEnvelope(
+                tenantId: $tenantId,
+                sourceType: JournalSourceType::LOAN->value,
+                sourceAggregateType: 'loan',
+                sourceAggregateId: $loanId,
+                sourceTransactionId: (string) ($sourceRecord['id'] ?? $eventId),
+                sourceEventId: $eventId,
+                sourceEventVersion: self::VERSION,
+                eventType: $eventType,
+                occurredAt: $occurredAt === null ? null : (string) $occurredAt,
+                effectiveAt: $effectiveAt === null ? null : (string) $effectiveAt,
+                correlationId: $loanId === '' ? null : 'loan:' . $loanId,
+                causationId: null,
+                reversalOfEventId: null,
+                currency: $currency === null ? null : (string) $currency,
+                evidenceRefs: [],
+                payload: $payload,
+            ));
         } catch (Throwable $exception) {
             // Loan has already committed its business transaction. Preserve
             // that fact and surface the failed downstream intake in logs.
