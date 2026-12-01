@@ -66,6 +66,28 @@ final class OpeningBalanceService
             ]);
         }
 
+        // Validate the tenant-scoped legal entity and source mapping before
+        // reserving or writing immutable evidence. The same checks are repeated
+        // under the accounting transaction to close the validation/use race.
+        $preflightEntity = LegalEntity::query()
+            ->where('tenant_id', $tenantId)
+            ->whereKey((int) ($header['legal_entity_id'] ?? 0))
+            ->where('status', 'active')
+            ->first();
+
+        if ($preflightEntity === null) {
+            throw ValidationException::withMessages([
+                'legal_entity_id' => 'An active legal entity in the trusted tenant is required.',
+            ]);
+        }
+
+        $this->sourceResolvers->assertValid(
+            $sourceType,
+            $sourceReference,
+            $tenantId,
+            (int) $preflightEntity->id,
+        );
+
         // This durable reservation/capture happens before the accounting
         // transaction, matching the Documents workflow's crash-safe boundary.
         // If the accounting transaction rolls back, the CAPTURED intent remains
