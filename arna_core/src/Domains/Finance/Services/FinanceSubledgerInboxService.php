@@ -32,6 +32,12 @@ final class FinanceSubledgerInboxService
             $envelope->eventType,
             $envelope->toInboxPayload(),
             $envelope->evidenceRefs[0] ?? null,
+            [
+                'source_aggregate_type' => $envelope->sourceAggregateType,
+                'source_aggregate_id' => $envelope->sourceAggregateId,
+                'source_transaction_id' => $envelope->sourceTransactionId,
+                'correlation_id' => $envelope->correlationId,
+            ],
         );
     }
 
@@ -43,6 +49,7 @@ final class FinanceSubledgerInboxService
         string $eventType,
         array $payload,
         ?string $evidenceRef = null,
+        ?array $identity = null,
     ): array {
         try {
             $type = JournalSourceType::from($sourceType);
@@ -76,7 +83,7 @@ final class FinanceSubledgerInboxService
 
         return DB::transaction(function () use (
             $tenantId, $sourceType, $sourceEventId, $sourceVersion, $eventType,
-            $canonicalPayload, $digest, $evidenceRef
+            $canonicalPayload, $digest, $evidenceRef, $identity
         ): array {
             $existing = FinanceInboxEvent::query()
                 ->where('tenant_id', $tenantId)
@@ -94,9 +101,33 @@ final class FinanceSubledgerInboxService
                 return ['event' => $existing, 'idempotent_replay' => true];
             }
 
+            if ($identity !== null) {
+                $transactionReplay = FinanceInboxEvent::query()
+                    ->where('tenant_id', $tenantId)
+                    ->where('source_type', $sourceType)
+                    ->where('source_transaction_id', $identity['source_transaction_id'])
+                    ->where('event_type', $eventType)
+                    ->where('source_version', $sourceVersion)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($transactionReplay !== null) {
+                    if ((string) $transactionReplay->source_event_id !== $sourceEventId
+                        || !hash_equals((string) $transactionReplay->payload_sha256, $digest)) {
+                        throw new ConflictHttpException('The source transaction/event type/version was reused with a different immutable identity or payload.');
+                    }
+
+                    return ['event' => $transactionReplay, 'idempotent_replay' => true];
+                }
+            }
+
             $event = FinanceInboxEvent::query()->create([
                 'tenant_id' => $tenantId,
                 'source_type' => $sourceType,
+                'source_aggregate_type' => $identity['source_aggregate_type'] ?? null,
+                'source_aggregate_id' => $identity['source_aggregate_id'] ?? null,
+                'source_transaction_id' => $identity['source_transaction_id'] ?? null,
+                'correlation_id' => $identity['correlation_id'] ?? null,
                 'source_event_id' => $sourceEventId,
                 'source_version' => $sourceVersion,
                 'event_type' => $eventType,
