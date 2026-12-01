@@ -28,6 +28,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Services\CertificateService;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareClassService;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareHoldingService;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderService;
+use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderRegisterEvidenceService;
 
 /**
  * ShareholderServiceProvider
@@ -317,6 +318,7 @@ final class ShareholderServiceProvider extends ServiceProvider
         $this->app->singleton(ShareClassService::class);
         $this->app->singleton(ShareHoldingService::class);
         $this->app->singleton(CertificateService::class);
+        $this->app->singleton(ShareholderRegisterEvidenceService::class);
     }
 
     // =========================================================================
