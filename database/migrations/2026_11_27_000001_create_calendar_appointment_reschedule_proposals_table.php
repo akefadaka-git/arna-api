@@ -16,8 +16,9 @@ return new class extends Migration
             $table->foreignUuid('appointment_id')->constrained('calendar_appointments', 'id', 'cap_resched_appointment_fk')->cascadeOnDelete();
             $table->foreignId('proposer_user_id')->constrained('users', 'id', 'cap_resched_proposer_fk')->restrictOnDelete();
             $table->foreignId('counterparty_user_id')->constrained('users', 'id', 'cap_resched_counterparty_fk')->restrictOnDelete();
-            $table->timestamp('proposed_starts_at');
-            $table->timestamp('proposed_ends_at');
+            // DATETIME avoids MySQL's legacy implicit default on a second TIMESTAMP column.
+            $table->dateTime('proposed_starts_at');
+            $table->dateTime('proposed_ends_at');
             $table->string('timezone', 64);
             $table->string('reason', 1000)->nullable();
             $table->unsignedInteger('base_appointment_version');
