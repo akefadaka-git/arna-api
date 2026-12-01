@@ -110,6 +110,145 @@ return new class extends Migration
         }
     }
 
+    /**
+     * Rebuild a SQLite table while removing only columns and named constraints
+     * introduced by this migration. SQLite's native DROP COLUMN rejects
+     * columns that are still referenced by composite foreign-key definitions.
+     *
+     * @param list<string> $columns
+     * @param list<string> $constraints
+     */
+    private function rebuildSqliteTableWithout(string $table, array $columns, array $constraints): void
+    {
+        $row = DB::selectOne(
+            'SELECT sql FROM sqlite_master WHERE type = ? AND name = ?',
+            ['table', $table],
+        );
+        if (! $row || ! is_string($row->sql ?? null)) {
+            return;
+        }
+
+        $createSql = $row->sql;
+        $open = strpos($createSql, '(');
+        $close = strrpos($createSql, ')');
+        if ($open === false || $close === false || $close <= $open) {
+            throw new \\RuntimeException("Unable to inspect SQLite schema for {$table}.");
+        }
+
+        $definitions = $this->splitSqliteTableDefinitions(substr($createSql, $open + 1, $close - $open - 1));
+        $definitions = array_values(array_filter($definitions, static function (string $definition) use ($columns, $constraints): bool {
+            $definition = ltrim($definition);
+            foreach ($columns as $column) {
+                if (preg_match('/^["`]?'.preg_quote($column, '/').'["`]?\\s+/i', $definition) === 1) {
+                    return false;
+                }
+            }
+            foreach ($constraints as $constraint) {
+                if (preg_match('/^CONSTRAINT\\s+["`]?'.preg_quote($constraint, '/').'["`]?\\s+/i', $definition) === 1) {
+                    return false;
+                }
+            }
+
+            return true;
+        }));
+
+        $temporaryTable = $table.'_rollback';
+        DB::statement('DROP TABLE IF EXISTS "'.$temporaryTable.'"');
+        $prefix = substr($createSql, 0, $open);
+        $prefix = preg_replace('/\\b'.preg_quote($table, '/').'\\b/', $temporaryTable, $prefix, 1);
+        if (! is_string($prefix)) {
+            throw new \\RuntimeException("Unable to prepare SQLite rollback schema for {$table}.");
+        }
+        $temporarySql = $prefix.'('.implode(', ', $definitions).')'.substr($createSql, $close + 1);
+
+        $indexesAndTriggers = DB::select(
+            "SELECT sql FROM sqlite_master WHERE tbl_name = ? AND type IN ('index', 'trigger') AND sql IS NOT NULL",
+            [$table],
+        );
+        $tableColumns = DB::select('PRAGMA table_info("'.$table.'")');
+        $copyColumns = array_values(array_diff(
+            array_map(static fn (object $column): string => (string) $column->name, $tableColumns),
+            $columns,
+        ));
+        if ($copyColumns === []) {
+            throw new \\RuntimeException("No retained columns found while rebuilding SQLite table {$table}.");
+        }
+        $quotedColumns = implode(', ', array_map(static fn (string $column): string => '"'.$column.'"', $copyColumns));
+
+        DB::statement($temporarySql);
+        DB::statement('INSERT INTO "'.$temporaryTable.'" ('.$quotedColumns.') SELECT '.$quotedColumns.' FROM "'.$table.'"');
+        DB::statement('DROP TABLE "'.$table.'"');
+        DB::statement('ALTER TABLE "'.$temporaryTable.'" RENAME TO "'.$table.'"');
+
+        foreach ($indexesAndTriggers as $object) {
+            if (is_string($object->sql ?? null) && $object->sql !== '') {
+                DB::unprepared($object->sql);
+            }
+        }
+    }
+
+    /**
+     * Split a SQLite CREATE TABLE body on commas outside nested expressions
+     * and quoted strings/identifiers.
+     *
+     * @return list<string>
+     */
+    private function splitSqliteTableDefinitions(string $sql): array
+    {
+        $parts = [];
+        $buffer = '';
+        $depth = 0;
+        $quote = null;
+        $length = strlen($sql);
+
+        for ($index = 0; $index < $length; $index++) {
+            $character = $sql[$index];
+            if ($quote !== null) {
+                $buffer .= $character;
+                if ($character === $quote) {
+                    if (($quote === '"' || $quote === "`" || $quote === "'")
+                        && $index + 1 < $length && $sql[$index + 1] === $quote) {
+                        $buffer .= $sql[++$index];
+                    } else {
+                        $quote = null;
+                    }
+                } elseif ($quote === ']' && $character === ']') {
+                    $quote = null;
+                }
+                continue;
+            }
+
+            if ($character === '"' || $character === "`" || $character === "'") {
+                $quote = $character;
+                $buffer .= $character;
+                continue;
+            }
+            if ($character === '[') {
+                $quote = ']';
+                $buffer .= $character;
+                continue;
+            }
+            if ($character === '(') {
+                $depth++;
+            } elseif ($character === ')') {
+                $depth--;
+            }
+
+            if ($character === ',' && $depth === 0) {
+                $parts[] = trim($buffer);
+                $buffer = '';
+                continue;
+            }
+            $buffer .= $character;
+        }
+
+        if (trim($buffer) !== '') {
+            $parts[] = trim($buffer);
+        }
+
+        return $parts;
+    }
+
     public function down(): void
     {
         foreach ([
@@ -124,21 +263,34 @@ return new class extends Migration
             }
         }
 
-        Schema::table('documents', function (Blueprint $table): void {
-            if (DB::getDriverName() === 'mysql') {
+        if (DB::getDriverName() === 'mysql') {
+            Schema::table('documents', function (Blueprint $table): void {
                 $table->dropForeign('documents_signature_evidence_fk');
                 $table->dropForeign('documents_immutable_file_version_fk');
-            }
-            // SQLite rebuilds the table when dropping these columns and their
-            // associated constraints; its grammar cannot drop a foreign key by name.
-            $table->dropColumn(['signature_evidence_id', 'immutable_file_version_id']);
-        });
-        Schema::table('document_workflow_aggregates', function (Blueprint $table): void {
-            if (DB::getDriverName() === 'mysql') {
+                $table->dropColumn(['signature_evidence_id', 'immutable_file_version_id']);
+            });
+            Schema::table('document_workflow_aggregates', function (Blueprint $table): void {
                 $table->dropForeign('doc_workflow_file_evidence_fk');
-            }
-            $table->dropColumn('submitted_file_evidence_id');
-        });
+                $table->dropColumn('submitted_file_evidence_id');
+            });
+        } elseif (DB::getDriverName() === 'sqlite') {
+            // SQLite cannot drop a column that participates in a table-level
+            // composite foreign key. Rebuild each affected table from its
+            // existing CREATE TABLE definition, excluding only this migration's
+            // columns and named constraints, while retaining all prior schema,
+            // indexes, triggers, data, and external references.
+            DB::statement('PRAGMA defer_foreign_keys = ON');
+            $this->rebuildSqliteTableWithout(
+                'documents',
+                ['signature_evidence_id', 'immutable_file_version_id'],
+                ['documents_signature_evidence_fk', 'documents_immutable_file_version_fk'],
+            );
+            $this->rebuildSqliteTableWithout(
+                'document_workflow_aggregates',
+                ['submitted_file_evidence_id'],
+                ['doc_workflow_file_evidence_fk'],
+            );
+        }
 
         Schema::dropIfExists('document_signature_evidence');
         Schema::dropIfExists('document_signing_key_revocations');
