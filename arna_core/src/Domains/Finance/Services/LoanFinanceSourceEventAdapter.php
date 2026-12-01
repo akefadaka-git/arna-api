@@ -1,0 +1,140 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaaleArna\Arna\Core\Domains\Finance\Services;
+
+use Illuminate\Support\Facades\Log;
+use MaaleArna\Arna\Core\Domains\Finance\Enums\JournalSourceType;
+use MaaleArna\Arna\Core\Domains\Loan\Events\LoanDisbursed;
+use MaaleArna\Arna\Core\Domains\Loan\Events\LoanRepaymentRecorded;
+use MaaleArna\Arna\Core\Domains\Wallet\Models\PaymentAllocation;
+use Throwable;
+
+/**
+ * Captures Loan events together with the Wallet identifiers that the Loan
+ * domain already carries as its authoritative cross-domain correlation keys.
+ *
+ * Intake is evidence-only. It never infers a journal from a loan state or
+ * activates posting without an approved accounting mapping.
+ */
+final class LoanFinanceSourceEventAdapter
+{
+    private const VERSION = '1';
+
+    public function __construct(
+        private readonly FinanceSubledgerInboxService $inbox,
+    ) {
+    }
+
+    public function disbursed(LoanDisbursed $event): void
+    {
+        $loan = $event->loan;
+
+        $this->capture(
+            (int) $event->tenantId(),
+            'disbursement:' . (string) $event->loanId(),
+            'loan.disbursement.recorded',
+            [
+                'source_record' => ['type' => 'loan', 'id' => (string) $event->loanId()],
+                'correlation' => [
+                    'loan_id' => $event->loanId(),
+                    'borrower_shareholder_id' => $event->borrowerId(),
+                    'wallet_id' => $event->walletId(),
+                    'wallet_obligation_id' => $event->walletObligationId(),
+                ],
+                'disbursement' => [
+                    'principal_amount' => (string) $loan->principal_amount,
+                    'currency' => $loan->currency === null ? null : strtoupper((string) $loan->currency),
+                    'effective_on' => $event->disbursementDate() === null
+                        ? null
+                        : substr((string) $event->disbursementDate(), 0, 10),
+                ],
+            ],
+        );
+    }
+
+    public function repaymentRecorded(LoanRepaymentRecorded $event): void
+    {
+        $paymentId = $event->paymentId();
+        $walletId = $event->walletId();
+        $allocations = [];
+        $correlationConsistent = true;
+
+        foreach ($event->allocations as $allocation) {
+            if (!$allocation instanceof PaymentAllocation) {
+                $correlationConsistent = false;
+                continue;
+            }
+
+            $allocationPaymentId = (int) $allocation->payment_id;
+            $allocationWalletId = (int) $allocation->wallet_id;
+            if ($allocationPaymentId !== $paymentId || $allocationWalletId !== $walletId) {
+                $correlationConsistent = false;
+            }
+
+            $allocations[] = [
+                'allocation_id' => (int) $allocation->getKey(),
+                'payment_id' => $allocationPaymentId,
+                'wallet_obligation_id' => (int) $allocation->obligation_id,
+                'amount' => (string) $allocation->amount,
+            ];
+        }
+
+        $this->capture(
+            (int) $event->tenantId(),
+            'repayment:' . (string) $paymentId,
+            'loan.repayment.recorded',
+            [
+                'source_record' => ['type' => 'loan_repayment', 'id' => (string) $paymentId],
+                'correlation' => [
+                    'loan_id' => $event->loanId(),
+                    'borrower_shareholder_id' => $event->borrowerId(),
+                    'wallet_id' => $walletId,
+                    'payment_id' => $paymentId,
+                    'correlation_consistent' => $correlationConsistent,
+                ],
+                'repayment' => [
+                    'amount' => $event->amount(),
+                    'payment_amount' => (string) $event->payment->amount,
+                    'currency' => strtoupper((string) $event->payment->currency),
+                    'received_at' => $event->receivedAt(),
+                    'unapplied_amount' => (string) $event->payment->unapplied_amount,
+                    'allocations' => $allocations,
+                ],
+            ],
+        );
+    }
+
+    private function capture(int $tenantId, string $eventId, string $eventType, array $payload): void
+    {
+        if ($tenantId < 1) {
+            Log::error('Finance could not capture a Loan event without a trusted tenant.', [
+                'source_event_id' => $eventId,
+                'event_type' => $eventType,
+            ]);
+
+            return;
+        }
+
+        try {
+            $this->inbox->receive(
+                $tenantId,
+                JournalSourceType::LOAN->value,
+                $eventId,
+                self::VERSION,
+                $eventType,
+                $payload,
+            );
+        } catch (Throwable $exception) {
+            // Loan has already committed its business transaction. Preserve
+            // that fact and surface the failed downstream intake in logs.
+            Log::error('Finance Loan source-event capture failed after source commit.', [
+                'tenant_id' => $tenantId,
+                'source_event_id' => $eventId,
+                'event_type' => $eventType,
+                'exception' => $exception::class,
+            ]);
+        }
+    }
+}

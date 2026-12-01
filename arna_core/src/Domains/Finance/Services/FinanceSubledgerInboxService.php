@@ -14,8 +14,9 @@ final class FinanceSubledgerInboxService
 {
     /**
      * Persist a source event without trusting caller-supplied tenant/entity/account
-     * identity. Until a source-specific adapter is approved, events are retained
-     * in quarantine and never posted or discarded.
+     * identity. Wallet and Loan intake listeners may capture committed facts, but
+     * events remain quarantined until a separately approved posting adapter and
+     * source-to-account mapping are registered.
      */
     public function receive(
         int $tenantId,
@@ -87,7 +88,7 @@ final class FinanceSubledgerInboxService
                 'evidence_ref' => $evidenceRef,
                 'status' => FinanceInboxEvent::QUARANTINED,
                 'attempts' => 0,
-                'last_error' => 'No authoritative source adapter is registered. Event retained for controlled resolution; no journal was created.',
+                'last_error' => 'No authoritative source adapter is registered for posting. Source event captured and remains quarantined until an approved source-to-account mapping and accounting treatment are registered.',
                 'received_at' => now(),
             ]);
 
