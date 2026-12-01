@@ -48,7 +48,7 @@ final class FinanceGeneralLedgerTest extends TestCase
     #[Test]
     public function test_store_journal_request_validation_data_override_is_public(): void
     {
-        $method = new \\ReflectionMethod(StoreJournalRequest::class, 'validationData');
+        $method = new \ReflectionMethod(StoreJournalRequest::class, 'validationData');
 
         $this->assertTrue($method->isPublic());
     }
