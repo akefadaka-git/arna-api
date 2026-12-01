@@ -225,7 +225,7 @@ final class SeederRegistry
             ),
             \Database\Seeders\AdminUserSeeder::class => self::entry(
                 'identity fixtures', 'Creates synthetic bootstrap administrator accounts and attaches tenant/role memberships.',
-                ['users', 'tenant_memberships', 'tenant_user', 'user_has_tenants', 'user_has_roles', 'role_user'], [
+                ['users', 'tenant_memberships', 'user_has_roles'], [
                     \Database\Seeders\TenantSeeder::class,
                     \Database\Seeders\RoleSeeder::class,
                 ], 'development_fixture', 'fixture_only',
@@ -234,7 +234,7 @@ final class SeederRegistry
             ),
             \Database\Seeders\ShareholderSeeder::class => self::entry(
                 'shareholder fixtures', 'Creates synthetic shareholder/person-account cohort and role/tenant memberships from demo register data.',
-                ['users', 'shareholders', 'tenant_memberships', 'tenant_user', 'user_has_tenants', 'user_has_roles', 'role_user'], [
+                ['users', 'shareholders', 'tenant_memberships', 'user_has_roles'], [
                     \Database\Seeders\TenantSeeder::class,
                     \Database\Seeders\RoleSeeder::class,
                     \Database\Seeders\AdminUserSeeder::class,
