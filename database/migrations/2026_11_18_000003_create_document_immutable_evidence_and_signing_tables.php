@@ -132,7 +132,7 @@ return new class extends Migration
         $open = strpos($createSql, '(');
         $close = strrpos($createSql, ')');
         if ($open === false || $close === false || $close <= $open) {
-            throw new \\RuntimeException("Unable to inspect SQLite schema for {$table}.");
+            throw new \RuntimeException("Unable to inspect SQLite schema for {$table}.");
         }
 
         $definitions = $this->splitSqliteTableDefinitions(substr($createSql, $open + 1, $close - $open - 1));
@@ -157,7 +157,7 @@ return new class extends Migration
         $prefix = substr($createSql, 0, $open);
         $prefix = preg_replace('/\\b'.preg_quote($table, '/').'\\b/', $temporaryTable, $prefix, 1);
         if (! is_string($prefix)) {
-            throw new \\RuntimeException("Unable to prepare SQLite rollback schema for {$table}.");
+            throw new \RuntimeException("Unable to prepare SQLite rollback schema for {$table}.");
         }
         $temporarySql = $prefix.'('.implode(', ', $definitions).')'.substr($createSql, $close + 1);
 
@@ -171,7 +171,7 @@ return new class extends Migration
             $columns,
         ));
         if ($copyColumns === []) {
-            throw new \\RuntimeException("No retained columns found while rebuilding SQLite table {$table}.");
+            throw new \RuntimeException("No retained columns found while rebuilding SQLite table {$table}.");
         }
         $quotedColumns = implode(', ', array_map(static fn (string $column): string => '"'.$column.'"', $copyColumns));
 
