@@ -107,7 +107,6 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
 
         $environment = array_merge(getenv(), [
             'APP_ENV' => 'testing',
-            'APP_CONFIG_CACHE' => sys_get_temp_dir().'/arna-org-config-'.bin2hex(random_bytes(8)).'.php',
             'APP_DEBUG' => 'true',
             // PHPUnit's forced env values are not reliably present in getenv()
             // for a spawned PHP server. Pass the resolved parent connection
@@ -150,7 +149,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
              ."        'driver' => \$driver,\n"
              ."        'error' => \$error,\n"
             ."    ];\n"
-             ."    file_put_contents(".var_export($driverLogPath, true).", json_encode($record, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR).PHP_EOL, FILE_APPEND | LOCK_EX);\n"
+             ."    file_put_contents(".var_export($driverLogPath, true).", json_encode(\$record, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR).PHP_EOL, FILE_APPEND | LOCK_EX);\n"
             ."});\n";
         file_put_contents($driverProbePath, $driverProbe);
 
