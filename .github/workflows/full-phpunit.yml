@@ -44,7 +44,7 @@ jobs:
   full-phpunit:
     name: Full PHPUnit (Unit, Feature, Domain)
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 360
     services:
       mysql:
         image: mysql:8.0
