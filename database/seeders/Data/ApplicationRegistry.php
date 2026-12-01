@@ -72,7 +72,7 @@ final class ApplicationRegistry
             'is_frontend_ready' => false, 'icon_key' => null, 'category' => 'intelligence', 'display_order' => 50,
         ],
         'app' => [
-            'slug' => 'app', 'name_am' => 'ማሴስ ወርክስፔስ', 'name_en' => 'ARNA Workspace',
+            'slug' => 'app', 'name_am' => 'ዓርና ወርክስፔስ', 'name_en' => 'ARNA Workspace',
             'description_am' => 'ማዕከላዊ የሥራ ቦታና የጋራ ዳሽቦርድ', 'description_en' => 'Central workspace and unified dashboard.',
             'domain' => 'app.maalearna.com.et', 'is_active' => true,
             'is_frontend_ready' => true, 'icon_key' => 'home', 'category' => 'platform', 'display_order' => 60,
