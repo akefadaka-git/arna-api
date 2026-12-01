@@ -87,8 +87,9 @@ return new class extends Migration
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
             $table->foreignUuid('resource_id')->constrained('calendar_resources')->cascadeOnDelete();
             $table->foreignUuid('event_id')->constrained('calendar_events')->cascadeOnDelete();
-            $table->timestamp('starts_at');
-            $table->timestamp('ends_at');
+            // DATETIME avoids MySQL's legacy implicit default on a second TIMESTAMP column.
+            $table->dateTime('starts_at');
+            $table->dateTime('ends_at');
             $table->string('status', 20)->default('confirmed');
             $table->unsignedInteger('version')->default(1);
             $table->timestamps();
