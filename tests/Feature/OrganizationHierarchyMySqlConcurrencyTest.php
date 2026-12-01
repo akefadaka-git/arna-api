@@ -149,7 +149,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
              ."        'driver' => \$driver,\n"
              ."        'error' => \$error,\n"
             ."    ];\n"
-             ."    file_put_contents(".var_export($driverLogPath, true).", json_encode($record, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR).PHP_EOL, FILE_APPEND | LOCK_EX);\n"
+             ."    file_put_contents(".var_export($driverLogPath, true).", json_encode(\$record, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR).PHP_EOL, FILE_APPEND | LOCK_EX);\n"
             ."});\n";
         file_put_contents($driverProbePath, $driverProbe);
 
