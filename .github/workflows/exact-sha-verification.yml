@@ -116,6 +116,8 @@ jobs:
           php artisan config:clear
           php artisan migrate:fresh --force
           php artisan migrate:status | tee artifacts/mysql-migration-status.txt
+      - name: Run Governance meeting lifecycle regression on MySQL
+        run: php artisan test --compact arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingLifecycleTest.php
       - name: Run Organization hierarchy concurrency regression on MySQL
         env:
           ARNA_RUN_MYSQL_CONCURRENCY: "1"
