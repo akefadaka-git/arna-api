@@ -22,6 +22,8 @@
 <h1>የድርጅት ስራን <span>በብልህነት</span> ማስተዳደር።</h1>
 <p class="lead">ዓርና የድርጅት ስራዎችን፣ አስተዳደርንና መረጃን በአንድ የተቀናጀ ስርዓት ለማገናኘት የተዘጋጀ የኢንተርፕራይዝ ስማርት ሲስተም ነው።</p>
 <p class="lead-en" lang="en">ARNA is an integrated enterprise smart system connecting organizational operations, governance, and information through a unified platform.</p>
+<p class="lead-en" lang="en">The ARNA corporate website package is not installed on this server yet. This host provides the API service; use the health endpoint below to check its availability.</p>
+<p class="lead-en">የዓርና ይፋዊ ድረ ገጽ ጥቅል በዚህ አገልጋይ ላይ ገና አልተጫነም። ይህ አድራሻ የAPI አገልግሎትን ያቀርባል፤ ሁኔታውን ከታች ባለው የጤና መፈተሻ ይመልከቱ።</p>
 <section class="grid" aria-label="API service information">
 <article class="panel"><h2>የAPI መግቢያ · API access</h2>
 <div class="endpoint"><span class="method">BASE</span><code>{{ url('/') }}</code></div>
