@@ -180,6 +180,56 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
     }
 
     #[Test]
+    public function it_rejects_reuse_of_a_transaction_identity_with_a_different_event_identity(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $inbox = app(FinanceSubledgerInboxService::class);
+
+        $first = new FinanceSourceEventEnvelope(
+            tenantId: (int) $tenant->id,
+            sourceType: JournalSourceType::WALLET->value,
+            sourceAggregateType: 'wallet',
+            sourceAggregateId: '701',
+            sourceTransactionId: '901',
+            sourceEventId: 'payment:901',
+            sourceEventVersion: '1',
+            eventType: 'wallet.payment.received',
+            occurredAt: '2026-12-01T10:00:00+00:00',
+            effectiveAt: '2026-12-01T10:00:00+00:00',
+            correlationId: null,
+            causationId: null,
+            reversalOfEventId: null,
+            currency: 'ETB',
+            evidenceRefs: [],
+            payload: ['amount' => '50.0000'],
+        );
+
+        $inbox->receiveEnvelope($first);
+
+        $second = new FinanceSourceEventEnvelope(
+            tenantId: (int) $tenant->id,
+            sourceType: JournalSourceType::WALLET->value,
+            sourceAggregateType: 'wallet',
+            sourceAggregateId: '701',
+            sourceTransactionId: '901',
+            sourceEventId: 'payment:901:replayed',
+            sourceEventVersion: '1',
+            eventType: 'wallet.payment.received',
+            occurredAt: '2026-12-01T10:00:00+00:00',
+            effectiveAt: '2026-12-01T10:00:00+00:00',
+            correlationId: null,
+            causationId: null,
+            reversalOfEventId: null,
+            currency: 'ETB',
+            evidenceRefs: [],
+            payload: ['amount' => '50.0000'],
+        );
+
+        $this->expectException(ConflictHttpException::class);
+        $inbox->receiveEnvelope($second);
+    }
+
+    #[Test]
     public function no_wallet_loan_or_shareholder_source_can_post_without_a_registered_accounting_adapter(): void
     {
         $posting = new SubledgerIntegrationService(
