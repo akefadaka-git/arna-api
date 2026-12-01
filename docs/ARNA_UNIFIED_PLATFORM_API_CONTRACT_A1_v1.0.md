@@ -23,8 +23,8 @@ A2 must verify the actual production scheme, ports, CORS configuration, Sanctum 
 ## 3. SSO security contract
 
 - Preserve one central authentication authority and the existing ARNA login flow.
-- Share a server-managed session across the four exact trusted application origins only where the verified framework/browser contract supports it.
-- Session cookies must be HTTPS-only, Secure, HttpOnly and configured with a SameSite policy appropriate to same-site subdomain navigation.
+- Extend the existing ARNA SSO mechanism: the API issues a revocable Sanctum personal-access token in the HttpOnly `arna_sso_token` cookie scoped to the approved parent domain. This is a custom token-cookie bridge, not a shared Laravel web-guard session.
+- The SSO token cookie must be HTTPS-only, Secure, HttpOnly and configured with the existing SameSite=Lax policy, subject to exact production verification. The separate Sanctum XSRF-TOKEN cookie is intentionally readable by the SPA and is not the authentication credential.
 - Use a parent-domain cookie only if the security assessment confirms it is required and safely scoped; do not broaden cookie scope to unrelated domains.
 - Credentialed CORS must enumerate exact trusted origins and must never use wildcard origins.
 - Stateful requests must pass CSRF validation. State-changing requests must not be made cross-origin through unsafe GET semantics.
