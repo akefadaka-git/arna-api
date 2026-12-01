@@ -73,6 +73,38 @@ final class ProductionIdentityImporterTest extends TestCase
     }
 
     #[Test]
+    public function it_fails_closed_when_existing_shareholder_numbers_are_not_reconciled(): void
+    {
+        [$tenant, $actor, $existingUser] = $this->identityImportActors();
+        $legacyShareholderId = DB::table('shareholders')->insertGetId([
+            'tenant_id' => $tenant->getKey(),
+            'shareholder_number' => null,
+            'shareholder_type' => 'individual',
+            'first_name_en' => 'Legacy Unnumbered',
+            'user_id' => null,
+            'representative_user_id' => null,
+            'person_id' => null,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $record = $this->individualRecord($tenant, $existingUser, 'REG-LEGACY-001', 'SH-9399');
+        $result = app(ProductionIdentityImporter::class)->import([$record], $actor);
+
+        $this->assertFalse($result['complete']);
+        $this->assertSame(1, $result['counts']['rejected']);
+        $this->assertDatabaseCount('people', 0);
+        $this->assertDatabaseCount('shareholders', 1);
+        $this->assertDatabaseHas('shareholders', [
+            'id' => $legacyShareholderId,
+            'shareholder_number' => null,
+            'first_name_en' => 'Legacy Unnumbered',
+        ]);
+        $this->assertDatabaseCount('production_identity_import_records', 0);
+    }
+
+    #[Test]
     public function it_never_moves_the_permanent_shareholder_sequence_behind_existing_reservations(): void
     {
         [$tenant, $actor, $existingUser] = $this->identityImportActors();
