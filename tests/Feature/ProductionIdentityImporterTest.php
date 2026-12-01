@@ -211,6 +211,56 @@ final class ProductionIdentityImporterTest extends TestCase
         $this->assertDatabaseCount('shareholder_number_reservations', 0);
     }
 
+    #[Test]
+    public function it_rejects_an_existing_account_without_target_tenant_membership(): void
+    {
+        [$tenant, $actor] = $this->identityImportActors();
+        $foreignUser = User::factory()->create(['is_active' => true]);
+        $usersBefore = User::query()->count();
+
+        $record = $this->individualRecord($tenant, $foreignUser, 'REG-CROSS-TENANT-001', 'SH-9030');
+        $result = app(ProductionIdentityImporter::class)->import([$record], $actor);
+
+        $this->assertFalse($result['complete']);
+        $this->assertSame(1, $result['counts']['rejected']);
+        $this->assertDatabaseCount('people', 0);
+        $this->assertDatabaseCount('shareholders', 0);
+        $this->assertDatabaseCount('production_identity_import_records', 0);
+        $this->assertSame($usersBefore, User::query()->count());
+    }
+
+    #[Test]
+    public function skip_disposition_records_provenance_without_creating_identity_or_shareholder_rows(): void
+    {
+        [$tenant, $actor] = $this->identityImportActors();
+        $record = [
+            'source_reference' => 'statutory-register/revision-2026-01',
+            'source_record_key' => 'REG-SKIP-001',
+            'record_type' => 'individual',
+            'tenant_id' => (int) $tenant->getKey(),
+            'shareholder_number' => 'SH-9031',
+            'first_name_en' => 'Deferred Record',
+            'disposition' => 'skip',
+            'reason' => 'Source evidence is incomplete; defer pending reconciliation',
+            'evidence_reference' => 'register-review/item-31',
+        ];
+
+        $result = app(ProductionIdentityImporter::class)->import([$record], $actor);
+
+        $this->assertTrue($result['complete']);
+        $this->assertSame(1, $result['counts']['skipped']);
+        $this->assertDatabaseHas('production_identity_import_records', [
+            'tenant_id' => $tenant->getKey(),
+            'source_record_key' => 'REG-SKIP-001',
+            'disposition' => 'skip',
+            'person_id' => null,
+            'shareholder_id' => null,
+        ]);
+        $this->assertDatabaseCount('people', 0);
+        $this->assertDatabaseCount('shareholders', 0);
+        $this->assertDatabaseCount('shareholder_number_reservations', 0);
+    }
+
     private function identityImportActors(): array
     {
         $tenant = Tenant::factory()->create(['is_active' => true]);
