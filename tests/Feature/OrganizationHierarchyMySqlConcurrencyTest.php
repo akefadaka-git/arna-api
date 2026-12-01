@@ -107,6 +107,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
 
         $environment = array_merge(getenv(), [
             'APP_ENV' => 'testing',
+            'APP_CONFIG_CACHE' => sys_get_temp_dir().'/arna-org-config-'.bin2hex(random_bytes(8)).'.php',
             'APP_DEBUG' => 'true',
             // PHPUnit's forced env values are not reliably present in getenv()
             // for a spawned PHP server. Pass the resolved parent connection

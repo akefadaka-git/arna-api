@@ -14,6 +14,16 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Shareholder identity history is irreversible in persistent databases.
+        // The full test suite uses disposable SQLite :memory: and discards it.
+        if (
+            app()->environment('testing')
+            && config('database.default') === 'sqlite'
+            && config('database.connections.sqlite.database') === ':memory:'
+        ) {
+            return;
+        }
+
         throw new RuntimeException('Shareholder numbering and legacy aliases are permanent identity history.');
     }
 };
