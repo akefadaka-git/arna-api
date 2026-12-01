@@ -107,6 +107,9 @@ foreach ([
 
 $hosts = array_values(array_unique(array_filter(array_map('trim', explode(',', $require('SANCTUM_STATEFUL_DOMAINS'))))));
 $requiredHosts = ['app.maalearna.com.et', 'admin.maalearna.com.et', 'finance.maalearna.com.et', 'portal.maalearna.com.et'];
+if (in_array('www.maalearna.com.et', $hosts, true)) {
+    $failures[] = 'www.maalearna.com.et is a public CORS origin and must never be Sanctum stateful';
+}
 $sortedHosts = $hosts;
 $sortedRequiredHosts = $requiredHosts;
 sort($sortedHosts);
