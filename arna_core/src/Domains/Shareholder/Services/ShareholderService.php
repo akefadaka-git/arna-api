@@ -323,7 +323,7 @@ final class ShareholderService
                 ->first();
 
             if ($sequence === null) {
-                throw new \\RuntimeException('Unable to lock the tenant shareholder-number sequence.');
+                throw new \RuntimeException('Unable to lock the tenant shareholder-number sequence.');
             }
 
             $shareholder = Shareholder::create([
