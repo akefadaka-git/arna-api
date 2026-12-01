@@ -145,3 +145,44 @@ jobs:
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
+
+  shared-brand-assets:
+    name: Verify live shared ARNA brand assets against approved app build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out exact API pull request revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+      - name: Assert exact checkout
+        run: test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+      - name: Verify public logo and favicon are reachable canonical PNG bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          verify_asset() {
+            local name="$1"
+            local url="$2"
+            local expected_sha256="$3"
+            local file
+            file="$(mktemp)"
+            local response
+            response="$(curl --fail --location --silent --show-error --max-time 30 --output "$file" --write-out '%{http_code}|%{content_type}' "$url")"
+            local status="${response%%|*}"
+            local content_type="${response#*|}"
+            test "$status" = "200"
+            case "$content_type" in
+              image/png*) ;;
+              *) echo "$name returned unexpected Content-Type: $content_type" >&2; exit 1 ;;
+            esac
+            test "$(file --brief --mime-type "$file")" = "image/png"
+            local actual_sha256
+            actual_sha256="$(sha256sum "$file" | cut -d ' ' -f 1)"
+            test "$actual_sha256" = "$expected_sha256"
+            echo "$name: HTTP $status; $content_type; SHA-256 $actual_sha256"
+            rm -f "$file"
+          }
+          verify_asset "ARNA corporate logo" "https://www.maalearna.com.et/logo.png" "2bdbb4b1e920fd63b0f1739b81bcca5402c435cd66b41feb850431d72e499fb8"
+          verify_asset "ARNA favicon" "https://www.maalearna.com.et/favicon.png" "5cd4e935d451747ad4f749e0c00648693f9a5c27e3051397c60064e24f72754e"
