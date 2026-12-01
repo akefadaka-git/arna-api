@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Domains\Finance\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Domains\Finance\Enums\JournalSourceType;
 use MaaleArna\Arna\Core\Domains\Finance\Models\FinanceInboxEvent;
@@ -314,7 +315,7 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
     public function same_owner_claim_replay_is_idempotent_but_changed_effect_payload_is_rejected(): void
     {
         $tenant = Tenant::factory()->create(['is_active' => true]);
-        $claims = app(\\MaaleArna\\Arna\\Core\\Domains\\Finance\\Services\\FinanceEconomicEffectClaimService::class);
+        $claims = app(\MaaleArna\Arna\Core\Domains\Finance\Services\FinanceEconomicEffectClaimService::class);
         $args = [
             'tenantId' => (int) $tenant->id,
             'economicEffectKey' => 'wallet-cash-settlement:' . (string) $tenant->id . ':payment:902',

@@ -418,7 +418,7 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
     {
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $claim = static fn (string $source, string $transaction, string $event) =>
-            app(\\MaaleArna\\Arna\\Core\\Domains\\Finance\\Services\\FinanceEconomicEffectClaimService::class)->claim(
+            app(\MaaleArna\Arna\Core\Domains\Finance\Services\FinanceEconomicEffectClaimService::class)->claim(
                 tenantId: (int) $tenant->id,
                 economicEffectKey: 'gl20-shared-effect:' . (string) $tenant->id . ':payment:991',
                 sourceType: $source,

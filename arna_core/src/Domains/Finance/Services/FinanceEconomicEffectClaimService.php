@@ -25,8 +25,10 @@ final class FinanceEconomicEffectClaimService
         array $effectPayload,
     ): array {
         if ($tenantId < 1 || trim($economicEffectKey) === '' || mb_strlen($economicEffectKey) > 191
-            || trim($sourceType) === '' || trim($sourceTransactionId) === ''
-            || trim($sourceEventId) === '' || trim($effectKind) === '') {
+            || trim($sourceType) === '' || mb_strlen($sourceType) > 64
+            || trim($sourceTransactionId) === '' || mb_strlen($sourceTransactionId) > 128
+            || trim($sourceEventId) === '' || mb_strlen($sourceEventId) > 128
+            || trim($effectKind) === '' || mb_strlen($effectKind) > 100) {
             throw new ConflictHttpException('Economic effect claim identity is incomplete or invalid.');
         }
 

@@ -34,7 +34,7 @@ final class FinanceSubledgerInboxService
                     sourceTransactionId: $envelope->sourceTransactionId,
                     sourceEventId: $envelope->sourceEventId,
                     effectKind: (string) ($effect['kind'] ?? $envelope->eventType),
-                    effectPayload: $effect === [] ? $envelope->payload : $effect,
+                    effectPayload: $envelope->payload,
                 );
             }
 
