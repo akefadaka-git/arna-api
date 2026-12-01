@@ -1,6 +1,12 @@
 name: ARNA wallet account-number database compatibility
 
 on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: "Exact 40-character commit SHA to verify"
+        required: true
+        type: string
   pull_request:
     branches:
       - codex/arna-wallet-account-number-login
@@ -61,16 +67,18 @@ jobs:
       - name: Check out exact event revision
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Verify checked-out revision
         shell: bash
         env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[[:xdigit:]]{40}$ ]]
+          git cat-file -e "${EXPECTED_SHA}^{commit}"
           actual_sha="$(git rev-parse HEAD)"
-          test "$actual_sha" = "$EXPECTED_SHA"
+          test "${actual_sha,,}" = "${EXPECTED_SHA,,}"
           echo "Verified exact candidate SHA: $actual_sha"
       - name: Start database container and wait for readiness
         shell: bash
