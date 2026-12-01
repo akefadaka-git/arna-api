@@ -145,8 +145,8 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                         ? ['unit_type' => 'branch', 'reason' => 'Concurrent type change regression']
                         : ['parent_id' => $divisionId, 'reason' => 'Concurrent reparent regression'];
                     try {
-                        $status = $this->sendUpdate($port, $token, (int) $tenant->getKey(), $targetId, $payload);
-                        file_put_contents($resultPaths[$index], (string) $status);
+                        $result = $this->sendUpdate($port, $token, (int) $tenant->getKey(), $targetId, $payload);
+                        file_put_contents($resultPaths[$index], json_encode($result, JSON_THROW_ON_ERROR));
                         exit(0);
                     } catch (\Throwable $exception) {
                         file_put_contents($resultPaths[$index], 'error:'.$exception::class);
@@ -167,15 +167,26 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 $exitCodes[] = pcntl_wifexited($status) ? pcntl_wexitstatus($status) : 99;
             }
             $outcomes = array_map(
-                static fn (string $resultPath): string => is_file($resultPath)
-                    ? trim((string) file_get_contents($resultPath))
-                    : 'missing-result',
+                static function (string $resultPath): array|string {
+                    if (! is_file($resultPath)) {
+                        return 'missing-result';
+                    }
+                    $decoded = json_decode((string) file_get_contents($resultPath), true);
+                    return is_array($decoded) ? $decoded : trim((string) file_get_contents($resultPath));
+                },
                 $resultPaths,
             );
+            $statuses = array_map(
+                static fn (array|string $outcome): string => is_array($outcome)
+                    ? (string) ($outcome['status'] ?? 'missing-status')
+                    : $outcome,
+                $outcomes,
+            );
+            $diagnostics = 'HTTP outcomes: '.json_encode($outcomes).' Server log: '.(string) @file_get_contents($logPath);
 
-            $this->assertSame([0, 0], $exitCodes, 'Both HTTP workers must finish without infrastructure errors: '.json_encode($outcomes));
-            $this->assertCount(1, array_filter($outcomes, static fn (string $value): bool => $value === '200'));
-            $this->assertCount(1, array_filter($outcomes, static fn (string $value): bool => $value === '409'), 'Exactly one incompatible concurrent mutation must be rejected.');
+            $this->assertSame([0, 0], $exitCodes, 'Both HTTP workers must finish without infrastructure errors: '.$diagnostics);
+            $this->assertCount(1, array_filter($statuses, static fn (string $value): bool => $value === '200'), $diagnostics);
+            $this->assertCount(1, array_filter($statuses, static fn (string $value): bool => $value === '409'), 'Exactly one incompatible concurrent mutation must be rejected. '.$diagnostics);
 
             $division = OrganizationUnit::query()->findOrFail($divisionId);
             $branch = OrganizationUnit::query()->findOrFail($branchId);
@@ -227,7 +238,10 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
     }
 
     /** @param array<string, int|string> $payload */
-    private function sendUpdate(int $port, string $token, int $tenantId, int $unitId, array $payload): int
+    /** @param array<string, int|string> $payload
+     *  @return array{status:int, body:string, curl_error:string}
+     */
+    private function sendUpdate(int $port, string $token, int $tenantId, int $unitId, array $payload): array
     {
         $handle = curl_init('http://127.0.0.1:'.$port.'/api/organization/units/'.$unitId);
         curl_setopt_array($handle, [
@@ -243,7 +257,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             CURLOPT_CONNECTTIMEOUT => 5,
             CURLOPT_TIMEOUT => 20,
         ]);
-        curl_exec($handle);
+        $body = curl_exec($handle);
         $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
         $error = curl_error($handle);
         curl_close($handle);
@@ -251,7 +265,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             throw new RuntimeException('Organization update HTTP request failed: '.$error);
         }
 
-        return $status;
+        return ['status' => $status, 'body' => substr((string) $body, 0, 2000), 'curl_error' => $error];
     }
 
     private function waitForHttpServer(int $port, string $logPath): void
