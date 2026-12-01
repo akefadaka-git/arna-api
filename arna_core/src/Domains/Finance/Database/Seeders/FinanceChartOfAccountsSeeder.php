@@ -98,6 +98,7 @@ final class FinanceChartOfAccountsSeeder extends Seeder
 
                 foreach ($register as $row) {
                     [$code, $parentCode, $nameEn, $nameAm, $type, $normal, $posting, $control, $domain, $tax] = $row;
+                    $found = $existing->get($code);
                     $parentId = $parentCode === null ? null : $ids[$parentCode];
                     $values = [
                         'tenant_id' => $entity->tenant_id,
