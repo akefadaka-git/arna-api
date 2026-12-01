@@ -55,6 +55,18 @@ final class ApplicationAccessRouteBoundaryTest extends TestCase
             ->assertJsonPath('error.code', 'AUTH_APPLICATION_DENIED');
     }
 
+    public function test_admin_application_access_does_not_replace_the_business_permission(): void
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $this->activeApplication('admin');
+        $this->grantPermission($user, 'app.admin.access', 'global');
+        $this->grantPermission($user, 'public-content.review', 'global');
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/admin/public-content')
+            ->assertOk();
+    }
+
     private function tenantUserWithPermission(string $slug): array
     {
         $tenant = Tenant::factory()->create(['is_active' => true]);
