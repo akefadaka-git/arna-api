@@ -46,6 +46,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         ]);
 
         $this->financeViewer = User::factory()->create();
+        $this->grantFinanceApplicationAccess($this->financeViewer);
         $this->financeViewer->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $this->financeViewer->permissions()->attach($permission->id);
         $this->financeViewer->load('permissions');
@@ -86,6 +87,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
             ]);
         }
         $legacyManager = User::factory()->create();
+        $this->grantFinanceApplicationAccess($legacyManager);
         $legacyManager->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $legacyManager->permissions()->attach(array_map(static fn ($p) => $p->id, $permissions));
         $legacyManager->load('permissions');
@@ -124,6 +126,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         $headers=['X-Tenant-ID'=>(string)$this->tenant->id];
 
         $configurator=User::factory()->create();
+        $this->grantFinanceApplicationAccess($configurator);
         $configurator->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $configurator->permissions()->attach($configure->id);
         $configurator->load('permissions');
@@ -139,6 +142,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
             ->assertForbidden();
 
         $approver=User::factory()->create();
+        $this->grantFinanceApplicationAccess($approver);
         $approver->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $approver->permissions()->attach($approve->id);
         $approver->load('permissions');
@@ -151,6 +155,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
             ->assertForbidden();
 
         $executor=User::factory()->create();
+        $this->grantFinanceApplicationAccess($executor);
         $executor->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $executor->permissions()->attach($execute->id);
         $executor->load('permissions');
@@ -177,4 +182,18 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
             ->postJson(route('api.finance.governance-settlement.account-mappings.approve',['mappingId'=>999]),[])
             ->assertForbidden();
     }
+    private function grantFinanceApplicationAccess(User $user): void
+    {
+        \\MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication::query()->firstOrCreate(
+            ['slug' => 'finance'],
+            ['name_am' => 'ፋይናንስ', 'name_en' => 'Finance', 'domain' => 'finance.maalearna.com.et', 'is_active' => true],
+        );
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'app.finance.access'],
+            ['name_am' => 'የፋይናንስ መዳረሻ', 'name_en' => 'Finance application access', 'scope' => 'global', 'is_active' => true],
+        );
+        $user->permissions()->syncWithoutDetaching([$permission->id]);
+    }
+
+
 }
