@@ -116,6 +116,19 @@ jobs:
           php artisan config:clear
           php artisan migrate:fresh --force
           php artisan migrate:status | tee artifacts/mysql-migration-status.txt
+      - name: Run Governance meeting lifecycle regression on MySQL
+        run: php artisan test --compact arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingLifecycleTest.php
+      - name: Run independent-connection Governance meeting lifecycle concurrency regression on MySQL
+        env:
+          ARNA_RUN_MYSQL_CONCURRENCY: "1"
+          ARNA_MYSQL_HOST: "127.0.0.1"
+          ARNA_MYSQL_PORT: "3306"
+          ARNA_MYSQL_DATABASE: arna_ci
+          # Root is limited to this disposable CI service and is needed
+          # to inspect performance_schema lock-wait rows for the race barrier.
+          ARNA_MYSQL_USERNAME: root
+          ARNA_MYSQL_PASSWORD: root
+        run: php artisan test --compact tests/Feature/GovernanceMeetingLifecycleMySqlConcurrencyTest.php
       - name: Run Organization hierarchy concurrency regression on MySQL
         env:
           ARNA_RUN_MYSQL_CONCURRENCY: "1"
