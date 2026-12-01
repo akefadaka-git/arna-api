@@ -273,6 +273,94 @@ final class ShareholderService
     }
 
     /**
+     * Register an authoritative statutory shareholder while preserving the
+     * exact register-assigned business number. This is separate from the
+     * ordinary sequence allocator: it never substitutes a generated number.
+     *
+     * Authorization and existing-account tenant membership are checked by
+     * the controlled importer before this domain write path is invoked.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function registerWithStatutoryNumber(array $data, int $tenantId, string $shareholderNumber): Shareholder
+    {
+        $attributes = $this->normaliseForRegister($data, $tenantId);
+
+        if (! preg_match('/^SH-(\d+)$/', $shareholderNumber, $matches)
+            || strlen($matches[1]) > 18
+            || (int) $matches[1] < 1
+            || (int) $matches[1] >= PHP_INT_MAX) {
+            throw ValidationException::withMessages([
+                'shareholder_number' => ['The statutory shareholder number must use the established SH-numeric format.'],
+            ]);
+        }
+
+        $numberSequence = (int) $matches[1];
+
+        return DB::transaction(function () use ($attributes, $tenantId, $shareholderNumber, $numberSequence): Shareholder {
+            if (DB::table('shareholders')->where('tenant_id', $tenantId)
+                ->where('shareholder_number', $shareholderNumber)->exists()
+                || DB::table('shareholder_number_reservations')->where('tenant_id', $tenantId)
+                    ->where('shareholder_number', $shareholderNumber)->exists()
+                || DB::table('shareholder_number_reservations')->where('tenant_id', $tenantId)
+                    ->where('number_sequence', $numberSequence)->exists()) {
+                throw ValidationException::withMessages([
+                    'shareholder_number' => ['The statutory shareholder number or its numeric sequence is already assigned or permanently reserved.'],
+                ]);
+            }
+
+            $now = now();
+            DB::table('shareholder_number_sequences')->insertOrIgnore([
+                'tenant_id' => $tenantId,
+                'next_number' => 1,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            $sequence = DB::table('shareholder_number_sequences')
+                ->where('tenant_id', $tenantId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($sequence === null) {
+                throw new \\RuntimeException('Unable to lock the tenant shareholder-number sequence.');
+            }
+
+            $shareholder = Shareholder::create([
+                'tenant_id' => $tenantId,
+                ...$attributes,
+            ]);
+            $shareholder->forceFill(['shareholder_number' => $shareholderNumber]);
+            $shareholder->saveOrFail();
+
+            DB::table('shareholder_number_reservations')->insert([
+                'tenant_id' => $tenantId,
+                'number_sequence' => $numberSequence,
+                'shareholder_number' => $shareholderNumber,
+                'shareholder_id' => $shareholder->getKey(),
+                'reserved_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            $highestReserved = (int) DB::table('shareholder_number_reservations')
+                ->where('tenant_id', $tenantId)
+                ->max('number_sequence');
+            $nextNumber = max((int) $sequence->next_number, $highestReserved + 1);
+            if ($nextNumber !== (int) $sequence->next_number) {
+                DB::table('shareholder_number_sequences')->where('tenant_id', $tenantId)->update([
+                    'next_number' => $nextNumber,
+                    'updated_at' => $now,
+                ]);
+            }
+
+            $this->dispatchAfterCommit(new ShareholderRegistered($shareholder));
+
+            return $shareholder;
+        }, 3);
+    }
+
+    /**
      * Update an existing shareholder.
      *
      * The shareholder type is immutable; passing a `shareholder_type` key
