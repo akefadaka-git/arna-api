@@ -104,9 +104,11 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         // The PHPUnit parent remains on its existing LOG_CHANNEL=null setting.
         $environment = array_merge(getenv(), [
             'APP_ENV' => 'testing',
+            // Isolate child bootstrap config and route Laravel diagnostics to captured stderr.
+            'APP_CONFIG_CACHE' => sys_get_temp_dir().'/arna-org-config-'.bin2hex(random_bytes(8)).'.php',
             'APP_DEBUG' => 'true',
             'PHP_CLI_SERVER_WORKERS' => '4',
-            'LOG_CHANNEL' => 'single',
+            'LOG_CHANNEL' => 'stderr',
             'LOG_LEVEL' => 'debug',
         ]);
         // Start PHP's HTTP server directly so the child-only environment is
