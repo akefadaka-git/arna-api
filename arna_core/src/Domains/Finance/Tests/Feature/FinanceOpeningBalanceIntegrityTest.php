@@ -577,7 +577,7 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
         ];
     }
 
-    private function provenance(int $sourceId, ?int $fileId = null): array
+    private function provenance(string $sourceId, ?int $fileId = null): array
     {
         return [
             'source_record_type' => 'shareholder',
