@@ -107,7 +107,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             'APP_DEBUG' => 'true',
             'ARNA_CAPTURE_SQL_DIAGNOSTICS' => '1',
             'PHP_CLI_SERVER_WORKERS' => '4',
-            'LOG_CHANNEL' => 'single',
+            'LOG_CHANNEL' => 'stderr',
             'LOG_LEVEL' => 'debug',
         ]);
         // Start PHP's HTTP server directly so the child-only environment is
