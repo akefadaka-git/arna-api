@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Domains\Wallet\Tests\Unit;
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Tests\Support\DatabaseMigrationsWithoutRollback;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
@@ -141,7 +141,7 @@ use Tests\TestCase;
  */
 final class AllocationServiceTest extends TestCase
 {
-    use DatabaseMigrations;
+    use DatabaseMigrationsWithoutRollback;
 
     private AllocationService $service;
     private WalletService $walletService;

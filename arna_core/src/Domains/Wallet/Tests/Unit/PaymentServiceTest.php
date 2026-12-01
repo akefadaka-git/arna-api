@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Domains\Wallet\Tests\Unit;
 
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Tests\Support\DatabaseMigrationsWithoutRollback;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
@@ -95,7 +95,7 @@ use Tests\TestCase;
  */
 final class PaymentServiceTest extends TestCase
 {
-    use DatabaseMigrations;
+    use DatabaseMigrationsWithoutRollback;
 
     private PaymentService $service;
     private WalletService $walletService;
