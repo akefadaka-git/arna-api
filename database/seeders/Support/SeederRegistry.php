@@ -275,6 +275,73 @@ final class SeederRegistry
                 'Repeatable insert-if-missing; existing administrator edits remain untouched.', 'Content approval required before any separate publication action.', $controlled
             ),
         ];
+
+        // Exact migration files are kept beside each seeder's direct write set.
+        // Orchestrators have no direct writes; their prerequisites carry the schema map.
+        $migrations = [
+            \\Database\\Seeders\\TenantSeeder::class => ['database/migrations/2026_09_07_000001_create_tenants_table.php'],
+            \\Database\\Seeders\\ApplicationSeeder::class => ['database/migrations/2026_09_07_000004_create_platform_applications_table.php'],
+            \\Database\\Seeders\\PermissionSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
+            \\Database\\Seeders\\RoleSeeder::class => ['database/migrations/2026_09_07_000005_create_roles_table.php'],
+            \\Database\\Seeders\\RolePermissionSeeder::class => ['database/migrations/2026_09_07_000007_create_role_has_permissions_table.php'],
+            \\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Database\\Seeders\\ShareholderPermissionsSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
+            \\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Database\\Seeders\\ShareholderRolesSeeder::class => ['database/migrations/2026_09_07_000007_create_role_has_permissions_table.php'],
+            \\MaaleArna\\Arna\\Core\\Domains\\Wallet\\Database\\Seeders\\WalletPermissionsSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
+            \\MaaleArna\\Arna\\Core\\Domains\\Wallet\\Database\\Seeders\\WalletRolesSeeder::class => ['database/migrations/2026_09_07_000007_create_role_has_permissions_table.php'],
+            \\MaaleArna\\Arna\\Core\\Domains\\Loan\\Database\\Seeders\\LoanPermissionsSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
+            \\MaaleArna\\Arna\\Core\\Domains\\Loan\\Database\\Seeders\\LoanRolesSeeder::class => [
+                'database/migrations/2026_09_07_000005_create_roles_table.php',
+                'database/migrations/2026_09_07_000007_create_role_has_permissions_table.php',
+            ],
+            \\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\GovernanceApplicationSeeder::class => ['database/migrations/2026_09_07_000004_create_platform_applications_table.php'],
+            \\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\GovernancePermissionsSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
+            \\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\ProxyPermissionsSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
+            \\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\GovernanceRolesSeeder::class => ['database/migrations/2026_09_07_000007_create_role_has_permissions_table.php'],
+            \\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\GovernanceElectionCommitteePermissionsSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
+            \\Database\\Seeders\\ArnaCoreSeeder::class => [
+                'database/migrations/2026_09_07_000001_create_tenants_table.php',
+                'database/migrations/2026_09_07_000002_create_users_table.php',
+                'database/migrations/2026_09_07_000003_create_tenant_memberships_table.php',
+                'database/migrations/2026_09_07_000005_create_roles_table.php',
+                'database/migrations/2026_09_07_000006_create_permissions_table.php',
+                'database/migrations/2026_09_07_000007_create_role_has_permissions_table.php',
+                'database/migrations/2026_09_07_000008_create_user_has_roles_table.php',
+                'database/migrations/2026_09_07_000009_create_user_has_permissions_table.php',
+                'database/migrations/2026_09_09_000014_create_personal_access_tokens_table.php',
+                'arna_core/src/Domains/Shareholder/Database/Migrations/2026_09_11_000002_create_shareholders_table.php',
+                'arna_core/src/Domains/Shareholder/Database/Migrations/2026_10_21_000001_reconcile_existing_shareholder_numbers.php',
+            ],
+            \\Database\\Seeders\\AdminUserSeeder::class => [
+                'database/migrations/2026_09_07_000002_create_users_table.php',
+                'database/migrations/2026_09_07_000003_create_tenant_memberships_table.php',
+                'database/migrations/2026_09_07_000008_create_user_has_roles_table.php',
+            ],
+            \\Database\\Seeders\\ShareholderSeeder::class => [
+                'database/migrations/2026_09_07_000002_create_users_table.php',
+                'database/migrations/2026_09_07_000003_create_tenant_memberships_table.php',
+                'database/migrations/2026_09_07_000008_create_user_has_roles_table.php',
+                'arna_core/src/Domains/Shareholder/Database/Migrations/2026_09_11_000002_create_shareholders_table.php',
+                'arna_core/src/Domains/Shareholder/Database/Migrations/2026_10_21_000001_reconcile_existing_shareholder_numbers.php',
+            ],
+            \\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Database\\Seeders\\ShareClassSeeder::class => ['arna_core/src/Domains/Shareholder/Database/Migrations/2026_09_11_000001_create_share_classes_table.php'],
+            \\MaaleArna\\Arna\\Core\\Domains\\Loan\\Database\\Seeders\\LoanProductsSeeder::class => ['arna_core/src/Domains/Loan/Database/Migrations/2026_09_12_200010_create_loan_products_table.php'],
+            \\MaaleArna\\Arna\\Core\\Domains\\Loan\\Database\\Seeders\\LoanProductRulesPolicySeeder::class => [
+                'arna_core/src/Policy/Database/Migrations/2026_09_11_100001_create_versioned_policies_table.php',
+                'arna_core/src/Domains/Loan/Database/Migrations/2026_09_12_200010_create_loan_products_table.php',
+            ],
+            \\MaaleArna\\Arna\\Core\\Domains\\Finance\\Database\\Seeders\\FinanceChartOfAccountsSeeder::class => [
+                'arna_core/src/Domains/Finance/Database/Migrations/2026_10_28_000003_create_financial_ledger_foundation.php',
+                'arna_core/src/Domains/Finance/Database/Migrations/2026_10_28_120000_add_canonical_coa_metadata_to_ledger_accounts.php',
+            ],
+            \\Database\\Seeders\\CorporateSiteBaselineSeeder::class => ['database/migrations/2026_11_03_000001_create_corporate_site_pages_table.php'],
+        ];
+
+        foreach ($definitions as $class => &$definition) {
+            $definition['required_migrations'] = $migrations[$class] ?? [];
+        }
+        unset($definition);
+
+        return $definitions;
     }
 
     /**
@@ -331,7 +398,7 @@ final class SeederRegistry
         }
 
         $required = [
-            'owner_domain', 'purpose', 'tables_written', 'prerequisites',
+            'owner_domain', 'purpose', 'tables_written', 'required_migrations', 'prerequisites',
             'execution_mode', 'safety_classification', 'natural_keys',
             'write_semantics', 'operator_data_overwrite_risk', 'idempotency',
             'approval_requirements', 'environment_eligibility',
@@ -366,7 +433,7 @@ final class SeederRegistry
                 throw new InvalidArgumentException("{$class} has an unsupported safety classification.");
             }
 
-            foreach (['tables_written', 'prerequisites', 'natural_keys', 'environment_eligibility'] as $field) {
+            foreach (['tables_written', 'required_migrations', 'prerequisites', 'natural_keys', 'environment_eligibility'] as $field) {
                 if (! is_array($definition[$field]) || array_filter($definition[$field], static fn ($value): bool => ! is_string($value) || trim($value) === '') !== []) {
                     throw new InvalidArgumentException("{$class}.{$field} must be a list of non-empty strings.");
                 }
