@@ -104,8 +104,9 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         // The PHPUnit parent remains on its existing LOG_CHANNEL=null setting.
         $environment = array_merge(getenv(), [
             'APP_ENV' => 'testing',
+            'APP_DEBUG' => 'true',
             'PHP_CLI_SERVER_WORKERS' => '4',
-            'LOG_CHANNEL' => 'stderr',
+            'LOG_CHANNEL' => 'single',
             'LOG_LEVEL' => 'debug',
         ]);
         $server = proc_open(
