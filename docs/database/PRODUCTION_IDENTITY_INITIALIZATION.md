@@ -80,7 +80,7 @@ The A3 code path is an explicitly invoked application service, not a seeder, Art
 - Individual inserts require an existing active User with active membership in the target tenant. Person creation and account association use `PersonIdentityService`; the importer cannot create an account or credential.
 - Legal-entity inserts require an existing active representative User with active membership. They create no Person and no direct user link.
 - Existing individual Person/shareholder linking requires both explicit IDs and matching existing User associations; `PersonIdentityService::linkShareholder` enforces the tenant, permission, and audit lifecycle.
-- The actor must be active, an active member of the target tenant, and hold tenant-scoped `people.manage`. Account association changes additionally pass the existing global `people.account-link.manage` check in `PersonIdentityService`.
+- The actor must be active, an active member of the target tenant, and hold tenant-scoped `people.manage`. New shareholder rows additionally require tenant-scoped `shareholder.create`. Account association changes additionally pass the existing global `people.account-link.manage` check in `PersonIdentityService`.
 - Statutory shareholder numbers are accepted exactly in the established `SH-<digits>` form. The importer does not allocate or rewrite them. It reserves the numeric sequence permanently and advances the tenant sequence monotonically.
 - Each successful insert/link/skip requires a persisted security event in the same transaction. Audit failure rolls the record back.
 - The importer does not write tenant memberships, role/permission pivots, account credentials, share classes, holdings, certificates, or financial ledgers. It is not wired into baseline/demo seeders.
