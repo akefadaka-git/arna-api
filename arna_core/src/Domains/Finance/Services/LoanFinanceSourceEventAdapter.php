@@ -59,7 +59,9 @@ final class LoanFinanceSourceEventAdapter
         $paymentId = $event->paymentId();
         $walletId = $event->walletId();
         $allocations = [];
-        $correlationConsistent = true;
+        $correlationConsistent = (int) $event->payment->getKey() === $paymentId
+            && (int) $event->payment->wallet_id === $walletId
+            && (int) $event->loan->getKey() === (int) $event->loanId();
 
         foreach ($event->allocations as $allocation) {
             if (!$allocation instanceof PaymentAllocation) {
@@ -67,9 +69,14 @@ final class LoanFinanceSourceEventAdapter
                 continue;
             }
 
+            $allocation->loadMissing('obligation');
+            $obligation = $allocation->obligation;
             $allocationPaymentId = (int) $allocation->payment_id;
             $allocationWalletId = (int) $allocation->wallet_id;
-            if ($allocationPaymentId !== $paymentId || $allocationWalletId !== $walletId) {
+            if ($allocationPaymentId !== $paymentId || $allocationWalletId !== $walletId
+                || $obligation === null
+                || (int) $allocation->obligation_id !== (int) $obligation->getKey()
+                || (int) $obligation->wallet_id !== $walletId) {
                 $correlationConsistent = false;
             }
 
