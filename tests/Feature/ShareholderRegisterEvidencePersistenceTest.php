@@ -101,8 +101,9 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
         try {
             $service->decide((int) $evidence->id, $otherVerifier, (int) $otherTenant->id, 1, 'verify', 'Cross-tenant attempt.');
             self::fail('Evidence must not be visible across tenants.');
-        } catch (\RuntimeException $exception) {
-            self::assertStringContainsString('not found in this tenant', $exception->getMessage());
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            // The authorization layer rejects a caller-supplied tenant that
+            // does not match the trusted request tenant before record lookup.
         }
 
         $service->decide((int) $evidence->id, $verifier, (int) $tenant->id, 1, 'reject', 'Source reference is incomplete.');
