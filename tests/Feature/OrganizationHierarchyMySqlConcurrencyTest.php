@@ -109,8 +109,11 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             'LOG_CHANNEL' => 'single',
             'LOG_LEVEL' => 'debug',
         ]);
+        // Start PHP's HTTP server directly so the child-only environment is
+        // inherited by the actual request workers, not merely Artisan's
+        // ServeCommand wrapper process.
         $server = proc_open(
-            [PHP_BINARY, 'artisan', 'serve', '--host=127.0.0.1', '--port='.$port, '--no-reload'],
+            [PHP_BINARY, '-S', '127.0.0.1:'.$port, '-t', public_path(), public_path('index.php')],
             $descriptors,
             $pipes,
             base_path(),
@@ -206,6 +209,16 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             $diagnostics = 'Parent logging channel: '.json_encode($parentLogChannel)
                 .' HTTP outcomes (complete response bodies and request IDs): '.json_encode($outcomes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
                 .' Full child HTTP server stdout/stderr (including Laravel exception and SQL diagnostics): '.$serverLog;
+
+            foreach ($outcomes as $outcome) {
+                if (is_array($outcome) && (int) ($outcome['status'] ?? 0) >= 500) {
+                    $this->assertStringContainsString(
+                        (string) ($outcome['request_id'] ?? ''),
+                        $serverLog,
+                        'A server-side failure must have correlated stderr diagnostics. '.$diagnostics,
+                    );
+                }
+            }
 
             $this->assertSame($parentLogChannel, config('logging.default'), 'The child server must not alter PHPUnit parent logging configuration. '.$diagnostics);
             $this->assertSame([0, 0], $exitCodes, 'Both HTTP workers must finish without infrastructure errors: '.$diagnostics);
