@@ -148,6 +148,15 @@ return new class extends Migration
                     return false;
                 }
             }
+            // SQLite's schema grammar omits the explicit constraint names and
+            // stores these composite keys as anonymous FOREIGN KEY clauses.
+            if (preg_match('/^FOREIGN\\s+KEY\\s*\\((.*?)\\)/is', $definition, $foreignKey) === 1) {
+                foreach ($columns as $column) {
+                    if (preg_match('/\\b'.preg_quote($column, '/').'\\b/i', $foreignKey[1]) === 1) {
+                        return false;
+                    }
+                }
+            }
 
             return true;
         }));
