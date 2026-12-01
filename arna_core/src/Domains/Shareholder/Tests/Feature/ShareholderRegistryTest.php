@@ -98,12 +98,14 @@ final class ShareholderRegistryTest extends TestCase
             'default_tenant_id' => $this->tenant->id,
         ]);
         $this->admin->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $this->grantPortalApplicationAccess($this->admin);
 
         $this->userWithoutPermission = User::factory()->create([
             'email'             => 'unauthorized-' . uniqid() . '@example.test',
             'default_tenant_id' => $this->tenant->id,
         ]);
         $this->userWithoutPermission->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $this->grantPortalApplicationAccess($this->userWithoutPermission);
 
         $this->createShareholderPermission('shareholder.view',   'View shareholders');
         $this->createShareholderPermission('shareholder.create', 'Create shareholder');
@@ -424,6 +426,20 @@ final class ShareholderRegistryTest extends TestCase
      * @param string $label
      * @return Permission
      */
+    private function grantPortalApplicationAccess(User $user): void
+    {
+        \MaaleArna\Arna\Core\Authorization\Models\PlatformApplication::query()->firstOrCreate(
+            ['slug' => 'portal'],
+            ['name_am' => 'የባለአክሲዮኖች ፖርታል', 'name_en' => 'Shareholder Portal', 'domain' => 'portal.maalearna.com.et', 'is_active' => true],
+        );
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'app.portal.access'],
+            ['name_am' => 'የባለአክሲዮኖች ፖርታል መዳረሻ', 'name_en' => 'Shareholder Portal application access', 'scope' => 'global', 'is_active' => true],
+        );
+        $user->permissions()->syncWithoutDetaching([$permission->id]);
+    }
+
+
     private function createShareholderPermission(string $slug, string $label): Permission
     {
         $permission = Permission::create([

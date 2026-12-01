@@ -140,6 +140,7 @@ final class TenantIsolationTest extends TestCase
         ]);
         $this->admin->forceFill(['default_tenant_id' => $this->tenantA->id])->save();
         $this->admin->tenants()->attach($this->tenantA->id, ['joined_at' => now()]);
+        $this->grantPortalApplicationAccess($this->admin);
 
         // Permissions the admin needs to reach every controller under test.
         // Slugs match the route middleware declared in Routes/api.php (2A.36):
@@ -569,6 +570,20 @@ final class TenantIsolationTest extends TestCase
      * avoid a method-name collision with the base Tests\TestCase. Same
      * helper name used by 2A.46, 2A.47, and 2A.48.
      */
+    private function grantPortalApplicationAccess(User $user): void
+    {
+        \MaaleArna\Arna\Core\Authorization\Models\PlatformApplication::query()->firstOrCreate(
+            ['slug' => 'portal'],
+            ['name_am' => 'የባለአክሲዮኖች ፖርታል', 'name_en' => 'Shareholder Portal', 'domain' => 'portal.maalearna.com.et', 'is_active' => true],
+        );
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'app.portal.access'],
+            ['name_am' => 'የባለአክሲዮኖች ፖርታል መዳረሻ', 'name_en' => 'Shareholder Portal application access', 'scope' => 'global', 'is_active' => true],
+        );
+        $user->permissions()->syncWithoutDetaching([$permission->id]);
+    }
+
+
     private function createShareholderPermission(string $slug, string $label): Permission
     {
         $permission = Permission::create([

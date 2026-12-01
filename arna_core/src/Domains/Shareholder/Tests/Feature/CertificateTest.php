@@ -107,12 +107,14 @@ final class CertificateTest extends TestCase
         // would leave FormRequest tenant-scoped rules resolving to null.
         $this->admin->forceFill(['default_tenant_id' => $this->tenant->id])->save();
         $this->admin->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $this->grantPortalApplicationAccess($this->admin);
 
         $this->userWithoutPermission = User::factory()->create([
             'email' => 'noperm-' . uniqid() . '@example.test',
         ]);
         $this->userWithoutPermission->forceFill(['default_tenant_id' => $this->tenant->id])->save();
         $this->userWithoutPermission->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $this->grantPortalApplicationAccess($this->userWithoutPermission);
 
         $this->createShareholderPermission('shareholder.view',   'View shareholders');
         $this->createShareholderPermission('shareholder.update', 'Update shareholders');
@@ -694,6 +696,20 @@ final class CertificateTest extends TestCase
      * Named `createShareholderPermission()` — not `createPermission()` — to
      * avoid a method-name collision with the base Tests\TestCase.
      */
+    private function grantPortalApplicationAccess(User $user): void
+    {
+        \MaaleArna\Arna\Core\Authorization\Models\PlatformApplication::query()->firstOrCreate(
+            ['slug' => 'portal'],
+            ['name_am' => 'የባለአክሲዮኖች ፖርታል', 'name_en' => 'Shareholder Portal', 'domain' => 'portal.maalearna.com.et', 'is_active' => true],
+        );
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'app.portal.access'],
+            ['name_am' => 'የባለአክሲዮኖች ፖርታል መዳረሻ', 'name_en' => 'Shareholder Portal application access', 'scope' => 'global', 'is_active' => true],
+        );
+        $user->permissions()->syncWithoutDetaching([$permission->id]);
+    }
+
+
     private function createShareholderPermission(string $slug, string $label): Permission
     {
         $permission = Permission::create([

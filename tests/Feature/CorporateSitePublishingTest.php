@@ -908,6 +908,7 @@ final class CorporateSitePublishingTest extends TestCase
             ],
         );
         $user->permissions()->attach($permission->id);
+        $this->grantAdminApplicationAccess($user);
 
         return $user;
     }
@@ -915,6 +916,20 @@ final class CorporateSitePublishingTest extends TestCase
     /**
      * Deterministic test-only Ed25519 key material. Never use this key in production.
      */
+
+
+    private function grantAdminApplicationAccess(User $user): void
+    {
+        \MaaleArna\Arna\Core\Authorization\Models\PlatformApplication::query()->firstOrCreate(
+            ['slug' => 'admin'],
+            ['name_am' => 'አስተዳደር', 'name_en' => 'Administration', 'domain' => 'admin.maalearna.com.et', 'is_active' => true],
+        );
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'app.admin.access'],
+            ['name_am' => 'የአስተዳደር መዳረሻ', 'name_en' => 'Administration application access', 'scope' => 'global', 'is_active' => true],
+        );
+        $user->permissions()->syncWithoutDetaching([$permission->id]);
+    }
 
     private function scannerKeyPair(): array
     {

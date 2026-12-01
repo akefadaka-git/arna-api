@@ -495,7 +495,7 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
 // =============================================================================
 // Corporate Site CMS Administration — platform-wide, permission-gated
 // =============================================================================
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', 'auth.application:admin', 'auth.permission:public-content.review'])
     ->prefix('admin/corporate-site/pages')
     ->name('api.admin.corporate-site.pages.')
     ->group(static function (): void {
@@ -511,7 +511,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
 
 
 // Public website layout manager — authenticated, permission-gated.
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', 'auth.application:admin', 'auth.permission:public-content.review'])
     ->prefix('admin/corporate-site/layout')
     ->name('api.admin.corporate-site.layout.')
     ->group(static function (): void {
@@ -525,7 +525,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
     });
 
 // Corporate editorial entries and contact-inquiry administration.
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', 'auth.application:admin', 'auth.permission:public-content.review'])
     ->prefix('admin/corporate-site')
     ->name('api.admin.corporate-site.')
     ->group(static function (): void {
@@ -544,7 +544,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
 // =============================================================================
 // Public Content Administration — platform-wide, permission-gated
 // =============================================================================
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', 'auth.application:admin', 'auth.permission:public-content.review'])
     ->prefix('admin/public-content')
     ->name('api.admin.public-content.')
     ->group(static function (): void {
@@ -582,7 +582,7 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function 
     // Read-only Executive Overview; the controller enforces the frozen role audience
     // and independently authorizes each Finance widget against the current tenant.
     Route::get('/dashboard/v1/overview', [\App\Http\Controllers\ExecutiveOverviewController::class, 'show'])
-        ->middleware(['auth.permission:dashboard.executive.view', 'throttle:60,1'])
+        ->middleware(['auth.application:app', 'auth.permission:dashboard.executive.view', 'throttle:60,1'])
         ->name('api.dashboard.executive-overview');
 
     // -------------------------------------------------------------------------
@@ -611,6 +611,7 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function 
     // -------------------------------------------------------------------------
 
     Route::get('/launcher', [ApplicationController::class, 'index'])
+        ->middleware('auth.application:app')
         ->name('api.launcher');
 
     // Central notification inbox: active tenant membership is enforced by
