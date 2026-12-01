@@ -12,7 +12,6 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
-use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
