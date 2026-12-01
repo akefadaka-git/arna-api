@@ -8,6 +8,10 @@ on:
       - feat/proxy-voting-lifecycle-current-main-2026-11-30
     paths:
       - ".github/workflows/arna-election-source-snapshot-mysql.yml"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceProxyAuthorizationController.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceElectionProxyEntitlementService.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingAttendanceTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionEntitlementMySqlConcurrencyTest.php"
   pull_request:
     branches: [main]
     paths:
