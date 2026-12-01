@@ -191,14 +191,10 @@ final class ProductionIdentityImporterTest extends TestCase
     public function mandatory_audit_failure_rolls_back_person_shareholder_and_import_record(): void
     {
         [$tenant, $actor, $existingUser] = $this->identityImportActors();
-        $driver = DB::connection()->getDriverName();
-        if ($driver === 'sqlite') {
-            DB::unprepared("CREATE TRIGGER fail_security_event_insert BEFORE INSERT ON security_events BEGIN SELECT RAISE(ABORT, 'forced audit failure'); END");
-        } elseif ($driver === 'mysql') {
-            DB::unprepared("CREATE TRIGGER fail_security_event_insert BEFORE INSERT ON security_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced audit failure'");
-        } else {
-            $this->markTestSkipped('Audit rollback test requires SQLite or MySQL.');
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            $this->markTestSkipped('The audit-failure trigger test runs on disposable SQLite; MySQL importer behavior is covered separately.');
         }
+        DB::unprepared("CREATE TRIGGER fail_security_event_insert BEFORE INSERT ON security_events BEGIN SELECT RAISE(ABORT, 'forced audit failure'); END");
 
         $record = $this->individualRecord($tenant, $existingUser, 'REG-ROLLBACK-001', 'SH-9020');
         try {
