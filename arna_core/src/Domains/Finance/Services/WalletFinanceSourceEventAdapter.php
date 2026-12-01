@@ -45,8 +45,8 @@ final class WalletFinanceSourceEventAdapter
                     'wallet_reference_type' => $payment->reference_type,
                     'wallet_reference_id' => $payment->reference_id,
                 ],
-                'payment' => [
-                    'currency' => strtoupper((string) $payment->currency),
+                'economic_effect' => ['owner' => 'wallet', 'kind' => 'cash_settlement'],
+                'payment' => [                    'currency' => strtoupper((string) $payment->currency),
                     'amount' => (string) $payment->amount,
                     'received_at' => $payment->received_at?->toIso8601String(),
                 ],
@@ -72,8 +72,8 @@ final class WalletFinanceSourceEventAdapter
                     'wallet_reference_type' => $obligation->reference_type,
                     'wallet_reference_id' => $obligation->reference_id,
                 ],
-                'obligation' => [
-                    'component' => (string) ($obligation->getAttributes()['component'] ?? ''),
+                'economic_effect' => ['owner' => 'wallet', 'kind' => 'obligation_record'],
+                'obligation' => [                    'component' => (string) ($obligation->getAttributes()['component'] ?? ''),
                     'currency' => strtoupper((string) $obligation->currency),
                     'original_amount' => (string) $obligation->original_amount,
                     'occurred_at' => $obligation->occurred_at?->toIso8601String(),
@@ -86,9 +86,23 @@ final class WalletFinanceSourceEventAdapter
     public function paymentAllocated(PaymentAllocated $event): void
     {
         $allocation = $event->allocation;
-        $allocation->loadMissing(['wallet', 'payment']);
+        $allocation->loadMissing(['wallet', 'payment', 'obligation']);
         $wallet = $allocation->wallet;
         $payment = $allocation->payment;
+        $obligation = $allocation->obligation;
+        $correlationConsistent = $wallet !== null && $payment !== null && $obligation !== null
+            && (int) $allocation->payment_id === (int) $payment->getKey()
+            && (int) $allocation->obligation_id === (int) $obligation->getKey()
+            && (int) $allocation->wallet_id === (int) $wallet->getKey()
+            && (int) $payment->wallet_id === (int) $wallet->getKey()
+            && (int) $obligation->wallet_id === (int) $wallet->getKey();
+        if (!$correlationConsistent) {
+            Log::warning('Finance rejected a Wallet allocation with inconsistent payment, obligation or wallet identities.', [
+                'source_event_id' => 'allocation:' . (string) $allocation->getKey(),
+            ]);
+
+            return;
+        }
 
         $this->capture(
             $wallet === null ? 0 : (int) $wallet->tenant_id,
@@ -103,8 +117,8 @@ final class WalletFinanceSourceEventAdapter
                     'wallet_reference_type' => $payment?->reference_type,
                     'wallet_reference_id' => $payment?->reference_id,
                 ],
-                'allocation' => [
-                    'amount' => (string) $allocation->amount,
+                'economic_effect' => ['owner' => 'wallet', 'kind' => 'non_cash_settlement_allocation'],
+                'allocation' => [                    'amount' => (string) $allocation->amount,
                     'currency' => $payment === null ? null : strtoupper((string) $payment->currency),
                     'allocated_at' => $allocation->allocated_at?->toIso8601String(),
                 ],
@@ -127,7 +141,7 @@ final class WalletFinanceSourceEventAdapter
             $sourceRecord = (array) ($payload['source_record'] ?? []);
             $correlation = (array) ($payload['correlation'] ?? []);
             $walletId = (string) ($correlation['wallet_id'] ?? '');
-            $referenceType = strtolower((string) ($correlation['wallet_reference_type'] ?? ''));
+            $referenceType = strtolower(class_basename((string) ($correlation['wallet_reference_type'] ?? '')));
             $referenceId = (string) ($correlation['wallet_reference_id'] ?? '');
             $loanId = $referenceType === 'loan' && $referenceId !== '' ? $referenceId : null;
             $detail = (array) ($payload['payment'] ?? $payload['obligation'] ?? $payload['allocation'] ?? []);
