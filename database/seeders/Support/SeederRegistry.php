@@ -53,7 +53,7 @@ final class SeederRegistry
         $controlled = ['local', 'testing', 'staging', 'production (explicit approval only)'];
         $fixtures = ['local', 'testing'];
 
-        return [
+        $definitions = [
             \Database\Seeders\DatabaseSeeder::class => self::entry(
                 'platform', 'Laravel default entry point; delegates to the approved core baseline.',
                 [], [\Database\Seeders\ArnaBaselineSeeder::class], 'baseline', 'orchestrator_only',
