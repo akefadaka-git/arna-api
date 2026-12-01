@@ -162,7 +162,6 @@ final class SeederRegistry
                 [], [
                     \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceApplicationSeeder::class,
                     \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernancePermissionsSeeder::class,
-                    \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyPermissionsSeeder::class,
                     \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder::class,
                 ], 'baseline', 'orchestrator_only',
                 [], 'Delegates to Governance reference seeders; no direct table writes.', 'low',
