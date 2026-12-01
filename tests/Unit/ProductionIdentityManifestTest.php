@@ -6,7 +6,6 @@ namespace Tests\Unit;
 
 use App\Domain\Identity\ProductionIdentityManifest;
 use InvalidArgumentException;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class ProductionIdentityManifestTest extends TestCase
