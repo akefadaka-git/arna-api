@@ -102,10 +102,23 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         ];
         // This environment array is passed only to proc_open's child server.
         // The PHPUnit parent remains on its existing LOG_CHANNEL=null setting.
+        $databaseConnection = (string) config('database.default');
+        $databaseConfig = (array) config('database.connections.'.$databaseConnection, []);
+
         $environment = array_merge(getenv(), [
             'APP_ENV' => 'testing',
             'APP_DEBUG' => 'true',
-            'ARNA_CAPTURE_SQL_DIAGNOSTICS' => '1',
+            // PHPUnit's forced env values are not reliably present in getenv()
+            // for a spawned PHP server. Pass the resolved parent connection
+            // explicitly so HTTP workers use the same disposable MySQL schema.
+            'DB_CONNECTION' => $databaseConnection,
+            'DB_HOST' => (string) ($databaseConfig['host'] ?? ''),
+            'DB_PORT' => (string) ($databaseConfig['port'] ?? ''),
+            'DB_DATABASE' => (string) ($databaseConfig['database'] ?? ''),
+            'DB_USERNAME' => (string) ($databaseConfig['username'] ?? ''),
+            'DB_PASSWORD' => (string) ($databaseConfig['password'] ?? ''),
+            'DB_SOCKET' => (string) ($databaseConfig['unix_socket'] ?? ''),
+            'DB_URL' => (string) ($databaseConfig['url'] ?? ''),
             'PHP_CLI_SERVER_WORKERS' => '4',
             'LOG_CHANNEL' => 'stderr',
             'LOG_LEVEL' => 'debug',
