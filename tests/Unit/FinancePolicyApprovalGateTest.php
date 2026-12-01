@@ -112,6 +112,8 @@ final class FinancePolicyApprovalGateTest extends TestCase
     /** @return array<string, mixed> */
     private function completeEvidence(): array
     {
+        $requirements = config('finance.policy_approval_requirements_v1');
+
         return [
             'status' => 'approved',
             'decision_reference' => 'RES-TEST-001',
@@ -123,7 +125,7 @@ final class FinancePolicyApprovalGateTest extends TestCase
             'approved_at' => gmdate(DATE_ATOM),
             'effective_from' => '2020-01-01T00:00:00+00:00',
             'effective_until' => null,
-            'evidence_refs' => [],
+            'evidence_refs' => $requirements['corporate_authority']['required_evidence'],
         ];
     }
 }
