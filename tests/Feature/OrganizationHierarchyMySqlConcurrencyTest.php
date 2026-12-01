@@ -187,7 +187,13 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                     : $outcome,
                 $outcomes,
             );
-            $diagnostics = 'HTTP outcomes: '.json_encode($outcomes).' Server log: '.(string) @file_get_contents($logPath);
+            $applicationLogs = glob(storage_path('logs/*.log')) ?: [];
+            $applicationLogTail = $applicationLogs !== []
+                ? substr((string) @file_get_contents($applicationLogs[count($applicationLogs) - 1]), -12000)
+                : '(no application log file)';
+            $diagnostics = 'HTTP outcomes: '.json_encode($outcomes)
+                .' Server log: '.(string) @file_get_contents($logPath)
+                .' Application log tail: '.$applicationLogTail;
 
             $this->assertSame([0, 0], $exitCodes, 'Both HTTP workers must finish without infrastructure errors: '.$diagnostics);
             $this->assertCount(1, array_filter($statuses, static fn (string $value): bool => $value === '200'), $diagnostics);
