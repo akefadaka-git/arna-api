@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Finance\\Services;
+namespace MaaleArna\Arna\Core\Domains\Finance\Services;
 
-use Illuminate\\Support\\Facades\\DB;
-use Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
  * Database-enforced, tenant-scoped ownership claim for one economic effect.

@@ -249,4 +249,89 @@ final class FinanceWalletLoanSourceEventAdapterTest extends TestCase
             }
         }
     }
+
+    #[Test]
+    public function cross_source_reuse_of_one_economic_effect_claim_is_rejected_and_kept_quarantined(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $inbox = app(FinanceSubledgerInboxService::class);
+        $effectKey = 'shared-cash-effect:tenant:' . (string) $tenant->id . ':payment:901';
+
+        $walletEvent = new FinanceSourceEventEnvelope(
+            tenantId: (int) $tenant->id,
+            sourceType: JournalSourceType::WALLET->value,
+            sourceAggregateType: 'wallet',
+            sourceAggregateId: '701',
+            sourceTransactionId: '901',
+            sourceEventId: 'wallet-payment:901',
+            sourceEventVersion: '1',
+            eventType: 'wallet.payment.received',
+            occurredAt: '2026-12-01T10:00:00+00:00',
+            effectiveAt: '2026-12-01T10:00:00+00:00',
+            correlationId: 'loan:501',
+            causationId: null,
+            reversalOfEventId: null,
+            currency: 'ETB',
+            evidenceRefs: [],
+            payload: ['economic_effect' => ['owner' => 'wallet', 'kind' => 'cash_settlement'], 'amount' => '50.0000'],
+            economicEffectKey: $effectKey,
+        );
+        $inbox->receiveEnvelope($walletEvent);
+
+        $loanEvent = new FinanceSourceEventEnvelope(
+            tenantId: (int) $tenant->id,
+            sourceType: JournalSourceType::LOAN->value,
+            sourceAggregateType: 'loan',
+            sourceAggregateId: '501',
+            sourceTransactionId: '901',
+            sourceEventId: 'loan-repayment:901',
+            sourceEventVersion: '1',
+            eventType: 'loan.repayment.recorded',
+            occurredAt: '2026-12-01T10:00:00+00:00',
+            effectiveAt: '2026-12-01T10:00:00+00:00',
+            correlationId: 'loan:501',
+            causationId: null,
+            reversalOfEventId: null,
+            currency: 'ETB',
+            evidenceRefs: [],
+            payload: ['economic_effect' => ['owner' => 'loan', 'kind' => 'cash_settlement'], 'amount' => '50.0000'],
+            economicEffectKey: $effectKey,
+        );
+
+        try {
+            $inbox->receiveEnvelope($loanEvent);
+            $this->fail('A second source must not claim the same economic effect.');
+        } catch (ConflictHttpException) {
+            $this->assertSame(1, DB::table('finance_economic_effect_claims')->where('tenant_id', $tenant->id)->count());
+        }
+
+        $this->assertSame(1, FinanceInboxEvent::query()->where('tenant_id', $tenant->id)->count());
+        $this->assertSame(FinanceInboxEvent::QUARANTINED, FinanceInboxEvent::query()->firstOrFail()->status);
+        $this->assertSame(0, JournalEntry::query()->count());
+    }
+
+    #[Test]
+    public function same_owner_claim_replay_is_idempotent_but_changed_effect_payload_is_rejected(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $claims = app(\\MaaleArna\\Arna\\Core\\Domains\\Finance\\Services\\FinanceEconomicEffectClaimService::class);
+        $args = [
+            'tenantId' => (int) $tenant->id,
+            'economicEffectKey' => 'wallet-cash-settlement:' . (string) $tenant->id . ':payment:902',
+            'sourceType' => JournalSourceType::WALLET->value,
+            'sourceTransactionId' => '902',
+            'sourceEventId' => 'wallet-payment:902',
+            'effectKind' => 'cash_settlement',
+        ];
+
+        $first = $claims->claim(...$args, effectPayload: ['amount' => '20.0000', 'currency' => 'ETB']);
+        $replay = $claims->claim(...$args, effectPayload: ['currency' => 'ETB', 'amount' => '20.0000']);
+        $this->assertTrue($first['created']);
+        $this->assertTrue($replay['idempotent_replay']);
+
+        $this->expectException(ConflictHttpException::class);
+        $claims->claim(...$args, effectPayload: ['amount' => '21.0000', 'currency' => 'ETB']);
+    }
+
+
 }

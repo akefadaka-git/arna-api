@@ -412,4 +412,36 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
             throw new \RuntimeException('Timed out waiting for GL-20 worker synchronization: ' . basename($path));
         }
     }
+
+    #[Test]
+    public function concurrent_wallet_and_loan_claims_for_one_effect_commit_exactly_one_owner(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $claim = static fn (string $source, string $transaction, string $event) =>
+            app(\\MaaleArna\\Arna\\Core\\Domains\\Finance\\Services\\FinanceEconomicEffectClaimService::class)->claim(
+                tenantId: (int) $tenant->id,
+                economicEffectKey: 'gl20-shared-effect:' . (string) $tenant->id . ':payment:991',
+                sourceType: $source,
+                sourceTransactionId: $transaction,
+                sourceEventId: $event,
+                effectKind: 'cash_settlement',
+                effectPayload: ['amount' => '75.0000', 'currency' => 'ETB'],
+            );
+
+        $results = $this->raceWithRowLock(
+            'tenants',
+            (int) $tenant->id,
+            static fn () => $claim('wallet', '991', 'wallet-payment:991'),
+            static fn () => $claim('loan', '991', 'loan-repayment:991'),
+        );
+
+        $this->assertSame(1, count(array_filter($results, static fn (array $result): bool => $result['outcome'] === 'success')));
+        $this->assertSame(1, count(array_filter($results, static fn (array $result): bool => $result['outcome'] === 'exception')));
+        $this->assertSame(1, DB::table('finance_economic_effect_claims')
+            ->where('tenant_id', $tenant->id)
+            ->where('economic_effect_key', 'gl20-shared-effect:' . (string) $tenant->id . ':payment:991')
+            ->count());
+    }
+
+
 }
