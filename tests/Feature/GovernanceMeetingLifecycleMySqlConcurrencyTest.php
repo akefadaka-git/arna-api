@@ -16,10 +16,25 @@ final class GovernanceMeetingLifecycleMySqlConcurrencyTest extends TestCase
 {
     public function test_two_independent_mysql_sessions_cannot_start_the_same_meeting_version_twice(): void
     {
-        if (DB::connection()->getDriverName() !== 'mysql'
-            || ! function_exists('pcntl_fork')
-            || getenv('ARNA_RUN_MYSQL_CONCURRENCY') !== '1') {
+        if (! function_exists('pcntl_fork') || getenv('ARNA_RUN_MYSQL_CONCURRENCY') !== '1') {
             $this->markTestSkipped('Requires the dedicated MySQL concurrency workflow and pcntl.');
+        }
+
+        // phpunit.xml intentionally forces SQLite for the hermetic suite.
+        // This test opts into a separate, disposable MySQL connection so its
+        // lock race is real even under that global PHPUnit configuration.
+        $mysql = config('database.connections.mysql');
+        $mysql['host'] = getenv('ARNA_MYSQL_HOST') ?: '127.0.0.1';
+        $mysql['port'] = getenv('ARNA_MYSQL_PORT') ?: '3306';
+        $mysql['database'] = getenv('ARNA_MYSQL_DATABASE') ?: 'arna_ci';
+        $mysql['username'] = getenv('ARNA_MYSQL_USERNAME') ?: 'arna_ci';
+        $mysql['password'] = getenv('ARNA_MYSQL_PASSWORD') ?: 'arna_ci_password';
+        config(['database.connections.governance_concurrency_mysql' => $mysql]);
+        DB::setDefaultConnection('governance_concurrency_mysql');
+        DB::purge('governance_concurrency_mysql');
+
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('The configured meeting concurrency connection is not MySQL.');
         }
 
         $suffix = bin2hex(random_bytes(5));
