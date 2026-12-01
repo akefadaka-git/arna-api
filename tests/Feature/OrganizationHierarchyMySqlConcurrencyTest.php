@@ -91,7 +91,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         // PHPUnit deliberately uses the null logger. The child HTTP server
         // receives its own environment below; do not mutate the parent process.
         $parentLogChannel = config('logging.default');
-        $this->assertSame('null', $parentLogChannel, 'The PHPUnit parent process must retain its null logging configuration.');
+        $this->assertNull($parentLogChannel, 'The PHPUnit parent process must retain its null logging configuration.');
 
         $port = random_int(19000, 24000);
         $logPath = tempnam(sys_get_temp_dir(), 'arna-org-server-');
