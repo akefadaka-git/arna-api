@@ -149,7 +149,12 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                         file_put_contents($resultPaths[$index], json_encode($result, JSON_THROW_ON_ERROR));
                         exit(0);
                     } catch (\Throwable $exception) {
-                        file_put_contents($resultPaths[$index], 'error:'.$exception::class);
+                        file_put_contents($resultPaths[$index], json_encode([
+                            'status' => 0,
+                            'body' => '',
+                            'curl_error' => '',
+                            'worker_error' => $exception::class.': '.$exception->getMessage(),
+                        ], JSON_THROW_ON_ERROR));
                         exit(3);
                     }
                 }
@@ -237,9 +242,9 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         ]);
     }
 
-    /** @param array<string, int|string> $payload */
-    /** @param array<string, int|string> $payload
-     *  @return array{status:int, body:string, curl_error:string}
+    /**
+     * @param array<string, int|string> $payload
+     * @return array{status:int, body:string, curl_error:string}
      */
     private function sendUpdate(int $port, string $token, int $tenantId, int $unitId, array $payload): array
     {
@@ -261,10 +266,9 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
         $error = curl_error($handle);
         curl_close($handle);
-        if ($status === 0) {
-            throw new RuntimeException('Organization update HTTP request failed: '.$error);
-        }
-
+        // Preserve transport failures as structured evidence too. The parent
+        // process reports status 0, any partial response body, and curl error
+        // alongside both workers' results and the HTTP server log.
         return ['status' => $status, 'body' => substr((string) $body, 0, 2000), 'curl_error' => $error];
     }
 
