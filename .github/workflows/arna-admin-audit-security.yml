@@ -7,6 +7,10 @@ on:
         description: "Exact 40-character commit SHA to verify"
         required: true
         type: string
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/arna-admin-audit-security.yml"
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
@@ -32,6 +36,7 @@ concurrency:
 
 jobs:
   admin-audit-security:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, 'ARNA-A4-EXACT-SHA-DISPATCH')
     name: PHP 8.3 Admin audit/security feature tests
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -39,11 +44,11 @@ jobs:
       - name: Checkout exact PR head
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.target_sha || (github.event_name == 'push' && contains(github.event.head_commit.message, 'ARNA-A4-EXACT-SHA-DISPATCH') && '4c44b77ec16fe310c730801ba48d25f9965efac4') || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Verify exact revision
         env:
-          EXPECTED_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_SHA: ${{ inputs.target_sha || (github.event_name == 'push' && contains(github.event.head_commit.message, 'ARNA-A4-EXACT-SHA-DISPATCH') && '4c44b77ec16fe310c730801ba48d25f9965efac4') || github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           [[ "$EXPECTED_SHA" =~ ^[[:xdigit:]]{40}$ ]]

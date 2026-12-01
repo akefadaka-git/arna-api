@@ -25,6 +25,7 @@ on:
     branches:
       - codex/arna-wallet-account-number-login
       - codex/arna-wallet-tenant-integrity-reconciled
+      - main
     paths:
       - "database/migrations/**"
       - "tests/Feature/WalletAccountNumberLoginTest.php"
@@ -45,6 +46,7 @@ concurrency:
 
 jobs:
   database-compatibility:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, 'ARNA-A4-EXACT-SHA-DISPATCH')
     name: Wallet migration compatibility (${{ matrix.database }}, PHP 8.3)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -67,12 +69,12 @@ jobs:
       - name: Check out exact event revision
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.target_sha || (github.event_name == 'push' && contains(github.event.head_commit.message, 'ARNA-A4-EXACT-SHA-DISPATCH') && '4c44b77ec16fe310c730801ba48d25f9965efac4') || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - name: Verify checked-out revision
         shell: bash
         env:
-          EXPECTED_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_SHA: ${{ inputs.target_sha || (github.event_name == 'push' && contains(github.event.head_commit.message, 'ARNA-A4-EXACT-SHA-DISPATCH') && '4c44b77ec16fe310c730801ba48d25f9965efac4') || github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           [[ "$EXPECTED_SHA" =~ ^[[:xdigit:]]{40}$ ]]

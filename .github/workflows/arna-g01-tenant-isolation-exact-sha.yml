@@ -2,7 +2,9 @@ name: ARNA G-01 tenant isolation regression gate
 
 on:
   push:
-    branches: [audit/g01-tenant-isolation-exact-sha]
+    branches: [audit/g01-tenant-isolation-exact-sha, main]
+    paths:
+      - ".github/workflows/arna-g01-tenant-isolation-exact-sha.yml"
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -21,6 +23,7 @@ concurrency:
 
 jobs:
   tenant-isolation:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, 'ARNA-A4-EXACT-SHA-DISPATCH')
     name: Exact-SHA isolated tenant security suites
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -35,12 +38,12 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       LOG_CHANNEL: null
-      EXPECTED_TEST_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+      EXPECTED_TEST_SHA: ${{ inputs.target_sha || (github.event_name == 'push' && contains(github.event.head_commit.message, 'ARNA-A4-EXACT-SHA-DISPATCH') && '4c44b77ec16fe310c730801ba48d25f9965efac4') || github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Check out exact proposed pull-request head
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.target_sha || (github.event_name == 'push' && contains(github.event.head_commit.message, 'ARNA-A4-EXACT-SHA-DISPATCH') && '4c44b77ec16fe310c730801ba48d25f9965efac4') || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - name: Verify exact tested head revision
