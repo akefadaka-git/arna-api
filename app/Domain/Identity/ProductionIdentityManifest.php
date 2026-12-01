@@ -65,20 +65,24 @@ final class ProductionIdentityManifest
                 $counts[$disposition]++;
             }
 
+            $tenantKey = isset($record['tenant_id']) ? (string) $record['tenant_id'] : '';
+            $sourceReferenceKey = isset($record['source_reference']) ? (string) $record['source_reference'] : '';
             $sourceKey = isset($record['source_record_key']) ? (string) $record['source_record_key'] : '';
+            $compositeSourceKey = $tenantKey . '|' . $sourceReferenceKey . '|' . $sourceKey;
             if ($sourceKey !== '') {
-                if (isset($seenSourceKeys[$sourceKey])) {
-                    $errors[] = "Record {$row}: duplicate source_record_key '{$sourceKey}'.";
+                if (isset($seenSourceKeys[$compositeSourceKey])) {
+                    $errors[] = "Record {$row}: duplicate source_record_key '{$sourceKey}' for this tenant and source reference.";
                 }
-                $seenSourceKeys[$sourceKey] = true;
+                $seenSourceKeys[$compositeSourceKey] = true;
             }
 
             $shareholderNumber = isset($record['shareholder_number']) ? (string) $record['shareholder_number'] : '';
+            $compositeShareholderNumber = $tenantKey . '|' . $shareholderNumber;
             if ($shareholderNumber !== '') {
-                if (isset($seenShareholderNumbers[$shareholderNumber])) {
-                    $errors[] = "Record {$row}: duplicate shareholder_number '{$shareholderNumber}'.";
+                if (isset($seenShareholderNumbers[$compositeShareholderNumber])) {
+                    $errors[] = "Record {$row}: duplicate shareholder_number '{$shareholderNumber}' in this tenant.";
                 }
-                $seenShareholderNumbers[$shareholderNumber] = true;
+                $seenShareholderNumbers[$compositeShareholderNumber] = true;
             }
 
             $tenantId = $record['tenant_id'] ?? null;
@@ -93,7 +97,23 @@ final class ProductionIdentityManifest
                 }
             }
 
+            $nameLimits = [
+                'first_name_am' => 100, 'first_name_en' => 100,
+                'father_name_am' => 100, 'father_name_en' => 100,
+                'grandfather_name_am' => 100, 'grandfather_name_en' => 100,
+                'entity_name_am' => 200, 'entity_name_en' => 200,
+            ];
+            foreach ($nameLimits as $nameField => $maxLength) {
+                if (array_key_exists($nameField, $record) && $record[$nameField] !== null
+                    && (! is_string($record[$nameField]) || mb_strlen($record[$nameField]) > $maxLength)) {
+                    $errors[] = "Record {$row}: {$nameField} must be a string of at most {$maxLength} characters.";
+                }
+            }
+
             if ($type === 'individual') {
+                if ($this->hasName($record, ['entity_name_am', 'entity_name_en'])) {
+                    $errors[] = "Record {$row}: individual records cannot contain legal-entity names.";
+                }
                 if (! $this->hasName($record, ['first_name_am', 'father_name_am', 'grandfather_name_am', 'first_name_en', 'father_name_en', 'grandfather_name_en'])) {
                     $errors[] = "Record {$row}: individual requires at least one name component.";
                 }
