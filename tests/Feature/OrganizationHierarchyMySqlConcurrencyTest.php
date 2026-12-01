@@ -152,9 +152,17 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
              ."    file_put_contents(".var_export($driverLogPath, true).", json_encode(\$record, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR).PHP_EOL, FILE_APPEND | LOCK_EX);\n"
             ."});\n";
         file_put_contents($driverProbePath, $driverProbe);
+        // Use an explicit router wrapper rather than auto_prepend_file: the
+        // PHP CLI server's multi-worker mode did not execute the prepend probe
+        // in the request workers on the exact-SHA MySQL run.
+        $routerPath = tempnam(sys_get_temp_dir(), 'arna-org-router-');
+        $routerScript = "<?php\n"
+            ."require ".var_export($driverProbePath, true).";\n"
+            ."require ".var_export(public_path('index.php'), true).";\n";
+        file_put_contents($routerPath, $routerScript);
 
         $server = proc_open(
-            [PHP_BINARY, '-d', 'variables_order=EGPCS', '-d', 'auto_prepend_file='.$driverProbePath, '-S', '127.0.0.1:'.$port, '-t', public_path(), public_path('index.php')],
+            [PHP_BINARY, '-d', 'variables_order=EGPCS', '-S', '127.0.0.1:'.$port, '-t', public_path(), $routerPath],
             $descriptors,
             $pipes,
             base_path(),
@@ -164,6 +172,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             @unlink($logPath);
             @unlink($driverProbePath);
             @unlink($driverLogPath);
+            @unlink($routerPath);
             throw new RuntimeException('Could not start the local HTTP server for Organization concurrency requests.');
         }
 
@@ -328,6 +337,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             @unlink($logPath);
             @unlink($driverProbePath);
             @unlink($driverLogPath);
+            @unlink($routerPath);
         }
     }
 
