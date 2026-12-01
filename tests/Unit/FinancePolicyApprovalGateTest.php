@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use LogicException;
 use MaaleArna\Arna\Core\Domains\Finance\Contracts\FinanceApprovalAuthorityResolverContract;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinancePolicyApprovalGate;
 use MaaleArna\Arna\Core\Domains\Finance\Services\UnresolvedFinanceApprovalAuthorityResolver;
@@ -43,7 +44,7 @@ final class FinancePolicyApprovalGateTest extends TestCase
         $resolver = new class implements FinanceApprovalAuthorityResolverContract {
             public function resolve(array $evidence): array
             {
-                self::fail('Authority resolver must not run for an incomplete evidence envelope.');
+                throw new LogicException('Authority resolver must not run for an incomplete evidence envelope.');
             }
         };
 
