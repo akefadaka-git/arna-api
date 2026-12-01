@@ -32,6 +32,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'email_verified_at' => now(),
         ]);
         $user->tenants()->attach($tenant->id);
+        $this->grantWorkspaceApplicationAccess($user);
 
         $entryPermission = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
@@ -79,6 +80,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'email_verified_at' => now(),
         ]);
         $user->tenants()->attach($tenant->id);
+        $this->grantWorkspaceApplicationAccess($user);
 
         $financeApp = PlatformApplication::create([
             'name_am' => 'Finance',
@@ -171,6 +173,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
         $otherTenant = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
         $user->tenants()->attach($tenant->id);
+        $this->grantWorkspaceApplicationAccess($user);
 
         $entryPermission = Permission::factory()->create([
             'slug' => 'dashboard.executive.view', 'scope' => 'tenant',
@@ -230,6 +233,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
         $otherTenant = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
         $user->tenants()->attach($tenant->id);
+        $this->grantWorkspaceApplicationAccess($user);
 
         $entryPermission = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
@@ -284,6 +288,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
         $user->tenants()->attach($tenant->id);
+        $this->grantWorkspaceApplicationAccess($user);
 
         $entryPermission = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
@@ -327,6 +332,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
         $user->tenants()->attach($tenant->id);
+        $this->grantWorkspaceApplicationAccess($user);
 
         $peopleApp = PlatformApplication::create([
             'name_am' => 'People',
@@ -424,6 +430,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'email_verified_at' => now(),
         ]);
         $user->tenants()->attach($tenant->id);
+        $this->grantWorkspaceApplicationAccess($user);
 
         $entryPermission = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
@@ -450,4 +457,17 @@ final class ExecutiveOverviewRouteTest extends TestCase
         $response->assertForbidden()
             ->assertJsonPath('error.code', 'AUTH_PERMISSION_DENIED');
     }
+    private function grantWorkspaceApplicationAccess(User $user): void
+    {
+        PlatformApplication::query()->firstOrCreate(
+            ['slug' => 'app'],
+            ['name_am' => 'ዓርና ወርክስፔስ', 'name_en' => 'ARNA Workspace', 'domain' => 'app.maalearna.com.et', 'is_active' => true],
+        );
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'app.app.access'],
+            ['name_am' => 'የወርክስፔስ መዳረሻ', 'name_en' => 'Workspace application access', 'scope' => 'global', 'is_active' => true],
+        );
+        $user->permissions()->syncWithoutDetaching([$permission->id]);
+    }
+
 }
