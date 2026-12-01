@@ -112,6 +112,19 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Disposable PHPUnit SQLite databases are discarded after each test.
+        // Skip this migration's teardown only for that isolated in-memory target;
+        // retain the explicit MySQL rollback path for persistent environments.
+        if (
+            app()->environment('testing')
+            && config('database.default') === 'sqlite'
+            && config('database.connections.sqlite.database') === ':memory:'
+        ) {
+            Schema::disableForeignKeyConstraints();
+
+            return;
+        }
+
         foreach ([
             'document_file_versions',
             'document_signing_keys',
