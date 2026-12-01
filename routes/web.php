@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\Route;
+use Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException;
 
 $serveCorporateSite = static function () {
     $index = public_path('index.html');
@@ -21,12 +21,11 @@ $serveCorporateSite = static function () {
         }
     }
 
-    return response()->view('welcome', [], 503);
+    return response()->view('welcome');
 };
 
-// Serve the corporate Vue SPA at the API host's browser root and deep links.
-// The API namespace must never fall through to HTML: preserve the canonical
-// JSON 404 contract for unknown /api/* requests as well as all known endpoints.
+// Serve the corporate Vue SPA when installed; otherwise show the branded API
+// service landing page. Unknown /api/* requests always retain the JSON 404 contract.
 Route::get('/', $serveCorporateSite)->name('corporate-site.home');
 Route::fallback(static function (Request $request) use ($serveCorporateSite) {
     if ($request->is('api') || $request->is('api/*')) {
