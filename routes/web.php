@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Route;
-use Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 $serveCorporateSite = static function () {
     $index = public_path('index.html');
