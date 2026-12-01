@@ -24,6 +24,9 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         $submitter = $this->tenantActor($tenant, 'shareholder.register_evidence.submit');
+        // Give this fixture both capabilities so the policy's actor-separation
+        // rule, rather than the permission gate, is what rejects self-review.
+        $this->grantPermission($submitter, 'shareholder.register_evidence.verify');
         $verifier = $this->tenantActor($tenant, 'shareholder.register_evidence.verify');
         $service = app(ShareholderRegisterEvidenceService::class);
 
@@ -101,9 +104,8 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
         try {
             $service->decide((int) $evidence->id, $otherVerifier, (int) $otherTenant->id, 1, 'verify', 'Cross-tenant attempt.');
             self::fail('Evidence must not be visible across tenants.');
-        } catch (\Illuminate\Auth\Access\AuthorizationException) {
-            // The authorization layer rejects a caller-supplied tenant that
-            // does not match the trusted request tenant before record lookup.
+        } catch (\RuntimeException $exception) {
+            self::assertStringContainsString('not found in this tenant', $exception->getMessage());
         }
 
         $service->decide((int) $evidence->id, $verifier, (int) $tenant->id, 1, 'reject', 'Source reference is incomplete.');
@@ -140,6 +142,29 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
         $this->expectException(\LogicException::class);
         $decision->note = 'Tampered decision';
         $decision->save();
+    }
+
+    private function grantPermission(User $actor, string $permissionSlug): void
+    {
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => $permissionSlug],
+            [
+                'name_am' => $permissionSlug,
+                'name_en' => $permissionSlug,
+                'description_am' => $permissionSlug,
+                'description_en' => $permissionSlug,
+                'category' => 'shareholder_register',
+                'scope' => 'tenant',
+                'tenant_id' => null,
+                'application_id' => null,
+                'is_active' => true,
+                'is_system' => false,
+            ],
+        );
+        $actor->permissions()->syncWithoutDetaching([$permission->id => [
+            'assigned_at' => now(),
+            'assigned_by' => $actor->id,
+        ]]);
     }
 
     private function tenantActor(Tenant $tenant, string $permissionSlug): User
