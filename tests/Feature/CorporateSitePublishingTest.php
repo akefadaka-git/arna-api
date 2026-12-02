@@ -1001,6 +1001,44 @@ final class CorporateSitePublishingTest extends TestCase
     }
 
 
+    public function test_page_author_and_latest_editor_cannot_publish_and_reviewer_notes_are_audited(): void
+    {
+        $author = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+        $editor = $this->corporateSiteReviewer();
+        $reviewer = $this->corporateSiteReviewer();
+        $page = CorporateSitePage::query()->create([
+            'page_key' => 'publication-separation-page',
+            'slug_am' => 'publication-separation-am',
+            'slug_en' => 'publication-separation-en',
+            'translations' => ['am' => ['title' => 'ገጽ'], 'en' => ['title' => 'Page']],
+            'created_by' => $author->id,
+            'updated_by' => $editor->id,
+        ]);
+        $page->forceFill(['status' => 'approved', 'reviewed_by' => $reviewer->id])->save();
+
+        Sanctum::actingAs($author);
+        $this->postJson('/api/admin/corporate-site/pages/' . $page->id . '/publish', [
+            'expected_version' => 1,
+        ])->assertForbidden();
+
+        Sanctum::actingAs($editor);
+        $this->postJson('/api/admin/corporate-site/pages/' . $page->id . '/publish', [
+            'expected_version' => 1,
+        ])->assertForbidden();
+
+        Sanctum::actingAs($reviewer);
+        $this->postJson('/api/admin/corporate-site/pages/' . $page->id . '/request_changes', [
+            'expected_version' => 1,
+            'moderation_note' => 'Please correct the public disclosure wording.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'changes_requested')
+            ->assertJsonPath('data.version', 2);
+
+        $this->getJson('/api/admin/corporate-site/pages/' . $page->id . '/history')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.new_values.moderation_note', 'Please correct the public disclosure wording.');
+    }
+
     public function test_latest_page_editor_cannot_approve_their_own_version(): void
     {
         $author = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
