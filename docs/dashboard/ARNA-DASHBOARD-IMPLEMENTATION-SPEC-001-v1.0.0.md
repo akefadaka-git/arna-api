@@ -453,12 +453,12 @@ The first bounded registry and directory slice is in implementation PRs based di
 
 | Repository | PR | Branch | Exact current candidate head | Base | Compare |
 |---|---:|---|---|---|---|
-| API | [#269](https://github.com/akefadaka-git/arna-api/pull/269) | `feat/dashboard-a3-registry-composition` | `e3eabf119fdfb2deac792b27e2b48c98b068ccd6` | `25aeec0733751de6f44b831661b77dfc0b5aca7e` | 12 ahead / 0 behind |
+| API | [#269](https://github.com/akefadaka-git/arna-api/pull/269) | `feat/dashboard-a3-registry-composition` | `1b1cb9ca14b10a7d1ca34200497293cc6672ee17` | `25aeec0733751de6f44b831661b77dfc0b5aca7e` | 14 ahead / 0 behind |
 | App | [#162](https://github.com/akefadaka-git/arna-app/pull/162) | `feat/dashboard-a3-registry-composition` | `157f5791958f7c7a0d3eac612345c1a790e882ea` | `d198bfbe90bc79f1a7d5d00142274782fcc6bf6b` | 12 ahead / 0 behind |
 
 ### 16.1 Delivered in this increment
 
-- API adds a versioned DB01–DB30 family catalogue. DB02 is the only enabled family and is explicitly partial, representing the already-existing Executive Overview compatibility slice. DB01 and DB03–DB30 remain disabled.
+- API adds a versioned DB01–DB30 family catalogue with stable keys aligned to the canonical family names. DB02 is the only enabled family and is explicitly partial, representing the already-existing Executive Overview compatibility slice. DB01 and DB03–DB30 remain disabled.
 - API adds metadata-only `GET /api/dashboard/v1/registry`. It requires Sanctum authentication, tenant membership and `dashboard.executive.view`; the controller also applies the frozen `ExecutiveOverviewAccessPolicy`. It returns only enabled family metadata, never widget values.
 - App adds a separate `/dashboards` directory route and role/permission-gated navigation entry. It consumes the API registry; it does not duplicate the 30-family catalogue. It clears directory state on identity/tenant changes and cancels stale requests.
 - Existing `/dashboard` remains the feature launcher. Existing `/executive-overview` and its audience/widget authorization remain unchanged.
