@@ -52,6 +52,15 @@ final class RolePermissionGrants
         'governance.proxy.suspend',
         'governance.proxy.revoke',
         'governance.proxy.audit.view',
+        // Election committee authority is separately governed and must
+        // never be inherited through wildcard or scope-based platform grants.
+        'governance.election.committee.administer',
+        'governance.election.committee.view',
+        'governance.election.committee.appoint',
+        'governance.election.committee.revoke',
+        'governance.election.committee.conflict.declare',
+        'governance.election.committee.decide',
+        'governance.election.committee.audit.view',
     ];
 
     public const MAP = [

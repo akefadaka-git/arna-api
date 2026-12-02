@@ -14,7 +14,7 @@ final class GovernanceSeeder extends Seeder
     /**
      * Run the database seeds.
      *
-     * Chains the four Governance seeders in dependency order. The order is
+     * Chains the five Governance seeders in dependency order. The order is
      * dictated by the application and permission foreign-key references:
      *
      *   · `app.governance.access` references the
@@ -35,6 +35,7 @@ final class GovernanceSeeder extends Seeder
             GovernanceApplicationSeeder::class,
             GovernancePermissionsSeeder::class,
             ProxyPermissionsSeeder::class,
+            GovernanceElectionCommitteePermissionsSeeder::class,
             GovernanceRolesSeeder::class,
         ]);
     }

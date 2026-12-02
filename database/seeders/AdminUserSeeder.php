@@ -47,7 +47,6 @@ final class AdminUserSeeder extends Seeder
      */
     public function seed(Tenant $tenant, array $roles): array
     {
-        \Database\Seeders\Support\DemoSeederGuard::assertAllowed();
         /*
          * Upsert both admins. The order matters: the super
          * administrator is created first so that it can be passed
@@ -206,10 +205,9 @@ final class AdminUserSeeder extends Seeder
          * on the User model. The password is NOT in this array — it
          * is assigned directly below, since the model guards it.
          *
-         * email_verified_at is set to now() unconditionally. The
-         * bootstrap admin's email is considered verified by the act
-         * of seeding — the operator who ran the seeder is the
-         * operator who controls the address.
+         * Email verification is intentionally not asserted by seeding.
+         * Existing verification state is preserved; new accounts must
+         * complete the application's normal verification process.
          */
         $fill = [
             'username'            => $definition['username'],
@@ -222,14 +220,15 @@ final class AdminUserSeeder extends Seeder
             'address'             => $definition['address'],
             'default_tenant_id'   => $tenant->id,
             'locale'              => $definition['locale'],
-            'is_active'           => $definition['is_active'],
-            'email_verified_at'   => now(),
         ];
 
         $user->fill($fill);
+        if ($isNew) {
+            $user->is_active = $definition['is_active'];
+        }
 
         /*
-         * New demo accounts receive a unique, unshared random secret.
+         * New production bootstrap accounts receive a unique, unshared random secret.
          * It is never displayed or returned; the account holder
          * establishes a usable password through email reset.
          * Existing account passwords are preserved on ordinary reseeds.
@@ -246,14 +245,16 @@ final class AdminUserSeeder extends Seeder
         if ($isNew && Schema::hasColumn('users', 'password_changed_at')) {
             $user->password_changed_at = null;
         }
-        if (Schema::hasColumn('users', 'last_login_at')) {
+        if ($isNew && Schema::hasColumn('users', 'last_login_at')) {
             $user->last_login_at = null;
         }
-        if (Schema::hasColumn('users', 'last_login_ip')) {
+        if ($isNew && Schema::hasColumn('users', 'last_login_ip')) {
             $user->last_login_ip = null;
         }
 
-        $user->save();
+        if ($user->isDirty()) {
+            $user->save();
+        }
 
         return $user;
     }

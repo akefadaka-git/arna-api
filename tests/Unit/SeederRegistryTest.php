@@ -75,13 +75,42 @@ final class SeederRegistryTest extends TestCase
         }
     }
 
+    public function test_default_baseline_execution_order_is_dependency_first_and_excludes_fixtures(): void
+    {
+        $this->assertSame([
+            \Database\Seeders\TenantSeeder::class,
+            \Database\Seeders\ApplicationSeeder::class,
+            \Database\Seeders\PermissionSeeder::class,
+            \Database\Seeders\RoleSeeder::class,
+            \Database\Seeders\RolePermissionSeeder::class,
+            \MaaleArna\Arna\Core\Domains\Shareholder\Database\Seeders\ShareholderPermissionsSeeder::class,
+            \MaaleArna\Arna\Core\Domains\Shareholder\Database\Seeders\ShareholderRolesSeeder::class,
+            \MaaleArna\Arna\Core\Domains\Wallet\Database\Seeders\WalletPermissionsSeeder::class,
+            \MaaleArna\Arna\Core\Domains\Wallet\Database\Seeders\WalletRolesSeeder::class,
+            \MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanPermissionsSeeder::class,
+            \MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanRolesSeeder::class,
+            \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceApplicationSeeder::class,
+            \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernancePermissionsSeeder::class,
+            \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyPermissionsSeeder::class,
+            \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceElectionCommitteePermissionsSeeder::class,
+            \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder::class,
+        ], SeederRegistry::baselineExecutionOrder());
+
+        $definitions = SeederRegistry::definitions();
+        $this->assertSame('baseline', $definitions[\MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceElectionCommitteePermissionsSeeder::class]['execution_mode']);
+        $this->assertSame('reference_only', $definitions[\MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceElectionCommitteePermissionsSeeder::class]['safety_classification']);
+        $this->assertNotContains(ArnaCoreSeeder::class, SeederRegistry::baselineExecutionOrder());
+        $this->assertNotContains(ShareClassSeeder::class, SeederRegistry::baselineExecutionOrder());
+        $this->assertNotContains(LoanProductRulesPolicySeeder::class, SeederRegistry::baselineExecutionOrder());
+    }
+
     public function test_default_database_seeder_is_only_described_as_a_baseline_orchestrator(): void
     {
         $definition = SeederRegistry::definitions()[DatabaseSeeder::class];
 
-        $this->assertSame('baseline', $definition['execution_mode']);
+        $this->assertSame('authoritative_initialization', $definition['execution_mode']);
         $this->assertSame('orchestrator_only', $definition['safety_classification']);
-        $this->assertSame([ArnaBaselineSeeder::class], $definition['prerequisites']);
+        $this->assertSame([ArnaCoreSeeder::class], $definition['prerequisites']);
         $this->assertSame([], $definition['tables_written']);
     }
 
@@ -89,14 +118,20 @@ final class SeederRegistryTest extends TestCase
     {
         $definitions = SeederRegistry::definitions();
 
-        $this->assertSame('development_fixture', $definitions[ArnaCoreSeeder::class]['execution_mode']);
-        $this->assertSame('destructive_fixture', $definitions[ArnaCoreSeeder::class]['safety_classification']);
-        $this->assertSame(['local', 'testing'], $definitions[ArnaCoreSeeder::class]['environment_eligibility']);
+        $this->assertSame('authoritative_initialization', $definitions[ArnaCoreSeeder::class]['execution_mode']);
+        $this->assertSame('orchestrator_only', $definitions[ArnaCoreSeeder::class]['safety_classification']);
+        $this->assertContains('production', $definitions[ArnaCoreSeeder::class]['environment_eligibility']);
+
+        $this->assertSame('authoritative_records', $definitions[\Database\Seeders\AdminUserSeeder::class]['safety_classification']);
+        $this->assertSame('authoritative_records', $definitions[\Database\Seeders\ShareholderSeeder::class]['safety_classification']);
 
         $this->assertSame('domain_reference', $definitions[ShareClassSeeder::class]['execution_mode']);
         $this->assertSame('controlled_reference', $definitions[ShareClassSeeder::class]['safety_classification']);
         $this->assertSame('domain_reference', $definitions[LoanProductRulesPolicySeeder::class]['execution_mode']);
         $this->assertSame('controlled_reference', $definitions[LoanProductRulesPolicySeeder::class]['safety_classification']);
+
+        $this->assertSame('authoritative_initialization', $definitions[\Database\Seeders\CorporateSiteBaselineSeeder::class]['execution_mode']);
+        $this->assertSame('reference_only', $definitions[\Database\Seeders\CorporateSiteBaselineSeeder::class]['safety_classification']);
     }
 
     public function test_validation_rejects_an_unregistered_prerequisite(): void

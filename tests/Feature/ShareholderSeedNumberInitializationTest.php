@@ -8,6 +8,8 @@ use Database\Seeders\ArnaCoreSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderNumberReconciler;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -15,15 +17,6 @@ use Tests\TestCase;
 final class ShareholderSeedNumberInitializationTest extends TestCase
 {
     use RefreshDatabase;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        // This class deliberately exercises the demo/bootstrap seeder.
-        // Make the test-only opt-in explicit rather than weakening the guard.
-        config(['app.demo_seeders_enabled' => true]);
-    }
 
     #[Test]
     public function fresh_migration_then_seed_assigns_numbers_reservations_aliases_and_next_sequence(): void
@@ -80,7 +73,7 @@ final class ShareholderSeedNumberInitializationTest extends TestCase
     }
 
     #[Test]
-    public function a_second_seed_fails_before_clearing_permanent_numbering_history(): void
+    public function a_second_seed_is_idempotent_and_preserves_permanent_numbering_history(): void
     {
         $firstExitCode = Artisan::call('db:seed', [
             '--class' => ArnaCoreSeeder::class,
@@ -89,36 +82,48 @@ final class ShareholderSeedNumberInitializationTest extends TestCase
 
         $this->assertSame(0, $firstExitCode, Artisan::output());
 
-        $before = [
-            'users' => DB::table('users')->count(),
-            'shareholders' => DB::table('shareholders')->count(),
-            'reservations' => DB::table('shareholder_number_reservations')->count(),
-            'aliases' => DB::table('shareholder_legacy_aliases')->count(),
-            'sequences' => DB::table('shareholder_number_sequences')->count(),
+        // Simulate real operational changes made after initial provisioning.
+        // A repeat seed must not reactivate, re-verify, reset credentials or erase login audit.
+        $admin = DB::table('users')->where('email', 'superadmin@maalearna.com.et')->first();
+        $this->assertNotNull($admin);
+        $adminChanges = [
+            'password' => Hash::make('existing-production-password'),
+            'is_active' => false,
+            'email_verified_at' => now()->subDay(),
+            'updated_at' => now(),
         ];
-
-        $caught = null;
-
-        try {
-            Artisan::call('db:seed', [
-                '--class' => ArnaCoreSeeder::class,
-                '--no-interaction' => true,
-            ]);
-        } catch (\RuntimeException $exception) {
-            $caught = $exception;
+        if (Schema::hasColumn('users', 'last_login_at')) {
+            $adminChanges['last_login_at'] = now()->subHour();
         }
+        if (Schema::hasColumn('users', 'last_login_ip')) {
+            $adminChanges['last_login_ip'] = '192.0.2.10';
+        }
+        DB::table('users')->where('id', $admin->id)->update($adminChanges);
 
-        $this->assertInstanceOf(\RuntimeException::class, $caught);
-        $this->assertStringContainsString(
-            'cannot clear and reseed shareholders after permanent numbering history exists',
-            $caught->getMessage(),
-        );
+        $shareholder = DB::table('shareholders')->whereNotNull('user_id')->first();
+        $this->assertNotNull($shareholder);
+        DB::table('shareholders')->where('id', $shareholder->id)->update([
+            'is_active' => false,
+            'updated_at' => now(),
+        ]);
 
-        $this->assertSame($before['users'], DB::table('users')->count());
-        $this->assertSame($before['shareholders'], DB::table('shareholders')->count());
-        $this->assertSame($before['reservations'], DB::table('shareholder_number_reservations')->count());
-        $this->assertSame($before['aliases'], DB::table('shareholder_legacy_aliases')->count());
-        $this->assertSame($before['sequences'], DB::table('shareholder_number_sequences')->count());
+        $beforeUsers = DB::table('users')->orderBy('id')->get()->toArray();
+        $beforeShareholders = DB::table('shareholders')->orderBy('id')->get()->toArray();
+        $beforeReservations = DB::table('shareholder_number_reservations')->orderBy('id')->get()->toArray();
+        $beforeAliases = DB::table('shareholder_legacy_aliases')->orderBy('id')->get()->toArray();
+        $beforeSequences = DB::table('shareholder_number_sequences')->orderBy('id')->get()->toArray();
+
+        $secondExitCode = Artisan::call('db:seed', [
+            '--class' => ArnaCoreSeeder::class,
+            '--no-interaction' => true,
+        ]);
+
+        $this->assertSame(0, $secondExitCode, Artisan::output());
+        $this->assertEquals($beforeUsers, DB::table('users')->orderBy('id')->get()->toArray());
+        $this->assertEquals($beforeShareholders, DB::table('shareholders')->orderBy('id')->get()->toArray());
+        $this->assertEquals($beforeReservations, DB::table('shareholder_number_reservations')->orderBy('id')->get()->toArray());
+        $this->assertEquals($beforeAliases, DB::table('shareholder_legacy_aliases')->orderBy('id')->get()->toArray());
+        $this->assertEquals($beforeSequences, DB::table('shareholder_number_sequences')->orderBy('id')->get()->toArray());
 
         $this->assertDatabaseHas('shareholder_number_sequences', [
             'next_number' => 101,
