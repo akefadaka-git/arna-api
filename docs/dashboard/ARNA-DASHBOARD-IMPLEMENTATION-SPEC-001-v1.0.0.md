@@ -477,9 +477,9 @@ The first bounded registry and directory slice is in implementation PRs based di
 - These runs preceded the final API/App delivery-status field alignment.
 
 **Current API candidate** `baf6f5b4a25809f9d57177336a72259c73e1e6cc`:
-- Exact-SHA verification run [46894658519]: brand-asset job SUCCESS; MySQL 8 clean-install/migration regression SUCCESS; isolated SQLite PHPUnit IN PROGRESS.
-- Full PHPUnit run [46894658551] pending.
-- Executive Overview A4 API security run [46894658582] pending.
+- Exact-SHA verification run [46894658519] SUCCESS — 2,238 tests, 9,368 assertions, 32 skipped; MySQL 8 clean-install/migration regression passed.
+- Full PHPUnit run [46894658551] IN PROGRESS.
+- Executive Overview A4 API security run [46894658582] IN PROGRESS.
 - Full clean-install MySQL run [46894658515] pending.
 
 **Current App candidate** `aaa5ab7bea8e5a7a010bc8034ed10c6492ae8043`:
