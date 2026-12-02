@@ -67,6 +67,10 @@ final class AuditSecurityTest extends TestCase
         // Attach user to tenant.
         $this->user->tenants()->attach($this->tenant->id);
 
+        // Seed the canonical permission catalogue required by audit/file tests.
+        $applications = app(\Database\Seeders\ApplicationSeeder::class)->seed();
+        app(\Database\Seeders\PermissionSeeder::class)->seed($applications);
+
         // Verify required models exist to prevent fatal crashes.
         $this->ensureModelsExist();
     }
