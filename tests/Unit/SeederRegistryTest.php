@@ -10,6 +10,8 @@ use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\Support\SeederRegistry;
 use InvalidArgumentException;
 use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductRulesPolicySeeder;
+use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder;
+use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceChartOfAccountsSeeder;
 use MaaleArna\Arna\Core\Domains\Shareholder\Database\Seeders\ShareClassSeeder;
 use RuntimeException;
 use Tests\TestCase;
@@ -113,9 +115,9 @@ final class SeederRegistryTest extends TestCase
         $this->assertSame([
             ArnaCoreSeeder::class,
             ShareClassSeeder::class,
-            \\MaaleArna\\Arna\\Core\\Domains\\Loan\\Database\\Seeders\\LoanProductsSeeder::class,
+            LoanProductsSeeder::class,
             LoanProductRulesPolicySeeder::class,
-            \\MaaleArna\\Arna\\Core\\Domains\\Finance\\Database\\Seeders\\FinanceChartOfAccountsSeeder::class,
+            FinanceChartOfAccountsSeeder::class,
         ], $definition['prerequisites']);
         $this->assertSame([], $definition['tables_written']);
     }
