@@ -586,7 +586,7 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function 
 
     // Versioned dashboard composition. Family audience and widget permissions
     // are resolved from current tenant-bound server-side records.
-    Route::get('/dashboard/v1/{family}/composition', [\\App\\Http\\Controllers\\DashboardCompositionController::class, 'show'])
+    Route::get('/dashboard/v1/{family}/composition', [\App\Http\Controllers\DashboardCompositionController::class, 'show'])
         ->where('family', 'DB[0-9]{2}')
         ->middleware('throttle:30,1')
         ->name('api.dashboard.composition');
