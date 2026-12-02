@@ -500,6 +500,7 @@ Route::middleware(['auth:sanctum', 'auth.application:admin', 'auth.permission:pu
     ->name('api.admin.corporate-site.pages.')
     ->group(static function (): void {
         Route::get('/', [CorporateSiteController::class, 'adminIndex'])->name('index');
+        Route::get('/{id}/history', [CorporateSiteController::class, 'history'])->whereNumber('id')->name('history');
         Route::post('/', [CorporateSiteController::class, 'adminStore'])->name('store');
         Route::put('/{id}', [CorporateSiteController::class, 'adminUpdate'])->whereNumber('id')->name('update');
         Route::post('/{id}/lifecycle', [CorporateSiteController::class, 'lifecycle'])->whereNumber('id')->name('lifecycle');
@@ -531,6 +532,7 @@ Route::middleware(['auth:sanctum', 'auth.application:admin', 'auth.permission:pu
     ->group(static function (): void {
         Route::post('/media', [CorporateSiteEntryController::class, 'uploadMedia'])->middleware('throttle:5,10')->name('media.store');
         Route::get('/entries', [CorporateSiteEntryController::class, 'adminEntries'])->name('entries.index');
+        Route::get('/entries/{id}/history', [CorporateSiteEntryController::class, 'history'])->whereNumber('id')->name('entries.history');
         Route::post('/entries', [CorporateSiteEntryController::class, 'adminStore'])->name('entries.store');
         Route::put('/entries/{id}', [CorporateSiteEntryController::class, 'adminUpdate'])->whereNumber('id')->name('entries.update');
         Route::post('/entries/{id}/lifecycle', [CorporateSiteEntryController::class, 'lifecycle'])->whereNumber('id')->name('entries.lifecycle');
