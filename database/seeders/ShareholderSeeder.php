@@ -521,9 +521,9 @@ final class ShareholderSeeder extends Seeder
 
         if ($existing !== null) {
             /*
-             * Existing register entry: update in place. The
-             * `updated_at` timestamp was set in $attributes above.
-             * The `created_at` column is left untouched.
+             * Existing register entry: update only fields whose
+             * canonical register values differ. The `updated_at`
+             * timestamp changes only when a real field changes.
              */
             $changes = collect($attributes)
                 ->filter(static fn ($value, string $column): bool => (string) ($existing->{$column} ?? '') !== (string) ($value ?? ''))
@@ -542,7 +542,6 @@ final class ShareholderSeeder extends Seeder
          * New register entry: insert with `created_at` set to now().
          * The `updated_at` column was already set in $attributes.
          */
-        $attributes['is_active'] = true;
         $attributes['is_active'] = true;
         $attributes['updated_at'] = now();
         $attributes['created_at'] = now();
