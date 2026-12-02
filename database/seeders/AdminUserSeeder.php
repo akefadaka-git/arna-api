@@ -205,10 +205,9 @@ final class AdminUserSeeder extends Seeder
          * on the User model. The password is NOT in this array — it
          * is assigned directly below, since the model guards it.
          *
-         * email_verified_at is set to now() unconditionally. The
-         * bootstrap admin's email is considered verified by the act
-         * of seeding — the operator who ran the seeder is the
-         * operator who controls the address.
+         * Email verification is intentionally not asserted by seeding.
+         * Existing verification state is preserved; new accounts must
+         * complete the application's normal verification process.
          */
         $fill = [
             'username'            => $definition['username'],
