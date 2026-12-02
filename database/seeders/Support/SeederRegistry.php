@@ -54,10 +54,17 @@ final class SeederRegistry
 
         $definitions = [
             \Database\Seeders\DatabaseSeeder::class => self::entry(
-                'platform', 'Laravel default entry point; runs only the approved non-destructive reference-data baseline.',
-                [], [\Database\Seeders\ArnaBaselineSeeder::class], 'baseline', 'orchestrator_only',
-                [], 'Delegates only; no direct table writes.', 'none', 'No identity, credential, shareholder or operational-cohort writes are delegated.',
-                'Identity provisioning requires a separate controlled process and approved source records.', $baseline
+                'platform', 'Laravel default entry point; executes the complete registered ARNA production initialization.',
+                [], [
+                    \Database\Seeders\ArnaCoreSeeder::class,
+                    \MaaleArna\Arna\Core\Domains\Shareholder\Database\Seeders\ShareClassSeeder::class,
+                    \MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder::class,
+                    \MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductRulesPolicySeeder::class,
+                    \MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceChartOfAccountsSeeder::class,
+                ], 'authoritative_initialization', 'orchestrator_only',
+                [], 'Delegates to every production seeder in dependency order; no direct table writes.', 'high',
+                'Repeatable initialization; existing credentials, published content, posted financial history and operator-managed loan products are preserved according to each seeder contract.',
+                'Owner authorization is required for the configured share-class, lending-policy and system chart catalogues. Active legal-entity source records are required for finance CoA.', $controlled
             ),
             \Database\Seeders\ArnaBaselineSeeder::class => self::entry(
                 'platform', 'Coordinates safe tenant, application, permission, role and domain RBAC reference data.',
