@@ -89,7 +89,6 @@ final class ShareholderSeeder extends Seeder
      */
     public function seed(Tenant $tenant, array $roles, User $superAdmin): array
     {
-        \Database\Seeders\Support\DemoSeederGuard::assertAllowed();
         /*
          * Read the register from the Data\ layer. See Unit S-1 for
          * the row shape. The register is a MAP keyed by SH-ID; the
@@ -398,14 +397,15 @@ final class ShareholderSeeder extends Seeder
             'address'             => $definition['address'] ?? null,
             'default_tenant_id'   => $tenant->id,
             'locale'              => 'am',
-            'is_active'           => true,
-            'email_verified_at'   => now(),
         ];
 
         $user->fill($fill);
+        if ($isNew) {
+            $user->is_active = true;
+        }
 
         /*
-         * New demo accounts receive unique random secrets. They are
+         * New production shareholder accounts receive unique random secrets. They are
          * never displayed or returned; account holders establish
          * usable passwords through the verified-email reset flow.
          * Existing account passwords are preserved on ordinary reseeds.
@@ -421,10 +421,10 @@ final class ShareholderSeeder extends Seeder
         if ($isNew && Schema::hasColumn('users', 'password_changed_at')) {
             $user->password_changed_at = null;
         }
-        if (Schema::hasColumn('users', 'last_login_at')) {
+        if ($isNew && Schema::hasColumn('users', 'last_login_at')) {
             $user->last_login_at = null;
         }
-        if (Schema::hasColumn('users', 'last_login_ip')) {
+        if ($isNew && Schema::hasColumn('users', 'last_login_ip')) {
             $user->last_login_ip = null;
         }
 
@@ -497,7 +497,6 @@ final class ShareholderSeeder extends Seeder
             'user_id'                => $isEntity ? null     : $user->id,
             'representative_user_id' => $isEntity ? $user->id : null,
 
-            'is_active'              => true,
             'updated_at'             => now(),
         ];
 
@@ -535,6 +534,7 @@ final class ShareholderSeeder extends Seeder
          * New register entry: insert with `created_at` set to now().
          * The `updated_at` column was already set in $attributes.
          */
+        $attributes['is_active'] = true;
         $attributes['created_at'] = now();
         DB::table('shareholders')->insert($attributes);
     }
