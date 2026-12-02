@@ -28,6 +28,8 @@ final class ArnaBaselineSeederTest extends TestCase
         // Reconcile the complete canonical identity cohort without fixture opt-in.
         $this->assertSame(102, DB::table('users')->count(), 'Production initialization must create two administrators and all 100 shareholder user identities.');
         $this->assertSame(100, DB::table('shareholders')->count(), 'Production initialization must create all 100 shareholder profile/register rows.');
+        $this->assertGreaterThan(0, DB::table('corporate_site_pages')->where('status', 'draft')->count(), 'Source-grounded corporate pages must be inserted as drafts.');
+        $this->assertSame(0, DB::table('corporate_site_pages')->where('status', 'published')->count(), 'Production initialization must never publish corporate content.');
         $this->assertGreaterThan(0, DB::table('tenants')->count());
         $this->assertGreaterThan(0, DB::table('platform_applications')->count());
         $this->assertGreaterThan(0, DB::table('permissions')->count());
