@@ -24,14 +24,10 @@ final class ArnaBaselineSeederTest extends TestCase
             $this->markTestSkipped('This integration test requires the disposable MySQL clean-install database.');
         }
 
-        if (! config('app.demo_seeders_enabled')) {
-            $this->markTestSkipped('The disposable CI database must explicitly enable demo seeding to create preservation fixtures.');
-        }
-
-        // migrate:fresh --seed has already invoked the default DatabaseSeeder.
-        // Prove that it provisions reference data only, not identities or financial assumptions.
-        $this->assertSame(0, DB::table('users')->count(), 'Default baseline must not create user identities.');
-        $this->assertSame(0, DB::table('shareholders')->count(), 'Default baseline must not create shareholder identities.');
+        // migrate:fresh --seed invokes the production initialization path.
+        // Reconcile the complete canonical identity cohort without fixture opt-in.
+        $this->assertSame(102, DB::table('users')->count(), 'Production initialization must create two administrators and all 100 shareholder user identities.');
+        $this->assertSame(100, DB::table('shareholders')->count(), 'Production initialization must create all 100 shareholder profile/register rows.');
         $this->assertGreaterThan(0, DB::table('tenants')->count());
         $this->assertGreaterThan(0, DB::table('platform_applications')->count());
         $this->assertGreaterThan(0, DB::table('permissions')->count());
@@ -49,9 +45,8 @@ final class ArnaBaselineSeederTest extends TestCase
             'Default baseline must not provision loan financial policies.',
         );
 
-        // Populate realistic existing user/shareholder data only in this
-        // disposable CI database. This destructive legacy seeder is never
-        // called by the production/default baseline.
+        // Re-run the additive production initializer to prove idempotency
+        // against the canonical user and shareholder source records.
         $exitCode = Artisan::call('db:seed', ['--class' => ArnaCoreSeeder::class, '--force' => true]);
         $this->assertSame(0, $exitCode, Artisan::output());
 
@@ -149,8 +144,8 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertSame($policySnapshot, $this->tableSnapshot('versioned_policies'));
         $this->assertSame(0, DB::table('loan_products')->whereNull('product_rules_policy_version_id')->count());
 
-        $this->assertGreaterThan(0, DB::table('users')->count());
-        $this->assertGreaterThan(0, DB::table('shareholders')->count());
+        $this->assertSame(102, DB::table('users')->count());
+        $this->assertSame(100, DB::table('shareholders')->count());
 
         // Reference catalogues are allowed to be added by the first baseline
         // run. Existing identities, shareholder register, financial and other
@@ -180,8 +175,8 @@ final class ArnaBaselineSeederTest extends TestCase
                 ->exists(),
             'Repeated baseline runs must preserve Owner-managed role-permission grants.',
         );
-        $this->assertGreaterThan(0, DB::table('users')->count());
-        $this->assertGreaterThan(0, DB::table('shareholders')->count());
+        $this->assertSame(102, DB::table('users')->count());
+        $this->assertSame(100, DB::table('shareholders')->count());
     }
 
     private function runDefaultSeeder(): void
