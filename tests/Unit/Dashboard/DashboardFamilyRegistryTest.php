@@ -44,7 +44,7 @@ final class DashboardFamilyRegistryTest extends TestCase
     }
 
     #[Test]
-    public function executive_overview_retains_its_frozen_entry_permission_without_activation(): void
+    public function executive_overview_retains_its_frozen_entry_permission_and_route(): void
     {
         $family = (new DashboardFamilyRegistry())->find('DB02');
 
@@ -63,7 +63,7 @@ final class DashboardFamilyRegistryTest extends TestCase
     }
 
     #[Test]
-    public function no_dashboard_is_enabled_until_provider_and_authorization_contracts_are_approved(): void
+    public function only_the_existing_executive_compatibility_slice_is_enabled(): void
     {
         $enabled = (new DashboardFamilyRegistry())->enabled();
         $this->assertCount(1, $enabled);
