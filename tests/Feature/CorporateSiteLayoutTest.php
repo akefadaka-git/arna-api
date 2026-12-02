@@ -230,6 +230,45 @@ final class CorporateSiteLayoutTest extends TestCase
     }
 
 
+
+    public function test_named_page_templates_can_be_reused_by_multiple_published_routes(): void
+    {
+        Sanctum::actingAs($this->reviewer());
+        $config = $this->config();
+        $config['components'] = [
+            ['id' => 'hero-1', 'type' => 'hero', 'visible' => true],
+            ['id' => 'quote-1', 'type' => 'quote', 'visible' => true],
+        ];
+        $config['template_library'] = ['corporate-standard' => ['hero-1', 'quote-1']];
+        $config['page_template_assignments'] = [
+            '/am/about' => 'corporate-standard',
+            '/en/about' => 'corporate-standard',
+        ];
+
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $config,
+        ])->assertOk()
+            ->assertJsonPath('data.draft_config.template_library.corporate-standard.0', 'hero-1')
+            ->assertJsonPath('data.draft_config.page_template_assignments./am/about', 'corporate-standard')
+            ->assertJsonPath('data.draft_config.page_template_assignments./en/about', 'corporate-standard');
+
+        $invalid = $config;
+        $invalid['page_template_assignments']['/am/contact'] = 'missing-template';
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 1,
+            'config' => $invalid,
+        ])->assertUnprocessable();
+
+        $invalid = $config;
+        $invalid['template_library']['corporate-standard'][] = 'missing-component';
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 1,
+            'config' => $invalid,
+        ])->assertUnprocessable();
+    }
+
+
     public function test_layout_admin_endpoints_require_the_existing_corporate_content_permission(): void
     {
         $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
