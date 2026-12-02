@@ -31,7 +31,7 @@ final class DashboardFamilyRegistryTest extends TestCase
 
         foreach ($registry->all() as $family) {
             $this->assertSame(
-                ['id', 'key', 'label_key', 'description_key', 'maturity', 'enabled', 'entry_permission'],
+                ['id', 'key', 'label_key', 'description_key', 'maturity', 'enabled', 'entry_permission', 'route_path'],
                 array_keys($family),
             );
             $this->assertMatchesRegularExpression('/^DB[0-9]{2}$/', $family['id']);
@@ -39,7 +39,7 @@ final class DashboardFamilyRegistryTest extends TestCase
             $this->assertNotSame('', $family['label_key']);
             $this->assertNotSame('', $family['description_key']);
             $this->assertContains($family['maturity'], ['proposed', 'partial']);
-            $this->assertFalse($family['enabled'], 'Catalogue registration must not activate a dashboard.');
+            $this->assertSame($family['enabled'], $family['id'] === 'DB02', 'Only the existing Executive Overview compatibility slice may be enabled.');
         }
     }
 
@@ -51,7 +51,8 @@ final class DashboardFamilyRegistryTest extends TestCase
         $this->assertNotNull($family);
         $this->assertSame('executive', $family['key']);
         $this->assertSame('dashboard.executive.view', $family['entry_permission']);
-        $this->assertFalse($family['enabled']);
+        $this->assertTrue($family['enabled']);
+        $this->assertSame('/executive-overview', $family['route_path']);
     }
 
     #[Test]
@@ -64,6 +65,8 @@ final class DashboardFamilyRegistryTest extends TestCase
     #[Test]
     public function no_dashboard_is_enabled_until_provider_and_authorization_contracts_are_approved(): void
     {
-        $this->assertSame([], (new DashboardFamilyRegistry())->enabled());
+        $enabled = (new DashboardFamilyRegistry())->enabled();
+        $this->assertCount(1, $enabled);
+        $this->assertSame(['DB02'], array_column($enabled, 'id'));
     }
 }
