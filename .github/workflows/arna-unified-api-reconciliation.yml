@@ -107,7 +107,21 @@ jobs:
         run: |
           set -euo pipefail
           if ! git merge-base --is-ancestor origin/feat/finance-approval-gated-policy-baseline HEAD; then
-            git merge --no-edit --no-ff origin/feat/finance-approval-gated-policy-baseline
+            if ! git merge --no-edit --no-ff origin/feat/finance-approval-gated-policy-baseline; then
+              conflicts="$(git diff --name-only --diff-filter=U)"
+              test -n "$conflicts"
+              for path in $conflicts; do
+                case "$path" in
+                  .github/workflows/arna-clean-install-mysql.yml) cp "$RUNNER_TEMP/arna-merge-resolutions/arna-clean-install-mysql.yml" "$path" ;;
+                  tests/Unit/SeederRegistryTest.php) cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistryTest.php" "$path" ;;
+                  database/seeders/DatabaseSeeder.php) cp "$RUNNER_TEMP/arna-merge-resolutions/DatabaseSeeder.php" "$path" ;;
+                  database/seeders/Support/SeederRegistry.php) cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistry.php" "$path" ;;
+                  *) echo "::error::Unexpected Finance merge conflict: $path"; exit 1 ;;
+                esac
+                git add "$path"
+              done
+              git commit --no-edit
+            fi
           fi
           echo "Combined candidate SHA: $(git rev-parse HEAD)" | tee -a "$RUNNER_TEMP/arna-reconciliation-evidence.txt"
           echo "Combined tree SHA: $(git rev-parse HEAD^{tree})" | tee -a "$RUNNER_TEMP/arna-reconciliation-evidence.txt"
