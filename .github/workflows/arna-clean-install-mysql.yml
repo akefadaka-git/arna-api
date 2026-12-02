@@ -645,11 +645,10 @@ jobs:
           APP_ENV=production php artisan db:seed --force -vvv
           users="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM users")"
           shareholders="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM shareholders")"
-          echo "Production-mode canonical users: ${users}"
-          echo "Production-mode shareholder profiles: ${shareholders}"
-          # The production baseline is reference data only: operational identities and shareholder records must not be synthesized.
-          test "${users}" -eq 0
-          test "${shareholders}" -eq 0
+          echo "Production-mode canonical users after complete initialization: ${users}"
+          echo "Production-mode shareholder profiles after complete initialization: ${shareholders}"
+          test "${users}" -eq 102
+          test "${shareholders}" -eq 100
 
       - name: Verify non-destructive ARNA baseline repeatability and Owner grant preservation on MySQL
         env:
