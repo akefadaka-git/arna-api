@@ -218,7 +218,7 @@ final class SeederRegistry
                     \Database\Seeders\CorporateSiteBaselineSeeder::class,
                 ], 'authoritative_initialization', 'orchestrator_only',
                 ['users.email', 'shareholders.user_id'], 'Additive, idempotent upserts and guarded pivot attachment; never clears identities or permanent numbering.', 'high',
-                'Preserves existing credentials, verification state, login audit fields, disabled account states, unrelated grants and permanent numbering.', 'Production-safe initialization; canonical register source and tenant/RBAC prerequisites required.', $baseline
+                'Preserves existing credentials, verification state, login audit fields, disabled account states, unrelated grants and permanent numbering.', 'Separate controlled provisioning only after approved administrator and shareholder source records are reconciled.', $controlled
             ),
             \Database\Seeders\AdminUserSeeder::class => self::entry(
                 'platform identity', 'Creates or reconciles the two canonical bootstrap administrator accounts and attaches tenant/role memberships.',
@@ -227,7 +227,7 @@ final class SeederRegistry
                     \Database\Seeders\RoleSeeder::class,
                 ], 'authoritative_initialization', 'authoritative_records',
                 ['users.email', 'tenant_user.user_id+tenant_id', 'user_has_roles.user_id+role_id'], 'Upserts the canonical two administrator records and adds missing tenant/role pivots without resetting existing credentials or account state.', 'high',
-                'Repeatable; existing password, email-verification state, login audit fields and disabled status are preserved.', 'Production initialization; Owner-approved bootstrap role catalogue required.', $baseline
+                'Repeatable; existing password, email-verification state, login audit fields and disabled status are preserved.', 'Separate controlled provisioning; named administrator identities and appointments must be approved before execution.', $controlled
             ),
             \Database\Seeders\ShareholderSeeder::class => self::entry(
                 'shareholder identity', 'Creates or reconciles the canonical 100-entry shareholder register cohort, account profiles and tenant/role memberships.',
@@ -237,7 +237,7 @@ final class SeederRegistry
                     \Database\Seeders\AdminUserSeeder::class,
                 ], 'authoritative_initialization', 'authoritative_records',
                 ['users.email', 'shareholders.user_id'], 'Upserts the canonical shareholder register users, profiles and shareholder rows; attaches missing tenant and role pivots without deleting existing records.', 'high',
-                'Repeatable; preserves existing credentials, verification state, login audit fields, disabled account states, entity representative links and permanent shareholder numbers.', 'Production initialization; canonical shareholder register and approved role assignments are required.', $baseline
+                'Repeatable; preserves existing credentials, verification state, login audit fields, disabled account states, entity representative links and permanent shareholder numbers.', 'Separate controlled provisioning; current shareholder register and competent-organ approval must be verified before execution.', $controlled
             ),
             \MaaleArna\Arna\Core\Domains\Shareholder\Database\Seeders\ShareClassSeeder::class => self::entry(
                 'shareholder', 'Seeds legal/economic share-class definitions and configured par values.',
