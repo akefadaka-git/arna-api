@@ -72,6 +72,16 @@ jobs:
           git config user.name "ARNA GitHub Actions"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+      - name: Preserve conflict resolution inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/arna-merge-resolutions"
+          cp .github/workflows/arna-clean-install-mysql.yml "$RUNNER_TEMP/arna-merge-resolutions/arna-clean-install-mysql.yml"
+          cp tests/Unit/SeederRegistryTest.php "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistryTest.php"
+          git show origin/feat/finance-approval-gated-policy-baseline:database/seeders/DatabaseSeeder.php > "$RUNNER_TEMP/arna-merge-resolutions/DatabaseSeeder.php"
+          git show origin/feat/finance-approval-gated-policy-baseline:database/seeders/Support/SeederRegistry.php > "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistry.php"
+
       - name: Reconcile current main into the existing SSO branch
         shell: bash
         run: |
