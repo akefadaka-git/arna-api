@@ -466,11 +466,11 @@ The first bounded registry and directory slice is in implementation PRs based di
 
 ### 16.2 Verification status
 
-**API predecessor candidate** `8199695ffcc6177b841aa6d246b7dfd8b7731716` (superseded by the current API candidate):
-- Executive Overview API security run [46891439679] SUCCESS.
-- Exact-SHA API verification run [46891439773] SUCCESS.
-- Full PHPUnit run [46891439580] SUCCESS — 2,237 tests, 9,363 assertions, 32 skipped.
-- Fresh disposable MySQL run [46891439498] SUCCESS — all 78 job steps completed, including clean migration, tenant/security, concurrency, Finance, Governance, Task and Executive Overview regression steps.
+**API exact current candidate** `1b1cb9ca14b10a7d1ca34200497293cc6672ee17`:
+- Exact-SHA API verification run [46893590638] SUCCESS — 2,238 tests, 9,368 assertions, 32 skipped; SQLite PHPUnit and MySQL 8 clean-install/migration regression jobs passed.
+- Executive Overview A4 API security run [46893590615] SUCCESS.
+- Full PHPUnit run [46893590609] is still running as a separate full-suite gate.
+- Full disposable MySQL verification run [46893591001] is still running; no final result is claimed until it completes.
 
 **App exact current candidate** `157f5791958f7c7a0d3eac612345c1a790e882ea`:
 - Frontend verification run [46892721875] SUCCESS — exact checkout, dependency/security gates, type-check/build and dashboard catalogue route contract.
@@ -478,11 +478,4 @@ The first bounded registry and directory slice is in implementation PRs based di
 - Finance API-to-App integration run [46892721774] SUCCESS.
 - Public corporate website A4 run [46892721911] SUCCESS.
 
-**API exact current candidate** `1b1cb9ca14b10a7d1ca34200497293cc6672ee17`:
-- Exact-SHA verification run [46893590638] is in progress (SQLite PHPUnit and disposable MySQL jobs).
-- Full PHPUnit run [46893590609] is in progress.
-- Executive Overview A4 API security run [46893590615] is in progress.
-- Fresh disposable MySQL run [46893591001] is in progress.
-- No passing result is claimed for these current-head API runs until they complete.
-
-App verification is complete for its exact current candidate. API A4 remains pending. Both implementation PRs remain draft; no merge, deployment or production mutation has occurred.
+The App candidate is verified. API exact-SHA and API security checks passed; the additional full PHPUnit and full disposable-MySQL gates remain in progress. Both implementation PRs remain draft; no merge, deployment or production mutation has occurred.
