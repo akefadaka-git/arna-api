@@ -56,8 +56,8 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertSame(1, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
         $this->assertGreaterThan(0, DB::table('ledger_accounts')->count());
 
-        // Identity provisioning remains a separate, explicit operation and is
-        // exercised here only to retain coverage of its additive behavior.
+        // Re-run the core initializer independently to retain direct coverage
+        // of its additive identity and draft-only corporate content behavior.
         $coreExitCode = Artisan::call('db:seed', ['--class' => ArnaCoreSeeder::class, '--force' => true]);
         $this->assertSame(0, $coreExitCode, Artisan::output());
         $this->assertSame(102, DB::table('users')->count(), 'Explicit initialization must create the configured two administrators and 100 shareholder user identities.');
