@@ -42,6 +42,9 @@ final class ArnaCoreSeeder extends Seeder
         $admins = app(AdminUserSeeder::class)->seed($tenant, $roles);
         $shareholders = app(ShareholderSeeder::class)->seed($tenant, $roles, $admins['super']);
 
+        // Seed only source-grounded corporate pages as drafts; publication remains separate.
+        $this->call(CorporateSiteBaselineSeeder::class);
+
         if (Schema::hasTable('shareholders') && Schema::hasColumn('shareholders', 'shareholder_number')) {
             app(ShareholderNumberReconciler::class)->reconcile();
         }
