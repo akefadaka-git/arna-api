@@ -108,9 +108,9 @@ final class SeederRegistryTest extends TestCase
     {
         $definition = SeederRegistry::definitions()[DatabaseSeeder::class];
 
-        $this->assertSame('authoritative_initialization', $definition['execution_mode']);
+        $this->assertSame('baseline', $definition['execution_mode']);
         $this->assertSame('orchestrator_only', $definition['safety_classification']);
-        $this->assertSame([ArnaCoreSeeder::class], $definition['prerequisites']);
+        $this->assertSame([ArnaBaselineSeeder::class], $definition['prerequisites']);
         $this->assertSame([], $definition['tables_written']);
     }
 
@@ -120,7 +120,7 @@ final class SeederRegistryTest extends TestCase
 
         $this->assertSame('authoritative_initialization', $definitions[ArnaCoreSeeder::class]['execution_mode']);
         $this->assertSame('orchestrator_only', $definitions[ArnaCoreSeeder::class]['safety_classification']);
-        $this->assertContains('production', $definitions[ArnaCoreSeeder::class]['environment_eligibility']);
+        $this->assertContains('production (explicit approval only)', $definitions[ArnaCoreSeeder::class]['environment_eligibility']);
 
         $this->assertSame('authoritative_records', $definitions[\Database\Seeders\AdminUserSeeder::class]['safety_classification']);
         $this->assertSame('authoritative_records', $definitions[\Database\Seeders\ShareholderSeeder::class]['safety_classification']);
