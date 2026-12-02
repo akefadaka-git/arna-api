@@ -138,11 +138,17 @@ The current-main Organization source is independently verified:
 - Migration: `database/migrations/2026_10_28_000002_create_organization_units_table.php`.
 - Policies require `organization.unit.view/manage` and `organization.assignment.view/manage`; those permission slugs are absent from the complete current PermissionCatalogue and no Organization permission seeder or role grants exist.
 
-The global v1.2.0 catalogue and A2/A3.1 ECC registers map D08 to Organization; the Calendar A1 freeze and verified Task closure map D08 to Task. The A2 matrix cannot assign the Task API to D07, D08 or D18 by inference. Owner disposition is required:
-1. Confirm D08 = Organization and classify Task as a cross-cutting work-management capability or assign it to an approved domain; or
-2. Confirm D08 = Task & Work Management and identify the approved Dxx owner for Organization & Structure.
+### Recorded Owner disposition — 2026-11-25 (08:18 EAT)
 
-Until resolved, do not expose Task or Organization as a D08 dashboard provider in the new registry. The Organization API remains fail-closed because its permission vocabulary is not seeded.
+The Owner explicitly selected **D08 = Task & Work Management** in the project chat. This later, explicit disposition controls the dashboard implementation crosswalk. The earlier global v1.2.0 catalogue and A2/A3.1 ECC records that label D08 as Organization & Structure remain preserved as historical evidence; they are not silently rewritten or treated as current ownership authority.
+
+Implementation consequences:
+- The /api/tasks source, Task models/tables and Task permissions belong to D08 — Task & Work Management.
+- Calendar may link to and display authorized tasks, but Calendar remains a supporting view and does not own Task lifecycle records.
+- Organization units, assignments and audit records remain a distinct, currently unassigned Organization & Structure capability. No Dxx owner is inferred in this reconciliation.
+- Do not register Organization as a D08 provider or expose it in the new dashboard registry until its Dxx ownership, canonical permission vocabulary and grants are explicitly approved. Its current API remains fail-closed because the required Organization permission slugs are not seeded.
+
+The D08 ownership conflict is therefore **RESOLVED BY OWNER DISPOSITION**. The Organization ownership/authorization gap remains an explicit disabled capability, not a reason to misclassify it as Task or silently assign it to another domain.
 
 ## 5. Effective permission and App composition findings
 
@@ -204,6 +210,8 @@ A3 should use this completed source inventory as its implementation boundary:
 
 **D01–D30 technical crosswalk: COMPLETE.** All 30 frozen domain rows now have a route/provider disposition, model/table/migration disposition and effective permission disposition. Positive and negative findings are tied to the pinned trees and source files.
 
-**A2 overall: NOT YET VERIFIED-CLOSED — ONE OWNER DISPOSITION REMAINS.** The D08 Organization-versus-Task ownership conflict is present in Owner-approved A1/A3 records and cannot be settled by code inference. Once Owner confirms the D08 assignment and the corresponding treatment of the other capability, the A2 record can be marked closed without reopening the source inventory.
+**D08 governance disposition: RESOLVED.** The Owner's 2026-11-25 instruction selects D08 = Task & Work Management. The earlier Organization assignment is retained as historical evidence. Organization & Structure remains unassigned to a Dxx domain and disabled from dashboard registration pending its own approved ownership and permission disposition.
 
-No A3 runtime registry/composition implementation, source mutation, permission grant, migration, test workflow, merge or deployment was performed in this reconciliation.
+**A2 technical inventory: COMPLETE WITH EXPLICIT OPEN GAPS.** The recursive source inventories and D01–D30 technical crosswalk are complete. Remaining gaps (including Organization permission seeding/ownership, workforce grant disposition, Loan Products permission slug mismatch, Documents API/provider absence and incomplete source-provider acceptance) remain tracked as disabled or partial work. They must not be hidden by marking affected providers available.
+
+This disposition authorizes A3 work on the verified registry/composition foundation and already-authorized providers. It does not authorize new grants, migrations, domain writes, merge, deployment or activation of an unverified provider.
