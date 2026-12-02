@@ -428,7 +428,9 @@ final class ShareholderSeeder extends Seeder
             $user->last_login_ip = null;
         }
 
-        $user->save();
+        if ($user->isDirty()) {
+            $user->save();
+        }
 
         return $user;
     }
@@ -497,7 +499,6 @@ final class ShareholderSeeder extends Seeder
             'user_id'                => $isEntity ? null     : $user->id,
             'representative_user_id' => $isEntity ? $user->id : null,
 
-            'updated_at'             => now(),
         ];
 
         /*
@@ -524,9 +525,16 @@ final class ShareholderSeeder extends Seeder
              * `updated_at` timestamp was set in $attributes above.
              * The `created_at` column is left untouched.
              */
-            DB::table('shareholders')
-                ->where('id', $existing->id)
-                ->update($attributes);
+            $changes = collect($attributes)
+                ->filter(static fn ($value, string $column): bool => (string) ($existing->{$column} ?? '') !== (string) ($value ?? ''))
+                ->all();
+
+            if ($changes !== []) {
+                $changes['updated_at'] = now();
+                DB::table('shareholders')
+                    ->where('id', $existing->id)
+                    ->update($changes);
+            }
             return;
         }
 
@@ -535,6 +543,8 @@ final class ShareholderSeeder extends Seeder
          * The `updated_at` column was already set in $attributes.
          */
         $attributes['is_active'] = true;
+        $attributes['is_active'] = true;
+        $attributes['updated_at'] = now();
         $attributes['created_at'] = now();
         DB::table('shareholders')->insert($attributes);
     }
