@@ -57,6 +57,29 @@ final class CorporateSiteController extends Controller
         return response()->json(['success' => true, 'data' => $pages]);
     }
 
+    public function history(Request $request, int $id): JsonResponse
+    {
+        $page = CorporateSitePage::withTrashed()->findOrFail($id);
+        $history = AuditLog::query()
+            ->with('user:id,email')
+            ->whereNull('tenant_id')
+            ->where('resource_type', 'corporate_site_page')
+            ->where('resource_id', (string) $page->id)
+            ->latest('id')
+            ->paginate(50);
+        $history->getCollection()->transform(static fn (AuditLog $entry): array => [
+            'id' => $entry->id,
+            'action' => $entry->action,
+            'actor_id' => $entry->user_id,
+            'actor_email' => $entry->user?->email,
+            'created_at' => $entry->created_at?->toIso8601String(),
+            'old_values' => array_intersect_key($entry->old_values ?? [], array_flip(['version', 'status'])),
+            'new_values' => array_intersect_key($entry->new_values ?? [], array_flip(['version', 'status', 'changed_fields', 'moderation_note'])),
+        ]);
+
+        return response()->json(['success' => true, 'data' => $history]);
+    }
+
     public function adminStore(Request $request): JsonResponse
     {
         $validated = Validator::make($request->all(), [
@@ -113,7 +136,7 @@ final class CorporateSiteController extends Controller
             $page->updated_by = $request->user()->id;
             $page->version++;
             $page->save();
-            $this->audit($request, 'corporate_site_page.updated', $page, $old, ['version' => $page->version, 'status' => 'draft']);
+            $this->audit($request, 'corporate_site_page.updated', $page, $old, ['version' => $page->version, 'status' => 'draft', 'changed_fields' => array_values(array_keys($changes))]);
 
             return response()->json(['success' => true, 'data' => $page]);
         });
