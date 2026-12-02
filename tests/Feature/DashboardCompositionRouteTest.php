@@ -25,6 +25,6 @@ final class DashboardCompositionRouteTest extends TestCase
 
         $this->assertNotNull($route);
         $this->assertSame('api/dashboard/v1/{family}/composition', ltrim($route->uri(), '/'));
-        $this->assertNotContains('auth.permission:*', $route->gatherMiddleware());
+        $this->assertNotContains('auth.permission:dashboard.executive.view', $route->gatherMiddleware());
     }
 }
