@@ -210,7 +210,8 @@ final class LoginIdentifierResolverTest extends TestCase
         // Simulate incomplete optional-domain schemas at the Schema facade
         // boundary. Do not drop migrated tables: wallets is referenced by
         // wallet_obligations and other aggregate child tables through FKs.
-        $schema = Schema::partialMock();
+        $schema = \Mockery::mock();
+        Schema::swap($schema);
         // Shareholder identifiers are optional in this partial-schema fixture.
         $schema->shouldReceive('hasTable')
             ->with('shareholders')
