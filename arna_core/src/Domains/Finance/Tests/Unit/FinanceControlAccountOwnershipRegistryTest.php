@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Tests\Unit;
+namespace MaaleArna\Arna\Core\Domains\Finance\Tests\Unit;
 
 use InvalidArgumentException;
 use LogicException;
