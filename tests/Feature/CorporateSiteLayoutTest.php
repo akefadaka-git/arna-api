@@ -271,7 +271,7 @@ final class CorporateSiteLayoutTest extends TestCase
 
     public function test_reusable_template_ids_and_assigned_routes_must_be_safe_same_origin_identifiers(): void
     {
-        $this->actingAs($this->admin());
+        Sanctum::actingAs($this->reviewer());
 
         $invalidId = $this->config();
         $invalidId['template_library'] = ['Uppercase Template' => ['hero-1']];
