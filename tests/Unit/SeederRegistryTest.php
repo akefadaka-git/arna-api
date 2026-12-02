@@ -16,15 +16,6 @@ use Tests\TestCase;
 
 final class SeederRegistryTest extends TestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        if (!class_exists(SeederRegistry::class)) {
-            $this->markTestSkipped('The seeder registry is not part of this exact target revision.');
-        }
-    }
-
     public function test_registry_covers_all_twenty_seven_runnable_seeders(): void
     {
         $definitions = SeederRegistry::definitions();
@@ -113,7 +104,7 @@ final class SeederRegistryTest extends TestCase
         $this->assertNotContains(LoanProductRulesPolicySeeder::class, SeederRegistry::baselineExecutionOrder());
     }
 
-    public function test_default_database_seeder_is_only_described_as_a_baseline_orchestrator(): void
+    public function test_default_database_seeder_is_the_complete_initialization_orchestrator(): void
     {
         $definition = SeederRegistry::definitions()[DatabaseSeeder::class];
 
@@ -133,6 +124,8 @@ final class SeederRegistryTest extends TestCase
 
         $this->assertSame('authoritative_records', $definitions[\Database\Seeders\AdminUserSeeder::class]['safety_classification']);
         $this->assertSame('authoritative_records', $definitions[\Database\Seeders\ShareholderSeeder::class]['safety_classification']);
+        $this->assertContains('production', $definitions[\Database\Seeders\AdminUserSeeder::class]['environment_eligibility']);
+        $this->assertContains('production', $definitions[\Database\Seeders\ShareholderSeeder::class]['environment_eligibility']);
 
         $this->assertSame('domain_reference', $definitions[ShareClassSeeder::class]['execution_mode']);
         $this->assertSame('controlled_reference', $definitions[ShareClassSeeder::class]['safety_classification']);
