@@ -363,11 +363,11 @@ A3 begins with shared infrastructure and one vertical slice; it does not begin b
 | A2-DASH-05 | Workforce permission | Permission definition approved; wildcard exclusion implemented; no default grants | Confirm no grant path bypasses owner decision; keep provider dormant until explicit grant disposition | Open |
 | A2-DASH-06 | Domain route registration | Central routes plus Finance, Wallet, Loan, Shareholder and Governance service-provider route groups inspected | Remaining domain service providers and route registration sources mapped | Partial |
 | A2-DASH-07 | D01–D30 provider ownership | No universal registry verified | Domain-by-domain source, model/table, migration, route, permission and owner matrix | Open |
-| A2-DASH-08 | Registry and provider contract | Current controller assembles two providers directly | Owner disposition of this specification, then A3 schema and contract tests | Specified; A2 disposition pending |
+| A2-DASH-08 | Registry and provider contract | Current controller assembles two providers directly; Owner D08 disposition is recorded in the crosswalk | A3 schema, registry/provider contract tests and exact-SHA evidence | Owner disposition recorded; A3 contract work authorized |
 | A2-DASH-09 | Dashboard permission matrix | Executive, Finance and Workforce gates identified; Shareholder/Governance route-level permission and object-policy boundaries inventoried | Canonical permission/grant/policy matrix for every future widget, including route-to-policy discrepancies | Partial |
 | A2-DASH-10 | Exact-SHA verification | No tests run as part of this documentation reconciliation | Run the defined tests on the resulting implementation SHA | Not run |
 
-A2 is not closed by this document alone. The unknowns above must be resolved with exact current-main evidence before the affected providers are enabled.
+A2 is not globally closed by this document alone. The D08 ownership conflict is resolved by the recorded Owner disposition in Section 15.1 and the companion crosswalk. Remaining inventory and authorization gaps above stay partial/open; affected providers remain disabled until their exact evidence and approvals exist.
 
 ## 12. Required verification suite
 
@@ -421,8 +421,20 @@ Changes to the 30-family catalogue, source ownership, audience, permission matri
 
 This document is the authoritative implementation specification. Existing dashboard documents remain historical evidence or subordinate policy records. If a subordinate document conflicts with this specification, the frozen Owner-approved policy and current domain authorization contract prevail; the conflict must be recorded and resolved rather than silently choosing one.
 
-**Current disposition:** specification recorded on a current-main-based documentation branch. A2 inventory remains partially open as identified in Section 11. No runtime source, database, workflow, production environment or `main` branch was changed by this documentation revision.
+**Current disposition:** specification recorded on a current-main-based documentation branch. D08 ownership is resolved by the Owner disposition in Section 15.1; remaining A2 inventory gaps remain partial/open as identified in Section 11. No runtime source, database, workflow, production environment or `main` branch was changed by this documentation revision.
 
+
+### 15.1 Recorded Owner disposition — 2026-11-25 (08:18 EAT)
+
+The Owner explicitly selected **D08 = Task & Work Management** in the project chat. This disposition is authoritative for the dashboard implementation. The older global A1 v1.2.0 catalogue and A2/A3.1 ECC records that identify D08 as Organization & Structure remain preserved as historical evidence; they are not silently overwritten.
+
+Consequences for implementation:
+- Task routes, models, tables and Task permission contracts are assigned to D08.
+- Calendar can present links or views of tasks only after the Task domain authorizes the underlying records; Calendar does not own or duplicate Task lifecycle data.
+- Organization units, assignments and audit records remain a distinct capability with no approved Dxx owner established by the current evidence. Do not assign Organization to D08 or another domain by inference.
+- Organization remains disabled from dashboard registration until its domain ownership and canonical permission catalogue/grant disposition are approved. Its existing API remains fail-closed because the Organization permission slugs are not seeded.
+
+This resolves the D08 governance conflict and permits A3 work on the shared registry/composition foundation and already-authorized providers. It does not close unrelated A2 inventory gaps, authorize new permission grants, create migrations, enable unverified providers, or authorize merge/deployment.
 
 ## 15. Current-main A2 source reconciliation — authoritative companion records
 
@@ -432,4 +444,4 @@ The preliminary D01–D30 matrix from the earlier revision is superseded by the 
 - `docs/dashboard/ARNA-DASHBOARD-A2-RECURSIVE-TREE-MANIFEST-001.json` — complete API and App recursive Git tree entries, each path and object SHA; manifest blob `28027c75e59aaa287a770fa4a53a10bd171d5aa5`.
 - `docs/dashboard/ARNA-DASHBOARD-A2-CURRENT-MAIN-CROSSWALK-001.md` — full D01–D30 route/model/table/migration/effective-permission crosswalk; source tree pins and exact domain-owner exception register.
 
-**Current disposition:** both recursive source inventories are complete and non-truncated; the 30-row technical crosswalk is complete. A2 is not yet VERIFIED-CLOSED because the Owner-approved D08 catalogue and current-main Calendar A1/A3 records conflict on whether D08 owns Organization & Structure or Task & Work Management. The crosswalk records both source surfaces and the exact evidence; no assignment is inferred. A2 closes after that single Owner disposition. No A3 runtime registry/composition implementation, permission grant, migration, merge or deployment has been performed by this documentation update.
+**Current disposition:** both recursive source inventories are complete and non-truncated; the 30-row technical crosswalk is complete. The Owner's 2026-11-25 disposition selects D08 = Task & Work Management. The earlier Organization assignment remains preserved as historical evidence. Organization & Structure has no approved Dxx owner in the evidence reconciled here and remains excluded from the registry. The D08 conflict is resolved; remaining A2 source/authorization gaps remain explicitly partial/open. A3 registry and composition implementation may proceed on verified providers, without new grants, migrations, domain writes, merge or deployment.
