@@ -19,7 +19,7 @@ final readonly class ExecutiveFinanceTrialBalanceProvider implements DashboardWi
 
     public function contract(): WidgetContract
     {
-        return new WidgetContract('finance.trial_balance', '1.0.0', 'finance', '1.0.0', 'finance.report.view', 'sensitive');
+        return new WidgetContract('finance.trial_balance', '1.0.0', 'finance', '1.0.0', 'finance.report.view', 'sensitive', ['finance.entity.view']);
     }
 
     public function enabled(): bool
