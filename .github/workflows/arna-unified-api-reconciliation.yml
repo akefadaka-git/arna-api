@@ -158,7 +158,7 @@ jobs:
           php artisan migrate:fresh --seed --force
 
       - name: Run the complete PHPUnit suite
-        run: php artisan test --compact
+        run: php artisan test --stop-on-failure --display-errors --display-failures
 
       - name: Run combined SSO, application-boundary and Finance gate tests on MySQL
         shell: bash
