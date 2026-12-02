@@ -470,24 +470,22 @@ The first bounded registry and directory slice is in implementation PRs based di
 - Exact-SHA API verification run [46893590638] SUCCESS — 2,238 tests, 9,368 assertions, 32 skipped; MySQL 8 clean-install/migration regression passed.
 - Full PHPUnit run [46893590609] SUCCESS — 2,238 tests, 9,368 assertions, 32 skipped.
 - Executive Overview A4 API security run [46893590615] SUCCESS.
-- Full disposable MySQL run [46893591001] was still running when the registry delivery-status field was corrected. These results are predecessor evidence, not final current-head verification.
+- Full disposable MySQL run [46893591001] SUCCESS — all 78 steps completed with no failed steps. This is predecessor evidence, not final current-head verification.
 
 **Previous App candidate** `157f5791958f7c7a0d3eac612345c1a790e882ea`:
 - Frontend verification [46892721875], Executive Overview A4 frontend [46892722019], Finance integration [46892721774] and public-site A4 [46892721911] all SUCCESS.
 - These runs preceded the final API/App delivery-status field alignment.
 
 **Current API candidate** `baf6f5b4a25809f9d57177336a72259c73e1e6cc`:
-- Exact-SHA verification run [46894658519] queued.
+- Exact-SHA verification run [46894658519]: brand-asset job SUCCESS; isolated SQLite PHPUnit IN PROGRESS; MySQL 8 clean-install job QUEUED.
 - Full PHPUnit run [46894658551] pending.
 - Executive Overview A4 API security run [46894658582] pending.
 - Full clean-install MySQL run [46894658515] pending.
-- Duplicate pull-request event runs are also present; all must be reconciled to this exact head before A4 closure.
 
 **Current App candidate** `aaa5ab7bea8e5a7a010bc8034ed10c6492ae8043`:
-- Frontend verification [46894616168] in progress.
+- Frontend verification [46894616168] IN PROGRESS.
 - Executive Overview A4 frontend [46894616098] pending.
-- Finance API-to-App integration [46894616055] in progress.
-- Public corporate website A4 [46894616214] in progress.
-- Previous App results are not substituted for these current-head checks.
+- Finance API-to-App integration [46894616055] SUCCESS.
+- Public corporate website A4 [46894616214] SUCCESS.
 
 No merge, deployment or production mutation has occurred. Both implementation PRs remain draft.
