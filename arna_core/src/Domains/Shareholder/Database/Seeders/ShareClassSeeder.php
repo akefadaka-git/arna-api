@@ -127,21 +127,18 @@ use RuntimeException;
  * =============================================================================
  * How to run
  * =============================================================================
- * The seeder is not part of `Database\Seeders\DatabaseSeeder`, so it
- * does not run automatically on `php artisan db:seed`. Invoke it
- * explicitly:
+ * ShareClassSeeder is included in the complete default DatabaseSeeder
+ * orchestration. It runs after canonical tenant, identity and baseline RBAC
+ * initialization when the operator invokes:
  *
- *     php artisan db:seed \
- *         --class="MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Database\\Seeders\\ShareClassSeeder"
+ *     php artisan db:seed --force
+ *
+ * It remains independently invokable for focused maintenance, but the
+ * default command is the supported complete initialization path.
  *
  * The expected output is:
  *
  *     Share classes seeded: 2 entries (FOUNDERS, STANDARD).
- *
- * A future CR may add an aggregate domain seeder that chains the
- * permission, role, and share-class seeders. Until then, run the three
- * domain seeders explicitly, in any order — they are independent and
- * idempotent.
  *
  * =============================================================================
  * Native-speaker review
