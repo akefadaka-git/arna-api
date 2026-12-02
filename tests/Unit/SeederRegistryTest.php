@@ -129,6 +129,9 @@ final class SeederRegistryTest extends TestCase
         $this->assertSame('controlled_reference', $definitions[ShareClassSeeder::class]['safety_classification']);
         $this->assertSame('domain_reference', $definitions[LoanProductRulesPolicySeeder::class]['execution_mode']);
         $this->assertSame('controlled_reference', $definitions[LoanProductRulesPolicySeeder::class]['safety_classification']);
+
+        $this->assertSame('authoritative_initialization', $definitions[\Database\Seeders\CorporateSiteBaselineSeeder::class]['execution_mode']);
+        $this->assertSame('reference_only', $definitions[\Database\Seeders\CorporateSiteBaselineSeeder::class]['safety_classification']);
     }
 
     public function test_validation_rejects_an_unregistered_prerequisite(): void
