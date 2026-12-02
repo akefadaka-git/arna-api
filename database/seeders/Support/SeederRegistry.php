@@ -10,9 +10,7 @@ use RuntimeException;
 /**
  * Machine-readable inventory and dependency graph for every runnable ARNA seeder.
  *
- * This registry is descriptive only. It never executes seeders and is not wired
- * into DatabaseSeeder. Keep safety classifications aligned with the A2 seeder
- * architecture baseline.
+ * This registry is the authoritative inventory and dependency graph used by the production initialization orchestrator. Keep execution modes and safety classifications aligned with actual seeder writes.
  */
 final class SeederRegistry
 {
@@ -206,7 +204,7 @@ final class SeederRegistry
                 'Idempotent slug-based upserts.', 'Explicit approval required before enabling or assigning election committee authority.', $baseline
             ),
             \Database\Seeders\ArnaCoreSeeder::class => self::entry(
-                'platform identity fixtures', 'Legacy development/demo orchestrator for bootstrap administrators and synthetic shareholder identities.',
+                'platform identity', 'Production initialization orchestrator for canonical administrator and shareholder records.',
                 [
                     'users', 'shareholders', 'tenant_memberships', 'tenant_user', 'user_has_tenants',
                     'user_has_roles', 'role_user', 'user_has_permissions', 'permission_user',
@@ -221,28 +219,28 @@ final class SeederRegistry
                     \Database\Seeders\RolePermissionSeeder::class,
                     \Database\Seeders\AdminUserSeeder::class,
                     \Database\Seeders\ShareholderSeeder::class,
-                ], 'development_fixture', 'destructive_fixture',
-                ['users.email', 'shareholders.user_id'], 'Clears user/pivot identity graph before recreating demo cohorts; may reconcile permanent shareholder numbering.', 'critical',
-                'Not safe for routine reseeding after numbering history exists; guarded and explicitly opt-in only.', 'Local/testing only; never production.', $fixtures
+                ], 'authoritative_initialization', 'orchestrator_only',
+                ['users.email', 'shareholders.user_id'], 'Additive, idempotent upserts and guarded pivot attachment; never clears identities or permanent numbering.', 'high',
+                'Preserves existing credentials, verification state, login audit fields, disabled account states, unrelated grants and permanent numbering.', 'Production-safe initialization; canonical register source and tenant/RBAC prerequisites required.', $baseline
             ),
             \Database\Seeders\AdminUserSeeder::class => self::entry(
-                'identity fixtures', 'Creates synthetic bootstrap administrator accounts and attaches tenant/role memberships.',
+                'platform identity', 'Creates or reconciles the two canonical bootstrap administrator accounts and attaches tenant/role memberships.',
                 ['users', 'tenant_memberships', 'user_has_roles'], [
                     \Database\Seeders\TenantSeeder::class,
                     \Database\Seeders\RoleSeeder::class,
-                ], 'development_fixture', 'fixture_only',
-                ['users.email', 'tenant_user.user_id+tenant_id', 'user_has_roles.user_id+role_id'], 'Upserts fixed demo identities and adds guarded membership/role pivots.', 'high',
-                'Repeatable only within explicitly enabled local/testing fixtures; credentials and identity attributes are seeded data.', 'Local/testing only; no production bootstrap accounts.', $fixtures
+                ], 'authoritative_initialization', 'controlled_reference',
+                ['users.email', 'tenant_user.user_id+tenant_id', 'user_has_roles.user_id+role_id'], 'Upserts the canonical two administrator records and adds missing tenant/role pivots without resetting existing credentials or account state.', 'high',
+                'Repeatable; existing password, email-verification state, login audit fields and disabled status are preserved.', 'Production initialization; Owner-approved bootstrap role catalogue required.', $baseline
             ),
             \Database\Seeders\ShareholderSeeder::class => self::entry(
-                'shareholder fixtures', 'Creates synthetic shareholder/person-account cohort and role/tenant memberships from demo register data.',
+                'shareholder identity', 'Creates or reconciles the canonical 100-entry shareholder register cohort, account profiles and tenant/role memberships.',
                 ['users', 'shareholders', 'tenant_memberships', 'user_has_roles'], [
                     \Database\Seeders\TenantSeeder::class,
                     \Database\Seeders\RoleSeeder::class,
                     \Database\Seeders\AdminUserSeeder::class,
-                ], 'development_fixture', 'fixture_only',
-                ['users.email', 'shareholders.user_id'], 'Upserts synthetic users and shareholder rows; attaches tenant and role pivots.', 'high',
-                'Repeatable synthetic cohort only; not an authoritative statutory shareholder register.', 'Local/testing only; statutory register import requires a separate controlled process.', $fixtures
+                ], 'authoritative_initialization', 'controlled_reference',
+                ['users.email', 'shareholders.user_id'], 'Upserts the canonical shareholder register users, profiles and shareholder rows; attaches missing tenant and role pivots without deleting existing records.', 'high',
+                'Repeatable; preserves existing credentials, verification state, login audit fields, disabled account states, entity representative links and permanent shareholder numbers.', 'Production initialization; canonical shareholder register and approved role assignments are required.', $baseline
             ),
             \MaaleArna\Arna\Core\Domains\Shareholder\Database\Seeders\ShareClassSeeder::class => self::entry(
                 'shareholder', 'Seeds legal/economic share-class definitions and configured par values.',
