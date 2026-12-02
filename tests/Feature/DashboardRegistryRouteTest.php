@@ -9,8 +9,6 @@ use Tests\TestCase;
 
 final class DashboardRegistryRouteTest extends TestCase
 {
-    use RefreshDatabase;
-
     public function test_dashboard_registry_is_tenant_authenticated_and_executive_permission_gated(): void
     {
         $route = app('router')->getRoutes()->getByName('api.dashboard.registry');
