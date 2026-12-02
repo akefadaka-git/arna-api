@@ -269,6 +269,26 @@ final class CorporateSiteLayoutTest extends TestCase
     }
 
 
+    public function test_reusable_template_ids_and_assigned_routes_must_be_safe_same_origin_identifiers(): void
+    {
+        $this->actingAs($this->admin());
+
+        $invalidId = $this->config();
+        $invalidId['template_library'] = ['Uppercase Template' => ['hero-1']];
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $invalidId,
+        ])->assertUnprocessable();
+
+        $externalRoute = $this->config();
+        $externalRoute['template_library'] = ['corporate-standard' => ['hero-1']];
+        $externalRoute['page_template_assignments'] = ['//external.example/path' => 'corporate-standard'];
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $externalRoute,
+        ])->assertUnprocessable();
+    }
+
     public function test_layout_admin_endpoints_require_the_existing_corporate_content_permission(): void
     {
         $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
