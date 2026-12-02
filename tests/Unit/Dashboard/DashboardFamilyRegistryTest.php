@@ -31,14 +31,14 @@ final class DashboardFamilyRegistryTest extends TestCase
 
         foreach ($registry->all() as $family) {
             $this->assertSame(
-                ['id', 'key', 'label_key', 'description_key', 'maturity', 'enabled', 'entry_permission', 'route_path'],
+                ['id', 'key', 'label_key', 'description_key', 'delivery_status', 'enabled', 'entry_permission', 'route_path'],
                 array_keys($family),
             );
             $this->assertMatchesRegularExpression('/^DB[0-9]{2}$/', $family['id']);
             $this->assertNotSame('', $family['key']);
             $this->assertNotSame('', $family['label_key']);
             $this->assertNotSame('', $family['description_key']);
-            $this->assertContains($family['maturity'], ['proposed', 'partial']);
+            $this->assertContains($family['delivery_status'], ['proposed', 'partial']);
             $this->assertSame($family['enabled'], $family['id'] === 'DB02', 'Only the existing Executive Overview compatibility slice may be enabled.');
         }
     }
