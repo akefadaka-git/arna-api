@@ -15,7 +15,8 @@ name: ARNA clean-install MySQL verification
 
 on:
   push:
-    branches: [main, integration/**]
+    # Keep the active unified-platform PR branch eligible for exact-SHA MySQL acceptance.
+    branches: [main, integration/**, feat/unified-platform-a1-a5]
   pull_request:
     # Include active stacked implementation bases so exact-head MySQL gates run on their PRs.
     branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry]
