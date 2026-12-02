@@ -66,6 +66,7 @@ final class CorporateSiteLayoutController extends Controller
 
         $config = $validated['config'];
         // Preserve compatibility with already-saved schema v1 layouts and older Admin clients.
+        // Named templates remain separate from legacy route component lists so existing published snapshots keep rendering.
         $config['template_library'] = is_array($config['template_library'] ?? null) ? $config['template_library'] : [];
         $config['page_template_assignments'] = is_array($config['page_template_assignments'] ?? null) ? $config['page_template_assignments'] : [];
         abort_if(strlen((string) json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) > 65536, 422, 'Layout configuration exceeds 64 KB.');
