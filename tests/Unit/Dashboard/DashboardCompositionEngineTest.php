@@ -36,7 +36,7 @@ final class DashboardCompositionEngineTest extends TestCase
 
             public function contract(): WidgetContract
             {
-                return new WidgetContract('finance.cash.position', '1.0.0', 'finance.read', '1.0.0', 'finance.cash.view', 'sensitive');
+                return new WidgetContract('finance.cash.position', '1.0.0', 'finance.read', '1.0.0', 'finance.cash.view', 'sensitive', ['finance.entity.view']);
             }
 
             public function enabled(): bool
@@ -59,7 +59,7 @@ final class DashboardCompositionEngineTest extends TestCase
     public function it_returns_a_versioned_payload_for_an_authorized_provider(): void
     {
         $engine = new DashboardCompositionEngine(new WidgetProviderRegistry([$this->provider()]));
-        $result = $engine->compose(['finance.cash.position'], $this->context(['finance.cash.view']));
+        $result = $engine->compose(['finance.cash.position'], $this->context(['finance.cash.view', 'finance.entity.view']));
 
         $this->assertSame('1.0.0', $result['contract_version']);
         $this->assertSame('available', $result['widgets'][0]['status']);
@@ -85,6 +85,16 @@ final class DashboardCompositionEngineTest extends TestCase
         $result = $engine->compose(['finance.cash.position'], $this->context());
 
         $this->assertSame('WIDGET_FORBIDDEN', $result['widgets'][0]['error']['code']);
+    }
+
+    #[Test]
+    public function it_requires_every_declared_permission_before_provider_execution(): void
+    {
+        $engine = new DashboardCompositionEngine(new WidgetProviderRegistry([$this->provider()]));
+        $result = $engine->compose(['finance.cash.position'], $this->context(['finance.cash.view']));
+
+        $this->assertSame('WIDGET_FORBIDDEN', $result['widgets'][0]['error']['code']);
+        $this->assertNull($result['widgets'][0]['data']);
     }
 
     #[Test]
