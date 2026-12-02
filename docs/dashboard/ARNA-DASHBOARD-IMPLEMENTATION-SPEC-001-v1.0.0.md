@@ -445,3 +445,30 @@ The preliminary D01–D30 matrix from the earlier revision is superseded by the 
 - `docs/dashboard/ARNA-DASHBOARD-A2-CURRENT-MAIN-CROSSWALK-001.md` — full D01–D30 route/model/table/migration/effective-permission crosswalk; source tree pins and exact domain-owner exception register.
 
 **Current disposition:** both recursive source inventories are complete and non-truncated; the 30-row technical crosswalk is complete. The Owner's 2026-11-25 disposition selects D08 = Task & Work Management. The earlier Organization assignment remains preserved as historical evidence. Organization & Structure has no approved Dxx owner in the evidence reconciled here and remains excluded from the registry. The D08 conflict is resolved; remaining A2 source/authorization gaps remain explicitly partial/open. A3 registry and composition implementation may proceed on verified providers, without new grants, migrations, domain writes, merge or deployment.
+
+
+## 16. A3 implementation tracking — 2026-12-02
+
+The first bounded registry and directory slice is in implementation PRs based directly on the exact current-main commits above. Existing Admin Console PRs #214, #224 and App #137 remain preserved and untouched because their bases are stale/divergent.
+
+| Repository | PR | Branch | Exact current candidate head | Base | Compare |
+|---|---:|---|---|---|---|
+| API | [#269](https://github.com/akefadaka-git/arna-api/pull/269) | `feat/dashboard-a3-registry-composition` | `e3eabf119fdfb2deac792b27e2b48c98b068ccd6` | `25aeec0733751de6f44b831661b77dfc0b5aca7e` | 12 ahead / 0 behind |
+| App | [#162](https://github.com/akefadaka-git/arna-app/pull/162) | `feat/dashboard-a3-registry-composition` | `157f5791958f7c7a0d3eac612345c1a790e882ea` | `d198bfbe90bc79f1a7d5d00142274782fcc6bf6b` | 12 ahead / 0 behind |
+
+### 16.1 Delivered in this increment
+
+- API adds a versioned DB01–DB30 family catalogue. DB02 is the only enabled family and is explicitly partial, representing the already-existing Executive Overview compatibility slice. DB01 and DB03–DB30 remain disabled.
+- API adds metadata-only `GET /api/dashboard/v1/registry`. It requires Sanctum authentication, tenant membership and `dashboard.executive.view`; the controller also applies the frozen `ExecutiveOverviewAccessPolicy`. It returns only enabled family metadata, never widget values.
+- App adds a separate `/dashboards` directory route and role/permission-gated navigation entry. It consumes the API registry; it does not duplicate the 30-family catalogue. It clears directory state on identity/tenant changes and cancels stale requests.
+- Existing `/dashboard` remains the feature launcher. Existing `/executive-overview` and its audience/widget authorization remain unchanged.
+- The Owner's D08 disposition remains D08 = Task & Work Management. Calendar remains a supporting view. Organization & Structure remains unassigned and excluded from dashboard registration.
+
+### 16.2 Verification status
+
+The following initial PR-triggered checks completed on predecessor implementation commits, not the exact current candidate heads shown in the table. They are useful diagnostic evidence but are not A4 closure for the current candidates:
+
+- API predecessor `8199695ffcc6177b841aa6d246b7dfd8b7731716`: Executive Overview API security run [46891439679] SUCCESS; exact-SHA API verification run [46891439773] SUCCESS; full PHPUnit run [46891439580] SUCCESS — 2,237 tests, 9,363 assertions, 32 skipped. The disposable MySQL run [46891439498] was still running at the time of this update.
+- App predecessor `80e31e3c69bc79f1a7d5d00142274782fcc6bf6b`: frontend build/type-check and catalogue contract steps passed in the initial runs; Executive Overview A4 frontend and Finance API-to-App integration completed successfully. These runs preceded the final navigation/accessibility refinements.
+
+The PRs were reopened against their unchanged exact current-main bases to trigger verification for the final candidate heads. Current-head API and App runs must complete successfully before A4 can be claimed. No merge or deployment has occurred; both implementation PRs remain draft.
