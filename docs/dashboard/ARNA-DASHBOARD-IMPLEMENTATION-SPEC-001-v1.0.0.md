@@ -469,6 +469,6 @@ The first bounded registry and directory slice is in implementation PRs based di
 The following initial PR-triggered checks completed on predecessor implementation commits, not the exact current candidate heads shown in the table. They are useful diagnostic evidence but are not A4 closure for the current candidates:
 
 - API predecessor `8199695ffcc6177b841aa6d246b7dfd8b7731716`: Executive Overview API security run [46891439679] SUCCESS; exact-SHA API verification run [46891439773] SUCCESS; full PHPUnit run [46891439580] SUCCESS — 2,237 tests, 9,363 assertions, 32 skipped. The disposable MySQL run [46891439498] was still running at the time of this update.
-- App predecessor `80e31e3c69bc79f1a7d5d00142274782fcc6bf6b`: frontend build/type-check and catalogue contract steps passed in the initial runs; Executive Overview A4 frontend and Finance API-to-App integration completed successfully. These runs preceded the final navigation/accessibility refinements.
+- App predecessor `80e31e3c69eee4f1a7d5d00142274782fcc6bf6b`: frontend build/type-check and catalogue contract steps passed in the initial runs; Executive Overview A4 frontend and Finance API-to-App integration completed successfully. These runs preceded the final navigation/accessibility refinements.
 
 The PRs were reopened against their unchanged exact current-main bases to trigger verification for the final candidate heads. Current-head API and App runs must complete successfully before A4 can be claimed. No merge or deployment has occurred; both implementation PRs remain draft.
