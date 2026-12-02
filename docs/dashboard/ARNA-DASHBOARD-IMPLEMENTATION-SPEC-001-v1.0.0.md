@@ -86,7 +86,7 @@ At API `main`, `routes/api.php` is the central route declaration. It defines pub
 | `GET /api/launcher` | `ApplicationController@index` | Authenticated tenant-scoped route; row-level application permission filtering | Application launcher, not a dashboard data provider |
 | `GET /api/notifications`, `/unread-count` | `NotificationController` | Authenticated tenant membership; recipient and tenant scoping in service | Notifications widgets candidate |
 | `GET /api/announcements` | `CommunicationAnnouncementController` | Authenticated tenant membership; controller applies action-specific policy | Communication widgets candidate |
-| `GET /api/people`, `/api/people/{publicId}` | `PersonController` | Tenant membership; explicit PersonTenantAccess visibility; manage permission for mutations/relationships | People directory/profile; not the workforce aggregate contract |
+| `GET /api/people`, `/api/people/{publicId}` | `PersonController` | Tenant membership; explicit PersonTenantAccess visibility; manage permission for mutations/relationships | People directory/profile; not the workforce aggregate contract |\n| `/api/shareholders/*` | `ShareholderServiceProvider` + `Domains/Shareholder/Routes/api.php` | Provider applies configured `/api/shareholders` prefix and tenant/auth middleware; route/policy-specific shareholder, holding and certificate authorization | Shareholder register, own-shareholder identity, holdings and certificates; dividend/GA dashboard data not implied |\n| `/api/governance/*` | `GovernanceServiceProvider` + `Domains/Governance/Routes/api.php` | Provider applies configured `/api/governance` prefix and tenant/auth middleware; route-level Governance permissions and object policies | Bodies, positions, terms, appointments, memberships, meetings, proxies, penalties and elections; each widget needs exact scope/policy |
 | `GET /api/files`, `/api/files/{id}`, download | `FileController` | Tenant-scoped route; file-specific access behavior | Corporate records/document widgets candidate |
 | `/api/tasks/*` | Task controller | Tenant membership plus `task.view` and action permissions | Workspace/project operations candidate |
 | `/api/calendars/*`, `/api/events/*`, `/api/appointments/*`, `/api/resources/*` | Calendar/appointment controllers | Tenant membership plus `calendar.view/create/update/reserve` | Calendar and meetings candidate |
@@ -136,7 +136,7 @@ This section is the verified source inventory for the two current Executive Over
 | Ledger query | `arna_core/src/Domains/Finance/Services/TrialBalanceService.php` | Tenant + legal entity scoped ledger query; joins ledger accounts, journal lines and posted/reversed journal entries |
 | Models | `LegalEntity`, `LedgerAccount`, `JournalEntry`, `JournalLine`, `AccountingPeriod` | Finance-owned records; `LegalEntity` exposes relations to accounts, periods and journals |
 | Tables observed in model/query source | `legal_entities`, `ledger_accounts`, `journal_entries`, `journal_lines` | Finance-owned source tables |
-| Exact migration paths | Not fully verified for these four Finance tables in this inspection | Do not guess or create replacement migrations; reconcile canonical migration ownership and duplicates before schema work |
+| Canonical migration | `arna_core/src/Domains/Finance/Database/Migrations/2026_10_28_000003_create_financial_ledger_foundation.php` | Creates `legal_entities`, `ledger_accounts`, `accounting_periods`, `journal_entries`, `journal_lines` and `finance_audit_entries`; tenant/entity composite foreign keys and immutable posted-journal/audit controls are defined here |\n| Finance entity profile migration | `arna_core/src/Domains/Finance/Database/Migrations/2026_11_29_160000_create_finance_entity_profiles.php` | Creates one-to-one tenant/legal-entity profile with setup-required/pending defaults and preflight; canonical FIN-01 implementation |
 
 The Finance controller returns per-legal-entity results. No cross-entity or cross-currency consolidation is implemented. Client-side accounting calculations are prohibited. The existing report calculation and source lineage remain in Finance.
 
@@ -151,20 +151,31 @@ The Finance controller returns per-legal-entity results. No cross-entity or cros
 
 The workforce provider queries the `employees` table directly and is not a substitute for the People directory or person-identity model. The metric is a count of active, non-deleted employee rows in exactly one validated tenant.
 
-### 5.3 Finance integration registry boundary
+### 5.3 Shareholder and Governance source ownership
+
+| Domain | Current-main route/provider source | Model/table and migration evidence | Dashboard constraint |
+|---|---|---|---|
+| Shareholder | `arna_core/src/Domains/Shareholder/Providers/ShareholderServiceProvider.php` loads `Routes/api.php` under `/api/shareholders` | `Shareholder`, `ShareClass`, holdings/holding-entry and certificate models; canonical migrations include `2026_09_11_000001_create_share_classes_table.php`, `000002_create_shareholders_table.php`, `000003_create_share_holdings_table.php`, `000004_create_share_holding_entries_table.php`, `000005_create_share_certificates_table.php` | Register/holdings/certificate providers may consume only the domain's current policies. The portal has limited own-record routes. No dividend dashboard route or approved dividend-view permission is established by this route set. |
+| Governance | `arna_core/src/Domains/Governance/Providers/GovernanceServiceProvider.php` loads `Routes/api.php` under `/api/governance` | Models include GovernanceBody, Position, Term, Appointment, Membership, Meeting and Election/committee/source-evidence records. Core migrations include `2026_09_18_100000_create_governance_bodies_table.php`, `110000_create_governance_positions_table.php`, `120000_create_governance_terms_table.php`, `130000_create_governance_appointments_table.php`, `140000_create_governance_memberships_table.php`; later governance lifecycle/election migrations are domain-owned | Board/GA/election widgets must use the Governance authority, meeting, proxy, election and source-snapshot permissions. A body-view permission is not blanket permission to see all governance/election records. |
+
+Shareholder route source includes `/me`, classes, holdings, certificates and register operations. Several routes rely on object-level Gate/policy checks rather than a single route-level permission. The A2 Shareholder reconciliation identifies missing dividend, GA, proxy, voting, resolution-history and consolidated-portfolio portal/dashboard routes and missing dedicated permissions for several statutory actions. These remain disabled until their domain contracts and approval authorities are resolved.
+
+Governance routes include authority grants, seats/occupancies/acting assignments, bodies, positions, terms, appointments, memberships, meetings, attendance, proxies, penalties, disputes and election/committee/authority evidence. They are not a single flat permission surface; the registry must bind each widget to its specific canonical permission and object policy.
+
+### 5.4 Finance integration registry boundary
 
 `arna_core/src/Domains/Finance/Config/phase01_domain_integrations.php` is a Finance source-domain integration contract used by Finance document/source traceability. It identifies source domains and posting invariants. It is **not** a dashboard registry, does not define widget contracts, and its presence does not activate source posting adapters. Do not repurpose it as the global dashboard registry.
 
-The Finance A2 reconciliation also records a candidate `2026_11_28_000001_create_finance_entity_profiles` migration conflict against PR #248. The candidate file path was not retrievable from current API `main` in this inspection. Treat this as a migration-ownership conflict requiring exact current-main and PR ancestry reconciliation; do not assume that candidate migration exists on `main`.
+Finance migration ownership is now confirmed from current `main`: the canonical entity profile migration is `2026_11_29_160000_create_finance_entity_profiles.php` (FIN-01). The earlier PR #248 profile migration is superseded; PR #250 is the merged canonical profile implementation. Do not revive or cherry-pick the obsolete duplicate migration. The separate 2026-11-28 Finance document-link and accounting-dimension migrations must be reconciled against the current schema contract before extending those integrations.
 
-### 5.4 Current inventory gaps
+### 5.5 Current inventory gaps
 
 The following cannot be marked complete from the evidence retrieved for this revision:
 
-- Full service-provider route registration across every domain.
+- Full service-provider route registration across every domain beyond the positively inspected Shareholder and Governance providers; Finance and remaining D01–D30 route registration still need exact enumeration.
 - Complete D01–D30 controller/route/API ownership map.
 - Complete model-to-table and table-to-canonical-migration matrix for all domains.
-- Exact canonical migration paths for Finance `legal_entities`, `ledger_accounts`, `journal_entries` and `journal_lines`.
+- Complete migration-to-model coverage for every Finance table beyond the identified ledger foundation and FIN-01 profile; this remains an inventory item, not a missing base migration.
 - Current-main source ownership and schema mapping for budget, treasury, procurement, inventory, assets, sales, elections, dividends and enterprise analytics providers.
 - A universal read-model/event registry. No such dashboard registry is verified on current `main`.
 
