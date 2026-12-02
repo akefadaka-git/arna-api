@@ -211,6 +211,13 @@ final class LoginIdentifierResolverTest extends TestCase
         // boundary. Do not drop migrated tables: wallets is referenced by
         // wallet_obligations and other aggregate child tables through FKs.
         $schema = Schema::partialMock();
+        // Shareholder identifiers are optional in this partial-schema fixture.
+        $schema->shouldReceive('hasTable')
+            ->with('shareholders')
+            ->andReturn(false);
+        $schema->shouldReceive('hasTable')
+            ->with('shareholder_legacy_aliases')
+            ->andReturn(false);
         $schema->shouldReceive('hasColumn')
             ->with('employees', 'deleted_at')
             ->andReturn(false);
