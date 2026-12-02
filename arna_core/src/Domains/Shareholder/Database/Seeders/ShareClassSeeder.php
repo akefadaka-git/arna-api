@@ -221,19 +221,22 @@ final class ShareClassSeeder extends Seeder
         $currency = (string) config('shareholder.par_value.currency', 'ETB');
 
         foreach (self::SHARE_CLASSES as $definition) {
-            ShareClass::updateOrCreate(
-                // Identity key — the natural, unique code.
-                ['code' => $definition['code']],
-                // Values to set on insert and on update.
-                [
-                    'name_am'              => $definition['name_am'],
-                    'name_en'              => $definition['name_en'],
-                    'par_value'            => $parValue,
-                    'currency'             => $currency,
-                    'is_active'            => true,
-                    'is_treasury_eligible' => false,
-                ]
-            );
+            // Avoid touching updated_at on a no-op repeat run. This keeps the
+            // complete default seeder byte-stable while still reconciling
+            // catalogue-owned fields whenever their configured values change.
+            $shareClass = ShareClass::firstOrNew(['code' => $definition['code']]);
+            $shareClass->fill([
+                'name_am'              => $definition['name_am'],
+                'name_en'              => $definition['name_en'],
+                'par_value'            => $parValue,
+                'currency'             => $currency,
+                'is_active'            => true,
+                'is_treasury_eligible' => false,
+            ]);
+
+            if ($shareClass->isDirty()) {
+                $shareClass->save();
+            }
         }
 
         /*
