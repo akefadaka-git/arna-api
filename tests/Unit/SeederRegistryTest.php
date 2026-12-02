@@ -104,17 +104,23 @@ final class SeederRegistryTest extends TestCase
         $this->assertNotContains(LoanProductRulesPolicySeeder::class, SeederRegistry::baselineExecutionOrder());
     }
 
-    public function test_default_database_seeder_is_only_described_as_a_baseline_orchestrator(): void
+    public function test_default_database_seeder_registers_the_complete_initialization_graph(): void
     {
         $definition = SeederRegistry::definitions()[DatabaseSeeder::class];
 
-        $this->assertSame('baseline', $definition['execution_mode']);
+        $this->assertSame('authoritative_initialization', $definition['execution_mode']);
         $this->assertSame('orchestrator_only', $definition['safety_classification']);
-        $this->assertSame([ArnaBaselineSeeder::class], $definition['prerequisites']);
+        $this->assertSame([
+            ArnaCoreSeeder::class,
+            ShareClassSeeder::class,
+            \\MaaleArna\\Arna\\Core\\Domains\\Loan\\Database\\Seeders\\LoanProductsSeeder::class,
+            LoanProductRulesPolicySeeder::class,
+            \\MaaleArna\\Arna\\Core\\Domains\\Finance\\Database\\Seeders\\FinanceChartOfAccountsSeeder::class,
+        ], $definition['prerequisites']);
         $this->assertSame([], $definition['tables_written']);
     }
 
-    public function test_identity_and_financial_seeders_are_not_classified_as_default_baseline_seeders(): void
+    public function test_default_initialization_includes_identity_and_controlled_domain_seeders(): void
     {
         $definitions = SeederRegistry::definitions();
 
