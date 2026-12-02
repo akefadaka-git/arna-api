@@ -202,6 +202,34 @@ final class CorporateSiteLayoutTest extends TestCase
         $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 0, 'config' => $invalidTemplate])->assertUnprocessable();
     }
 
+
+    public function test_layout_accepts_only_registered_safe_reusable_block_types(): void
+    {
+        Sanctum::actingAs($this->reviewer());
+        $config = $this->config();
+        $config['components'] = [
+            ['id' => 'quote-1', 'type' => 'quote', 'visible' => true, 'content' => ['am' => ['body' => 'የተረጋገጠ ጥቅስ'], 'en' => ['body' => 'Verified quotation']]],
+            ['id' => 'notice-1', 'type' => 'notice', 'visible' => true, 'content' => ['am' => ['title' => 'ማስታወሻ'], 'en' => ['title' => 'Notice']]],
+            ['id' => 'spacer-1', 'type' => 'spacer', 'visible' => true],
+        ];
+
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $config,
+        ])->assertOk()
+            ->assertJsonPath('data.draft_config.components.0.type', 'quote')
+            ->assertJsonPath('data.draft_config.components.1.type', 'notice')
+            ->assertJsonPath('data.draft_config.components.2.type', 'spacer');
+
+        $unsafe = $config;
+        $unsafe['components'][0]['type'] = 'raw_html';
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 1,
+            'config' => $unsafe,
+        ])->assertUnprocessable();
+    }
+
+
     public function test_layout_admin_endpoints_require_the_existing_corporate_content_permission(): void
     {
         $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
