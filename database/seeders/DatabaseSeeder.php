@@ -6,6 +6,10 @@ namespace Database\Seeders;
 
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Database\Seeders\Support\SeederRegistry;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceChartOfAccountsSeeder;
 use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductRulesPolicySeeder;
 use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder;
@@ -25,6 +29,25 @@ final class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
+        // Validate the complete registry and every hard prerequisite before
+        // the first write, so an incomplete production source record cannot
+        // leave the database half-initialized.
+        SeederRegistry::validate();
+
+        if (! Schema::hasTable('legal_entities')
+            || ! Schema::hasColumn('legal_entities', 'tenant_id')
+            || ! Schema::hasColumn('legal_entities', 'status')) {
+            throw new RuntimeException(
+                'ARNA complete seeding requires the legal_entities migration with tenant_id and status columns before any seeder runs.'
+            );
+        }
+
+        if (! DB::table('legal_entities')->where('status', 'active')->exists()) {
+            throw new RuntimeException(
+                'ARNA complete seeding stopped before writing: no active legal-entity source record exists. Reconcile the approved legal-entity record first; FinanceChartOfAccountsSeeder cannot safely invent one.'
+            );
+        }
+
         $this->command?->info('ARNA complete database initialization started.');
 
         // Establish tenant/RBAC reference data, then canonical identities and
