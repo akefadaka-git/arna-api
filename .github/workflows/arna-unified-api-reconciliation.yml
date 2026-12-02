@@ -20,7 +20,7 @@ jobs:
   reconcile-and-verify:
     name: Merge current main + SSO + Finance, then verify
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     services:
       mysql:
         image: mysql:8.0
@@ -158,7 +158,7 @@ jobs:
           php artisan migrate:fresh --seed --force
 
       - name: Run the complete PHPUnit suite
-        run: php artisan test --stop-on-failure --display-errors
+        run: php artisan test --stop-on-failure --display-errors --testdox --log-junit="$RUNNER_TEMP/phpunit-full.xml"
 
       - name: Run combined SSO, application-boundary and Finance gate tests on MySQL
         shell: bash
@@ -227,5 +227,6 @@ jobs:
           path: |
             ${{ runner.temp }}/arna-reconciliation-evidence.txt
             storage/logs/laravel.log
+            ${{ runner.temp }}/phpunit-full.xml
           if-no-files-found: warn
           retention-days: 14
