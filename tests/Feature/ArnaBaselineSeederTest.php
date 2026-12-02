@@ -24,12 +24,23 @@ final class ArnaBaselineSeederTest extends TestCase
             $this->markTestSkipped('This integration test requires the disposable MySQL clean-install database.');
         }
 
-        // migrate:fresh --seed invokes the production initialization path.
-        // Reconcile the complete canonical identity cohort without fixture opt-in.
-        $this->assertSame(102, DB::table('users')->count(), 'Production initialization must create two administrators and all 100 shareholder user identities.');
-        $this->assertSame(100, DB::table('shareholders')->count(), 'Production initialization must create all 100 shareholder profile/register rows.');
-        $this->assertGreaterThan(0, DB::table('corporate_site_pages')->where('status', 'draft')->count(), 'Source-grounded corporate pages must be inserted as drafts.');
-        $this->assertSame(0, DB::table('corporate_site_pages')->where('status', 'published')->count(), 'Production initialization must never publish corporate content.');
+        // Execute the exact Laravel default db:seed entry point first.
+        $defaultExitCode = Artisan::call('db:seed', ['--force' => true]);
+        $this->assertSame(0, $defaultExitCode, Artisan::output());
+
+        // The default entry point is the safe reference baseline only.
+        // It must not create bootstrap identities or shareholder register records.
+        $this->assertSame(0, DB::table('users')->count(), 'Default baseline must not create administrator or shareholder identities.');
+        $this->assertSame(0, DB::table('shareholders')->count(), 'Default baseline must not create shareholder register records.');
+
+        // Identity provisioning remains a separate, explicit operation and is
+        // exercised here only to retain coverage of its additive behavior.
+        $coreExitCode = Artisan::call('db:seed', ['--class' => ArnaCoreSeeder::class, '--force' => true]);
+        $this->assertSame(0, $coreExitCode, Artisan::output());
+        $this->assertSame(102, DB::table('users')->count(), 'Explicit initialization must create the configured two administrators and 100 shareholder user identities.');
+        $this->assertSame(100, DB::table('shareholders')->count(), 'Explicit initialization must create the configured 100 shareholder profile/register rows.');
+        $this->assertGreaterThan(0, DB::table('corporate_site_pages')->where('status', 'draft')->count(), 'Explicit initialization may insert source-grounded corporate pages as drafts.');
+        $this->assertSame(0, DB::table('corporate_site_pages')->where('status', 'published')->count(), 'Initialization must never publish corporate content.');
         $this->assertGreaterThan(0, DB::table('tenants')->count());
         $this->assertGreaterThan(0, DB::table('platform_applications')->count());
         $this->assertGreaterThan(0, DB::table('permissions')->count());
