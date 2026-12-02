@@ -33,7 +33,8 @@ final readonly class DashboardCompositionEngine
             }
 
             $contract = $provider->contract();
-            if (!$context->allows($contract->permission)) {
+            $requiredPermissions = array_merge([$contract->permission], $contract->additionalPermissions);
+            if (array_any($requiredPermissions, static fn (string $permission): bool => !$context->allows($permission))) {
                 $widgets[] = $this->unavailable($widgetId, 'WIDGET_FORBIDDEN');
                 continue;
             }
