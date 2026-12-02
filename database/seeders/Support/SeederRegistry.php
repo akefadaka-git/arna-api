@@ -215,6 +215,7 @@ final class SeederRegistry
                     \Database\Seeders\ArnaBaselineSeeder::class,
                     \Database\Seeders\AdminUserSeeder::class,
                     \Database\Seeders\ShareholderSeeder::class,
+                    \Database\Seeders\CorporateSiteBaselineSeeder::class,
                 ], 'authoritative_initialization', 'orchestrator_only',
                 ['users.email', 'shareholders.user_id'], 'Additive, idempotent upserts and guarded pivot attachment; never clears identities or permanent numbering.', 'high',
                 'Preserves existing credentials, verification state, login audit fields, disabled account states, unrelated grants and permanent numbering.', 'Production-safe initialization; canonical register source and tenant/RBAC prerequisites required.', $baseline
@@ -266,9 +267,9 @@ final class SeederRegistry
             ),
             \Database\Seeders\CorporateSiteBaselineSeeder::class => self::entry(
                 'corporate site', 'Inserts source-grounded corporate-site pages as drafts only.',
-                ['corporate_site_pages'], [], 'domain_reference', 'controlled_reference',
+                ['corporate_site_pages'], [], 'authoritative_initialization', 'reference_only',
                 ['corporate_site_pages.page_key'], 'Insert-only when page_key is absent; never overwrites existing pages or publishes content.', 'low',
-                'Repeatable insert-if-missing; existing administrator edits remain untouched.', 'Content approval required before any separate publication action.', $controlled
+                'Repeatable insert-if-missing; existing administrator edits remain untouched.', 'Draft insertion only; any separate publication action requires content approval.', $baseline
             ),
         ];
 
