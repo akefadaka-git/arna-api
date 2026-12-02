@@ -15,7 +15,7 @@ name: ARNA clean-install MySQL verification
 
 on:
   push:
-    branches: [main, integration/**, feat/a3-2-baseline-orchestration, feat/unified-platform-a1-a5]
+    branches: [main, integration/**, feat/a3-2-baseline-orchestration]
   pull_request:
     # Include active stacked implementation bases so exact-head MySQL gates run on their PRs.
     branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry]
@@ -645,10 +645,10 @@ jobs:
           APP_ENV=production php artisan db:seed --force -vvv
           users="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM users")"
           shareholders="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM shareholders")"
-          echo "Production-mode canonical users after complete initialization: ${users}"
-          echo "Production-mode shareholder profiles after complete initialization: ${shareholders}"
-          test "${users}" -eq 102
-          test "${shareholders}" -eq 100
+          echo "Production-mode canonical users (default baseline must not provision identities): ${users}"
+          echo "Production-mode shareholder profiles (default baseline must not provision shareholders): ${shareholders}"
+          test "${users}" -eq 0
+          test "${shareholders}" -eq 0
 
       - name: Verify non-destructive ARNA baseline repeatability and Owner grant preservation on MySQL
         env:

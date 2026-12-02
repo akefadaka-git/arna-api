@@ -7,11 +7,8 @@ namespace Database\Seeders\Support;
 use RuntimeException;
 
 /**
- * Fail-closed boundary for the destructive demo/bootstrap seeding flow.
- *
- * These seeders delete the existing user graph and recreate shared
- * bootstrap credentials. They are only permitted in local/testing
- * environments with an explicit ARNA_ENABLE_DEMO_SEEDING=true opt-in.
+ * Legacy fail-closed guard retained only for genuinely disposable fixture seeders.
+ * Canonical production administrator and shareholder seeders must not call it.
  */
 final class DemoSeederGuard
 {
