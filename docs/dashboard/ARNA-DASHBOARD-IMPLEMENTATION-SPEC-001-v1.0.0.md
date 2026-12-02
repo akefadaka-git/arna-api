@@ -453,8 +453,8 @@ The first bounded registry and directory slice is in implementation PRs based di
 
 | Repository | PR | Branch | Exact current candidate head | Base | Compare |
 |---|---:|---|---|---|---|
-| API | [#269](https://github.com/akefadaka-git/arna-api/pull/269) | `feat/dashboard-a3-registry-composition` | `1b1cb9ca14b10a7d1ca34200497293cc6672ee17` | `25aeec0733751de6f44b831661b77dfc0b5aca7e` | 14 ahead / 0 behind |
-| App | [#162](https://github.com/akefadaka-git/arna-app/pull/162) | `feat/dashboard-a3-registry-composition` | `157f5791958f7c7a0d3eac612345c1a790e882ea` | `d198bfbe90bc79f1a7d5d00142274782fcc6bf6b` | 12 ahead / 0 behind |
+| API | [#269](https://github.com/akefadaka-git/arna-api/pull/269) | `feat/dashboard-a3-registry-composition` | `baf6f5b4a25809f9d57177336a72259c73e1e6cc` | `25aeec0733751de6f44b831661b77dfc0b5aca7e` | 17 ahead / 0 behind |
+| App | [#162](https://github.com/akefadaka-git/arna-app/pull/162) | `feat/dashboard-a3-registry-composition` | `aaa5ab7bea8e5a7a010bc8034ed10c6492ae8043` | `d198bfbe90bc79f1a7d5d00142274782fcc6bf6b` | 12 ahead / 0 behind |
 
 ### 16.1 Delivered in this increment
 
@@ -466,16 +466,28 @@ The first bounded registry and directory slice is in implementation PRs based di
 
 ### 16.2 Verification status
 
-**API exact current candidate** `1b1cb9ca14b10a7d1ca34200497293cc6672ee17`:
-- Exact-SHA API verification run [46893590638] SUCCESS — 2,238 tests, 9,368 assertions, 32 skipped; SQLite PHPUnit and MySQL 8 clean-install/migration regression jobs passed.
-- Executive Overview A4 API security run [46893590615] SUCCESS.
+**Previous API candidate** `1b1cb9ca14b10a7d1ca34200497293cc6672ee17`:
+- Exact-SHA API verification run [46893590638] SUCCESS — 2,238 tests, 9,368 assertions, 32 skipped; MySQL 8 clean-install/migration regression passed.
 - Full PHPUnit run [46893590609] SUCCESS — 2,238 tests, 9,368 assertions, 32 skipped.
-- Full disposable MySQL verification run [46893591001] is still running; no final result is claimed until it completes.
+- Executive Overview A4 API security run [46893590615] SUCCESS.
+- Full disposable MySQL run [46893591001] was still running when the registry delivery-status field was corrected. These results are predecessor evidence, not final current-head verification.
 
-**App exact current candidate** `157f5791958f7c7a0d3eac612345c1a790e882ea`:
-- Frontend verification run [46892721875] SUCCESS — exact checkout, dependency/security gates, type-check/build and dashboard catalogue route contract.
-- Executive Overview A4 frontend run [46892722019] SUCCESS — dashboard catalogue route/API contract, public browser/WCAG and Executive Overview security/browser checks.
-- Finance API-to-App integration run [46892721774] SUCCESS.
-- Public corporate website A4 run [46892721911] SUCCESS.
+**Previous App candidate** `157f5791958f7c7a0d3eac612345c1a790e882ea`:
+- Frontend verification [46892721875], Executive Overview A4 frontend [46892722019], Finance integration [46892721774] and public-site A4 [46892721911] all SUCCESS.
+- These runs preceded the final API/App delivery-status field alignment.
 
-The App candidate is verified. API exact-SHA and API security checks passed; the additional full PHPUnit and full disposable-MySQL gates remain in progress. Both implementation PRs remain draft; no merge, deployment or production mutation has occurred.
+**Current API candidate** `baf6f5b4a25809f9d57177336a72259c73e1e6cc`:
+- Exact-SHA verification run [46894658519] queued.
+- Full PHPUnit run [46894558496] queued.
+- Executive Overview A4 API security run [46894658582] pending.
+- Full clean-install MySQL run [46894658515] pending.
+- Duplicate pull-request event runs are also present; all must be reconciled to this exact head before A4 closure.
+
+**Current App candidate** `aaa5ab7bea8e5a7a010bc8034ed10c6492ae8043`:
+- Frontend verification [46894616168] queued.
+- Executive Overview A4 frontend [46894616098] pending.
+- Finance API-to-App integration [46894616055] in progress.
+- Public corporate website A4 [46894616214] queued.
+- Previous App results are not substituted for these current-head checks.
+
+No merge, deployment or production mutation has occurred. Both implementation PRs remain draft.
