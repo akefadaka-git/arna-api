@@ -466,9 +466,23 @@ The first bounded registry and directory slice is in implementation PRs based di
 
 ### 16.2 Verification status
 
-The following initial PR-triggered checks completed on predecessor implementation commits, not the exact current candidate heads shown in the table. They are useful diagnostic evidence but are not A4 closure for the current candidates:
+**API predecessor candidate** `8199695ffcc6177b841aa6d246b7dfd8b7731716` (superseded by the current API candidate):
+- Executive Overview API security run [46891439679] SUCCESS.
+- Exact-SHA API verification run [46891439773] SUCCESS.
+- Full PHPUnit run [46891439580] SUCCESS — 2,237 tests, 9,363 assertions, 32 skipped.
+- Fresh disposable MySQL run [46891439498] SUCCESS — all 78 job steps completed, including clean migration, tenant/security, concurrency, Finance, Governance, Task and Executive Overview regression steps.
 
-- API predecessor `8199695ffcc6177b841aa6d246b7dfd8b7731716`: Executive Overview API security run [46891439679] SUCCESS; exact-SHA API verification run [46891439773] SUCCESS; full PHPUnit run [46891439580] SUCCESS — 2,237 tests, 9,363 assertions, 32 skipped. The disposable MySQL run [46891439498] was still running at the time of this update.
-- App predecessor `80e31e3c69eee4f1a7d5d00142274782fcc6bf6b`: frontend build/type-check and catalogue contract steps passed in the initial runs; Executive Overview A4 frontend and Finance API-to-App integration completed successfully. These runs preceded the final navigation/accessibility refinements.
+**App exact current candidate** `157f5791958f7c7a0d3eac612345c1a790e882ea`:
+- Frontend verification run [46892721875] SUCCESS — exact checkout, dependency/security gates, type-check/build and dashboard catalogue route contract.
+- Executive Overview A4 frontend run [46892722019] SUCCESS — dashboard catalogue route/API contract, public browser/WCAG and Executive Overview security/browser checks.
+- Finance API-to-App integration run [46892721774] SUCCESS.
+- Public corporate website A4 run [46892721911] SUCCESS.
 
-The PRs were reopened against their unchanged exact current-main bases to trigger verification for the final candidate heads. Current-head API and App runs must complete successfully before A4 can be claimed. No merge or deployment has occurred; both implementation PRs remain draft.
+**API exact current candidate** `1b1cb9ca14b10a7d1ca34200497293cc6672ee17`:
+- Exact-SHA verification run [46893590638] is in progress (SQLite PHPUnit and disposable MySQL jobs).
+- Full PHPUnit run [46893590609] is in progress.
+- Executive Overview A4 API security run [46893590615] is in progress.
+- Fresh disposable MySQL run [46893591001] is in progress.
+- No passing result is claimed for these current-head API runs until they complete.
+
+App verification is complete for its exact current candidate. API A4 remains pending. Both implementation PRs remain draft; no merge, deployment or production mutation has occurred.
