@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Database\Seeders\ArnaCoreSeeder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -16,7 +15,15 @@ use Tests\TestCase;
 
 final class ShareholderSeedNumberInitializationTest extends TestCase
 {
-    use RefreshDatabase;
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Keep identity initialization independent from prior tests that may
+        // have committed DDL or data on MySQL.
+        $exitCode = Artisan::call('migrate:fresh', ['--force' => true]);
+        self::assertSame(0, $exitCode, Artisan::output());
+    }
 
     #[Test]
     public function fresh_migration_then_seed_assigns_numbers_reservations_aliases_and_next_sequence(): void
