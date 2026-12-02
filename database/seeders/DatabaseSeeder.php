@@ -79,11 +79,18 @@ final class DatabaseSeeder extends Seeder
      */
     private function assertRequiredSourceRecordsExist(): void
     {
-        if (! Schema::hasTable('legal_entities')
-            || ! Schema::hasColumn('legal_entities', 'status')) {
+        if (! Schema::hasTable('legal_entities')) {
             throw new RuntimeException(
-                'ARNA default seeding requires the legal_entities migration, including its status column. Run migrations before db:seed.'
+                'ARNA default seeding requires the legal_entities migration. Run migrations before db:seed.'
             );
+        }
+
+        foreach (['id', 'tenant_id', 'status'] as $column) {
+            if (! Schema::hasColumn('legal_entities', $column)) {
+                throw new RuntimeException(
+                    "ARNA default seeding requires legal_entities.{$column}; run the current migrations before db:seed."
+                );
+            }
         }
 
         $hasActiveEntity = DB::table('legal_entities')
