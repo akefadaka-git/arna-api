@@ -478,16 +478,16 @@ The first bounded registry and directory slice is in implementation PRs based di
 
 **Current API candidate** `baf6f5b4a25809f9d57177336a72259c73e1e6cc`:
 - Exact-SHA verification run [46894658519] queued.
-- Full PHPUnit run [46894558496] queued.
+- Full PHPUnit run [46894658551] pending.
 - Executive Overview A4 API security run [46894658582] pending.
 - Full clean-install MySQL run [46894658515] pending.
 - Duplicate pull-request event runs are also present; all must be reconciled to this exact head before A4 closure.
 
 **Current App candidate** `aaa5ab7bea8e5a7a010bc8034ed10c6492ae8043`:
-- Frontend verification [46894616168] queued.
+- Frontend verification [46894616168] in progress.
 - Executive Overview A4 frontend [46894616098] pending.
 - Finance API-to-App integration [46894616055] in progress.
-- Public corporate website A4 [46894616214] queued.
+- Public corporate website A4 [46894616214] in progress.
 - Previous App results are not substituted for these current-head checks.
 
 No merge, deployment or production mutation has occurred. Both implementation PRs remain draft.
