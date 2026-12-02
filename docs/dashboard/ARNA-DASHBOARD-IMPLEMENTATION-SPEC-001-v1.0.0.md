@@ -479,12 +479,12 @@ The first bounded registry and directory slice is in implementation PRs based di
 **Current API candidate** `baf6f5b4a25809f9d57177336a72259c73e1e6cc`:
 - Exact-SHA verification run [46894658519] SUCCESS — 2,238 tests, 9,368 assertions, 32 skipped; MySQL 8 clean-install/migration regression passed.
 - Full PHPUnit run [46894658551] IN PROGRESS.
-- Executive Overview A4 API security run [46894658582] IN PROGRESS.
+- Executive Overview A4 API security run [46894658582] SUCCESS.
 - Full clean-install MySQL run [46894658515] pending.
 
 **Current App candidate** `aaa5ab7bea8e5a7a010bc8034ed10c6492ae8043`:
 - Frontend verification [46894616168] SUCCESS — exact checkout, type-check/build, security gates and dashboard catalogue route contract passed.
-- Executive Overview A4 frontend [46894616098] IN PROGRESS.
+- Executive Overview A4 frontend [46894616098] SUCCESS — public browser/WCAG and Executive Overview security/browser checks passed.
 - Finance API-to-App integration [46894616055] SUCCESS.
 - Public corporate website A4 [46894616214] SUCCESS.
 
