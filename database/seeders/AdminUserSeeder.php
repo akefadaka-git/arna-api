@@ -253,7 +253,9 @@ final class AdminUserSeeder extends Seeder
             $user->last_login_ip = null;
         }
 
-        $user->save();
+        if ($user->isDirty()) {
+            $user->save();
+        }
 
         return $user;
     }
