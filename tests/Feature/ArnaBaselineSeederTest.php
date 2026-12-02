@@ -24,7 +24,11 @@ final class ArnaBaselineSeederTest extends TestCase
             $this->markTestSkipped('This integration test requires the disposable MySQL clean-install database.');
         }
 
-        // The Laravel default db:seed path is the safe reference baseline only.
+        // Execute the exact Laravel default db:seed entry point first.
+        $defaultExitCode = Artisan::call('db:seed', ['--force' => true]);
+        $this->assertSame(0, $defaultExitCode, Artisan::output());
+
+        // The default entry point is the safe reference baseline only.
         // It must not create bootstrap identities or shareholder register records.
         $this->assertSame(0, DB::table('users')->count(), 'Default baseline must not create administrator or shareholder identities.');
         $this->assertSame(0, DB::table('shareholders')->count(), 'Default baseline must not create shareholder register records.');
