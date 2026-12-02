@@ -148,7 +148,7 @@ The Finance controller returns per-legal-entity results. No cross-entity or cros
 | Layer | Current-main source | Responsibility |
 |---|---|---|
 | Provider | `arna_core/src/Domains/People/Services/WorkforceAggregateProvider.php` | Read-only active employee count |
-| Source table | `employees` | Filters `tenant_id`, `is_active = true`, `deleted_at IS NULL` |
+| Source table | `employees` | Filters `tenant_id`, `is_active = true`, `deleted_at IS NULL` |\n| People model | `arna_core/src/Domains/People/Models/EmployeeRecord.php` | Maps to `employees`; `Person` has a one-to-many `employees()` relation. Employee lifecycle writes remain outside the Person identity model |
 | Migration | `database/migrations/2026_10_22_000001_create_employees_table.php` | Creates `employees`, tenant FK, employee number, optional user FK, active flag, timestamps and soft deletes |
 | Data minimization | Aggregate count only | No employee names, employee numbers, person IDs or row-level employee data in the widget |
 
@@ -359,12 +359,12 @@ A3 begins with shared infrastructure and one vertical slice; it does not begin b
 | A2-DASH-01 | API dashboard endpoint | One Executive Overview endpoint in central route file | Exact route/middleware test and route registration inventory | Partial |
 | A2-DASH-02 | App route inventory | Workspace tree includes dashboard, executive overview and domain UI routes | Portal tree and route-to-API contract reconciliation | Partial |
 | A2-DASH-03 | Finance provider ownership | Contract/service/query and four source tables identified | Exact model-to-table and canonical migration-to-table paths | Open |
-| A2-DASH-04 | People provider ownership | Workforce provider reads employees; employee migration identified | Employee model/service ownership and test coverage reconciliation | Partial |
+| A2-DASH-04 | People provider ownership | Workforce provider reads `employees`; `EmployeeRecord` model and root employee migration identified | Reconcile Person/EmployeeRecord/employee lifecycle contracts and full migration discovery/test coverage | Partial |
 | A2-DASH-05 | Workforce permission | Permission definition approved; wildcard exclusion implemented; no default grants | Confirm no grant path bypasses owner decision; keep provider dormant until explicit grant disposition | Open |
-| A2-DASH-06 | Domain route registration | Central route file inspected; domain provider routes not exhaustively enumerated | All service providers and route registration sources mapped | Open |
+| A2-DASH-06 | Domain route registration | Central routes plus Finance, Wallet, Loan, Shareholder and Governance service-provider route groups inspected | Remaining domain service providers and route registration sources mapped | Partial |
 | A2-DASH-07 | D01–D30 provider ownership | No universal registry verified | Domain-by-domain source, model/table, migration, route, permission and owner matrix | Open |
 | A2-DASH-08 | Registry and provider contract | Current controller assembles two providers directly | Owner disposition of this specification, then A3 schema and contract tests | Specified; A2 disposition pending |
-| A2-DASH-09 | Dashboard permission matrix | Executive entry and current Finance/People widget gates identified | Domain-specific permissions and role grants for every enabled provider | Partial |
+| A2-DASH-09 | Dashboard permission matrix | Executive, Finance and Workforce gates identified; Shareholder/Governance route-level permission and object-policy boundaries inventoried | Canonical permission/grant/policy matrix for every future widget, including route-to-policy discrepancies | Partial |
 | A2-DASH-10 | Exact-SHA verification | No tests run as part of this documentation reconciliation | Run the defined tests on the resulting implementation SHA | Not run |
 
 A2 is not closed by this document alone. The unknowns above must be resolved with exact current-main evidence before the affected providers are enabled.
