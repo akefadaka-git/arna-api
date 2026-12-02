@@ -56,6 +56,18 @@ final class DashboardFamilyRegistryTest extends TestCase
     }
 
     #[Test]
+    public function family_keys_follow_the_canonical_catalogue_names(): void
+    {
+        $registry = new DashboardFamilyRegistry();
+
+        $this->assertSame('risk-management', $registry->find('DB11')['key']);
+        $this->assertSame('notifications-communication', $registry->find('DB13')['key']);
+        $this->assertSame('election', $registry->find('DB21')['key']);
+        $this->assertSame('hr-workforce', $registry->find('DB25')['key']);
+        $this->assertSame('admin', $registry->find('DB08')['key']);
+    }
+
+    #[Test]
     public function unknown_families_are_not_resolved(): void
     {
         $this->assertNull((new DashboardFamilyRegistry())->find('DB31'));
