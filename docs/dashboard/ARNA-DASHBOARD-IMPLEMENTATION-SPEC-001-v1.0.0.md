@@ -84,6 +84,9 @@ At API `main`, `routes/api.php` is the central route declaration. It defines pub
 |---|---|---|---|
 | `GET /api/dashboard/v1/overview` | `ExecutiveOverviewController@show` | `auth:sanctum`, `tenant.membership`, `auth.permission:dashboard.executive.view`, throttle 60/min | Existing Executive Overview endpoint |
 | `GET /api/launcher` | `ApplicationController@index` | Authenticated tenant-scoped route; row-level application permission filtering | Application launcher, not a dashboard data provider |
+| `/api/finance/*` | `FinanceServiceProvider` + `Domains/Finance/Routes/api.php` | Configured `/api/finance` prefix; Sanctum + tenant membership; granular finance permissions | Entities, accounts, periods, journals, trial balance, dimensions, source mappings, subledger inbox and integration health; provider contracts must remain read-only |
+| `/api/wallets/*` | `WalletServiceProvider` + `Domains/Wallet/Routes/api.php` | Configured wallet prefix and middleware; broad vs own-record access is resolved by policies | Wallet and statement widgets; never infer account-level visibility from route reachability |
+| `/api/loans/*` | `LoanServiceProvider` + `Domains/Loan/Routes/api.php` | Configured loans prefix with API/auth/tenant middleware; own-record endpoints and resource policies | Loan portfolio, schedule, statement and reconciliation widgets; approval/disbursement/repayment routes are commands, not dashboard providers |
 | `GET /api/notifications`, `/unread-count` | `NotificationController` | Authenticated tenant membership; recipient and tenant scoping in service | Notifications widgets candidate |
 | `GET /api/announcements` | `CommunicationAnnouncementController` | Authenticated tenant membership; controller applies action-specific policy | Communication widgets candidate |
 | `GET /api/people`, `/api/people/{publicId}` | `PersonController` | Tenant membership; explicit PersonTenantAccess visibility; manage permission for mutations/relationships | People directory/profile; not the workforce aggregate contract |\n| `/api/shareholders/*` | `ShareholderServiceProvider` + `Domains/Shareholder/Routes/api.php` | Provider applies configured `/api/shareholders` prefix and tenant/auth middleware; route/policy-specific shareholder, holding and certificate authorization | Shareholder register, own-shareholder identity, holdings and certificates; dividend/GA dashboard data not implied |\n| `/api/governance/*` | `GovernanceServiceProvider` + `Domains/Governance/Routes/api.php` | Provider applies configured `/api/governance` prefix and tenant/auth middleware; route-level Governance permissions and object policies | Bodies, positions, terms, appointments, memberships, meetings, proxies, penalties and elections; each widget needs exact scope/policy |
@@ -94,7 +97,7 @@ At API `main`, `routes/api.php` is the central route declaration. It defines pub
 
 The API central route file also has public corporate-site and public-content endpoints. Those are not authorized dashboard data providers and must not be treated as internal dashboard APIs.
 
-Domain service providers may register additional routes outside the central route file. This revision records only route declarations positively inspected at the current API head; the remaining service-provider route registration inventory is an A2 closure item before provider enablement.
+Domain service providers register additional route groups outside the central route file. Current-main provider/route files positively inspected for this revision include Finance, Wallet, Loan, Shareholder and Governance. The Finance route group is mounted under the configured `/api/finance` prefix; Wallet and Loan use their configured prefixes/middleware; Shareholder and Governance providers load their own route files and migration directories. Other domain providers and route groups still require exact enumeration before their widgets can be enabled.
 
 ### 4.2 App current route tree
 
@@ -172,7 +175,7 @@ Finance migration ownership is now confirmed from current `main`: the canonical 
 
 The following cannot be marked complete from the evidence retrieved for this revision:
 
-- Full service-provider route registration across every domain beyond the positively inspected Shareholder and Governance providers; Finance and remaining D01–D30 route registration still need exact enumeration.
+- Full service-provider route registration across every domain beyond the positively inspected Finance, Wallet, Loan, Shareholder and Governance providers; remaining D01–D30 route registration still needs exact enumeration.
 - Complete D01–D30 controller/route/API ownership map.
 - Complete model-to-table and table-to-canonical-migration matrix for all domains.
 - Complete migration-to-model coverage for every Finance table beyond the identified ledger foundation and FIN-01 profile; this remains an inventory item, not a missing base migration.
