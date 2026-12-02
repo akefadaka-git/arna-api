@@ -27,6 +27,7 @@ final class SeederRegistry
         'fixture_only',
         'destructive_fixture',
         'orchestrator_only',
+        'authoritative_records',
     ];
 
     /**
@@ -53,10 +54,10 @@ final class SeederRegistry
 
         $definitions = [
             \Database\Seeders\DatabaseSeeder::class => self::entry(
-                'platform', 'Laravel default entry point; delegates to the approved core baseline.',
-                [], [\Database\Seeders\ArnaBaselineSeeder::class], 'baseline', 'orchestrator_only',
-                [], 'Delegates only; no direct table writes.', 'none', 'No direct writes; delegated baseline is idempotent.',
-                'No additional approval; baseline must remain identity- and finance-free.', $baseline
+                'platform', 'Laravel default entry point; delegates to complete production identity initialization after reference prerequisites.',
+                [], [\Database\Seeders\ArnaCoreSeeder::class], 'authoritative_initialization', 'orchestrator_only',
+                [], 'Delegates only; no direct table writes.', 'none', 'No direct writes; delegated initialization is additive and idempotent.',
+                'Canonical identity sources and approved RBAC catalogue are required.', $baseline
             ),
             \Database\Seeders\ArnaBaselineSeeder::class => self::entry(
                 'platform', 'Coordinates safe tenant, application, permission, role and domain RBAC reference data.',
@@ -211,12 +212,7 @@ final class SeederRegistry
                     'role_has_permissions', 'personal_access_tokens', 'shareholder_number_reservations',
                     'shareholder_legacy_aliases',
                 ], [
-                    \Database\Seeders\TenantSeeder::class,
-                    \Database\Seeders\ApplicationSeeder::class,
-                    \Database\Seeders\PermissionSeeder::class,
-                    \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceElectionCommitteePermissionsSeeder::class,
-                    \Database\Seeders\RoleSeeder::class,
-                    \Database\Seeders\RolePermissionSeeder::class,
+                    \Database\Seeders\ArnaBaselineSeeder::class,
                     \Database\Seeders\AdminUserSeeder::class,
                     \Database\Seeders\ShareholderSeeder::class,
                 ], 'authoritative_initialization', 'orchestrator_only',
@@ -228,7 +224,7 @@ final class SeederRegistry
                 ['users', 'tenant_memberships', 'user_has_roles'], [
                     \Database\Seeders\TenantSeeder::class,
                     \Database\Seeders\RoleSeeder::class,
-                ], 'authoritative_initialization', 'controlled_reference',
+                ], 'authoritative_initialization', 'authoritative_records',
                 ['users.email', 'tenant_user.user_id+tenant_id', 'user_has_roles.user_id+role_id'], 'Upserts the canonical two administrator records and adds missing tenant/role pivots without resetting existing credentials or account state.', 'high',
                 'Repeatable; existing password, email-verification state, login audit fields and disabled status are preserved.', 'Production initialization; Owner-approved bootstrap role catalogue required.', $baseline
             ),
@@ -238,7 +234,7 @@ final class SeederRegistry
                     \Database\Seeders\TenantSeeder::class,
                     \Database\Seeders\RoleSeeder::class,
                     \Database\Seeders\AdminUserSeeder::class,
-                ], 'authoritative_initialization', 'controlled_reference',
+                ], 'authoritative_initialization', 'authoritative_records',
                 ['users.email', 'shareholders.user_id'], 'Upserts the canonical shareholder register users, profiles and shareholder rows; attaches missing tenant and role pivots without deleting existing records.', 'high',
                 'Repeatable; preserves existing credentials, verification state, login audit fields, disabled account states, entity representative links and permanent shareholder numbers.', 'Production initialization; canonical shareholder register and approved role assignments are required.', $baseline
             ),
