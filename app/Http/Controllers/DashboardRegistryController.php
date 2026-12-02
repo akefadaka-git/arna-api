@@ -49,7 +49,7 @@ final class DashboardRegistryController
                 'key' => $family['key'],
                 'label_key' => $family['label_key'],
                 'description_key' => $family['description_key'],
-                'maturity' => $family['maturity'],
+                'delivery_status' => $family['delivery_status'],
                 'path' => $family['route_path'],
             ],
             $this->registry->enabled(),
