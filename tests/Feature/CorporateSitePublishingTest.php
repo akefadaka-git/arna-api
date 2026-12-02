@@ -875,6 +875,53 @@ final class CorporateSitePublishingTest extends TestCase
         ]);
     }
 
+    public function test_corporate_page_and_entry_history_is_platform_scoped_and_includes_actor_and_changed_fields(): void
+    {
+        $reviewer = $this->corporateSiteReviewer();
+        $author = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+        $page = CorporateSitePage::query()->create([
+            'page_key' => 'history-test-page',
+            'slug_am' => 'history-test-am',
+            'slug_en' => 'history-test-en',
+            'translations' => ['am' => ['title' => 'ገጽ'], 'en' => ['title' => 'Page']],
+            'created_by' => $author->id,
+            'updated_by' => $author->id,
+        ]);
+        $entry = CorporateSiteEntry::query()->create([
+            'entry_type' => 'news',
+            'slug_am' => 'history-news-am',
+            'slug_en' => 'history-news-en',
+            'translations' => ['am' => ['title' => 'ዜና'], 'en' => ['title' => 'News']],
+            'created_by' => $author->id,
+            'updated_by' => $author->id,
+        ]);
+
+        Sanctum::actingAs($reviewer);
+        $this->putJson('/api/admin/corporate-site/pages/' . $page->id, [
+            'expected_version' => 1,
+            'translations' => ['am' => ['title' => 'የተሻሻለ ገጽ'], 'en' => ['title' => 'Updated page']],
+        ])->assertOk();
+        $this->getJson('/api/admin/corporate-site/pages/' . $page->id . '/history')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.action', 'corporate_site_page.updated')
+            ->assertJsonPath('data.data.0.actor_email', $reviewer->email)
+            ->assertJsonPath('data.data.0.old_values.version', 1)
+            ->assertJsonPath('data.data.0.new_values.version', 2)
+            ->assertJsonPath('data.data.0.new_values.changed_fields.0', 'translations');
+
+        $this->putJson('/api/admin/corporate-site/entries/' . $entry->id, [
+            'expected_version' => 1,
+            'translations' => ['am' => ['title' => 'የተሻሻለ ዜና'], 'en' => ['title' => 'Updated news']],
+        ])->assertOk();
+        $this->getJson('/api/admin/corporate-site/entries/' . $entry->id . '/history')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.action', 'corporate_site_entry.updated')
+            ->assertJsonPath('data.data.0.actor_email', $reviewer->email)
+            ->assertJsonPath('data.data.0.old_values.version', 1)
+            ->assertJsonPath('data.data.0.new_values.version', 2)
+            ->assertJsonPath('data.data.0.new_values.changed_fields.0', 'translations');
+    }
+
     public function test_lifecycle_routes_require_corporate_content_permission(): void
     {
         $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
