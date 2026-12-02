@@ -469,7 +469,7 @@ The first bounded registry and directory slice is in implementation PRs based di
 **API exact current candidate** `1b1cb9ca14b10a7d1ca34200497293cc6672ee17`:
 - Exact-SHA API verification run [46893590638] SUCCESS — 2,238 tests, 9,368 assertions, 32 skipped; SQLite PHPUnit and MySQL 8 clean-install/migration regression jobs passed.
 - Executive Overview A4 API security run [46893590615] SUCCESS.
-- Full PHPUnit run [46893590609] is still running as a separate full-suite gate.
+- Full PHPUnit run [46893590609] SUCCESS — 2,238 tests, 9,368 assertions, 32 skipped.
 - Full disposable MySQL verification run [46893591001] is still running; no final result is claimed until it completes.
 
 **App exact current candidate** `157f5791958f7c7a0d3eac612345c1a790e882ea`:
