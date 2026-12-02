@@ -256,7 +256,7 @@ final class CorporateSiteEntryController extends Controller
                 422,
                 'Media scan metadata is system-managed and cannot be edited through the content API.',
             );
-            $old = ['status' => $entry->status, 'version' => $entry->version, 'changed_fields' => array_values(array_keys(collect($validated)->except('expected_version')->all()))];
+            $old = ['status' => $entry->status, 'version' => $entry->version];
             $entry->fill(collect($validated)->except('expected_version')->all());
             $entry->updated_by = $request->user()->id;
             $entry->status = 'draft';
@@ -268,7 +268,7 @@ final class CorporateSiteEntryController extends Controller
                 'user_id' => $request->user()->id, 'tenant_id' => null,
                 'action' => 'corporate_site_entry.updated', 'resource_type' => 'corporate_site_entry',
                 'resource_id' => (string) $entry->id, 'old_values' => $old,
-                'new_values' => ['status' => $entry->status, 'version' => $entry->version],
+                'new_values' => ['status' => $entry->status, 'version' => $entry->version, 'changed_fields' => array_values(array_keys(collect($validated)->except('expected_version')->all()))],
                 'ip_address' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 1000),
                 'request_id' => null, 'metadata' => ['public_id' => $entry->public_id],
             ]);
