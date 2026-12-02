@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use Database\Seeders\ArnaCoreSeeder;
+use Database\Seeders\ArnaBaselineSeeder;
+use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\Support\SeederRegistry;
+use InvalidArgumentException;
+use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductRulesPolicySeeder;
+use MaaleArna\Arna\Core\Domains\Shareholder\Database\Seeders\ShareClassSeeder;
+use RuntimeException;
+use Tests\TestCase;
+
+final class SeederRegistryTest extends TestCase
+{
+    public function test_registry_covers_all_twenty_seven_runnable_seeders(): void
+    {
+        $definitions = SeederRegistry::definitions();
+
+        $this->assertCount(27, $definitions);
+        $this->assertArrayHasKey(DatabaseSeeder::class, $definitions);
+        $this->assertArrayHasKey(ArnaBaselineSeeder::class, $definitions);
+        $this->assertArrayHasKey(ArnaCoreSeeder::class, $definitions);
+
+        SeederRegistry::validate();
+        $this->assertCount(27, SeederRegistry::executionOrder());
+    }
+
+    public function test_every_registered_seeder_has_the_required_audit_metadata(): void
+    {
+        foreach (SeederRegistry::definitions() as $class => $definition) {
+            $this->assertNotSame('', $definition['owner_domain'], $class);
+            $this->assertNotSame('', $definition['purpose'], $class);
+            $this->assertArrayHasKey('tables_written', $definition, $class);
+            $this->assertArrayHasKey('required_migrations', $definition, $class);
+            $this->assertArrayHasKey('prerequisites', $definition, $class);
+            if ($definition['tables_written'] !== []) {
+                $this->assertNotEmpty($definition['required_migrations'], $class . ' must declare its schema migrations.');
+            }
+            $this->assertArrayHasKey('natural_keys', $definition, $class);
+            $this->assertArrayHasKey('write_semantics', $definition, $class);
+            $this->assertArrayHasKey('operator_data_overwrite_risk', $definition, $class);
+            $this->assertArrayHasKey('idempotency', $definition, $class);
+            $this->assertArrayHasKey('approval_requirements', $definition, $class);
+            $this->assertArrayHasKey('environment_eligibility', $definition, $class);
+        }
+    }
+
+
+    public function test_every_declared_migration_path_exists(): void
+    {
+        foreach (SeederRegistry::definitions() as $class => $definition) {
+            foreach ($definition['required_migrations'] as $migration) {
+                $this->assertFileExists(base_path($migration), "{$class} references missing migration {$migration}.");
+            }
+        }
+    }
+
+    public function test_execution_order_places_every_prerequisite_before_its_dependent(): void
+    {
+        $order = SeederRegistry::executionOrder();
+        $positions = array_flip($order);
+
+        foreach (SeederRegistry::definitions() as $class => $definition) {
+            foreach ($definition['prerequisites'] as $dependency) {
+                $this->assertLessThan(
+                    $positions[$class],
+                    $positions[$dependency],
+                    "{$dependency} must execute before {$class}."
+                );
+            }
+        }
+    }
+
+    public function test_default_database_seeder_is_only_described_as_a_baseline_orchestrator(): void
+    {
+        $definition = SeederRegistry::definitions()[DatabaseSeeder::class];
+
+        $this->assertSame('baseline', $definition['execution_mode']);
+        $this->assertSame('orchestrator_only', $definition['safety_classification']);
+        $this->assertSame([ArnaBaselineSeeder::class], $definition['prerequisites']);
+        $this->assertSame([], $definition['tables_written']);
+    }
+
+    public function test_identity_and_financial_seeders_are_not_classified_as_default_baseline_seeders(): void
+    {
+        $definitions = SeederRegistry::definitions();
+
+        $this->assertSame('development_fixture', $definitions[ArnaCoreSeeder::class]['execution_mode']);
+        $this->assertSame('destructive_fixture', $definitions[ArnaCoreSeeder::class]['safety_classification']);
+        $this->assertSame(['local', 'testing'], $definitions[ArnaCoreSeeder::class]['environment_eligibility']);
+
+        $this->assertSame('domain_reference', $definitions[ShareClassSeeder::class]['execution_mode']);
+        $this->assertSame('controlled_reference', $definitions[ShareClassSeeder::class]['safety_classification']);
+        $this->assertSame('domain_reference', $definitions[LoanProductRulesPolicySeeder::class]['execution_mode']);
+        $this->assertSame('controlled_reference', $definitions[LoanProductRulesPolicySeeder::class]['safety_classification']);
+    }
+
+    public function test_validation_rejects_an_unregistered_prerequisite(): void
+    {
+        $definitions = SeederRegistry::definitions();
+        $definitions[DatabaseSeeder::class]['prerequisites'][] = 'Tests\\Fixtures\\MissingSeeder';
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('depends on unregistered seeder');
+        SeederRegistry::validate($definitions);
+    }
+
+    public function test_validation_rejects_a_dependency_cycle(): void
+    {
+        $definitions = SeederRegistry::definitions();
+        $definitions[ArnaBaselineSeeder::class]['prerequisites'][] = DatabaseSeeder::class;
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('dependency cycle');
+        SeederRegistry::validate($definitions);
+    }
+}
