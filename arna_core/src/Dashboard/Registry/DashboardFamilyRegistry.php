@@ -28,8 +28,8 @@ final class DashboardFamilyRegistry
      * }>
      */
     private const FAMILIES = [
-        ['id' => 'DB01', 'key' => 'global', 'label_key' => 'dashboard.families.global', 'description_key' => 'dashboard.families.global.description', 'maturity' => 'proposed', 'enabled' => false, 'entry_permission' => null],
-        ['id' => 'DB02', 'key' => 'executive', 'label_key' => 'dashboard.families.executive', 'description_key' => 'dashboard.families.executive.description', 'maturity' => 'partial', 'enabled' => false, 'entry_permission' => 'dashboard.executive.view'],
+        ['id' => 'DB01', 'key' => 'global', 'label_key' => 'dashboard.families.global', 'description_key' => 'dashboard.families.global.description', 'maturity' => 'proposed', 'enabled' => false, 'entry_permission' => null, 'route_path' => null],
+        ['id' => 'DB02', 'key' => 'executive', 'label_key' => 'dashboard.families.executive', 'description_key' => 'dashboard.families.executive.description', 'maturity' => 'partial', 'enabled' => true, 'entry_permission' => 'dashboard.executive.view', 'route_path' => '/executive-overview'],
         ['id' => 'DB03', 'key' => 'board', 'label_key' => 'dashboard.families.board', 'description_key' => 'dashboard.families.board.description', 'maturity' => 'proposed', 'enabled' => false, 'entry_permission' => null],
         ['id' => 'DB04', 'key' => 'workspace', 'label_key' => 'dashboard.families.workspace', 'description_key' => 'dashboard.families.workspace.description', 'maturity' => 'proposed', 'enabled' => false, 'entry_permission' => null],
         ['id' => 'DB05', 'key' => 'governance', 'label_key' => 'dashboard.families.governance', 'description_key' => 'dashboard.families.governance.description', 'maturity' => 'proposed', 'enabled' => false, 'entry_permission' => null],
