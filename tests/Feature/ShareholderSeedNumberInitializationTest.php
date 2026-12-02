@@ -8,6 +8,8 @@ use Database\Seeders\ArnaCoreSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderNumberReconciler;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -79,6 +81,31 @@ final class ShareholderSeedNumberInitializationTest extends TestCase
         ]);
 
         $this->assertSame(0, $firstExitCode, Artisan::output());
+
+        // Simulate real operational changes made after initial provisioning.
+        // A repeat seed must not reactivate, re-verify, reset credentials or erase login audit.
+        $admin = DB::table('users')->where('email', 'superadmin@maalearna.com.et')->first();
+        $this->assertNotNull($admin);
+        $adminChanges = [
+            'password' => Hash::make('existing-production-password'),
+            'is_active' => false,
+            'email_verified_at' => now()->subDay(),
+            'updated_at' => now(),
+        ];
+        if (Schema::hasColumn('users', 'last_login_at')) {
+            $adminChanges['last_login_at'] = now()->subHour();
+        }
+        if (Schema::hasColumn('users', 'last_login_ip')) {
+            $adminChanges['last_login_ip'] = '192.0.2.10';
+        }
+        DB::table('users')->where('id', $admin->id)->update($adminChanges);
+
+        $shareholder = DB::table('shareholders')->whereNotNull('user_id')->first();
+        $this->assertNotNull($shareholder);
+        DB::table('shareholders')->where('id', $shareholder->id)->update([
+            'is_active' => false,
+            'updated_at' => now(),
+        ]);
 
         $beforeUsers = DB::table('users')->orderBy('id')->get()->toArray();
         $beforeShareholders = DB::table('shareholders')->orderBy('id')->get()->toArray();
