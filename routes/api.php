@@ -506,7 +506,7 @@ Route::middleware(['auth:sanctum', 'auth.application:admin', 'auth.permission:pu
         Route::post('/{id}/lifecycle', [CorporateSiteController::class, 'lifecycle'])->whereNumber('id')->name('lifecycle');
         Route::post('/{id}/{decision}', [CorporateSiteController::class, 'adminReview'])
             ->whereNumber('id')
-            ->whereIn('decision', ['approve', 'publish', 'schedule', 'unpublish'])
+            ->whereIn('decision', ['approve', 'publish', 'schedule', 'unpublish', 'reject', 'request_changes'])
             ->name('review');
     });
 
