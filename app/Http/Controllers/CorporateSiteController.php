@@ -147,9 +147,10 @@ final class CorporateSiteController extends Controller
         $validated = Validator::make($request->all(), [
             'expected_version' => ['required', 'integer', 'min:1'],
             'scheduled_at' => [$decision === 'schedule' ? 'required' : 'nullable', 'date', 'after:now'],
+            'moderation_note' => [in_array($decision, ['reject', 'request_changes'], true) ? 'required' : 'nullable', 'string', 'min:3', 'max:1000'],
         ])->validate();
 
-        abort_unless(in_array($decision, ['approve', 'publish', 'schedule', 'unpublish'], true), 404);
+        abort_unless(in_array($decision, ['approve', 'publish', 'schedule', 'unpublish', 'reject', 'request_changes'], true), 404);
 
         return DB::transaction(function () use ($request, $id, $decision, $validated): JsonResponse {
             $page = CorporateSitePage::query()->lockForUpdate()->findOrFail($id);
@@ -159,14 +160,17 @@ final class CorporateSiteController extends Controller
                 abort_unless(CorporateHomeInvariant::hasRequiredCommunityResponsibilitySection($page->sections ?? []), 422, 'The homepage must retain a bilingual Community Responsibility section before publication.');
             }
 
-            if ($decision === 'approve') {
-                abort_unless($page->status === 'draft', 422, 'Only draft pages can be approved.');
+            if (in_array($decision, ['approve', 'publish', 'schedule', 'reject', 'request_changes'], true)) {
                 abort_unless(
                     (int) $page->created_by !== (int) $request->user()->id &&
                     (int) ($page->updated_by ?? $page->created_by) !== (int) $request->user()->id,
                     403,
-                    'The page author or latest editor cannot approve their own version.',
+                    'The page author or latest editor cannot approve or publish their own version.',
                 );
+            }
+
+            if ($decision === 'approve') {
+                abort_unless($page->status === 'draft', 422, 'Only draft pages can be approved.');
                 foreach (['am', 'en'] as $requiredLocale) {
                     abort_unless(
                         is_array($page->translations[$requiredLocale] ?? null) &&
@@ -188,6 +192,14 @@ final class CorporateSiteController extends Controller
                 $page->status = 'scheduled';
                 $page->scheduled_at = $validated['scheduled_at'];
                 $page->published_at = null;
+            } elseif ($decision === 'reject') {
+                abort_unless(in_array($page->status, ['draft', 'approved'], true), 422);
+                $page->status = 'rejected';
+                $page->reviewed_by = $request->user()->id;
+            } elseif ($decision === 'request_changes') {
+                abort_unless(in_array($page->status, ['draft', 'approved'], true), 422);
+                $page->status = 'changes_requested';
+                $page->reviewed_by = $request->user()->id;
             } else {
                 abort_unless(in_array($page->status, ['published', 'scheduled', 'approved'], true), 422);
                 $page->status = 'unpublished';
@@ -196,9 +208,12 @@ final class CorporateSiteController extends Controller
             }
 
             $page->version++;
-            $page->updated_by = $request->user()->id;
             $page->save();
-            $this->audit($request, 'corporate_site_page.' . $decision, $page, $old, ['version' => $page->version, 'status' => $page->status]);
+            $this->audit($request, 'corporate_site_page.' . $decision, $page, $old, [
+                'version' => $page->version,
+                'status' => $page->status,
+                'moderation_note' => $validated['moderation_note'] ?? null,
+            ]);
 
             return response()->json(['success' => true, 'data' => $page]);
         });
