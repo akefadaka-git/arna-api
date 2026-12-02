@@ -54,10 +54,10 @@ final class SeederRegistry
 
         $definitions = [
             \Database\Seeders\DatabaseSeeder::class => self::entry(
-                'platform', 'Laravel default entry point; delegates to complete production identity initialization after reference prerequisites.',
-                [], [\Database\Seeders\ArnaCoreSeeder::class], 'authoritative_initialization', 'orchestrator_only',
-                [], 'Delegates only; no direct table writes.', 'none', 'No direct writes; delegated initialization is additive and idempotent.',
-                'Canonical identity sources and approved RBAC catalogue are required.', $baseline
+                'platform', 'Laravel default entry point; runs only the approved non-destructive reference-data baseline.',
+                [], [\Database\Seeders\ArnaBaselineSeeder::class], 'baseline', 'orchestrator_only',
+                [], 'Delegates only; no direct table writes.', 'none', 'No identity, credential, shareholder or operational-cohort writes are delegated.',
+                'Identity provisioning requires a separate controlled process and approved source records.', $baseline
             ),
             \Database\Seeders\ArnaBaselineSeeder::class => self::entry(
                 'platform', 'Coordinates safe tenant, application, permission, role and domain RBAC reference data.',
