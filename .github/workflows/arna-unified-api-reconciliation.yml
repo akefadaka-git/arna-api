@@ -67,6 +67,11 @@ jobs:
             echo "Finance branch SHA: $(git rev-parse origin/feat/finance-approval-gated-policy-baseline)"
           } | tee "$RUNNER_TEMP/arna-reconciliation-evidence.txt"
 
+      - name: Configure deterministic merge identity
+        run: |
+          git config user.name "ARNA GitHub Actions"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
       - name: Reconcile current main into the existing SSO branch
         shell: bash
         run: |
