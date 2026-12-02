@@ -81,8 +81,11 @@ final class ShareholderImportReviewPersistenceTest extends TestCase
             'resource_id' => (string) $submission->id,
         ]);
 
-        // Approval is a governance state only; no shareholder row is created.
-        self::assertDatabaseCount('shareholders', 0);
+        // Approval is a governance state only; no shareholder row is created
+        // for this tenant. Other seeded tenants may already have shareholders.
+        self::assertDatabaseMissing('shareholders', [
+            'tenant_id' => $tenant->id,
+        ]);
     }
 
     #[Test]
