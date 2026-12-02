@@ -424,7 +424,7 @@ This document is the authoritative implementation specification. Existing dashbo
 **Current disposition:** specification recorded on a current-main-based documentation branch. A2 inventory remains partially open as identified in Section 11. No runtime source, database, workflow, production environment or `main` branch was changed by this documentation revision.
 
 
-## 10. D01–D30 current-main source reconciliation matrix (A2)
+## 12. D01–D30 current-main source reconciliation matrix (A2)
 
 **Immutable source baselines for every row below**
 - API: `main` = `25aeec0733751de6f44b831661b77dfc0b5aca7e`
@@ -465,7 +465,7 @@ The matrix distinguishes a domain-owned implementation from adjacent functionali
 | D29 Grants, Funding & Financing Management | No D29-owned route/provider positively located. Loan/Finance APIs are adjacent domains, not Grants management. | No D29-owned grant/funding model/table/migration positively located. | No D29 permission set positively located. | NOT LOCATED; disabled. |
 | D30 Enterprise Investment Asset Portfolio | No D30-owned route/provider positively located. | No D30-owned portfolio model/table/migration positively located. | No D30 permission set positively located. | NOT LOCATED; disabled. |
 
-### 10.1 Exact App composition and permission evidence
+### 12.1 Exact App composition and permission evidence
 
 At App `d198bfbe90bc79f1a7d5d00142274782fcc6bf6b`:
 - `src/router/routes-workspace.ts` registers the feature launcher and the separate Executive Overview. The latter is gated by `dashboard.executive.view` and roles `ceo`, `president`, `finance_manager`.
@@ -473,7 +473,7 @@ At App `d198bfbe90bc79f1a7d5d00142274782fcc6bf6b`:
 - `src/features/executive-overview/api.ts` defines Finance Trial Balance and People Active Workforce response contracts; its existence does not override backend authorization.
 - `src/router/routes-admin.ts` defines an authenticated Admin landing route with no `meta.permission`; the documented landing page makes no data fetch and no Admin domain dashboard is established.
 
-### 10.2 A2 closure determination
+### 12.2 A2 closure determination
 
 **A2 status: NOT CLOSED — source-evidence completion is blocked.**
 
