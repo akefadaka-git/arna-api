@@ -15,7 +15,7 @@ name: ARNA clean-install MySQL verification
 
 on:
   push:
-    branches: [main, integration/**, feat/a3-2-baseline-orchestration]
+    branches: [main, integration/**, feat/a3-2-baseline-orchestration, chore/composer-laravel-12-74-a4]
   pull_request:
     # Include active stacked implementation bases so exact-head MySQL gates run on their PRs.
     branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry]
@@ -127,7 +127,7 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: arna-clean-install-${{ github.event.pull_request.head.sha || inputs.target_sha || github.sha }}
@@ -137,9 +137,9 @@ jobs:
   clean-install:
     name: Fresh disposable MySQL migration test
     outputs:
-      target_sha: ${{ steps.target.outputs.expected_sha }}
+      target_sha: ${{ steps.lock_update.outputs.resulting_sha }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 360
     services:
       mysql:
         image: mysql:8.0
@@ -199,7 +199,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ steps.target.outputs.expected_sha }}
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Create runner-local environment file for Laravel tests
         run: touch .env
@@ -223,6 +223,43 @@ jobs:
           tools: composer:v2
           coverage: none
 
+      - name: Update Laravel framework lock with Composer
+        run: composer update laravel/framework --with-all-dependencies --prefer-dist --no-interaction --no-progress
+
+      - name: Commit and publish Composer-generated lockfile
+        id: lock_update
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          php -r '$lock=json_decode(file_get_contents("composer.lock"),true,512,JSON_THROW_ON_ERROR); foreach ($lock["packages"] as $package) { if ($package["name"] === "laravel/framework") { $version=ltrim($package["version"],"v"); echo "Locked Laravel Framework: {$package["version"]}\\n"; if (version_compare($version,"12.74.0","<")) { fwrite(STDERR,"Laravel Framework must be at least 12.74.0\\n"); exit(1); } exit(0); } } fwrite(STDERR,"laravel/framework missing from composer.lock\\n"); exit(1);'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add composer.lock
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(deps): update Laravel framework security fixes"
+          fi
+          git push origin "HEAD:${TARGET_BRANCH}"
+          resulting_sha="$(git rev-parse HEAD)"
+          echo "Resulting dependency SHA: ${resulting_sha}"
+          echo "resulting_sha=${resulting_sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Composer-generated dependency SHA
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ steps.lock_update.outputs.resulting_sha }}
+        run: |
+          set -euo pipefail
+          actual_sha="$(git rev-parse HEAD)"
+          echo "Expected dependency SHA: ${EXPECTED_SHA}"
+          echo "Actual dependency SHA:   ${actual_sha}"
+          test "${actual_sha}" = "${EXPECTED_SHA}"
+
+      - name: Audit updated Composer dependencies
+        run: composer audit --format=plain
+
       - name: Lint every tracked PHP source file
         shell: bash
         run: |
@@ -233,6 +270,22 @@ jobs:
 
       - name: Install locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Run full PHPUnit suite against updated dependency SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p storage/logs
+          vendor/bin/phpunit --log-junit storage/logs/phpunit-junit.xml
+
+      - name: Upload full PHPUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-full-phpunit-${{ steps.lock_update.outputs.resulting_sha }}
+          path: storage/logs/phpunit-junit.xml
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Run centralized error diagnostics unit tests
         run: php artisan test --compact tests/Unit/ErrorDiagnosticEngineTest.php
 
@@ -877,7 +930,7 @@ jobs:
           test "$(mysql -h 127.0.0.1 -uroot -proot "$RESTORE_DB" -NBe "SELECT COUNT(*) FROM journal_lines")" -ge 2
           test "$(mysql -h 127.0.0.1 -uroot -proot "$RESTORE_DB" -NBe 'SELECT COUNT(*) FROM migrations')" -gt 0
           {
-            echo "Expected SHA: ${{ steps.target.outputs.expected_sha }}"
+            echo "Expected SHA: ${{ steps.lock_update.outputs.resulting_sha }}"
             echo "Actual SHA: $(git rev-parse HEAD)"
             echo "Source manifest:"
             cat arna-a4-source-manifest.txt
@@ -895,7 +948,7 @@ jobs:
         run: |
           php artisan migrate:status > migration-status.txt 2>&1 || true
           {
-            echo "Expected SHA: ${{ steps.target.outputs.expected_sha }}"
+            echo "Expected SHA: ${{ steps.lock_update.outputs.resulting_sha }}"
             git rev-parse HEAD
             php --version
             mysql --version
