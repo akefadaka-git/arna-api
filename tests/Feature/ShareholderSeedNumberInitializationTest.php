@@ -11,9 +11,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderNumberReconciler;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
+#[Group('isolated-shareholder-migration')]
 final class ShareholderSeedNumberInitializationTest extends TestCase
 {
     use RefreshDatabase;
