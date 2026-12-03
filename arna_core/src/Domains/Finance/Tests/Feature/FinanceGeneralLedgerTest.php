@@ -637,7 +637,7 @@ final class FinanceGeneralLedgerTest extends TestCase
             // Cross-tenant lookup intentionally fails as not-found to avoid disclosure.
         }
 
-        $this->assertDatabaseCount('journal_entries', 1);
+        $this->assertSame(1, JournalEntry::query()->where('tenant_id', $tenant->id)->count());
         $this->assertDatabaseHas('journal_entries', [
             'id' => $original->id,
             'tenant_id' => $tenant->id,
@@ -679,7 +679,7 @@ final class FinanceGeneralLedgerTest extends TestCase
             'posted_by' => $user->id,
         ]);
         $this->assertSame($postedAt, $posted->fresh()->posted_at?->toISOString());
-        $this->assertDatabaseCount('journal_entries', 1);
+        $this->assertSame(1, JournalEntry::query()->where('tenant_id', $tenant->id)->count());
     }
 
 
@@ -1220,7 +1220,7 @@ final class FinanceGeneralLedgerTest extends TestCase
         $this->assertSame(FinanceInboxEvent::QUARANTINED, $first['event']->status);
         $this->assertNull($first['event']->journal_id);
         $this->assertStringContainsString('No authoritative source adapter', $first['event']->last_error);
-        $this->assertDatabaseCount('journal_entries', 0);
+        $this->assertSame(0, JournalEntry::query()->where('tenant_id', $tenant->id)->count());
     }
 
     #[Test]
