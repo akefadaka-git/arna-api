@@ -269,7 +269,7 @@ jobs:
         run: php artisan migrate:fresh --force
 
       - name: Run the complete PHPUnit suite
-        run: php artisan test --stop-on-failure --display-errors --testdox --exclude-group=isolated-shareholder-migration --log-junit="$RUNNER_TEMP/phpunit-full.xml"
+        run: php artisan test --stop-on-failure --display-errors --testdox --exclude-group=isolated-shareholder-migration,isolated-finance-mysql --log-junit="$RUNNER_TEMP/phpunit-full.xml"
 
       - name: Reset the disposable MySQL database before focused acceptance gates
         run: php artisan migrate:fresh --force
