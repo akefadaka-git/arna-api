@@ -26,7 +26,7 @@ final class SeederRegistryTest extends TestCase
         $this->assertArrayHasKey(DatabaseSeeder::class, $definitions);
         $this->assertArrayHasKey(ArnaBaselineSeeder::class, $definitions);
         $this->assertArrayHasKey(ArnaCoreSeeder::class, $definitions);
-        $this->assertArrayHasKey(\\Database\\Seeders\\LegalEntityBootstrapSeeder::class, $definitions);
+        $this->assertArrayHasKey(\Database\Seeders\LegalEntityBootstrapSeeder::class, $definitions);
 
         SeederRegistry::validate();
         $this->assertCount(28, SeederRegistry::executionOrder());
@@ -148,7 +148,7 @@ final class SeederRegistryTest extends TestCase
     public function test_validation_rejects_an_unregistered_prerequisite(): void
     {
         $definitions = SeederRegistry::definitions();
-        $definitions[DatabaseSeeder::class]['prerequisites'][] = 'Tests\\Fixtures\\MissingSeeder';
+        $definitions[DatabaseSeeder::class]['prerequisites'][] = 'Tests\Fixtures\MissingSeeder';
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('depends on unregistered seeder');
