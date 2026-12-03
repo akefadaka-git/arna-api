@@ -84,6 +84,18 @@ jobs:
           git show origin/main:database/seeders/DatabaseSeeder.php > "$RUNNER_TEMP/arna-merge-resolutions/DatabaseSeeder.php"
           git show origin/main:database/seeders/Support/SeederRegistry.php > "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistry.php"
           git show origin/main:tests/Feature/ArnaBaselineSeederTest.php > "$RUNNER_TEMP/arna-merge-resolutions/ArnaBaselineSeederTest.php"
+          # Align the main-branch integration test with DatabaseSeeder's exact
+          # current success message; behavior and record-count assertions remain unchanged.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("$RUNNER_TEMP/arna-merge-resolutions/ArnaBaselineSeederTest.php")
+          source = path.read_text()
+          old = "ARNA complete database initialization finished: baseline, identities, corporate drafts, share classes, loan products, loan policy and finance chart of accounts executed."
+          new = "ARNA complete database initialization finished: all registered production seeders executed in dependency order; fixtures excluded."
+          if old not in source:
+              raise SystemExit("Expected stale seeder success-message assertion was not found.")
+          path.write_text(source.replace(old, new))
+          PY
           git show origin/main:tests/Unit/SeederRegistryTest.php > "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistryTest.php"
 
       - name: Reconcile current main into the existing SSO branch
