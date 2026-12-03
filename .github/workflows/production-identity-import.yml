@@ -139,17 +139,35 @@ jobs:
           sed -i 's/name="DB_DATABASE"            value=":memory:" force="true"/name="DB_DATABASE"            value="arna_identity_import_test" force="true"/' phpunit.mysql.xml
 
       - name: Run importer unit and feature tests on MySQL
+        id: importer_tests
+        continue-on-error: true
         run: vendor/bin/phpunit -c phpunit.mysql.xml tests/Unit/ProductionIdentityManifestTest.php tests/Feature/ProductionIdentityImporterTest.php
 
       - name: Run shareholder subscription lifecycle tests on disposable MySQL
+        id: subscription_tests
+        continue-on-error: true
         run: vendor/bin/phpunit -c phpunit.mysql.xml arna_core/src/Domains/Shareholder/Tests/Feature/SubscriptionLifecycleTest.php
 
       - name: Run mandatory-audit rollback test on disposable SQLite
+        id: audit_rollback_test
+        continue-on-error: true
         env:
           DB_CONNECTION: sqlite
           DB_DATABASE: ":memory:"
           DB_FOREIGN_KEYS: "true"
         run: vendor/bin/phpunit -c phpunit.xml tests/Feature/ProductionIdentityImporterTest.php --filter=mandatory_audit_failure_rolls_back_person_shareholder_and_import_record
+
+      - name: Enforce all verification suite results
+        if: always()
+        env:
+          IMPORTER_RESULT: ${{ steps.importer_tests.outcome }}
+          SUBSCRIPTION_RESULT: ${{ steps.subscription_tests.outcome }}
+          AUDIT_ROLLBACK_RESULT: ${{ steps.audit_rollback_test.outcome }}
+        run: |
+          printf 'Importer tests: %s\\nSubscription tests: %s\\nAudit rollback test: %s\\n' "$IMPORTER_RESULT" "$SUBSCRIPTION_RESULT" "$AUDIT_ROLLBACK_RESULT"
+          test "$IMPORTER_RESULT" = success
+          test "$SUBSCRIPTION_RESULT" = success
+          test "$AUDIT_ROLLBACK_RESULT" = success
 
       - name: Upload exact-SHA verification metadata
         if: always()
