@@ -160,26 +160,6 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
-          seed_test = Path("tests/Feature/DefaultSeederPrerequisiteTest.php")
-          source = seed_test.read_text()
-          old = """        $exitCode = Artisan::call('db:seed', ['--force' => true]);
-          $output = Artisan::output();
-
-          $this->assertNotSame(0, $exitCode, $output);
-          $this->assertStringContainsString('requires at least one active legal entity', $output);"""
-          new = """        try {
-              Artisan::call('db:seed', ['--force' => true]);
-              $output = Artisan::output();
-              $this->fail('Default seeding must reject initialization without an active legal entity.');
-          } catch (\\RuntimeException $exception) {
-              $output = $exception->getMessage();
-          }
-
-          $this->assertStringContainsString('requires at least one active legal entity', $output);"""
-          if old not in source:
-              raise SystemExit("DefaultSeederPrerequisiteTest expected Artisan assertion block was not found.")
-          seed_test.write_text(source.replace(old, new, 1))
-
           rbac_test = Path("tests/Feature/RbacAuthorizationTest.php")
           source = rbac_test.read_text()
           old = """    public function a_user_with_role_inherits_permissions(): void
