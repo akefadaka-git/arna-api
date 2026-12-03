@@ -1,6 +1,6 @@
-# ARNA OS — Daily Repository Progress Report (2026-12-01)
+# ARNA OS — Daily Repository Progress Report (2026-12-02)
 
-**Generated:** 2026-12-01T12:42:26.052757+03:00  
+**Generated:** 2026-12-02T19:34:22.026524+03:00  
 **Repositories:** akefadaka-git/arna-api, akefadaka-git/arna-app  
 **Assessment mode:** read-only repository metadata and workflow evidence; no source-code mutation.
 
@@ -48,60 +48,67 @@
 ### akefadaka-git/arna-api
 
 - Default branch: `main`
-- Open PRs: 56
-- PRs merged in last 30 days: 29
-- Failed/action-required workflow runs in last 14 days: 5
-- Cancelled workflow runs in last 14 days: 3
-- Currently queued/in-progress workflow runs in sampled page: 5
-- Most recent commit in sampled 30 commits: 2026-12-01T09:37:53+00:00
+- Open PRs: 53
+- PRs merged in last 30 days: 32
+- Failed/action-required workflow runs in last 14 days: 11
+- Cancelled workflow runs in last 14 days: 19
+- Currently queued/in-progress workflow runs in sampled page: 3
+- Most recent commit in sampled 30 commits: 2026-12-02T02:55:16+00:00
 
 **Open pull requests (sample, up to 12):**
-- ARNA API: branded browser entry page and identity assets
-- A3.1: canonical Governance meeting lifecycle foundation
+- [DRAFT] Extend ARNA SSO to Admin and Finance
+- feat(dashboard): add non-activating 30-family registry catalogue
+- docs(dashboard): establish authoritative implementation specification
+- Make default db:seed initialize all registered ARNA data
+- Finance: add fail-closed policy approval gate
+- Finance: enforce source transaction identity and Wallet/Loan correlation
 - feat(shareholder): establish statutory register evidence provenance foundation
 - docs(architecture): ARNA Core namespace and path migration proposal
 - docs(governance): close A3.1 Shareholder and Board Election reconciliation
 - docs(governance): define Shareholder and Board Election integration contract
 - docs(p0): ARNA enterprise integration baseline v0.1.0
 - A3: complete fail-closed GA legal evidence and lifecycle gates
-- A3 foundation: ARNA AI gateway, agent registry and fail-closed retrieval
-- docs(d01): add A2 source reconciliation evidence register
-- R17: Diagnose Governance MySQL concurrency worker failures
-- R17: Diagnose Governance MySQL concurrency worker failures
 
 **PRs merged in last 30 days (sample, up to 12):**
+- Fix default db:seed to run safe ARNA baseline only
+- A3.2: Correct safe baseline orchestration
+- A3.1: Add seeder registry and dependency validation
+- docs(finance): define GL domain contract and schema proposal
+- Align API entry page with shared ARNA platform branding
+- A3.1: canonical Governance meeting lifecycle foundation
+- ARNA API: branded browser entry page and identity assets
 - feat(finance): Finance domain ownership and Phase 2 CoA integrity
 - feat(finance): reconcile accounting foundation and canonical CoA
 - A3 Finance: Phase 01 dimensions and Documents integration
 - fix(api): resolve exact-SHA CI regressions
 - Serve the ARNA corporate SPA at the API origin
-- [Draft] Complete fail-closed ARNA proxy election entitlement integration
-- A3 Finance: canonical FIN-01 profile and FIN-02 opening-balance integrity
-- A5: port deployment preflight and runtime-directory hardening onto current main
-- Fix private proxy evidence retrieval and tenant authorization
-- [DRAFT] Complete shareholder proxy authorization lifecycle API
-- FIN-02 — GL integrity and opening-balance provenance
-- A3.1: Proxy RBAC and authorization foundation
 
 **Failed workflows (sample, up to 12):**
-- ARNA corporate-site root A4 verification #10
-- ARNA corporate-site root A4 verification #9
-- ARNA API exact-SHA verification #193
-- ARNA API exact-SHA verification #185
-- ARNA API exact-SHA verification #184
+- ARNA API reconciliation and exact-SHA verification #16
+- ARNA API exact-SHA verification #355
+- ARNA wallet account-number login candidate #1296
+- ARNA Full PHPUnit Suite #230
+- ARNA Employee ID login candidate #1214
+- ARNA shareholder seed-number initialization regression #3035
+- ARNA Admin audit and security regression #1051
+- ARNA API reconciliation and exact-SHA verification #15
+- ARNA Full PHPUnit Suite #229
+- ARNA API exact-SHA verification #354
+- ARNA Executive Overview A4 API security verification #1656
 
 ### akefadaka-git/arna-app
 
 - Default branch: `main`
-- Open PRs: 57
-- PRs merged in last 30 days: 25
-- Failed/action-required workflow runs in last 14 days: 49
+- Open PRs: 55
+- PRs merged in last 30 days: 27
+- Failed/action-required workflow runs in last 14 days: 19
 - Cancelled workflow runs in last 14 days: 0
 - Currently queued/in-progress workflow runs in sampled page: 0
-- Most recent commit in sampled 30 commits: 2026-12-01T06:24:57+00:00
+- Most recent commit in sampled 30 commits: 2026-12-01T13:59:05+00:00
 
 **Open pull requests (sample, up to 12):**
-- A3.1: Governance meeting lifecycle workspace
+- feat(dashboard): add role-personalized dashboard catalogue route
+- [DRAFT] Unify ARNA five-domain frontend and Finance host
 - Governance meetings: add meeting workspace view
 - docs(shareholder): define A3.1 statutory register App contract
 - integration: current-main App security and localization hardening
@@ -112,9 +119,11 @@
 - feat(governance): add Board Election shareholder source workspace
 - feat(elections): integrate Board Election shareholder source snapshots
 - docs(governance): close A3.1 Board Election App reconciliation
-- docs(governance): define Shareholder Board Election App integration
 
 **PRs merged in last 30 days (sample, up to 12):**
+- feat(governance): enhance meeting discovery and lifecycle details
+- Standardize ARNA favicon and installed-app identity across surfaces
+- A3.1: Governance meeting lifecycle workspace
 - A3.1: Governance meeting lifecycle App integration
 - A3: Finance workspace UI aligned to verified GL API
 - [Draft] Add explicit proxy scopes and election eligibility review UI
@@ -124,31 +133,28 @@
 - [DRAFT] Complete shareholder proxy registration and review UI
 - A3: Remove legacy MASES identity from App
 - docs(shareholder): add App A2 integration inventory
-- Public website v1: replace placeholder entry with verified corporate content
-- feat(dashboard): current-main Executive Overview completeness and workforce card
-- feat(calendar): reconcile Ethiopian Calendar workspace with current main
 
 **Failed workflows (sample, up to 12):**
-- Frontend verification #3707
-- Frontend verification #3706
-- Frontend verification #3702
-- Frontend verification #3701
-- Frontend verification #3700
-- Frontend verification #3699
-- Frontend verification #3690
-- Frontend verification #3689
-- Frontend verification #3688
-- Frontend verification #3687
-- Frontend verification #3686
-- Frontend verification #3685
+- Frontend verification #4438
+- Public corporate website A4 verification #546
+- ARNA Executive Overview A4 frontend verification #1011
+- Frontend verification #4437
+- ARNA Executive Overview A4 frontend verification #1010
+- Frontend verification #4436
+- ARNA Executive Overview A4 frontend verification #1009
+- Frontend verification #4435
+- ARNA Executive Overview A4 frontend verification #1008
+- ARNA Executive Overview A4 frontend verification #1007
+- Frontend verification #4434
+- Frontend verification #4433
 
 ## Recommendations and enhancement priorities
 
-- **akefadaka-git/arna-api:** triage 5 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
-- **akefadaka-git/arna-api:** inspect 3 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
-- **akefadaka-git/arna-api:** review 56 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
-- **akefadaka-git/arna-app:** triage 49 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
-- **akefadaka-git/arna-app:** review 57 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
+- **akefadaka-git/arna-api:** triage 11 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-api:** inspect 19 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
+- **akefadaka-git/arna-api:** review 53 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
+- **akefadaka-git/arna-app:** triage 19 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-app:** review 55 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
 - Continue closing domain acceptance gaps before expanding scope: security, tenant isolation, lifecycle, concurrency, clean-install and cross-domain integration.
 - Prioritize Finance accounting integrity, Governance authority lifecycle, Calendar reservations/concurrency and Communication approval/publishing controls.
 - Improve frontend/API contract tests and production observability; require reproducible evidence for every readiness claim.
