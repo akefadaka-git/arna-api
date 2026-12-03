@@ -210,28 +210,27 @@ final class LoginIdentifierResolverTest extends TestCase
         // Simulate incomplete optional-domain schemas at the Schema facade
         // boundary. Do not drop migrated tables: wallets is referenced by
         // wallet_obligations and other aggregate child tables through FKs.
-        $schema = \Mockery::mock();
-        Schema::swap($schema);
-        // Shareholder identifiers are optional in this partial-schema fixture.
-        $schema->shouldReceive('hasTable')->with('shareholders')->andReturn(false);
-        $schema->shouldReceive('hasTable')->with('shareholder_legacy_aliases')->andReturn(false);
-        $schema->shouldReceive('hasTable')->with('employees')->andReturn(true)->zeroOrMoreTimes();
+        // Mock the Schema facade itself so every optional-domain inspection is
+        // intercepted without constructing a Schema Builder with a null connection.
+        Schema::shouldReceive('hasTable')->with('shareholders')->andReturn(false);
+        Schema::shouldReceive('hasTable')->with('shareholder_legacy_aliases')->andReturn(false);
+        Schema::shouldReceive('hasTable')->with('employees')->andReturn(true)->zeroOrMoreTimes();
         foreach (['employee_number', 'user_id', 'is_active', 'tenant_id'] as $column) {
-            $schema->shouldReceive('hasColumn')
+            Schema::shouldReceive('hasColumn')
                 ->with('employees', $column)
                 ->andReturn(true)
                 ->zeroOrMoreTimes();
         }
-        $schema->shouldReceive('hasColumn')
+        Schema::shouldReceive('hasColumn')
             ->with('employees', 'deleted_at')
             ->andReturn(false)
             ->zeroOrMoreTimes();
-        $schema->shouldReceive('hasTable')->with('wallet_account_identifiers')->andReturn(true);
-        $schema->shouldReceive('hasColumns')
+        Schema::shouldReceive('hasTable')->with('wallet_account_identifiers')->andReturn(true);
+        Schema::shouldReceive('hasColumns')
             ->with('wallet_account_identifiers', ['tenant_id', 'wallet_id', 'account_number', 'is_active', 'deleted_at'])
             ->andReturn(true);
-        $schema->shouldReceive('hasTable')->with('wallets')->andReturn(true);
-        $schema->shouldReceive('hasColumns')
+        Schema::shouldReceive('hasTable')->with('wallets')->andReturn(true);
+        Schema::shouldReceive('hasColumns')
             ->with('wallets', ['id', 'tenant_id', 'shareholder_id', 'is_active'])
             ->andReturn(false);
 
