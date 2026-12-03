@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\FreshDatabaseMigrations;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 final class DefaultSeederPrerequisiteTest extends TestCase
 {
-    use RefreshDatabase;
+    use FreshDatabaseMigrations;
 
     public function test_default_seeder_fails_before_any_write_when_active_legal_entity_is_missing(): void
     {
