@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
@@ -14,16 +14,7 @@ use Tests\TestCase;
 
 final class ShareholderNumberReconciliationTest extends TestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        // This migration test must start from an empty schema on every driver.
-        // RefreshDatabase transactions can be invalidated by MySQL DDL in the
-        // surrounding suite, so recreate the disposable test schema per test.
-        $exitCode = Artisan::call('migrate:fresh', ['--force' => true]);
-        self::assertSame(0, $exitCode, Artisan::output());
-    }
+    use RefreshDatabase;
 
     #[Test]
     public function approved_existing_ids_are_numbered_and_legacy_aliases_are_preserved(): void
