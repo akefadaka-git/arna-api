@@ -331,8 +331,9 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
         }
 
         $this->assertSame(JournalEntry::DRAFT, $first->fresh()->status);
-        $this->assertDatabaseCount('journal_entries', 1);
-        $this->assertDatabaseCount('journal_opening_balance_provenance', 1);
+        // Count only this fixture tenant; unrelated tenant journals may exist.
+        $this->assertSame(1, DB::table('journal_entries')->where('tenant_id', $tenant->id)->count());
+        $this->assertSame(1, DB::table('journal_opening_balance_provenance')->where('tenant_id', $tenant->id)->count());
         $this->assertSame((int) $otherEntity->id, (int) $mapping->fresh()->legal_entity_id);
     }
 
