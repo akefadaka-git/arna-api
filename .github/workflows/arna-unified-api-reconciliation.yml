@@ -115,23 +115,8 @@ jobs:
           path.write_text(source)
           PY
           git show origin/main:tests/Unit/SeederRegistryTest.php > "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistryTest.php"
-          git show origin/main:tests/Feature/DefaultSeederPrerequisiteTest.php > "$RUNNER_TEMP/arna-merge-resolutions/DefaultSeederPrerequisiteTest.php"
           git show origin/main:arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php > "$RUNNER_TEMP/arna-merge-resolutions/FinanceGeneralLedgerTest.php"
           git show origin/main:database/factories/TenantFactory.php > "$RUNNER_TEMP/arna-merge-resolutions/TenantFactory.php"
-          # The prerequisite test must use the non-rollback fresh-schema trait;
-          # DatabaseMigrations teardown invalidates RefreshDatabase's suite cache.
-          python3 - <<'PY'
-          from pathlib import Path
-          root = Path(__import__("os").environ["RUNNER_TEMP"]) / "arna-merge-resolutions"
-          path = root / "DefaultSeederPrerequisiteTest.php"
-          source = path.read_text()
-          source = source.replace(
-              "use Illuminate\\Foundation\\Testing\\DatabaseMigrations;",
-              "use Tests\\Concerns\\FreshDatabaseMigrations;",
-          ).replace("    use DatabaseMigrations;", "    use FreshDatabaseMigrations;")
-          if "use Tests\\Concerns\\FreshDatabaseMigrations;" not in source or "use FreshDatabaseMigrations;" not in source:
-              raise SystemExit("Could not apply isolated fresh-schema trait to prerequisite test.")
-          path.write_text(source)
           path = root / "FinanceGeneralLedgerTest.php"
           source = path.read_text()
           old = "$this->assertSame(2, JournalEntry::query()->where('tenant_id', $tenant->id)->count());"
@@ -204,7 +189,6 @@ jobs:
           cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistry.php" database/seeders/Support/SeederRegistry.php
           cp "$RUNNER_TEMP/arna-merge-resolutions/ArnaBaselineSeederTest.php" tests/Feature/ArnaBaselineSeederTest.php
           cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistryTest.php" tests/Unit/SeederRegistryTest.php
-          cp "$RUNNER_TEMP/arna-merge-resolutions/DefaultSeederPrerequisiteTest.php" tests/Feature/DefaultSeederPrerequisiteTest.php
           cp "$RUNNER_TEMP/arna-merge-resolutions/FinanceGeneralLedgerTest.php" arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php
           cp "$RUNNER_TEMP/arna-merge-resolutions/TenantFactory.php" database/factories/TenantFactory.php
           git add .github/workflows/arna-clean-install-mysql.yml database/seeders/DatabaseSeeder.php database/seeders/Support/SeederRegistry.php tests/Feature/ArnaBaselineSeederTest.php tests/Unit/SeederRegistryTest.php tests/Feature/DefaultSeederPrerequisiteTest.php tests/Feature/RbacAuthorizationTest.php arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php database/factories/TenantFactory.php
