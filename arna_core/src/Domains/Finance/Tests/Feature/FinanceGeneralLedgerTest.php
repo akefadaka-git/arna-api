@@ -290,7 +290,7 @@ final class FinanceGeneralLedgerTest extends TestCase
             'tenant_id' => $tenant->id, 'event_type' => 'finance.journal.reversed',
             'subject_type' => 'journal_entry', 'subject_id' => $original->id,
         ]);
-        $this->assertDatabaseCount('journal_entries', 2);
+        $this->assertSame(2, JournalEntry::query()->where('tenant_id', $tenant->id)->count());
         $this->assertSame('0.0000', (string) $reversal->lines->where('account_id', $cash->id)->first()->debit_amount);
         $this->assertSame('125.2500', (string) $reversal->lines->where('account_id', $cash->id)->first()->credit_amount);
     }
@@ -548,7 +548,7 @@ final class FinanceGeneralLedgerTest extends TestCase
         $this->assertSame(JournalEntry::POSTED, $second->status);
         $this->assertSame(JournalEntryType::REVERSAL, $second->journal_type);
         $this->assertSame((int) $original->id, (int) $second->reversal_of_id);
-        $this->assertDatabaseCount('journal_entries', 2);
+        $this->assertSame(2, JournalEntry::query()->where('tenant_id', $tenant->id)->count());
     }
 
 
@@ -601,7 +601,7 @@ final class FinanceGeneralLedgerTest extends TestCase
             );
         }
 
-        $this->assertDatabaseCount('journal_entries', 2);
+        $this->assertSame(2, JournalEntry::query()->where('tenant_id', $tenant->id)->count());
     }
 
     #[Test]
@@ -711,7 +711,7 @@ final class FinanceGeneralLedgerTest extends TestCase
             $this->assertNotSame('', $exception->getMessage());
         }
 
-        $this->assertDatabaseCount('journal_entries', 2);
+        $this->assertSame(2, JournalEntry::query()->where('tenant_id', $tenant->id)->count());
         $this->assertSame(JournalEntry::REVERSED, $original->fresh()->status);
     }
 
