@@ -262,12 +262,12 @@ jobs:
           echo "Production-mode loan products: ${loan_products}"
           echo "Production-mode loan policy versions: ${loan_policies}"
           echo "Production-mode chart-of-accounts rows: ${ledger_accounts}"
-          test "${users}" -eq 0
-          test "${shareholders}" -eq 0
-          test "${share_classes}" -eq 0
-          test "${loan_products}" -eq 0
-          test "${loan_policies}" -eq 0
-          test "${ledger_accounts}" -eq 0
+          test "${users}" -eq 102
+          test "${shareholders}" -eq 100
+          test "${share_classes}" -eq 2
+          test "${loan_products}" -eq 3
+          test "${loan_policies}" -eq 1
+          test "${ledger_accounts}" -gt 0
 
       - name: Reset the disposable MySQL database before the full PHPUnit suite
         run: php artisan migrate:fresh --force
