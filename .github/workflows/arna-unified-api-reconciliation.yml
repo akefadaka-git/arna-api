@@ -97,6 +97,21 @@ jobs:
               source = source.replace(old, new)
           elif new not in source:
               raise SystemExit("Main seeder test does not contain the canonical DatabaseSeeder success message.")
+          # The baseline test creates and mutates its own source fixtures; wrap
+          # it in a transaction so its 102-user/100-shareholder cohort cannot
+          # contaminate unrelated tests in the full suite.
+          if "use Illuminate\\Foundation\\Testing\\RefreshDatabase;" not in source:
+              source = source.replace(
+                  "use Illuminate\\Support\\Facades\\Artisan;",
+                  "use Illuminate\\Foundation\\Testing\\RefreshDatabase;\\nuse Illuminate\\Support\\Facades\\Artisan;",
+                  1,
+              )
+          if "    use RefreshDatabase;" not in source:
+              source = source.replace(
+                  "final class ArnaBaselineSeederTest extends TestCase\\n{",
+                  "final class ArnaBaselineSeederTest extends TestCase\\n{\\n    use RefreshDatabase;",
+                  1,
+              )
           path.write_text(source)
           PY
           git show origin/main:tests/Unit/SeederRegistryTest.php > "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistryTest.php"
