@@ -211,7 +211,7 @@ final class ArnaBaselineSeederTest extends TestCase
     {
         $output = $this->runSeeder(\Database\Seeders\DatabaseSeeder::class);
         $this->assertStringContainsString(
-            'ARNA complete database initialization finished: baseline, identities, corporate drafts, share classes, loan products, loan policy and finance chart of accounts executed.',
+            'ARNA complete database initialization finished: all registered production seeders executed in dependency order; fixtures excluded.',
             $output,
         );
     }
