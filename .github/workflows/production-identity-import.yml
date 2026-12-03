@@ -11,6 +11,13 @@ on:
       - "tests/Feature/ProductionIdentityImporterTest.php"
       - "tests/Unit/ProductionIdentityManifestTest.php"
       - "docs/database/PRODUCTION_IDENTITY_INITIALIZATION.md"
+      - "arna_core/src/Domains/Shareholder/Database/Migrations/2026_12_03_000001_create_share_subscriptions_table.php"
+      - "arna_core/src/Domains/Shareholder/Models/ShareSubscription.php"
+      - "arna_core/src/Domains/Shareholder/Services/SubscriptionService.php"
+      - "arna_core/src/Domains/Shareholder/Http/Controllers/SubscriptionController.php"
+      - "arna_core/src/Domains/Shareholder/Routes/api.php"
+      - "arna_core/src/Domains/Shareholder/Providers/ShareholderServiceProvider.php"
+      - "arna_core/src/Domains/Shareholder/Tests/Feature/SubscriptionLifecycleTest.php"
   workflow_dispatch:
     inputs:
       target_sha:
@@ -116,6 +123,11 @@ jobs:
           php -l database/migrations/2026_12_01_000001_create_production_identity_import_records.php
           php -l tests/Unit/ProductionIdentityManifestTest.php
           php -l tests/Feature/ProductionIdentityImporterTest.php
+          php -l arna_core/src/Domains/Shareholder/Database/Migrations/2026_12_03_000001_create_share_subscriptions_table.php
+          php -l arna_core/src/Domains/Shareholder/Models/ShareSubscription.php
+          php -l arna_core/src/Domains/Shareholder/Services/SubscriptionService.php
+          php -l arna_core/src/Domains/Shareholder/Http/Controllers/SubscriptionController.php
+          php -l arna_core/src/Domains/Shareholder/Tests/Feature/SubscriptionLifecycleTest.php
 
       - name: Run all registered migrations on disposable MySQL
         run: php artisan migrate --force -vvv
