@@ -31,6 +31,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Services\JournalEntryService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceReferenceResolverRegistry;
 use MaaleArna\Arna\Core\Domains\Finance\Http\Requests\StoreJournalRequest;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 use MaaleArna\Arna\Core\Domains\Finance\Models\FinanceAiProposal;
@@ -41,6 +42,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Support\FinanceCalendarDateAdapter;
 use MaaleArna\Arna\Core\Domains\Finance\Models\FinanceOutboxMessage;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceOutboxDispatcher;
 
+#[Group('isolated-finance-mysql')]
 final class FinanceGeneralLedgerTest extends TestCase
 {
     use FreshDatabaseMigrations;
