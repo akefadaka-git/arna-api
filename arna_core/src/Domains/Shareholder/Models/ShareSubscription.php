@@ -17,7 +17,7 @@ final class ShareSubscription extends Model
         'nominal_value', 'currency', 'capital_amount', 'service_fee_rate',
         'service_fee_amount', 'registration_fee_amount', 'total_amount',
         'pricing_policy_version', 'pricing_snapshot', 'status',
-        'submitted_at', 'reviewed_at', 'reviewed_by', 'review_reason', 'created_by',
+        'submitted_at', 'submitted_by', 'reviewed_at', 'withdrawn_at', 'withdrawn_by', 'reviewed_by', 'review_reason', 'created_by',
     ];
 
     protected $casts = [
@@ -33,7 +33,10 @@ final class ShareSubscription extends Model
         'total_amount' => 'decimal:4',
         'pricing_snapshot' => 'array',
         'submitted_at' => 'datetime',
+        'submitted_by' => 'integer',
         'reviewed_at' => 'datetime',
+        'withdrawn_at' => 'datetime',
+        'withdrawn_by' => 'integer',
         'reviewed_by' => 'integer',
         'created_by' => 'integer',
     ];
