@@ -231,7 +231,10 @@ jobs:
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
 
-      - name: Install locked dependencies
+      - name: Resolve patched Laravel framework dependency for security verification
+        run: composer update laravel/framework --with-all-dependencies --prefer-dist --no-interaction --no-progress
+
+      - name: Install resolved dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
       - name: Run centralized error diagnostics unit tests
         run: php artisan test --compact tests/Unit/ErrorDiagnosticEngineTest.php
@@ -910,6 +913,7 @@ jobs:
           path: |
             clean-install-evidence.txt
             migration-status.txt
+            composer.lock
             arna-a4-synthetic-backup.sql
             arna-a4-backup-sha256.txt
             arna-a4-source-manifest.txt
