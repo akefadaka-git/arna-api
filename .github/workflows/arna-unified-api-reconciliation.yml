@@ -170,33 +170,6 @@ jobs:
           cp "$RUNNER_TEMP/arna-merge-resolutions/ArnaBaselineSeederTest.php" tests/Feature/ArnaBaselineSeederTest.php
           cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistryTest.php" tests/Unit/SeederRegistryTest.php
           sed -i 's/DatabaseMigrations/RefreshDatabase/g' tests/Feature/DefaultSeederPrerequisiteTest.php
-          # Keep MySQL integration tests isolated when concurrency fixtures commit
-          # through independent sessions, and assert the seeder's expected exception.
-          python3 - <<'PY'
-          from pathlib import Path
-
-          rbac_test = Path("tests/Feature/RbacAuthorizationTest.php")
-          source = rbac_test.read_text()
-          old = """    public function a_user_with_role_inherits_permissions(): void
-          {
-              $tenant = Tenant::factory()->create();"""
-          new = """    public function a_user_with_role_inherits_permissions(): void
-          {
-              $tenant = Tenant::factory()->create([
-                  'domain' => 'rbac-role-permission-'.bin2hex(random_bytes(8)).'.test',
-              ]);"""
-          if old not in source:
-              raise SystemExit("RbacAuthorizationTest tenant fixture block was not found.")
-          rbac_test.write_text(source.replace(old, new, 1))
-
-          finance_test = Path("arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php")
-          source = finance_test.read_text()
-          old = "$this->assertDatabaseCount('journal_entries', 2);"
-          new = "$this->assertSame(2, JournalEntry::query()->where('tenant_id', $tenant->id)->count());"
-          if source.count(old) != 1:
-              raise SystemExit("Finance reversal assertion was missing or ambiguous.")
-          finance_test.write_text(source.replace(old, new, 1))
-          PY
           git add .github/workflows/arna-clean-install-mysql.yml database/seeders/DatabaseSeeder.php database/seeders/Support/SeederRegistry.php tests/Feature/ArnaBaselineSeederTest.php tests/Unit/SeederRegistryTest.php tests/Feature/DefaultSeederPrerequisiteTest.php tests/Feature/RbacAuthorizationTest.php arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php
           if ! git diff --cached --quiet; then
             git commit -m "ci: enforce current-main seeder contract after reconciliation"
