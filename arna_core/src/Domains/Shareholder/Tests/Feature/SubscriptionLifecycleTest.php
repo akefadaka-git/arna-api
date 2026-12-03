@@ -55,7 +55,9 @@ final class SubscriptionLifecycleTest extends TestCase
         $replayed = $service->createDraft($tenant->id, $actor, $shareholder->id, $class->id, 10, 'sub-test-001');
         $this->assertSame($subscription->id, $replayed->id);
 
-        $submitted = $service->submit($tenant->id, $subscription->id);
+        $submitted = $service->submit($tenant->id, $subscription->id, $actor);
+        $this->assertSame((int) $actor->id, (int) $submitted->submitted_by);
+        $this->assertNotNull($submitted->submitted_at);
         $this->assertSame('submitted', $submitted->status);
 
         $accepted = $service->accept($tenant->id, $subscription->id, $actor);
