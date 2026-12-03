@@ -579,6 +579,18 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
 
 Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function (): void {
 
+    // Read-only dashboard catalogue; only the frozen Executive audience is exposed.
+    Route::get('/dashboard/v1/registry', [\App\Http\Controllers\DashboardRegistryController::class, 'index'])
+        ->middleware(['auth.permission:dashboard.executive.view', 'throttle:60,1'])
+        ->name('api.dashboard.registry');
+
+    // Versioned dashboard composition. Family audience and widget permissions
+    // are resolved from current tenant-bound server-side records.
+    Route::get('/dashboard/v1/{family}/composition', [\App\Http\Controllers\DashboardCompositionController::class, 'show'])
+        ->where('family', 'DB[0-9]{2}')
+        ->middleware('throttle:30,1')
+        ->name('api.dashboard.composition');
+
     // Read-only Executive Overview; the controller enforces the frozen role audience
     // and independently authorizes each Finance widget against the current tenant.
     Route::get('/dashboard/v1/overview', [\App\Http\Controllers\ExecutiveOverviewController::class, 'show'])

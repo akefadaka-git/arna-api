@@ -68,6 +68,19 @@ final class ExecutiveOverviewRouteTest extends TestCase
             ->assertJsonMissingPath('data.unavailable_widgets');
         $this->assertStringNotContainsString('shareholder', $response->getContent());
         $this->assertStringNotContainsString('governance', $response->getContent());
+
+        $composition = $this->actingAs($user, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/dashboard/v1/DB02/composition');
+
+        $composition->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.family_id', 'DB02')
+            ->assertJsonPath('data.audience_key', 'executive')
+            ->assertJsonPath('data.contract_version', '1.0.0')
+            ->assertJsonPath('data.widgets.0.status', 'unavailable')
+            ->assertJsonPath('data.widgets.0.error.code', 'WIDGET_FORBIDDEN')
+            ->assertJsonPath('data.widgets.0.data', null);
     }
 
     #[Test]
@@ -161,8 +174,53 @@ final class ExecutiveOverviewRouteTest extends TestCase
         $cacheControl = (string) $response->headers->get('Cache-Control');
         $this->assertStringContainsString('private', $cacheControl);
         $this->assertStringContainsString('no-store', $cacheControl);
+
+        $composition = $this->actingAs($user, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/dashboard/v1/DB02/composition');
+
+        $composition->assertOk()
+            ->assertJsonPath('data.family_id', 'DB02')
+            ->assertJsonPath('data.contract_version', '1.0.0')
+            ->assertJsonPath('data.widgets.0.id', 'finance.trial_balance')
+            ->assertJsonPath('data.widgets.0.status', 'available')
+            ->assertJsonPath('data.widgets.0.data.entities.0.entity.code', 'ENTITY-READY')
+            ->assertJsonMissing(['code' => 'ENTITY-EMPTY']);
+        $this->assertStringContainsString('no-store', (string) $composition->headers->get('Cache-Control'));
     }
 
+
+    #[Test]
+    public function board_audience_cannot_open_the_executive_composition_endpoint(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+        $user->tenants()->attach($tenant->id);
+
+        $entryPermission = Permission::factory()->create([
+            'slug' => 'dashboard.executive.view',
+            'scope' => 'tenant',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $boardRole = Role::create([
+            'name_am' => 'fixture',
+            'name_en' => 'fixture',
+            'slug' => 'board_member',
+            'scope' => 'tenant',
+            'tenant_id' => $tenant->id,
+            'is_active' => true,
+        ]);
+        $boardRole->permissions()->attach($entryPermission->id);
+        $user->roles()->attach($boardRole->id);
+
+        $response = $this->actingAs($user, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/dashboard/v1/DB02/composition');
+
+        $response->assertForbidden()
+            ->assertJsonPath('error.code', 'AUTH_PERMISSION_DENIED');
+    }
 
     #[Test]
     public function workforce_widget_counts_only_active_non_deleted_employees_in_the_resolved_tenant(): void
