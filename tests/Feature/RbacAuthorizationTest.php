@@ -259,7 +259,9 @@ final class RbacAuthorizationTest extends TestCase
     #[Test]
     public function a_user_with_role_inherits_permissions(): void
     {
-        $tenant = Tenant::factory()->create();
+        $tenant = Tenant::factory()->create([
+            'domain' => 'rbac-role-permission-'.bin2hex(random_bytes(8)).'.test',
+        ]);
         $user = User::factory()->create();
         $user->tenants()->attach($tenant->id);
 
