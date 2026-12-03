@@ -101,7 +101,6 @@ jobs:
                   tests/Feature/ArnaBaselineSeederTest.php) cp "$RUNNER_TEMP/arna-merge-resolutions/ArnaBaselineSeederTest.php" "$path" ;;
                   database/seeders/DatabaseSeeder.php) cp "$RUNNER_TEMP/arna-merge-resolutions/DatabaseSeeder.php" "$path" ;;
                   database/seeders/Support/SeederRegistry.php) cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistry.php" "$path" ;;
-                  tests/Feature/ArnaBaselineSeederTest.php) cp "$RUNNER_TEMP/arna-merge-resolutions/ArnaBaselineSeederTest.php" "$path" ;;
                   *) echo "::error::Unexpected main merge conflict: $path"; exit 1 ;;
                 esac
                 git add "$path"
@@ -162,13 +161,37 @@ jobs:
       - name: Run dependency security audit
         run: composer audit --no-interaction
 
-      - name: Clean-install the complete schema and seed registry on MySQL
+      - name: Clean-install the complete schema and production seed registry on MySQL
         shell: bash
         run: |
           set -euo pipefail
           php -r '$pdo = new PDO("mysql:host=127.0.0.1;port=3306", "root", "root"); $pdo->exec("SET GLOBAL log_bin_trust_function_creators = 1");'
           php artisan key:generate --force
-          php artisan migrate:fresh --seed --force
+          php artisan migrate:fresh --force
+          # The canonical initializer requires an active legal-entity source.
+          # Create only a disposable CI fixture after the schema is migrated.
+          php artisan db:seed --class="Database\\Seeders\\TenantSeeder" --force
+          mysql -h 127.0.0.1 -uroot -proot arna_unified_ci -e "INSERT INTO legal_entities (tenant_id, code, name_am, name_en, base_currency, status, created_at, updated_at) SELECT id, 'CI-UNIFIED-PRODUCTION-SEED-ENTITY', 'የሙከራ ሕጋዊ አካል', 'CI Unified Production Seed Entity', 'ETB', 'active', NOW(), NOW() FROM tenants ORDER BY id LIMIT 1"
+          php artisan db:seed --force
+          APP_ENV=production php artisan db:seed --force
+          users="$(mysql -h 127.0.0.1 -uroot -proot arna_unified_ci -Nse "SELECT COUNT(*) FROM users")"
+          shareholders="$(mysql -h 127.0.0.1 -uroot -proot arna_unified_ci -Nse "SELECT COUNT(*) FROM shareholders")"
+          share_classes="$(mysql -h 127.0.0.1 -uroot -proot arna_unified_ci -Nse "SELECT COUNT(*) FROM share_classes")"
+          loan_products="$(mysql -h 127.0.0.1 -uroot -proot arna_unified_ci -Nse "SELECT COUNT(*) FROM loan_products")"
+          loan_policies="$(mysql -h 127.0.0.1 -uroot -proot arna_unified_ci -Nse "SELECT COUNT(*) FROM versioned_policies WHERE policy_type='loan_product_rules'")"
+          ledger_accounts="$(mysql -h 127.0.0.1 -uroot -proot arna_unified_ci -Nse "SELECT COUNT(*) FROM ledger_accounts")"
+          echo "Production-mode canonical users: ${users}"
+          echo "Production-mode shareholder profiles: ${shareholders}"
+          echo "Production-mode share classes: ${share_classes}"
+          echo "Production-mode loan products: ${loan_products}"
+          echo "Production-mode loan policy versions: ${loan_policies}"
+          echo "Production-mode chart-of-accounts rows: ${ledger_accounts}"
+          test "${users}" -eq 102
+          test "${shareholders}" -eq 100
+          test "${share_classes}" -eq 2
+          test "${loan_products}" -eq 3
+          test "${loan_policies}" -eq 1
+          test "${ledger_accounts}" -gt 0
 
       - name: Run the complete PHPUnit suite
         run: php artisan test --stop-on-failure --display-errors --testdox --log-junit="$RUNNER_TEMP/phpunit-full.xml"
