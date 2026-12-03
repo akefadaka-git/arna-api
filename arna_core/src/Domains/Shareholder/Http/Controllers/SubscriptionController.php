@@ -73,9 +73,9 @@ final class SubscriptionController
         ]);
     }
 
-    public function submit(int $subscription, SubscriptionService $subscriptions): JsonResponse
+    public function submit(Request $request, int $subscription, SubscriptionService $subscriptions): JsonResponse
     {
-        return $this->respond($subscriptions->submit((int) arna_tenant_id(), $subscription));
+        return $this->respond($subscriptions->submit((int) arna_tenant_id(), $subscription, $request->user()));
     }
 
     public function accept(Request $request, int $subscription, SubscriptionService $subscriptions): JsonResponse
@@ -119,7 +119,10 @@ final class SubscriptionController
             'pricing_snapshot' => $subscription->pricing_snapshot,
             'status' => $subscription->status,
             'submitted_at' => $subscription->submitted_at?->toISOString(),
+            'submitted_by' => $subscription->submitted_by,
             'reviewed_at' => $subscription->reviewed_at?->toISOString(),
+            'withdrawn_at' => $subscription->withdrawn_at?->toISOString(),
+            'withdrawn_by' => $subscription->withdrawn_by,
             'reviewed_by' => $subscription->reviewed_by,
             'review_reason' => $subscription->review_reason,
             'created_at' => $subscription->created_at?->toISOString(),
