@@ -154,7 +154,8 @@ jobs:
           cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistry.php" database/seeders/Support/SeederRegistry.php
           cp "$RUNNER_TEMP/arna-merge-resolutions/ArnaBaselineSeederTest.php" tests/Feature/ArnaBaselineSeederTest.php
           cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistryTest.php" tests/Unit/SeederRegistryTest.php
-          git add .github/workflows/arna-clean-install-mysql.yml database/seeders/DatabaseSeeder.php database/seeders/Support/SeederRegistry.php tests/Feature/ArnaBaselineSeederTest.php tests/Unit/SeederRegistryTest.php
+          sed -i 's/DatabaseMigrations/RefreshDatabase/g' tests/Feature/DefaultSeederPrerequisiteTest.php
+          git add .github/workflows/arna-clean-install-mysql.yml database/seeders/DatabaseSeeder.php database/seeders/Support/SeederRegistry.php tests/Feature/ArnaBaselineSeederTest.php tests/Unit/SeederRegistryTest.php tests/Feature/DefaultSeederPrerequisiteTest.php
           if ! git diff --cached --quiet; then
             git commit -m "ci: enforce current-main seeder contract after reconciliation"
           fi
