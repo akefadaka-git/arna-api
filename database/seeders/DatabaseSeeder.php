@@ -20,8 +20,8 @@ use RuntimeException;
  *
  * php artisan db:seed --force executes every registered production seeder
  * through dependency-ordered orchestrators. Demo/test fixtures are excluded.
- * Required source records are checked before the first write; missing
- * prerequisites fail the command rather than silently skipping a seeder.
+ * Required schema is checked before initialization. The canonical legal entity
+ * is bootstrapped after the tenant baseline and verified before Finance catalogues.
  */
 final class DatabaseSeeder extends Seeder
 {
@@ -71,12 +71,8 @@ final class DatabaseSeeder extends Seeder
     }
 
     /**
-     * Fail before the baseline creates or changes any record if Finance's
-     * required authoritative legal-entity source is not present.
-     *
-     * This is an application-level seeder prerequisite, not a request for an
-     * operator to inspect production data manually. The same rule is exercised
-     * on disposable MySQL by the clean-install workflow.
+     * Fail before any baseline writes when the required legal-entity schema
+     * is missing or incompatible.
      */
     private function assertLegalEntitySchemaExists(): void
     {
