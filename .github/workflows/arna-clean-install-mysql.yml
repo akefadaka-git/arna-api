@@ -15,11 +15,10 @@ name: ARNA clean-install MySQL verification
 
 on:
   push:
-    branches: [main, integration/**]
+    branches: [main, integration/**, feat/a3-2-baseline-orchestration]
   pull_request:
-    # Include the active stacked People implementation PR base as well as main.
-    # This lets the same clean-install gate run automatically for PR #23.
-    branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api]
+    # Include active stacked implementation bases so exact-head MySQL gates run on their PRs.
+    branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry]
     paths:
       - ".github/workflows/arna-clean-install-mysql.yml"
       - ".github/workflows/arna-a4-synthetic-backup-restore.yml"
@@ -252,8 +251,15 @@ jobs:
           DB_FOREIGN_KEYS: "true"
         run: php artisan test --compact tests/Unit/LocalizationServiceTest.php
 
-      - name: Run focused demo seeder guard tests
+      - name: Run focused legacy fixture guard tests
         run: php artisan test --compact tests/Unit/DemoSeederGuardTest.php
+
+      - name: Verify production identity registry and dependency order
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ":memory:"
+          DB_FOREIGN_KEYS: "true"
+        run: php artisan test --compact tests/Unit/SeederRegistryTest.php
 
       - name: Run Loan domain unit tests with hermetic SQLite
         env:
@@ -623,16 +629,46 @@ jobs:
       - name: Run migrations a second time (idempotence)
         run: php artisan migrate --force -vvv
 
-      - name: Verify full fresh migration and seed on disposable MySQL
-        # Explicitly permit demo/bootstrap seed data only inside this disposable CI database.
-        # Production environments must never set this flag.
-        env:
-          ARNA_ENABLE_DEMO_SEEDING: "true"
-        run: php artisan migrate:fresh --seed --force -vvv
+      - name: Verify complete fresh migration and default seeding on disposable MySQL
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force -vvv
+          php artisan db:seed --class="Database\\Seeders\\TenantSeeder" --force -vvv
+          mysql -h 127.0.0.1 -uroot -proot arna_migration_test -e "INSERT INTO legal_entities (tenant_id, code, name_am, name_en, base_currency, status, created_at, updated_at) SELECT id, 'CI-PRODUCTION-SEED-ENTITY', 'የሙከራ ሕጋዊ አካል', 'CI Production Seed Entity', 'ETB', 'active', NOW(), NOW() FROM tenants ORDER BY id LIMIT 1"
+          php artisan db:seed --force -vvv
 
-      - name: Verify non-destructive ARNA baseline repeatability and Owner grant preservation on MySQL
+      - name: Verify production APP_ENV complete seeding on disposable MySQL
         env:
-          ARNA_ENABLE_DEMO_SEEDING: "true"
+          DB_CONNECTION: mysql
+          DB_DATABASE: arna_migration_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: |
+          set -euo pipefail
+          APP_ENV=production php artisan db:seed --force -vvv
+          users="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM users")"
+          shareholders="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM shareholders")"
+          share_classes="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM share_classes")"
+          loan_products="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM loan_products")"
+          loan_policies="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM versioned_policies WHERE policy_type='loan_product_rules'")"
+          ledger_accounts="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM ledger_accounts")"
+          echo "Production-mode canonical users: ${users}"
+          echo "Production-mode shareholder profiles: ${shareholders}"
+          echo "Production-mode share classes: ${share_classes}"
+          echo "Production-mode loan products: ${loan_products}"
+          echo "Production-mode loan policy versions: ${loan_policies}"
+          echo "Production-mode chart-of-accounts rows: ${ledger_accounts}"
+          test "${users}" -eq 102
+          test "${shareholders}" -eq 100
+          test "${share_classes}" -eq 2
+          test "${loan_products}" -eq 3
+          test "${loan_policies}" -eq 1
+          test "${ledger_accounts}" -gt 0
+
+      - name: Verify complete seeder repeatability and Owner grant preservation on MySQL
+        env:
           DB_CONNECTION: mysql
           DB_DATABASE: arna_migration_test
           DB_HOST: 127.0.0.1
