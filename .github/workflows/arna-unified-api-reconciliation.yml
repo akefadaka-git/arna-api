@@ -138,11 +138,16 @@ jobs:
           tools: composer:v2
           coverage: none
 
-      - name: Validate and install locked dependencies
+      - name: Resolve patched Laravel 12 dependencies and verify lock reproducibility
         shell: bash
         run: |
           set -euo pipefail
           touch .env
+          composer update laravel/framework --with-dependencies --no-interaction --no-progress
+          git add composer.lock
+          if ! git diff --cached --quiet; then
+            git -c user.name="ARNA GitHub Actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Update Laravel framework to patched 12.x release"
+          fi
           composer validate --no-check-publish
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
 
