@@ -25,28 +25,18 @@ final class ArnaBaselineSeederTest extends TestCase
             $this->markTestSkipped('This integration test requires the disposable MySQL clean-install database.');
         }
 
-        // Finance CoA requires an active legal-entity source record. Create
-        // a synthetic entity in this disposable MySQL integration database
-        // before invoking the exact production default entry point.
-        $this->runSeeder(TenantSeeder::class);
-        $tenantForSeed = Tenant::query()->firstOrFail();
-        DB::table('legal_entities')->insert([
-            'tenant_id' => $tenantForSeed->id,
-            'code' => 'CI-DEFAULT-SEED-ENTITY',
-            'name_am' => 'የሙከራ ሕጋዊ አካል',
-            'name_en' => 'CI Default Seed Entity',
-            'base_currency' => 'ETB',
-            'status' => 'active',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
+        // The production default entry point must create the canonical legal entity itself.
         // Execute the exact Laravel default db:seed entry point.
         $defaultExitCode = Artisan::call('db:seed', ['--force' => true]);
         $this->assertSame(0, $defaultExitCode, Artisan::output());
 
         // The default entry point must seed the canonical identities and all
         // registered domain reference catalogues in the same invocation.
+        $this->assertSame(1, DB::table('legal_entities')->where('code', 'MAALE-ARNA')->count());
+        $this->assertSame('MAALE ARNA SC', DB::table('legal_entities')->where('code', 'MAALE-ARNA')->value('name_en'));
+        $this->assertSame(1, DB::table('finance_entity_profiles')->where('profile_status', 'setup_required')->where('tax_profile_status', 'unconfigured')->where('approval_status', 'pending')->count());
+        $this->assertSame(0, DB::table('journal_entries')->count(), 'First-install bootstrap must not create opening balances or journals.');
+        $this->assertSame(0, DB::table('journal_lines')->count(), 'First-install bootstrap must not create journal lines.');
         $this->assertSame(102, DB::table('users')->count());
         $this->assertSame(100, DB::table('shareholders')->count());
         $this->assertGreaterThan(0, DB::table('corporate_site_pages')->where('status', 'draft')->count());
