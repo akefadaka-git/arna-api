@@ -141,7 +141,7 @@ final class StatementServiceTest extends TestCase
         $this->obligationService = app(ObligationService::class);
         $this->paymentService    = app(PaymentService::class);
 
-        $this->tenant      = $this->makeTenant('main-tenant', 'ዋና ቴናንት');
+        $this->tenant      = $this->makeTenant('statement-service-' . bin2hex(random_bytes(6)), 'ዋና ቴናንት');
         $this->shareholder = $this->createShareholder($this->tenant);
         $this->wallet      = $this->openWallet();
 
