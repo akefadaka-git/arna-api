@@ -632,7 +632,7 @@ jobs:
       - name: Verify full fresh migration and seed on disposable MySQL
         run: php artisan migrate:fresh --seed --force -vvv
 
-      - name: Verify production APP_ENV seeding on disposable MySQL
+      - name: Verify production APP_ENV preserves baseline-only seeder boundaries on disposable MySQL
         env:
           DB_CONNECTION: mysql
           DB_DATABASE: arna_migration_test
@@ -642,13 +642,29 @@ jobs:
           DB_PASSWORD: root
         run: |
           set -euo pipefail
+          # The Laravel default entry point is intentionally limited to the
+          # reviewed reference baseline. Identity, legal share-class, loan
+          # policy and financial CoA seeders remain separate controlled
+          # operations; this production-mode check must never activate them.
           APP_ENV=production php artisan db:seed --force -vvv
           users="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM users")"
           shareholders="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM shareholders")"
-          echo "Production-mode canonical users (default baseline must not provision identities): ${users}"
-          echo "Production-mode shareholder profiles (default baseline must not provision shareholders): ${shareholders}"
+          share_classes="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM share_classes")"
+          loan_products="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM loan_products")"
+          loan_policies="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM versioned_policies WHERE policy_type='loan_product_rules'")"
+          ledger_accounts="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM ledger_accounts")"
+          echo "Production-mode canonical users (must remain unprovisioned): ${users}"
+          echo "Production-mode shareholder profiles (must remain unprovisioned): ${shareholders}"
+          echo "Production-mode share classes (controlled): ${share_classes}"
+          echo "Production-mode loan products (controlled): ${loan_products}"
+          echo "Production-mode loan policy versions (controlled): ${loan_policies}"
+          echo "Production-mode chart-of-accounts rows (controlled): ${ledger_accounts}"
           test "${users}" -eq 0
           test "${shareholders}" -eq 0
+          test "${share_classes}" -eq 0
+          test "${loan_products}" -eq 0
+          test "${loan_policies}" -eq 0
+          test "${ledger_accounts}" -eq 0
 
       - name: Verify non-destructive ARNA baseline repeatability and Owner grant preservation on MySQL
         env:
