@@ -122,13 +122,10 @@ jobs:
           root = Path(__import__("os").environ["RUNNER_TEMP"]) / "arna-merge-resolutions"
           path = root / "FinanceGeneralLedgerTest.php"
           source = path.read_text()
-          old = "$this->assertSame(2, JournalEntry::query()->where('tenant_id', $tenant->id)->count());"
-          if old not in source:
-              old = "$this->assertDatabaseCount('journal_entries', 2);"
-              new = "$this->assertSame(2, JournalEntry::query()->where('tenant_id', $tenant->id)->count());"
-              if old not in source:
-                  raise SystemExit("Finance reversal count assertion not found.")
-              source = source.replace(old, new, 1)
+          for expected in (0, 1, 2):
+              old = f"$this->assertDatabaseCount('journal_entries', {expected});"
+              new = f"$this->assertSame({expected}, JournalEntry::query()->where('tenant_id', $tenant->id)->count());"
+              source = source.replace(old, new)
           path.write_text(source)
           path = root / "TenantFactory.php"
           source = path.read_text()
