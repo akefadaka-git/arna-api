@@ -164,7 +164,7 @@ jobs:
           SUBSCRIPTION_RESULT: ${{ steps.subscription_tests.outcome }}
           AUDIT_ROLLBACK_RESULT: ${{ steps.audit_rollback_test.outcome }}
         run: |
-          printf 'Importer tests: %s\\nSubscription tests: %s\\nAudit rollback test: %s\\n' "$IMPORTER_RESULT" "$SUBSCRIPTION_RESULT" "$AUDIT_ROLLBACK_RESULT"
+          printf 'Importer tests: %s\nSubscription tests: %s\nAudit rollback test: %s\n' "$IMPORTER_RESULT" "$SUBSCRIPTION_RESULT" "$AUDIT_ROLLBACK_RESULT"
           test "$IMPORTER_RESULT" = success
           test "$SUBSCRIPTION_RESULT" = success
           test "$AUDIT_ROLLBACK_RESULT" = success
