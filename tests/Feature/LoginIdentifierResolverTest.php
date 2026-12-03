@@ -219,6 +219,14 @@ final class LoginIdentifierResolverTest extends TestCase
         $schema->shouldReceive('hasTable')
             ->with('shareholder_legacy_aliases')
             ->andReturn(false);
+        $schema->shouldReceive('hasTable')
+            ->with('employees')
+            ->andReturn(true);
+        foreach (['employee_number', 'user_id', 'is_active', 'tenant_id'] as $column) {
+            $schema->shouldReceive('hasColumn')
+                ->with('employees', $column)
+                ->andReturn(true);
+        }
         $schema->shouldReceive('hasColumn')
             ->with('employees', 'deleted_at')
             ->andReturn(false);
