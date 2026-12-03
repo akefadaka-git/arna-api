@@ -18,17 +18,18 @@ use Tests\TestCase;
 
 final class SeederRegistryTest extends TestCase
 {
-    public function test_registry_covers_all_twenty_seven_runnable_seeders(): void
+    public function test_registry_covers_all_twenty_eight_runnable_seeders(): void
     {
         $definitions = SeederRegistry::definitions();
 
-        $this->assertCount(27, $definitions);
+        $this->assertCount(28, $definitions);
         $this->assertArrayHasKey(DatabaseSeeder::class, $definitions);
         $this->assertArrayHasKey(ArnaBaselineSeeder::class, $definitions);
         $this->assertArrayHasKey(ArnaCoreSeeder::class, $definitions);
+        $this->assertArrayHasKey(\\Database\\Seeders\\LegalEntityBootstrapSeeder::class, $definitions);
 
         SeederRegistry::validate();
-        $this->assertCount(27, SeederRegistry::executionOrder());
+        $this->assertCount(28, SeederRegistry::executionOrder());
     }
 
     public function test_every_registered_seeder_has_the_required_audit_metadata(): void
