@@ -909,10 +909,10 @@ jobs:
 
       - name: Persist patched Composer lock
         id: persist-lock
-        if: \${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[refresh-laravel-framework]') }}
+        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[refresh-laravel-framework]') }}
         uses: actions/github-script@v7
         with:
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           script: |
             const fs = require('fs');
             const owner = context.repo.owner;
@@ -933,15 +933,15 @@ jobs:
             core.info('Persisted composer.lock at ' + updated.data.commit.sha);
 
       - name: Dispatch exact-SHA verification for persisted dependency lock
-        if: \${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[refresh-laravel-framework]') }}
+        if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[refresh-laravel-framework]') }}
         uses: actions/github-script@v7
         with:
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
           script: |
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const branch = context.ref.replace(/^refs\/heads\//, '');
-            const targetSha = '\${{ steps.persist-lock.outputs.commit_sha }}';
+            const targetSha = '${{ steps.persist-lock.outputs.commit_sha }}';
             await github.rest.actions.createWorkflowDispatch({
               owner, repo,
               workflow_id: 'arna-clean-install-mysql.yml',
