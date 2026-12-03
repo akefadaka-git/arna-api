@@ -10,6 +10,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Http\Controllers\MyShareholderContro
 use MaaleArna\Arna\Core\Domains\Shareholder\Http\Controllers\ShareClassController;
 use MaaleArna\Arna\Core\Domains\Shareholder\Http\Controllers\ShareHoldingController;
 use MaaleArna\Arna\Core\Domains\Shareholder\Http\Controllers\ShareholderController;
+use MaaleArna\Arna\Core\Domains\Shareholder\Http\Controllers\SubscriptionController;
 
 /*
 |--------------------------------------------------------------------------
@@ -319,6 +320,36 @@ Route::name('api.shareholders.')->group(static function (): void {
                 ->whereNumber('certificate')
                 ->name('cancel');
         });
+
+    // Subscription lifecycle is separate from the ownership ledger and Wallet payment records.
+    Route::prefix('subscriptions')->name('subscriptions.')->group(static function (): void {
+        Route::get('/', [SubscriptionController::class, 'index'])
+            ->middleware('auth.permission:shareholder.view')
+            ->name('index');
+        Route::post('/', [SubscriptionController::class, 'store'])
+            ->middleware('auth.permission:shareholder.create')
+            ->name('store');
+        Route::get('/{subscription}', [SubscriptionController::class, 'show'])
+            ->whereNumber('subscription')
+            ->middleware('auth.permission:shareholder.view')
+            ->name('show');
+        Route::post('/{subscription}/submit', [SubscriptionController::class, 'submit'])
+            ->whereNumber('subscription')
+            ->middleware('auth.permission:shareholder.update')
+            ->name('submit');
+        Route::post('/{subscription}/accept', [SubscriptionController::class, 'accept'])
+            ->whereNumber('subscription')
+            ->middleware('auth.permission:shareholder.update')
+            ->name('accept');
+        Route::post('/{subscription}/reject', [SubscriptionController::class, 'reject'])
+            ->whereNumber('subscription')
+            ->middleware('auth.permission:shareholder.update')
+            ->name('reject');
+        Route::post('/{subscription}/withdraw', [SubscriptionController::class, 'withdraw'])
+            ->whereNumber('subscription')
+            ->middleware('auth.permission:shareholder.update')
+            ->name('withdraw');
+    });
 
     // =========================================================================
     // Shareholders — the domain's primary resource
