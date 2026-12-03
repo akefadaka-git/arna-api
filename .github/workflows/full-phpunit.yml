@@ -26,6 +26,7 @@ on:
       - feat/dashboard-a3-registry-composition
     paths:
       - ".github/workflows/full-phpunit.yml"
+      - ".github/workflows/executive-overview-a4-api.yml"
       - "arna_core/**"
       - "app/**"
       - "tests/**"
