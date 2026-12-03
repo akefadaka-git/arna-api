@@ -23,6 +23,7 @@ on:
     branches:
       - main
       - feat/finance-phase01-foundation
+      - feat/dashboard-a3-registry-composition
     paths:
       - ".github/workflows/full-phpunit.yml"
       - "arna_core/**"
