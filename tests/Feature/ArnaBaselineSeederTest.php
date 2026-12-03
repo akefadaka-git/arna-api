@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Database\Seeders\ArnaCoreSeeder;
+use Database\Seeders\TenantSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -18,11 +20,32 @@ use Tests\TestCase;
 
 final class ArnaBaselineSeederTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_default_baseline_is_repeatable_and_preserves_existing_and_financial_records(): void
     {
         if (DB::connection()->getDriverName() !== 'mysql') {
             $this->markTestSkipped('This integration test requires the disposable MySQL clean-install database.');
         }
+
+        // Build only the authoritative source-record prerequisite. The test
+        // owns this fixture so it is independent of any earlier CI seed run.
+        $tenantExitCode = Artisan::call('db:seed', [
+            '--class' => TenantSeeder::class,
+            '--force' => true,
+        ]);
+        $this->assertSame(0, $tenantExitCode, Artisan::output());
+        $tenant = Tenant::query()->firstOrFail();
+        DB::table('legal_entities')->insert([
+            'tenant_id' => $tenant->id,
+            'code' => 'CI-ARNA-BASELINE-ENTITY',
+            'name_am' => 'የሙከራ ሕጋዊ አካል',
+            'name_en' => 'CI ARNA Baseline Test Entity',
+            'base_currency' => 'ETB',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         // Execute the exact Laravel default db:seed entry point first.
         $defaultExitCode = Artisan::call('db:seed', ['--force' => true]);
