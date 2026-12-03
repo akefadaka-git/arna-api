@@ -7,6 +7,7 @@ on:
     branches: ["feat/**"]
     paths:
       - ".github/workflows/executive-overview-a4-api.yml"
+      - ".github/workflows/full-phpunit.yml"
       - "app/Http/Controllers/ExecutiveOverviewController.php"
       - "arna_core/src/Domains/Finance/Policies/FinancePolicy.php"
       - "arna_core/src/Authorization/ExecutiveOverviewAccessPolicy.php"
