@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Domains\Finance\Tests\Feature;
 
 use Illuminate\Database\QueryException;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\FreshDatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -43,7 +43,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceOutboxDispatcher;
 
 final class FinanceGeneralLedgerTest extends TestCase
 {
-    use RefreshDatabase;
+    use FreshDatabaseMigrations;
 
     #[Test]
     public function test_store_journal_request_validation_data_override_is_public(): void
