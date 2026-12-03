@@ -1,0 +1,109 @@
+name: Temporary Laravel 12.74 security verification
+
+on:
+  push:
+    branches:
+      - ci/laravel-12-74-security-verification
+    paths:
+      - '.github/workflows/temporary-laravel-12-74-security-verification.yml'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'app/**'
+      - 'arna_core/**'
+      - 'database/**'
+      - 'tests/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  composer-and-regression:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_migration_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_migration_test
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      COMPOSER_PROCESS_TIMEOUT: 0
+      COMPOSER_NO_INTERACTION: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ci/laravel-12-74-security-verification
+          fetch-depth: 0
+      - name: Set up PHP 8.3 and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pdo_mysql, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Resolve patched Laravel 12 dependency lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch .env
+          composer update laravel/framework --with-all-dependencies --no-interaction --no-progress
+          composer validate --no-check-publish
+          php -r '$l=json_decode(file_get_contents("composer.lock"),true); foreach($l["packages"] as $p){if($p["name"]==="laravel/framework"){echo "Resolved laravel/framework ".$p["version"].PHP_EOL; if(version_compare(ltrim($p["version"],"v"),"12.74.0","<")) exit(1);}}'
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          composer audit --no-interaction --format=plain
+          git rev-parse HEAD
+      - name: Run full PHPUnit suite
+        run: php artisan test --stop-on-failure --display-errors --testdox --exclude-group=isolated-shareholder-migration,isolated-finance-mysql --log-junit="$RUNNER_TEMP/phpunit-full.xml"
+      - name: Run clean MySQL migration and production seeding verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -r '$pdo = new PDO("mysql:host=127.0.0.1;port=3306", "root", "root"); $pdo->exec("SET GLOBAL log_bin_trust_function_creators = 1");'
+          php artisan key:generate --force
+          php artisan migrate:fresh --force -vvv
+          php artisan db:seed --class="Database\\Seeders\\TenantSeeder" --force -vvv
+          mysql -h 127.0.0.1 -uroot -proot arna_migration_test -e "INSERT INTO legal_entities (tenant_id, code, name_am, name_en, base_currency, status, created_at, updated_at) SELECT id, 'CI-LARAVEL-1274-ENTITY', 'የሙከራ ሕጋዊ አካል', 'CI Laravel 12.74 Verification Entity', 'ETB', 'active', NOW(), NOW() FROM tenants ORDER BY id LIMIT 1"
+          php artisan db:seed --force
+          APP_ENV=production php artisan db:seed --force
+          php artisan migrate --force
+          php artisan migrate:status
+      - name: Record exact candidate evidence
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "Workflow source SHA: $GITHUB_SHA"
+            echo "Tested worktree SHA: $(git rev-parse HEAD)"
+            php -r '$l=json_decode(file_get_contents("composer.lock"),true); foreach($l["packages"] as $p){if($p["name"]==="laravel/framework") echo "Laravel framework: ".$p["version"].PHP_EOL;}'
+            git status --short
+          } | tee "$RUNNER_TEMP/laravel-12-74-evidence.txt"
+      - name: Upload verification evidence and candidate lock
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: laravel-12-74-security-verification
+          path: |
+            composer.lock
+            ${{ runner.temp }}/phpunit-full.xml
+            ${{ runner.temp }}/laravel-12-74-evidence.txt
+          if-no-files-found: warn
+          retention-days: 14
