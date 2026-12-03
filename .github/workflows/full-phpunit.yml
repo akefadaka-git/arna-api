@@ -23,6 +23,7 @@ on:
     branches:
       - main
       - feat/finance-phase01-foundation
+      - chore/laravel-12-74-composer-lock-20261203
     paths:
       - ".github/workflows/full-phpunit.yml"
       - "arna_core/**"
