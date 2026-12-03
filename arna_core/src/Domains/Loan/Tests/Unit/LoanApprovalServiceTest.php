@@ -353,26 +353,31 @@ final class LoanApprovalServiceTest extends TestCase
         // check, depending on the exact code path.
         //
         // ------------------------------------------------------------------
-        // FK enforcement — read this before editing.
-        // ------------------------------------------------------------------
-        // `loans.loan_product_id` carries an FK to `loan_products.id`.
-        // SQLite rejects any INSERT/UPDATE that would create a dangling
-        // reference. To construct the defect this test exercises, the
-        // single UPDATE that points the loan at a non-existent product
-        // runs with `PRAGMA foreign_keys = OFF`; the pragma is restored
-        // to `ON` immediately after, so every other statement in this
-        // test (and every subsequent test) runs with the FK intact.
+        // FK enforcement — construct one intentionally dangling reference.
+        // SQLite uses PRAGMA; MySQL uses the session-scoped
+        // FOREIGN_KEY_CHECKS variable. Restore enforcement immediately so
+        // the exception fixture cannot weaken later statements or tests.
         //
         // See the class docblock §"Revision history (1.0.3)" item (b).
         // ------------------------------------------------------------------
         $loan = $this->makeLoanInState(LoanStatus::UnderReview);
+        $driver = DB::connection()->getDriverName();
 
-        DB::statement('PRAGMA foreign_keys = OFF');
+        if ($driver === 'mysql') {
+            DB::statement('SET FOREIGN_KEY_CHECKS=0');
+        } else {
+            DB::statement('PRAGMA foreign_keys = OFF');
+        }
+
         try {
             $loan->loan_product_id = 999999;
             $loan->save();
         } finally {
-            DB::statement('PRAGMA foreign_keys = ON');
+            if ($driver === 'mysql') {
+                DB::statement('SET FOREIGN_KEY_CHECKS=1');
+            } else {
+                DB::statement('PRAGMA foreign_keys = ON');
+            }
         }
 
         $this->expectException(LogicException::class);
