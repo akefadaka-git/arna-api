@@ -201,8 +201,11 @@ final class ProductionIdentityImporterTest extends TestCase
         [$tenant, $actor, $existingUser] = $this->identityImportActors();
         $person = Person::query()->create([
             'first_name_en' => 'Existing Person',
-            'user_id' => $existingUser->getKey(),
         ]);
+        // user_id is intentionally guarded on Person; set the canonical
+        // account association explicitly for this reconciliation fixture.
+        $person->user_id = $existingUser->getKey();
+        $person->save();
         DB::table('person_tenant_accesses')->insert([
             'person_id' => $person->getKey(),
             'tenant_id' => $tenant->getKey(),
