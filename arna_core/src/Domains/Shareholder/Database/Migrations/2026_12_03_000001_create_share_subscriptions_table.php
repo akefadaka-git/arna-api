@@ -30,7 +30,10 @@ return new class extends Migration
             $table->json('pricing_snapshot');
             $table->string('status', 16)->default('draft');
             $table->timestamp('submitted_at')->nullable();
+            $table->foreignId('submitted_by')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestamp('reviewed_at')->nullable();
+            $table->timestamp('withdrawn_at')->nullable();
+            $table->foreignId('withdrawn_by')->nullable()->constrained('users')->restrictOnDelete();
             $table->foreignId('reviewed_by')->nullable()->constrained('users')->restrictOnDelete();
             $table->string('review_reason', 500)->nullable();
             $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
