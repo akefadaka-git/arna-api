@@ -272,6 +272,10 @@ jobs:
         run: composer install --prefer-dist --no-interaction --no-progress
       - name: Run full PHPUnit suite against updated dependency SHA
         shell: bash
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ":memory:"
+          DB_FOREIGN_KEYS: "true"
         run: |
           set -euo pipefail
           mkdir -p storage/logs
