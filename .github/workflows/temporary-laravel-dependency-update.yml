@@ -1,0 +1,113 @@
+name: Temporary Laravel dependency update and exact-SHA dispatch
+
+on:
+  push:
+    branches:
+      - chore/laravel-12-74-composer-lock-20261203
+    paths:
+      - .github/workflows/temporary-laravel-dependency-update.yml
+      - composer.lock
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: temporary-laravel-dependency-update
+  cancel-in-progress: false
+
+jobs:
+  update-and-dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out temporary dependency branch
+        uses: actions/checkout@v4
+        with:
+          ref: chore/laravel-12-74-composer-lock-20261203
+          fetch-depth: 0
+
+      - name: Set up PHP 8.3 and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Update Laravel Framework and generate Composer lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          composer validate --no-check-publish
+          composer update laravel/framework --with-dependencies --no-interaction --no-progress
+          composer show laravel/framework --format=json > /tmp/laravel-framework.json
+          php -r '$p=json_decode(file_get_contents("/tmp/laravel-framework.json"), true, 512, JSON_THROW_ON_ERROR); $v=ltrim($p["versions"][0] ?? "", "v"); echo "Resolved laravel/framework: {$v}\\n"; if (!version_compare($v, "12.74.0", ">=")) { fwrite(STDERR, "Laravel Framework must be >= 12.74.0\\n"); exit(1); }'
+
+      - name: Commit generated lockfile to temporary branch
+        id: lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet -- composer.lock; then
+            git add composer.lock
+            git commit -m "chore(deps): update Laravel Framework to patched 12.x"
+            git push origin HEAD:chore/laravel-12-74-composer-lock-20261203
+          fi
+          target_sha="$(git rev-parse HEAD)"
+          echo "target_sha=${target_sha}" >> "$GITHUB_OUTPUT"
+          echo "Verified candidate SHA: ${target_sha}"
+          git status --short
+
+      - name: Run Composer security audit against generated lock
+        id: audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          if composer audit --format=plain > composer-audit.txt 2>&1; then
+            echo "audit_status=0" >> "$GITHUB_OUTPUT"
+            cat composer-audit.txt
+          else
+            audit_status=$?
+            echo "audit_status=${audit_status}" >> "$GITHUB_OUTPUT"
+            cat composer-audit.txt
+          fi
+          composer show laravel/framework --format=json > laravel-framework-resolved.json
+          sha256sum composer.lock > composer-lock-sha256.txt
+          printf 'Candidate SHA: %s\\n' "${{ steps.lock.outputs.target_sha }}" > dependency-update-evidence.txt
+          printf 'Composer audit exit code: %s\\n' "${{ steps.audit.outputs.audit_status }}" >> dependency-update-evidence.txt
+
+      - name: Dispatch full PHPUnit and MySQL clean-install gates for exact SHA
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ steps.lock.outputs.target_sha }}
+        run: |
+          set -euo pipefail
+          gh workflow run full-phpunit.yml --ref chore/laravel-12-74-composer-lock-20261203 -f target_sha="${TARGET_SHA}"
+          gh workflow run arna-clean-install-mysql.yml --ref chore/laravel-12-74-composer-lock-20261203 -f target_sha="${TARGET_SHA}"
+          echo "Dispatched both exact-SHA workflows for ${TARGET_SHA}"
+
+      - name: Upload dependency update and audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-laravel-dependency-update-${{ steps.lock.outputs.target_sha || github.sha }}
+          path: |
+            composer-audit.txt
+            laravel-framework-resolved.json
+            composer-lock-sha256.txt
+            dependency-update-evidence.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Enforce clean Composer audit
+        if: always()
+        shell: bash
+        env:
+          AUDIT_STATUS: ${{ steps.audit.outputs.audit_status }}
+        run: |
+          set -euo pipefail
+          test "${AUDIT_STATUS}" = "0"
