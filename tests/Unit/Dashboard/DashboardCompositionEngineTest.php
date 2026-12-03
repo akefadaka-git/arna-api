@@ -101,7 +101,7 @@ final class DashboardCompositionEngineTest extends TestCase
     public function it_rejects_incompatible_response_schema_versions(): void
     {
         $engine = new DashboardCompositionEngine(new WidgetProviderRegistry([$this->provider(true, '2.0.0')]));
-        $result = $engine->compose(['finance.cash.position'], $this->context(['finance.cash.view']));
+        $result = $engine->compose(['finance.cash.position'], $this->context(['finance.cash.view', 'finance.entity.view']));
 
         $this->assertSame('CONTRACT_VERSION_MISMATCH', $result['widgets'][0]['error']['code']);
         $this->assertNull($result['widgets'][0]['data']);
@@ -111,7 +111,7 @@ final class DashboardCompositionEngineTest extends TestCase
     public function it_sanitizes_provider_failures(): void
     {
         $engine = new DashboardCompositionEngine(new WidgetProviderRegistry([$this->provider(true, '1.0.0', true)]));
-        $result = $engine->compose(['finance.cash.position'], $this->context(['finance.cash.view']));
+        $result = $engine->compose(['finance.cash.position'], $this->context(['finance.cash.view', 'finance.entity.view']));
 
         $this->assertSame('PROVIDER_FAILED', $result['widgets'][0]['error']['code']);
         $this->assertStringNotContainsString('private provider diagnostic', json_encode($result));
