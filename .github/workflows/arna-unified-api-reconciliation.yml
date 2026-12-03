@@ -93,9 +93,11 @@ jobs:
           source = path.read_text()
           old = "ARNA complete database initialization finished: baseline, identities, corporate drafts, share classes, loan products, loan policy and finance chart of accounts executed."
           new = "ARNA complete database initialization finished: all registered production seeders executed in dependency order; fixtures excluded."
-          if old not in source:
-              raise SystemExit("Expected stale seeder success-message assertion was not found.")
-          path.write_text(source.replace(old, new))
+          if old in source:
+              source = source.replace(old, new)
+          elif new not in source:
+              raise SystemExit("Main seeder test does not contain the canonical DatabaseSeeder success message.")
+          path.write_text(source)
           PY
           git show origin/main:tests/Unit/SeederRegistryTest.php > "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistryTest.php"
 
@@ -142,6 +144,19 @@ jobs:
               done
               git commit --no-edit
             fi
+          fi
+
+          # Merge drivers can auto-resolve these files without raising a conflict.
+          # Reapply the authoritative current-main versions after both merges so
+          # branch-local stale copies cannot silently win an automatic merge.
+          cp "$RUNNER_TEMP/arna-merge-resolutions/arna-clean-install-mysql.yml" .github/workflows/arna-clean-install-mysql.yml
+          cp "$RUNNER_TEMP/arna-merge-resolutions/DatabaseSeeder.php" database/seeders/DatabaseSeeder.php
+          cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistry.php" database/seeders/Support/SeederRegistry.php
+          cp "$RUNNER_TEMP/arna-merge-resolutions/ArnaBaselineSeederTest.php" tests/Feature/ArnaBaselineSeederTest.php
+          cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistryTest.php" tests/Unit/SeederRegistryTest.php
+          git add .github/workflows/arna-clean-install-mysql.yml database/seeders/DatabaseSeeder.php database/seeders/Support/SeederRegistry.php tests/Feature/ArnaBaselineSeederTest.php tests/Unit/SeederRegistryTest.php
+          if ! git diff --cached --quiet; then
+            git commit -m "ci: enforce current-main seeder contract after reconciliation"
           fi
           echo "Combined candidate SHA: $(git rev-parse HEAD)" | tee -a "$RUNNER_TEMP/arna-reconciliation-evidence.txt"
           echo "Combined tree SHA: $(git rev-parse HEAD^{tree})" | tee -a "$RUNNER_TEMP/arna-reconciliation-evidence.txt"
