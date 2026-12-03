@@ -125,11 +125,12 @@ final class SubscriptionService
             ->firstOrFail();
     }
 
-    public function submit(int $tenantId, int $subscriptionId): ShareSubscription
+    public function submit(int $tenantId, int $subscriptionId, User $actor): ShareSubscription
     {
-        return $this->transition($tenantId, $subscriptionId, ['draft'], function (ShareSubscription $subscription): void {
+        return $this->transition($tenantId, $subscriptionId, ['draft'], function (ShareSubscription $subscription) use ($actor): void {
             $subscription->status = 'submitted';
             $subscription->submitted_at = now();
+            $subscription->submitted_by = $actor->getKey();
         });
     }
 
@@ -165,8 +166,8 @@ final class SubscriptionService
             }
 
             $subscription->status = 'withdrawn';
-            $subscription->reviewed_by = $actor->getKey();
-            $subscription->reviewed_at = now();
+            $subscription->withdrawn_by = $actor->getKey();
+            $subscription->withdrawn_at = now();
         });
     }
 
