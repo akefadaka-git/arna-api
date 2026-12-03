@@ -122,11 +122,12 @@ jobs:
           root = Path(__import__("os").environ["RUNNER_TEMP"]) / "arna-merge-resolutions"
           path = root / "FinanceGeneralLedgerTest.php"
           source = path.read_text()
-          source = source.replace(
-              "use Illuminate\\\\Foundation\\\\Testing\\\\RefreshDatabase;",
-              "use Tests\\\\Concerns\\\\FreshDatabaseMigrations;",
-          ).replace("    use RefreshDatabase;", "    use FreshDatabaseMigrations;")
-          if "use Tests\\\\Concerns\\\\FreshDatabaseMigrations;" not in source or "use FreshDatabaseMigrations;" not in source:
+          slash = chr(92)
+          old_import = "use Illuminate" + slash + "Foundation" + slash + "Testing" + slash + "RefreshDatabase;"
+          new_import = "use Tests" + slash + "Concerns" + slash + "FreshDatabaseMigrations;"
+          source = source.replace(old_import, new_import)
+          source = source.replace("    use RefreshDatabase;", "    use FreshDatabaseMigrations;")
+          if new_import not in source or "use FreshDatabaseMigrations;" not in source:
               raise SystemExit("Could not apply fresh-schema isolation to FinanceGeneralLedgerTest.")
           for expected in (0, 1, 2):
               old = f"$this->assertDatabaseCount('journal_entries', {expected});"
