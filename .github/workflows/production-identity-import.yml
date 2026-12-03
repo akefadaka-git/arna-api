@@ -141,6 +141,9 @@ jobs:
       - name: Run importer unit and feature tests on MySQL
         run: vendor/bin/phpunit -c phpunit.mysql.xml tests/Unit/ProductionIdentityManifestTest.php tests/Feature/ProductionIdentityImporterTest.php
 
+      - name: Run shareholder subscription lifecycle tests on disposable MySQL
+        run: vendor/bin/phpunit -c phpunit.mysql.xml arna_core/src/Domains/Shareholder/Tests/Feature/SubscriptionLifecycleTest.php
+
       - name: Run mandatory-audit rollback test on disposable SQLite
         env:
           DB_CONNECTION: sqlite
