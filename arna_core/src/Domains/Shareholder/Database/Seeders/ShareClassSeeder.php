@@ -127,21 +127,18 @@ use RuntimeException;
  * =============================================================================
  * How to run
  * =============================================================================
- * The seeder is not part of `Database\Seeders\DatabaseSeeder`, so it
- * does not run automatically on `php artisan db:seed`. Invoke it
- * explicitly:
+ * ShareClassSeeder is included in the complete default DatabaseSeeder
+ * orchestration. It runs after canonical tenant, identity and baseline RBAC
+ * initialization when the operator invokes:
  *
- *     php artisan db:seed \
- *         --class="MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Database\\Seeders\\ShareClassSeeder"
+ *     php artisan db:seed --force
+ *
+ * It remains independently invokable for focused maintenance, but the
+ * default command is the supported complete initialization path.
  *
  * The expected output is:
  *
  *     Share classes seeded: 2 entries (FOUNDERS, STANDARD).
- *
- * A future CR may add an aggregate domain seeder that chains the
- * permission, role, and share-class seeders. Until then, run the three
- * domain seeders explicitly, in any order — they are independent and
- * idempotent.
  *
  * =============================================================================
  * Native-speaker review
@@ -221,19 +218,22 @@ final class ShareClassSeeder extends Seeder
         $currency = (string) config('shareholder.par_value.currency', 'ETB');
 
         foreach (self::SHARE_CLASSES as $definition) {
-            ShareClass::updateOrCreate(
-                // Identity key — the natural, unique code.
-                ['code' => $definition['code']],
-                // Values to set on insert and on update.
-                [
-                    'name_am'              => $definition['name_am'],
-                    'name_en'              => $definition['name_en'],
-                    'par_value'            => $parValue,
-                    'currency'             => $currency,
-                    'is_active'            => true,
-                    'is_treasury_eligible' => false,
-                ]
-            );
+            // Avoid touching updated_at on a no-op repeat run. This keeps the
+            // complete default seeder byte-stable while still reconciling
+            // catalogue-owned fields whenever their configured values change.
+            $shareClass = ShareClass::firstOrNew(['code' => $definition['code']]);
+            $shareClass->fill([
+                'name_am'              => $definition['name_am'],
+                'name_en'              => $definition['name_en'],
+                'par_value'            => $parValue,
+                'currency'             => $currency,
+                'is_active'            => true,
+                'is_treasury_eligible' => false,
+            ]);
+
+            if ($shareClass->isDirty()) {
+                $shareClass->save();
+            }
         }
 
         /*

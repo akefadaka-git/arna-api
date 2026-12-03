@@ -18,7 +18,10 @@ use RuntimeException;
  * marked is_system_account=true are maintained. Existing tenant accounts and
  * posted history are never overwritten; no opening balances are created.
  *
- * Deliberately not wired into DatabaseSeeder until Owner approval.
+ * Invoked by the complete default seeding workflow. An active legal entity is
+ * a hard prerequisite: missing source records fail the default command before
+ * any seeder writes. This seeder independently enforces the same requirement
+ * and never invents an entity or writes unscoped ledger accounts.
  */
 final class FinanceChartOfAccountsSeeder extends Seeder
 {
@@ -64,7 +67,9 @@ final class FinanceChartOfAccountsSeeder extends Seeder
                 ->get();
 
             if ($entities->isEmpty()) {
-                throw new RuntimeException('ARNA CoA v1.0.0 found no active legal entities; no accounts were seeded.');
+                throw new RuntimeException(
+                    'ARNA CoA v1.0.0 requires at least one active legal entity; no chart accounts were written.'
+                );
             }
 
             $existingByEntity = [];
