@@ -115,7 +115,10 @@ jobs:
           path.write_text(source)
           PY
           git show origin/main:tests/Unit/SeederRegistryTest.php > "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistryTest.php"
-          git show origin/main:arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php > "$RUNNER_TEMP/arna-merge-resolutions/FinanceGeneralLedgerTest.php"
+          # Preserve the branch's explicit RuntimeException expectation for the
+          # prerequisite guard; main's older test does not catch Artisan's exception.
+          git show HEAD:tests/Feature/DefaultSeederPrerequisiteTest.php > "$RUNNER_TEMP/arna-merge-resolutions/DefaultSeederPrerequisiteTest.php"
+          git show HEAD:arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php > "$RUNNER_TEMP/arna-merge-resolutions/FinanceGeneralLedgerTest.php"
           git show origin/main:database/factories/TenantFactory.php > "$RUNNER_TEMP/arna-merge-resolutions/TenantFactory.php"
           python3 - <<'PY'
           from pathlib import Path
@@ -196,6 +199,7 @@ jobs:
           cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistry.php" database/seeders/Support/SeederRegistry.php
           cp "$RUNNER_TEMP/arna-merge-resolutions/ArnaBaselineSeederTest.php" tests/Feature/ArnaBaselineSeederTest.php
           cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistryTest.php" tests/Unit/SeederRegistryTest.php
+          cp "$RUNNER_TEMP/arna-merge-resolutions/DefaultSeederPrerequisiteTest.php" tests/Feature/DefaultSeederPrerequisiteTest.php
           cp "$RUNNER_TEMP/arna-merge-resolutions/FinanceGeneralLedgerTest.php" arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php
           cp "$RUNNER_TEMP/arna-merge-resolutions/TenantFactory.php" database/factories/TenantFactory.php
           git add .github/workflows/arna-clean-install-mysql.yml database/seeders/DatabaseSeeder.php database/seeders/Support/SeederRegistry.php tests/Feature/ArnaBaselineSeederTest.php tests/Unit/SeederRegistryTest.php tests/Feature/DefaultSeederPrerequisiteTest.php tests/Feature/RbacAuthorizationTest.php arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php database/factories/TenantFactory.php
