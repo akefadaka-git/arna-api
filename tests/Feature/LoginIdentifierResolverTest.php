@@ -213,34 +213,24 @@ final class LoginIdentifierResolverTest extends TestCase
         $schema = \Mockery::mock();
         Schema::swap($schema);
         // Shareholder identifiers are optional in this partial-schema fixture.
-        $schema->shouldReceive('hasTable')
-            ->with('shareholders')
-            ->andReturn(false);
-        $schema->shouldReceive('hasTable')
-            ->with('shareholder_legacy_aliases')
-            ->andReturn(false);
-        $schema->shouldReceive('hasTable')
-            ->with('employees')
-            ->andReturn(true);
+        $schema->shouldReceive('hasTable')->with('shareholders')->andReturn(false);
+        $schema->shouldReceive('hasTable')->with('shareholder_legacy_aliases')->andReturn(false);
+        $schema->shouldReceive('hasTable')->with('employees')->andReturn(true)->zeroOrMoreTimes();
         foreach (['employee_number', 'user_id', 'is_active', 'tenant_id'] as $column) {
             $schema->shouldReceive('hasColumn')
                 ->with('employees', $column)
-                ->andReturn(true);
+                ->andReturn(true)
+                ->zeroOrMoreTimes();
         }
         $schema->shouldReceive('hasColumn')
             ->with('employees', 'deleted_at')
-            ->andReturn(false);
-        $schema->shouldReceive('hasTable')
-            ->with('wallet_account_identifiers')
-            ->andReturn(true);
+            ->andReturn(false)
+            ->zeroOrMoreTimes();
+        $schema->shouldReceive('hasTable')->with('wallet_account_identifiers')->andReturn(true);
         $schema->shouldReceive('hasColumns')
-            ->with('wallet_account_identifiers', [
-                'tenant_id', 'wallet_id', 'account_number', 'is_active', 'deleted_at',
-            ])
+            ->with('wallet_account_identifiers', ['tenant_id', 'wallet_id', 'account_number', 'is_active', 'deleted_at'])
             ->andReturn(true);
-        $schema->shouldReceive('hasTable')
-            ->with('wallets')
-            ->andReturn(true);
+        $schema->shouldReceive('hasTable')->with('wallets')->andReturn(true);
         $schema->shouldReceive('hasColumns')
             ->with('wallets', ['id', 'tenant_id', 'shareholder_id', 'is_active'])
             ->andReturn(false);
@@ -274,6 +264,7 @@ final class LoginIdentifierResolverTest extends TestCase
         $this->assertSame($user->id, $result['user']->id);
         $this->assertNull($user->fresh()->default_tenant_id);
     }
+
     #[Test]
     public function active_employee_number_resolves_to_its_linked_user_within_the_requested_tenant(): void
     {
@@ -354,5 +345,4 @@ final class LoginIdentifierResolverTest extends TestCase
             $this->assertNull($this->resolver->resolve($row['number'], $this->tenant->id));
         }
     }
-
 }
