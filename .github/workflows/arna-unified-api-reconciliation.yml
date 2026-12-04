@@ -282,15 +282,30 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          tmp_config=".phpunit.mysql.ci.xml"
+          trap 'rm -f "$tmp_config"' EXIT
           python3 - <<'PY'
           from pathlib import Path
+          import re
+
           source = Path("phpunit.xml").read_text()
           source = source.replace('name="DB_CONNECTION"          value="sqlite" force="true"', 'name="DB_CONNECTION"          value="mysql" force="true"')
           source = source.replace('name="DB_DATABASE"            value=":memory:" force="true"', 'name="DB_DATABASE"            value="arna_unified_ci" force="true"')
           source = source.replace('name="DB_FOREIGN_KEYS"        value="true" force="true"', 'name="DB_FOREIGN_KEYS"        value="true" force="true"')
-          Path("/tmp/phpunit.mysql.xml").write_text(source)
+          source, count = re.subn(
+              r'bootstrap="[^"]+"',
+              f'bootstrap="{(Path("vendor") / "autoload.php").resolve()}"',
+              source,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Could not set the focused PHPUnit bootstrap to the repository vendor/autoload.php.")
+          config = Path(".phpunit.mysql.ci.xml")
+          config.write_text(source)
+          if not (Path("vendor") / "autoload.php").is_file():
+              raise SystemExit("Composer autoloader is missing before focused MySQL acceptance tests.")
           PY
-          php artisan test --configuration=/tmp/phpunit.mysql.xml --compact \
+          php artisan test --configuration="$tmp_config" --compact \
             tests/Feature/FirstPartySsoCookieTest.php \
             tests/Feature/ApplicationAccessRouteBoundaryTest.php \
             tests/Feature/C09/TenantResolutionTest.php \
