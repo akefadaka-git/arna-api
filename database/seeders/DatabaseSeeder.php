@@ -20,8 +20,8 @@ use RuntimeException;
  *
  * php artisan db:seed --force executes every registered production seeder
  * through dependency-ordered orchestrators. Demo/test fixtures are excluded.
- * Required source records are checked before the first write; missing
- * prerequisites fail the command rather than silently skipping a seeder.
+ * Required schema is checked before initialization. The canonical legal entity
+ * is bootstrapped after the tenant baseline and verified before Finance catalogues.
  */
 final class DatabaseSeeder extends Seeder
 {
@@ -46,7 +46,7 @@ final class DatabaseSeeder extends Seeder
         }
 
         SeederRegistry::validate();
-        $this->assertRequiredSourceRecordsExist();
+        $this->assertLegalEntitySchemaExists();
 
         $this->command?->info('ARNA complete database initialization started.');
 
@@ -54,6 +54,7 @@ final class DatabaseSeeder extends Seeder
         // then approved bootstrap identities, shareholder records and draft
         // corporate pages. It never publishes corporate content.
         $this->call(ArnaCoreSeeder::class);
+        $this->assertRequiredSourceRecordsExist();
 
         // Controlled domain catalogues follow their dependencies:
         // share classes; loan products; versioned lending policy; then CoA.
@@ -70,14 +71,10 @@ final class DatabaseSeeder extends Seeder
     }
 
     /**
-     * Fail before the baseline creates or changes any record if Finance's
-     * required authoritative legal-entity source is not present.
-     *
-     * This is an application-level seeder prerequisite, not a request for an
-     * operator to inspect production data manually. The same rule is exercised
-     * on disposable MySQL by the clean-install workflow.
+     * Fail before any baseline writes when the required legal-entity schema
+     * is missing or incompatible.
      */
-    private function assertRequiredSourceRecordsExist(): void
+    private function assertLegalEntitySchemaExists(): void
     {
         if (! Schema::hasTable('legal_entities')) {
             throw new RuntimeException(
@@ -85,21 +82,29 @@ final class DatabaseSeeder extends Seeder
             );
         }
 
-        foreach (['id', 'tenant_id', 'status'] as $column) {
+        foreach (['id', 'tenant_id', 'code', 'name_en', 'base_currency', 'status'] as $column) {
             if (! Schema::hasColumn('legal_entities', $column)) {
                 throw new RuntimeException(
                     "ARNA default seeding requires legal_entities.{$column}; run the current migrations before db:seed."
                 );
             }
         }
+    }
 
+    /**
+     * The canonical first-install entity must exist before controlled Finance
+     * catalogues execute. ArnaCoreSeeder establishes it after the tenant
+     * baseline and before any identity initialization.
+     */
+    private function assertRequiredSourceRecordsExist(): void
+    {
         $hasActiveEntity = DB::table('legal_entities')
             ->where('status', 'active')
             ->exists();
 
         if (! $hasActiveEntity) {
             throw new RuntimeException(
-                'ARNA default seeding requires at least one active legal entity before initialization. No seeders were run and no records were changed. Create/reconcile the authoritative legal-entity record through its approved workflow, then rerun php artisan db:seed --force.'
+                'ARNA default seeding requires an active legal entity after first-install bootstrap; no Finance catalogues were run.'
             );
         }
     }

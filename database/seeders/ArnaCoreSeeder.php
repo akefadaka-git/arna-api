@@ -28,6 +28,9 @@ final class ArnaCoreSeeder extends Seeder
         // Establish tenant, application, permission and role dependencies first.
         $this->call(ArnaBaselineSeeder::class);
 
+        // Establish the authoritative legal-entity root before identity or finance initialization.
+        $this->call(LegalEntityBootstrapSeeder::class);
+
         $tenant = Tenant::query()->where('slug', TenantProfile::ROW['slug'])->first();
         if ($tenant === null) {
             throw new RuntimeException('ARNA production initialization requires the canonical tenant after baseline seeding.');

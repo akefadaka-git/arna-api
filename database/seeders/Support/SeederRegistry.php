@@ -211,6 +211,15 @@ final class SeederRegistry
                 ['permissions.slug'], 'Upserts permission definitions only; does not assign election committee authority.', 'medium',
                 'Idempotent slug-based upserts.', 'Explicit approval required before enabling or assigning election committee authority.', $baseline
             ),
+            \Database\Seeders\LegalEntityBootstrapSeeder::class => self::entry(
+                'finance', 'Creates the confirmed legal entity on first install without inventing registration data or configuring Finance policy.',
+                ['legal_entities', 'finance_entity_profiles', 'finance_audit_entries'], [
+                    \Database\Seeders\TenantSeeder::class,
+                ], 'authoritative_initialization', 'authoritative_records',
+                ['legal_entities.tenant_id+code'], 'Tenant-locked create-if-missing; preserves existing records and fails closed on source conflicts.', 'low',
+                'Idempotent first-install bootstrap; never overwrites the legal name, profile approval, tax configuration or existing Finance setup.',
+                'Initial creation uses the Owner-confirmed legal name and ETB currency; any subsequent source-record changes require separate governance approval. Finance profile remains pending.', $controlled
+            ),
             \Database\Seeders\ArnaCoreSeeder::class => self::entry(
                 'platform identity', 'Production initialization orchestrator for canonical administrator and shareholder records.',
                 [
@@ -220,6 +229,7 @@ final class SeederRegistry
                     'shareholder_legacy_aliases',
                 ], [
                     \Database\Seeders\ArnaBaselineSeeder::class,
+                    \Database\Seeders\LegalEntityBootstrapSeeder::class,
                     \Database\Seeders\AdminUserSeeder::class,
                     \Database\Seeders\ShareholderSeeder::class,
                     \Database\Seeders\CorporateSiteBaselineSeeder::class,
@@ -302,6 +312,10 @@ final class SeederRegistry
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyPermissionsSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder::class => ['database/migrations/2026_09_07_000007_create_role_has_permissions_table.php'],
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceElectionCommitteePermissionsSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
+            \Database\Seeders\LegalEntityBootstrapSeeder::class => [
+                'arna_core/src/Domains/Finance/Database/Migrations/2026_10_28_000003_create_financial_ledger_foundation.php',
+                'arna_core/src/Domains/Finance/Database/Migrations/2026_11_29_160000_create_finance_entity_profiles.php',
+            ],
             \Database\Seeders\ArnaCoreSeeder::class => [
                 'database/migrations/2026_09_07_000001_create_tenants_table.php',
                 'database/migrations/2026_09_07_000002_create_users_table.php',
