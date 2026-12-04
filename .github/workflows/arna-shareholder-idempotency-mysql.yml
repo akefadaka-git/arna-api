@@ -1,0 +1,93 @@
+name: ARNA shareholder subscription idempotency concurrency (MySQL)
+
+on:
+  push:
+    branches:
+      - feat/production-identity-shareholder-init
+    paths:
+      - "arna_core/src/Domains/Shareholder/Services/SubscriptionService.php"
+      - "tests/Feature/ShareSubscriptionIdempotencyMySqlConcurrencyTest.php"
+      - ".github/workflows/arna-shareholder-idempotency-mysql.yml"
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact 40-character API commit SHA to verify
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-shareholder-idempotency-${{ inputs.target_sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  subscription-idempotency:
+    name: Subscription idempotency concurrency (MySQL 8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_subscription_idempotency_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_subscription_idempotency_test
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      ARNA_RUN_MYSQL_CONCURRENCY: "1"
+    steps:
+      - name: Resolve and check out exact target SHA
+        id: target
+        shell: bash
+        env:
+          INPUT_SHA: ${{ inputs.target_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            target="${INPUT_SHA}"
+          else
+            target="${PUSH_SHA}"
+          fi
+          [[ "${target}" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=${target}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+          persist-credentials: false
+      - name: Verify exact tested revision
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ steps.target.outputs.sha }}"
+          echo "Verified SHA: $(git rev-parse HEAD)"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, pcntl, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Run fresh MySQL migrations
+        run: php artisan migrate --force -vvv
+      - name: Run independent-connection subscription idempotency races
+        run: php artisan test --compact tests/Feature/ShareSubscriptionIdempotencyMySqlConcurrencyTest.php
