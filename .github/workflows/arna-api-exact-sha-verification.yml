@@ -5,19 +5,25 @@ on:
     inputs:
       target_sha:
         description: Exact commit SHA to check out and verify without merging or pushing
-        required: true
+        required: false
+        default: e4a48b79700b5a168eea0bdedabeaa0f2ff8166b
         type: string
+  push:
+    branches:
+      - feat/unified-platform-a1-a5
+    paths:
+      - .github/workflows/arna-api-exact-sha-verification.yml
 
 permissions:
   contents: read
 
 concurrency:
-  group: arna-api-exact-sha-${{ inputs.target_sha }}
+  group: arna-api-exact-sha-${{ inputs.target_sha || 'e4a48b79700b5a168eea0bdedabeaa0f2ff8166b' }}
   cancel-in-progress: false
 
 jobs:
   exact-sha-verification:
-    name: Verify supplied SHA with full suite and focused MySQL acceptance
+    name: Verify exact SHA with full suite and focused MySQL acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 180
     services:
@@ -47,12 +53,18 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      TARGET_SHA: ${{ inputs.target_sha }}
+      TARGET_SHA: ${{ inputs.target_sha || 'e4a48b79700b5a168eea0bdedabeaa0f2ff8166b' }}
     steps:
+      - name: Validate target SHA before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "::error::target_sha must be a full 40-character commit SHA"; exit 1; }
+
       - name: Check out exactly the requested commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target_sha }}
+          ref: ${{ env.TARGET_SHA }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -60,7 +72,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$TARGET_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "::error::target_sha must be a full 40-character commit SHA"; exit 1; }
           actual="$(git rev-parse HEAD)"
           tree="$(git rev-parse HEAD^{tree})"
           test "$actual" = "$TARGET_SHA"
@@ -73,6 +84,7 @@ jobs:
             echo "run_id=$GITHUB_RUN_ID"
             echo "run_attempt=$GITHUB_RUN_ATTEMPT"
             echo "repository=$GITHUB_REPOSITORY"
+            echo "trigger_event=$GITHUB_EVENT_NAME"
             echo "verification_mode=read-only exact-SHA; no merge; no push"
           } | tee "$RUNNER_TEMP/arna-exact-sha-metadata.txt"
           cat "$RUNNER_TEMP/arna-exact-sha-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
@@ -174,7 +186,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: arna-api-exact-sha-${{ inputs.target_sha }}-${{ github.run_id }}
+          name: arna-api-exact-sha-${{ env.TARGET_SHA }}-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/arna-exact-sha-metadata.txt
             ${{ runner.temp }}/phpunit-full.log
