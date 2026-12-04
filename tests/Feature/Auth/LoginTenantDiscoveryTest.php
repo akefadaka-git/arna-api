@@ -15,7 +15,7 @@ final class LoginTenantDiscoveryTest extends TestCase
 
     public function test_public_login_context_returns_only_the_active_main_tenant_identity(): void
     {
-        $main = Tenant::query()->create(TenantProfile::ROW);
+        $main = Tenant::query()->where('slug', 'main')->firstOrFail();
         Tenant::query()->create([
             'slug' => 'secondary',
             'name_am' => 'ሁለተኛ',
@@ -53,10 +53,8 @@ final class LoginTenantDiscoveryTest extends TestCase
             ->assertJsonPath('success', false)
             ->assertJsonPath('error.code', 'AUTH_LOGIN_TENANT_UNAVAILABLE');
 
-        Tenant::query()->create([
-            ...TenantProfile::ROW,
-            'is_active' => false,
-        ]);
+        $main = Tenant::query()->where('slug', 'main')->firstOrFail();
+        $main->forceFill(['is_active' => false])->save();
 
         $this->getJson('/api/login/tenant')
             ->assertStatus(503)

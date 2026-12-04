@@ -138,13 +138,23 @@ final class AuditSecurityTest extends TestCase
 
     private function grantPermission(string $slug): Permission
     {
-        $permission = Permission::factory()->create([
-            'slug' => $slug,
-            'scope' => 'tenant',
-            'tenant_id' => $this->tenant->id,
-        ]);
+        // Permission slugs are globally unique in the RBAC schema.
+        // These audit tests exercise file auditing, not tenant-scoped
+        // permission-definition creation, so reuse the shared definition.
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => $slug],
+            [
+                'name_am' => $slug,
+                'name_en' => $slug,
+                'scope' => 'global',
+                'tenant_id' => null,
+                'application_id' => null,
+                'is_active' => true,
+                'is_system' => false,
+            ],
+        );
 
-        $this->user->permissions()->attach($permission->id);
+        $this->user->permissions()->syncWithoutDetaching([$permission->id]);
 
         return $permission;
     }

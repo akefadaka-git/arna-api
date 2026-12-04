@@ -104,15 +104,6 @@ jobs:
           tools: composer:v2
           coverage: none
 
-      - name: Install locked dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f .env.example
-          cp .env.example .env
-          composer validate --no-check-publish
-          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
-          php artisan key:generate --force
 
       - name: Syntax-check production authentication preflight and console command
         run: |
