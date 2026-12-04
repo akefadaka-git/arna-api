@@ -133,7 +133,7 @@ jobs:
               --exclude-group=isolated-finance-mysql \
               --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
 
-      - name: Run focused SSO, application-boundary and Finance acceptance on MySQL
+      - name: Run focused MySQL SSO, login, tenant-boundary, Finance and loan acceptance
         shell: bash
         run: |
           set -euo pipefail
@@ -172,7 +172,10 @@ jobs:
           php artisan test --configuration="$config" --compact \
             tests/Feature/FirstPartySsoCookieTest.php \
             arna_core/src/Domains/Loan/Tests/Unit/LoanApprovalServiceTest.php \
-            tests/Feature/ApplicationAccessRouteBoundaryTest.php \
+            tests/Feature/Auth/LoginTenantDiscoveryTest.php \
+  tests/Feature/TenantRequiredRouteTest.php \
+  tests/Feature/TenantIsolationTest.php \
+  tests/Feature/FileManagementBoundaryTest.php \
             tests/Feature/C09/TenantResolutionTest.php \
             tests/Feature/CorporateSiteLayoutTest.php \
             tests/Feature/CorporateSitePublishingTest.php \
