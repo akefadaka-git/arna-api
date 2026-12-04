@@ -1,6 +1,12 @@
 name: ARNA API exact-SHA MySQL verification
 
 on:
+  workflow_call:
+    inputs:
+      target_sha:
+        description: Exact commit SHA to verify as a reusable workflow
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       target_sha:
@@ -11,6 +17,7 @@ on:
   push:
     branches:
       - feat/unified-platform-a1-a5
+      - feat/a3-arna-admin-api-integration
     paths:
       - .github/workflows/arna-api-exact-sha-verification.yml
 
@@ -18,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-api-exact-sha-${{ inputs.target_sha || 'e4a48b79700b5a168eea0bdedabeaa0f2ff8166b' }}
+  group: arna-api-exact-sha-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -106,6 +113,11 @@ jobs:
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
           php artisan key:generate --force
 
+      - name: Syntax-check production authentication preflight and console command
+        run: |
+          php -l scripts/production-auth-preflight.php
+          php -l routes/console.php
+
       - name: Run complete PHPUnit suite
         shell: bash
         run: |
@@ -154,6 +166,7 @@ jobs:
           PY
           php artisan test --configuration="$config" --compact \
             tests/Feature/FirstPartySsoCookieTest.php \
+            arna_core/src/Domains/Loan/Tests/Unit/LoanApprovalServiceTest.php \
             tests/Feature/ApplicationAccessRouteBoundaryTest.php \
             tests/Feature/C09/TenantResolutionTest.php \
             tests/Feature/CorporateSiteLayoutTest.php \

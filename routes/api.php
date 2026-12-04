@@ -114,6 +114,15 @@ Route::get('/health', static function (): JsonResponse {
     ]);
 })->name('api.health');
 
+/**
+ * Public, minimal login tenant context. Domain-specific identifiers are
+ * resolved only within this tenant; the endpoint exposes no tenant settings.
+ */
+Route::get('/login/tenant', [AuthController::class, 'loginTenant'])
+    ->middleware('throttle:60,1')
+    ->name('api.auth.login-tenant');
+
+
 
 // -----------------------------------------------------------------------------
 // Public corporate site pages: published locale-specific pages only.
