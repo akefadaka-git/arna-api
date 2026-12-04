@@ -8,9 +8,15 @@ on:
       - ".github/workflows/arna-unified-api-reconciliation.yml"
       - "**"
   workflow_dispatch:
+    inputs:
+      run_reconciliation:
+        description: Explicitly authorize the legacy merge-and-push reconciliation job
+        required: false
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: arna-api-unified-reconciliation
@@ -18,6 +24,9 @@ concurrency:
 
 jobs:
   reconcile-and-verify:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_reconciliation == true
+    permissions:
+      contents: write
     name: Merge current main + SSO + Finance, then verify
     runs-on: ubuntu-latest
     timeout-minutes: 180

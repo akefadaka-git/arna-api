@@ -1,0 +1,185 @@
+name: ARNA API exact-SHA MySQL verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact commit SHA to check out and verify without merging or pushing
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-api-exact-sha-${{ inputs.target_sha }}
+  cancel-in-progress: false
+
+jobs:
+  exact-sha-verification:
+    name: Verify supplied SHA with full suite and focused MySQL acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_unified_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_unified_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      TARGET_SHA: ${{ inputs.target_sha }}
+    steps:
+      - name: Check out exactly the requested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Assert exact checked-out SHA and record source metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "::error::target_sha must be a full 40-character commit SHA"; exit 1; }
+          actual="$(git rev-parse HEAD)"
+          tree="$(git rev-parse HEAD^{tree})"
+          test "$actual" = "$TARGET_SHA"
+          {
+            echo "target_sha=$TARGET_SHA"
+            echo "checked_out_sha=$actual"
+            echo "tree_sha=$tree"
+            echo "workflow_ref=$GITHUB_WORKFLOW_REF"
+            echo "workflow_sha=$GITHUB_WORKFLOW_SHA"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "repository=$GITHUB_REPOSITORY"
+            echo "verification_mode=read-only exact-SHA; no merge; no push"
+          } | tee "$RUNNER_TEMP/arna-exact-sha-metadata.txt"
+          cat "$RUNNER_TEMP/arna-exact-sha-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3 and MySQL extensions
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pdo_mysql, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          php artisan key:generate --force
+
+      - name: Run complete PHPUnit suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          php artisan test --stop-on-failure --display-errors --testdox \
+            --exclude-group=isolated-shareholder-migration \
+            --exclude-group=isolated-finance-mysql \
+            --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
+
+      - name: Run focused SSO, application-boundary and Finance acceptance on MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          config=".phpunit.mysql.ci.xml"
+          trap 'rm -f "$config"' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          source = Path("phpunit.xml").read_text()
+          source, connection_count = re.subn(
+              r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1mysql\2',
+              source,
+              count=1,
+          )
+          source, database_count = re.subn(
+              r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1arna_unified_ci\2',
+              source,
+              count=1,
+          )
+          if connection_count != 1 or database_count != 1:
+              raise SystemExit(
+                  f"Expected exactly one forced DB_CONNECTION and DB_DATABASE entry; "
+                  f"got {connection_count} and {database_count}"
+              )
+          if not Path("vendor/autoload.php").is_file():
+              raise SystemExit("Composer autoloader is missing")
+          config = Path(".phpunit.mysql.ci.xml")
+          config.write_text(source)
+          if config.parent.resolve() != Path.cwd().resolve():
+              raise SystemExit("Temporary PHPUnit config is not at repository root")
+          PY
+          php artisan test --configuration="$config" --compact \
+            tests/Feature/FirstPartySsoCookieTest.php \
+            tests/Feature/ApplicationAccessRouteBoundaryTest.php \
+            tests/Feature/C09/TenantResolutionTest.php \
+            tests/Feature/CorporateSiteLayoutTest.php \
+            tests/Feature/CorporateSitePublishingTest.php \
+            tests/Unit/FinancePolicyApprovalGateTest.php \
+            tests/Feature/ArnaBaselineSeederTest.php \
+            tests/Feature/ShareholderSeedNumberInitializationTest.php \
+            tests/Unit/SeederRegistryTest.php 2>&1 | tee "$RUNNER_TEMP/phpunit-focused-mysql.log"
+
+      - name: Record final exact-SHA test evidence
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Exact-SHA verification results"
+            echo "- Requested SHA: $TARGET_SHA"
+            echo "- Checked-out SHA: $(git rev-parse HEAD 2>/dev/null || echo unavailable)"
+            echo "- Full-suite log: $RUNNER_TEMP/phpunit-full.log"
+            echo "- Full-suite JUnit: $RUNNER_TEMP/phpunit-full.xml"
+            echo "- Focused MySQL log: $RUNNER_TEMP/phpunit-focused-mysql.log"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo "requested_sha=$TARGET_SHA"
+            echo "checked_out_sha=$(git rev-parse HEAD 2>/dev/null || echo unavailable)"
+            echo "full_suite_log=$RUNNER_TEMP/phpunit-full.log"
+            echo "focused_mysql_log=$RUNNER_TEMP/phpunit-focused-mysql.log"
+          } >> "$RUNNER_TEMP/arna-exact-sha-metadata.txt"
+
+      - name: Upload exact-SHA logs, JUnit and metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-api-exact-sha-${{ inputs.target_sha }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/arna-exact-sha-metadata.txt
+            ${{ runner.temp }}/phpunit-full.log
+            ${{ runner.temp }}/phpunit-full.xml
+            ${{ runner.temp }}/phpunit-focused-mysql.log
+            storage/logs/laravel.log
+          if-no-files-found: warn
+          retention-days: 14
