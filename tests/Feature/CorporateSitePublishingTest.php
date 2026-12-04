@@ -789,6 +789,7 @@ final class CorporateSitePublishingTest extends TestCase
             $amharicCopy = json_encode([
                 $seededPage->translations['am'] ?? [],
                 collect($seededPage->sections ?? [])->map(fn (array $section): array => $section['content']['am'] ?? [])->all(),
+                $seededPage->seo['am'] ?? [],
             ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
             self::assertStringNotContainsString('ኩባንያ', $amharicCopy);
         }
