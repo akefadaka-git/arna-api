@@ -629,12 +629,24 @@ jobs:
       - name: Run migrations a second time (idempotence)
         run: php artisan migrate --force -vvv
 
+      - name: Verify first-install legal entity bootstrap and repeatability on disposable MySQL
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: arna_bootstrap_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: |
+          set -euo pipefail
+          mysql -h 127.0.0.1 -uroot -proot -e "CREATE DATABASE arna_bootstrap_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          php artisan migrate --force -vvv
+          php artisan test --compact tests/Feature/DefaultSeederPrerequisiteTest.php
+
       - name: Verify complete fresh migration and default seeding on disposable MySQL
         run: |
           set -euo pipefail
           php artisan migrate:fresh --force -vvv
-          php artisan db:seed --class="Database\\Seeders\\TenantSeeder" --force -vvv
-          mysql -h 127.0.0.1 -uroot -proot arna_migration_test -e "INSERT INTO legal_entities (tenant_id, code, name_am, name_en, base_currency, status, created_at, updated_at) SELECT id, 'CI-PRODUCTION-SEED-ENTITY', 'የሙከራ ሕጋዊ አካል', 'CI Production Seed Entity', 'ETB', 'active', NOW(), NOW() FROM tenants ORDER BY id LIMIT 1"
           php artisan db:seed --force -vvv
 
       - name: Verify production APP_ENV complete seeding on disposable MySQL
@@ -654,12 +666,23 @@ jobs:
           loan_products="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM loan_products")"
           loan_policies="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM versioned_policies WHERE policy_type='loan_product_rules'")"
           ledger_accounts="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM ledger_accounts")"
+          legal_entities="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM legal_entities WHERE code='MAALE-ARNA' AND name_en='MAALE ARNA SC' AND base_currency='ETB' AND status='active'")"
+          finance_profiles="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM finance_entity_profiles p INNER JOIN legal_entities e ON e.id=p.legal_entity_id AND e.tenant_id=p.tenant_id WHERE e.code='MAALE-ARNA' AND p.profile_status='setup_required' AND p.tax_profile_status='unconfigured' AND p.approval_status='pending'")"
+          journals="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM journal_entries")"
+          journal_lines="$(mysql -h 127.0.0.1 -uroot -proot arna_migration_test -Nse "SELECT COUNT(*) FROM journal_lines")"
           echo "Production-mode canonical users: ${users}"
           echo "Production-mode shareholder profiles: ${shareholders}"
           echo "Production-mode share classes: ${share_classes}"
           echo "Production-mode loan products: ${loan_products}"
           echo "Production-mode loan policy versions: ${loan_policies}"
           echo "Production-mode chart-of-accounts rows: ${ledger_accounts}"
+          echo "Canonical legal entity rows: ${legal_entities}"
+          echo "Pending Finance profile rows: ${finance_profiles}"
+          echo "Opening journals: ${journals}; journal lines: ${journal_lines}"
+          test "${legal_entities}" -eq 1
+          test "${finance_profiles}" -eq 1
+          test "${journals}" -eq 0
+          test "${journal_lines}" -eq 0
           test "${users}" -eq 102
           test "${shareholders}" -eq 100
           test "${share_classes}" -eq 2
