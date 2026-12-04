@@ -119,12 +119,14 @@ jobs:
           php -l scripts/production-auth-preflight.php
           php -l routes/console.php
 
-      - name: Run complete PHPUnit suite
+      - name: Run complete PHPUnit suite on the hermetic SQLite test database
         shell: bash
         run: |
           set -euo pipefail
-          php artisan migrate:fresh --force
-          php artisan test --stop-on-failure --display-errors --testdox \
+          test -x vendor/bin/phpunit
+          grep -F '<env name="DB_CONNECTION"          value="sqlite" force="true"/>' phpunit.xml
+          grep -F '<env name="DB_DATABASE"            value=":memory:" force="true"/>' phpunit.xml
+          vendor/bin/phpunit --stop-on-failure --display-errors --testdox \
             --exclude-group=isolated-shareholder-migration \
             --exclude-group=isolated-finance-mysql \
             --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
