@@ -138,7 +138,7 @@ final class SubscriptionLifecycleTest extends TestCase
             1,
         );
 
-        $this->expectException(\\Illuminate\\Database\\QueryException::class);
+        $this->expectException(\Illuminate\Database\QueryException::class);
 
         ShareSubscriptionEvent::create([
             'tenant_id' => $otherTenant->id,
