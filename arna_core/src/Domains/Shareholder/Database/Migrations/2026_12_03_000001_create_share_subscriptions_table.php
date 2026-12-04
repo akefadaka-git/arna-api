@@ -39,6 +39,7 @@ return new class extends Migration
             $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
             $table->timestamps();
 
+            $table->unique(['tenant_id', 'id'], 'share_subscriptions_tenant_id_id_unique');
             $table->unique(['tenant_id', 'idempotency_key'], 'share_subscriptions_idempotency_unique');
             $table->index(['tenant_id', 'status', 'created_at'], 'share_subscriptions_tenant_status_index');
             $table->index(['tenant_id', 'shareholder_id'], 'share_subscriptions_holder_index');

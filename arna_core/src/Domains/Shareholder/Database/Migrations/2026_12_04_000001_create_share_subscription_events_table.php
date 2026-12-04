@@ -13,7 +13,7 @@ return new class extends Migration
         Schema::create('share_subscription_events', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
-            $table->foreignId('share_subscription_id')->constrained('share_subscriptions')->restrictOnDelete();
+            $table->unsignedBigInteger('share_subscription_id');
             $table->unsignedInteger('sequence');
             $table->string('event_type', 32);
             $table->string('from_status', 16)->nullable();
@@ -22,6 +22,10 @@ return new class extends Migration
             $table->string('reason', 500)->nullable();
             $table->json('metadata')->nullable();
             $table->timestamp('occurred_at');
+            $table->foreign(['tenant_id', 'share_subscription_id'], 'share_subscription_events_tenant_subscription_fk')
+                ->references(['tenant_id', 'id'])
+                ->on('share_subscriptions')
+                ->restrictOnDelete();
             $table->unique(['share_subscription_id', 'sequence'], 'share_subscription_events_sequence_unique');
             $table->index(['tenant_id', 'share_subscription_id', 'sequence'], 'share_subscription_events_tenant_sequence_index');
         });
