@@ -129,14 +129,14 @@ jobs:
 
           source = Path("phpunit.xml").read_text()
           source, connection_count = re.subn(
-              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
-              r'\\1mysql\\2',
+              r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1mysql\2',
               source,
               count=1,
           )
           source, database_count = re.subn(
-              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
-              r'\\1arna_unified_ci\\2',
+              r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1arna_unified_ci\2',
               source,
               count=1,
           )
