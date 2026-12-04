@@ -105,6 +105,15 @@ jobs:
           coverage: none
 
 
+      - name: Install locked Composer dependencies for the exact SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f .env.example
+          cp .env.example .env
+          composer validate --no-check-publish
+          composer install --no-interaction --prefer-dist --no-progress
+
       - name: Syntax-check production authentication preflight and console command
         run: |
           php -l scripts/production-auth-preflight.php
