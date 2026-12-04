@@ -32,6 +32,9 @@ use MaaleArna\Arna\Core\Domains\Finance\Listeners\PersistFinanceJournalPostedOut
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceOutboxDispatcher;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceSubledgerInboxService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceIntegrationHealthService;
+use MaaleArna\Arna\Core\Domains\Finance\Contracts\FinanceApprovalAuthorityResolverContract;
+use MaaleArna\Arna\Core\Domains\Finance\Services\UnresolvedFinanceApprovalAuthorityResolver;
+use MaaleArna\Arna\Core\Domains\Finance\Services\FinancePolicyApprovalGate;
 use MaaleArna\Arna\Core\Domains\Finance\Contracts\FinanceIntelligenceProviderContract;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceIntelligenceService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\UnavailableFinanceIntelligenceProvider;
@@ -81,6 +84,8 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->singleton(FinanceOutboxDispatcher::class);
         $this->app->singleton(FinanceSubledgerInboxService::class);
         $this->app->singleton(FinanceIntegrationHealthService::class);
+        $this->app->singleton(FinanceApprovalAuthorityResolverContract::class, UnresolvedFinanceApprovalAuthorityResolver::class);
+        $this->app->singleton(FinancePolicyApprovalGate::class);
         $this->app->singleton(FinanceIntelligenceProviderContract::class, UnavailableFinanceIntelligenceProvider::class);
         $this->app->singleton(FinanceIntelligenceService::class);
         $this->app->singleton(FinancialReportService::class);
