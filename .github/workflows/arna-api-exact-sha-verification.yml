@@ -173,9 +173,9 @@ jobs:
             tests/Feature/FirstPartySsoCookieTest.php \
             arna_core/src/Domains/Loan/Tests/Unit/LoanApprovalServiceTest.php \
             tests/Feature/Auth/LoginTenantDiscoveryTest.php \
-  tests/Feature/TenantRequiredRouteTest.php \
-  tests/Feature/TenantIsolationTest.php \
-  tests/Feature/FileManagementBoundaryTest.php \
+            tests/Feature/TenantRequiredRouteTest.php \
+            tests/Feature/TenantIsolationTest.php \
+            tests/Feature/FileManagementBoundaryTest.php \
             tests/Feature/C09/TenantResolutionTest.php \
             tests/Feature/CorporateSiteLayoutTest.php \
             tests/Feature/CorporateSitePublishingTest.php \
