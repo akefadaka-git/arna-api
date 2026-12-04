@@ -7,29 +7,39 @@ namespace Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 final class AdminControlPlaneDirectoryReadTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function grant(User $user, string $slug): void
+    private function grantThroughPlatformRole(User $user, string $slug): void
     {
         $permission = Permission::factory()->create([
             'slug' => $slug,
             'scope' => 'global',
             'is_active' => true,
         ]);
-        $user->permissions()->attach($permission->id);
+        $role = Role::query()->create([
+            'name_am' => 'የሙከራ ሚና',
+            'name_en' => 'Test Platform Role',
+            'slug' => 'test-platform-' . Str::uuid(),
+            'scope' => 'platform',
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id);
+        $user->roles()->attach($role->id);
     }
 
     public function test_global_identity_read_lists_users_without_exposing_authentication_secrets(): void
     {
         $actor = User::factory()->create();
         $target = User::factory()->create();
-        $this->grant($actor, 'platform.identity.read');
+        $this->grantThroughPlatformRole($actor, 'platform.identity.read');
 
         $this->actingAs($actor, 'sanctum')
             ->getJson('/api/admin/platform/identity/users?per_page=10')
@@ -98,7 +108,17 @@ final class AdminControlPlaneDirectoryReadTest extends TestCase
             ->getJson('/api/admin/platform/identity/users')
             ->assertForbidden();
 
-        $this->grant($user, 'platform.identity.read');
+        $directPermission = Permission::factory()->create([
+            'slug' => 'platform.identity.read',
+            'scope' => 'global',
+            'is_active' => true,
+        ]);
+        $user->permissions()->attach($directPermission->id);
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/admin/platform/identity/users')
+            ->assertForbidden();
+
+        $this->grantThroughPlatformRole($user, 'platform.identity.read');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/admin/platform/identity/users?per_page=101')
