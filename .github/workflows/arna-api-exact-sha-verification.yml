@@ -169,7 +169,7 @@ jobs:
           if config.parent.resolve() != Path.cwd().resolve():
               raise SystemExit("Temporary PHPUnit config is not at repository root")
           PY
-          php artisan test --configuration="$config" --compact \
+          vendor/bin/phpunit --configuration="$config" --no-progress --display-errors --testdox --log-junit="$RUNNER_TEMP/phpunit-focused-mysql.xml" \
             tests/Feature/FirstPartySsoCookieTest.php \
             arna_core/src/Domains/Loan/Tests/Unit/LoanApprovalServiceTest.php \
             tests/Feature/Auth/LoginTenantDiscoveryTest.php \
@@ -179,7 +179,7 @@ jobs:
             tests/Feature/C09/TenantResolutionTest.php \
             tests/Feature/CorporateSiteLayoutTest.php \
             tests/Feature/CorporateSitePublishingTest.php \
-            tests/Unit/FinancePolicyApprovalGateTest.php \
+            arna_core/src/Domains/Finance/Tests/Feature/FinanceChartOfAccountsSeederIntegrationTest.php \
             tests/Feature/ArnaBaselineSeederTest.php \
             tests/Feature/ShareholderSeedNumberInitializationTest.php \
             tests/Unit/SeederRegistryTest.php 2>&1 | tee "$RUNNER_TEMP/phpunit-focused-mysql.log"
@@ -213,6 +213,7 @@ jobs:
             ${{ runner.temp }}/phpunit-full.log
             ${{ runner.temp }}/phpunit-full.xml
             ${{ runner.temp }}/phpunit-focused-mysql.log
+            ${{ runner.temp }}/phpunit-focused-mysql.xml
             storage/logs/laravel.log
           if-no-files-found: warn
           retention-days: 14
