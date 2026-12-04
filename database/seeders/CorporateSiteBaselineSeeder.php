@@ -114,10 +114,10 @@ final class CorporateSiteBaselineSeeder extends Seeder
         $communityEn = 'Community Responsibility is a permanent institutional priority. Its focus areas include education and skills development, community health and well-being, environmental care, and local economic opportunity and sustainable livelihoods. These priorities do not imply that a specific project is currently underway.';
 
         $governanceAm = 'የዳይሬክተሮች ቦርድ በመተዳደሪያ ደንቡና በሚመለከታቸው የማኅበሩ ውሳኔዎች መሠረት የስትራቴጂ አቅጣጫንና ቁጥጥርን ይመራል። የአሁኑ የቦርድ አባላት ስም፣ የሥራ ዘመንና የሙያ መግለጫ የሚታተመው ከማኅበሩ ወቅታዊ መዝገብ ተረጋግጦ ሲፈቀድ ብቻ ነው።';
-        $governanceEn = 'The Board of Directors provides strategic direction and oversight under the Company’s bylaws and applicable corporate decisions. Names, terms and biographies of current directors will be published only after verification against current Share Company records and approval for public release.';
+        $governanceEn = 'The Board of Directors provides strategic direction and oversight under the Share Company’s bylaws and applicable corporate decisions. Names, terms and biographies of current directors will be published only after verification against current Share Company records and approval for public release.';
 
         $disclosureAm = 'ይህ ድረ ገጽ የማኅበሩን የተረጋገጠ ይፋዊ መረጃ ለማቅረብ የተዘጋጀ ነው። የምዝገባ ቁጥር፣ የፈቃድና የማረጋገጫ ዝርዝሮች፣ የተመረመሩ የፋይናንስ መግለጫዎችና የተወሰኑ የመንግሥት ተቋማት ግንኙነቶች ተገቢው ሰነድ ተረጋግጦ ለሕዝብ እንዲታይ ከተፈቀደ በኋላ ብቻ ይታተማሉ። የድረ ገጹ መግለጫዎች የመንግሥት ድጋፍ ወይም የማረጋገጫ ማስረጃ አይደሉም።';
-        $disclosureEn = 'This website is intended to provide verified public information about the Company. Registration numbers, licences and permits, audited financial statements, and specific government-body relationships will be published only after the supporting records have been verified and public disclosure has been approved. Website statements do not constitute government endorsement or regulatory certification.';
+        $disclosureEn = 'This website is intended to provide verified public information about the Share Company. Registration numbers, licences and permits, audited financial statements, and specific government-body relationships will be published only after the supporting records have been verified and public disclosure has been approved. Website statements do not constitute government endorsement or regulatory certification.';
 
         $contactAm = 'ዋና መሥሪያ ቤት፦ ' . $amAddress . '። ለአጠቃላይ ጥያቄ፣ ለኢንቨስትመንት፣ ለአጋርነት ወይም ለሚዲያ ግንኙነት የድረ ገጹን የጥያቄ ቅጽ ይጠቀሙ።';
         $contactEn = 'Head office: ' . $enAddress . '. For general, investment, partnership or media inquiries, use the website contact form.';
@@ -191,7 +191,7 @@ final class CorporateSiteBaselineSeeder extends Seeder
                 'page_key' => 'business-areas', 'slug_am' => 'የንግድ-ዘርፎች', 'slug_en' => 'business-areas',
                 'translations' => [
                     'am' => ['title' => 'የንግድ ዓላማዎች', 'summary' => 'በመተዳደሪያ ደንቡ የተዘረዘሩ የንግድ ዓላማዎች።', 'body' => $purposeAm],
-                    'en' => ['title' => 'Business Areas', 'summary' => 'Business purposes listed in the Company’s bylaws.', 'body' => $purposeEn],
+                    'en' => ['title' => 'Business Areas', 'summary' => 'Business purposes listed in the Share Company’s bylaws.', 'body' => $purposeEn],
                 ],
                 'sections' => [$section('business_areas', 'በመተዳደሪያ ደንብ የተዘረዘሩ ዘርፎች', $purposeAm, 'Bylaw-stated business areas', $purposeEn, [
                     'am' => ['items' => array_map(static fn (string $value): array => ['title' => $value], $businessAm)],
@@ -212,7 +212,7 @@ final class CorporateSiteBaselineSeeder extends Seeder
                 'page_key' => 'community-responsibility', 'slug_am' => 'ማኅበረሰባዊ-ኃላፊነት', 'slug_en' => 'community-responsibility',
                 'translations' => [
                     'am' => ['title' => 'ማኅበረሰባዊ ኃላፊነት', 'summary' => 'የማኅበሩ ቋሚ ማኅበረሰባዊ ቅድሚያዎች።', 'body' => $communityAm],
-                    'en' => ['title' => 'Community Responsibility', 'summary' => 'The Company’s permanent community responsibility priorities.', 'body' => $communityEn],
+                    'en' => ['title' => 'Community Responsibility', 'summary' => 'The Share Company’s permanent community responsibility priorities.', 'body' => $communityEn],
                 ],
                 'sections' => [$section('community_responsibility', 'ቋሚ ቅድሚያዎች', $communityAm, 'Permanent priorities', $communityEn, [
                     'am' => ['items' => $communityItemsAm],
