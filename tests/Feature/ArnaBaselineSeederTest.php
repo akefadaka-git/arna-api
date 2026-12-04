@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use Database\Seeders\ArnaCoreSeeder;
 use Database\Seeders\TenantSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -19,6 +20,8 @@ use Tests\TestCase;
 
 final class ArnaBaselineSeederTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_default_seeder_initializes_all_registered_production_data_and_is_repeatable(): void
     {
         if (DB::connection()->getDriverName() !== 'mysql') {

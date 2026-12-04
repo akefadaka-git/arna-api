@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Tests\Concerns\FreshDatabaseMigrations;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 final class DefaultSeederPrerequisiteTest extends TestCase
 {
-    use DatabaseMigrations;
+    use FreshDatabaseMigrations;
 
     public function test_default_seeder_fails_before_any_write_when_active_legal_entity_is_missing(): void
     {
@@ -25,10 +25,14 @@ final class DefaultSeederPrerequisiteTest extends TestCase
             'RefreshDatabase must provide an empty legal-entity source register.',
         );
 
-        $exitCode = Artisan::call('db:seed', ['--force' => true]);
-        $output = Artisan::output();
+        try {
+            Artisan::call('db:seed', ['--force' => true]);
+            $output = Artisan::output();
+            $this->fail('Default seeding must reject initialization without an active legal entity.');
+        } catch (\RuntimeException $exception) {
+            $output = $exception->getMessage();
+        }
 
-        $this->assertNotSame(0, $exitCode, $output);
         $this->assertStringContainsString('requires at least one active legal entity', $output);
 
         // The prerequisite is checked before ArnaCoreSeeder starts, so the

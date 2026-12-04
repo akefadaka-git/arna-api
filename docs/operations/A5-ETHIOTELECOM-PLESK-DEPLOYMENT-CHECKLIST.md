@@ -29,9 +29,10 @@ These are historical user-supplied settings, not a live check of their current s
 | `app.maalearna.com.et` | Workspace | `dist/` | Not yet verified |
 | `portal.maalearna.com.et` | Shareholder portal | `dist-portal/` | Not yet verified |
 | `admin.maalearna.com.et` | Admin console | `dist-admin/` | Not yet verified |
+| `finance.maalearna.com.et` | Finance experience | `dist-finance/` | Not yet verified |
 | `www.maalearna.com.et` | Public website | `dist-public/` | Not yet verified |
 
-Do not assume that all four frontend hostnames are already created or point to the intended directories. Record the actual Plesk document root for each before upload.
+The four authenticated frontend hosts are independently deployed static experiences; the public website is a separate public experience. Do not assume that any frontend hostname is already created or points to the intended directory. Record the actual Plesk document root for each before upload.
 
 ## 3. API runtime checks — read-only first
 
@@ -47,20 +48,22 @@ Do not assume that all four frontend hostnames are already created or point to t
 
 ## 4. Production environment contract
 
-The production environment contract separates browser CORS origins from Sanctum cookie-authenticated hosts:
+The production environment contract deliberately separates the Sanctum cookie-authenticated SPA host list from the broader CORS browser-origin allow-list.
 
-- Sanctum stateful hosts (exactly two): `app.maalearna.com.et`, `portal.maalearna.com.et`
-- CORS origins (exactly nine): `https://www.maalearna.com.et`, `https://auth.maalearna.com.et`, `https://app.maalearna.com.et`, `https://portal.maalearna.com.et`, `https://finance.maalearna.com.et`, `https://admin.maalearna.com.et`, `https://arna.maalearna.com.et`, `https://ai.maalearna.com.et`, `https://file.maalearna.com.et`
-- API origin: `https://api.maalearna.com.et`
+- **Sanctum stateful SPA hosts (exactly four):** `app.maalearna.com.et`, `admin.maalearna.com.et`, `finance.maalearna.com.et`, `portal.maalearna.com.et`.
+- **CORS origins (exactly nine HTTPS origins):** `https://www.maalearna.com.et`, `https://auth.maalearna.com.et`, `https://app.maalearna.com.et`, `https://portal.maalearna.com.et`, `https://finance.maalearna.com.et`, `https://admin.maalearna.com.et`, `https://arna.maalearna.com.et`, `https://ai.maalearna.com.et`, `https://file.maalearna.com.et`.
+- **API origin:** `https://api.maalearna.com.et`.
 
-The public `www` site and the other listed browser origins may call explicitly permitted API routes, but they are not Sanctum stateful SPA hosts. Admin uses bearer-token authentication. CORS permission does not grant authentication, tenant membership, or authorization; protected API routes retain server-side checks. Public endpoints remain explicitly public, validated, and rate-limited. Do not add wildcard origins.
+The four stateful hosts are Workspace, Administration, Finance and Shareholder Portal. Each uses the approved first-party Sanctum SSO cookie flow, subject to application and business-action authorization. The public `www` host and the other CORS-listed browser origins are not Sanctum stateful SPA hosts. Admin is an authenticated SSO host; it is not a bearer-token-only exception.
+
+CORS permission does not grant authentication, tenant membership, application access, or business authorization. The API must continue enforcing those boundaries on protected routes. Public endpoints remain explicitly public, validated, and rate-limited. Keep the CORS and Sanctum lists separate and exact: no wildcard, localhost, unapproved origin, port, path, or credential-bearing origin.
 
 Before configuration:
 - [ ] Create a least-privilege database account; do not use database root.
 - [ ] Confirm database host, database name, username, password, and supported TLS settings with the provider.
 - [ ] Confirm a verified SMTP sender and provider SMTP settings.
 - [ ] Generate a unique Laravel `APP_KEY` on the target server; never reuse a test key or share it in chat.
-- [ ] Set `APP_ENV=production`, `APP_DEBUG=false`, exact HTTPS `APP_URL`, secure/encrypted/HTTP-only cookies, and the matching CORS/Sanctum lists.
+- [ ] Set `APP_ENV=production`, `APP_DEBUG=false`, exact HTTPS `APP_URL`, secure/encrypted/HTTP-only cookies, and the matching exact CORS/Sanctum lists.
 - [ ] Do not copy placeholder values from the example template into a live environment unchanged.
 
 No database credentials, SMTP secrets, APP_KEY, or completed `.env` values belong in this checklist or GitHub.
@@ -96,12 +99,14 @@ Never run `migrate:fresh`, destructive seeders, or unreviewed migrations against
 ## 7. Acceptance evidence required
 
 - [ ] Plesk record of current PHP-FPM version/handler and extensions.
-- [ ] Actual document roots for all five hosts.
+- [ ] Actual document roots for all six hosts listed in the host map (API plus five frontend hosts).
 - [ ] DNS and HTTPS certificate checks for each hostname.
 - [ ] Redacted preflight result; no secret values.
 - [ ] Database connection and migration-status evidence.
-- [ ] CORS browser-origin tests for all nine allow-listed origins and cookie-authentication/CSRF/login/logout tests specifically for Workspace and Shareholder Portal.
-- [ ] Tenant resolution and authorization tests, including Finance allow/deny cases.
+- [ ] CORS browser-origin tests for all nine allow-listed HTTPS origins.
+- [ ] Cookie-authentication, CSRF, login, identity restoration across sibling hosts, logout and revocation tests for all four Sanctum stateful SPA hosts: Workspace, Administration, Finance and Shareholder Portal.
+- [ ] Explicit proof that public `www` browsing does not require employee authentication and `www` is not a Sanctum stateful host.
+- [ ] Tenant resolution and authorization tests, including Finance application-access versus finance business-permission allow/deny cases and Admin privileged-action denials.
 - [ ] Backup timestamp and successful isolated restore evidence.
 - [ ] Static route refresh, CSP/security headers, and asset-cache checks.
 - [ ] Rollback rehearsal and monitoring readiness.

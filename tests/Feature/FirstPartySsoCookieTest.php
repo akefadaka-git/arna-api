@@ -24,10 +24,14 @@ final class FirstPartySsoCookieTest extends TestCase
             'session.secure' => true,
             'sanctum.stateful' => [
                 'app.maalearna.com.et',
+                'admin.maalearna.com.et',
+                'finance.maalearna.com.et',
                 'portal.maalearna.com.et',
             ],
             'cors.allowed_origins' => [
                 'https://app.maalearna.com.et',
+                'https://admin.maalearna.com.et',
+                'https://finance.maalearna.com.et',
                 'https://portal.maalearna.com.et',
             ],
         ]);
@@ -100,6 +104,41 @@ final class FirstPartySsoCookieTest extends TestCase
     }
 
     #[Test]
+    public function admin_spa_can_authenticate_with_the_finance_origin(): void
+    {
+        $this->assertCrossDomainSso('admin', 'finance', 'sso-admin-origin@example.com');
+    }
+
+    #[Test]
+    public function finance_spa_can_authenticate_with_the_admin_origin(): void
+    {
+        $this->assertCrossDomainSso('finance', 'admin', 'sso-finance-origin@example.com');
+    }
+
+    #[Test]
+    public function public_www_origin_cannot_authenticate_with_the_shared_cookie(): void
+    {
+        $this->withCredentials();
+        [$user, $tenant] = $this->createLoginIdentity('sso-public-www@example.com');
+
+        $login = $this->withServerVariables([
+            'HTTP_HOST' => 'api.maalearna.com.et',
+            'HTTPS' => 'on',
+            'HTTP_ORIGIN' => 'https://app.maalearna.com.et',
+        ])->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => 'Password123!',
+            'tenant_id' => $tenant->id,
+        ])->assertOk();
+
+        $this->withServerVariables(['HTTP_HOST' => 'api.maalearna.com.et', 'HTTPS' => 'on'])
+            ->withCookie('arna_sso_token', $login->json('data.token'))
+            ->withHeader('Origin', 'https://www.maalearna.com.et')
+            ->getJson('/api/user')
+            ->assertUnauthorized();
+    }
+
+    #[Test]
     public function an_unapproved_sibling_origin_cannot_authenticate_with_the_cookie(): void
     {
         $this->withCredentials();
@@ -155,6 +194,33 @@ final class FirstPartySsoCookieTest extends TestCase
             ->getJson('/api/user')
             ->assertOk()
             ->assertJsonPath('data.email', $secondUser->email);
+    }
+
+    private function assertCrossDomainSso(string $loginHost, string $siblingHost, string $email): void
+    {
+        $this->withCredentials();
+        [$user, $tenant] = $this->createLoginIdentity($email);
+
+        $login = $this->withServerVariables([
+            'HTTP_HOST' => 'api.maalearna.com.et',
+            'HTTPS' => 'on',
+            'HTTP_ORIGIN' => 'https://'.$loginHost.'.maalearna.com.et',
+        ])->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => 'Password123!',
+            'tenant_id' => $tenant->id,
+        ]);
+
+        $login->assertOk()->assertCookie('arna_sso_token');
+        $token = $login->json('data.token');
+        $this->assertIsString($token);
+
+        $this->withServerVariables(['HTTP_HOST' => 'api.maalearna.com.et', 'HTTPS' => 'on'])
+            ->withCookie('arna_sso_token', $token)
+            ->withHeader('Origin', 'https://'.$siblingHost.'.maalearna.com.et')
+            ->getJson('/api/user')
+            ->assertOk()
+            ->assertJsonPath('data.email', $user->email);
     }
 
     private function createLoginIdentity(string $email = 'sso-test@example.com'): array

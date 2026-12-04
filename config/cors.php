@@ -31,9 +31,9 @@ declare(strict_types=1);
 | -----------------------------------------------------------------------------
 |
 | The lists are intentionally different. CORS includes all approved browser
-| origins (nine hosts). SANCTUM_STATEFUL_DOMAINS contains only the two
-| cookie-authenticated SPA hosts: app and portal. Only origins present in
-| both lists may use the shared SSO cookie; CORS-only hosts are not SSO-enabled.
+| origins (nine hosts). SANCTUM_STATEFUL_DOMAINS contains only the four
+| cookie-authenticated SPA hosts: app, admin, finance and portal. Only origins
+| present in both lists may use the shared SSO cookie; CORS-only hosts are not SSO-enabled.
 | CORS permission alone does not grant API authorization.
 |
 | -----------------------------------------------------------------------------

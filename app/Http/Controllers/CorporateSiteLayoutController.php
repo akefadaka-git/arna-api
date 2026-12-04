@@ -15,7 +15,7 @@ use MaaleArna\Arna\Core\Domains\PublicContent\Models\CorporateSiteLayoutRevision
 final class CorporateSiteLayoutController extends Controller
 {
     private const COMPONENT_TYPES = [
-        'hero', 'rich_text', 'image', 'call_to_action', 'divider',
+        'hero', 'rich_text', 'image', 'call_to_action', 'divider', 'quote', 'notice', 'spacer',
     ];
 
     public function publicShow(Request $request): JsonResponse
@@ -65,6 +65,10 @@ final class CorporateSiteLayoutController extends Controller
         ])->validate();
 
         $config = $validated['config'];
+        // Preserve compatibility with already-saved schema v1 layouts and older Admin clients.
+        // Named templates remain separate from legacy route component lists so existing published snapshots keep rendering.
+        $config['template_library'] = is_array($config['template_library'] ?? null) ? $config['template_library'] : [];
+        $config['page_template_assignments'] = is_array($config['page_template_assignments'] ?? null) ? $config['page_template_assignments'] : [];
         abort_if(strlen((string) json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) > 65536, 422, 'Layout configuration exceeds 64 KB.');
         $this->validateConfig($config);
 
@@ -236,18 +240,27 @@ final class CorporateSiteLayoutController extends Controller
             'theme' => ['content_width' => 'wide', 'density' => 'comfortable', 'radius' => 'medium'],
             'components' => [],
             'page_templates' => [],
+            'template_library' => [],
+            'page_template_assignments' => [],
         ];
     }
 
     private function validateConfig(array $config): void
     {
-        $allowed = ['schema_version', 'header', 'sidebar', 'footer', 'theme', 'components', 'page_templates'];
+        $allowed = ['schema_version', 'header', 'sidebar', 'footer', 'theme', 'components', 'page_templates', 'template_library', 'page_template_assignments'];
         abort_if(array_diff(array_keys($config), $allowed) !== [], 422, 'Layout contains unsupported configuration keys.');
         abort_unless(($config['schema_version'] ?? null) === 1, 422, 'Unsupported layout schema version.');
         foreach (['header', 'sidebar', 'footer', 'theme'] as $key) {
             abort_unless(isset($config[$key]) && is_array($config[$key]), 422, 'Layout section '.$key.' is required.');
         }
-        abort_unless(is_array($config['components'] ?? null) && is_array($config['page_templates'] ?? null), 422, 'Components and page templates must be arrays.');
+        abort_unless(
+            is_array($config['components'] ?? null) &&
+            is_array($config['page_templates'] ?? null) &&
+            is_array($config['template_library'] ?? []) &&
+            is_array($config['page_template_assignments'] ?? []),
+            422,
+            'Components and page templates must be arrays.',
+        );
 
         $header = $config['header'];
         $sidebar = $config['sidebar'];
@@ -293,6 +306,27 @@ final class CorporateSiteLayoutController extends Controller
             foreach ($ids as $id) {
                 abort_unless(is_string($id) && in_array($id, $componentIds, true), 422, 'Page templates may reference only defined components.');
             }
+        }
+
+        $templateLibrary = $config['template_library'] ?? [];
+        abort_unless(count($templateLibrary) <= 50, 422, 'The reusable page template library is too large.');
+        foreach ($templateLibrary as $templateId => $ids) {
+            abort_unless(
+                is_string($templateId) && preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/D', $templateId) === 1,
+                422,
+                'Reusable page template identifiers must be lowercase slugs.',
+            );
+            abort_unless(is_array($ids) && count($ids) <= 50, 422, 'Reusable page template component list is invalid.');
+            foreach ($ids as $id) {
+                abort_unless(is_string($id) && in_array($id, $componentIds, true), 422, 'Reusable page templates may reference only defined components.');
+            }
+        }
+
+        $assignments = $config['page_template_assignments'] ?? [];
+        abort_unless(count($assignments) <= 100, 422, 'Too many reusable page template assignments.');
+        foreach ($assignments as $path => $templateId) {
+            abort_unless(is_string($path) && str_starts_with($path, '/') && !str_starts_with($path, '//'), 422, 'Page template assignment route must be a same-origin path.');
+            abort_unless(is_string($templateId) && array_key_exists($templateId, $templateLibrary), 422, 'Page template assignments must reference a saved reusable template.');
         }
 
         $encoded = json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

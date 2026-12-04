@@ -606,6 +606,26 @@ final class TenantResolutionTest extends TestCase
         // The user is a member of A only.
         $user->tenants()->attach($tenantA->id);
 
+        \MaaleArna\Arna\Core\Authorization\Models\PlatformApplication::query()->firstOrCreate(
+            ['slug' => 'portal'],
+            [
+                'name_am' => 'የባለአክሲዮኖች ፖርታል',
+                'name_en' => 'Shareholder Portal',
+                'domain' => 'portal.maalearna.com.et',
+                'is_active' => true,
+            ],
+        );
+        $portalAccess = Permission::query()->firstOrCreate(
+            ['slug' => 'app.portal.access'],
+            [
+                'name_am' => 'የባለአክሲዮኖች ፖርታል መዳረሻ',
+                'name_en' => 'Shareholder Portal application access',
+                'scope' => 'global',
+                'is_active' => true,
+            ],
+        );
+        $user->permissions()->attach($portalAccess->id);
+
         // Grant the `shareholder.view` permission via a platform-scoped
         // role. The role has `tenant_id = null`, so it applies in every
         // tenant the user is scoped to. This isolates the test from the

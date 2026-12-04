@@ -112,7 +112,7 @@ final class AuthorizationMiddleware
             [$type, $value] = $params;
         } elseif (count($params) === 1) {
             $value = $params[0];
-            $type = $this->inferCheckType($request);
+            $type = $this->inferCheckType($request, $value);
         } else {
             throw new AuthorizationException(
                 'Authorization middleware requires at least one parameter (a permission, role, or application slug).',
@@ -214,7 +214,7 @@ final class AuthorizationMiddleware
      *
      * @return string One of 'permission', 'role', 'application'.
      */
-    private function inferCheckType(Request $request): string
+    private function inferCheckType(Request $request, string $value): string
     {
         $route = $request->route();
 
@@ -224,14 +224,25 @@ final class AuthorizationMiddleware
                     continue;
                 }
 
-                if (str_starts_with($middleware, 'auth.permission')) {
-                    return 'permission';
+                [$alias, $arguments] = array_pad(explode(':', $middleware, 2), 2, '');
+                $type = match ($alias) {
+                    'auth.permission' => 'permission',
+                    'auth.role' => 'role',
+                    'auth.application' => 'application',
+                    default => null,
+                };
+
+                if ($type === null) {
+                    continue;
                 }
-                if (str_starts_with($middleware, 'auth.role')) {
-                    return 'role';
-                }
-                if (str_starts_with($middleware, 'auth.application')) {
-                    return 'application';
+
+                // Several authorization aliases share this middleware class.
+                // Match the current invocation's value instead of returning the
+                // first alias on the route, which may belong to a different check.
+                $parts = explode(',', $arguments);
+                $candidate = count($parts) >= 2 ? $parts[1] : $parts[0];
+                if ($candidate === $value) {
+                    return $type;
                 }
             }
         }

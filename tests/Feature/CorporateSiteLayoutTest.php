@@ -28,8 +28,23 @@ final class CorporateSiteLayoutTest extends TestCase
             ],
         );
         $user->permissions()->attach($permission->id);
+        $this->grantAdminApplicationAccess($user);
 
         return $user;
+    }
+
+
+    private function grantAdminApplicationAccess(User $user): void
+    {
+        \MaaleArna\Arna\Core\Authorization\Models\PlatformApplication::query()->firstOrCreate(
+            ['slug' => 'admin'],
+            ['name_am' => 'አስተዳደር', 'name_en' => 'Administration', 'domain' => 'admin.maalearna.com.et', 'is_active' => true],
+        );
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'app.admin.access'],
+            ['name_am' => 'የአስተዳደር መዳረሻ', 'name_en' => 'Administration application access', 'scope' => 'global', 'is_active' => true],
+        );
+        $user->permissions()->syncWithoutDetaching([$permission->id]);
     }
 
     private function config(): array
@@ -185,6 +200,93 @@ final class CorporateSiteLayoutTest extends TestCase
         $invalidTemplate = $this->config();
         $invalidTemplate['page_templates'] = ['/' => ['missing-component']];
         $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 0, 'config' => $invalidTemplate])->assertUnprocessable();
+    }
+
+
+    public function test_layout_accepts_only_registered_safe_reusable_block_types(): void
+    {
+        Sanctum::actingAs($this->reviewer());
+        $config = $this->config();
+        $config['components'] = [
+            ['id' => 'quote-1', 'type' => 'quote', 'visible' => true, 'content' => ['am' => ['body' => 'የተረጋገጠ ጥቅስ'], 'en' => ['body' => 'Verified quotation']]],
+            ['id' => 'notice-1', 'type' => 'notice', 'visible' => true, 'content' => ['am' => ['title' => 'ማስታወሻ'], 'en' => ['title' => 'Notice']]],
+            ['id' => 'spacer-1', 'type' => 'spacer', 'visible' => true],
+        ];
+
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $config,
+        ])->assertOk()
+            ->assertJsonPath('data.draft_config.components.0.type', 'quote')
+            ->assertJsonPath('data.draft_config.components.1.type', 'notice')
+            ->assertJsonPath('data.draft_config.components.2.type', 'spacer');
+
+        $unsafe = $config;
+        $unsafe['components'][0]['type'] = 'raw_html';
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 1,
+            'config' => $unsafe,
+        ])->assertUnprocessable();
+    }
+
+
+
+    public function test_named_page_templates_can_be_reused_by_multiple_published_routes(): void
+    {
+        Sanctum::actingAs($this->reviewer());
+        $config = $this->config();
+        $config['components'] = [
+            ['id' => 'hero-1', 'type' => 'hero', 'visible' => true],
+            ['id' => 'quote-1', 'type' => 'quote', 'visible' => true],
+        ];
+        $config['template_library'] = ['corporate-standard' => ['hero-1', 'quote-1']];
+        $config['page_template_assignments'] = [
+            '/am/about' => 'corporate-standard',
+            '/en/about' => 'corporate-standard',
+        ];
+
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $config,
+        ])->assertOk()
+            ->assertJsonPath('data.draft_config.template_library.corporate-standard.0', 'hero-1')
+            ->assertJsonPath('data.draft_config.page_template_assignments./am/about', 'corporate-standard')
+            ->assertJsonPath('data.draft_config.page_template_assignments./en/about', 'corporate-standard');
+
+        $invalid = $config;
+        $invalid['page_template_assignments']['/am/contact'] = 'missing-template';
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 1,
+            'config' => $invalid,
+        ])->assertUnprocessable();
+
+        $invalid = $config;
+        $invalid['template_library']['corporate-standard'][] = 'missing-component';
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 1,
+            'config' => $invalid,
+        ])->assertUnprocessable();
+    }
+
+
+    public function test_reusable_template_ids_and_assigned_routes_must_be_safe_same_origin_identifiers(): void
+    {
+        Sanctum::actingAs($this->reviewer());
+
+        $invalidId = $this->config();
+        $invalidId['template_library'] = ['Uppercase Template' => ['hero-1']];
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $invalidId,
+        ])->assertUnprocessable();
+
+        $externalRoute = $this->config();
+        $externalRoute['template_library'] = ['corporate-standard' => ['hero-1']];
+        $externalRoute['page_template_assignments'] = ['//external.example/path' => 'corporate-standard'];
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $externalRoute,
+        ])->assertUnprocessable();
     }
 
     public function test_layout_admin_endpoints_require_the_existing_corporate_content_permission(): void

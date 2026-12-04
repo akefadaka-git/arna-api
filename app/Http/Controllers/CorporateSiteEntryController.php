@@ -268,7 +268,7 @@ final class CorporateSiteEntryController extends Controller
                 'user_id' => $request->user()->id, 'tenant_id' => null,
                 'action' => 'corporate_site_entry.updated', 'resource_type' => 'corporate_site_entry',
                 'resource_id' => (string) $entry->id, 'old_values' => $old,
-                'new_values' => ['status' => $entry->status, 'version' => $entry->version],
+                'new_values' => ['status' => $entry->status, 'version' => $entry->version, 'changed_fields' => array_values(array_keys(collect($validated)->except('expected_version')->all()))],
                 'ip_address' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 1000),
                 'request_id' => null, 'metadata' => ['public_id' => $entry->public_id],
             ]);
@@ -288,6 +288,29 @@ final class CorporateSiteEntryController extends Controller
         return response()->json(['success' => true, 'data' => $query->paginate(30)]);
     }
 
+
+    public function history(Request $request, int $id): JsonResponse
+    {
+        $entry = CorporateSiteEntry::withTrashed()->findOrFail($id);
+        $history = AuditLog::query()
+            ->with('user:id,email')
+            ->whereNull('tenant_id')
+            ->where('resource_type', 'corporate_site_entry')
+            ->where('resource_id', (string) $entry->id)
+            ->latest('id')
+            ->paginate(50);
+        $history->getCollection()->transform(static fn (AuditLog $audit): array => [
+            'id' => $audit->id,
+            'action' => $audit->action,
+            'actor_id' => $audit->user_id,
+            'actor_email' => $audit->user?->email,
+            'created_at' => $audit->created_at?->toIso8601String(),
+            'old_values' => array_intersect_key($audit->old_values ?? [], array_flip(['version', 'status'])),
+            'new_values' => array_intersect_key($audit->new_values ?? [], array_flip(['version', 'status', 'changed_fields', 'moderation_note', 'scan_status'])),
+        ]);
+
+        return response()->json(['success' => true, 'data' => $history]);
+    }
 
     public function scanMedia(Request $request, int $id, CorporateMediaScanner $scanner): JsonResponse
     {
@@ -412,7 +435,7 @@ final class CorporateSiteEntryController extends Controller
                 'user_id' => $request->user()->id, 'tenant_id' => null,
                 'action' => 'corporate_site_entry.' . $decision,
                 'resource_type' => 'corporate_site_entry', 'resource_id' => (string) $entry->id,
-                'old_values' => $old, 'new_values' => ['status' => $entry->status, 'version' => $entry->version],
+                'old_values' => $old, 'new_values' => ['status' => $entry->status, 'version' => $entry->version, 'moderation_note' => $entry->moderation_note],
                 'ip_address' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 1000),
                 'request_id' => null, 'metadata' => ['public_id' => $entry->public_id, 'entry_type' => $entry->entry_type],
             ]);

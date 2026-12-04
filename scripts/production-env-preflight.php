@@ -106,13 +106,16 @@ foreach ([
 }
 
 $hosts = array_values(array_unique(array_filter(array_map('trim', explode(',', $require('SANCTUM_STATEFUL_DOMAINS'))))));
-$requiredHosts = ['app.maalearna.com.et', 'portal.maalearna.com.et'];
+$requiredHosts = ['app.maalearna.com.et', 'admin.maalearna.com.et', 'finance.maalearna.com.et', 'portal.maalearna.com.et'];
+if (in_array('www.maalearna.com.et', $hosts, true)) {
+    $failures[] = 'www.maalearna.com.et is a public CORS origin and must never be Sanctum stateful';
+}
 $sortedHosts = $hosts;
 $sortedRequiredHosts = $requiredHosts;
 sort($sortedHosts);
 sort($sortedRequiredHosts);
 if ($sortedHosts !== $sortedRequiredHosts) {
-    $failures[] = 'SANCTUM_STATEFUL_DOMAINS must contain exactly the two cookie-authenticated SPA hosts: app and portal';
+    $failures[] = 'SANCTUM_STATEFUL_DOMAINS must contain exactly the four cookie-authenticated SPA hosts: app, admin, finance and portal';
 }
 foreach ($hosts as $host) {
     if (str_contains($host, '://') || str_contains($host, '/') || str_contains($host, '*') || str_contains($host, ':')) {
@@ -146,5 +149,5 @@ if ($failures !== []) {
 }
 
 fwrite(STDOUT, "Production environment preflight: PASS\n");
-fwrite(STDOUT, "Validated PHP compatibility with composer.json (>=8.3 and <9.0), the executing runtime's required extensions, production mode, HTTPS API URL, non-debug mode, MySQL configuration, Laravel key format, secure session cookie controls, and the two approved Sanctum SPA stateful hosts plus nine independent browser CORS origins. Secret values were not displayed.\n");
+fwrite(STDOUT, "Validated PHP compatibility with composer.json (>=8.3 and <9.0), the executing runtime's required extensions, production mode, HTTPS API URL, non-debug mode, MySQL configuration, Laravel key format, secure session cookie controls, and the four approved Sanctum SPA stateful hosts plus nine independent browser CORS origins. Secret values were not displayed.\n");
 fwrite(STDOUT, "NOTE: This reports the PHP runtime executing the script (normally CLI); confirm it matches the domain's PHP-FPM runtime in Plesk.\n");

@@ -29,6 +29,7 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
             'email_verified_at' => now(),
         ]);
         $user->tenants()->attach($tenant->id);
+        $this->grantWorkspaceApplicationAccess($user);
 
         $application = PlatformApplication::create([
             'name_am' => 'Finance',
@@ -64,6 +65,19 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
         $user->roles()->attach($role->id);
 
         return [$user, $role, $permissions];
+    }
+
+    private function grantWorkspaceApplicationAccess(User $user): void
+    {
+        PlatformApplication::query()->firstOrCreate(
+            ['slug' => 'app'],
+            ['name_am' => 'ዓርና ወርክስፔስ', 'name_en' => 'ARNA Workspace', 'domain' => 'app.maalearna.com.et', 'is_active' => true],
+        );
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'app.app.access'],
+            ['name_am' => 'የወርክስፔስ መዳረሻ', 'name_en' => 'Workspace application access', 'scope' => 'global', 'is_active' => true],
+        );
+        $user->permissions()->syncWithoutDetaching([$permission->id]);
     }
 
     private function configuredEntity(Tenant $tenant, string $code = 'A4-ENTITY'): LegalEntity

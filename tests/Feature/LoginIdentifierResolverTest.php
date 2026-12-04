@@ -207,39 +207,35 @@ final class LoginIdentifierResolverTest extends TestCase
     #[Test]
     public function optional_domain_resolution_fails_closed_for_partial_schemas(): void
     {
-        Schema::dropIfExists('employees');
-        Schema::create('employees', function ($table): void {
-            $table->id();
-            $table->unsignedBigInteger('tenant_id');
-            $table->string('employee_number');
-            $table->unsignedBigInteger('user_id')->nullable();
-            $table->boolean('is_active')->default(true);
-        });
-
-        Schema::dropIfExists('wallets');
-        Schema::create('wallets', function ($table): void {
-            $table->id();
-            $table->unsignedBigInteger('tenant_id');
-            $table->string('wallet_number');
-            $table->unsignedBigInteger('shareholder_id');
-        });
+        // Simulate incomplete optional-domain schemas at the Schema facade
+        // boundary. Do not drop migrated tables: wallets is referenced by
+        // wallet_obligations and other aggregate child tables through FKs.
+        // Mock the Schema facade itself so every optional-domain inspection is
+        // intercepted without constructing a Schema Builder with a null connection.
+        Schema::shouldReceive('hasTable')->with('shareholders')->andReturn(false);
+        Schema::shouldReceive('hasTable')->with('shareholder_legacy_aliases')->andReturn(false);
+        Schema::shouldReceive('hasTable')->with('employees')->andReturn(true)->zeroOrMoreTimes();
+        foreach (['employee_number', 'user_id', 'is_active', 'tenant_id'] as $column) {
+            Schema::shouldReceive('hasColumn')
+                ->with('employees', $column)
+                ->andReturn(true)
+                ->zeroOrMoreTimes();
+        }
+        Schema::shouldReceive('hasColumn')
+            ->with('employees', 'deleted_at')
+            ->andReturn(false)
+            ->zeroOrMoreTimes();
+        Schema::shouldReceive('hasTable')->with('wallet_account_identifiers')->andReturn(true);
+        Schema::shouldReceive('hasColumns')
+            ->with('wallet_account_identifiers', ['tenant_id', 'wallet_id', 'account_number', 'is_active', 'deleted_at'])
+            ->andReturn(true);
+        Schema::shouldReceive('hasTable')->with('wallets')->andReturn(true);
+        Schema::shouldReceive('hasColumns')
+            ->with('wallets', ['id', 'tenant_id', 'shareholder_id', 'is_active'])
+            ->andReturn(false);
 
         $this->assertNull($this->resolver->resolve('EMP-000001', $this->tenant->id));
         $this->assertNull($this->resolver->resolve('WAL-000001', $this->tenant->id));
-
-        // Restore the migrated employee schema so later tests exercise the
-        // production-shaped table, not this deliberately incomplete fixture.
-        Schema::dropIfExists('employees');
-        Schema::create('employees', function ($table): void {
-            $table->id();
-            $table->unsignedBigInteger('tenant_id');
-            $table->string('employee_number', 64);
-            $table->unsignedBigInteger('user_id')->nullable();
-            $table->boolean('is_active')->default(true);
-            $table->timestamps();
-            $table->softDeletes();
-            $table->unique(['tenant_id', 'employee_number'], 'employees_tenant_number_unique');
-        });
     }
 
     #[Test]
@@ -267,6 +263,7 @@ final class LoginIdentifierResolverTest extends TestCase
         $this->assertSame($user->id, $result['user']->id);
         $this->assertNull($user->fresh()->default_tenant_id);
     }
+
     #[Test]
     public function active_employee_number_resolves_to_its_linked_user_within_the_requested_tenant(): void
     {
@@ -347,5 +344,4 @@ final class LoginIdentifierResolverTest extends TestCase
             $this->assertNull($this->resolver->resolve($row['number'], $this->tenant->id));
         }
     }
-
 }

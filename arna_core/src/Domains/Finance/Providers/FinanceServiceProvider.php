@@ -123,7 +123,7 @@ final class FinanceServiceProvider extends ServiceProvider
         }
 
         $routes = (array) config('finance.routes', []);
-        $middleware = (array) ($routes['middleware'] ?? ['api', 'auth:sanctum', 'tenant.membership']);
+        $middleware = (array) ($routes['middleware'] ?? ['api', 'auth:sanctum', 'tenant.membership', 'auth.application:finance']);
         $prefix = (string) ($routes['prefix'] ?? 'api/finance');
         $namePrefix = (string) ($routes['name_prefix'] ?? 'api.finance.');
 

@@ -67,6 +67,10 @@ final class AuditSecurityTest extends TestCase
         // Attach user to tenant.
         $this->user->tenants()->attach($this->tenant->id);
 
+        // Seed the canonical permission catalogue required by audit/file tests.
+        $applications = app(\Database\Seeders\ApplicationSeeder::class)->seed();
+        app(\Database\Seeders\PermissionSeeder::class)->seed($applications);
+
         // Verify required models exist to prevent fatal crashes.
         $this->ensureModelsExist();
     }
@@ -138,13 +142,23 @@ final class AuditSecurityTest extends TestCase
 
     private function grantPermission(string $slug): Permission
     {
-        $permission = Permission::factory()->create([
-            'slug' => $slug,
-            'scope' => 'tenant',
-            'tenant_id' => $this->tenant->id,
-        ]);
+        // The baseline permission catalogue is seeded before feature tests.
+        // Permission slugs are globally unique, so reuse the canonical
+        // tenant-scoped catalogue row instead of inserting a duplicate slug
+        // for each test tenant.
+        $permission = Permission::query()->where('slug', $slug)->first();
 
-        $this->user->permissions()->attach($permission->id);
+        $this->assertNotNull(
+            $permission,
+            sprintf('Expected seeded permission [%s] to exist.', $slug)
+        );
+        $this->assertSame(
+            'tenant',
+            $permission->scope,
+            sprintf('Expected permission [%s] to be tenant-scoped.', $slug)
+        );
+
+        $this->user->permissions()->syncWithoutDetaching([$permission->id]);
 
         return $permission;
     }
