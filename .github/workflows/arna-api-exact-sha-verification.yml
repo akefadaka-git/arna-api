@@ -126,10 +126,12 @@ jobs:
           test -x vendor/bin/phpunit
           grep -F '<env name="DB_CONNECTION"          value="sqlite" force="true"/>' phpunit.xml
           grep -F '<env name="DB_DATABASE"            value=":memory:" force="true"/>' phpunit.xml
-          vendor/bin/phpunit --stop-on-failure --display-errors --testdox \
-            --exclude-group=isolated-shareholder-migration \
-            --exclude-group=isolated-finance-mysql \
-            --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
+          echo "Full-suite database: sqlite (:memory:)"
+          DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_FOREIGN_KEYS=true \
+            vendor/bin/phpunit --stop-on-failure --display-errors --testdox \
+              --exclude-group=isolated-shareholder-migration \
+              --exclude-group=isolated-finance-mysql \
+              --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
 
       - name: Run focused SSO, application-boundary and Finance acceptance on MySQL
         shell: bash
