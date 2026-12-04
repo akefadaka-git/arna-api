@@ -75,6 +75,8 @@ jobs:
         with:
           ref: ${{ steps.target.outputs.sha }}
           persist-credentials: false
+      - name: Create runner-local environment file
+        run: touch .env
       - name: Verify exact tested revision
         run: |
           test "$(git rev-parse HEAD)" = "${{ steps.target.outputs.sha }}"

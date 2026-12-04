@@ -134,8 +134,12 @@ final class ShareSubscriptionIdempotencyMySqlConcurrencyTest extends TestCase
             tempnam(sys_get_temp_dir(), 'arna-sub-idem-result-'),
             tempnam(sys_get_temp_dir(), 'arna-sub-idem-result-'),
         ];
+        $insertReady = [
+            tempnam(sys_get_temp_dir(), 'arna-sub-idem-insert-ready-'),
+            tempnam(sys_get_temp_dir(), 'arna-sub-idem-insert-ready-'),
+        ];
         @unlink($release);
-        foreach (array_merge($ready, $results) as $path) {
+        foreach (array_merge($ready, $results, $insertReady) as $path) {
             @unlink($path);
         }
 
@@ -162,6 +166,21 @@ final class ShareSubscriptionIdempotencyMySqlConcurrencyTest extends TestCase
                         }
 
                         $actor = User::query()->findOrFail((int) $fixture['actor_id']);
+                        if ($keyType === 'conflicting-request') {
+                            ShareSubscription::creating(function () use ($index, $insertReady): void {
+                                file_put_contents($insertReady[$index], 'ready');
+                                $insertDeadline = microtime(true) + 20;
+                                while (
+                                    (!is_file($insertReady[0]) || !is_file($insertReady[1]))
+                                    && microtime(true) < $insertDeadline
+                                ) {
+                                    usleep(10000);
+                                }
+                                if (!is_file($insertReady[0]) || !is_file($insertReady[1])) {
+                                    throw new RuntimeException('Timed out synchronizing competing idempotency inserts.');
+                                }
+                            });
+                        }
                         $subscription = app(SubscriptionService::class)->createDraft(
                             (int) $fixture['tenant_id'],
                             $actor,
@@ -214,7 +233,7 @@ final class ShareSubscriptionIdempotencyMySqlConcurrencyTest extends TestCase
             }
             DB::purge();
             @unlink($release);
-            foreach (array_merge($ready, $results) as $path) {
+            foreach (array_merge($ready, $results, $insertReady) as $path) {
                 @unlink($path);
             }
         }
