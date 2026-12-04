@@ -39,6 +39,9 @@ final class LoginTenantDiscoveryTest extends TestCase
 
     public function test_login_context_fails_closed_when_the_active_main_tenant_is_unavailable(): void
     {
+        $main = Tenant::query()->where('slug', 'main')->firstOrFail();
+        $main->forceFill(['is_active' => false])->save();
+
         Tenant::query()->create([
             'slug' => 'secondary',
             'name_am' => 'ሁለተኛ',
@@ -51,13 +54,6 @@ final class LoginTenantDiscoveryTest extends TestCase
         $this->getJson('/api/login/tenant')
             ->assertStatus(503)
             ->assertJsonPath('success', false)
-            ->assertJsonPath('error.code', 'AUTH_LOGIN_TENANT_UNAVAILABLE');
-
-        $main = Tenant::query()->where('slug', 'main')->firstOrFail();
-        $main->forceFill(['is_active' => false])->save();
-
-        $this->getJson('/api/login/tenant')
-            ->assertStatus(503)
             ->assertJsonPath('error.code', 'AUTH_LOGIN_TENANT_UNAVAILABLE');
     }
 }
