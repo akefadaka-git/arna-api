@@ -1,6 +1,6 @@
 # ARNA Corporate Publishing Platform — A1/A2 Reconciliation and A3 Delivery
 
-**Status:** A1 reconciliation and A2 contract established. A3 foundation implemented on `feat/public-corporate-platform`. A4 verification is separate.
+**Status:** Corporate publishing foundation is present on `main`. This document records the A1/A2 decisions, A3 implementation boundaries and scanner-verification contract. Editorial baseline corrections are maintained separately on the current-main integration branch; A4 verification remains separate.
 
 ## A1 findings and reuse
 
@@ -50,8 +50,20 @@ Protected administration (Sanctum + `public-content.review`):
 ### Runtime configuration
 - `CORPORATE_SITE_URL`: canonical public website origin used in sitemap URLs.
 - `CORPORATE_MEDIA_SCANNER_URL`: trusted HTTPS malware-scanner endpoint accepting multipart `file` and `reference`, returning `status=clean|infected`.
-- `CORPORATE_MEDIA_SCANNER_TOKEN`: scanner bearer credential.
-- Missing or unavailable scanner keeps media quarantined.
+- `CORPORATE_MEDIA_SCANNER_TOKEN`: scanner bearer credential. This authenticates the API request and is not a signing key.
+- `CORPORATE_MEDIA_SCANNER_PUBLIC_KEY`: base64-encoded 32-byte Ed25519 public key pinned by the API to verify scanner verdicts. This is public verification material, not a secret.
+- Missing or unavailable scanner, missing verification key, malformed signature, mismatched file/reference, or failed signature verification keeps media quarantined.
+
+The scanner response must contain `status` (`clean` or `infected`) and a base64-encoded detached Ed25519 `signature`. The signature is verified over this exact UTF-8 message, using LF separators and no trailing newline:
+
+```text
+ARNA-CORPORATE-MEDIA-SCAN-V1
+{status}
+{reference}
+{sha256}
+```
+
+`sha256` is the lowercase hexadecimal SHA-256 digest of the exact quarantined file bytes; `reference` is the scan request reference. The signature binds the verdict to both the reference and file content. The bearer token authenticates the request only and must never be reused as the response-signing key. The API verifies the signature against the configured Ed25519 public key and fails closed when verification is unavailable or invalid.
 
 ## Explicit A3 limitations (not to be reported as delivered)
 

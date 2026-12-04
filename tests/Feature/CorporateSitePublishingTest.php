@@ -780,6 +780,27 @@ final class CorporateSitePublishingTest extends TestCase
         $community = collect($home->sections)->first(fn (array $section): bool => ($section['type'] ?? null) === 'community_responsibility');
         self::assertCount(4, $community['content']['am']['items'] ?? []);
         self::assertCount(4, $community['content']['en']['items'] ?? []);
+
+        $businessAreas = collect($home->sections)->first(fn (array $section): bool => ($section['type'] ?? null) === 'business_areas');
+        self::assertSame('የግብርና ዘርፍ', $businessAreas['content']['am']['items'][0]['title'] ?? null);
+        self::assertSame('Agriculture', $businessAreas['content']['en']['items'][0]['title'] ?? null);
+
+        foreach (CorporateSitePage::query()->get() as $seededPage) {
+            $amharicCopy = json_encode([
+                $seededPage->translations['am'] ?? [],
+                collect($seededPage->sections ?? [])->map(fn (array $section): array => $section['content']['am'] ?? [])->all(),
+                $seededPage->seo['am'] ?? [],
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+            self::assertStringNotContainsString('ኩባንያ', $amharicCopy);
+        }
+
+        $homepageEnglish = json_encode([
+            $home->translations['en'] ?? [],
+            collect($home->sections)->map(fn (array $section): array => $section['content']['en'] ?? [])->all(),
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        self::assertStringContainsString('Share Company’s bylaws', $homepageEnglish);
+        self::assertStringContainsString('do not establish that every listed activity is currently operational', $homepageEnglish);
+
         self::assertSame('draft', $home->status);
         $this->getJson('/api/public/site/home?locale=am')->assertJsonPath('data', null);
     }

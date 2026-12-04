@@ -63,13 +63,13 @@ final class CorporateSiteBaselineSeeder extends Seeder
         $amAddress = 'ኮይቤ ቀበሌ፣ ማሌ ወረዳ፣ ደቡብ ኦሞ ዞን፣ ኢትዮጵያ';
         $enAddress = 'Koybe Kebele, Maale Woreda, South Omo Zone, Ethiopia';
 
-        $visionAm = 'በ2036 ዓ.ም በቴክኖሎጂ አጠቃቀም፣ በኢኮኖሚ አቅም እና በተደራሺነት በኢትዮጵያ ላይ ተወዳዳሪ ከከፍተኛ 10 ድርጅቶች ውስጥ መግባት ነው።';
+        $visionAm = 'በ2036 ዓ.ም በቴክኖሎጂ አጠቃቀም፣ በኢኮኖሚ አቅም እና በተደራሽነት ከኢትዮጵያ ከፍተኛ 10 ተወዳዳሪ ድርጅቶች መካከል መመደብ ነው።';
         $visionEn = 'By 2036 E.C., to rank among Ethiopia’s ten leading competitive enterprises in technology adoption, economic capacity and accessibility.';
-        $missionAm = 'በየጊዜው እያደገና እየተሻሻለ የመጣውን የቴክኖሎጂ ውጤቶችን በማወቅ የማኅበረሰቡን ፍላጎት ለሟሟላት በገበያ ጥናትና አዋጭነቱ በተረጋገጡ የንግድ ዘርፎች በመሳተፍ አክሲዮን ማኅበሩን በሁሉም ዘርፍ ተመራጭ ለማድረግ መሥራት ነው።';
+        $missionAm = 'በየጊዜው የሚያድጉና የሚሻሻሉ የቴክኖሎጂ ውጤቶችን በመጠቀም፣ የማኅበረሰቡን ፍላጎት ለማሟላት የገበያ ጥናት በማካሄድና አዋጭነታቸው በተረጋገጡ የንግድ ዘርፎች በመሳተፍ፣ ማኅበሩን በሚሠራባቸው ዘርፎች ተመራጭ ለማድረግ መሥራት ነው።';
         $missionEn = 'To understand and apply evolving technologies, meet community needs through market research and participation in commercially viable business sectors, and work to make the Share Company a preferred choice across its fields of activity.';
 
-        $purposeAm = 'የኩባንያው መተዳደሪያ ደንብ በግብርና፣ በማዕድን፣ በማኑፋክቸሪንግ፣ በኮንስትራክሽን፣ በንግድ፣ በትራንስፖርት፣ በፋይናንስ ነክ ዘርፎች፣ በሪል እስቴትና በአገልግሎቶች የተለያዩ የንግድ ዓላማዎችን ይዘረዝራል። እነዚህ የመተዳደሪያ ደንብ ዓላማዎች ሁሉም ዘርፎች በአሁኑ ጊዜ እየሠሩ መሆናቸውን አያመለክቱም።';
-        $purposeEn = 'The Company’s bylaws describe a diversified corporate purpose spanning agriculture, mining, manufacturing, construction, trade, transportation, finance-related sectors, real estate and services. These bylaw purposes do not mean that every listed activity is currently operational.';
+        $purposeAm = 'የማኅበሩ መተዳደሪያ ደንብ በግብርና፣ በማዕድን፣ በማምረቻ፣ በግንባታ፣ በንግድ፣ በትራንስፖርት፣ በፋይናንስ ነክ ዘርፎች፣ በሪል እስቴትና በአገልግሎቶች የተለያዩ የንግድ ዓላማዎችን ይዘረዝራል። እነዚህ የመተዳደሪያ ደንብ ዓላማዎች የተዘረዘሩት ዘርፎች በሙሉ በአሁኑ ጊዜ እየተከናወኑ መሆናቸውን አያመለክቱም።';
+        $purposeEn = 'The Share Company’s bylaws describe a diversified corporate purpose spanning agriculture, mining, manufacturing, construction, trade, transportation, finance-related sectors, real estate and services. These bylaw purposes do not establish that every listed activity is currently operational.';
 
         $valuesAm = [
             ['title' => 'ሐቀኝነት', 'body' => 'በሁሉም ግንኙነቶች ከፍተኛ የሥነ ምግባር መርሆዎችን መጠበቅና በታማኝነት መሥራት።'],
@@ -85,9 +85,9 @@ final class CorporateSiteBaselineSeeder extends Seeder
         ];
 
         $businessAm = [
-            'የግብርና ሥራዎች', 'የማዕድን ሥራዎች', 'የማኑፋክቸሪንግ ሥራዎች',
-            'የኮንስትራክሽን ሥራዎች', 'የጅምላ ንግድ፣ ሆቴልና ሬስቶራንት፣ አስመጪነትና ላኪነት',
-            'የትራንስፖርት ሥራዎች', 'ፋይናንስ፣ ኢንሹራንስ፣ ሪል እስቴትና ንግድ',
+            'የግብርና ዘርፍ', 'የማዕድን ዘርፍ', 'የማምረቻ ዘርፍ',
+            'የግንባታ ዘርፍ', 'የጅምላ ንግድ፣ ሆቴልና ሬስቶራንት፣ አስመጪና ላኪ ንግድ',
+            'የትራንስፖርት ዘርፍ', 'ፋይናንስ፣ ኢንሹራንስ፣ ሪል እስቴትና ንግድ',
             'ማኅበረሰባዊ፣ ማኅበራዊና የግል አገልግሎቶች',
         ];
         $businessEn = [
@@ -97,7 +97,7 @@ final class CorporateSiteBaselineSeeder extends Seeder
             'Community, social and personal services',
         ];
 
-        $communityAm = 'የማኅበረሰብ ኃላፊነት የኩባንያው ቋሚ ተቋማዊ ትኩረት ነው። ቅድሚያ የሚሰጣቸው ዘርፎች ትምህርትና የክህሎት ልማት፣ የማኅበረሰብ ጤናና ደህንነት፣ የአካባቢ ጥበቃ፣ እንዲሁም የአካባቢ ኢኮኖሚ ዕድሎችና ዘላቂ ኑሮ መሻሻል ናቸው። እነዚህ ቅድሚያዎች የተወሰነ ፕሮጀክት በአሁኑ ጊዜ እየተካሄደ መሆኑን አያመለክቱም።';
+        $communityAm = 'የማኅበረሰብ ኃላፊነት የማኅበሩ ቋሚ ተቋማዊ ቅድሚያ ነው። ቅድሚያ የሚሰጣቸው ዘርፎች ትምህርትና የክህሎት ልማት፣ የማኅበረሰብ ጤናና ደህንነት፣ የአካባቢ ጥበቃ፣ እንዲሁም የአካባቢ ኢኮኖሚ ዕድሎችና ዘላቂ ኑሮ መሻሻል ናቸው። እነዚህ ቅድሚያዎች የተወሰነ ፕሮጀክት በአሁኑ ጊዜ እየተካሄደ መሆኑን አያመለክቱም።';
         $communityItemsAm = [
             ['kind' => 'priority', 'title' => 'ትምህርትና የክህሎት ልማት', 'body' => 'የትምህርትና የክህሎት እድገትን መደገፍ።'],
             ['kind' => 'priority', 'title' => 'የማኅበረሰብ ጤናና ደህንነት', 'body' => 'የማኅበረሰብ ጤናና ደህንነትን ማበረታታት።'],
@@ -113,11 +113,11 @@ final class CorporateSiteBaselineSeeder extends Seeder
 
         $communityEn = 'Community Responsibility is a permanent institutional priority. Its focus areas include education and skills development, community health and well-being, environmental care, and local economic opportunity and sustainable livelihoods. These priorities do not imply that a specific project is currently underway.';
 
-        $governanceAm = 'የዳይሬክተሮች ቦርድ በመተዳደሪያ ደንቡና በሚመለከታቸው የኩባንያ ውሳኔዎች መሠረት የስትራቴጂ አቅጣጫንና ቁጥጥርን ይመራል። የአሁኑ የቦርድ አባላት ስም፣ የሥራ ዘመንና የሙያ መግለጫ የሚታተመው ከኩባንያው ወቅታዊ መዝገብ ተረጋግጦ ሲፈቀድ ብቻ ነው።';
-        $governanceEn = 'The Board of Directors provides strategic direction and oversight under the Company’s bylaws and applicable corporate decisions. Names, terms and biographies of current directors will be published only after verification against current company records and approval for public release.';
+        $governanceAm = 'የዳይሬክተሮች ቦርድ በመተዳደሪያ ደንቡና በሚመለከታቸው የማኅበሩ ውሳኔዎች መሠረት የስትራቴጂ አቅጣጫንና ቁጥጥርን ይመራል። የአሁኑ የቦርድ አባላት ስም፣ የሥራ ዘመንና የሙያ መግለጫ የሚታተመው ከማኅበሩ ወቅታዊ መዝገብ ተረጋግጦ ሲፈቀድ ብቻ ነው።';
+        $governanceEn = 'The Board of Directors provides strategic direction and oversight under the Share Company’s bylaws and applicable corporate decisions. Names, terms and biographies of current directors will be published only after verification against current Share Company records and approval for public release.';
 
-        $disclosureAm = 'ይህ ድረ ገጽ የኩባንያውን የተረጋገጠ ይፋዊ መረጃ ለማቅረብ የተዘጋጀ ነው። የምዝገባ ቁጥር፣ የፈቃድና የማረጋገጫ ዝርዝሮች፣ የተመረመሩ የፋይናንስ መግለጫዎችና የተወሰኑ የመንግሥት ተቋማት ግንኙነቶች ተገቢው ሰነድ ተረጋግጦ ለሕዝብ እንዲታይ ከተፈቀደ በኋላ ብቻ ይታተማሉ። የድረ ገጹ መግለጫዎች የመንግሥት ድጋፍ ወይም የማረጋገጫ ማስረጃ አይደሉም።';
-        $disclosureEn = 'This website is intended to provide verified public information about the Company. Registration numbers, licences and permits, audited financial statements, and specific government-body relationships will be published only after the supporting records have been verified and public disclosure has been approved. Website statements do not constitute government endorsement or regulatory certification.';
+        $disclosureAm = 'ይህ ድረ ገጽ የማኅበሩን የተረጋገጠ ይፋዊ መረጃ ለማቅረብ የተዘጋጀ ነው። የምዝገባ ቁጥር፣ የፈቃድና የማረጋገጫ ዝርዝሮች፣ የተመረመሩ የፋይናንስ መግለጫዎችና የተወሰኑ የመንግሥት ተቋማት ግንኙነቶች ተገቢው ሰነድ ተረጋግጦ ለሕዝብ እንዲታይ ከተፈቀደ በኋላ ብቻ ይታተማሉ። የድረ ገጹ መግለጫዎች የመንግሥት ድጋፍ ወይም የማረጋገጫ ማስረጃ አይደሉም።';
+        $disclosureEn = 'This website is intended to provide verified public information about the Share Company. Registration numbers, licences and permits, audited financial statements, and specific government-body relationships will be published only after the supporting records have been verified and public disclosure has been approved. Website statements do not constitute government endorsement or regulatory certification.';
 
         $contactAm = 'ዋና መሥሪያ ቤት፦ ' . $amAddress . '። ለአጠቃላይ ጥያቄ፣ ለኢንቨስትመንት፣ ለአጋርነት ወይም ለሚዲያ ግንኙነት የድረ ገጹን የጥያቄ ቅጽ ይጠቀሙ።';
         $contactEn = 'Head office: ' . $enAddress . '. For general, investment, partnership or media inquiries, use the website contact form.';
@@ -145,7 +145,7 @@ final class CorporateSiteBaselineSeeder extends Seeder
                 'am' => ['items' => $communityItemsAm],
                 'en' => ['items' => $communityItemsEn],
             ]),
-            $section('text', 'የኩባንያ አስተዳደር', $governanceAm, 'Corporate governance', $governanceEn),
+            $section('text', 'የማኅበሩ አስተዳደር', $governanceAm, 'Corporate governance', $governanceEn),
             $section('text', 'ይፋዊ መግለጫዎች', $disclosureAm, 'Public disclosures', $disclosureEn),
         ];
 
@@ -174,8 +174,8 @@ final class CorporateSiteBaselineSeeder extends Seeder
             [
                 'page_key' => 'vision-mission-values', 'slug_am' => 'ራዕይ-ተልዕኮ-እሴቶች', 'slug_en' => 'vision-mission-values',
                 'translations' => [
-                    'am' => ['title' => 'ራዕይ፣ ተልዕኮና እሴቶች', 'summary' => 'የኩባንያው ራዕይ፣ ተልዕኮ፣ ስትራቴጂና ዋና እሴቶች።', 'body' => $visionAm . ' ' . $missionAm],
-                    'en' => ['title' => 'Vision, Mission and Values', 'summary' => 'The Company’s Owner-provided vision, mission, strategy and core values.', 'body' => $visionEn . ' ' . $missionEn],
+                    'am' => ['title' => 'ራዕይ፣ ተልዕኮና እሴቶች', 'summary' => 'የማኅበሩ ራዕይ፣ ተልዕኮ፣ ስትራቴጂና ዋና እሴቶች።', 'body' => $visionAm . ' ' . $missionAm],
+                    'en' => ['title' => 'Vision, Mission and Values', 'summary' => 'The Share Company’s Owner-provided vision, mission, strategy and core values.', 'body' => $visionEn . ' ' . $missionEn],
                 ],
                 'sections' => [
                     $section('text', 'ራዕይ', $visionAm, 'Vision', $visionEn),
@@ -191,7 +191,7 @@ final class CorporateSiteBaselineSeeder extends Seeder
                 'page_key' => 'business-areas', 'slug_am' => 'የንግድ-ዘርፎች', 'slug_en' => 'business-areas',
                 'translations' => [
                     'am' => ['title' => 'የንግድ ዓላማዎች', 'summary' => 'በመተዳደሪያ ደንቡ የተዘረዘሩ የንግድ ዓላማዎች።', 'body' => $purposeAm],
-                    'en' => ['title' => 'Business Areas', 'summary' => 'Business purposes listed in the Company’s bylaws.', 'body' => $purposeEn],
+                    'en' => ['title' => 'Business Areas', 'summary' => 'Business purposes listed in the Share Company’s bylaws.', 'body' => $purposeEn],
                 ],
                 'sections' => [$section('business_areas', 'በመተዳደሪያ ደንብ የተዘረዘሩ ዘርፎች', $purposeAm, 'Bylaw-stated business areas', $purposeEn, [
                     'am' => ['items' => array_map(static fn (string $value): array => ['title' => $value], $businessAm)],
@@ -202,7 +202,7 @@ final class CorporateSiteBaselineSeeder extends Seeder
             [
                 'page_key' => 'governance', 'slug_am' => 'አስተዳደር', 'slug_en' => 'governance',
                 'translations' => [
-                    'am' => ['title' => 'አስተዳደርና አመራር', 'summary' => 'የኩባንያው አስተዳደር መርሆዎችና የይፋ መረጃ ማሳያ።', 'body' => $governanceAm],
+                    'am' => ['title' => 'አስተዳደርና አመራር', 'summary' => 'የማኅበሩ አስተዳደር መርሆዎችና የይፋ መረጃ ማሳያ።', 'body' => $governanceAm],
                     'en' => ['title' => 'Governance and Leadership', 'summary' => 'Corporate governance principles and approved leadership disclosures.', 'body' => $governanceEn],
                 ],
                 'sections' => [$section('text', 'የዳይሬክተሮች ቦርድ', $governanceAm, 'Board of Directors', $governanceEn)],
@@ -211,8 +211,8 @@ final class CorporateSiteBaselineSeeder extends Seeder
             [
                 'page_key' => 'community-responsibility', 'slug_am' => 'ማኅበረሰባዊ-ኃላፊነት', 'slug_en' => 'community-responsibility',
                 'translations' => [
-                    'am' => ['title' => 'ማኅበረሰባዊ ኃላፊነት', 'summary' => 'የኩባንያው ቋሚ ማኅበረሰባዊ ቅድሚያዎች።', 'body' => $communityAm],
-                    'en' => ['title' => 'Community Responsibility', 'summary' => 'The Company’s permanent community responsibility priorities.', 'body' => $communityEn],
+                    'am' => ['title' => 'ማኅበረሰባዊ ኃላፊነት', 'summary' => 'የማኅበሩ ቋሚ ማኅበረሰባዊ ቅድሚያዎች።', 'body' => $communityAm],
+                    'en' => ['title' => 'Community Responsibility', 'summary' => 'The Share Company’s permanent community responsibility priorities.', 'body' => $communityEn],
                 ],
                 'sections' => [$section('community_responsibility', 'ቋሚ ቅድሚያዎች', $communityAm, 'Permanent priorities', $communityEn, [
                     'am' => ['items' => $communityItemsAm],
@@ -223,7 +223,7 @@ final class CorporateSiteBaselineSeeder extends Seeder
             [
                 'page_key' => 'public-disclosures', 'slug_am' => 'ይፋዊ-መግለጫዎች', 'slug_en' => 'public-disclosures',
                 'translations' => [
-                    'am' => ['title' => 'ይፋዊ መግለጫዎች', 'summary' => 'የኩባንያው የሕዝብ መረጃ ማሳያና የማስረጃ መርሆዎች።', 'body' => $disclosureAm],
+                    'am' => ['title' => 'ይፋዊ መግለጫዎች', 'summary' => 'የማኅበሩ የሕዝብ መረጃ ማሳያና የማስረጃ መርሆዎች።', 'body' => $disclosureAm],
                     'en' => ['title' => 'Public Disclosures', 'summary' => 'Public information and evidence standards for corporate disclosures.', 'body' => $disclosureEn],
                 ],
                 'sections' => [$section('text', 'የመግለጫ መርሆዎች', $disclosureAm, 'Disclosure principles', $disclosureEn)],
