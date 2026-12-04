@@ -10,7 +10,7 @@ Audit branch: audit/arna-repository-consolidation-2026-11-04
 
 - Recursive Git tree complete (GitHub reports truncated=false).
 - 747 tracked files.
-- 526 files under mases_core/src.
+- 526 files under arna_core/src.
 - 42 open pull requests and 55 branches at the audit baseline.
 - No production files or data have been changed by this audit.
 
@@ -21,7 +21,7 @@ Audit branch: audit/arna-repository-consolidation-2026-11-04
 
 ## High-confidence legacy candidates — not yet deleted
 
-- mases_core/src/Providers/MasesCoreServiceProvider.php is not in bootstrap/providers.php. Its own implementation loads migration directories under mases_core/src/Migrations/{Platform,Shareholder,Finance,Hr,Arna,Ai,File}, which do not match the current domain-owned migration layout. The active CoreServiceProvider is registered and owns current Core bindings/listeners. Confirm there are no external runtime references before retiring this legacy provider.
+- arna_core/src/Providers/ArnaCoreServiceProvider.php is not in bootstrap/providers.php. Its own implementation loads migration directories under arna_core/src/Migrations/{Platform,Shareholder,Finance,Hr,Arna,Ai,File}, which do not match the current domain-owned migration layout. The active CoreServiceProvider is registered and owns current Core bindings/listeners. Confirm there are no external runtime references before retiring this legacy provider.
 - app/Providers/EventServiceProvider.php is not registered in bootstrap/providers.php. It duplicates login/logout audit listener registration that is explicitly handled by the registered CoreServiceProvider. Confirm exact event mappings and tests before deletion.
 - routes/web.php exposes the Laravel welcome view at /. This may be an intentional API-root landing route or unused scaffold; preserve pending deployment/route ownership verification.
 - resources/views/welcome.blade.php and root index.html require deployment-path review before any removal.

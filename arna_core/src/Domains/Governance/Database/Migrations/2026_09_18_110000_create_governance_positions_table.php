@@ -336,7 +336,7 @@ declare(strict_types=1);
  *
  *   · Via phpMyAdmin:
  *         SELECT * FROM information_schema.TABLES
- *         WHERE TABLE_SCHEMA = 'mases'
+ *         WHERE TABLE_SCHEMA = 'arna'
  *           AND TABLE_NAME = 'governance_positions';
  *     → one row returned
  *

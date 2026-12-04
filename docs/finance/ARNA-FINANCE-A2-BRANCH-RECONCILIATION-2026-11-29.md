@@ -152,7 +152,7 @@ PR references:
 
 ### 5.1 Legacy accounting/CoA/reporting family — selective reference only
 
-These API branches contain accounting ledger, CoA, control-account ownership, cash-flow, financial-statement, and year-end close work. They are substantially behind current API main and use legacy `mases_core/src/` paths; do not merge wholesale.
+These API branches contain accounting ledger, CoA, control-account ownership, cash-flow, financial-statement, and year-end close work. They are substantially behind current API main and use legacy `arna_core/src/` paths; do not merge wholesale.
 
 | Branch | Exact head SHA | Ahead / behind API main | Candidate material |
 |---|---|---:|---|
@@ -287,7 +287,7 @@ Status labels: **Current foundation** = verified by source inventory on current 
 
 - API PR #247 exact-SHA MySQL/clean-install pass: NOT ESTABLISHED.
 - App PR #150 type-check/build pass: NOT ESTABLISHED.
-- Legacy `mases_core/src/` branches: no current-main exact-SHA verification established by this A2 record.
+- Legacy `arna_core/src/` branches: no current-main exact-SHA verification established by this A2 record.
 - D12 Treasury: candidate requirements document only; not A1 approved.
 - Production data, bank/provider systems, production migrations, real financial postings and deployment: NOT TESTED / NOT AUTHORIZED.
 
