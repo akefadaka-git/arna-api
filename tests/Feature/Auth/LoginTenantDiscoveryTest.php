@@ -15,7 +15,7 @@ final class LoginTenantDiscoveryTest extends TestCase
 
     public function test_public_login_context_returns_only_the_active_main_tenant_identity(): void
     {
-        $main = Tenant::query()->where('slug', 'main')->firstOrFail();
+        $main = Tenant::query()->firstOrCreate(['slug' => 'main'], TenantProfile::ROW);
         Tenant::query()->create([
             'slug' => 'secondary',
             'name_am' => 'ሁለተኛ',
@@ -39,7 +39,7 @@ final class LoginTenantDiscoveryTest extends TestCase
 
     public function test_login_context_fails_closed_when_the_active_main_tenant_is_unavailable(): void
     {
-        $main = Tenant::query()->where('slug', 'main')->firstOrFail();
+        $main = Tenant::query()->firstOrCreate(['slug' => 'main'], TenantProfile::ROW);
         $main->forceFill(['is_active' => false])->save();
 
         Tenant::query()->create([
