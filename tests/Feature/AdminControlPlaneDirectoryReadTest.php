@@ -19,11 +19,17 @@ final class AdminControlPlaneDirectoryReadTest extends TestCase
 
     private function grantThroughPlatformRole(User $user, string $slug): void
     {
-        $permission = Permission::factory()->create([
-            'slug' => $slug,
-            'scope' => 'global',
-            'is_active' => true,
-        ]);
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => $slug],
+            [
+                'name_am' => 'የሙከራ ፈቃድ',
+                'name_en' => 'Test Permission',
+                'category' => 'platform_admin',
+                'scope' => 'global',
+                'is_active' => true,
+                'is_system' => false,
+            ],
+        );
         $role = Role::query()->create([
             'name_am' => 'የሙከራ ሚና',
             'name_en' => 'Test Platform Role',
@@ -54,7 +60,7 @@ final class AdminControlPlaneDirectoryReadTest extends TestCase
     public function test_global_rbac_read_lists_permissions_and_roles(): void
     {
         $actor = User::factory()->create();
-        $this->grant($actor, 'platform.rbac.read');
+        $this->grantThroughPlatformRole($actor, 'platform.rbac.read');
         $permission = Permission::factory()->create([
             'slug' => 'directory.example.read',
             'scope' => 'global',
@@ -79,7 +85,7 @@ final class AdminControlPlaneDirectoryReadTest extends TestCase
         $actor = User::factory()->create();
         $member = User::factory()->create();
         $tenant = Tenant::factory()->create();
-        $this->grant($actor, 'platform.tenancy.read');
+        $this->grantThroughPlatformRole($actor, 'platform.tenancy.read');
         $tenant->users()->attach($member->id, [
             'status' => TenantMembership::STATUS_ACTIVE,
             'joined_at' => now(),
