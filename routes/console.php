@@ -9,6 +9,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rules\Password as PasswordRule;
+use Database\Seeders\Data\BootstrapUsers;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Audit\Models\AuditLog;
 use MaaleArna\Arna\Core\Domains\PublicContent\Models\CorporateSitePage;
@@ -59,6 +63,115 @@ use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+Artisan::command('arna:bootstrap-password {username=superadmin}', function (string $username): int {
+    if (! $this->input->isInteractive()) {
+        $this->error('Run this command from an interactive server terminal.');
+        return 1;
+    }
+
+    $accounts = [
+        BootstrapUsers::SUPER_ADMIN['username'] => BootstrapUsers::SUPER_ADMIN,
+        BootstrapUsers::PLATFORM_ADMIN['username'] => BootstrapUsers::PLATFORM_ADMIN,
+    ];
+    if (! isset($accounts[$username])) {
+        $this->error('Only a seeded bootstrap administrator can be initialized by this command.');
+        return 1;
+    }
+
+    if (! Schema::hasColumn('users', 'password_changed_at') || ! Schema::hasColumn('users', 'last_login_at')) {
+        $this->error('The authentication schema is incomplete. Run the approved database migration process first.');
+        return 1;
+    }
+
+    $account = $accounts[$username];
+    $user = User::query()
+        ->where('username', $username)
+        ->where('email', $account['email'])
+        ->where('is_active', true)
+        ->first();
+
+    if (! $user) {
+        $this->error('The seeded bootstrap account does not exist or is inactive. Verify the approved first-install seeding step.');
+        return 1;
+    }
+
+    if ($user->last_login_at !== null || $user->password_changed_at !== null) {
+        $this->error('This bootstrap account has already completed its one-time password initialization.');
+        return 1;
+    }
+
+    if (
+        ! $user->default_tenant_id
+        || ! TenantMembership::query()
+            ->where('tenant_id', (int) $user->default_tenant_id)
+            ->where('user_id', (int) $user->id)
+            ->where('status', TenantMembership::STATUS_ACTIVE)
+            ->exists()
+    ) {
+        $this->error('The bootstrap account has no active membership in its default tenant.');
+        return 1;
+    }
+
+    $password = $this->secret('New password (hidden)');
+    $confirmation = $this->secret('Confirm password (hidden)');
+    if (! is_string($password) || $password === '' || ! is_string($confirmation) || $password !== $confirmation) {
+        $this->error('The password confirmation did not match. No changes were made.');
+        return 1;
+    }
+
+    $validator = Validator::make(
+        ['password' => $password],
+        ['password' => ['required', 'string', PasswordRule::min(12)->letters()->mixedCase()->numbers()->symbols()]],
+    );
+    if ($validator->fails()) {
+        foreach ($validator->errors()->all() as $message) {
+            $this->error($message);
+        }
+        unset($password, $confirmation);
+        return 1;
+    }
+
+    try {
+        DB::transaction(function () use ($user, $password): void {
+            $locked = User::query()->whereKey($user->id)->lockForUpdate()->first();
+            if (! $locked || $locked->last_login_at !== null || $locked->password_changed_at !== null) {
+                throw new RuntimeException('Bootstrap account is no longer eligible for one-time initialization.');
+            }
+
+            DB::table('users')->where('id', $locked->id)->update([
+                'password' => Hash::make($password),
+                'password_changed_at' => now(),
+                'remember_token' => null,
+                'updated_at' => now(),
+            ]);
+            $locked->tokens()->delete();
+
+            if (Schema::hasTable('sessions') && Schema::hasColumn('sessions', 'user_id')) {
+                DB::table('sessions')->where('user_id', $locked->id)->delete();
+            }
+        });
+    } catch (Throwable $exception) {
+        Log::warning('Bootstrap administrator password initialization failed.', [
+            'user_id' => (int) $user->id,
+            'username' => $username,
+            'exception_class' => $exception::class,
+        ]);
+        $this->error('Password initialization failed. Check the server log; no password was logged.');
+        unset($password, $confirmation);
+        return 1;
+    }
+
+    Log::notice('Bootstrap administrator password initialized through interactive CLI.', [
+        'user_id' => (int) $user->id,
+        'username' => $username,
+    ]);
+    $this->info('Password initialized. Sign in using the username or email and the password just set. The password was not printed or logged.');
+    unset($password, $confirmation);
+
+    return 0;
+})->purpose('Initialize a fresh bootstrap administrator password once without email delivery');
+
 
 
 Artisan::command('governance:expire-proxy-authorizations', function (): int {

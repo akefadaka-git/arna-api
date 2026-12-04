@@ -1,0 +1,54 @@
+name: ARNA API identity reconciliation and exact-SHA verification
+
+on:
+  push:
+    branches:
+      - feat/a3-arna-admin-api-integration
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    outputs:
+      target_sha: ${{ steps.commit.outputs.target_sha }}
+    steps:
+      - name: Check out the existing API integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Set up PHP for repository cleanup
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+      - name: Remove former product identity from all tracked text
+        run: php scripts/cleanup-brand-identity.php
+      - name: Check patch whitespace
+        run: git diff --check
+      - name: Commit and push cleanup to the same integration branch
+        id: commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "chore(branding): enforce canonical ARNA API identity"
+          fi
+          target_sha="$(git rev-parse HEAD)"
+          git push origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
+          echo "target_sha=$target_sha" >> "$GITHUB_OUTPUT"
+          echo "Verified source candidate: $target_sha" >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    needs: cleanup
+    permissions:
+      contents: read
+    uses: ./.github/workflows/arna-api-exact-sha-verification.yml
+    with:
+      target_sha: ${{ needs.cleanup.outputs.target_sha }}

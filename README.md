@@ -2,7 +2,7 @@
 
 **ARNA API is the Laravel-based backend and API layer for the ARNA Smart System.** Laravel is the implementation framework; ARNA is the product and system this repository serves.
 
-ARNA is the master name for the Maale Arna Smart System, including its platform and intelligence capabilities. This repository contains backend/API implementation. It is not the complete ARNA system and should not be described as a generic Laravel starter project.
+ARNA is the master name for the Maale Arna Share Company Enterprise Platform, including its platform and intelligence capabilities. This repository contains backend/API implementation. It is not the complete ARNA system and should not be described as a generic Laravel starter project.
 
 ## Public corporate website
 

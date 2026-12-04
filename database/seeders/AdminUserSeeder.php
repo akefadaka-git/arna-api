@@ -229,9 +229,10 @@ final class AdminUserSeeder extends Seeder
 
         /*
          * New production bootstrap accounts receive a unique, unshared random secret.
-         * It is never displayed or returned; the account holder
-         * establishes a usable password through email reset.
-         * Existing account passwords are preserved on ordinary reseeds.
+         * It is never displayed or returned; the account holder initializes
+         * a personal password through the one-time interactive CLI command
+         * php artisan arna:bootstrap-password <username> or the approved
+         * email-reset flow. Existing account passwords are preserved on ordinary reseeds.
          */
         if ($isNew) {
             $user->password = Hash::make(Str::random(64));

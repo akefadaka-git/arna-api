@@ -16,6 +16,7 @@ use Laravel\Sanctum\PersonalAccessToken;
 use MaaleArna\Arna\Core\Auth\Services\AuthenticationService;
 use MaaleArna\Arna\Core\Auth\Services\LoginIdentifierResolver;
 use MaaleArna\Arna\Core\Auth\Models\User as CoreUser;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Auth\Services\TotpMfaService;
 use MaaleArna\Arna\Core\Auth\Services\DeviceSessionService;
 use MaaleArna\Arna\Core\Auth\Services\AdaptiveStepUpService;
@@ -44,6 +45,38 @@ final class AuthController extends Controller
         $this->authService = $authService;
         $this->identifierResolver = $identifierResolver;
         $this->totpMfaService = $totpMfaService;
+    }
+
+    /**
+     * Returns only the canonical active tenant identity needed by the public login form.
+     * Tenant-scoped identifiers are never resolved by searching across tenants.
+     */
+    public function loginTenant(): JsonResponse
+    {
+        $tenant = Tenant::query()
+            ->where('slug', 'main')
+            ->where('is_active', true)
+            ->first(['id', 'slug', 'name_am', 'name_en']);
+
+        if (! $tenant) {
+            return response()->json([
+                'success' => false,
+                'error' => [
+                    'code' => 'AUTH_LOGIN_TENANT_UNAVAILABLE',
+                    'message' => 'The organization login context is not available.',
+                ],
+            ], 503);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'id' => (int) $tenant->id,
+                'slug' => (string) $tenant->slug,
+                'name_am' => (string) ($tenant->name_am ?? ''),
+                'name_en' => (string) ($tenant->name_en ?? ''),
+            ],
+        ]);
     }
 
     // Login and registration

@@ -1,6 +1,12 @@
 name: ARNA API exact-SHA MySQL verification
 
 on:
+  workflow_call:
+    inputs:
+      target_sha:
+        description: Exact commit SHA to verify as a reusable workflow
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       target_sha:
@@ -11,6 +17,7 @@ on:
   push:
     branches:
       - feat/unified-platform-a1-a5
+      - feat/a3-arna-admin-api-integration
     paths:
       - .github/workflows/arna-api-exact-sha-verification.yml
 
@@ -18,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-api-exact-sha-${{ inputs.target_sha || 'e4a48b79700b5a168eea0bdedabeaa0f2ff8166b' }}
+  group: arna-api-exact-sha-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -53,7 +60,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      TARGET_SHA: ${{ inputs.target_sha || 'e4a48b79700b5a168eea0bdedabeaa0f2ff8166b' }}
+      TARGET_SHA: ${{ inputs.target_sha || github.sha }}
     steps:
       - name: Validate target SHA before checkout
         shell: bash
@@ -97,26 +104,36 @@ jobs:
           tools: composer:v2
           coverage: none
 
-      - name: Install locked dependencies
+
+      - name: Install locked Composer dependencies for the exact SHA
         shell: bash
         run: |
           set -euo pipefail
-          touch .env
+          test -f .env.example
+          cp .env.example .env
           composer validate --no-check-publish
-          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
-          php artisan key:generate --force
+          composer install --no-interaction --prefer-dist --no-progress
 
-      - name: Run complete PHPUnit suite
+      - name: Syntax-check production authentication preflight and console command
+        run: |
+          php -l scripts/production-auth-preflight.php
+          php -l routes/console.php
+
+      - name: Run complete PHPUnit suite on the hermetic SQLite test database
         shell: bash
         run: |
           set -euo pipefail
-          php artisan migrate:fresh --force
-          php artisan test --stop-on-failure --display-errors --testdox \
-            --exclude-group=isolated-shareholder-migration \
-            --exclude-group=isolated-finance-mysql \
-            --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
+          test -x vendor/bin/phpunit
+          grep -F '<env name="DB_CONNECTION"          value="sqlite" force="true"/>' phpunit.xml
+          grep -F '<env name="DB_DATABASE"            value=":memory:" force="true"/>' phpunit.xml
+          echo "Full-suite database: sqlite (:memory:)"
+          DB_CONNECTION=sqlite DB_DATABASE=:memory: DB_FOREIGN_KEYS=true \
+            vendor/bin/phpunit --stop-on-failure --display-errors --testdox \
+              --exclude-group=isolated-shareholder-migration \
+              --exclude-group=isolated-finance-mysql \
+              --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
 
-      - name: Run focused SSO, application-boundary and Finance acceptance on MySQL
+      - name: Run focused MySQL SSO, login, tenant-boundary, Finance and loan acceptance
         shell: bash
         run: |
           set -euo pipefail
@@ -152,13 +169,17 @@ jobs:
           if config.parent.resolve() != Path.cwd().resolve():
               raise SystemExit("Temporary PHPUnit config is not at repository root")
           PY
-          php artisan test --configuration="$config" --compact \
+          vendor/bin/phpunit --configuration="$config" --no-progress --display-errors --testdox --log-junit="$RUNNER_TEMP/phpunit-focused-mysql.xml" \
             tests/Feature/FirstPartySsoCookieTest.php \
-            tests/Feature/ApplicationAccessRouteBoundaryTest.php \
+            arna_core/src/Domains/Loan/Tests/Unit/LoanApprovalServiceTest.php \
+            tests/Feature/Auth/LoginTenantDiscoveryTest.php \
+            tests/Feature/TenantRequiredRouteTest.php \
+            tests/Feature/TenantIsolationTest.php \
+            tests/Feature/FileManagementBoundaryTest.php \
             tests/Feature/C09/TenantResolutionTest.php \
             tests/Feature/CorporateSiteLayoutTest.php \
             tests/Feature/CorporateSitePublishingTest.php \
-            tests/Unit/FinancePolicyApprovalGateTest.php \
+            arna_core/src/Domains/Finance/Tests/Feature/FinanceChartOfAccountsSeederIntegrationTest.php \
             tests/Feature/ArnaBaselineSeederTest.php \
             tests/Feature/ShareholderSeedNumberInitializationTest.php \
             tests/Unit/SeederRegistryTest.php 2>&1 | tee "$RUNNER_TEMP/phpunit-focused-mysql.log"
@@ -192,6 +213,7 @@ jobs:
             ${{ runner.temp }}/phpunit-full.log
             ${{ runner.temp }}/phpunit-full.xml
             ${{ runner.temp }}/phpunit-focused-mysql.log
+            ${{ runner.temp }}/phpunit-focused-mysql.xml
             storage/logs/laravel.log
           if-no-files-found: warn
           retention-days: 14

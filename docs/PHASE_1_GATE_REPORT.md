@@ -1,7 +1,7 @@
-# MASES Phase 1 Gate Report
+# ARNA Phase 1 Gate Report
 ## Core Platform Foundation — Verification & Sign-Off
 
-**Project:** Maale Arna Smart Enterprise System (MASES)
+**Project:** Maale Arna Share Company Enterprise Platform (ARNA)
 **Organization:** Maale Arna Share Company
 **Document type:** Phase 1 / Phase 1.5 Gate Report
 **Status:** ✅ PASSED — Phase 1 baseline frozen; cleared to begin Phase 2
@@ -13,7 +13,7 @@
 
 ## 1. Executive Summary
 
-MASES Phase 1 (Core Platform Foundation) has been implemented, and Phase 1.5
+ARNA Phase 1 (Core Platform Foundation) has been implemented, and Phase 1.5
 (Reality Check & Hardening) has been completed with passing automated coverage
 for every **Phase 1 critical security boundary defined in this gate**.
 
@@ -45,7 +45,7 @@ The Phase 1 baseline is **frozen**, and business-domain development may begin.
 
 This revision corrects a **documentation error** about migration location.
 The previous version stated that all migrations live under
-`mases_core/src/Migrations/`. In fact, the working migrations — the ones
+`arna_core/src/Migrations/`. In fact, the working migrations — the ones
 that were actually run to produce the verified schema — live flat in
 `api.maalearna.com.et/database/migrations/`.
 
@@ -98,13 +98,13 @@ api.maalearna.com.et/
 │ │ ├── 2026_09_07_000010_create_audit_logs_table.php
 │ │ ├── 2026_09_07_000011_create_security_events_table.php
 │ │ └── 2026_09_07_000012_create_files_table.php
-│ └── seeders/MasesCoreSeeder.php # Initial tenants, roles, apps, admin
+│ └── seeders/ArnaCoreSeeder.php # Initial tenants, roles, apps, admin
 │
-├── mases_core/src/ # Reusable Core platform
+├── arna_core/src/ # Reusable Core platform
 │ ├── Audit/ # AuditLog model + AuditService
 │ ├── Auth/ # User model, AuthenticationService
 │ ├── Authorization/ # RBAC models + AuthorizationService + middleware
-│ ├── Config/mases.php # Central platform configuration
+│ ├── Config/arna.php # Central platform configuration
 │ ├── Events/AuthorizationFailureEvent # Structured denial signal
 │ ├── Exceptions/ # CoreException hierarchy
 │ ├── Files/ # File model + FileService
@@ -116,7 +116,7 @@ api.maalearna.com.et/
 │ ├── Platform/Contracts/ # TenantContextResolverInterface
 │ ├── Providers/CoreServiceProvider # Container wiring + event listeners
 │ ├── Security/ # SecurityEvent model + service
-│ ├── Support/Helpers.php # Global mases_* helpers
+│ ├── Support/Helpers.php # Global arna_* helpers
 │ └── Tenancy/ # Tenant model, resolver, middleware
 │
 ├── routes/
@@ -137,7 +137,7 @@ ignored, regardless of how many paths are registered via
 `loadMigrationsFrom()`.
 
 > The earlier v2.1.0 statement that migrations live under
-> `mases_core/src/Migrations/` was incorrect. The working migrations — the
+> `arna_core/src/Migrations/` was incorrect. The working migrations — the
 > ones that produced the verified schema — have always been in
 > `database/migrations/`.
 
@@ -199,7 +199,7 @@ by the renderable callback in `bootstrap/app.php`:
 }
 
 For 422 validation failures, field errors are emitted in two locations for
-compatibility: error.validation_errors.* (canonical MASES shape) and
+compatibility: error.validation_errors.* (canonical ARNA shape) and
 errors.* at the response root (Laravel's conventional shape).
 
 The renderer handles:
@@ -344,7 +344,7 @@ API error contract & production non-leakage	ApiErrorContractTest
 The Phase 1.5 gate surfaced eight real bugs that would otherwise have
 propagated into Phase 2. All are now fixed and verified by the test suite.
 #	Bug	Root cause	Fix file
-1	Migrations not discovered on Plesk	Laravel's migrator uses glob($path.'/*_*.php'), which does not scan subdirectories — so mases_core/src/Migrations/ subfolders were silently ignored	Migrations moved flat into database/migrations/
+1	Migrations not discovered on Plesk	Laravel's migrator uses glob($path.'/*_*.php'), which does not scan subdirectories — so arna_core/src/Migrations/ subfolders were silently ignored	Migrations moved flat into database/migrations/
 2	TenantMembershipMiddleware returned raw JSON, bypassing the canonical envelope	The middleware built its own response instead of throwing	TenantMembershipMiddleware.php
 3	AuthorizationMiddleware had a 4-arg signature incompatible with Laravel's single-parameter route middleware aliases	Signature was handle(Request, Closure, string, string)	AuthorizationMiddleware.php
 4	AuthorizationFailureEvent was dispatched via ::dispatch(), which Laravel treats as constructor arguments	event() helper is the correct pattern for a pre-constructed instance	AuthorizationMiddleware.php

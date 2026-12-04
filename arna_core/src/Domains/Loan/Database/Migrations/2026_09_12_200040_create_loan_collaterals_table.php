@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * Phase 2C implements two collateral types (A.4, per A10 and B4):
  *
- *     external      — a collateral asset held outside the MASES ledger
+ *     external      — a collateral asset held outside the ARNA ledger
  *                     (real property, equipment, third-party instruments,
  *                     and so on). Its ownership and valuation are recorded
  *                     directly on this row.
