@@ -152,6 +152,34 @@ final class SubscriptionLifecycleTest extends TestCase
         ]);
     }
 
+
+    public function test_database_rejects_subscriptions_with_a_shareholder_from_another_tenant(): void
+    {
+        [, $actor, $shareholder, $class] = $this->fixture('subscription-tenant-owner', 'STANDARD');
+        [$otherTenant] = $this->otherTenant('subscription-tenant-mismatch');
+
+        $this->expectException(\Illuminate\Database\QueryException::class);
+
+        \MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareSubscription::create([
+            'tenant_id' => $otherTenant->id,
+            'shareholder_id' => $shareholder->id,
+            'share_class_id' => $class->id,
+            'public_id' => (string) \Illuminate\Support\Str::uuid(),
+            'requested_quantity' => 1,
+            'nominal_value' => '10000.0000',
+            'currency' => 'ETB',
+            'capital_amount' => '10000.0000',
+            'service_fee_rate' => '0.0500',
+            'service_fee_amount' => '500.0000',
+            'registration_fee_amount' => '0.0000',
+            'total_amount' => '10500.0000',
+            'pricing_policy_version' => 'D10-SUBSCRIPTION-PRICING-1.0',
+            'pricing_snapshot' => ['policy_version' => 'D10-SUBSCRIPTION-PRICING-1.0'],
+            'status' => 'draft',
+            'created_by' => $actor->id,
+        ]);
+    }
+
     /**
      * @return array{0: Tenant, 1: User, 2: Shareholder, 3: ShareClass}
      */

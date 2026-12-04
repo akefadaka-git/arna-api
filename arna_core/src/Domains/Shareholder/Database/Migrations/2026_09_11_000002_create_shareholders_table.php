@@ -325,6 +325,7 @@ return new class extends Migration
             // One direct user link per tenant. Legal entities have NULL
             // user_id and are not constrained by this index.
             $table->unique(['tenant_id', 'user_id']);
+            $table->unique(['tenant_id', 'id'], 'shareholders_tenant_id_id_unique');
         });
     }
 

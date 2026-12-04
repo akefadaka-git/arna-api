@@ -13,7 +13,7 @@ return new class extends Migration
         Schema::create('share_subscriptions', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
-            $table->foreignId('shareholder_id')->constrained('shareholders')->restrictOnDelete();
+            $table->unsignedBigInteger('shareholder_id');
             $table->foreignId('share_class_id')->constrained('share_classes')->restrictOnDelete();
             $table->uuid('public_id')->unique();
             $table->string('idempotency_key', 128)->nullable();
@@ -43,6 +43,10 @@ return new class extends Migration
             $table->unique(['tenant_id', 'idempotency_key'], 'share_subscriptions_idempotency_unique');
             $table->index(['tenant_id', 'status', 'created_at'], 'share_subscriptions_tenant_status_index');
             $table->index(['tenant_id', 'shareholder_id'], 'share_subscriptions_holder_index');
+            $table->foreign(['tenant_id', 'shareholder_id'], 'share_subscriptions_tenant_shareholder_fk')
+                ->references(['tenant_id', 'id'])
+                ->on('shareholders')
+                ->restrictOnDelete();
         });
     }
 
