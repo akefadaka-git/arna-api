@@ -493,6 +493,36 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
 });
 
 // =============================================================================
+// Platform Admin Control Plane — global, permission-gated read surfaces
+// =============================================================================
+Route::middleware(['auth:sanctum', 'auth.permission:platform.identity.read'])
+    ->prefix('admin/platform/identity')->name('api.admin.platform.identity.')
+    ->group(static function (): void {
+        Route::get('/users', [\App\Http\Controllers\Admin\AdminControlPlaneController::class, 'users'])->name('users.index');
+    });
+Route::middleware(['auth:sanctum', 'auth.permission:platform.rbac.read'])
+    ->prefix('admin/platform/rbac')->name('api.admin.platform.rbac.')
+    ->group(static function (): void {
+        Route::get('/roles', [\App\Http\Controllers\Admin\AdminControlPlaneController::class, 'roles'])->name('roles.index');
+        Route::get('/permissions', [\App\Http\Controllers\Admin\AdminControlPlaneController::class, 'permissions'])->name('permissions.index');
+    });
+Route::middleware(['auth:sanctum', 'auth.permission:platform.tenancy.read'])
+    ->prefix('admin/platform/tenants')->name('api.admin.platform.tenants.')
+    ->group(static function (): void {
+        Route::get('/', [\App\Http\Controllers\Admin\AdminControlPlaneController::class, 'tenants'])->name('index');
+        Route::get('/{tenant}/memberships', [\App\Http\Controllers\Admin\AdminControlPlaneController::class, 'memberships'])
+            ->whereNumber('tenant')->name('memberships.index');
+    });
+Route::get('/admin/platform/overview', \App\Http\Controllers\Admin\PlatformOverviewController::class)
+    ->middleware(['auth:sanctum', 'auth.permission:platform.overview.read'])->name('api.admin.platform.overview');
+Route::get('/admin/platform/applications', [\App\Http\Controllers\Admin\PlatformApplicationsController::class, 'index'])
+    ->middleware(['auth:sanctum', 'auth.permission:platform.applications.read'])->name('api.admin.platform.applications.index');
+Route::get('/admin/platform/audit-logs', [\App\Http\Controllers\Admin\PlatformAuditSecurityController::class, 'auditLogs'])
+    ->middleware(['auth:sanctum', 'auth.permission:platform.audit.read'])->name('api.admin.platform.audit-logs.index');
+Route::get('/admin/platform/security-events', [\App\Http\Controllers\Admin\PlatformAuditSecurityController::class, 'securityEvents'])
+    ->middleware(['auth:sanctum', 'auth.permission:platform.security.read'])->name('api.admin.platform.security-events.index');
+
+// =============================================================================
 // Corporate Site CMS Administration — platform-wide, permission-gated
 // =============================================================================
 Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])

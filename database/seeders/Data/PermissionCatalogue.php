@@ -89,5 +89,13 @@ final class PermissionCatalogue
             ['slug' => 'announcement.approve', 'name_am' => 'ማስታወቂያ ማጽደቅ', 'name_en' => 'Approve Announcements', 'category' => 'announcement', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'announcement.publish', 'name_am' => 'ማስታወቂያ ማተም', 'name_en' => 'Publish Announcements', 'category' => 'announcement', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'dashboard.executive.view', 'name_am' => 'የአስፈጻሚ አጠቃላይ እይታ ማየት', 'name_en' => 'View Executive Overview', 'category' => 'dashboard', 'scope' => 'tenant', 'is_system' => false],
+
+        ['slug' => 'platform.identity.read', 'name_am' => 'የመለያ ማዕከል ማየት', 'name_en' => 'View Central Identity', 'category' => 'platform_admin', 'scope' => 'global', 'is_system' => true],
+        ['slug' => 'platform.rbac.read', 'name_am' => 'የሚናና ፈቃድ ማዕከል ማየት', 'name_en' => 'View Central RBAC', 'category' => 'platform_admin', 'scope' => 'global', 'is_system' => true],
+        ['slug' => 'platform.tenancy.read', 'name_am' => 'የቴናንት ማዕከል ማየት', 'name_en' => 'View Central Tenancy', 'category' => 'platform_admin', 'scope' => 'global', 'is_system' => true],
+        ['slug' => 'platform.overview.read', 'name_am' => 'የመድረክ አጠቃላይ እይታን ማየት', 'name_en' => 'View Platform Overview', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
+        ['slug' => 'platform.applications.read', 'name_am' => 'የመድረክ መተግበሪያዎችን ማየት', 'name_en' => 'View Platform Applications', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
+        ['slug' => 'platform.audit.read', 'name_am' => 'የመድረክ ኦዲት መዝገቦችን ማየት', 'name_en' => 'View Platform Audit Logs', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
+        ['slug' => 'platform.security.read', 'name_am' => 'የመድረክ ደህንነት ክስተቶችን ማየት', 'name_en' => 'View Platform Security Events', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
 ];
 }
