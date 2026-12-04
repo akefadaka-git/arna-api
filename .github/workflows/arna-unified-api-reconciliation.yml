@@ -254,10 +254,9 @@ jobs:
           php -r '$pdo = new PDO("mysql:host=127.0.0.1;port=3306", "root", "root"); $pdo->exec("SET GLOBAL log_bin_trust_function_creators = 1");'
           php artisan key:generate --force
           php artisan migrate:fresh --force
-          # The canonical initializer requires an active legal-entity source.
-          # Create only a disposable CI fixture after the schema is migrated.
+                    # The canonical initializer creates and validates its own MAALE-ARNA
+          # legal-entity root after the tenant baseline; do not pre-seed a competing CI entity.
           php artisan db:seed --class="Database\\Seeders\\TenantSeeder" --force
-          mysql -h 127.0.0.1 -uroot -proot arna_unified_ci -e "INSERT INTO legal_entities (tenant_id, code, name_am, name_en, base_currency, status, created_at, updated_at) SELECT id, 'CI-UNIFIED-PRODUCTION-SEED-ENTITY', 'የሙከራ ሕጋዊ አካል', 'CI Unified Production Seed Entity', 'ETB', 'active', NOW(), NOW() FROM tenants ORDER BY id LIMIT 1"
           php artisan db:seed --force
           APP_ENV=production php artisan db:seed --force
           users="$(mysql -h 127.0.0.1 -uroot -proot arna_unified_ci -Nse "SELECT COUNT(*) FROM users")"
