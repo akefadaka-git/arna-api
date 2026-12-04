@@ -125,6 +125,33 @@ final class SubscriptionLifecycleTest extends TestCase
         $this->assertNotSame((int) $actor->id, (int) $otherActor->id);
     }
 
+
+    public function test_database_rejects_subscription_events_with_a_mismatched_tenant(): void
+    {
+        [$tenant, $actor, $shareholder, $class] = $this->fixture('event-tenant-integrity', 'STANDARD');
+        [$otherTenant] = $this->otherTenant('event-tenant-integrity-other');
+        $subscription = app(SubscriptionService::class)->createDraft(
+            $tenant->id,
+            $actor,
+            $shareholder->id,
+            $class->id,
+            1,
+        );
+
+        $this->expectException(\\Illuminate\\Database\\QueryException::class);
+
+        ShareSubscriptionEvent::create([
+            'tenant_id' => $otherTenant->id,
+            'share_subscription_id' => $subscription->id,
+            'sequence' => 2,
+            'event_type' => 'forged',
+            'from_status' => 'draft',
+            'to_status' => 'submitted',
+            'actor_user_id' => $actor->id,
+            'occurred_at' => now(),
+        ]);
+    }
+
     /**
      * @return array{0: Tenant, 1: User, 2: Shareholder, 3: ShareClass}
      */
