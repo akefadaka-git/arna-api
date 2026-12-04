@@ -159,6 +159,7 @@ jobs:
                   .github/workflows/arna-clean-install-mysql.yml) cp "$RUNNER_TEMP/arna-merge-resolutions/arna-clean-install-mysql.yml" "$path" ;;
                   tests/Unit/SeederRegistryTest.php) cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistryTest.php" "$path" ;;
                   tests/Feature/ArnaBaselineSeederTest.php) cp "$RUNNER_TEMP/arna-merge-resolutions/ArnaBaselineSeederTest.php" "$path" ;;
+                  tests/Feature/DefaultSeederPrerequisiteTest.php) cp "$RUNNER_TEMP/arna-merge-resolutions/DefaultSeederPrerequisiteTest.php" "$path" ;;
                   database/seeders/DatabaseSeeder.php) cp "$RUNNER_TEMP/arna-merge-resolutions/DatabaseSeeder.php" "$path" ;;
                   database/seeders/Support/SeederRegistry.php) cp "$RUNNER_TEMP/arna-merge-resolutions/SeederRegistry.php" "$path" ;;
                   *) echo "::error::Unexpected main merge conflict: $path"; exit 1 ;;
