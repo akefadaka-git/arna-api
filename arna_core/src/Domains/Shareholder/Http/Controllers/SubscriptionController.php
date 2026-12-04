@@ -6,7 +6,6 @@ namespace MaaleArna\Arna\Core\Domains\Shareholder\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareSubscription;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\SubscriptionService;
 
@@ -125,6 +124,18 @@ final class SubscriptionController
             'withdrawn_by' => $subscription->withdrawn_by,
             'reviewed_by' => $subscription->reviewed_by,
             'review_reason' => $subscription->review_reason,
+            'events' => $subscription->relationLoaded('events')
+                ? $subscription->events->map(static fn ($event): array => [
+                    'sequence' => $event->sequence,
+                    'event_type' => $event->event_type,
+                    'from_status' => $event->from_status,
+                    'to_status' => $event->to_status,
+                    'actor_user_id' => $event->actor_user_id,
+                    'reason' => $event->reason,
+                    'metadata' => $event->metadata,
+                    'occurred_at' => $event->occurred_at?->toISOString(),
+                ])->values()
+                : null,
             'created_at' => $subscription->created_at?->toISOString(),
             'updated_at' => $subscription->updated_at?->toISOString(),
         ];

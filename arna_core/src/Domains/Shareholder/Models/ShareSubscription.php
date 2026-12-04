@@ -6,6 +6,7 @@ namespace MaaleArna\Arna\Core\Domains\Shareholder\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class ShareSubscription extends Model
 {
@@ -54,5 +55,11 @@ final class ShareSubscription extends Model
     public function reviewer(): BelongsTo
     {
         return $this->belongsTo(\MaaleArna\Arna\Core\Auth\Models\User::class, 'reviewed_by');
+    }
+
+    public function events(): HasMany
+    {
+        return $this->hasMany(ShareSubscriptionEvent::class, 'share_subscription_id')
+            ->orderBy('sequence');
     }
 }

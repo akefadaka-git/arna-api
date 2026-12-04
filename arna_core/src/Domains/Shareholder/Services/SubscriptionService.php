@@ -11,6 +11,7 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareClass;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareSubscription;
+use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareSubscriptionEvent;
 
 final class SubscriptionService
 {
@@ -93,7 +94,7 @@ final class SubscriptionService
                 }
             }
 
-            return ShareSubscription::create([
+            $subscription = ShareSubscription::create([
                 'tenant_id' => $tenantId,
                 'shareholder_id' => $shareholderId,
                 'share_class_id' => $shareClassId,
@@ -113,13 +114,20 @@ final class SubscriptionService
                 'status' => 'draft',
                 'created_by' => (int) $actor->getKey(),
             ]);
+
+            $this->recordEvent($subscription, 'created', null, 'draft', $actor, null, [
+                'pricing_policy_version' => self::POLICY_VERSION,
+                'request_hash' => $requestHash,
+            ]);
+
+            return $subscription->refresh();
         }, 3);
     }
 
     public function findForTenant(int $tenantId, int $subscriptionId): ShareSubscription
     {
         return ShareSubscription::query()
-            ->with(['shareholder', 'shareClass'])
+            ->with(['shareholder', 'shareClass', 'events.actor'])
             ->where('tenant_id', $tenantId)
             ->whereKey($subscriptionId)
             ->firstOrFail();
@@ -131,7 +139,7 @@ final class SubscriptionService
             $subscription->status = 'submitted';
             $subscription->submitted_at = now();
             $subscription->submitted_by = $actor->getKey();
-        });
+        }, $actor, 'submitted');
     }
 
     public function accept(int $tenantId, int $subscriptionId, User $actor): ShareSubscription
@@ -141,7 +149,7 @@ final class SubscriptionService
             $subscription->reviewed_by = $actor->getKey();
             $subscription->reviewed_at = now();
             $subscription->review_reason = null;
-        });
+        }, $actor, 'accepted');
     }
 
     public function reject(int $tenantId, int $subscriptionId, User $actor, string $reason): ShareSubscription
@@ -150,12 +158,14 @@ final class SubscriptionService
             throw ValidationException::withMessages(['reason' => 'A reason is required to reject a subscription.']);
         }
 
+        $reason = trim($reason);
+
         return $this->transition($tenantId, $subscriptionId, ['submitted'], function (ShareSubscription $subscription) use ($actor, $reason): void {
             $subscription->status = 'rejected';
             $subscription->reviewed_by = $actor->getKey();
             $subscription->reviewed_at = now();
-            $subscription->review_reason = trim($reason);
-        });
+            $subscription->review_reason = $reason;
+        }, $actor, 'rejected', $reason);
     }
 
     public function withdraw(int $tenantId, int $subscriptionId, User $actor): ShareSubscription
@@ -168,12 +178,19 @@ final class SubscriptionService
             $subscription->status = 'withdrawn';
             $subscription->withdrawn_by = $actor->getKey();
             $subscription->withdrawn_at = now();
-        });
+        }, $actor, 'withdrawn');
     }
 
-    private function transition(int $tenantId, int $subscriptionId, array $allowedStates, callable $change): ShareSubscription
-    {
-        return DB::transaction(function () use ($tenantId, $subscriptionId, $allowedStates, $change): ShareSubscription {
+    private function transition(
+        int $tenantId,
+        int $subscriptionId,
+        array $allowedStates,
+        callable $change,
+        User $actor,
+        string $eventType,
+        ?string $reason = null,
+    ): ShareSubscription {
+        return DB::transaction(function () use ($tenantId, $subscriptionId, $allowedStates, $change, $actor, $eventType, $reason): ShareSubscription {
             $subscription = ShareSubscription::query()
                 ->where('tenant_id', $tenantId)
                 ->whereKey($subscriptionId)
@@ -184,10 +201,40 @@ final class SubscriptionService
                 throw ValidationException::withMessages(['status' => 'The requested transition is not valid from the current subscription state.']);
             }
 
+            $fromStatus = $subscription->status;
             $change($subscription);
             $subscription->save();
 
+            $this->recordEvent($subscription, $eventType, $fromStatus, $subscription->status, $actor, $reason);
+
             return $subscription->refresh();
         }, 3);
+    }
+
+    private function recordEvent(
+        ShareSubscription $subscription,
+        string $eventType,
+        ?string $fromStatus,
+        string $toStatus,
+        User $actor,
+        ?string $reason,
+        array $metadata = [],
+    ): void {
+        $sequence = (int) ShareSubscriptionEvent::query()
+            ->where('share_subscription_id', $subscription->getKey())
+            ->max('sequence') + 1;
+
+        ShareSubscriptionEvent::create([
+            'tenant_id' => $subscription->tenant_id,
+            'share_subscription_id' => $subscription->getKey(),
+            'sequence' => $sequence,
+            'event_type' => $eventType,
+            'from_status' => $fromStatus,
+            'to_status' => $toStatus,
+            'actor_user_id' => (int) $actor->getKey(),
+            'reason' => $reason,
+            'metadata' => $metadata === [] ? null : $metadata,
+            'occurred_at' => now(),
+        ]);
     }
 }
