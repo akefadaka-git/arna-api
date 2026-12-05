@@ -71,6 +71,8 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -100,7 +102,7 @@ if (app()->environment('testing')) {
     app()->singleton(GovernanceElectionOnlineVotingSimulation::class);
 
     Route::prefix('testing/governance/elections')
-        ->middleware(StartSession::class)
+        ->middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, StartSession::class])
         ->name('api.testing.governance.elections.')
         ->group(static function (): void {
             Route::post('/', [GovernanceElectionOnlineVotingSimulationController::class, 'create'])->name('create');
