@@ -12,7 +12,9 @@ final class GovernanceElectionManualBallotTest extends TestCase {
  use RefreshDatabase;
  protected function setUp(): void { if(getenv('ARNA_MIGRATIONS_PRELOADED')==='true') RefreshDatabaseState::$migrated=true; parent::setUp(); }
  private function user(int $tenantId,string $name): int {
-  return (int)DB::table('users')->insertGetId(['first_name_en'=>$name,'father_name_en'=>'Ballot','email'=>strtolower($name).'-'.uniqid().'@example.test','password'=>bcrypt('unused-test-password'),'locale'=>'am','is_active'=>true,'default_tenant_id'=>$tenantId,'created_at'=>now(),'updated_at'=>now()]);
+  $id=(int)DB::table('users')->insertGetId(['first_name_en'=>$name,'father_name_en'=>'Ballot','email'=>strtolower($name).'-'.uniqid().'@example.test','password'=>bcrypt('unused-test-password'),'locale'=>'am','is_active'=>true,'default_tenant_id'=>$tenantId,'created_at'=>now(),'updated_at'=>now()]);
+  DB::table('tenant_memberships')->insert(['tenant_id'=>$tenantId,'user_id'=>$id,'created_at'=>now(),'updated_at'=>now()]);
+  return $id;
  }
  private function election(int $tenantId): int {
   return (int)DB::table('governance_elections')->insertGetId(['tenant_id'=>$tenantId,'code'=>'MANUAL-'.strtoupper(substr(uniqid(),-8)),'election_scope'=>'board','election_type'=>'board','governance_model'=>'share_company','electorate_basis'=>'shareholders_on_record_date','vote_weight_basis'=>'eligible_shares','ballot_secrecy'=>'secret','status'=>'authorized','timezone'=>'Africa/Addis_Ababa','version'=>1,'created_at'=>now(),'updated_at'=>now()]);
@@ -40,6 +42,8 @@ final class GovernanceElectionManualBallotTest extends TestCase {
   self::assertSame(8,DB::table('governance_election_manual_ballot_custody_events')->where('tenant_id',$tenant->id)->where('election_id',$election)->count());
   self::assertDatabaseHas('governance_election_manual_ballot_custody_events',['ballot_id'=>$ballot,'event_type'=>'replacement_issued','replacement_ballot_id'=>$replacement['replacement_ballot_id']]);
   self::assertDatabaseHas('governance_election_manual_ballot_custody_events',['ballot_id'=>$replacement['replacement_ballot_id'],'event_type'=>'replacement_allocated']);
+  try { $service->replace((int)$tenant->id,$election,$ballot,'ADDIS-01',$recorder,$recorder,'Duplicate replacement attempt'); self::fail('A spoiled ballot must not receive a second replacement.'); }
+  catch(ConflictHttpException $exception) { self::assertStringContainsString('already been issued',$exception->getMessage()); }
   self::assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('governance_election_manual_ballots','ballot_choice'));
  }
  public function test_physical_custody_fails_closed_without_independently_verified_authority(): void {
