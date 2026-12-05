@@ -196,7 +196,7 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         try {
             $service->accept((int) $tenant->id, $electionId, (int) $pending['id'], 'A preparer must not self-approve this register.', $preparer);
             self::fail('The electorate preparer must not accept their own submission.');
-        } catch (\\Illuminate\\Validation\\ValidationException) {
+        } catch (\Illuminate\Validation\ValidationException) {
             self::assertSame('pending_review', DB::table('governance_election_electorate_acceptances')->where('id', $pending['id'])->value('state'));
         }
 
