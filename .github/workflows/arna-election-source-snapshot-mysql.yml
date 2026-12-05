@@ -13,6 +13,12 @@ on:
       - "arna_core/src/Domains/Governance/Services/GovernanceElectionProxyEntitlementService.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingAttendanceTest.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionEntitlementMySqlConcurrencyTest.php"
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_06_000001_create_governance_electorate_acceptance_and_anonymous_ballots.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceElectionElectorateAcceptanceService.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceElectionProxyEntitlementService.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionElectorateAcceptanceController.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionElectorateAcceptanceBoundaryTest.php"
+      - "arna_core/src/Domains/Governance/Database/Seeders/GovernancePermissionsSeeder.php"
   pull_request:
     branches: [main]
     paths:
