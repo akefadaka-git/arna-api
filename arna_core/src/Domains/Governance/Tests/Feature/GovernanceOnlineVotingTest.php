@@ -126,7 +126,7 @@ final class GovernanceOnlineVotingTest extends TestCase
         DB::connection()->beforeExecuting(function (string $query, array $bindings): void {
             if (str_contains(strtolower($query), 'governance_online_vote_events')
                 && in_array('ballot.cast', $bindings, true)) {
-                throw new \\RuntimeException('Synthetic audit-event write failure.');
+                throw new \RuntimeException('Synthetic audit-event write failure.');
             }
         });
 
@@ -139,7 +139,7 @@ final class GovernanceOnlineVotingTest extends TestCase
                 [11, 14]
             );
             self::fail('The injected audit-event failure should abort the cast transaction.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             self::assertSame('Synthetic audit-event write failure.', $exception->getMessage());
         }
 
