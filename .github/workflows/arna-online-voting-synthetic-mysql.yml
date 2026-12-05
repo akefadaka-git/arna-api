@@ -80,5 +80,15 @@ jobs:
           test "$APP_ENV" = testing
           test "$ONLINE_VOTE_MYSQL_DATABASE" = arna_online_vote_sim
           mysql -h127.0.0.1 -uroot -proot -e "SELECT VERSION(); SHOW DATABASES LIKE 'arna_online_vote_sim';"
+          php -r '$enabled = filter_var(getenv("ONLINE_VOTE_MYSQL_TEST"), FILTER_VALIDATE_BOOLEAN); if (!$enabled || getenv("ONLINE_VOTE_MYSQL_DATABASE") !== "arna_online_vote_sim") { fwrite(STDERR, "Synthetic MySQL test environment is not configured.\\n"); exit(1); } echo "Synthetic MySQL test environment confirmed.\\n";'
       - name: Run independent-session race, duplicate-vote and ballot-secrecy test
-        run: php artisan test --stop-on-failure --display-errors --testdox tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(php artisan test --stop-on-failure --display-errors --testdox tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php 2>&1)" || { printf '%s\\n' "$output"; exit 1; }
+          printf '%s\\n' "$output"
+          if printf '%s\\n' "$output" | grep -Eiq 'skipped|incomplete'; then
+            echo "The required synthetic MySQL test must execute; skips are failures in this workflow."
+            exit 1
+          fi
+          printf '%s\\n' "$output" | grep -Eq 'Tests: 1, Assertions: [1-9][0-9]*' || { echo "Expected one executed test with assertions."; exit 1; }
