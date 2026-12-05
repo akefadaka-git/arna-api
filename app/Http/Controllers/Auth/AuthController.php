@@ -1570,7 +1570,7 @@ final class AuthController extends Controller
          * the user-supplied value second. This is what Laravel's own
          * EmailVerificationRequest does.
          */
-        if (!hash_equals($hash, sha1($user->getEmailForVerification()))) {
+        if (!hash_equals(sha1($user->getEmailForVerification()), $hash)) {
             return response()->json([
                 'success' => false,
                 'error'   => [
