@@ -641,6 +641,31 @@ final class GovernancePermissionsSeeder extends Seeder
             'category' => 'governance',
         ],
 
+        [
+            'slug'     => 'governance.election.register.accept.prepare',
+            'name_am'  => 'የምርጫ የባለመራጭ ዝርዝር ማስረጃ ማቅረብ',
+            'name_en'  => 'Prepare electorate legal acceptance evidence',
+            'category' => 'governance',
+        ],
+        [
+            'slug'     => 'governance.election.register.accept.review',
+            'name_am'  => 'የመራጭ ዝርዝር ማስረጃን በገለልተኛነት ማጽደቅ',
+            'name_en'  => 'Independently accept electorate evidence',
+            'category' => 'governance',
+        ],
+        [
+            'slug'     => 'governance.election.ballot.credential.issue',
+            'name_am'  => 'የሙከራ ድምፅ መስጫ ማረጋገጫ መስጠት',
+            'name_en'  => 'Issue synthetic ballot credentials',
+            'category' => 'governance',
+        ],
+        [
+            'slug'     => 'governance.election.ballot.cast',
+            'name_am'  => 'የሙከራ ሚስጥራዊ ድምፅ መላክ',
+            'name_en'  => 'Cast synthetic anonymous ballots',
+            'category' => 'governance',
+        ],
+
         // ---------------------------------------------------------------------
         // Documents
         // ---------------------------------------------------------------------
