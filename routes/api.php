@@ -70,6 +70,9 @@ declare(strict_types=1);
 */
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -88,6 +91,27 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\LocalePreferenceController;
 use App\Http\Controllers\CommunicationAnnouncementController;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionOnlineVotingSimulationController;
+use MaaleArna\Arna\Core\Domains\Governance\Services\Simulation\GovernanceElectionOnlineVotingSimulation;
+
+
+// Synthetic online-voting API surface. It is registered only in Laravel's
+// testing environment and accepts synthetic voter references exclusively.
+// It is never part of the production route table.
+if (app()->environment('testing') && filter_var(env('SYNTHETIC_VOTING_HTTP_ENABLED', false), FILTER_VALIDATE_BOOLEAN)) {
+    app()->singleton(GovernanceElectionOnlineVotingSimulation::class);
+
+    Route::prefix('testing/governance/elections')
+        ->middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, StartSession::class])
+        ->name('api.testing.governance.elections.')
+        ->group(static function (): void {
+            Route::post('/', [GovernanceElectionOnlineVotingSimulationController::class, 'create'])->name('create');
+            Route::post('/{election}/credentials', [GovernanceElectionOnlineVotingSimulationController::class, 'issueCredential'])->whereNumber('election')->name('credentials.issue');
+            Route::post('/{election}/ballots', [GovernanceElectionOnlineVotingSimulationController::class, 'cast'])->whereNumber('election')->name('ballots.cast');
+            Route::post('/{election}/close', [GovernanceElectionOnlineVotingSimulationController::class, 'close'])->whereNumber('election')->name('close');
+            Route::get('/{election}/tally', [GovernanceElectionOnlineVotingSimulationController::class, 'tally'])->whereNumber('election')->name('tally');
+        });
+}
 
 // =============================================================================
 // 1. Public Routes – No authentication required

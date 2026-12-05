@@ -1,0 +1,102 @@
+name: ARNA isolated synthetic online-voting MySQL simulation
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "arna_core/src/Domains/Governance/Services/Simulation/**"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionOnlineVotingSimulationController.php"
+      - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionOnlineVotingSimulationTest.php"
+      - "routes/api.php"
+      - "tests/Feature/GovernanceElectionOnlineVotingSimulationApiTest.php"
+      - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
+      - ".github/workflows/arna-online-voting-synthetic-mysql.yml"
+  push:
+    branches:
+      - a3/board-election-current-main-integration
+    paths:
+      - "arna_core/src/Domains/Governance/Services/Simulation/**"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionOnlineVotingSimulationController.php"
+      - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionOnlineVotingSimulationTest.php"
+      - "routes/api.php"
+      - "tests/Feature/GovernanceElectionOnlineVotingSimulationApiTest.php"
+      - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
+      - ".github/workflows/arna-online-voting-synthetic-mysql.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-synthetic-online-voting-mysql-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  synthetic-mysql-voting:
+    name: Synthetic-only MySQL 8 independent-session voting simulation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_online_vote_sim
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      ONLINE_VOTE_MYSQL_TEST: "true"
+      ONLINE_VOTE_MYSQL_HOST: 127.0.0.1
+      ONLINE_VOTE_MYSQL_PORT: "3306"
+      ONLINE_VOTE_MYSQL_DATABASE: arna_online_vote_sim
+      ONLINE_VOTE_MYSQL_USERNAME: root
+      ONLINE_VOTE_MYSQL_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    steps:
+      - name: Checkout exact PR revision
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up PHP 8.3 with MySQL and process-control extensions
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install locked dependencies
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+      - name: Verify disposable MySQL target is not a production database
+        run: |
+          set -euo pipefail
+          test "$APP_ENV" = testing
+          test "$ONLINE_VOTE_MYSQL_DATABASE" = arna_online_vote_sim
+          mysql -h127.0.0.1 -uroot -proot -e "SELECT VERSION(); SHOW DATABASES LIKE 'arna_online_vote_sim';"
+          php -r '$enabled = filter_var(getenv("ONLINE_VOTE_MYSQL_TEST"), FILTER_VALIDATE_BOOLEAN); if (!$enabled || getenv("ONLINE_VOTE_MYSQL_DATABASE") !== "arna_online_vote_sim") { fwrite(STDERR, "Synthetic MySQL test environment is not configured.\n"); exit(1); } echo "Synthetic MySQL test environment confirmed.\n";'
+      - name: Run independent-session race, duplicate-vote and ballot-secrecy test
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(php artisan test --filter=GovernanceElectionOnlineVoting --stop-on-failure --display-errors --testdox 2>&1)" || { printf '%s\n' "$output"; exit 1; }
+          printf '%s\n' "$output"
+          if printf '%s\n' "$output" | grep -Eiq 'skipped|incomplete'; then
+            echo "The required synthetic MySQL test must execute; skips are failures in this workflow."
+            exit 1
+          fi
+          printf '%s\n' "$output" | grep -Eq 'Tests:[[:space:]]+[1-9][0-9]* passed \([1-9][0-9]* assertions\)|OK \([1-9][0-9]* tests?, [1-9][0-9]* assertions?\)' || { echo "Expected one or more executed tests with assertions."; exit 1; }
