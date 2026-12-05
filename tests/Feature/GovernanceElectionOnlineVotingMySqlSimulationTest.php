@@ -71,7 +71,7 @@ final class GovernanceElectionOnlineVotingMySqlSimulationTest extends TestCase
             $table->char('receipt', 32)->unique();
             $table->binary('nonce');
             $table->binary('auth_tag');
-            $table->longText('ciphertext');
+            $table->binary('ciphertext');
             $table->timestamp('cast_at')->useCurrent();
             $table->index(['tenant_id', 'election_id'], 'sv_ballot_election_ix');
             // Deliberately no voter, credential, claim, or idempotency foreign key.
