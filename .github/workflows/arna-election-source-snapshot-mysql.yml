@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feat/proxy-voting-lifecycle-current-main-2026-11-30
+      - feat/a3-isolated-election-lifecycle-2026-12-05
     paths:
       - ".github/workflows/arna-election-source-snapshot-mysql.yml"
       - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceProxyAuthorizationController.php"
@@ -19,6 +20,10 @@ on:
       - "arna_core/src/Domains/Governance/Database/Migrations/2026_11_27_000001_create_governance_election_source_snapshots.php"
       - "arna_core/src/Domains/Governance/Models/GovernanceElectionSourceSnapshot*.php"
       - "arna_core/src/Domains/Governance/Services/GovernanceElectionShareholderSourceService.php"
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_06_000001_create_governance_electorate_acceptance_and_anonymous_ballots.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceElectionElectorateAcceptanceService.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionElectorateAcceptanceController.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionElectorateAcceptanceBoundaryTest.php"
       - "arna_core/src/Domains/Governance/Services/GovernanceElectionSourceSnapshotService.php"
       - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionSourceSnapshotController.php"
       - "arna_core/src/Domains/Governance/Routes/api.php"
@@ -142,6 +147,10 @@ jobs:
           php artisan migrate:status --no-ansi | grep -F "2026_11_30_100001_add_proxy_appointment_target_scope"
           php artisan migrate:status --no-ansi | grep -F "2026_11_30_100002_add_representative_shareholder_to_proxy_authorizations"
           php artisan migrate:status --no-ansi | grep -F "2026_11_30_110000_create_governance_election_entitlement_claim_events"
+      - name: Confirm electorate acceptance and anonymous ballot migration was applied
+        run: php artisan migrate:status --no-ansi | grep -F "2026_12_06_000001_create_governance_electorate_acceptance_and_anonymous_ballots"
+      - name: Run electorate acceptance and anonymous ballot privacy boundary tests
+        run: vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionElectorateAcceptanceBoundaryTest.php
       - name: Run MySQL source snapshot, tenant and append-only integration tests
         run: vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php
       - name: Run MySQL proxy appointment and entitlement integration tests
