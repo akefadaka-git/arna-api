@@ -1,0 +1,80 @@
+name: ARNA Admin SSO authentication regression
+
+on:
+  push:
+    branches:
+      - main
+      - 'fix/auth-*'
+    paths:
+      - 'app/Http/Controllers/Auth/AuthController.php'
+      - 'app/Support/FirstPartySpaOrigin.php'
+      - 'config/cors.php'
+      - 'config/sanctum.php'
+      - 'tests/Feature/FirstPartySpaOriginTest.php'
+      - 'tests/Feature/AuthenticationLifecycleTest.php'
+      - 'tests/Feature/AuthenticationRecoverySecurityTest.php'
+      - '.github/workflows/arna-admin-sso.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'app/Http/Controllers/Auth/AuthController.php'
+      - 'app/Support/FirstPartySpaOrigin.php'
+      - 'config/cors.php'
+      - 'config/sanctum.php'
+      - 'tests/Feature/FirstPartySpaOriginTest.php'
+      - 'tests/Feature/AuthenticationLifecycleTest.php'
+      - 'tests/Feature/AuthenticationRecoverySecurityTest.php'
+      - '.github/workflows/arna-admin-sso.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-admin-sso-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  admin-sso:
+    name: Admin SSO and authentication regressions (PHP 8.3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact triggering commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Verify exact checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "${EXPECTED_SHA}"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, sqlite3
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Lint authentication and configuration files
+        run: |
+          php -l app/Http/Controllers/Auth/AuthController.php
+          php -l app/Http/Middleware/Authenticate.php
+          php -l app/Support/FirstPartySpaOrigin.php
+          php -l config/cors.php
+          php -l config/sanctum.php
+          php -l tests/Feature/FirstPartySpaOriginTest.php
+
+      - name: Run Admin SSO origin regression tests
+        run: vendor/bin/phpunit tests/Feature/FirstPartySpaOriginTest.php
+
+      - name: Run authentication lifecycle and recovery regressions
+        run: |
+          vendor/bin/phpunit tests/Feature/AuthenticationLifecycleTest.php
+          vendor/bin/phpunit tests/Feature/AuthenticationRecoverySecurityTest.php
