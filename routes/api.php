@@ -98,7 +98,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Services\Simulation\GovernanceElectio
 // Synthetic online-voting API surface. It is registered only in Laravel's
 // testing environment and accepts synthetic voter references exclusively.
 // It is never part of the production route table.
-if (app()->environment('testing')) {
+if (app()->environment('testing') && filter_var(env('SYNTHETIC_VOTING_HTTP_ENABLED', false), FILTER_VALIDATE_BOOLEAN)) {
     app()->singleton(GovernanceElectionOnlineVotingSimulation::class);
 
     Route::prefix('testing/governance/elections')
