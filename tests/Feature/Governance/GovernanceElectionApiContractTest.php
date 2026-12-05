@@ -12,12 +12,12 @@ final class GovernanceElectionApiContractTest extends TestCase
     public function test_election_workspace_read_routes_are_registered_with_the_expected_permissions(): void
     {
         $expected = [
-            'governance.elections.index' => ['GET', 'governance/elections', 'auth.permission:governance.election.view'],
-            'governance.elections.show' => ['GET', 'governance/elections/{election}', 'auth.permission:governance.election.view'],
-            'governance.elections.authority-evidence.index' => ['GET', 'governance/elections/{election}/authority-evidence', 'auth.permission:governance.election.view'],
-            'governance.elections.committee.members.index' => ['GET', 'governance/elections/{election}/committee/members', 'auth.permission:governance.election.committee.view'],
-            'governance.elections.shareholder-source-snapshots.index' => ['GET', 'governance/elections/{election}/shareholder-source-snapshots', 'auth.permission:governance.election.register.view'],
-            'governance.elections.proxy-entitlements.index' => ['GET', 'governance/elections/{election}/proxy-entitlements', 'auth.permission:governance.election.proxy.view'],
+            'api.governance.elections.index' => ['GET', 'api/governance/elections', 'auth.permission:governance.election.view'],
+            'api.governance.elections.show' => ['GET', 'api/governance/elections/{election}', 'auth.permission:governance.election.view'],
+            'api.governance.elections.authority-evidence.index' => ['GET', 'api/governance/elections/{election}/authority-evidence', 'auth.permission:governance.election.view'],
+            'api.governance.elections.committee.members.index' => ['GET', 'api/governance/elections/{election}/committee/members', 'auth.permission:governance.election.committee.view'],
+            'api.governance.elections.shareholder-source-snapshots.index' => ['GET', 'api/governance/elections/{election}/shareholder-source-snapshots', 'auth.permission:governance.election.register.view'],
+            'api.governance.elections.proxy-entitlements.index' => ['GET', 'api/governance/elections/{election}/proxy-entitlements', 'auth.permission:governance.election.proxy.view'],
         ];
 
         foreach ($expected as $name => [$method, $uri, $middleware]) {
