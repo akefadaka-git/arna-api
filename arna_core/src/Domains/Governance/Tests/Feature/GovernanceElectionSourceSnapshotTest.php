@@ -149,6 +149,126 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         }
     }
 
+    public function test_legal_electorate_acceptance_and_one_time_anonymous_ballot_flow(): void
+    {
+        [$tenant, $preparer] = $this->makeActor('accept-prepare', [
+            'governance.election.register.view',
+            'governance.election.register.prepare',
+            'governance.election.register.accept.prepare',
+        ]);
+        [, $reconciler] = $this->makeActor('accept-reconcile', [
+            'governance.election.register.view',
+            'governance.election.register.reconcile',
+        ], $tenant);
+        [, $reviewer] = $this->makeActor('accept-review', [
+            'governance.election.register.accept.review',
+            'governance.election.ballot.credential.issue',
+        ], $tenant);
+
+        $electionId = $this->makeAuthorizedElection($tenant, $preparer, $reconciler);
+        $shareholderId = $this->makeShareholder($tenant);
+        $snapshots = app(GovernanceElectionSourceSnapshotService::class);
+        $snapshot = $snapshots->capture((int) $tenant->id, $electionId, '2026-01-01T00:00:00+03:00', $preparer);
+        $reconciliation = $snapshots->reconcile(
+            (int) $tenant->id, $electionId, (int) $snapshot['id'],
+            'Independent source reconciliation before legal acceptance.', $reconciler,
+        );
+        self::assertSame('matched', $reconciliation['result']);
+
+        $legalEvidence = [];
+        foreach ([
+            'adopted_resolution',
+            'legal_opinion',
+            'operative_constitution',
+            'voting_rules',
+        ] as $type) {
+            $bytes = "%PDF-1.4\\nSynthetic published {$type} evidence\\n";
+            $file = $this->makePublishedLegalEvidenceFile($tenant, $preparer, $type, $bytes);
+            $legalEvidence[] = ['type' => $type, 'file_id' => (int) $file->id, 'sha256' => hash('sha256', $bytes)];
+        }
+
+        $service = app(GovernanceElectionElectorateAcceptanceService::class);
+        $pending = $service->prepare((int) $tenant->id, $electionId, (int) $snapshot['id'], $legalEvidence, $preparer);
+        self::assertSame('pending_review', $pending->state);
+
+        try {
+            $service->accept((int) $tenant->id, $electionId, (int) $pending->id, 'A preparer must not self-approve this register.', $preparer);
+            self::fail('The electorate preparer must not accept their own submission.');
+        } catch (\\Illuminate\\Validation\\ValidationException) {
+            self::assertSame('pending_review', DB::table('governance_election_electorate_acceptances')->where('id', $pending->id)->value('state'));
+        }
+
+        $accepted = $service->accept(
+            (int) $tenant->id, $electionId, (int) $pending->id,
+            'Independent review confirms the cited instruments and exact source snapshot.', $reviewer,
+        );
+        self::assertSame('accepted', $accepted->state);
+        self::assertNotSame((int) $pending->prepared_by, (int) $accepted->accepted_by);
+        // The source snapshot itself remains append-only and technically marked blocked_unverified.
+        self::assertDatabaseHas('governance_election_source_snapshots', [
+            'id' => $snapshot['id'], 'electorate_state' => 'blocked_unverified',
+        ]);
+
+        $claimId = DB::table('governance_election_entitlement_claims')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'shareholder_id' => $shareholderId,
+            'channel' => 'personal',
+            'source_snapshot_id' => $snapshot['id'],
+            'status' => 'reserved',
+            'reserved_by' => $preparer->id,
+            'reserved_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $issued = $service->issueCredential((int) $tenant->id, $electionId, $claimId, $reviewer);
+        self::assertSame('issued', $issued['status']);
+        self::assertSame(64, strlen($issued['credential']));
+        self::assertDatabaseHas('governance_election_ballot_credentials', [
+            'entitlement_claim_id' => $claimId,
+            'credential_verifier' => hash('sha256', $issued['credential']),
+            'status' => 'issued',
+        ]);
+
+        $cast = $service->castSyntheticBallot($electionId, $issued['credential'], ['candidate_ids' => [123]]);
+        self::assertTrue($cast['accepted']);
+        self::assertSame(1, DB::table('governance_election_anonymous_ballots')->where('election_id', $electionId)->count());
+        self::assertDatabaseHas('governance_election_ballot_credentials', ['entitlement_claim_id' => $claimId, 'status' => 'consumed']);
+        self::assertDatabaseHas('governance_election_entitlement_claims', ['id' => $claimId, 'status' => 'consumed']);
+
+        try {
+            $service->castSyntheticBallot($electionId, $issued['credential'], ['candidate_ids' => [123]]);
+            self::fail('A consumed credential must not cast a second ballot.');
+        } catch (ConflictHttpException) {
+            self::assertSame(1, DB::table('governance_election_anonymous_ballots')->where('election_id', $electionId)->count());
+        }
+
+        $ballotColumns = Schema::getColumnListing('governance_election_anonymous_ballots');
+        foreach (['credential_id', 'entitlement_claim_id', 'shareholder_id', 'person_id', 'user_id', 'proxy_authorization_id', 'ip_address', 'session_id'] as $forbidden) {
+            self::assertNotContains($forbidden, $ballotColumns);
+        }
+    }
+
+    private function makePublishedLegalEvidenceFile(Tenant $tenant, User $owner, string $label, string $bytes): File
+    {
+        $path = 'tenant_' . $tenant->id . '/legal-evidence-' . $label . '-' . uniqid() . '.pdf';
+        Storage::disk('local')->put($path, $bytes);
+        return File::query()->create([
+            'user_id' => $owner->id,
+            'tenant_id' => $tenant->id,
+            'original_name' => $label . '.pdf',
+            'name' => basename($path),
+            'mime_type' => 'application/pdf',
+            'extension' => 'pdf',
+            'size' => strlen($bytes),
+            'path' => $path,
+            'disk' => 'local',
+            'version' => 1,
+            'status' => 'published',
+            'is_public' => false,
+        ]);
+    }
+
     public function test_snapshot_preparer_cannot_reconcile_own_source_snapshot(): void
     {
         [$tenant, $preparer] = $this->makeActor('self-review', [
