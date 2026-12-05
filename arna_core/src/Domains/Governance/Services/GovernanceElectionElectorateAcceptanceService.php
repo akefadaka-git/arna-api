@@ -119,8 +119,9 @@ final class GovernanceElectionElectorateAcceptanceService
                 ->orderByDesc('id')->first();
             if (!$reconciliation || $reconciliation->result !== 'matched'
                 || !hash_equals((string) $snapshot->source_digest, (string) $reconciliation->observed_source_digest)
-                || (int) $reconciliation->reconciled_by === (int) $snapshot->prepared_by) {
-                throw ValidationException::withMessages(['snapshot' => 'A current independent matching reconciliation is required at acceptance time.']);
+                || (int) $reconciliation->reconciled_by === (int) $snapshot->prepared_by
+                || (int) $reconciliation->reconciled_by === (int) $actor->getAuthIdentifier()) {
+                throw ValidationException::withMessages(['snapshot' => 'A current matching reconciliation by an actor independent from both the preparer and legal acceptance reviewer is required.']);
             }
 
             DB::table('governance_election_electorate_acceptances')->where('id', $acceptanceId)->update([
@@ -263,8 +264,9 @@ final class GovernanceElectionElectorateAcceptanceService
             ->orderByDesc('id')->first();
         if (!$reconciliation || $reconciliation->result !== 'matched'
             || !hash_equals((string) $snapshot->source_digest, (string) $reconciliation->observed_source_digest)
-            || (int) $reconciliation->reconciled_by === (int) $snapshot->prepared_by) {
-            throw ValidationException::withMessages(['electorate' => 'The current snapshot no longer has an independent matching reconciliation.']);
+            || (int) $reconciliation->reconciled_by === (int) $snapshot->prepared_by
+            || (int) $reconciliation->reconciled_by === (int) $acceptance->accepted_by) {
+            throw ValidationException::withMessages(['electorate' => 'The current snapshot no longer has a matching reconciliation by an actor independent from both preparation and acceptance.']);
         }
     }
 
