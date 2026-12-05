@@ -14,7 +14,7 @@ Successful responses use `{ "success": true, "data": ... }`. Laravel paginator r
 | GET | `/api/governance/elections/{election}` | `governance.election.view` | Election detail and lifecycle history |
 | GET | `/api/governance/elections/{election}/authority-evidence` | `governance.election.view` | Authority evidence |
 | GET | `/api/governance/elections/{election}/committee/members` | `governance.election.committee.view` | Committee roster |
-| GET | `/api/governance/elections/{election}/shareholder-source-snapshots` | `governance.election.register.view` | Register snapshots |
+| GET | `/api/governance/elections/{election}/shareholder-source-snapshots` | `governance.election.register.view` | Register snapshots |\n| GET | `/api/governance/elections/{election}/shareholder-source-snapshots/{snapshot}` | `governance.election.register.view` | Immutable snapshot contents and reconciliation evidence |
 | GET | `/api/governance/elections/{election}/proxy-entitlements` | `governance.election.proxy.view` | Reserved/consumed/revoked claims |
 
 ## Entitlement channel contract
