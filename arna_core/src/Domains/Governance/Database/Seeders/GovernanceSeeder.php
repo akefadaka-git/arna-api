@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-/* Runs Governance application, permission and role seeders in dependency order. */
+/* Runs Governance application, permission, shareholder proxy-grant and role seeders in dependency order. */
 
 namespace MaaleArna\Arna\Core\Domains\Governance\Database\Seeders;
 
@@ -14,7 +14,7 @@ final class GovernanceSeeder extends Seeder
     /**
      * Run the database seeds.
      *
-     * Chains the five Governance seeders in dependency order. The order is
+     * Chains the six Governance seeders in dependency order. The order is
      * dictated by the application and permission foreign-key references:
      *
      *   · `app.governance.access` references the
