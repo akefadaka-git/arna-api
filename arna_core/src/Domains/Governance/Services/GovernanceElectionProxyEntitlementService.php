@@ -30,17 +30,77 @@ final class GovernanceElectionProxyEntitlementService
             throw new NotFoundHttpException('Proxy authorization was not found in this tenant.');
         }
 
-        $reasons = [];
-        if (!in_array($election->status, ['authorized', 'scheduled'], true)
-            || empty($election->authority_evidence_id)
+        // Technical eligibility is deliberately separate from legal/electorate
+        // activation. This enables the proxy workflow and single-channel ledger
+        // to operate while ballot activation remains fail-closed.
+        $technicalReasons = [];
+        if (!in_array($election->status, ['authorized', 'scheduled'], true)) {
+            $technicalReasons[] = 'The election is not in an authorized or scheduled operational state.';
+        }
+
+        $principalIsActive = DB::table('shareholders')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $authorization->shareholder_id)
+            ->where('is_active', true)
+            ->exists();
+        if (!$principalIsActive) {
+            $technicalReasons[] = 'The principal shareholder is not active in this tenant.';
+        }
+
+        if ($authorization->status !== 'approved') {
+            $technicalReasons[] = 'The written proxy appointment is not independently approved.';
+        }
+        if (($authorization->appointment_scope_type ?? null) !== 'election'
+            || (int) ($authorization->appointment_scope_id ?? 0) !== $electionId) {
+            $technicalReasons[] = 'The written appointment does not identify this specific election.';
+        }
+
+        $approvalEvent = DB::table('governance_proxy_events')
+            ->where('tenant_id', $tenantId)->where('authorization_id', $authorizationId)
+            ->where('event_type', 'decision.approved')->orderByDesc('id')->first();
+        $approvalActor = (int) ($approvalEvent->actor_id ?? 0);
+        $independentActors = array_filter([
+            (int) ($authorization->submitted_by ?? 0),
+            (int) ($authorization->identity_verified_by ?? 0),
+            (int) ($authorization->document_verified_by ?? 0),
+            (int) ($authorization->reviewed_by ?? 0),
+        ]);
+        if (!$approvalEvent || $approvalActor < 1 || in_array($approvalActor, $independentActors, true)) {
+            $technicalReasons[] = 'The recorded approval actor is missing or is not independent of the submitter, verifiers and reviewer.';
+        }
+        if ($authorization->identity_verification_status !== 'verified'
+            || $authorization->document_verification_status !== 'verified') {
+            $technicalReasons[] = 'Proxy identity and signed appointment evidence must both be verified.';
+        }
+
+        $activities = is_array($authorization->permitted_activities)
+            ? $authorization->permitted_activities
+            : json_decode((string) $authorization->permitted_activities, true);
+        if (!is_array($activities) || !in_array('vote', $activities, true)) {
+            $technicalReasons[] = 'The written appointment does not explicitly authorize voting.';
+        }
+        if (empty($election->scheduled_start_at) || empty($authorization->effective_from)) {
+            $technicalReasons[] = 'The election date and proxy effective date are required.';
+        } else {
+            $electionDate = substr((string) $election->scheduled_start_at, 0, 10);
+            if ((string) $authorization->effective_from > $electionDate
+                || ($authorization->effective_until !== null && (string) $authorization->effective_until < $electionDate)) {
+                $technicalReasons[] = 'The written appointment is not effective on the scheduled election date.';
+            }
+        }
+
+        // Legal/electorate checks are exposed separately and never masquerade
+        // as technical proxy workflow failures.
+        $activationReasons = [];
+        if (empty($election->authority_evidence_id)
             || empty($election->authority_verified_by)
             || empty($election->authority_verified_at)
             || empty($election->rule_set_version)
             || empty($election->rule_set_digest)) {
-            $reasons[] = 'Election authority and versioned election rules are not verified and active.';
+            $activationReasons[] = 'Election authority and versioned election rules are not yet verified for ballot activation.';
         }
 
-        $electionAuthorityEvidenceVerified = DB::table('governance_election_authority_evidence')
+        $authorityVerified = DB::table('governance_election_authority_evidence')
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)
             ->where('id', $election->authority_evidence_id ?? 0)
             ->where('document_id', $election->authority_document_id ?? 0)
@@ -52,8 +112,8 @@ final class GovernanceElectionProxyEntitlementService
             ->whereColumn('recorded_by', '!=', 'reviewed_by')
             ->whereColumn('recorded_by', '!=', 'verified_by')
             ->whereNotNull('verified_at')->exists();
-        if (!$electionAuthorityEvidenceVerified) {
-            $reasons[] = 'The election authority evidence record is not independently verified.';
+        if (!$authorityVerified) {
+            $activationReasons[] = 'Election authority evidence is not independently verified.';
         }
 
         $proxyRulesVerified = DB::table('governance_election_authority_evidence')
@@ -69,19 +129,17 @@ final class GovernanceElectionProxyEntitlementService
             ->whereNotNull('verified_by')->whereNotNull('verified_at')
             ->exists();
         if (!$proxyRulesVerified) {
-            $reasons[] = 'Operative proxy rules have not been independently verified for this election.';
+            $activationReasons[] = 'Operative proxy rules are not independently verified for ballot activation.';
         }
 
         $snapshot = DB::table('governance_election_source_snapshots')
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)
             ->orderByDesc('version')->first();
         if (!$snapshot) {
-            $reasons[] = 'An election source snapshot is not available.';
+            $activationReasons[] = 'An authoritative election source snapshot is not yet available.';
         } else {
-            // Technical source reconciliation is not legal electorate approval.
-            // Current snapshots intentionally remain blocked_unverified.
             if ($snapshot->electorate_state !== 'verified') {
-                $reasons[] = 'The election electorate is blocked pending authoritative register and voting-rights verification.';
+                $activationReasons[] = 'The electorate is not verified for ballot activation.';
             }
             $reconciliation = DB::table('governance_election_source_snapshot_reconciliations')
                 ->where('tenant_id', $tenantId)->where('snapshot_id', $snapshot->id)
@@ -90,54 +148,14 @@ final class GovernanceElectionProxyEntitlementService
                 || $reconciliation->result !== 'matched'
                 || !hash_equals((string) $snapshot->source_digest, (string) $reconciliation->observed_source_digest)
                 || (int) $snapshot->prepared_by === (int) ($reconciliation->reconciled_by ?? 0)) {
-                $reasons[] = 'The latest source snapshot has not passed independent digest reconciliation.';
+                $activationReasons[] = 'The latest source snapshot has not passed independent digest reconciliation.';
             }
             $holderExists = DB::table('governance_election_source_snapshot_holders')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)
                 ->where('snapshot_id', $snapshot->id)
                 ->where('shareholder_id', $authorization->shareholder_id)->exists();
             if (!$holderExists) {
-                $reasons[] = 'The principal is not present in the election source snapshot.';
-            }
-        }
-
-        if ($authorization->status !== 'approved') {
-            $reasons[] = 'The written proxy appointment is not independently approved.';
-        }
-        if (($authorization->appointment_scope_type ?? null) !== 'election'
-            || (int) ($authorization->appointment_scope_id ?? 0) !== $electionId) {
-            $reasons[] = 'The written appointment does not identify this specific election.';
-        }
-        $approvalEvent = DB::table('governance_proxy_events')
-            ->where('tenant_id', $tenantId)->where('authorization_id', $authorizationId)
-            ->where('event_type', 'decision.approved')->orderByDesc('id')->first();
-        $approvalActor = (int) ($approvalEvent->actor_id ?? 0);
-        $independentActors = array_filter([
-            (int) ($authorization->submitted_by ?? 0),
-            (int) ($authorization->identity_verified_by ?? 0),
-            (int) ($authorization->document_verified_by ?? 0),
-            (int) ($authorization->reviewed_by ?? 0),
-        ]);
-        if (!$approvalEvent || $approvalActor < 1 || in_array($approvalActor, $independentActors, true)) {
-            $reasons[] = 'The recorded approval actor is missing or is not independent of the submitter, verifiers and reviewer.';
-        }
-        if ($authorization->identity_verification_status !== 'verified'
-            || $authorization->document_verification_status !== 'verified') {
-            $reasons[] = 'Proxy identity and signed appointment evidence must both be verified.';
-        }
-        $activities = is_array($authorization->permitted_activities)
-            ? $authorization->permitted_activities
-            : json_decode((string) $authorization->permitted_activities, true);
-        if (!is_array($activities) || !in_array('vote', $activities, true)) {
-            $reasons[] = 'The written appointment does not explicitly authorize voting.';
-        }
-        if (empty($election->scheduled_start_at)) {
-            $reasons[] = 'The election voting date is not scheduled, so appointment effectiveness cannot be evaluated.';
-        } else {
-            $electionDate = substr((string) $election->scheduled_start_at, 0, 10);
-            if ((string) $authorization->effective_from > $electionDate
-                || ($authorization->effective_until !== null && (string) $authorization->effective_until < $electionDate)) {
-                $reasons[] = 'The written appointment is not effective on the scheduled election date.';
+                $activationReasons[] = 'The principal is not present in the verified election electorate snapshot.';
             }
         }
 
@@ -147,12 +165,17 @@ final class GovernanceElectionProxyEntitlementService
             ->where('status', '!=', 'revoked')->first();
         $hasChannelConflict = $existingClaim !== null;
         if ($hasChannelConflict) {
-            $reasons[] = 'This shareholder already has an active entitlement claim on another voting channel or proxy assignment.';
+            $technicalReasons[] = 'This shareholder already has an active entitlement claim on another voting channel or proxy assignment.';
         }
 
+        $eligible = $technicalReasons === [];
+        $activationEligible = $eligible && $activationReasons === [];
+
         return [
-            'eligible' => $reasons === [],
-            'status' => $hasChannelConflict ? 'conflict' : ($reasons === [] ? 'eligible' : 'blocked'),
+            'eligible' => $eligible,
+            'status' => $hasChannelConflict ? 'conflict' : ($eligible ? 'eligible' : 'blocked'),
+            'activation_eligible' => $activationEligible,
+            'activation_status' => $activationReasons === [] ? 'ready' : 'blocked',
             'conflict' => $hasChannelConflict,
             'existing_claim' => $existingClaim ? [
                 'claim_id' => (int) $existingClaim->id,
@@ -164,8 +187,11 @@ final class GovernanceElectionProxyEntitlementService
             'shareholder_id' => (int) $authorization->shareholder_id,
             'proxy_authorization_id' => $authorizationId,
             'source_snapshot_id' => $snapshot->id ?? null,
-            'reasons' => array_values(array_unique($reasons)),
-            'ballot_activation' => $reasons === [] ? 'disabled_ballot_subsystem_not_implemented' : 'disabled_pending_legal_evidence',
+            'reasons' => array_values(array_unique($technicalReasons)),
+            'activation_reasons' => array_values(array_unique($activationReasons)),
+            'ballot_activation' => !$eligible
+                ? 'disabled_pending_technical_proxy'
+                : ($activationReasons !== [] ? 'disabled_pending_legal_evidence' : 'disabled_ballot_subsystem_not_implemented'),
         ];
     }
 
@@ -267,7 +293,10 @@ final class GovernanceElectionProxyEntitlementService
                 'election_id' => $electionId,
                 'shareholder_id' => (int) $authorization->shareholder_id,
                 'channel' => 'proxy',
-                'ballot_activation' => 'disabled_ballot_subsystem_not_implemented',
+                'activation_eligible' => $evaluation['activation_eligible'],
+                'activation_status' => $evaluation['activation_status'],
+                'activation_reasons' => $evaluation['activation_reasons'],
+                'ballot_activation' => $evaluation['ballot_activation'],
             ];
         }, 3);
     }
