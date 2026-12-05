@@ -1159,9 +1159,21 @@ final class AuthController extends Controller
             'password' => ['required', 'string', 'min:12', 'confirmed'],
         ]);
 
+        $normalizedEmail = strtolower(trim($validated['email']));
+        $activeTarget = CoreUser::query()
+            ->whereRaw('LOWER(email) = ?', [$normalizedEmail])
+            ->where('is_active', true)
+            ->first();
+
+        if (! $activeTarget instanceof CoreUser) {
+            throw ValidationException::withMessages([
+                'token' => [__('passwords.token')],
+            ]);
+        }
+
         $status = Password::broker('users')->reset(
             [
-                'email' => strtolower(trim($validated['email'])),
+                'email' => $normalizedEmail,
                 'token' => $validated['token'],
                 'password' => $validated['password'],
                 'password_confirmation' => $validated['password_confirmation'],
