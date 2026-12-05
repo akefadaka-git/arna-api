@@ -98,7 +98,7 @@ final class GovernanceOnlineVotingTest extends TestCase
             'domain' => 'other-online-' . bin2hex(random_bytes(5)) . '.example.test',
             'is_active' => true,
         ]);
-        $this->expectException(\\Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException::class);
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\NotFoundHttpException::class);
         $service->cast((int) $otherTenant->id, $this->electionId, $issued['credential'], str_repeat('k', 24), [11]);
     }
 
