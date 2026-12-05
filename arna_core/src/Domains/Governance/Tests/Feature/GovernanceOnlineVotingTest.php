@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Tests\\Feature;
+namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Feature;
 
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\DB;
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\GovernanceOnlineVotingTestService;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException;
-use Symfony\\Component\\HttpKernel\\Exception\\ServiceUnavailableHttpException;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceOnlineVotingTestService;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
+use Tests\TestCase;
 
 final class GovernanceOnlineVotingTest extends TestCase
 {
