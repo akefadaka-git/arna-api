@@ -17,6 +17,7 @@ return new class extends Migration {
    $t->foreignId('created_by')->constrained('users')->restrictOnDelete(); $t->timestamps();
    $t->unique(['tenant_id','election_id','ballot_serial'],'gema_tenant_election_serial_uq');
    $t->unique(['tenant_id','election_id','serial_prefix','serial_sequence'],'gema_serial_sequence_uq');
+   $t->unique('replacement_for_ballot_id','gema_replacement_source_uq');
    $t->index(['tenant_id','election_id','status'],'gema_election_status_ix');
    $t->foreign(['tenant_id','election_id'],'gema_election_fk')->references(['tenant_id','id'])->on('governance_elections')->restrictOnDelete();
    $t->foreign('replacement_for_ballot_id','gema_replacement_fk')->references('id')->on('governance_election_manual_ballots')->restrictOnDelete();
