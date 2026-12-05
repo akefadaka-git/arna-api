@@ -155,6 +155,7 @@
             ================================================================
         -->
         <env name="APP_ENV"                value="testing"/>
+        <env name="SYNTHETIC_VOTING_HTTP_ENABLED" value="true"/>
         <env name="APP_DEBUG"              value="true"/>
         <env name="APP_KEY"                value="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
