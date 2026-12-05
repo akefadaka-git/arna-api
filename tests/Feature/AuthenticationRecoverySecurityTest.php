@@ -63,6 +63,9 @@ final class AuthenticationRecoverySecurityTest extends TestCase
     #[Test]
     public function super_admin_can_issue_target_bound_single_use_recovery_token_after_two_factor_step_up(): void
     {
+        // Freeze the TOTP counter so the two adjacent factors cannot cross a 30-second boundary.
+        $this->travelTo(now()->startOfMinute());
+
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $admin = User::factory()->create([
             'email' => 'recovery-admin@example.test',
@@ -144,6 +147,9 @@ final class AuthenticationRecoverySecurityTest extends TestCase
     #[Test]
     public function recovery_grant_for_one_target_cannot_be_reused_for_another_target(): void
     {
+        // Freeze the TOTP counter so the two adjacent factors cannot cross a 30-second boundary.
+        $this->travelTo(now()->startOfMinute());
+
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $admin = User::factory()->create([
             'password' => Hash::make('AdminPassword!234'),
