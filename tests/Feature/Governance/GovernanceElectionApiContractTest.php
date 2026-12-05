@@ -16,7 +16,8 @@ final class GovernanceElectionApiContractTest extends TestCase
             'api.governance.elections.show' => ['GET', 'api/governance/elections/{election}', 'auth.permission:governance.election.view'],
             'api.governance.elections.authority-evidence.index' => ['GET', 'api/governance/elections/{election}/authority-evidence', 'auth.permission:governance.election.view'],
             'api.governance.elections.committee.members.index' => ['GET', 'api/governance/elections/{election}/committee/members', 'auth.permission:governance.election.committee.view'],
-            'api.governance.elections.shareholder-source-snapshots.index' => ['GET', 'api/governance/elections/{election}/shareholder-source-snapshots', 'auth.permission:governance.election.register.view'],\n            'api.governance.elections.shareholder-source-snapshots.show' => ['GET', 'api/governance/elections/{election}/shareholder-source-snapshots/{snapshot}', 'auth.permission:governance.election.register.view'],
+            'api.governance.elections.shareholder-source-snapshots.index' => ['GET', 'api/governance/elections/{election}/shareholder-source-snapshots', 'auth.permission:governance.election.register.view'],
+            'api.governance.elections.shareholder-source-snapshots.show' => ['GET', 'api/governance/elections/{election}/shareholder-source-snapshots/{snapshot}', 'auth.permission:governance.election.register.view'],
             'api.governance.elections.proxy-entitlements.index' => ['GET', 'api/governance/elections/{election}/proxy-entitlements', 'auth.permission:governance.election.proxy.view'],
         ];
 
