@@ -18,9 +18,10 @@ final class GovernanceElectionOnlineVotingMySqlSimulationTest extends TestCase
     {
         parent::setUp();
 
-        $this->markTestSkipped('This integration suite requires disposable MySQL 8 and must never use SQLite or a production database.')
-            if (strtolower((string) env('ONLINE_VOTE_MYSQL_TEST', 'false')) !== 'true'
-                || !env('ONLINE_VOTE_MYSQL_DATABASE'));
+        if (strtolower((string) env('ONLINE_VOTE_MYSQL_TEST', 'false')) !== 'true'
+            || !env('ONLINE_VOTE_MYSQL_DATABASE')) {
+            self::markTestSkipped('This integration suite requires disposable MySQL 8 and must never use SQLite or a production database.');
+        }
 
         config(['database.connections.' . $this->connection => [
             'driver' => 'mysql',
