@@ -128,9 +128,6 @@ final class GovernanceElectionElectorateAcceptanceService
                 'accepted_at_utc' => Carbon::now('UTC')->format('Y-m-d H:i:s.u'),
                 'acceptance_reason' => trim($reason), 'updated_at' => now(),
             ]);
-            DB::table('governance_election_source_snapshots')->where('tenant_id', $tenantId)->where('id', $snapshot->id)
-                ->where('electorate_state', 'blocked_unverified')->update(['electorate_state' => 'verified', 'updated_at' => now()]);
-
             $this->auditOrFail('governance.election.electorate_acceptance.accepted', $tenantId, $actor, $election, [
                 'acceptance_id' => $acceptanceId, 'snapshot_id' => (int) $snapshot->id,
                 'snapshot_digest' => $snapshot->source_digest, 'prepared_by' => (int) $acceptance->prepared_by,
