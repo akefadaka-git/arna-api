@@ -43,8 +43,9 @@ final class GovernanceElectionOnlineVotingSimulation
                 throw new RuntimeException('Only synthetic voter references are accepted.');
             }
         }
+        $originalCandidateCount = count($candidateIds);
         $candidateIds = array_values(array_unique(array_map('intval', $candidateIds)));
-        if (in_array(0, $candidateIds, true) || count($candidateIds) !== count($candidateIds)) {
+        if (in_array(0, $candidateIds, true) || count($candidateIds) !== $originalCandidateCount || min($candidateIds) < 1) {
             throw new RuntimeException('Candidate identifiers must be unique positive integers.');
         }
 
@@ -95,14 +96,17 @@ final class GovernanceElectionOnlineVotingSimulation
             throw new RuntimeException('A valid idempotency key is required.');
         }
         $digest = hash('sha256', $credential);
+        if (isset($election['idempotency'][$idempotencyKey])) {
+            $prior = $election['idempotency'][$idempotencyKey];
+            if (hash_equals($prior['credential_digest'], $digest)) {
+                return $prior['receipt'];
+            }
+            throw new RuntimeException('Idempotency key has already been used by another credential.');
+        }
         $voterRef = $election['issued'][$digest] ?? null;
         if ($voterRef === null || isset($election['used'][$digest])) {
             throw new RuntimeException('Credential is invalid or has already been used.');
         }
-        if (isset($election['idempotency'][$idempotencyKey])) {
-            throw new RuntimeException('Idempotency key has already been used.');
-        }
-
         $nonce = random_bytes(12);
         $tag = '';
         $ciphertext = openssl_encrypt(
@@ -124,7 +128,7 @@ final class GovernanceElectionOnlineVotingSimulation
         $election['ballots'][] = ['receipt' => $receipt, 'nonce' => $nonce, 'tag' => $tag, 'ciphertext' => $ciphertext];
         $election['used'][$digest] = true;
         unset($election['issued'][$digest]);
-        $election['idempotency'][$idempotencyKey] = $receipt;
+        $election['idempotency'][$idempotencyKey] = ['receipt' => $receipt, 'credential_digest' => $digest];
         $election['events'][] = ['type' => 'synthetic_ballot_cast', 'at' => now()->toISOString()];
         return $receipt;
     }
