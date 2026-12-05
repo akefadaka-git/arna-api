@@ -45,7 +45,7 @@ final class GovernanceElectionOnlineVotingSimulationApiTest extends TestCase
             'credential' => $one,
             'candidate_id' => 11,
             'idempotency_key' => 'synthetic-api-idem-101-replay',
-        ])->assertUnprocessable();
+        ])->assertStatus(409);
 
         $this->postJson('/api/testing/governance/elections/70001/close')
             ->assertOk()->assertJsonPath('data.status', 'closed');
