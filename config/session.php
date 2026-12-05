@@ -156,7 +156,11 @@ return [
     |
     */
 
-    'domain' => env('SESSION_DOMAIN'),
+    // Cross-subdomain Sanctum SSO requires the session and XSRF cookies
+    // to be readable/sent across the approved ARNA sibling SPA hosts.
+    // Keep local/testing environments host-only; production defaults to the
+    // ARNA parent domain unless the deployment explicitly overrides it.
+    'domain' => env('SESSION_DOMAIN') ?: (env('APP_ENV') === 'production' ? '.maalearna.com.et' : null),
 
     /*
     |--------------------------------------------------------------------------
@@ -169,7 +173,8 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    // Production cookies must be HTTPS-only by default.
+    'secure' => env('SESSION_SECURE_COOKIE', env('APP_ENV') === 'production'),
 
     /*
     |--------------------------------------------------------------------------
