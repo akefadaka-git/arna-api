@@ -20,6 +20,7 @@ use MaaleArna\Arna\Core\Auth\Services\TotpMfaService;
 use MaaleArna\Arna\Core\Auth\Services\DeviceSessionService;
 use MaaleArna\Arna\Core\Auth\Services\AdaptiveStepUpService;
 use MaaleArna\Arna\Core\Exceptions\AuthenticationException;
+use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 
 /**
  * Handles authentication, registration, password reset and token lifecycle.
@@ -1132,6 +1133,18 @@ final class AuthController extends Controller
             'ip' => $request->ip(),
         ]);
 
+        app(SecurityEventService::class)->log(
+            'administrator.password_recovery.issued',
+            [
+                'user_id' => $actor->getKey(),
+                'target_user_id' => $target->getKey(),
+                'tenant_id' => $tenantId,
+                'ip' => $request->ip(),
+            ],
+            'warning',
+            'A platform administrator issued a single-use password recovery token.',
+        );
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -1201,6 +1214,17 @@ final class AuthController extends Controller
             'email_hash' => hash('sha256', strtolower(trim($validated['email']))),
             'ip' => $request->ip(),
         ]);
+
+        app(SecurityEventService::class)->log(
+            'administrator.password_recovery.completed',
+            [
+                'user_id' => $activeTarget->getKey(),
+                'email_hash' => hash('sha256', $normalizedEmail),
+                'ip' => $request->ip(),
+            ],
+            'warning',
+            'An account holder completed administrator-assisted password recovery.',
+        );
 
         return response()->json([
             'success' => true,
