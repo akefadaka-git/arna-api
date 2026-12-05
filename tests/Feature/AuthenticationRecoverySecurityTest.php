@@ -96,8 +96,10 @@ final class AuthenticationRecoverySecurityTest extends TestCase
 
         $totp = app(TotpMfaService::class);
         $enrollment = $totp->beginEnrollment($admin);
-        $totp->confirmEnrollment($admin, $this->currentTotp($enrollment['secret'], -1));
+        $this->assertNotNull($totp->confirmEnrollment($admin, $this->currentTotp($enrollment['secret'], -1)));
+        $this->assertTrue($totp->isEnabled($admin->fresh()));
 
+        $this->assertTrue(Hash::check('AdminPassword!234', $admin->fresh()->password));
         $this->actingAs($admin, 'sanctum');
 
         $context = ['target_user_id' => (string) $target->id];
@@ -205,6 +207,7 @@ final class AuthenticationRecoverySecurityTest extends TestCase
             if ($bits >= 8) {
                 $bits -= 8;
                 $key .= chr(($buffer >> $bits) & 0xff);
+                $buffer &= (1 << $bits) - 1;
             }
         }
 
