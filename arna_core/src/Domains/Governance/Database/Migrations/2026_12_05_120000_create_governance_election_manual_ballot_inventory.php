@@ -18,9 +18,10 @@ return new class extends Migration {
    $t->unique(['tenant_id','election_id','ballot_serial'],'gema_tenant_election_serial_uq');
    $t->unique(['tenant_id','election_id','serial_prefix','serial_sequence'],'gema_serial_sequence_uq');
    $t->unique('replacement_for_ballot_id','gema_replacement_source_uq');
+   $t->unique(['tenant_id','election_id','id'],'gema_tenant_election_id_uq');
    $t->index(['tenant_id','election_id','status'],'gema_election_status_ix');
    $t->foreign(['tenant_id','election_id'],'gema_election_fk')->references(['tenant_id','id'])->on('governance_elections')->restrictOnDelete();
-   $t->foreign('replacement_for_ballot_id','gema_replacement_fk')->references('id')->on('governance_election_manual_ballots')->restrictOnDelete();
+   $t->foreign(['tenant_id','election_id','replacement_for_ballot_id'],'gema_replacement_fk')->references(['tenant_id','election_id','id'])->on('governance_election_manual_ballots')->restrictOnDelete();
   });
   Schema::create('governance_election_manual_ballot_custody_events', function (Blueprint $t): void {
    $t->id(); $t->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
@@ -33,8 +34,8 @@ return new class extends Migration {
    $t->unsignedBigInteger('replacement_ballot_id')->nullable(); $t->json('metadata')->nullable();
    $t->dateTime('occurred_at'); $t->timestamp('created_at')->useCurrent();
    $t->foreign(['tenant_id','election_id'],'gemace_election_fk')->references(['tenant_id','id'])->on('governance_elections')->restrictOnDelete();
-   $t->foreign('ballot_id','gemace_ballot_fk')->references('id')->on('governance_election_manual_ballots')->restrictOnDelete();
-   $t->foreign('replacement_ballot_id','gemace_replacement_fk')->references('id')->on('governance_election_manual_ballots')->restrictOnDelete();
+   $t->foreign(['tenant_id','election_id','ballot_id'],'gemace_ballot_fk')->references(['tenant_id','election_id','id'])->on('governance_election_manual_ballots')->restrictOnDelete();
+   $t->foreign(['tenant_id','election_id','replacement_ballot_id'],'gemace_replacement_fk')->references(['tenant_id','election_id','id'])->on('governance_election_manual_ballots')->restrictOnDelete();
    $t->index(['tenant_id','election_id','occurred_at'],'gemace_election_time_ix');
    $t->index(['tenant_id','ballot_id','id'],'gemace_ballot_event_ix');
   });
