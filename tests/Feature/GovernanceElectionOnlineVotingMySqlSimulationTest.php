@@ -181,7 +181,6 @@ final class GovernanceElectionOnlineVotingMySqlSimulationTest extends TestCase
         self::assertSame(1, DB::connection($this->connection)->table('synthetic_vote_ballots')->count());
 
         $ballot = DB::connection($this->connection)->table('synthetic_vote_ballots')->first();
-        self::assertNotFalse(str_contains(base64_encode($ballot->ciphertext), base64_encode('candidate:11')));
         self::assertFalse(str_contains($ballot->ciphertext, 'candidate:11'));
         self::assertFalse(property_exists($ballot, 'voter_key_hash'));
         self::assertFalse(property_exists($ballot, 'idempotency_hash'));
