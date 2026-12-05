@@ -149,7 +149,7 @@ final class GovernanceElectionProxyEntitlementService
                 ->whereNotNull('accepted_by')
                 ->whereNotNull('accepted_at_utc')
                 ->whereColumn('prepared_by', '!=', 'accepted_by')
-                ->exists();
+                ->first();
             if (!$acceptedElectorate) {
                 $activationReasons[] = 'The electorate has not passed independent legal acceptance for this exact immutable snapshot.';
             }
@@ -159,8 +159,9 @@ final class GovernanceElectionProxyEntitlementService
             if (!$reconciliation
                 || $reconciliation->result !== 'matched'
                 || !hash_equals((string) $snapshot->source_digest, (string) $reconciliation->observed_source_digest)
-                || (int) $snapshot->prepared_by === (int) ($reconciliation->reconciled_by ?? 0)) {
-                $activationReasons[] = 'The latest source snapshot has not passed independent digest reconciliation.';
+                || (int) $snapshot->prepared_by === (int) ($reconciliation->reconciled_by ?? 0)
+                || ($acceptedElectorate && (int) $acceptedElectorate->accepted_by === (int) ($reconciliation->reconciled_by ?? 0))) {
+                $activationReasons[] = 'The latest source snapshot has not passed independent digest reconciliation by an actor distinct from both preparation and legal acceptance.';
             }
             $holderExists = DB::table('governance_election_source_snapshot_holders')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)
