@@ -96,7 +96,9 @@ final class AuthenticationRecoverySecurityTest extends TestCase
 
         $totp = app(TotpMfaService::class);
         $enrollment = $totp->beginEnrollment($admin);
-        $this->assertNotNull($totp->confirmEnrollment($admin, $this->currentTotp($enrollment['secret'], -1)));
+        $this->assertNotNull($totp->confirmEnrollment($admin, $this->currentTotp($enrollment['secret'])));
+        // Use a distinct TOTP time step for step-up so replay protection is tested deterministically.
+        $this->travelTo(now()->addSeconds(30));
         $this->assertTrue($totp->isEnabled($admin->fresh()));
 
         $this->assertTrue(Hash::check('AdminPassword!234', $admin->fresh()->password));
@@ -176,7 +178,10 @@ final class AuthenticationRecoverySecurityTest extends TestCase
 
         $totp = app(TotpMfaService::class);
         $enrollment = $totp->beginEnrollment($admin);
-        $totp->confirmEnrollment($admin, $this->currentTotp($enrollment['secret'], -1));
+        $this->assertNotNull($totp->confirmEnrollment($admin, $this->currentTotp($enrollment['secret'])));
+        $this->assertTrue($totp->isEnabled($admin->fresh()));
+        // Use a distinct TOTP time step for step-up so replay protection is tested deterministically.
+        $this->travelTo(now()->addSeconds(30));
         $this->actingAs($admin, 'sanctum');
 
         $grant = $this->postJson('/api/auth/step-up/verify', [
