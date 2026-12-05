@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionSourceSnapshotController;
+use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionElectorateAcceptanceController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionProxyEntitlementController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceAppointmentController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceAuthorityGrantController;
@@ -527,6 +528,21 @@ Route::name('api.governance.')->group(static function (): void {
         ->whereNumber('snapshot')
         ->middleware('auth.permission:governance.election.register.reconcile')
         ->name('elections.shareholder-source-snapshots.reconcile');
+        
+    // A3 — independent legal electorate acceptance and local/testing-only synthetic ballot boundary.
+    Route::post('/elections/{election}/electorate-acceptances', [GovernanceElectionElectorateAcceptanceController::class, 'prepare'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.register.accept.prepare')
+        ->name('elections.electorate-acceptances.prepare');
+    Route::post('/elections/{election}/electorate-acceptances/{acceptance}/accept', [GovernanceElectionElectorateAcceptanceController::class, 'accept'])
+        ->whereNumber('election')->whereNumber('acceptance')
+        ->middleware('auth.permission:governance.election.register.accept.review')
+        ->name('elections.electorate-acceptances.accept');
+    Route::post('/elections/{election}/ballot-credentials', [GovernanceElectionElectorateAcceptanceController::class, 'issue'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.credential.issue')
+        ->name('elections.ballot-credentials.issue');
+    Route::post('/elections/{election}/anonymous-ballots', [GovernanceElectionElectorateAcceptanceController::class, 'cast'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.cast')
+        ->name('elections.anonymous-ballots.cast');
 
 
 
