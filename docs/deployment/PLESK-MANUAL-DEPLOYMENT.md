@@ -7,7 +7,7 @@ This repository is the source of truth for API code. Production deployment is a 
 1. Complete implementation on the approved existing Git branch.
 2. Run the required tests and exact-commit verification in GitHub Actions.
 3. Review the exact commit SHA and changed-file list.
-4. Merge to `main) only after the verification gate and explicit merge authorization.
+4. Merge to `main` only after the verification gate and explicit merge authorization.
 5. In Plesk, open **Websites & Domains → api.maalearna.com.et → Git**.
 6. Confirm the deployment target is the approved `main` branch and inspect the latest commit SHA.
 7. Use **Pull Updates** to retrieve the approved `main` revision.
