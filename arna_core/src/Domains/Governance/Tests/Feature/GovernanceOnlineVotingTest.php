@@ -124,7 +124,7 @@ final class GovernanceOnlineVotingTest extends TestCase
         // Inject a deterministic failure at the final audit-event write. The
         // cast transaction must roll back the ballot and both state changes.
         DB::connection()->beforeExecuting(function (string $query, array $bindings): void {
-            if (str_contains(strtolower($query), 'governance_online_vote_events')
+            if (str_starts_with(strtolower(ltrim($query)), 'insert into governance_online_vote_events')
                 && in_array('ballot.cast', $bindings, true)) {
                 throw new \RuntimeException('Synthetic audit-event write failure.');
             }
