@@ -22,14 +22,14 @@ final class SeederRegistryTest extends TestCase
     {
         $definitions = SeederRegistry::definitions();
 
-        $this->assertCount(28, $definitions);
+        $this->assertCount(29, $definitions);
         $this->assertArrayHasKey(DatabaseSeeder::class, $definitions);
         $this->assertArrayHasKey(ArnaBaselineSeeder::class, $definitions);
         $this->assertArrayHasKey(ArnaCoreSeeder::class, $definitions);
         $this->assertArrayHasKey(\Database\Seeders\LegalEntityBootstrapSeeder::class, $definitions);
 
         SeederRegistry::validate();
-        $this->assertCount(28, SeederRegistry::executionOrder());
+        $this->assertCount(29, SeederRegistry::executionOrder());
     }
 
     public function test_every_registered_seeder_has_the_required_audit_metadata(): void
@@ -95,6 +95,7 @@ final class SeederRegistryTest extends TestCase
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceApplicationSeeder::class,
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernancePermissionsSeeder::class,
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyPermissionsSeeder::class,
+            \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyRolePermissionsSeeder::class,
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceElectionCommitteePermissionsSeeder::class,
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder::class,
         ], SeederRegistry::baselineExecutionOrder());
