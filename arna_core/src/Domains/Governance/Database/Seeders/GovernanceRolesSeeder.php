@@ -338,6 +338,12 @@ final class GovernanceRolesSeeder extends Seeder
             'governance.action.view',
 
             'governance.delegation.view',
+            'governance.proxy.view',
+            'governance.proxy.approve',
+            'governance.proxy.reject',
+            'governance.proxy.suspend',
+            'governance.proxy.revoke',
+            'governance.proxy.audit.view',
             'governance.election.view',
             'governance.document.view',
             'governance.document.download',
@@ -375,6 +381,11 @@ final class GovernanceRolesSeeder extends Seeder
             'governance.action.view',
 
             'governance.delegation.view',
+            'governance.proxy.view',
+            'governance.proxy.verify_identity',
+            'governance.proxy.verify_document',
+            'governance.proxy.review',
+            'governance.proxy.audit.view',
             'governance.election.view',
 
             'governance.document.view',
