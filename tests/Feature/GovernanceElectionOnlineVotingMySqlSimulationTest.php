@@ -6,7 +6,7 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\DatabaseSchema\Blueprint;
+use Illuminate\Database\Schema\Blueprint;
 use Tests\TestCase;
 
 final class GovernanceElectionOnlineVotingMySqlSimulationTest extends TestCase
@@ -18,7 +18,7 @@ final class GovernanceElectionOnlineVotingMySqlSimulationTest extends TestCase
     {
         parent::setUp();
 
-        if (strtolower((string) env('ONLINE_VOTE_MYSQL_TEST', 'false')) !== 'true'
+        if (!filter_var(env('ONLINE_VOTE_MYSQL_TEST', false), FILTER_VALIDATE_BOOLEAN)
             || !env('ONLINE_VOTE_MYSQL_DATABASE')) {
             self::markTestSkipped('This integration suite requires disposable MySQL 8 and must never use SQLite or a production database.');
         }
