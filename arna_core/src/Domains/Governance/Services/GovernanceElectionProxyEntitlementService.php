@@ -138,8 +138,20 @@ final class GovernanceElectionProxyEntitlementService
         if (!$snapshot) {
             $activationReasons[] = 'An authoritative election source snapshot is not yet available.';
         } else {
-            if ($snapshot->electorate_state !== 'verified') {
-                $activationReasons[] = 'The electorate is not verified for ballot activation.';
+            $acceptedElectorate = DB::table('governance_election_electorate_acceptances')
+                ->where('tenant_id', $tenantId)
+                ->where('election_id', $electionId)
+                ->where('snapshot_id', $snapshot->id)
+                ->where('snapshot_version', $snapshot->version)
+                ->where('snapshot_source_digest', $snapshot->source_digest)
+                ->where('snapshot_manifest_digest', $snapshot->manifest_digest)
+                ->where('state', 'accepted')
+                ->whereNotNull('accepted_by')
+                ->whereNotNull('accepted_at_utc')
+                ->whereColumn('prepared_by', '!=', 'accepted_by')
+                ->exists();
+            if (!$acceptedElectorate) {
+                $activationReasons[] = 'The electorate has not passed independent legal acceptance for this exact immutable snapshot.';
             }
             $reconciliation = DB::table('governance_election_source_snapshot_reconciliations')
                 ->where('tenant_id', $tenantId)->where('snapshot_id', $snapshot->id)
