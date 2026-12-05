@@ -1864,8 +1864,10 @@ final class AuthController extends Controller
     private function withSsoTokenCookie(JsonResponse $response, Request $request, string $token): JsonResponse
     {
         // The SSO credential is deliberately scoped to the ARNA parent domain.
-        // Do not depend on SESSION_DOMAIN / SESSION_SECURE_COOKIE being set in
-        // Plesk: use the safe ARNA domain default and require an HTTPS request.
+        // The request may arrive through a TLS-terminating Plesk reverse proxy,
+        // where Laravel's direct isSecure() check depends on trusted-proxy setup.
+        // Trust only the explicit HTTPS SPA-origin allow-lists and always mark
+        // the credential Secure; never infer trust from forwarded host headers.
         $domain = config('session.domain');
         $domain = is_string($domain) && trim($domain) !== ''
             ? $domain
@@ -1873,7 +1875,6 @@ final class AuthController extends Controller
 
         if (
             ! FirstPartySpaOrigin::isTrusted($request)
-            || ! $request->isSecure()
             || strtolower(ltrim($domain, '.')) !== 'maalearna.com.et'
         ) {
             return $response;
@@ -1900,8 +1901,10 @@ final class AuthController extends Controller
     private function expireSsoTokenCookie(JsonResponse $response, Request $request): JsonResponse
     {
         // The SSO credential is deliberately scoped to the ARNA parent domain.
-        // Do not depend on SESSION_DOMAIN / SESSION_SECURE_COOKIE being set in
-        // Plesk: use the safe ARNA domain default and require an HTTPS request.
+        // The request may arrive through a TLS-terminating Plesk reverse proxy,
+        // where Laravel's direct isSecure() check depends on trusted-proxy setup.
+        // Trust only the explicit HTTPS SPA-origin allow-lists and always mark
+        // the credential Secure; never infer trust from forwarded host headers.
         $domain = config('session.domain');
         $domain = is_string($domain) && trim($domain) !== ''
             ? $domain
@@ -1909,7 +1912,6 @@ final class AuthController extends Controller
 
         if (
             ! FirstPartySpaOrigin::isTrusted($request)
-            || ! $request->isSecure()
             || strtolower(ltrim($domain, '.')) !== 'maalearna.com.et'
         ) {
             return $response;
