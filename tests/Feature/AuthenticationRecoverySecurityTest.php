@@ -89,6 +89,7 @@ final class AuthenticationRecoverySecurityTest extends TestCase
             'default_tenant_id' => $tenant->id,
         ]);
         $target->tenants()->attach($tenant->id, ['joined_at' => now(), 'status' => 'active']);
+        $target->createToken('pre-recovery-session', ['*']);
 
         $totp = app(TotpMfaService::class);
         $enrollment = $totp->beginEnrollment($admin);
@@ -124,6 +125,11 @@ final class AuthenticationRecoverySecurityTest extends TestCase
         ])->assertOk()->assertJsonPath('data.password_reset', true);
 
         $this->assertTrue(Hash::check('RecoveredPassword!234', $target->fresh()->password));
+        $this->assertDatabaseMissing('personal_access_tokens', [
+            'tokenable_type' => $target->getMorphClass(),
+            'tokenable_id' => $target->id,
+            'name' => 'pre-recovery-session',
+        ]);
 
         $this->postJson('/api/password/admin-recovery', [
             'email' => $target->email,
