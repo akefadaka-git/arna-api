@@ -17,6 +17,7 @@ return new class extends Migration {
             $table->char('credential_hash', 64)->unique();
             $table->string('status', 16)->default('issued');
             $table->dateTime('issued_at');
+            $table->dateTime('expires_at');
             $table->dateTime('consumed_at')->nullable();
             $table->timestamps();
             $table->unique(['tenant_id', 'election_id', 'shareholder_id'], 'gov_ovc_elect_share_uq');
