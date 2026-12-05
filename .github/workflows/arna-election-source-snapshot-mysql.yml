@@ -18,6 +18,7 @@ on:
       - "arna_core/src/Domains/Governance/Services/GovernanceElectionProxyEntitlementService.php"
       - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionElectorateAcceptanceController.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionElectorateAcceptanceBoundaryTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php"
       - "arna_core/src/Domains/Governance/Database/Seeders/GovernancePermissionsSeeder.php"
   pull_request:
     branches: [main]
