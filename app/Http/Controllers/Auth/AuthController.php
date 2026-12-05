@@ -1141,6 +1141,9 @@ final class AuthController extends Controller
                 'single_use' => true,
                 'delivery_notice' => 'Deliver this token to the account holder through a separately verified secure channel. It is shown only once.',
             ],
+        ], 200, [
+            'Cache-Control' => 'no-store, max-age=0',
+            'Pragma' => 'no-cache',
         ]);
     }
 
