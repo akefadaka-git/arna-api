@@ -1,6 +1,7 @@
 name: ARNA isolated online voting MySQL lifecycle
 # Runs against a disposable MySQL database with the API test-only gate enabled.
 # Exact-head suite covers voter/ballot separation, short-lived credentials and expiry rejection.
+# Test-only pipeline uses synthetic tenants and never accesses production data.
 
 on:
   push:
