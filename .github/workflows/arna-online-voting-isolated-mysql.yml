@@ -11,7 +11,7 @@ on:
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceOnlineVotingTest.php"
       - ".github/workflows/arna-online-voting-isolated-mysql.yml"
   pull_request:
-    branches: [main]
+    branches: [a3/board-election-current-main-integration]
     paths:
       - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_05_100000_create_governance_online_voting_test_tables.php"
       - "arna_core/src/Domains/Governance/Services/GovernanceOnlineVotingTestService.php"
