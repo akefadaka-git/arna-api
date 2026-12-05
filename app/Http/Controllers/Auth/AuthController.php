@@ -1170,6 +1170,7 @@ final class AuthController extends Controller
             'email' => ['required', 'string', 'email', 'max:255'],
             'token' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string', 'min:12', 'confirmed'],
+            'password_confirmation' => ['required', 'string', 'min:12'],
         ]);
 
         $normalizedEmail = strtolower(trim($validated['email']));
