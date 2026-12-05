@@ -102,7 +102,7 @@ final class AuthenticationRecoverySecurityTest extends TestCase
         $this->assertTrue($totp->isEnabled($admin->fresh()));
 
         $this->assertTrue(Hash::check('AdminPassword!234', $admin->fresh()->password));
-        $this->actingAs($admin, 'sanctum');
+        $this->actingAs($admin->fresh(), 'sanctum');
 
         $context = ['target_user_id' => (string) $target->id];
         $grant = $this->postJson('/api/auth/step-up/verify', [
@@ -182,7 +182,7 @@ final class AuthenticationRecoverySecurityTest extends TestCase
         $this->assertTrue($totp->isEnabled($admin->fresh()));
         // Use a distinct TOTP time step for step-up so replay protection is tested deterministically.
         $this->travelTo(now()->addSeconds(30));
-        $this->actingAs($admin, 'sanctum');
+        $this->actingAs($admin->fresh(), 'sanctum');
 
         $grant = $this->postJson('/api/auth/step-up/verify', [
             'action' => 'critical_admin_action',
