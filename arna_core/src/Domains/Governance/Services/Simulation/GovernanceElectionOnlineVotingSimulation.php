@@ -38,6 +38,9 @@ final class GovernanceElectionOnlineVotingSimulation
         if ($tenantId < 1 || $electionId < 1 || $syntheticVoters === [] || $candidateIds === []) {
             throw new RuntimeException('Synthetic election requires tenant, election, voters and candidates.');
         }
+        if (count(array_unique($syntheticVoters)) !== count($syntheticVoters)) {
+            throw new RuntimeException('Synthetic voter references must be unique.');
+        }
         foreach ($syntheticVoters as $voter) {
             if (!is_string($voter) || !preg_match('/^SYNTH-[A-Z0-9-]{3,48}$/', $voter)) {
                 throw new RuntimeException('Only synthetic voter references are accepted.');
@@ -53,6 +56,8 @@ final class GovernanceElectionOnlineVotingSimulation
             'status' => 'open',
             'eligible' => array_fill_keys($syntheticVoters, true),
             'issued' => [],
+            'credentialed_voters' => [],
+            'voted_voters' => [],
             'used' => [],
             'candidate_ids' => array_fill_keys($candidateIds, true),
             'ballots' => [],
@@ -65,7 +70,7 @@ final class GovernanceElectionOnlineVotingSimulation
     public function issueCredential(int $tenantId, int $electionId, string $syntheticVoterRef): string
     {
         $election = &$this->election($tenantId, $electionId);
-        if ($election['status'] !== 'open' || !isset($election['eligible'][$syntheticVoterRef])) {
+        if ($election['status'] !== 'open' || !isset($election['eligible'][$syntheticVoterRef]) || isset($election['credentialed_voters'][$syntheticVoterRef])) {
             throw new RuntimeException('Synthetic voter is not eligible for this open election.');
         }
         $credential = bin2hex(random_bytes(32));
@@ -74,6 +79,7 @@ final class GovernanceElectionOnlineVotingSimulation
             throw new RuntimeException('Credential collision; retry issuance.');
         }
         $election['issued'][$digest] = $syntheticVoterRef;
+        $election['credentialed_voters'][$syntheticVoterRef] = true;
         $election['events'][] = ['type' => 'synthetic_credential_issued', 'at' => now()->toISOString()];
         return $credential;
     }
@@ -104,7 +110,7 @@ final class GovernanceElectionOnlineVotingSimulation
             throw new RuntimeException('Idempotency key has already been used by another credential.');
         }
         $voterRef = $election['issued'][$digest] ?? null;
-        if ($voterRef === null || isset($election['used'][$digest])) {
+        if ($voterRef === null || isset($election['used'][$digest]) || isset($election['voted_voters'][$voterRef])) {
             throw new RuntimeException('Credential is invalid or has already been used.');
         }
         $nonce = random_bytes(12);
@@ -127,6 +133,7 @@ final class GovernanceElectionOnlineVotingSimulation
         $receipt = bin2hex(random_bytes(16));
         $election['ballots'][] = ['receipt' => $receipt, 'nonce' => $nonce, 'tag' => $tag, 'ciphertext' => $ciphertext];
         $election['used'][$digest] = true;
+        $election['voted_voters'][$voterRef] = true;
         unset($election['issued'][$digest]);
         $election['idempotency'][$idempotencyKey] = ['receipt' => $receipt, 'credential_digest' => $digest];
         $election['events'][] = ['type' => 'synthetic_ballot_cast', 'at' => now()->toISOString()];
