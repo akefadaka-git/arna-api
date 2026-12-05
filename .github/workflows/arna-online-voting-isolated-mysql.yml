@@ -1,4 +1,5 @@
 name: ARNA isolated online voting MySQL lifecycle
+# Runs against a disposable MySQL database with the API test-only gate enabled.
 
 on:
   push:
