@@ -197,11 +197,11 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
             $service->accept((int) $tenant->id, $electionId, (int) $pending['id'], 'A preparer must not self-approve this register.', $preparer);
             self::fail('The electorate preparer must not accept their own submission.');
         } catch (\\Illuminate\\Validation\\ValidationException) {
-            self::assertSame('pending_review', DB::table('governance_election_electorate_acceptances')->where('id', $pending->id)->value('state'));
+            self::assertSame('pending_review', DB::table('governance_election_electorate_acceptances')->where('id', $pending['id'])->value('state'));
         }
 
         $accepted = $service->accept(
-            (int) $tenant->id, $electionId, (int) $pending->id,
+            (int) $tenant->id, $electionId, (int) $pending['id'],
             'Independent review confirms the cited instruments and exact source snapshot.', $reviewer,
         );
         self::assertSame('accepted', $accepted['state']);
