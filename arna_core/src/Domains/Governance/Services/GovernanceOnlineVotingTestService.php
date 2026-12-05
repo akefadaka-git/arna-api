@@ -47,17 +47,20 @@ final class GovernanceOnlineVotingTestService
             }
 
             $secret = Str::random(64);
+            $expiresAt = now()->addMinutes(15);
             DB::table('governance_online_vote_credentials')->insert([
                 'tenant_id' => $tenantId, 'election_id' => $electionId,
                 'shareholder_id' => $shareholderId, 'credential_hash' => hash('sha256', $secret),
-                'status' => 'issued', 'issued_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+                'status' => 'issued', 'issued_at' => now(), 'expires_at' => $expiresAt,
+                'created_at' => now(), 'updated_at' => now(),
             ]);
             DB::table('governance_online_vote_events')->insert([
                 'tenant_id' => $tenantId, 'election_id' => $electionId,
-                'event_type' => 'credential.issued', 'evidence_digest' => hash('sha256', $secret),
+                'event_type' => 'credential.issued',
+                'evidence_digest' => hash('sha256', 'credential.issued|' . $tenantId . '|' . $electionId . '|' . Str::uuid()),
                 'occurred_at' => now(),
             ]);
-            return ['credential' => $secret, 'expires' => null, 'warning' => 'Test-only credential; display once.'];
+            return ['credential' => $secret, 'expires' => $expiresAt->toISOString(), 'warning' => 'Test-only credential; display once.'];
         });
     }
 
@@ -78,7 +81,7 @@ final class GovernanceOnlineVotingTestService
             $row = DB::table('governance_online_vote_credentials')->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)->where('credential_hash', $credentialHash)
                 ->lockForUpdate()->first();
-            if (!$row || $row->status !== 'issued') {
+            if (!$row || $row->status !== 'issued' || now()->greaterThanOrEqualTo($row->expires_at)) {
                 throw new ConflictHttpException('Credential is invalid, already consumed, or outside this tenant/election.');
             }
 
