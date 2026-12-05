@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers;
+namespace MaaleArna\Arna\Core\Domains\Governance\Http\Controllers;
 
-use App\\Http\\Controllers\\Controller;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use RuntimeException;
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\Simulation\\GovernanceElectionOnlineVotingSimulation;
+use MaaleArna\Arna\Core\Domains\Governance\Services\Simulation\GovernanceElectionOnlineVotingSimulation;
 
 final class GovernanceElectionOnlineVotingSimulationController extends Controller
 {
