@@ -17,6 +17,12 @@ final class GovernanceElectionOnlineVotingSimulationTest extends TestCase
 
         $one = $simulation->issueCredential(91, 7001, 'SYNTH-VOTER-001');
         $two = $simulation->issueCredential(91, 7001, 'SYNTH-VOTER-002');
+        try {
+            $simulation->issueCredential(91, 7001, 'SYNTH-VOTER-001');
+            self::fail('A synthetic voter must not receive a second credential.');
+        } catch (RuntimeException $exception) {
+            self::assertStringContainsString('not eligible for this open election', $exception->getMessage());
+        }
         $receiptOne = $simulation->cast(91, 7001, $one, 11, 'synthetic-idem-001');
         self::assertSame($receiptOne, $simulation->cast(91, 7001, $one, 11, 'synthetic-idem-001'));
         $receiptTwo = $simulation->cast(91, 7001, $two, 12, 'synthetic-idem-002');
