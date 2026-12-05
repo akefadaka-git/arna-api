@@ -16,12 +16,23 @@ use RuntimeException;
  */
 final class GovernanceElectionOnlineVotingSimulation
 {
+    private const SESSION_KEY = 'arna.synthetic_online_vote.elections';
+
     private array $elections = [];
 
     public function __construct()
     {
         if (!app()->environment('testing')) {
             throw new LogicException('Online voting simulation is available only in the testing environment.');
+        }
+
+        // The HTTP test adapter may span multiple PHP requests. Persist only
+        // its fabricated protocol state in the isolated test session.
+        if (app()->bound('session.store')) {
+            $stored = session()->get(self::SESSION_KEY, []);
+            if (is_array($stored)) {
+                $this->elections = $stored;
+            }
         }
     }
 
@@ -65,6 +76,7 @@ final class GovernanceElectionOnlineVotingSimulation
             'events' => [['type' => 'synthetic_election_opened', 'at' => now()->toISOString()]],
             'encryption_key' => random_bytes(32),
         ];
+        $this->persist();
     }
 
     public function issueCredential(int $tenantId, int $electionId, string $syntheticVoterRef): string
@@ -81,6 +93,7 @@ final class GovernanceElectionOnlineVotingSimulation
         $election['issued'][$digest] = $syntheticVoterRef;
         $election['credentialed_voters'][$syntheticVoterRef] = true;
         $election['events'][] = ['type' => 'synthetic_credential_issued', 'at' => now()->toISOString()];
+        $this->persist();
         return $credential;
     }
 
@@ -137,6 +150,7 @@ final class GovernanceElectionOnlineVotingSimulation
         unset($election['issued'][$digest]);
         $election['idempotency'][$idempotencyKey] = ['receipt' => $receipt, 'credential_digest' => $digest, 'candidate_id' => $candidateId];
         $election['events'][] = ['type' => 'synthetic_ballot_cast', 'at' => now()->toISOString()];
+        $this->persist();
         return $receipt;
     }
 
@@ -148,6 +162,7 @@ final class GovernanceElectionOnlineVotingSimulation
         }
         $election['status'] = 'closed';
         $election['events'][] = ['type' => 'synthetic_election_closed', 'at' => now()->toISOString()];
+        $this->persist();
     }
 
     public function tally(int $tenantId, int $electionId): array
@@ -173,6 +188,7 @@ final class GovernanceElectionOnlineVotingSimulation
         }
         ksort($tally);
         $election['events'][] = ['type' => 'synthetic_tally_completed', 'at' => now()->toISOString()];
+        $this->persist();
         return ['ballot_count' => count($election['ballots']), 'votes' => $tally];
     }
 
@@ -193,6 +209,13 @@ final class GovernanceElectionOnlineVotingSimulation
             throw new RuntimeException('Synthetic election was not found in this tenant.');
         }
         return $this->elections[$key];
+    }
+
+    private function persist(): void
+    {
+        if (app()->bound('session.store')) {
+            session()->put(self::SESSION_KEY, $this->elections);
+        }
     }
 
     private function key(int $tenantId, int $electionId): string
