@@ -12,7 +12,7 @@ use RuntimeException;
  *
  * This class is intentionally unavailable outside Laravel's testing
  * environment. It is a protocol harness, not a production voting service:
- * it has no HTTP route, durable store, or production feature flag.
+ * a controller/route adapter exists only while APP_ENV=testing; there is no production route, durable ballot store, or production feature flag.
  */
 final class GovernanceElectionOnlineVotingSimulation
 {
