@@ -2,6 +2,13 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+
 /**
  * Creates disposable, synthetic records for the cross-repository browser E2E.
  * This is a fixture bootstrap, not an authentication or authorization bypass:
@@ -16,13 +23,6 @@ require dirname(__DIR__) . '/vendor/autoload.php';
 
 $app = require dirname(__DIR__) . '/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
-use MaaleArna\Arna\Core\Auth\Models\User;
-use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
-use MaaleArna\Arna\Core\Authorization\Models\Role;
-use MaaleArna\Arna\Core\Authorization\Models\Permission;
 
 $tenantSuffix = bin2hex(random_bytes(5));
 $tenant = Tenant::query()->create([
