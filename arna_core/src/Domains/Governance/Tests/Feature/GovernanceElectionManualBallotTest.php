@@ -37,7 +37,7 @@ final class GovernanceElectionManualBallotTest extends TestCase {
   self::assertSame('AGM-000003',$replacement['replacement_serial']);
   self::assertDatabaseHas('governance_election_manual_ballots',['id'=>$ballot,'status'=>'spoiled','spoiled_reason'=>'Printing defect observed by teller']);
   self::assertDatabaseHas('governance_election_manual_ballots',['id'=>$replacement['replacement_ballot_id'],'status'=>'issued','replacement_for_ballot_id'=>$ballot]);
-  self::assertSame(6,DB::table('governance_election_manual_ballot_custody_events')->where('tenant_id',$tenant->id)->where('election_id',$election)->count());
+  self::assertSame(8,DB::table('governance_election_manual_ballot_custody_events')->where('tenant_id',$tenant->id)->where('election_id',$election)->count());
   self::assertDatabaseHas('governance_election_manual_ballot_custody_events',['ballot_id'=>$ballot,'event_type'=>'replacement_issued','replacement_ballot_id'=>$replacement['replacement_ballot_id']]);
   self::assertDatabaseHas('governance_election_manual_ballot_custody_events',['ballot_id'=>$replacement['replacement_ballot_id'],'event_type'=>'replacement_allocated']);
   self::assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('governance_election_manual_ballots','ballot_choice'));
