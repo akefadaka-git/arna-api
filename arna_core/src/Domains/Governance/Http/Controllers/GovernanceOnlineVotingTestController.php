@@ -29,9 +29,10 @@ final class GovernanceOnlineVotingTestController extends Controller
         $data = $request->validate([
             'credential' => ['required', 'string', 'min:32', 'max:128'],
             'selections' => ['required', 'array', 'min:1', 'max:100'],
+            'idempotency_key' => ['required', 'string', 'min:16', 'max:128'],
             'selections.*' => ['required', 'integer', 'min:1'],
         ]);
-        $key = (string) $request->header('Idempotency-Key', '');
+        $key = (string) $data['idempotency_key'];
         return response()->json(['success' => true, 'data' => $service->cast(
             $this->tenantId(), $election, $data['credential'], $key, $data['selections']
         )], 201);
