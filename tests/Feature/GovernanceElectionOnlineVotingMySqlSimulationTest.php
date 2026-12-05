@@ -146,7 +146,7 @@ final class GovernanceElectionOnlineVotingMySqlSimulationTest extends TestCase
                     }
                     $message = str_contains(strtolower($exception->getMessage()), 'duplicate')
                         || str_contains(strtolower($exception->getMessage()), 'unique')
-                        ? 'duplicate'
+                        ? 'duplicate:' . $connectionId
                         : 'error:' . get_class($exception) . ':' . $exception->getMessage();
                     fwrite($pair[1], $message);
                 }
@@ -174,9 +174,9 @@ final class GovernanceElectionOnlineVotingMySqlSimulationTest extends TestCase
         }
 
         self::assertCount(1, array_filter($outcomes, static fn (string $result): bool => str_starts_with($result, 'accepted:')), implode('|', $outcomes));
-        self::assertCount(1, array_filter($outcomes, static fn (string $result): bool => $result === 'duplicate'), implode('|', $outcomes));
-        $connectionIds = array_map(static fn (string $result): int => (int) substr($result, strlen('accepted:')), array_filter($outcomes, static fn (string $result): bool => str_starts_with($result, 'accepted:')));
-        self::assertCount(1, array_unique($connectionIds));
+        self::assertCount(1, array_filter($outcomes, static fn (string $result): bool => str_starts_with($result, 'duplicate:')), implode('|', $outcomes));
+        $connectionIds = array_map(static fn (string $result): int => (int) substr($result, strpos($result, ':') + 1), array_filter($outcomes, static fn (string $result): bool => str_starts_with($result, 'accepted:') || str_starts_with($result, 'duplicate:')));
+        self::assertCount(2, array_unique($connectionIds), 'Both contenders must use separate MySQL server sessions.');
         self::assertSame(1, DB::connection($this->connection)->table('synthetic_vote_claims')->count());
         self::assertSame(1, DB::connection($this->connection)->table('synthetic_vote_ballots')->count());
 
