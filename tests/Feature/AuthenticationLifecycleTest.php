@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\URL;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
@@ -534,8 +535,13 @@ final class AuthenticationLifecycleTest extends TestCase
         // Calculate the expected hash.
         $hash = sha1($unverifiedUser->getEmailForVerification());
 
-        // Call the verification endpoint.
-        $response = $this->getJson("/api/verify-email/{$unverifiedUser->id}/{$hash}");
+        // The verification route requires the expiring signed URL sent by ARNA.
+        $url = URL::temporarySignedRoute(
+            'api.auth.verify-email',
+            now()->addMinutes(5),
+            ['id' => $unverifiedUser->id, 'hash' => $hash],
+        );
+        $response = $this->getJson($url);
 
         $response->assertStatus(200);
         $response->assertJson([
@@ -566,8 +572,13 @@ final class AuthenticationLifecycleTest extends TestCase
             'is_active'         => true,
         ]);
 
-        // Use an invalid hash string.
-        $response = $this->getJson("/api/verify-email/{$unverifiedUser->id}/invalid-hash");
+        // Sign the URL correctly but tamper with the email digest.
+        $url = URL::temporarySignedRoute(
+            'api.auth.verify-email',
+            now()->addMinutes(5),
+            ['id' => $unverifiedUser->id, 'hash' => 'invalid-hash'],
+        );
+        $response = $this->getJson($url);
 
         $response->assertStatus(401);
         $response->assertJson([
