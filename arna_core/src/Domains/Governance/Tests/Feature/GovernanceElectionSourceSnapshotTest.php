@@ -191,10 +191,10 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
 
         $service = app(GovernanceElectionElectorateAcceptanceService::class);
         $pending = $service->prepare((int) $tenant->id, $electionId, (int) $snapshot['id'], $legalEvidence, $preparer);
-        self::assertSame('pending_review', $pending->state);
+        self::assertSame('pending_review', $pending['state']);
 
         try {
-            $service->accept((int) $tenant->id, $electionId, (int) $pending->id, 'A preparer must not self-approve this register.', $preparer);
+            $service->accept((int) $tenant->id, $electionId, (int) $pending['id'], 'A preparer must not self-approve this register.', $preparer);
             self::fail('The electorate preparer must not accept their own submission.');
         } catch (\\Illuminate\\Validation\\ValidationException) {
             self::assertSame('pending_review', DB::table('governance_election_electorate_acceptances')->where('id', $pending->id)->value('state'));
@@ -204,8 +204,8 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
             (int) $tenant->id, $electionId, (int) $pending->id,
             'Independent review confirms the cited instruments and exact source snapshot.', $reviewer,
         );
-        self::assertSame('accepted', $accepted->state);
-        self::assertNotSame((int) $pending->prepared_by, (int) $accepted->accepted_by);
+        self::assertSame('accepted', $accepted['state']);
+        self::assertNotSame((int) $pending['prepared_by'], (int) $accepted['accepted_by']);
         // The source snapshot itself remains append-only and technically marked blocked_unverified.
         self::assertDatabaseHas('governance_election_source_snapshots', [
             'id' => $snapshot['id'], 'electorate_state' => 'blocked_unverified',
