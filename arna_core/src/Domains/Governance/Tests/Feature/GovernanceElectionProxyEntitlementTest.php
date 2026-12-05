@@ -13,6 +13,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceSeeder;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionProxyEntitlementService;
 use Database\Seeders\RoleSeeder;
+use Database\Seeders\TenantSeeder;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Tests\TestCase;
 
@@ -30,6 +31,7 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
 
     public function test_proxy_permissions_are_explicit_and_separated_by_role(): void
     {
+        $this->seed(TenantSeeder::class);
         $this->seed(RoleSeeder::class);
         $this->seed(GovernanceSeeder::class);
 
