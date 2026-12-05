@@ -7,6 +7,7 @@ namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers;
 use App\\Http\\Controllers\\Controller;
 use Illuminate\\Http\\JsonResponse;
 use Illuminate\\Http\\Request;
+use RuntimeException;
 use MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\Simulation\\GovernanceElectionOnlineVotingSimulation;
 
 final class GovernanceElectionOnlineVotingSimulationController extends Controller
@@ -51,16 +52,17 @@ final class GovernanceElectionOnlineVotingSimulationController extends Controlle
             'synthetic_voter_ref' => ['required', 'string', 'regex:/^SYNTH-[A-Z0-9-]{3,48}$/'],
         ]);
 
-        return response()->json([
-            'success' => true,
-            'data' => [
-                'credential' => $this->simulation->issueCredential(
-                    self::TENANT_ID,
-                    self::ELECTION_ID,
-                    $data['synthetic_voter_ref']
-                ),
-            ],
-        ]);
+        try {
+            $credential = $this->simulation->issueCredential(
+                self::TENANT_ID,
+                self::ELECTION_ID,
+                $data['synthetic_voter_ref']
+            );
+        } catch (RuntimeException $exception) {
+            return $this->conflict($exception);
+        }
+
+        return response()->json(['success' => true, 'data' => ['credential' => $credential]]);
     }
 
     public function cast(Request $request, int $election): JsonResponse
@@ -72,24 +74,29 @@ final class GovernanceElectionOnlineVotingSimulationController extends Controlle
             'idempotency_key' => ['required', 'string', 'min:1', 'max:128'],
         ]);
 
-        return response()->json([
-            'success' => true,
-            'data' => [
-                'receipt' => $this->simulation->cast(
-                    self::TENANT_ID,
-                    self::ELECTION_ID,
-                    $data['credential'],
-                    (int) $data['candidate_id'],
-                    $data['idempotency_key']
-                ),
-            ],
-        ]);
+        try {
+            $receipt = $this->simulation->cast(
+                self::TENANT_ID,
+                self::ELECTION_ID,
+                $data['credential'],
+                (int) $data['candidate_id'],
+                $data['idempotency_key']
+            );
+        } catch (RuntimeException $exception) {
+            return $this->conflict($exception);
+        }
+
+        return response()->json(['success' => true, 'data' => ['receipt' => $receipt]]);
     }
 
     public function close(int $election): JsonResponse
     {
         $this->assertSyntheticElection($election);
-        $this->simulation->close(self::TENANT_ID, self::ELECTION_ID);
+        try {
+            $this->simulation->close(self::TENANT_ID, self::ELECTION_ID);
+        } catch (RuntimeException $exception) {
+            return $this->conflict($exception);
+        }
 
         return response()->json(['success' => true, 'data' => ['status' => 'closed']]);
     }
@@ -98,14 +105,25 @@ final class GovernanceElectionOnlineVotingSimulationController extends Controlle
     {
         $this->assertSyntheticElection($election);
 
-        return response()->json([
-            'success' => true,
-            'data' => $this->simulation->tally(self::TENANT_ID, self::ELECTION_ID),
-        ]);
+        try {
+            $tally = $this->simulation->tally(self::TENANT_ID, self::ELECTION_ID);
+        } catch (RuntimeException $exception) {
+            return $this->conflict($exception);
+        }
+
+        return response()->json(['success' => true, 'data' => $tally]);
     }
 
     private function assertSyntheticElection(int $election): void
     {
         abort_unless($election === self::ELECTION_ID, 404);
+    }
+
+    private function conflict(RuntimeException $exception): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'error' => ['code' => 'SYNTHETIC_VOTING_CONFLICT', 'message' => $exception->getMessage()],
+        ], 409);
     }
 }
