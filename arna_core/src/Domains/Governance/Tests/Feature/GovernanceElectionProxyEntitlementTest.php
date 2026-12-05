@@ -9,9 +9,10 @@ use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder;
-use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyRolePermissionsSeeder;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceSeeder;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionProxyEntitlementService;
+use Database\Seeders\RoleSeeder;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Tests\TestCase;
 
@@ -29,28 +30,36 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
 
     public function test_proxy_permissions_are_explicit_and_separated_by_role(): void
     {
-        $shareholder = (new \ReflectionClass(ProxyRolePermissionsSeeder::class))->getConstant('PERMISSIONS');
+        $this->seed(RoleSeeder::class);
+        $this->seed(GovernanceSeeder::class);
+
+        $shareholder = Role::query()->where('slug', 'shareholder')->firstOrFail();
+        $shareholderPermissions = $shareholder->permissions()->pluck('slug')->all();
         foreach ([
             'governance.proxy.view_own',
             'governance.proxy.create_own',
             'governance.proxy.update_own',
             'governance.proxy.submit',
         ] as $permission) {
-            self::assertContains($permission, $shareholder);
+            self::assertContains($permission, $shareholderPermissions);
         }
-        self::assertNotContains('governance.proxy.view', $shareholder);
-        self::assertNotContains('governance.proxy.approve', $shareholder);
-        self::assertNotContains('governance.proxy.review', $shareholder);
+        self::assertNotContains('governance.proxy.view', $shareholderPermissions);
+        self::assertNotContains('governance.proxy.approve', $shareholderPermissions);
+        self::assertNotContains('governance.proxy.review', $shareholderPermissions);
 
-        $matrix = (new \ReflectionClass(GovernanceRolesSeeder::class))->getConstant('ROLE_PERMISSIONS');
-        self::assertContains('governance.proxy.verify_identity', $matrix['secretary']);
-        self::assertContains('governance.proxy.verify_document', $matrix['secretary']);
-        self::assertContains('governance.proxy.review', $matrix['secretary']);
-        self::assertNotContains('governance.proxy.approve', $matrix['secretary']);
-        self::assertContains('governance.proxy.approve', $matrix['president']);
-        self::assertContains('governance.proxy.reject', $matrix['president']);
-        self::assertNotContains('governance.proxy.review', $matrix['president']);
-        self::assertNotContains('governance.proxy.verify_identity', $matrix['president']);
+        $secretary = Role::query()->where('slug', 'secretary')->firstOrFail();
+        $secretaryPermissions = $secretary->permissions()->pluck('slug')->all();
+        self::assertContains('governance.proxy.verify_identity', $secretaryPermissions);
+        self::assertContains('governance.proxy.verify_document', $secretaryPermissions);
+        self::assertContains('governance.proxy.review', $secretaryPermissions);
+        self::assertNotContains('governance.proxy.approve', $secretaryPermissions);
+
+        $president = Role::query()->where('slug', 'president')->firstOrFail();
+        $presidentPermissions = $president->permissions()->pluck('slug')->all();
+        self::assertContains('governance.proxy.approve', $presidentPermissions);
+        self::assertContains('governance.proxy.reject', $presidentPermissions);
+        self::assertNotContains('governance.proxy.review', $presidentPermissions);
+        self::assertNotContains('governance.proxy.verify_identity', $presidentPermissions);
     }
 
     public function test_technical_proxy_reservation_succeeds_while_ballot_activation_is_pending(): void
