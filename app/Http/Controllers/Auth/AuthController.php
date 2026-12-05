@@ -20,6 +20,7 @@ use MaaleArna\Arna\Core\Auth\Services\TotpMfaService;
 use MaaleArna\Arna\Core\Auth\Services\DeviceSessionService;
 use MaaleArna\Arna\Core\Auth\Services\AdaptiveStepUpService;
 use MaaleArna\Arna\Core\Exceptions\AuthenticationException;
+use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 
 /**
  * Handles authentication, registration, password reset and token lifecycle.
@@ -1075,6 +1076,165 @@ final class AuthController extends Controller
     }
 
     /**
+     * Issue a one-time Laravel password-broker token for another account.
+     *
+     * This is deliberately restricted to a platform super-administrator and
+     * a target-bound critical-action grant (two distinct factors). The token
+     * is returned once to the administrator for secure out-of-band delivery;
+     * it is never logged or sent to an unverified contact channel.
+     */
+    public function issueAdministratorRecoveryToken(Request $request, string $userId): JsonResponse
+    {
+        $validated = $request->validate([
+            'step_up_token' => ['sometimes', 'nullable', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/'],
+        ]);
+
+        $actor = $request->user();
+        if (! $actor instanceof CoreUser || ! $actor->hasRole('super_admin')) {
+            throw new AuthenticationException('Platform super-administrator access is required.', 'AUTH_ROLE_DENIED', 403);
+        }
+
+        $target = CoreUser::query()->whereKey($userId)->where('is_active', true)->first();
+        if (! $target instanceof CoreUser || (string) $target->getKey() === (string) $actor->getKey()) {
+            throw ValidationException::withMessages([
+                'user_id' => ['An active, different target account is required.'],
+            ]);
+        }
+
+        $tenantId = function_exists('arna_tenant_id') ? arna_tenant_id() : null;
+        $tenantId = is_numeric($tenantId) && (int) $tenantId > 0
+            ? (int) $tenantId
+            : (int) ($actor->default_tenant_id ?? 0);
+        if ($tenantId < 1 || ! $actor->activeTenants()->where('tenants.id', $tenantId)->exists()) {
+            throw new AuthenticationException('A verified administrator tenant context is required.', 'AUTH_TENANT_CONTEXT_REQUIRED', 403);
+        }
+
+        $context = ['target_user_id' => (string) $target->getKey()];
+        $grant = (string) ($request->header('X-ARNA-Step-Up-Token')
+            ?? $validated['step_up_token']
+            ?? '');
+
+        if (! app(AdaptiveStepUpService::class)->consumeGrant(
+            $actor,
+            $tenantId,
+            'critical_admin_action',
+            $context,
+            $grant,
+        )) {
+            throw new AuthenticationException('A target-bound, two-factor administrator approval is required.', 'AUTH_STEP_UP_REQUIRED', 403);
+        }
+
+        $token = Password::broker('users')->createToken($target);
+
+        Log::warning('Administrator recovery token issued', [
+            'actor_user_id' => $actor->getKey(),
+            'target_user_id' => $target->getKey(),
+            'tenant_id' => $tenantId,
+            'ip' => $request->ip(),
+        ]);
+
+        app(SecurityEventService::class)->log(
+            'administrator.password_recovery.issued',
+            [
+                'user_id' => $actor->getKey(),
+                'target_user_id' => $target->getKey(),
+                'tenant_id' => $tenantId,
+                'ip' => $request->ip(),
+            ],
+            'warning',
+            'A platform administrator issued a single-use password recovery token.',
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'email' => $target->email,
+                'recovery_token' => $token,
+                'expires_in_minutes' => (int) config('auth.passwords.users.expire', 60),
+                'single_use' => true,
+                'delivery_notice' => 'Deliver this token to the account holder through a separately verified secure channel. It is shown only once.',
+            ],
+        ], 200, [
+            'Cache-Control' => 'no-store, max-age=0',
+            'Pragma' => 'no-cache',
+        ]);
+    }
+
+    /**
+     * Redeem an administrator-issued, expiring Laravel password-broker token.
+     * The broker enforces token hashing, expiry and single use.
+     */
+    public function completeAdministratorRecovery(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email', 'max:255'],
+            'token' => ['required', 'string', 'max:255'],
+            'password' => ['required', 'string', 'min:12', 'confirmed'],
+            'password_confirmation' => ['required', 'string', 'min:12'],
+        ]);
+
+        $normalizedEmail = strtolower(trim($validated['email']));
+        $activeTarget = CoreUser::query()
+            ->whereRaw('LOWER(email) = ?', [$normalizedEmail])
+            ->where('is_active', true)
+            ->first();
+
+        if (! $activeTarget instanceof CoreUser) {
+            throw ValidationException::withMessages([
+                'token' => [__('passwords.token')],
+            ]);
+        }
+
+        $status = Password::broker('users')->reset(
+            [
+                'email' => $normalizedEmail,
+                'token' => $validated['token'],
+                'password' => $validated['password'],
+                'password_confirmation' => $validated['password_confirmation'],
+            ],
+            function (CoreUser $user, string $password): void {
+                $user->forceFill(['password' => Hash::make($password)])->save();
+                $user->recordPasswordChange();
+                app(DeviceSessionService::class)->revokeAllForUser($user, 'administrator_password_recovery');
+            },
+        );
+
+        if ($status !== Password::PASSWORD_RESET) {
+            Log::notice('Administrator recovery token redemption rejected', [
+                'email_hash' => hash('sha256', strtolower(trim($validated['email']))),
+                'broker_status' => $status,
+                'ip' => $request->ip(),
+            ]);
+
+            throw ValidationException::withMessages([
+                'token' => [__('passwords.token')],
+            ]);
+        }
+
+        Log::warning('Administrator-assisted password recovery completed', [
+            'email_hash' => hash('sha256', strtolower(trim($validated['email']))),
+            'ip' => $request->ip(),
+        ]);
+
+        app(SecurityEventService::class)->log(
+            'administrator.password_recovery.completed',
+            [
+                'user_id' => $activeTarget->getKey(),
+                'email_hash' => hash('sha256', $normalizedEmail),
+                'ip' => $request->ip(),
+            ],
+            'warning',
+            'An account holder completed administrator-assisted password recovery.',
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => ['password_reset' => true, 'login_required' => true],
+            'message' => 'Password has been reset. Please sign in again.',
+        ]);
+    }
+
+    /**
      * Start a self-service login-identity change after checking the proposed
      * value and binding the step-up challenge to its normalized hash.
      */
@@ -1450,7 +1610,7 @@ final class AuthController extends Controller
          * the user-supplied value second. This is what Laravel's own
          * EmailVerificationRequest does.
          */
-        if (!hash_equals($hash, sha1($user->getEmailForVerification()))) {
+        if (!hash_equals(sha1($user->getEmailForVerification()), $hash)) {
             return response()->json([
                 'success' => false,
                 'error'   => [
@@ -1703,13 +1863,19 @@ final class AuthController extends Controller
      */
     private function withSsoTokenCookie(JsonResponse $response, Request $request, string $token): JsonResponse
     {
+        // The SSO credential is deliberately scoped to the ARNA parent domain.
+        // The request may arrive through a TLS-terminating Plesk reverse proxy,
+        // where Laravel's direct isSecure() check depends on trusted-proxy setup.
+        // Trust only the explicit HTTPS SPA-origin allow-lists and always mark
+        // the credential Secure; never infer trust from forwarded host headers.
         $domain = config('session.domain');
+        $domain = is_string($domain) && trim($domain) !== ''
+            ? $domain
+            : '.maalearna.com.et';
 
         if (
             ! FirstPartySpaOrigin::isTrusted($request)
-            || ! is_string($domain)
             || strtolower(ltrim($domain, '.')) !== 'maalearna.com.et'
-            || ! (bool) config('session.secure', false)
         ) {
             return $response;
         }
@@ -1734,13 +1900,19 @@ final class AuthController extends Controller
      */
     private function expireSsoTokenCookie(JsonResponse $response, Request $request): JsonResponse
     {
+        // The SSO credential is deliberately scoped to the ARNA parent domain.
+        // The request may arrive through a TLS-terminating Plesk reverse proxy,
+        // where Laravel's direct isSecure() check depends on trusted-proxy setup.
+        // Trust only the explicit HTTPS SPA-origin allow-lists and always mark
+        // the credential Secure; never infer trust from forwarded host headers.
         $domain = config('session.domain');
+        $domain = is_string($domain) && trim($domain) !== ''
+            ? $domain
+            : '.maalearna.com.et';
 
         if (
             ! FirstPartySpaOrigin::isTrusted($request)
-            || ! is_string($domain)
             || strtolower(ltrim($domain, '.')) !== 'maalearna.com.et'
-            || ! (bool) config('session.secure', false)
         ) {
             return $response;
         }
