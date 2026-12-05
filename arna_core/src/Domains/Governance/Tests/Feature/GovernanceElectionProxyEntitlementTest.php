@@ -9,8 +9,8 @@ use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Database\Seeders\Data\RolePermissionGrants;
 use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder;
+use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyRolePermissionsSeeder;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionProxyEntitlementService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Tests\TestCase;
@@ -29,7 +29,7 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
 
     public function test_proxy_permissions_are_explicit_and_separated_by_role(): void
     {
-        $shareholder = RolePermissionGrants::MAP['shareholder'];
+        $shareholder = (new \\ReflectionClass(ProxyRolePermissionsSeeder::class))->getConstant('PERMISSIONS');
         foreach ([
             'governance.proxy.view_own',
             'governance.proxy.create_own',
