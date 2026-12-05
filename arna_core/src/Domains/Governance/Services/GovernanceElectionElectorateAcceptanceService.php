@@ -151,11 +151,18 @@ final class GovernanceElectionElectorateAcceptanceService
             if (!$acceptance || !$election->isAuthorityVerified()) {
                 throw ValidationException::withMessages(['electorate' => 'An independently accepted electorate and verified election authority are required.']);
             }
+            $this->assertCurrentAcceptedSnapshot($tenantId, $electionId, $acceptance);
             $claim = DB::table('governance_election_entitlement_claims')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)->where('id', $claimId)
                 ->lockForUpdate()->first();
             if (!$claim || $claim->status !== 'reserved' || (int) $claim->source_snapshot_id !== (int) $acceptance->snapshot_id) {
                 throw ValidationException::withMessages(['entitlement' => 'A reserved, unused entitlement from the accepted snapshot is required.']);
+            }
+            $holderExists = DB::table('governance_election_source_snapshot_holders')
+                ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+                ->where('snapshot_id', $acceptance->snapshot_id)->where('shareholder_id', $claim->shareholder_id)->exists();
+            if (!$holderExists) {
+                throw ValidationException::withMessages(['entitlement' => 'The entitlement principal is not present in the accepted electorate snapshot.']);
             }
             if (DB::table('governance_election_ballot_credentials')->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)->where('entitlement_claim_id', $claimId)->exists()) {
@@ -199,6 +206,8 @@ final class GovernanceElectionElectorateAcceptanceService
             if (!$acceptance || !$election->isAuthorityVerified()) {
                 throw ValidationException::withMessages(['election' => 'The accepted electorate or election authority is no longer valid.']);
             }
+            $this->assertCurrentAcceptedSnapshot((int) $credentialRow->tenant_id, $electionId,
+                DB::table('governance_election_electorate_acceptances')->where('id', $credentialRow->acceptance_id)->first());
 
             $claim = DB::table('governance_election_entitlement_claims')
                 ->where('tenant_id', $credentialRow->tenant_id)->where('election_id', $electionId)
@@ -229,6 +238,27 @@ final class GovernanceElectionElectorateAcceptanceService
 
             return ['accepted' => true, 'receipt' => $ballotToken, 'notice' => 'The receipt is not a voter identifier and cannot be used to retrieve a marked ballot.'];
         }, 3);
+    }
+
+    private function assertCurrentAcceptedSnapshot(int $tenantId, int $electionId, object $acceptance): void
+    {
+        $snapshot = DB::table('governance_election_source_snapshots')
+            ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+            ->orderByDesc('version')->first();
+        if (!$snapshot || (int) $snapshot->id !== (int) $acceptance->snapshot_id
+            || (int) $snapshot->version !== (int) $acceptance->snapshot_version
+            || !hash_equals((string) $snapshot->source_digest, (string) $acceptance->snapshot_source_digest)
+            || !hash_equals((string) $snapshot->manifest_digest, (string) $acceptance->snapshot_manifest_digest)) {
+            throw ValidationException::withMessages(['electorate' => 'The acceptance does not refer to the current immutable electorate snapshot.']);
+        }
+        $reconciliation = DB::table('governance_election_source_snapshot_reconciliations')
+            ->where('tenant_id', $tenantId)->where('election_id', $electionId)->where('snapshot_id', $snapshot->id)
+            ->orderByDesc('id')->first();
+        if (!$reconciliation || $reconciliation->result !== 'matched'
+            || !hash_equals((string) $snapshot->source_digest, (string) $reconciliation->observed_source_digest)
+            || (int) $reconciliation->reconciled_by === (int) $snapshot->prepared_by) {
+            throw ValidationException::withMessages(['electorate' => 'The current snapshot no longer has an independent matching reconciliation.']);
+        }
     }
 
     private function validateLegalEvidence(int $tenantId, array $evidence): void
