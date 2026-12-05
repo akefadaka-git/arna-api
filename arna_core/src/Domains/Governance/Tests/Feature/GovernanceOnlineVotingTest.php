@@ -69,6 +69,9 @@ final class GovernanceOnlineVotingTest extends TestCase
         $cast = $service->cast($this->tenantId, $this->electionId, $issued['credential'], str_repeat('i', 24), [11, 14]);
         self::assertTrue($service->verifyReceipt($this->tenantId, $this->electionId, $cast['receipt'])['valid']);
         $credential = DB::table('governance_online_vote_credentials')->first();
+        $issuedEvent = DB::table('governance_online_vote_events')->where('event_type', 'credential.issued')->first();
+        self::assertNotSame($credential->credential_hash, $issuedEvent->evidence_digest);
+        self::assertNotNull($credential->expires_at);
         $ballot = DB::table('governance_online_ballots')->first();
         self::assertSame('consumed', $credential->status);
         self::assertSame('consumed', DB::table('governance_election_entitlement_claims')->value('status'));
