@@ -94,6 +94,8 @@ final class RolePermissionGrants
             'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', 'user.profile.view',
             'file.view', 'file.list', 'file.download',
+            'governance.proxy.view_own', 'governance.proxy.create_own',
+            'governance.proxy.update_own', 'governance.proxy.submit',
         ],
         'board'           => [
             ...DocumentsRolePermissionGrants::MAP['board'],
