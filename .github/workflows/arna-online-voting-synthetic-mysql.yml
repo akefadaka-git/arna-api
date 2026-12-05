@@ -99,4 +99,4 @@ jobs:
             echo "The required synthetic MySQL test must execute; skips are failures in this workflow."
             exit 1
           fi
-          printf '%s\n' "$output" | grep -Eq 'Tests: [1-9][0-9]*, Assertions: [1-9][0-9]*' || { echo "Expected one or more executed tests with assertions."; exit 1; }
+          printf '%s\n' "$output" | grep -Eq 'Tests:[[:space:]]+[1-9][0-9]* passed \([1-9][0-9]* assertions\)|OK \([1-9][0-9]* tests?, [1-9][0-9]* assertions?\)' || { echo "Expected one or more executed tests with assertions."; exit 1; }
