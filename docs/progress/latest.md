@@ -1,6 +1,6 @@
-# ARNA OS — Daily Repository Progress Report (2026-12-04)
+# ARNA OS — Daily Repository Progress Report (2026-12-05)
 
-**Generated:** 2026-12-04T13:30:02.305196+03:00  
+**Generated:** 2026-12-05T05:44:47.161189+03:00  
 **Repositories:** akefadaka-git/arna-api, akefadaka-git/arna-app  
 **Assessment mode:** read-only repository metadata and workflow evidence; no source-code mutation.
 
@@ -50,10 +50,10 @@
 - Default branch: `main`
 - Open PRs: 48
 - PRs merged in last 30 days: 37
-- Failed/action-required workflow runs in last 14 days: 5
+- Failed/action-required workflow runs in last 14 days: 4
 - Cancelled workflow runs in last 14 days: 1
 - Currently queued/in-progress workflow runs in sampled page: 1
-- Most recent commit in sampled 30 commits: 2026-12-04T04:16:49+00:00
+- Most recent commit in sampled 30 commits: 2026-12-04T10:30:08+00:00
 
 **Open pull requests (sample, up to 12):**
 - feat(admin): add platform read-only control-plane APIs
@@ -88,17 +88,16 @@
 - ARNA API exact-SHA MySQL verification #11
 - ARNA API identity reconciliation and exact-SHA verification #10
 - ARNA API exact-SHA MySQL verification #10
-- .github/workflows/brand-identity-cleanup.yml #9
 
 ### akefadaka-git/arna-app
 
 - Default branch: `main`
-- Open PRs: 51
-- PRs merged in last 30 days: 31
-- Failed/action-required workflow runs in last 14 days: 44
+- Open PRs: 50
+- PRs merged in last 30 days: 32
+- Failed/action-required workflow runs in last 14 days: 36
 - Cancelled workflow runs in last 14 days: 0
 - Currently queued/in-progress workflow runs in sampled page: 0
-- Most recent commit in sampled 30 commits: 2026-12-04T10:16:52+00:00
+- Most recent commit in sampled 30 commits: 2026-12-04T10:45:44+00:00
 
 **Open pull requests (sample, up to 12):**
 - integration: ARNA brand unification A3 current-head verification v3
@@ -115,6 +114,7 @@
 - feat(elections): integrate Board Election shareholder source snapshots
 
 **PRs merged in last 30 days (sample, up to 12):**
+- A4: reject stale public build artifacts and register ARNA manifest
 - A3.2: modularize public homepage and CMS page routes
 - Public corporate site: modularize shared layout partials
 - feat(governance): complete shareholder proxy management experience
@@ -126,9 +126,9 @@
 - A3: Finance workspace UI aligned to verified GL API
 - [Draft] Add explicit proxy scopes and election eligibility review UI
 - Add ARNA public application directory
-- Integrate ARNA corporate public site with authenticated application entry points
 
 **Failed workflows (sample, up to 12):**
+- Frontend verification #4614
 - Frontend verification #4607
 - Frontend verification #4606
 - Frontend verification #4605
@@ -140,15 +140,14 @@
 - Frontend verification #4599
 - Frontend verification #4598
 - Frontend verification #4597
-- Frontend verification #4596
 
 ## Recommendations and enhancement priorities
 
-- **akefadaka-git/arna-api:** triage 5 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-api:** triage 4 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
 - **akefadaka-git/arna-api:** inspect 1 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
 - **akefadaka-git/arna-api:** review 48 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
-- **akefadaka-git/arna-app:** triage 44 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
-- **akefadaka-git/arna-app:** review 51 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
+- **akefadaka-git/arna-app:** triage 36 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-app:** review 50 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
 - Continue closing domain acceptance gaps before expanding scope: security, tenant isolation, lifecycle, concurrency, clean-install and cross-domain integration.
 - Prioritize Finance accounting integrity, Governance authority lifecycle, Calendar reservations/concurrency and Communication approval/publishing controls.
 - Improve frontend/API contract tests and production observability; require reproducible evidence for every readiness claim.
