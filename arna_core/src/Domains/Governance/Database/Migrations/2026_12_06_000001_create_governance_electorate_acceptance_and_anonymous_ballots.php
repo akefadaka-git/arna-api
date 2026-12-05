@@ -27,6 +27,7 @@ return new class extends Migration
             $table->dateTime('accepted_at_utc', 6)->nullable();
             $table->text('acceptance_reason')->nullable();
             $table->timestamps();
+            $table->unique(['tenant_id', 'id'], 'ge_electorate_accept_tenant_id_uq');
             $table->unique(['tenant_id', 'election_id', 'snapshot_id'], 'ge_electorate_accept_snapshot_uq');
             $table->foreign(['tenant_id', 'election_id'])->references(['tenant_id', 'id'])->on('governance_elections')->restrictOnDelete();
             $table->foreign(['tenant_id', 'snapshot_id'])->references(['tenant_id', 'id'])->on('governance_election_source_snapshots')->restrictOnDelete();
