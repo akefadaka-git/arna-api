@@ -226,6 +226,12 @@ Route::post('/password/reset', [AuthController::class, 'resetPassword'])
     ->middleware('throttle:5,1')
     ->name('api.auth.password.reset');
 
+// Administrator-assisted password recovery redemption is public by design:
+// possession of the expiring, single-use broker token is the proof.
+Route::post('/password/admin-recovery', [AuthController::class, 'completeAdministratorRecovery'])
+    ->middleware('throttle:5,10')
+    ->name('api.auth.admin.password-recovery.complete');
+
 // -----------------------------------------------------------------------------
 // Email Verification
 // -----------------------------------------------------------------------------
@@ -289,11 +295,6 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
         ->whereNumber('userId')
         ->middleware(['auth.role:super_admin', 'throttle:3,10'])
         ->name('api.auth.admin.password-recovery.issue');
-
-    // The account holder redeems the one-time broker token out of band.
-    Route::post('/password/admin-recovery', [AuthController::class, 'completeAdministratorRecovery'])
-        ->middleware('throttle:5,10')
-        ->name('api.auth.admin.password-recovery.complete');
 
     Route::post('/auth/device-pin/enroll', [AuthController::class, 'enrollDevicePin'])
         ->middleware('auth.step_up:identity_change')
