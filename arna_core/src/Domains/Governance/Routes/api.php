@@ -14,6 +14,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCo
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionAuthorityController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCommitteeAppointmentController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionController;
+use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionManualBallotController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMeetingAttendanceController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMeetingLifecycleController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController;
@@ -554,6 +555,20 @@ Route::name('api.governance.')->group(static function (): void {
     Route::post('/elections/{election}/candidates/{candidate}/eligibility-decision', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'decide'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidates.eligibility-decision');
 
+
+    // Physical stock/custody only; no voter issue or ballot-choice endpoint.
+    Route::get('/elections/{election}/manual-ballots', [GovernanceElectionManualBallotController::class, 'index'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.inventory.view')->name('elections.manual-ballots.index');
+    Route::post('/elections/{election}/manual-ballots/allocate', [GovernanceElectionManualBallotController::class, 'allocate'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.inventory.manage')->name('elections.manual-ballots.allocate');
+    Route::post('/elections/{election}/manual-ballots/{ballot}/issue', [GovernanceElectionManualBallotController::class, 'issue'])
+        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:governance.election.ballot.custody.manage')->name('elections.manual-ballots.issue');
+    Route::post('/elections/{election}/manual-ballots/{ballot}/return', [GovernanceElectionManualBallotController::class, 'returnUnused'])
+        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:governance.election.ballot.custody.manage')->name('elections.manual-ballots.return');
+    Route::post('/elections/{election}/manual-ballots/{ballot}/spoil', [GovernanceElectionManualBallotController::class, 'spoil'])
+        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:governance.election.ballot.custody.manage')->name('elections.manual-ballots.spoil');
+    Route::post('/elections/{election}/manual-ballots/{ballot}/replace', [GovernanceElectionManualBallotController::class, 'replace'])
+        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:governance.election.ballot.custody.manage')->name('elections.manual-ballots.replace');
 
     // Election-specific proxy eligibility and single-channel entitlement reservation.
     Route::get('/elections/{election}/proxy-entitlements', [GovernanceElectionProxyEntitlementController::class, 'index'])
