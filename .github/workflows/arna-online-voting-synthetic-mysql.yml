@@ -6,6 +6,10 @@ on:
       - main
     paths:
       - "arna_core/src/Domains/Governance/Services/Simulation/**"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionOnlineVotingSimulationController.php"
+      - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionOnlineVotingSimulationTest.php"
+      - "routes/api.php"
+      - "tests/Feature/GovernanceElectionOnlineVotingSimulationApiTest.php"
       - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
       - ".github/workflows/arna-online-voting-synthetic-mysql.yml"
   push:
@@ -13,6 +17,10 @@ on:
       - a3/board-election-current-main-integration
     paths:
       - "arna_core/src/Domains/Governance/Services/Simulation/**"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionOnlineVotingSimulationController.php"
+      - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionOnlineVotingSimulationTest.php"
+      - "routes/api.php"
+      - "tests/Feature/GovernanceElectionOnlineVotingSimulationApiTest.php"
       - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
       - ".github/workflows/arna-online-voting-synthetic-mysql.yml"
   workflow_dispatch:
