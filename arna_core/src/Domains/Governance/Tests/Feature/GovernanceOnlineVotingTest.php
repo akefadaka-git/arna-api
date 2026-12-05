@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Tests\\Feature;
+
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Illuminate\\Support\\Facades\\DB;
+use MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\GovernanceOnlineVotingTestService;
+use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
+use Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException;
+use Symfony\\Component\\HttpKernel\\Exception\\ServiceUnavailableHttpException;
+use Tests\\TestCase;
+
+final class GovernanceOnlineVotingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private int $tenantId;
+    private int $electionId;
+    private int $shareholderId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        putenv('ARNA_ONLINE_VOTING_TEST_ENABLED=true');
+        $tenant = Tenant::query()->create([
+            'name_am' => 'የድምፅ ሙከራ', 'name_en' => 'Synthetic election',
+            'slug' => 'online-vote-' . bin2hex(random_bytes(5)),
+            'domain' => 'online-vote-' . bin2hex(random_bytes(5)) . '.example.test',
+            'is_active' => true,
+        ]);
+        $this->tenantId = (int) $tenant->id;
+        $actor = DB::table('users')->insertGetId([
+            'first_name_en' => 'Synthetic', 'father_name_en' => 'Actor',
+            'email' => bin2hex(random_bytes(5)) . '@example.test',
+            'password' => bcrypt('not-used'), 'locale' => 'am', 'is_active' => true,
+            'default_tenant_id' => $this->tenantId, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->shareholderId = (int) DB::table('shareholders')->insertGetId([
+            'tenant_id' => $this->tenantId, 'shareholder_number' => 'SYN-' . bin2hex(random_bytes(4)),
+            'shareholder_type' => 'individual', 'first_name_en' => 'Synthetic',
+            'father_name_en' => 'Holder', 'grandfather_name_en' => 'Test',
+            'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->electionId = (int) DB::table('governance_elections')->insertGetId([
+            'tenant_id' => $this->tenantId, 'code' => 'SYN-' . bin2hex(random_bytes(4)),
+            'election_scope' => 'board', 'election_type' => 'board',
+            'governance_model' => 'share_company', 'electorate_basis' => 'shareholders_on_record_date',
+            'vote_weight_basis' => 'eligible_shares', 'ballot_secrecy' => 'secret',
+            'status' => 'authorized', 'rule_set_version' => 'synthetic-v1',
+            'rule_set_digest' => str_repeat('a', 64), 'timezone' => 'Africa/Addis_Ababa',
+            'scheduled_start_at' => now()->subMinute(), 'version' => 1,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('governance_election_entitlement_claims')->insert([
+            'tenant_id' => $this->tenantId, 'election_id' => $this->electionId,
+            'shareholder_id' => $this->shareholderId, 'channel' => 'personal',
+            'status' => 'reserved', 'reserved_by' => $actor, 'reserved_at' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    public function test_synthetic_credential_cast_receipt_and_single_use_lifecycle(): void
+    {
+        $service = app(GovernanceOnlineVotingTestService::class);
+        $issued = $service->issueCredential($this->tenantId, $this->electionId, $this->shareholderId);
+        self::assertNotSame(hash('sha256', $issued['credential']), $issued['credential']);
+        $cast = $service->cast($this->tenantId, $this->electionId, $issued['credential'], str_repeat('i', 24), [11, 14]);
+        self::assertTrue($service->verifyReceipt($this->tenantId, $this->electionId, $cast['receipt'])['valid']);
+        $credential = DB::table('governance_online_vote_credentials')->first();
+        $ballot = DB::table('governance_online_ballots')->first();
+        self::assertSame('consumed', $credential->status);
+        self::assertSame('consumed', DB::table('governance_election_entitlement_claims')->value('status'));
+        self::assertStringNotContainsString((string) $this->shareholderId, $ballot->encrypted_selections);
+        self::assertStringNotContainsString('11', $ballot->encrypted_selections);
+        self::assertFalse(property_exists($ballot, 'shareholder_id'));
+        self::assertSame(1, DB::table('governance_online_vote_events')->where('event_type', 'ballot.cast')->count());
+        $this->expectException(ConflictHttpException::class);
+        $service->cast($this->tenantId, $this->electionId, $issued['credential'], str_repeat('j', 24), [11]);
+    }
+
+    public function test_credential_cannot_be_reissued_for_same_electorate_member(): void
+    {
+        $service = app(GovernanceOnlineVotingTestService::class);
+        $service->issueCredential($this->tenantId, $this->electionId, $this->shareholderId);
+        $this->expectException(ConflictHttpException::class);
+        $service->issueCredential($this->tenantId, $this->electionId, $this->shareholderId);
+    }
+
+    public function test_online_voting_fails_closed_when_test_switch_is_off(): void
+    {
+        putenv('ARNA_ONLINE_VOTING_TEST_ENABLED=false');
+        $this->expectException(ServiceUnavailableHttpException::class);
+        app(GovernanceOnlineVotingTestService::class)->issueCredential(
+            $this->tenantId, $this->electionId, $this->shareholderId
+        );
+    }
+}
