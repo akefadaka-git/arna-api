@@ -1863,13 +1863,18 @@ final class AuthController extends Controller
      */
     private function withSsoTokenCookie(JsonResponse $response, Request $request, string $token): JsonResponse
     {
+        // The SSO credential is deliberately scoped to the ARNA parent domain.
+        // Do not depend on SESSION_DOMAIN / SESSION_SECURE_COOKIE being set in
+        // Plesk: use the safe ARNA domain default and require an HTTPS request.
         $domain = config('session.domain');
+        $domain = is_string($domain) && trim($domain) !== ''
+            ? $domain
+            : '.maalearna.com.et';
 
         if (
             ! FirstPartySpaOrigin::isTrusted($request)
-            || ! is_string($domain)
+            || ! $request->isSecure()
             || strtolower(ltrim($domain, '.')) !== 'maalearna.com.et'
-            || ! (bool) config('session.secure', false)
         ) {
             return $response;
         }
@@ -1894,13 +1899,18 @@ final class AuthController extends Controller
      */
     private function expireSsoTokenCookie(JsonResponse $response, Request $request): JsonResponse
     {
+        // The SSO credential is deliberately scoped to the ARNA parent domain.
+        // Do not depend on SESSION_DOMAIN / SESSION_SECURE_COOKIE being set in
+        // Plesk: use the safe ARNA domain default and require an HTTPS request.
         $domain = config('session.domain');
+        $domain = is_string($domain) && trim($domain) !== ''
+            ? $domain
+            : '.maalearna.com.et';
 
         if (
             ! FirstPartySpaOrigin::isTrusted($request)
-            || ! is_string($domain)
+            || ! $request->isSecure()
             || strtolower(ltrim($domain, '.')) !== 'maalearna.com.et'
-            || ! (bool) config('session.secure', false)
         ) {
             return $response;
         }
