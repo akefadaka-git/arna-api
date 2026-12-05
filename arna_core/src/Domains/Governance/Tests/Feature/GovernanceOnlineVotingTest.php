@@ -105,6 +105,17 @@ final class GovernanceOnlineVotingTest extends TestCase
         $service->cast((int) $otherTenant->id, $this->electionId, $issued['credential'], str_repeat('k', 24), [11]);
     }
 
+
+    public function test_expired_test_credential_cannot_be_cast(): void
+    {
+        $service = app(GovernanceOnlineVotingTestService::class);
+        $issued = $service->issueCredential($this->tenantId, $this->electionId, $this->shareholderId);
+        DB::table('governance_online_vote_credentials')->where('credential_hash', hash('sha256', $issued['credential']))
+            ->update(['expires_at' => now()->subSecond()]);
+        $this->expectException(ConflictHttpException::class);
+        $service->cast($this->tenantId, $this->electionId, $issued['credential'], str_repeat('x', 24), [11]);
+    }
+
     public function test_online_voting_fails_closed_when_test_switch_is_off(): void
     {
         putenv('ARNA_ONLINE_VOTING_TEST_ENABLED=false');
