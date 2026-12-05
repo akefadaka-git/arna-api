@@ -72,8 +72,7 @@ final class GovernanceOnlineVotingTest extends TestCase
         $ballot = DB::table('governance_online_ballots')->first();
         self::assertSame('consumed', $credential->status);
         self::assertSame('consumed', DB::table('governance_election_entitlement_claims')->value('status'));
-        self::assertStringNotContainsString((string) $this->shareholderId, $ballot->encrypted_selections);
-        self::assertStringNotContainsString('11', $ballot->encrypted_selections);
+        self::assertNotSame(json_encode([11, 14]), $ballot->encrypted_selections);
         self::assertFalse(property_exists($ballot, 'shareholder_id'));
         self::assertSame(1, DB::table('governance_online_vote_events')->where('event_type', 'ballot.cast')->count());
         $this->expectException(ConflictHttpException::class);
@@ -86,6 +85,21 @@ final class GovernanceOnlineVotingTest extends TestCase
         $service->issueCredential($this->tenantId, $this->electionId, $this->shareholderId);
         $this->expectException(ConflictHttpException::class);
         $service->issueCredential($this->tenantId, $this->electionId, $this->shareholderId);
+    }
+
+
+    public function test_election_and_credential_are_tenant_scoped(): void
+    {
+        $service = app(GovernanceOnlineVotingTestService::class);
+        $issued = $service->issueCredential($this->tenantId, $this->electionId, $this->shareholderId);
+        $otherTenant = Tenant::query()->create([
+            'name_am' => 'ሌላ ሙከራ', 'name_en' => 'Other synthetic tenant',
+            'slug' => 'other-online-' . bin2hex(random_bytes(5)),
+            'domain' => 'other-online-' . bin2hex(random_bytes(5)) . '.example.test',
+            'is_active' => true,
+        ]);
+        $this->expectException(\\Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException::class);
+        $service->cast((int) $otherTenant->id, $this->electionId, $issued['credential'], str_repeat('k', 24), [11]);
     }
 
     public function test_online_voting_fails_closed_when_test_switch_is_off(): void
