@@ -64,7 +64,7 @@ final class AuthenticationRecoverySecurityTest extends TestCase
     public function super_admin_can_issue_target_bound_single_use_recovery_token_after_two_factor_step_up(): void
     {
         // Freeze the TOTP counter so the two adjacent factors cannot cross a 30-second boundary.
-        $this->travelTo(now()->startOfMinute());
+        $this->travelTo(now()->startOfMinute()->addSeconds(30));
 
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $admin = User::factory()->create([
@@ -96,7 +96,7 @@ final class AuthenticationRecoverySecurityTest extends TestCase
 
         $totp = app(TotpMfaService::class);
         $enrollment = $totp->beginEnrollment($admin);
-        $totp->confirmEnrollment($admin, $this->currentTotp($enrollment['secret']));
+        $totp->confirmEnrollment($admin, $this->currentTotp($enrollment['secret'], -1));
 
         $this->actingAs($admin, 'sanctum');
 
@@ -105,7 +105,7 @@ final class AuthenticationRecoverySecurityTest extends TestCase
             'action' => 'critical_admin_action',
             'context' => $context,
             'authenticator' => 'google_authenticator',
-            'code' => $this->currentTotp($enrollment['secret'], 1),
+            'code' => $this->currentTotp($enrollment['secret']),
             'knowledge_factor_type' => 'password',
             'knowledge_proof' => 'AdminPassword!234',
         ])->assertOk()->json('data.step_up_token');
@@ -148,7 +148,7 @@ final class AuthenticationRecoverySecurityTest extends TestCase
     public function recovery_grant_for_one_target_cannot_be_reused_for_another_target(): void
     {
         // Freeze the TOTP counter so the two adjacent factors cannot cross a 30-second boundary.
-        $this->travelTo(now()->startOfMinute());
+        $this->travelTo(now()->startOfMinute()->addSeconds(30));
 
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $admin = User::factory()->create([
@@ -174,14 +174,14 @@ final class AuthenticationRecoverySecurityTest extends TestCase
 
         $totp = app(TotpMfaService::class);
         $enrollment = $totp->beginEnrollment($admin);
-        $totp->confirmEnrollment($admin, $this->currentTotp($enrollment['secret']));
+        $totp->confirmEnrollment($admin, $this->currentTotp($enrollment['secret'], -1));
         $this->actingAs($admin, 'sanctum');
 
         $grant = $this->postJson('/api/auth/step-up/verify', [
             'action' => 'critical_admin_action',
             'context' => ['target_user_id' => (string) $firstTarget->id],
             'authenticator' => 'google_authenticator',
-            'code' => $this->currentTotp($enrollment['secret'], 1),
+            'code' => $this->currentTotp($enrollment['secret']),
             'knowledge_factor_type' => 'password',
             'knowledge_proof' => 'AdminPassword!234',
         ])->assertOk()->json('data.step_up_token');
