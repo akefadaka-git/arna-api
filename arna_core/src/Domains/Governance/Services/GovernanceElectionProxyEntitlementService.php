@@ -175,7 +175,7 @@ final class GovernanceElectionProxyEntitlementService
             'eligible' => $eligible,
             'status' => $hasChannelConflict ? 'conflict' : ($eligible ? 'eligible' : 'blocked'),
             'activation_eligible' => $activationEligible,
-            'activation_status' => $activationReasons === [] ? 'ready' : 'blocked',
+            'activation_status' => $activationEligible ? 'ready' : 'blocked',
             'conflict' => $hasChannelConflict,
             'existing_claim' => $existingClaim ? [
                 'claim_id' => (int) $existingClaim->id,
