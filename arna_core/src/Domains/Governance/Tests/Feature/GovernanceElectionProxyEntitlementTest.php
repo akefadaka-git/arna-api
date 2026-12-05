@@ -101,9 +101,12 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
         $result = app(GovernanceElectionProxyEntitlementService::class)
             ->reserveProxy((int) $tenant->id, $electionId, $authorizationId, $actorId);
 
-        self::assertFalse($result['eligible']);
+        self::assertFalse($result['eligible'], 'The missing independent approval record must block technical reservation.');
         self::assertSame('blocked', $result['status']);
-        self::assertSame('disabled_pending_legal_evidence', $result['ballot_activation']);
+        self::assertFalse($result['activation_eligible']);
+        self::assertSame('blocked', $result['activation_status']);
+        self::assertNotEmpty($result['activation_reasons']);
+        self::assertSame('disabled_pending_technical_proxy', $result['ballot_activation']);
         $personalResult = app(GovernanceElectionProxyEntitlementService::class)
             ->reserveNonProxyChannel((int) $tenant->id, $electionId, $shareholderId, 'physical', $actorId);
         self::assertFalse($personalResult['eligible']);
