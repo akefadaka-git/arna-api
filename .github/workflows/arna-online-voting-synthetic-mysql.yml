@@ -3,7 +3,7 @@ name: ARNA isolated synthetic online-voting MySQL simulation
 on:
   pull_request:
     branches:
-      - a3/board-election-current-main-integration
+      - main
     paths:
       - "arna_core/src/Domains/Governance/Services/Simulation/**"
       - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
