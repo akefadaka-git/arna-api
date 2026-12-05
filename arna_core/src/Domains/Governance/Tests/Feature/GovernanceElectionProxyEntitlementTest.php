@@ -29,7 +29,7 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
 
     public function test_proxy_permissions_are_explicit_and_separated_by_role(): void
     {
-        $shareholder = (new \\ReflectionClass(ProxyRolePermissionsSeeder::class))->getConstant('PERMISSIONS');
+        $shareholder = (new \ReflectionClass(ProxyRolePermissionsSeeder::class))->getConstant('PERMISSIONS');
         foreach ([
             'governance.proxy.view_own',
             'governance.proxy.create_own',
