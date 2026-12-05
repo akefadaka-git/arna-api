@@ -242,6 +242,13 @@ final class GovernanceElectionElectorateAcceptanceService
 
     private function assertCurrentAcceptedSnapshot(int $tenantId, int $electionId, object $acceptance): void
     {
+        if (($acceptance->state ?? null) !== 'accepted'
+            || empty($acceptance->accepted_by)
+            || (int) $acceptance->prepared_by === (int) $acceptance->accepted_by) {
+            throw ValidationException::withMessages(['electorate' => 'Independent legal electorate acceptance is not valid.']);
+        }
+        $this->validateLegalEvidence($tenantId, json_decode((string) $acceptance->legal_evidence, true, 512, JSON_THROW_ON_ERROR));
+
         $snapshot = DB::table('governance_election_source_snapshots')
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)
             ->orderByDesc('version')->first();
