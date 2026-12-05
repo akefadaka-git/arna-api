@@ -192,5 +192,23 @@ final class GovernanceElectionOnlineVotingMySqlSimulationTest extends TestCase
         DB::connection($this->connection)->table('synthetic_vote_elections')
             ->where('tenant_id', 91001)->where('election_id', 70001)->update(['status' => 'closed']);
         self::assertSame('closed', DB::connection($this->connection)->table('synthetic_vote_elections')->value('status'));
+
+        // Tally only after closure, decrypting the anonymous ballot payloads.
+        $tally = [11 => 0, 12 => 0];
+        foreach (DB::connection($this->connection)->table('synthetic_vote_ballots')->get() as $storedBallot) {
+            $candidatePayload = openssl_decrypt(
+                $storedBallot->ciphertext,
+                'aes-256-gcm',
+                $this->encryptionKey,
+                OPENSSL_RAW_DATA,
+                $storedBallot->nonce,
+                $storedBallot->auth_tag
+            );
+            self::assertIsString($candidatePayload);
+            self::assertMatchesRegularExpression('/^candidate:(11|12)$/', $candidatePayload);
+            $candidateId = (int) substr($candidatePayload, strlen('candidate:'));
+            $tally[$candidateId]++;
+        }
+        self::assertSame([11 => 1, 12 => 0], $tally);
     }
 }
