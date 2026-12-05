@@ -12,7 +12,8 @@ return new class extends Migration
     {
         Schema::create('governance_election_electorate_acceptances', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
+            $table->unsignedBigInteger('tenant_id');
+            $table->foreign('tenant_id', 'ge_ea_tenant_fk')->references('id')->on('tenants')->restrictOnDelete();
             $table->unsignedBigInteger('election_id');
             $table->unsignedBigInteger('snapshot_id');
             $table->unsignedInteger('snapshot_version');
@@ -21,9 +22,11 @@ return new class extends Migration
             $table->json('authority_evidence');
             $table->json('legal_evidence');
             $table->string('state', 24)->default('pending_review');
-            $table->foreignId('prepared_by')->constrained('users')->restrictOnDelete();
+            $table->unsignedBigInteger('prepared_by');
+            $table->foreign('prepared_by', 'ge_ea_prepared_fk')->references('id')->on('users')->restrictOnDelete();
             $table->dateTime('prepared_at_utc', 6);
-            $table->foreignId('accepted_by')->nullable()->constrained('users')->restrictOnDelete();
+            $table->unsignedBigInteger('accepted_by')->nullable();
+            $table->foreign('accepted_by', 'ge_ea_accepted_fk')->references('id')->on('users')->restrictOnDelete();
             $table->dateTime('accepted_at_utc', 6)->nullable();
             $table->text('acceptance_reason')->nullable();
             $table->timestamps();
@@ -37,7 +40,8 @@ return new class extends Migration
         // Identity-side one-time credential ledger. No ballot or choice fields belong here.
         Schema::create('governance_election_ballot_credentials', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
+            $table->unsignedBigInteger('tenant_id');
+            $table->foreign('tenant_id', 'ge_bc_tenant_fk')->references('id')->on('tenants')->restrictOnDelete();
             $table->unsignedBigInteger('election_id');
             $table->unsignedBigInteger('acceptance_id');
             $table->unsignedBigInteger('entitlement_claim_id');
@@ -49,8 +53,8 @@ return new class extends Migration
             $table->unique(['tenant_id', 'election_id', 'entitlement_claim_id'], 'ge_ballot_cred_entitlement_uq');
             $table->unique(['tenant_id', 'election_id', 'credential_verifier'], 'ge_ballot_cred_verifier_uq');
             $table->foreign(['tenant_id', 'election_id'])->references(['tenant_id', 'id'])->on('governance_elections')->restrictOnDelete();
-            $table->foreign(['tenant_id', 'acceptance_id'])->references(['tenant_id', 'id'])->on('governance_election_electorate_acceptances')->restrictOnDelete();
-            $table->foreign('entitlement_claim_id')->references('id')->on('governance_election_entitlement_claims')->restrictOnDelete();
+            $table->foreign(['tenant_id', 'acceptance_id'], 'ge_bc_acceptance_fk')->references(['tenant_id', 'id'])->on('governance_election_electorate_acceptances')->restrictOnDelete();
+            $table->foreign('entitlement_claim_id', 'ge_bc_claim_fk')->references('id')->on('governance_election_entitlement_claims')->restrictOnDelete();
             $table->index(['tenant_id', 'election_id', 'status'], 'ge_ballot_cred_status_idx');
         });
 
