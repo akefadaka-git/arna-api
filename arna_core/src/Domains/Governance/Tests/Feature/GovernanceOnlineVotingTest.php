@@ -116,6 +116,39 @@ final class GovernanceOnlineVotingTest extends TestCase
         $service->cast($this->tenantId, $this->electionId, $issued['credential'], str_repeat('x', 24), [11]);
     }
 
+    public function test_failed_ballot_event_write_rolls_back_ballot_and_entitlement_consumption(): void
+    {
+        $service = app(GovernanceOnlineVotingTestService::class);
+        $issued = $service->issueCredential($this->tenantId, $this->electionId, $this->shareholderId);
+
+        // Inject a deterministic failure at the final audit-event write. The
+        // cast transaction must roll back the ballot and both state changes.
+        DB::connection()->beforeExecuting(function (string $query, array $bindings): void {
+            if (str_contains(strtolower($query), 'governance_online_vote_events')
+                && in_array('ballot.cast', $bindings, true)) {
+                throw new \\RuntimeException('Synthetic audit-event write failure.');
+            }
+        });
+
+        try {
+            $service->cast(
+                $this->tenantId,
+                $this->electionId,
+                $issued['credential'],
+                str_repeat('r', 24),
+                [11, 14]
+            );
+            self::fail('The injected audit-event failure should abort the cast transaction.');
+        } catch (\\RuntimeException $exception) {
+            self::assertSame('Synthetic audit-event write failure.', $exception->getMessage());
+        }
+
+        self::assertSame(0, DB::table('governance_online_ballots')->count());
+        self::assertSame('issued', DB::table('governance_online_vote_credentials')->value('status'));
+        self::assertSame('reserved', DB::table('governance_election_entitlement_claims')->value('status'));
+        self::assertSame(0, DB::table('governance_online_vote_events')->where('event_type', 'ballot.cast')->count());
+    }
+
     public function test_online_voting_fails_closed_when_test_switch_is_off(): void
     {
         putenv('ARNA_ONLINE_VOTING_TEST_ENABLED=false');
