@@ -30,7 +30,7 @@ final class GovernanceElectionManualBallotService {
  }
  public function issue(int $tenantId,int $electionId,int $ballotId,string $station,int $custodianId,int $actorId): array {
   return DB::transaction(function() use($tenantId,$electionId,$ballotId,$station,$custodianId,$actorId){
-   $this->assertAuthority($tenantId,$electionId); $b=$this->ballot($tenantId,$electionId,$ballotId,true);
+   $this->assertAuthority($tenantId,$electionId); $this->assertCustodian($tenantId,$custodianId); $b=$this->ballot($tenantId,$electionId,$ballotId,true);
    if(!in_array($b->status,['available','returned_unused'],true)) throw new ConflictHttpException('Only available or returned-unused ballots can be issued.');
    $from=$b->status;
    DB::table('governance_election_manual_ballots')->where('id',$ballotId)->update(['status'=>'issued','polling_station_code'=>$station,'current_custodian_id'=>$custodianId,'issued_at'=>now(),'returned_at'=>null,'updated_at'=>now()]);
@@ -56,7 +56,8 @@ final class GovernanceElectionManualBallotService {
  }
  public function replace(int $tenantId,int $electionId,int $spoiledId,string $station,int $custodianId,int $actorId,string $reason): array {
   return DB::transaction(function() use($tenantId,$electionId,$spoiledId,$station,$custodianId,$actorId,$reason){
-   $this->assertAuthority($tenantId,$electionId); $old=$this->ballot($tenantId,$electionId,$spoiledId,true);
+   $this->assertAuthority($tenantId,$electionId); $this->assertCustodian($tenantId,$custodianId); $old=$this->ballot($tenantId,$electionId,$spoiledId,true);
+   if(DB::table('governance_election_manual_ballots')->where('replacement_for_ballot_id',$spoiledId)->exists()) throw new ConflictHttpException('A replacement ballot has already been issued for this spoiled ballot.');
    if($old->status!=='spoiled') throw new ConflictHttpException('Replacement is permitted only for a spoiled ballot.');
    $last=(int)DB::table('governance_election_manual_ballots')->where('tenant_id',$tenantId)->where('election_id',$electionId)->where('serial_prefix',$old->serial_prefix)->max('serial_sequence');
    $seq=$last+1; $serial=$old->serial_prefix.'-'.str_pad((string)$seq,6,'0',STR_PAD_LEFT);
@@ -73,6 +74,10 @@ final class GovernanceElectionManualBallotService {
  private function ballot(int $tenantId,int $electionId,int $id,bool $lock=false): object {
   $q=DB::table('governance_election_manual_ballots')->where('tenant_id',$tenantId)->where('election_id',$electionId)->where('id',$id); if($lock)$q->lockForUpdate(); $r=$q->first();
   if(!$r) throw new NotFoundHttpException('Manual ballot was not found in this election and tenant.'); return $r;
+ }
+ private function assertCustodian(int $tenantId,int $custodianId): void {
+  $member=DB::table('tenant_memberships')->where('tenant_id',$tenantId)->where('user_id',$custodianId)->exists();
+  if(!$member) throw new ConflictHttpException('The assigned custodian is not a member of this tenant.');
  }
  private function assertAuthority(int $tenantId,int $electionId): void {
   $e=$this->election($tenantId,$electionId,true);
