@@ -16,7 +16,7 @@ final class GovernanceOnlineVotingTestService
     public function assertTestBoundary(): void
     {
         if (!app()->environment('testing')
-            || !filter_var(env('ARNA_ONLINE_VOTING_TEST_ENABLED', false), FILTER_VALIDATE_BOOLEAN)) {
+            || !filter_var(getenv('ARNA_ONLINE_VOTING_TEST_ENABLED') ?: false, FILTER_VALIDATE_BOOLEAN)) {
             throw new ServiceUnavailableHttpException(null, 'Online voting is available only in the isolated automated test environment.');
         }
     }
