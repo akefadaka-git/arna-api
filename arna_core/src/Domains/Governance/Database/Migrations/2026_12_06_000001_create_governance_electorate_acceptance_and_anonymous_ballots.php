@@ -32,8 +32,8 @@ return new class extends Migration
             $table->timestamps();
             $table->unique(['tenant_id', 'id'], 'ge_electorate_accept_tenant_id_uq');
             $table->unique(['tenant_id', 'election_id', 'snapshot_id'], 'ge_electorate_accept_snapshot_uq');
-            $table->foreign(['tenant_id', 'election_id'])->references(['tenant_id', 'id'])->on('governance_elections')->restrictOnDelete();
-            $table->foreign(['tenant_id', 'snapshot_id'])->references(['tenant_id', 'id'])->on('governance_election_source_snapshots')->restrictOnDelete();
+            $table->foreign(['tenant_id', 'election_id'], 'ge_ea_election_fk')->references(['tenant_id', 'id'])->on('governance_elections')->restrictOnDelete();
+            $table->foreign(['tenant_id', 'snapshot_id'], 'ge_ea_snapshot_fk')->references(['tenant_id', 'id'])->on('governance_election_source_snapshots')->restrictOnDelete();
             $table->index(['tenant_id', 'election_id', 'state'], 'ge_electorate_accept_state_idx');
         });
 
@@ -52,7 +52,7 @@ return new class extends Migration
             $table->timestamps();
             $table->unique(['tenant_id', 'election_id', 'entitlement_claim_id'], 'ge_ballot_cred_entitlement_uq');
             $table->unique(['tenant_id', 'election_id', 'credential_verifier'], 'ge_ballot_cred_verifier_uq');
-            $table->foreign(['tenant_id', 'election_id'])->references(['tenant_id', 'id'])->on('governance_elections')->restrictOnDelete();
+            $table->foreign(['tenant_id', 'election_id'], 'ge_bc_election_fk')->references(['tenant_id', 'id'])->on('governance_elections')->restrictOnDelete();
             $table->foreign(['tenant_id', 'acceptance_id'], 'ge_bc_acceptance_fk')->references(['tenant_id', 'id'])->on('governance_election_electorate_acceptances')->restrictOnDelete();
             $table->foreign('entitlement_claim_id', 'ge_bc_claim_fk')->references('id')->on('governance_election_entitlement_claims')->restrictOnDelete();
             $table->index(['tenant_id', 'election_id', 'status'], 'ge_ballot_cred_status_idx');
