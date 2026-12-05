@@ -104,7 +104,7 @@ final class GovernanceElectionOnlineVotingSimulation
         $digest = hash('sha256', $credential);
         if (isset($election['idempotency'][$idempotencyKey])) {
             $prior = $election['idempotency'][$idempotencyKey];
-            if (hash_equals($prior['credential_digest'], $digest)) {
+            if (hash_equals($prior['credential_digest'], $digest) && $prior['candidate_id'] === $candidateId) {
                 return $prior['receipt'];
             }
             throw new RuntimeException('Idempotency key has already been used by another credential.');
@@ -135,7 +135,7 @@ final class GovernanceElectionOnlineVotingSimulation
         $election['used'][$digest] = true;
         $election['voted_voters'][$voterRef] = true;
         unset($election['issued'][$digest]);
-        $election['idempotency'][$idempotencyKey] = ['receipt' => $receipt, 'credential_digest' => $digest];
+        $election['idempotency'][$idempotencyKey] = ['receipt' => $receipt, 'credential_digest' => $digest, 'candidate_id' => $candidateId];
         $election['events'][] = ['type' => 'synthetic_ballot_cast', 'at' => now()->toISOString()];
         return $receipt;
     }
