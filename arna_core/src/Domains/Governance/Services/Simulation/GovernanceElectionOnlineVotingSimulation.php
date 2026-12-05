@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\Simulation;
+namespace MaaleArna\Arna\Core\Domains\Governance\Services\Simulation;
 
 use LogicException;
 use RuntimeException;
