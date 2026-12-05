@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Tests\\Unit;
+namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Unit;
 
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\Simulation\\GovernanceElectionOnlineVotingSimulation;
+use MaaleArna\Arna\Core\Domains\Governance\Services\Simulation\GovernanceElectionOnlineVotingSimulation;
 use RuntimeException;
-use Tests\\TestCase;
+use Tests\TestCase;
 
 final class GovernanceElectionOnlineVotingSimulationTest extends TestCase
 {
@@ -18,6 +18,7 @@ final class GovernanceElectionOnlineVotingSimulationTest extends TestCase
         $one = $simulation->issueCredential(91, 7001, 'SYNTH-VOTER-001');
         $two = $simulation->issueCredential(91, 7001, 'SYNTH-VOTER-002');
         $receiptOne = $simulation->cast(91, 7001, $one, 11, 'synthetic-idem-001');
+        self::assertSame($receiptOne, $simulation->cast(91, 7001, $one, 11, 'synthetic-idem-001'));
         $receiptTwo = $simulation->cast(91, 7001, $two, 12, 'synthetic-idem-002');
 
         self::assertNotSame($receiptOne, $receiptTwo);
