@@ -570,6 +570,16 @@ Route::name('api.governance.')->group(static function (): void {
     Route::post('/elections/{election}/manual-ballots/{ballot}/replace', [GovernanceElectionManualBallotController::class, 'replace'])
         ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:governance.election.ballot.custody.manage')->name('elections.manual-ballots.replace');
 
+
+    // Synthetic online-voting prototype. The service hard-fails outside APP_ENV=testing
+    // with ARNA_ONLINE_VOTING_TEST_ENABLED=true; this is not a production vote route.
+    Route::post('/test/elections/{election}/online-voting/credentials', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceOnlineVotingTestController::class, 'issue'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.inventory.manage')->name('elections.online-voting-test.credentials');
+    Route::post('/test/elections/{election}/online-voting/cast', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceOnlineVotingTestController::class, 'cast'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.inventory.view')->name('elections.online-voting-test.cast');
+    Route::post('/test/elections/{election}/online-voting/receipts/verify', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceOnlineVotingTestController::class, 'verify'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.inventory.view')->name('elections.online-voting-test.receipts.verify');
+
     // Election-specific proxy eligibility and single-channel entitlement reservation.
     Route::get('/elections/{election}/proxy-entitlements', [GovernanceElectionProxyEntitlementController::class, 'index'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.proxy.view')->name('elections.proxy-entitlements.index');

@@ -1,0 +1,76 @@
+name: ARNA isolated online voting MySQL lifecycle
+# Runs against a disposable MySQL database with the API test-only gate enabled.
+# Exact-head suite covers voter/ballot separation, short-lived credentials and expiry rejection.
+# Test-only pipeline uses synthetic tenants and never accesses production data.
+
+on:
+  push:
+    branches: [a3/online-voting-isolated]
+    paths:
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_05_100000_create_governance_online_voting_test_tables.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceOnlineVotingTestService.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceOnlineVotingTestController.php"
+      - "arna_core/src/Domains/Governance/Routes/api.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceOnlineVotingTest.php"
+      - ".github/workflows/arna-online-voting-isolated-mysql.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_05_100000_create_governance_online_voting_test_tables.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceOnlineVotingTestService.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceOnlineVotingTestController.php"
+      - "arna_core/src/Domains/Governance/Routes/api.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceOnlineVotingTest.php"
+      - ".github/workflows/arna-online-voting-isolated-mysql.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-online-voting-mysql-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  isolated-mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_online_voting_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      ARNA_ONLINE_VOTING_TEST_ENABLED: "true"
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_online_voting_test
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, curl, dom, fileinfo, intl, mbstring, openssl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          coverage: none
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Confirm test-only boundary is configured
+        run: |
+          php -r 'if (getenv("APP_ENV") !== "testing" || getenv("ARNA_ONLINE_VOTING_TEST_ENABLED") !== "true") exit(1);'
+      - name: Run complete clean MySQL migrations
+        run: php artisan migrate --force -vvv
+      - name: Run synthetic online voting lifecycle tests
+        run: vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceOnlineVotingTest.php
