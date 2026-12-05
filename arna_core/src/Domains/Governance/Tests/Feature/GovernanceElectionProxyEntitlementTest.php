@@ -25,6 +25,32 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
         parent::setUp();
     }
 
+    public function test_proxy_permissions_are_explicit_and_separated_by_role(): void
+    {
+        $shareholder = RolePermissionGrants::MAP['shareholder'];
+        foreach ([
+            'governance.proxy.view_own',
+            'governance.proxy.create_own',
+            'governance.proxy.update_own',
+            'governance.proxy.submit',
+        ] as $permission) {
+            self::assertContains($permission, $shareholder);
+        }
+        self::assertNotContains('governance.proxy.view', $shareholder);
+        self::assertNotContains('governance.proxy.approve', $shareholder);
+        self::assertNotContains('governance.proxy.review', $shareholder);
+
+        $matrix = (new \\ReflectionClass(GovernanceRolesSeeder::class))->getConstant('ROLE_PERMISSIONS');
+        self::assertContains('governance.proxy.verify_identity', $matrix['secretary']);
+        self::assertContains('governance.proxy.verify_document', $matrix['secretary']);
+        self::assertContains('governance.proxy.review', $matrix['secretary']);
+        self::assertNotContains('governance.proxy.approve', $matrix['secretary']);
+        self::assertContains('governance.proxy.approve', $matrix['president']);
+        self::assertContains('governance.proxy.reject', $matrix['president']);
+        self::assertNotContains('governance.proxy.review', $matrix['president']);
+        self::assertNotContains('governance.proxy.verify_identity', $matrix['president']);
+    }
+
     public function test_proxy_vote_entitlement_fails_closed_without_verified_electorate_and_proxy_rules(): void
     {
         $tenant = Tenant::query()->create([
