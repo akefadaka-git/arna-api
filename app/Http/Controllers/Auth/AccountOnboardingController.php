@@ -37,7 +37,7 @@ final class AccountOnboardingController extends Controller
         $targets = CoreUser::query()
             ->whereIn('id', $ids)
             ->where('is_active', true)
-            ->whereKeyNot($actor->getKey())
+            ->where('id', '<>', $actor->getKey())
             ->get(['id', 'email', 'first_name_am', 'first_name_en']);
 
         $eligible = [];
@@ -167,6 +167,28 @@ final class AccountOnboardingController extends Controller
             'Cache-Control' => 'no-store, max-age=0',
             'Pragma' => 'no-cache',
             'Referrer-Policy' => 'no-referrer',
+        ]);
+    }
+
+    /**
+     * Return only the account fields needed to complete first-login onboarding.
+     */
+    public function profile(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user instanceof CoreUser) {
+            throw AuthenticationException::unauthenticated();
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'onboarding_required' => (bool) $user->onboarding_required,
+                'profile' => $user->only([
+                    'first_name_am', 'father_name_am', 'grandfather_name_am',
+                    'first_name_en', 'father_name_en', 'grandfather_name_en', 'address',
+                ]),
+            ],
         ]);
     }
 
