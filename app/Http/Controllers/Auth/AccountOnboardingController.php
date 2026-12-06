@@ -243,11 +243,15 @@ final class AccountOnboardingController extends Controller
             $user->{$field} = $value;
         }
 
-        $hasFirstName = filled($user->first_name_am) || filled($user->first_name_en);
-        $hasFatherName = filled($user->father_name_am) || filled($user->father_name_en);
-        if (! $hasFirstName || ! $hasFatherName) {
+        $missingFields = array_values(array_filter(
+            $fillable,
+            static fn (string $field): bool => blank($user->{$field}),
+        ));
+        if ($missingFields !== []) {
             throw ValidationException::withMessages([
-                'profile' => ['Provide at least one first-name value and one father-name value in Amharic or English.'],
+                'profile' => [
+                    'Complete every blank profile field before continuing: '.implode(', ', $missingFields).'.',
+                ],
             ]);
         }
 
