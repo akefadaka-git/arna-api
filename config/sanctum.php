@@ -6,7 +6,7 @@ use Laravel\Sanctum\Sanctum;
 
 /*
 | Sanctum authentication configuration.
-| Stateful SPA hosts: app.maalearna.com.et and portal.maalearna.com.et only;
+| Stateful SPA hosts: app, portal, admin, and finance;
 | CORS origins are configured separately.
 | The User model is configured in auth.php; Sanctum has no user_model key.
 | Rate limits use Laravel RateLimiter and route throttle middleware.
@@ -39,25 +39,23 @@ return [
     | stateful allow-list.
     |
     */
-    'stateful' => explode(',', env('SANCTUM_STATEFUL_DOMAINS', sprintf(
-        '%s%s',
-        'localhost,localhost:3000,127.0.0.1,127.0.0.1:8000,::1',
-        Sanctum::currentApplicationUrlWithPort()
-    ))),
+    'stateful' => array_values(array_unique(array_filter(array_map(
+        'trim',
+        array_merge(
+            explode(',', (string) env('SANCTUM_STATEFUL_DOMAINS', sprintf(
+                '%s%s',
+                'localhost,localhost:3000,127.0.0.1,127.0.0.1:8000,::1,',
+                Sanctum::currentApplicationUrlWithPort()
+            ))),
+            [
+                'app.maalearna.com.et',
+                'portal.maalearna.com.et',
+                'admin.maalearna.com.et',
+                'finance.maalearna.com.et',
+            ]
+        )
+    ), static fn ($host): bool => strtolower((string) $host) !== 'www.maalearna.com.et'))),
 
-    /*
-    |--------------------------------------------------------------------------
-    | Authentication Guards
-    |--------------------------------------------------------------------------
-    |
-    | Guards checked when Sanctum authenticates a first-party request. If
-    | none of them can authenticate the request, Sanctum falls back to the
-    | bearer token present on the request.
-    |
-    | `web` is the session guard defined in config/auth.php. Keep this in
-    | sync with the `defaults.guard` and `guards` definitions there.
-    |
-    */
     'guard' => ['web'],
 
     /*
