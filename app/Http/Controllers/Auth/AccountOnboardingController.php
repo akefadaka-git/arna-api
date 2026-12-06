@@ -16,6 +16,7 @@ use MaaleArna\Arna\Core\Auth\Models\User as CoreUser;
 use MaaleArna\Arna\Core\Auth\Services\AdaptiveStepUpService;
 use MaaleArna\Arna\Core\Auth\Services\DeviceSessionService;
 use MaaleArna\Arna\Core\Exceptions\AuthenticationException;
+use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 
 final class AccountOnboardingController extends Controller
 {
@@ -124,7 +125,7 @@ final class AccountOnboardingController extends Controller
         $targets = CoreUser::query()
             ->whereIn('id', $ids)
             ->where('is_active', true)
-            ->whereKeyNot($actor->getKey())
+            ->where('id', '<>', $actor->getKey())
             ->orderBy('id')
             ->get();
 
