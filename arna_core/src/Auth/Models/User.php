@@ -51,6 +51,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
  * @property \Carbon\Carbon|null $last_login_at      Last successful login timestamp
  * @property string|null   $last_login_ip            Last successful login source IP
  * @property \Carbon\Carbon|null $password_changed_at Password change timestamp
+ * @property bool          $onboarding_required Whether first-login profile completion is required
  * @property string|null   $locale                   Preferred locale ('am', 'en')
  * @property bool          $is_active                Whether the user is active
  * @property \Carbon\Carbon $created_at
@@ -110,6 +111,7 @@ class User extends Authenticatable
         'last_login_at',
         'last_login_ip',
         'password_changed_at',
+        'onboarding_required',
     ];
 
     /**
@@ -137,6 +139,7 @@ class User extends Authenticatable
         'totp_last_used_step' => 'integer',
         'last_login_at'       => 'datetime',
         'password_changed_at' => 'datetime',
+        'onboarding_required' => 'boolean',
         'created_at'          => 'datetime',
         'updated_at'          => 'datetime',
         'deleted_at'          => 'datetime',

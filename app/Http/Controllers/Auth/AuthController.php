@@ -1193,7 +1193,10 @@ final class AuthController extends Controller
                 'password_confirmation' => $validated['password_confirmation'],
             ],
             function (CoreUser $user, string $password): void {
-                $user->forceFill(['password' => Hash::make($password)])->save();
+                $user->forceFill([
+                    'password' => Hash::make($password),
+                    'onboarding_required' => true,
+                ])->save();
                 $user->recordPasswordChange();
                 app(DeviceSessionService::class)->revokeAllForUser($user, 'administrator_password_recovery');
             },

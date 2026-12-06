@@ -568,6 +568,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'auth.role'         => \MaaleArna\Arna\Core\Authorization\Middleware\AuthorizationMiddleware::class,
             'auth.application'  => \MaaleArna\Arna\Core\Authorization\Middleware\AuthorizationMiddleware::class,
             'tenant.membership' => \MaaleArna\Arna\Core\Tenancy\Middleware\TenantMembershipMiddleware::class,
+            'onboarding.complete' => \App\Http\Middleware\RequireProfileOnboarding::class,
             'auth.step_up'       => \App\Http\Middleware\RequireAdaptiveStepUp::class,
         ]);
     })
