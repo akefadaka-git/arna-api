@@ -31,9 +31,9 @@ declare(strict_types=1);
 | -----------------------------------------------------------------------------
 |
 | The lists are intentionally different. CORS includes all approved browser
-| origins. SANCTUM_STATEFUL_DOMAINS contains the cookie-authenticated SPA
-| hosts: app, portal, and admin. Only origins present in both lists may use
-| the shared SSO cookie; CORS-only hosts are not SSO-enabled.
+| origins (nine hosts). SANCTUM_STATEFUL_DOMAINS contains only the two
+| cookie-authenticated SPA hosts: app and portal. Only origins present in
+| both lists may use the shared SSO cookie; CORS-only hosts are not SSO-enabled.
 | CORS permission alone does not grant API authorization.
 |
 | -----------------------------------------------------------------------------
@@ -109,7 +109,7 @@ return [
     | This list is intentionally broader than SANCTUM_STATEFUL_DOMAINS.
     |
     */
-    'allowed_origins' => array_values(array_unique(array_merge(
+    'allowed_origins' => array_values(array_unique(array_filter(array_merge(
         array_filter(array_map(
             'trim',
             explode(',', (string) env('CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173'))
@@ -118,19 +118,10 @@ return [
             'https://app.maalearna.com.et',
             'https://portal.maalearna.com.et',
             'https://admin.maalearna.com.et',
+            'https://finance.maalearna.com.et',
         ]
-    ))),
+    ), static fn ($origin): bool => strtolower((string) parse_url((string) $origin, PHP_URL_HOST)) !== 'www.maalearna.com.et'))),
 
-    /*
-    |--------------------------------------------------------------------------
-    | Allowed Origins Patterns
-    |--------------------------------------------------------------------------
-    |
-    | Regex patterns for origins. Left empty deliberately: an explicit
-    | allow-list is easier to audit and less prone to accidental
-    | over-permission than a regex.
-    |
-    */
     'allowed_origins_patterns' => [],
 
     /*
