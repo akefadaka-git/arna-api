@@ -8,7 +8,7 @@ This work extends the existing administrator-assisted Laravel password broker fl
 
 ## Account scope
 
-- Default selection: active, non-deleted accounts only.
+- Default selection: active, non-deleted accounts only; the administrator can preview all active accounts in one bounded batch (maximum 250).
 - Exclude the acting administrator from a bulk operation.
 - Preserve account IDs, login identifiers, roles, permissions, tenant memberships, shareholder records, employee records, governance links, and all populated profile values.
 - Inactive and soft-deleted accounts are never included by default.
@@ -18,7 +18,7 @@ This work extends the existing administrator-assisted Laravel password broker fl
 
 - Generate a distinct Laravel password-broker token for every selected account.
 - Use the existing broker's hashed-at-rest, expiring, single-use token semantics.
-- Require a platform `super_admin`, a verified tenant context, and target-set-bound step-up authentication.
+- Require a platform `super_admin`, a verified tenant context, and a target-set-bound single-use critical-action grant, issued after a verified email/SMS OTP plus the administrator's current password.
 - Return each token once to the administrator over a `Cache-Control: no-store` response for controlled out-of-band delivery.
 - Never log, persist in plaintext, export to a shared filesystem, or commit recovery tokens.
 - Do not send tokens to email or SMS automatically. The administrator separately verifies the recipient and delivery channel.
@@ -38,7 +38,7 @@ This work extends the existing administrator-assisted Laravel password broker fl
 
 ## Profile completeness contract
 
-Use the existing User and People domain model. Do not invent personal data or overwrite existing values. Profile completeness must be based on explicit required fields and account type, not an assumption that every nullable database column is mandatory. The first version must support the existing six bilingual name components plus phone and address, and require at least one first-name value and one father-name value in a supported language. Any additional domain-specific requirements must be documented and tested before becoming mandatory.
+Use the existing User and People domain model. Do not invent personal data or overwrite existing values. Profile completeness must be based on explicit required fields and account type, not an assumption that every nullable database column is mandatory. The first version supports the existing six bilingual name components plus address, and requires at least one first-name value and one father-name value in a supported language. Phone is deliberately excluded from this form because it is a login identifier and must use the separately verified identity-change process. Grandfather-name and address fields are offered when blank but are not fabricated or made mandatory without an account-type policy. Any additional domain-specific requirements must be documented and tested before becoming mandatory.
 
 ## Safety and audit invariants
 
