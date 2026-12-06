@@ -74,6 +74,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\AccountOnboardingController;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\FileController;
@@ -271,7 +272,7 @@ Route::post('/verify-email/resend', [AuthController::class, 'resendVerificationE
 // `tenant.membership` middleware, NOT here.
 // =============================================================================
 
-Route::middleware(['auth:sanctum'])->group(static function (): void {
+Route::middleware(['auth:sanctum', 'onboarding.complete'])->group(static function (): void {
 
     Route::get('/auth/sessions', [AuthController::class, 'deviceSessions'])
         ->name('api.auth.sessions.index');
@@ -295,6 +296,21 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
         ->whereNumber('userId')
         ->middleware(['auth.role:super_admin', 'throttle:3,10'])
         ->name('api.auth.admin.password-recovery.issue');
+
+    Route::post('/admin/users/password-recovery-batch/preview', [AccountOnboardingController::class, 'preview'])
+        ->middleware(['auth.role:super_admin', 'throttle:10,1'])
+        ->name('api.auth.admin.password-recovery.batch.preview');
+
+    Route::post('/admin/users/password-recovery-batch', [AccountOnboardingController::class, 'issueBatch'])
+        ->middleware(['auth.role:super_admin', 'throttle:3,10'])
+        ->name('api.auth.admin.password-recovery.batch.issue');
+
+    Route::get('/onboarding/profile', [AccountOnboardingController::class, 'profile'])
+        ->name('api.auth.onboarding.profile');
+
+    Route::post('/onboarding/profile', [AccountOnboardingController::class, 'completeProfile'])
+        ->middleware('throttle:10,1')
+        ->name('api.auth.onboarding.complete');
 
     Route::post('/auth/device-pin/enroll', [AuthController::class, 'enrollDevicePin'])
         ->middleware('auth.step_up:identity_change')
@@ -471,6 +487,7 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
                 'email'             => $user->email,
                 'locale'            => $user->locale,
                 'default_tenant_id' => $user->default_tenant_id,
+                'onboarding_required' => (bool) $user->onboarding_required,
                 'tenants'           => $user->tenants->pluck('slug'),
                 'roles'             => $user->roles->pluck('slug'),
                 'permissions'       => $permissionSlugs,
@@ -509,7 +526,7 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
 // =============================================================================
 // Corporate Site CMS Administration — platform-wide, permission-gated
 // =============================================================================
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'auth.permission:public-content.review'])
     ->prefix('admin/corporate-site/pages')
     ->name('api.admin.corporate-site.pages.')
     ->group(static function (): void {
@@ -525,7 +542,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
 
 
 // Public website layout manager — authenticated, permission-gated.
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'auth.permission:public-content.review'])
     ->prefix('admin/corporate-site/layout')
     ->name('api.admin.corporate-site.layout.')
     ->group(static function (): void {
@@ -539,7 +556,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
     });
 
 // Corporate editorial entries and contact-inquiry administration.
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'auth.permission:public-content.review'])
     ->prefix('admin/corporate-site')
     ->name('api.admin.corporate-site.')
     ->group(static function (): void {
@@ -558,7 +575,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
 // =============================================================================
 // Public Content Administration — platform-wide, permission-gated
 // =============================================================================
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'auth.permission:public-content.review'])
     ->prefix('admin/public-content')
     ->name('api.admin.public-content.')
     ->group(static function (): void {
@@ -591,7 +608,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
 // `AuthorizationFailureEvent` pipeline (see LogAuthorizationFailureListener).
 // =============================================================================
 
-Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function (): void {
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'tenant.membership'])->group(static function (): void {
 
     // Read-only Executive Overview; the controller enforces the frozen role audience
     // and independently authorizes each Finance widget against the current tenant.
@@ -773,7 +790,7 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function 
  * Organization domain — tenant membership is necessary but not sufficient;
  * each operation also checks an explicit domain permission and tenant boundary.
  */
-Route::middleware(['auth:sanctum', 'tenant.membership'])
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'tenant.membership'])
     ->prefix('organization')
     ->name('api.organization.')
     ->group(static function (): void {
@@ -818,7 +835,7 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])
 
 // Admin audit and security investigation — read-only audit trail plus
 // explicitly audited security-event resolution. All reads and writes are tenant-bound.
-Route::middleware(['auth:sanctum', 'auth.permission:app.admin.access', 'tenant.membership'])
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'auth.permission:app.admin.access', 'tenant.membership'])
     ->prefix('admin')
     ->name('api.admin.audit-security.')
     ->group(static function (): void {
@@ -845,7 +862,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:app.admin.access', 'tenant.m
 
 
 // D08 Task & Work Management — the authoritative task lifecycle owner.
-Route::middleware(['auth:sanctum', 'tenant.membership'])->prefix('/tasks')->name('api.tasks.')->group(static function (): void {
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'tenant.membership'])->prefix('/tasks')->name('api.tasks.')->group(static function (): void {
     $controller = \MaaleArna\Arna\Core\Domains\Task\Http\Controllers\TaskController::class;
 
     Route::get('/', [$controller, 'index'])->middleware('auth.permission:task.view')->name('index');
@@ -861,7 +878,7 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])->prefix('/tasks')->name
 });
 
 // Calendar — authenticated tenant members with explicit Calendar capabilities.
-Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function (): void {
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'tenant.membership'])->group(static function (): void {
     // Calendar — tenant membership plus explicit Calendar capability checks.
     Route::prefix('/calendar')->name('api.calendar.')->group(static function (): void {
         $controller = \MaaleArna\Arna\Core\Calendar\Http\Controllers\CalendarController::class;
