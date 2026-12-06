@@ -1057,7 +1057,7 @@ final class AuthController extends Controller
             ]);
         }
 
-        $user->forceFill(['password' => Hash::make($validated['password'])])->save();
+        $user->forceFill(['password' => Hash::make($validated['password']), 'must_change_password' => false])->save();
         app(DeviceSessionService::class)->revokeAllForUser($user, 'password_recovery');
 
         Log::info('Password recovery completed', [
@@ -1193,7 +1193,7 @@ final class AuthController extends Controller
                 'password_confirmation' => $validated['password_confirmation'],
             ],
             function (CoreUser $user, string $password): void {
-                $user->forceFill(['password' => Hash::make($password)])->save();
+                $user->forceFill(['password' => Hash::make($password), 'must_change_password' => false])->save();
                 $user->recordPasswordChange();
                 app(DeviceSessionService::class)->revokeAllForUser($user, 'administrator_password_recovery');
             },
