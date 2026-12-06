@@ -21,6 +21,31 @@ final class GovernanceOnlineVotingTestService
         }
     }
 
+    /**
+     * Enforce the persisted election lifecycle and UTC voting window for every
+     * operation that can create or accept a ballot credential.
+     */
+    private function assertElectionVotingWindow(object $election): void
+    {
+        if (!in_array($election->status, ['authorized', 'scheduled', 'open'], true)) {
+            throw new ConflictHttpException('Election is not authorized to accept online test ballots.');
+        }
+
+        $now = now()->utc();
+        if (!empty($election->scheduled_start_at)) {
+            $startsAt = \\Illuminate\\Support\\Carbon::parse($election->scheduled_start_at, 'UTC');
+            if ($now->lt($startsAt)) {
+                throw new ConflictHttpException('Election voting window has not opened.');
+            }
+        }
+        if (!empty($election->scheduled_end_at)) {
+            $endsAt = \\Illuminate\\Support\\Carbon::parse($election->scheduled_end_at, 'UTC');
+            if ($now->gte($endsAt)) {
+                throw new ConflictHttpException('Election voting window has closed.');
+            }
+        }
+    }
+
     public function issueCredential(int $tenantId, int $electionId, int $shareholderId): array
     {
         $this->assertTestBoundary();
@@ -77,6 +102,7 @@ final class GovernanceOnlineVotingTestService
             if (!$election) {
                 throw new NotFoundHttpException('Election was not found in this tenant.');
             }
+            $this->assertElectionVotingWindow($election);
             $credentialHash = hash('sha256', $credential);
             $row = DB::table('governance_online_vote_credentials')->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)->where('credential_hash', $credentialHash)
