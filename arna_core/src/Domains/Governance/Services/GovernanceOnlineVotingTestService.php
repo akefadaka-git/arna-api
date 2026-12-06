@@ -61,9 +61,7 @@ final class GovernanceOnlineVotingTestService
             if (!$election) {
                 throw new NotFoundHttpException('Election was not found in this tenant.');
             }
-            if (!in_array($election->status, ['authorized', 'scheduled', 'open'], true)) {
-                throw new ConflictHttpException('Election is not in a castable test state.');
-            }
+            $this->assertElectionVotingWindow($election);
             $claim = DB::table('governance_election_entitlement_claims')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)
                 ->where('shareholder_id', $shareholderId)->where('status', 'reserved')
