@@ -186,6 +186,25 @@ final class GovernanceOnlineVotingTest extends TestCase
         $service->cast($this->tenantId, $this->electionId, $issued['credential'], str_repeat('z', 24), [11]);
     }
 
+
+    public function test_online_voting_routes_use_distinct_action_permissions(): void
+    {
+        $routes = collect(app('router')->getRoutes()->getRoutes());
+        $expectations = [
+            ['/test/elections/{election}/online-voting/credentials', 'governance.election.online_voting.issue'],
+            ['/test/elections/{election}/online-voting/cast', 'governance.election.online_voting.cast'],
+            ['/test/elections/{election}/online-voting/receipts/verify', 'governance.election.online_voting.receipt.verify'],
+        ];
+
+        foreach ($expectations as [$uri, $permission]) {
+            $route = $routes->first(fn ($candidate) => str_ends_with($candidate->uri(), $uri));
+            self::assertNotNull($route, "Expected online-voting route {$uri}.");
+            self::assertContains("auth.permission:{$permission}", $route->gatherMiddleware());
+            self::assertNotContains('auth.permission:governance.election.ballot.inventory.view', $route->gatherMiddleware());
+            self::assertNotContains('auth.permission:governance.election.ballot.inventory.manage', $route->gatherMiddleware());
+        }
+    }
+
     public function test_cast_route_uses_a_dedicated_permission_not_inventory_view(): void
     {
         $route = collect(app('router')->getRoutes()->getRoutes())->first(
