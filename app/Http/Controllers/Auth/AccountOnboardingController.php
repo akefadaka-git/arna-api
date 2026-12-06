@@ -20,7 +20,7 @@ use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 
 final class AccountOnboardingController extends Controller
 {
-    private const MAX_BATCH_SIZE = 100;
+    private const MAX_BATCH_SIZE = 250;
 
     /**
      * Read-only preview. Only active, non-deleted accounts are eligible.
@@ -29,12 +29,21 @@ final class AccountOnboardingController extends Controller
     public function preview(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'user_ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_BATCH_SIZE],
+            'all_active' => ['sometimes', 'boolean'],
+            'user_ids' => ['sometimes', 'array', 'min:1', 'max:'.self::MAX_BATCH_SIZE],
             'user_ids.*' => ['required', 'integer', 'distinct', 'min:1'],
         ]);
 
         $actor = $this->assertAdministrator($request);
-        $ids = $this->normalizeIds($validated['user_ids']);
+        $ids = ($validated['all_active'] ?? false) === true
+            ? CoreUser::query()->where('is_active', true)->where('id', '<>', $actor->getKey())->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all()
+            : $this->normalizeIds($validated['user_ids'] ?? []);
+
+        if ($ids === [] || count($ids) > self::MAX_BATCH_SIZE) {
+            throw ValidationException::withMessages([
+                'user_ids' => ['Select between 1 and '.self::MAX_BATCH_SIZE.' active accounts, or preview all active accounts within the batch limit.'],
+            ]);
+        }
         $targets = CoreUser::query()
             ->whereIn('id', $ids)
             ->where('is_active', true)
