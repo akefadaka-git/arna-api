@@ -74,6 +74,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\AccountOnboardingController;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\FileController;
@@ -483,6 +484,7 @@ Route::middleware(['auth:sanctum', 'onboarding.complete'])->group(static functio
                 'email'             => $user->email,
                 'locale'            => $user->locale,
                 'default_tenant_id' => $user->default_tenant_id,
+                'onboarding_required' => (bool) $user->onboarding_required,
                 'tenants'           => $user->tenants->pluck('slug'),
                 'roles'             => $user->roles->pluck('slug'),
                 'permissions'       => $permissionSlugs,
@@ -537,7 +539,7 @@ Route::middleware(['auth:sanctum', 'onboarding.complete', 'auth.permission:publi
 
 
 // Public website layout manager — authenticated, permission-gated.
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'auth.permission:public-content.review'])
     ->prefix('admin/corporate-site/layout')
     ->name('api.admin.corporate-site.layout.')
     ->group(static function (): void {
@@ -551,7 +553,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
     });
 
 // Corporate editorial entries and contact-inquiry administration.
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'auth.permission:public-content.review'])
     ->prefix('admin/corporate-site')
     ->name('api.admin.corporate-site.')
     ->group(static function (): void {
@@ -570,7 +572,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
 // =============================================================================
 // Public Content Administration — platform-wide, permission-gated
 // =============================================================================
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'auth.permission:public-content.review'])
     ->prefix('admin/public-content')
     ->name('api.admin.public-content.')
     ->group(static function (): void {
@@ -785,7 +787,7 @@ Route::middleware(['auth:sanctum', 'onboarding.complete', 'tenant.membership'])-
  * Organization domain — tenant membership is necessary but not sufficient;
  * each operation also checks an explicit domain permission and tenant boundary.
  */
-Route::middleware(['auth:sanctum', 'tenant.membership'])
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'tenant.membership'])
     ->prefix('organization')
     ->name('api.organization.')
     ->group(static function (): void {
@@ -857,7 +859,7 @@ Route::middleware(['auth:sanctum', 'onboarding.complete', 'auth.permission:app.a
 
 
 // D08 Task & Work Management — the authoritative task lifecycle owner.
-Route::middleware(['auth:sanctum', 'tenant.membership'])->prefix('/tasks')->name('api.tasks.')->group(static function (): void {
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'tenant.membership'])->prefix('/tasks')->name('api.tasks.')->group(static function (): void {
     $controller = \MaaleArna\Arna\Core\Domains\Task\Http\Controllers\TaskController::class;
 
     Route::get('/', [$controller, 'index'])->middleware('auth.permission:task.view')->name('index');
@@ -873,7 +875,7 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])->prefix('/tasks')->name
 });
 
 // Calendar — authenticated tenant members with explicit Calendar capabilities.
-Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function (): void {
+Route::middleware(['auth:sanctum', 'onboarding.complete', 'tenant.membership'])->group(static function (): void {
     // Calendar — tenant membership plus explicit Calendar capability checks.
     Route::prefix('/calendar')->name('api.calendar.')->group(static function (): void {
         $controller = \MaaleArna\Arna\Core\Calendar\Http\Controllers\CalendarController::class;
