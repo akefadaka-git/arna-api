@@ -195,7 +195,7 @@ final class AuthController extends Controller
         $response = response()->json([
             'success' => true,
             'data'    => [
-                'user'       => $result['user']->only(['id', 'name', 'email', 'locale', 'default_tenant_id', 'onboarding_required']),
+                'user'       => $result['user']->only(['id', 'name', 'email', 'locale', 'default_tenant_id']),
                 'token'      => $mobileSession['token'] ?? $result['token'],
                 'token_type' => 'Bearer',
                 ...($mobileSession !== null ? ['session_id' => $mobileSession['session_id'], 'expires_at' => $mobileSession['expires_at']] : []),
@@ -347,7 +347,7 @@ final class AuthController extends Controller
         $response = response()->json([
             'success' => true,
             'data' => [
-                'user' => $user->only(['id', 'name', 'email', 'locale', 'default_tenant_id', 'onboarding_required']),
+                'user' => $user->only(['id', 'name', 'email', 'locale', 'default_tenant_id']),
                 'token' => $token,
                 'token_type' => 'Bearer',
                 ...($mobileSession !== null ? [
@@ -403,7 +403,7 @@ final class AuthController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
-                'user' => $user->only(['id', 'name', 'email', 'locale', 'default_tenant_id', 'onboarding_required']),
+                'user' => $user->only(['id', 'name', 'email', 'locale', 'default_tenant_id']),
                 ...$session,
             ],
         ]);
@@ -677,7 +677,7 @@ final class AuthController extends Controller
             'success' => true,
             'message' => 'Registration successful.',
             'data'    => [
-                'user'       => $result['user']->only(['id', 'name', 'email', 'locale', 'default_tenant_id', 'onboarding_required']),
+                'user'       => $result['user']->only(['id', 'name', 'email', 'locale', 'default_tenant_id']),
                 'token'      => $result['token'],
                 'token_type' => 'Bearer',
             ],
