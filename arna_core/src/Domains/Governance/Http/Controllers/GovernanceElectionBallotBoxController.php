@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers;
+namespace MaaleArna\Arna\Core\Domains\Governance\Http\Controllers;
 
-use App\\Http\\Controllers\\Controller;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\GovernanceElectionBallotBoxService;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionBallotBoxService;
 
 final class GovernanceElectionBallotBoxController extends Controller
 {

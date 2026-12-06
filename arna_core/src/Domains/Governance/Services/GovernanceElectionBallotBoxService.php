@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Services;
+namespace MaaleArna\Arna\Core\Domains\Governance\Services;
 
-use Illuminate\\Auth\\Access\\AuthorizationException;
-use Illuminate\\Support\\Carbon;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Validation\\ValidationException;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Models\\GovernanceElection;
-use Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceElection;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 final class GovernanceElectionBallotBoxService
 {
@@ -22,7 +22,7 @@ final class GovernanceElectionBallotBoxService
         $box = DB::table('governance_election_ballot_boxes')
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)->first();
         if (!$box) {
-            throw new \\Illuminate\\Database\\Eloquent\\ModelNotFoundException();
+            throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
         }
         $events = DB::table('governance_election_custody_events')
             ->where('tenant_id', $tenantId)->where('ballot_box_id', $box->id)->orderBy('sequence')->get();
@@ -174,7 +174,7 @@ final class GovernanceElectionBallotBoxService
         $query = DB::table('governance_election_ballot_boxes')->where('tenant_id', $tenantId)->where('election_id', $electionId);
         if ($lock) $query->lockForUpdate();
         $box = $query->first();
-        if (!$box) throw new \\Illuminate\\Database\\Eloquent\\ModelNotFoundException();
+        if (!$box) throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
         return $box;
     }
 
