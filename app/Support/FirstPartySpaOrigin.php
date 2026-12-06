@@ -27,11 +27,17 @@ final class FirstPartySpaOrigin
         $host = parse_url($origin, PHP_URL_HOST);
         $port = parse_url($origin, PHP_URL_PORT);
 
+        $approvedHosts = [
+            'app.maalearna.com.et',
+            'portal.maalearna.com.et',
+            'admin.maalearna.com.et',
+            'finance.maalearna.com.et',
+        ];
+
         if (
             $scheme !== 'https'
             || ! is_string($host)
-            || $host === ''
-            || strtolower($host) === 'www.maalearna.com.et'
+            || ! in_array(strtolower($host), $approvedHosts, true)
         ) {
             return false;
         }
