@@ -7,6 +7,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionSourceSnapshotController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionElectorateAcceptanceController;
+use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionBallotBoxController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionProxyEntitlementController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceAppointmentController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceAuthorityGrantController;
