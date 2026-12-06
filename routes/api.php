@@ -510,7 +510,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static 
 // =============================================================================
 // Corporate Site CMS Administration — platform-wide, permission-gated
 // =============================================================================
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:public-content.review'])
     ->prefix('admin/corporate-site/pages')
     ->name('api.admin.corporate-site.pages.')
     ->group(static function (): void {
@@ -592,7 +592,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
 // `AuthorizationFailureEvent` pipeline (see LogAuthorizationFailureListener).
 // =============================================================================
 
-Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function (): void {
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])->group(static function (): void {
 
     // Read-only Executive Overview; the controller enforces the frozen role audience
     // and independently authorizes each Finance widget against the current tenant.
@@ -819,7 +819,7 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])
 
 // Admin audit and security investigation — read-only audit trail plus
 // explicitly audited security-event resolution. All reads and writes are tenant-bound.
-Route::middleware(['auth:sanctum', 'auth.permission:app.admin.access', 'tenant.membership'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access', 'tenant.membership'])
     ->prefix('admin')
     ->name('api.admin.audit-security.')
     ->group(static function (): void {
