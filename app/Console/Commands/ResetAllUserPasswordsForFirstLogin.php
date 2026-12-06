@@ -14,7 +14,7 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 final class ResetAllUserPasswordsForFirstLogin extends Command
 {
     protected $signature = 'arna:users:reset-passwords-for-first-login
-                            {--apply : Apply the reset; without this option the command is a dry run}';
+                            {--apply : Apply the reset; without this option the command is a dry run} {--force : Skip the interactive confirmation for Plesk scheduled-task execution}';
 
     protected $description = 'Set a one-time temporary password for every non-deleted user and require a change at next login';
 
@@ -23,7 +23,7 @@ final class ResetAllUserPasswordsForFirstLogin extends Command
         $password = (string) config('arna_security.initial_temporary_password', '');
 
         if (strlen($password) < 8) {
-            $this->error('Set ARNA_INITIAL_TEMP_PASSWORD in the protected Plesk environment to a value of at least 12 characters. No accounts were changed.');
+            $this->error('Set ARNA_INITIAL_TEMP_PASSWORD in the protected Plesk environment to a value of at least 8 characters. No accounts were changed.');
             return self::FAILURE;
         }
 
@@ -55,7 +55,8 @@ final class ResetAllUserPasswordsForFirstLogin extends Command
             return self::SUCCESS;
         }
 
-        if (! $this->confirm("This will replace passwords for {$count} user account(s) and revoke all their sessions. Continue?", false)) {
+        if (! $this->option('force')
+            && ! $this->confirm("This will replace passwords for {$count} user account(s) and revoke all their sessions. Continue?", false)) {
             $this->warn('Cancelled. No accounts were changed.');
             return self::FAILURE;
         }
