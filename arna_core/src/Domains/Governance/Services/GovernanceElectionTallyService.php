@@ -59,8 +59,10 @@ final class GovernanceElectionTallyService
             if ($recordType === 'recount') {
                 $parent = DB::table('governance_election_tally_records')->where('tenant_id', $tenantId)
                     ->where('election_id', $electionId)->where('id', $parentRecordId)->lockForUpdate()->first();
-                if (!$parent || $parent->state !== 'approved') {
-                    throw ValidationException::withMessages(['parent_record_id' => 'A recount must link to an independently approved prior tally.']);
+                $latestApprovedId = DB::table('governance_election_tally_records')->where('tenant_id', $tenantId)
+                    ->where('election_id', $electionId)->orderByDesc('revision')->value('id');
+                if (!$parent || $parent->state !== 'approved' || (int) $latestApprovedId !== (int) $parentRecordId) {
+                    throw ValidationException::withMessages(['parent_record_id' => 'A recount must link to the latest independently approved tally.']);
                 }
                 if (DB::table('governance_election_tally_records')->where('tenant_id', $tenantId)
                     ->where('election_id', $electionId)->where('state', 'pending_review')->exists()) {
@@ -88,7 +90,10 @@ final class GovernanceElectionTallyService
                 'preparation_reason' => trim($reason),
             ];
             $digest = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
-            $id = DB::table('governance_election_tally_records')->insertGetId($payload + [
+            $storedPayload = $payload;
+            $storedPayload['reconciliation'] = json_encode($reconciliation, JSON_THROW_ON_ERROR);
+            $storedPayload['candidate_tallies'] = json_encode($candidateTallies, JSON_THROW_ON_ERROR);
+            $id = DB::table('governance_election_tally_records')->insertGetId($storedPayload + [
                 'state' => 'pending_review', 'record_digest' => $digest,
                 'prepared_at' => Carbon::now('UTC')->format('Y-m-d H:i:s.u'),
                 'created_at' => now(), 'updated_at' => now(),
