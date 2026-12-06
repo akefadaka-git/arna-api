@@ -92,37 +92,20 @@ final class AccountOnboardingController extends Controller
         $validated = $request->validate([
             'user_ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_BATCH_SIZE],
             'user_ids.*' => ['required', 'integer', 'distinct', 'min:1'],
-            'authenticator' => ['required', 'string', 'in:otp,google_authenticator'],
-            'code' => ['required', 'string', 'min:6', 'max:64', 'regex:/^[A-Za-z0-9]{6,64}$/'],
-            'challenge_token' => ['required_if:authenticator,otp', 'nullable', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/'],
-            'knowledge_factor_type' => ['required', 'string', 'in:password,pin'],
-            'knowledge_proof' => ['required', 'string', 'max:255'],
+            'step_up_token' => ['required', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/'],
         ]);
 
         $actor = $this->assertAdministrator($request);
         $tenantId = $this->administratorTenant($actor);
         $ids = $this->normalizeIds($validated['user_ids']);
-        $context = ['target_user_id' => 'bulk:'.hash('sha256', implode(',', $ids))];
+        $context = ['target_user_ids' => $ids];
 
-        $stepUp = app(AdaptiveStepUpService::class);
-        $grant = $stepUp->verify(
+        if (! app(AdaptiveStepUpService::class)->consumeGrant(
             $actor,
             $tenantId,
             'critical_admin_action',
             $context,
-            $validated['authenticator'],
-            $validated['code'],
-            $validated['challenge_token'] ?? null,
-            $validated['knowledge_factor_type'],
-            $validated['knowledge_proof'],
-        );
-
-        if (! is_string($grant) || ! $stepUp->consumeGrant(
-            $actor,
-            $tenantId,
-            'critical_admin_action',
-            $context,
-            $grant,
+            $validated['step_up_token'],
         )) {
             throw new AuthenticationException(
                 'A valid target-set-bound, two-factor administrator approval is required.',
