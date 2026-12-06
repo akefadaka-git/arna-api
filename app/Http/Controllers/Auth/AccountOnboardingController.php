@@ -114,14 +114,17 @@ final class AccountOnboardingController extends Controller
             );
         }
 
-        $targets = CoreUser::query()
-            ->whereIn('id', $ids)
-            ->where('is_active', true)
-            ->where('id', '<>', $actor->getKey())
-            ->orderBy('id')
-            ->get();
+        $issued = DB::transaction(function () use ($ids, $actor): array {
+            // Lock accounts in stable ID order so concurrent batches cannot
+            // invalidate a recovery token another administrator may deliver.
+            $targets = CoreUser::query()
+                ->whereIn('id', $ids)
+                ->where('is_active', true)
+                ->where('id', '<>', $actor->getKey())
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
 
-        $issued = DB::transaction(function () use ($targets): array {
             $items = [];
             foreach ($targets as $target) {
                 // Never invalidate a token that may already have been delivered.
