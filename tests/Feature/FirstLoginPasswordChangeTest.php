@@ -84,6 +84,55 @@ final class FirstLoginPasswordChangeTest extends TestCase
     }
 
     #[Test]
+    public function bulk_reset_command_rotates_all_non_deleted_users_and_revokes_sessions(): void
+    {
+        if (! Schema::hasTable('sessions')) {
+            Schema::create('sessions', function (Blueprint $table): void {
+                $table->string('id')->primary();
+                $table->foreignId('user_id')->nullable()->index();
+                $table->string('ip_address', 45)->nullable();
+                $table->text('user_agent')->nullable();
+                $table->longText('payload');
+                $table->integer('last_activity')->index();
+            });
+        }
+
+        Config::set('session.driver', 'database');
+        Config::set('session.connection', null);
+        Config::set('session.table', 'sessions');
+        Config::set('arna_security.initial_temporary_password', 'Arna@2019');
+
+        $user = User::factory()->create([
+            'password' => Hash::make('OldIndividualPassword!2026'),
+            'must_change_password' => false,
+        ]);
+        $token = $user->createToken('existing-session');
+
+        DB::table('sessions')->insert([
+            'id' => 'first-login-reset-test-session',
+            'user_id' => $user->id,
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'phpunit',
+            'payload' => 'test-session-payload',
+            'last_activity' => time(),
+        ]);
+
+        $exitCode = Artisan::call('arna:users:reset-passwords-for-first-login', [
+            '--apply' => true,
+            '--force' => true,
+        ]);
+
+        $this->assertSame(0, $exitCode, Artisan::output());
+
+        $user->refresh();
+        $this->assertTrue((bool) $user->must_change_password);
+        $this->assertTrue(Hash::check('Arna@2019', $user->password));
+        $this->assertFalse(Hash::check('OldIndividualPassword!2026', $user->password));
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->accessToken->id]);
+        $this->assertDatabaseMissing('sessions', ['id' => 'first-login-reset-test-session']);
+    }
+
+    #[Test]
     public function incorrect_temporary_password_does_not_change_account_credentials(): void
     {
         $user = User::factory()->create([
