@@ -34,6 +34,7 @@ final class AccountOnboardingController extends Controller
         ]);
 
         $actor = $this->assertAdministrator($request);
+        $this->administratorTenant($actor);
         $ids = ($validated['all_active'] ?? false) === true
             ? CoreUser::query()->where('is_active', true)->where('id', '<>', $actor->getKey())->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all()
             : $this->normalizeIds($validated['user_ids'] ?? []);
