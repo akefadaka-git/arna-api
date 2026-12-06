@@ -136,7 +136,7 @@ class User extends Authenticatable
         'totp_enabled_at'     => 'datetime',
         'totp_last_used_step' => 'integer',
         'last_login_at'       => 'datetime',
-        'password_changed_at' => 'datetime',
+        'password_changed_at' => 'datetime',\n        'must_change_password' => 'boolean',
         'created_at'          => 'datetime',
         'updated_at'          => 'datetime',
         'deleted_at'          => 'datetime',
