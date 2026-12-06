@@ -146,7 +146,40 @@ final class GovernanceElectionTallyBoundaryTest extends TestCase
         self::assertSame('recount', $published['record_type']);
         self::assertSame(2, $published['reconciliation']['cast']);
         self::assertSame(2, $published['candidate_tallies'][0]['votes']);
+
         self::assertArrayNotHasKey('winner', $published);
+
+        $custodyEventId = (int) DB::table('governance_election_custody_events')->insertGetId([
+            'tenant_id' => $tenant->id, 'election_id' => $electionId,
+            'ballot_box_id' => DB::table('governance_election_ballot_boxes')->where('election_id', $electionId)->value('id'),
+            'sequence' => 1, 'event_type' => 'test_custody_record', 'actor_user_id' => $preparer->id,
+            'seal_reference' => 'SEAL-TALLY-001', 'event_hash' => hash('sha256', 'custody-event'),
+            'occurred_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        try {
+            DB::table('governance_election_custody_events')->where('id', $custodyEventId)->update(['event_type' => 'tampered']);
+            self::fail('Custody evidence must reject updates.');
+        } catch (QueryException) {
+            self::assertSame('test_custody_record', DB::table('governance_election_custody_events')->where('id', $custodyEventId)->value('event_type'));
+        }
+        try {
+            DB::table('governance_election_tally_records')->where('id', $recountApproved['id'])->update(['candidate_tallies' => '[]']);
+            self::fail('Approved tally evidence must reject mutation.');
+        } catch (QueryException) {
+            self::assertSame('approved', DB::table('governance_election_tally_records')->where('id', $recountApproved['id'])->value('state'));
+        }
+        try {
+            DB::table('governance_election_certifications')->where('id', $certificate['id'])->delete();
+            self::fail('Certification evidence must reject deletion.');
+        } catch (QueryException) {
+            self::assertSame(1, DB::table('governance_election_certifications')->where('id', $certificate['id'])->count());
+        }
+        try {
+            DB::table('governance_election_anonymous_ballots')->where('election_id', $electionId)->limit(1)->delete();
+            self::fail('Anonymous ballot records must reject deletion.');
+        } catch (QueryException) {
+            self::assertSame(2, DB::table('governance_election_anonymous_ballots')->where('election_id', $electionId)->count());
+        }
     }
 
     private function makeActor(Tenant $tenant, string $label, array $slugs): User

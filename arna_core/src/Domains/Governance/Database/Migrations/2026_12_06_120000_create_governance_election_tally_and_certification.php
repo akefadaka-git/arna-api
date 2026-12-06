@@ -59,6 +59,40 @@ return new class extends Migration
                 ->references(['tenant_id', 'election_id', 'id'])->on('governance_election_tally_records')->restrictOnDelete();
             $table->foreign('certified_by', 'ge_cert_actor_fk')->references('id')->on('users')->restrictOnDelete();
         });
+
+        $this->installImmutabilityTriggers();
+    }
+
+    private function installImmutabilityTriggers(): void
+    {
+        $driver = DB::getDriverName();
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            foreach ([
+                'governance_election_custody_events' => 'ge_custody',
+                'governance_election_anonymous_ballots' => 'ge_ballot',
+                'governance_election_certifications' => 'ge_cert',
+            ] as $table => $prefix) {
+                DB::unprepared("CREATE TRIGGER {$prefix}_bu BEFORE UPDATE ON {$table} FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Election evidence records are append-only'");
+                DB::unprepared("CREATE TRIGGER {$prefix}_bd BEFORE DELETE ON {$table} FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Election evidence records are append-only'");
+            }
+            DB::unprepared("CREATE TRIGGER ge_tally_bu BEFORE UPDATE ON governance_election_tally_records FOR EACH ROW BEGIN IF NOT (OLD.state = 'pending_review' AND NEW.state = 'approved' AND NEW.tenant_id <=> OLD.tenant_id AND NEW.election_id <=> OLD.election_id AND NEW.revision <=> OLD.revision AND NEW.record_type <=> OLD.record_type AND NEW.parent_record_id <=> OLD.parent_record_id AND NEW.reconciliation <=> OLD.reconciliation AND NEW.candidate_tallies <=> OLD.candidate_tallies AND NEW.ballot_set_digest <=> OLD.ballot_set_digest AND NEW.tally_sheet_reference <=> OLD.tally_sheet_reference AND NEW.teller_signature_reference <=> OLD.teller_signature_reference AND NEW.prepared_by <=> OLD.prepared_by AND NEW.preparation_reason <=> OLD.preparation_reason AND NEW.record_digest <=> OLD.record_digest AND NEW.prepared_at <=> OLD.prepared_at AND NEW.approved_by IS NOT NULL AND NEW.approved_at IS NOT NULL) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Approved tally evidence is immutable'; END IF; END");
+            DB::unprepared("CREATE TRIGGER ge_tally_bd BEFORE DELETE ON governance_election_tally_records FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Election tally records are append-only'");
+            return;
+        }
+        if ($driver === 'sqlite') {
+            foreach ([
+                'governance_election_custody_events' => 'ge_custody',
+                'governance_election_anonymous_ballots' => 'ge_ballot',
+                'governance_election_certifications' => 'ge_cert',
+            ] as $table => $prefix) {
+                DB::unprepared("CREATE TRIGGER {$prefix}_bu BEFORE UPDATE ON {$table} BEGIN SELECT RAISE(ABORT, 'Election evidence records are append-only'); END");
+                DB::unprepared("CREATE TRIGGER {$prefix}_bd BEFORE DELETE ON {$table} BEGIN SELECT RAISE(ABORT, 'Election evidence records are append-only'); END");
+            }
+            DB::unprepared("CREATE TRIGGER ge_tally_bu BEFORE UPDATE ON governance_election_tally_records WHEN NOT (OLD.state = 'pending_review' AND NEW.state = 'approved' AND NEW.tenant_id = OLD.tenant_id AND NEW.election_id = OLD.election_id AND NEW.revision = OLD.revision AND NEW.record_type = OLD.record_type AND NEW.parent_record_id IS OLD.parent_record_id AND NEW.reconciliation = OLD.reconciliation AND NEW.candidate_tallies = OLD.candidate_tallies AND NEW.ballot_set_digest = OLD.ballot_set_digest AND NEW.tally_sheet_reference = OLD.tally_sheet_reference AND NEW.teller_signature_reference = OLD.teller_signature_reference AND NEW.prepared_by = OLD.prepared_by AND NEW.preparation_reason = OLD.preparation_reason AND NEW.record_digest = OLD.record_digest AND NEW.prepared_at = OLD.prepared_at AND NEW.approved_by IS NOT NULL AND NEW.approved_at IS NOT NULL) BEGIN SELECT RAISE(ABORT, 'Approved tally evidence is immutable'); END");
+            DB::unprepared("CREATE TRIGGER ge_tally_bd BEFORE DELETE ON governance_election_tally_records BEGIN SELECT RAISE(ABORT, 'Election tally records are append-only'); END");
+            return;
+        }
+        throw new \\RuntimeException("Unsupported database driver for election evidence immutability: {$driver}");
     }
 
     public function down(): void
