@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Auth\AuthController;
 use App\Support\FirstPartySpaOrigin;
 use Illuminate\Http\Request;
 use Tests\TestCase;
@@ -88,6 +89,53 @@ final class FirstPartySpaOriginTest extends TestCase
         $this->assertTrue(config('cors.supports_credentials'));
         $this->assertNotContains('*', config('cors.allowed_origins', []));
         $this->assertSame([], config('cors.allowed_origins_patterns', []));
+    }
+
+    public function test_trusted_spa_receives_secure_http_only_parent_domain_sso_cookie(): void
+    {
+        config()->set('cors.allowed_origins', ['https://app.maalearna.com.et']);
+        config()->set('sanctum.stateful', ['app.maalearna.com.et']);
+        config()->set('session.domain', '.maalearna.com.et');
+
+        $controller = (new \ReflectionClass(AuthController::class))->newInstanceWithoutConstructor();
+        $method = new \ReflectionMethod(AuthController::class, 'withSsoTokenCookie');
+        $response = $method->invoke(
+            $controller,
+            response()->json(['success' => true]),
+            \Illuminate\Http\Request::create('/', 'POST', [], [], [], [
+                'HTTP_ORIGIN' => 'https://app.maalearna.com.et',
+            ]),
+            'test-sso-credential',
+        );
+
+        $cookie = collect($response->headers->getCookies())
+            ->first(static fn ($candidate): bool => $candidate->getName() === 'arna_sso_token');
+
+        $this->assertNotNull($cookie);
+        $this->assertSame('test-sso-credential', $cookie->getValue());
+        $this->assertSame('.maalearna.com.et', $cookie->getDomain());
+        $this->assertTrue($cookie->isSecure());
+        $this->assertTrue($cookie->isHttpOnly());
+    }
+
+    public function test_public_site_origin_does_not_receive_a_new_sso_cookie(): void
+    {
+        config()->set('cors.allowed_origins', ['https://www.maalearna.com.et']);
+        config()->set('sanctum.stateful', ['www.maalearna.com.et']);
+        config()->set('session.domain', '.maalearna.com.et');
+
+        $controller = (new \ReflectionClass(AuthController::class))->newInstanceWithoutConstructor();
+        $method = new \ReflectionMethod(AuthController::class, 'withSsoTokenCookie');
+        $response = $method->invoke(
+            $controller,
+            response()->json(['success' => true]),
+            \Illuminate\Http\Request::create('/', 'POST', [], [], [], [
+                'HTTP_ORIGIN' => 'https://www.maalearna.com.et',
+            ]),
+            'must-not-be-issued',
+        );
+
+        $this->assertSame([], $response->headers->getCookies());
     }
 
     private function requestFrom(string $origin): bool
