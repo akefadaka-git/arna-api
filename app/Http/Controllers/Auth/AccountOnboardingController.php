@@ -14,7 +14,6 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User as CoreUser;
 use MaaleArna\Arna\Core\Auth\Services\AdaptiveStepUpService;
-use MaaleArna\Arna\Core\Auth\Services\DeviceSessionService;
 use MaaleArna\Arna\Core\Exceptions\AuthenticationException;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 
