@@ -361,21 +361,42 @@ final class GovernanceElectionProxyEntitlementService
             $snapshot = DB::table('governance_election_source_snapshots')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)
                 ->orderByDesc('version')->first();
-            if (!$snapshot || $snapshot->electorate_state !== 'verified') {
-                $reasons[] = 'The electorate is not verified; no voting channel may reserve an entitlement.';
+            if (!$snapshot || $snapshot->snapshot_state !== 'captured') {
+                $reasons[] = 'A current immutable shareholder source snapshot is required before entitlement reservation.';
             } else {
-                $reconciliation = DB::table('governance_election_source_snapshot_reconciliations')
-                    ->where('tenant_id', $tenantId)->where('snapshot_id', $snapshot->id)
-                    ->orderByDesc('id')->first();
-                if (!$reconciliation || $reconciliation->result !== 'matched'
-                    || !hash_equals((string) $snapshot->source_digest, (string) $reconciliation->observed_source_digest)
-                    || (int) $snapshot->prepared_by === (int) ($reconciliation->reconciled_by ?? 0)) {
-                    $reasons[] = 'The latest source snapshot has not passed independent reconciliation.';
+                // Legal acceptance is a separate record. The immutable source snapshot
+                // intentionally remains blocked_unverified; never mutate it to "verified".
+                $acceptance = DB::table('governance_election_electorate_acceptances')
+                    ->where('tenant_id', $tenantId)
+                    ->where('election_id', $electionId)
+                    ->where('snapshot_id', $snapshot->id)
+                    ->where('snapshot_version', $snapshot->version)
+                    ->where('snapshot_source_digest', $snapshot->source_digest)
+                    ->where('snapshot_manifest_digest', $snapshot->manifest_digest)
+                    ->where('state', 'accepted')
+                    ->whereNotNull('accepted_by')
+                    ->whereColumn('prepared_by', '!=', 'accepted_by')
+                    ->orderByDesc('id')
+                    ->first();
+
+                if (!$acceptance) {
+                    $reasons[] = 'The exact current immutable electorate snapshot has not passed independent legal acceptance.';
+                } else {
+                    $reconciliation = DB::table('governance_election_source_snapshot_reconciliations')
+                        ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+                        ->where('snapshot_id', $snapshot->id)->orderByDesc('id')->first();
+                    if (!$reconciliation || $reconciliation->result !== 'matched'
+                        || !hash_equals((string) $snapshot->source_digest, (string) $reconciliation->observed_source_digest)
+                        || (int) $snapshot->prepared_by === (int) ($reconciliation->reconciled_by ?? 0)
+                        || (int) $acceptance->accepted_by === (int) ($reconciliation->reconciled_by ?? 0)) {
+                        $reasons[] = 'The exact accepted snapshot requires a current matching reconciliation by an actor independent from both preparation and legal acceptance.';
+                    }
                 }
+
                 if (!DB::table('governance_election_source_snapshot_holders')
                     ->where('tenant_id', $tenantId)->where('election_id', $electionId)
                     ->where('snapshot_id', $snapshot->id)->where('shareholder_id', $shareholderId)->exists()) {
-                    $reasons[] = 'The shareholder is not present in the verified election source snapshot.';
+                    $reasons[] = 'The shareholder is not present in the accepted election source snapshot.';
                 }
             }
 
@@ -453,7 +474,7 @@ final class GovernanceElectionProxyEntitlementService
                 'election_id' => $electionId,
                 'shareholder_id' => $shareholderId,
                 'channel' => $channel,
-                'ballot_activation' => 'disabled_ballot_subsystem_not_implemented',
+                'ballot_activation' => 'synthetic_only_pending_independent_production_approval',
             ];
         }, 3);
     }

@@ -382,4 +382,169 @@ final class GovernanceElectionProxyEntitlementTest extends TestCase
         self::assertTrue($duplicateRejected, 'The database must enforce one entitlement row per shareholder and election even after revocation.');
 
     }
+
+    public function test_personal_entitlement_reservation_requires_acceptance_of_the_exact_blocked_unverified_snapshot(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name_am' => 'የመራጮች ተቀባይነት ሙከራ',
+            'name_en' => 'Accepted electorate reservation test',
+            'slug' => 'accepted-electorate-' . uniqid(),
+            'domain' => 'accepted-electorate-' . uniqid() . '.example.test',
+            'is_active' => true,
+        ]);
+
+        $actorIds = [];
+        foreach (['preparer', 'reconciler', 'acceptor', 'authority-recorder', 'authority-reviewer', 'authority-verifier'] as $role) {
+            $actorIds[$role] = (int) DB::table('users')->insertGetId([
+                'first_name_en' => 'Electorate',
+                'father_name_en' => ucfirst($role),
+                'email' => $role . '-' . uniqid() . '@example.test',
+                'password' => bcrypt('not-used-in-test'),
+                'locale' => 'am',
+                'is_active' => true,
+                'default_tenant_id' => $tenant->id,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $shareholderId = (int) DB::table('shareholders')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'shareholder_number' => 'EA-' . strtoupper(substr(uniqid(), -8)),
+            'shareholder_type' => 'individual',
+            'first_name_en' => 'Accepted Holder',
+            'father_name_en' => 'Test',
+            'grandfather_name_en' => 'User',
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $digest = str_repeat('a', 64);
+        $manifestDigest = str_repeat('b', 64);
+        $documentId = 900001;
+        $electionId = (int) DB::table('governance_elections')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'code' => 'EA-ELECTION-' . strtoupper(substr(uniqid(), -8)),
+            'election_scope' => 'board',
+            'election_type' => 'board',
+            'governance_model' => 'share_company',
+            'electorate_basis' => 'shareholders_on_record_date',
+            'vote_weight_basis' => 'eligible_shares',
+            'ballot_secrecy' => 'secret',
+            'status' => 'authorized',
+            'rule_set_version' => 'accepted-test-v1',
+            'rule_set_digest' => $manifestDigest,
+            'authority_document_id' => $documentId,
+            'authority_evidence_digest' => $digest,
+            'authority_verified_by' => $actorIds['authority-verifier'],
+            'authority_verified_at' => now(),
+            'scheduled_start_at' => now()->addDays(10),
+            'version' => 2,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $authorityEvidenceId = (int) DB::table('governance_election_authority_evidence')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'instrument_type' => 'election_authority',
+            'instrument_reference' => 'AUTH-EA-001',
+            'document_id' => $documentId,
+            'storage_reference' => 'files:900001',
+            'content_sha256' => $digest,
+            'status' => 'verified',
+            'recorded_by' => $actorIds['authority-recorder'],
+            'reviewed_by' => $actorIds['authority-reviewer'],
+            'reviewed_at' => now(),
+            'review_reason' => 'Independent authority evidence review fixture',
+            'verified_by' => $actorIds['authority-verifier'],
+            'verified_at' => now(),
+            'verification_reason' => 'Independent authority verification fixture',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('governance_elections')->where('id', $electionId)->update([
+            'authority_evidence_id' => $authorityEvidenceId,
+        ]);
+
+        $snapshotId = (int) DB::table('governance_election_source_snapshots')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'version' => 1,
+            'source_schema_version' => '1.0',
+            'record_date_time_utc' => now()->utc(),
+            'record_date_timezone' => '+00:00',
+            'database_timezone' => 'UTC',
+            'captured_at_utc' => now()->utc(),
+            'source_digest' => $digest,
+            'manifest_digest' => $manifestDigest,
+            'shareholder_count' => 1,
+            'holding_count' => 0,
+            'ledger_entry_count' => 0,
+            'snapshot_state' => 'captured',
+            'electorate_state' => 'blocked_unverified',
+            'prepared_by' => $actorIds['preparer'],
+            'prepared_at_utc' => now()->utc(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('governance_election_source_snapshot_holders')->insert([
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'snapshot_id' => $snapshotId,
+            'shareholder_id' => $shareholderId,
+            'shareholder_type' => 'individual',
+            'current_status' => 'active',
+            'identity_temporal_state' => 'current',
+            'holder_digest' => str_repeat('c', 64),
+            'holding_count' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('governance_election_source_snapshot_reconciliations')->insert([
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'snapshot_id' => $snapshotId,
+            'observed_source_digest' => $digest,
+            'result' => 'matched',
+            'reason' => 'Independent matching source reconciliation fixture',
+            'reconciled_by' => $actorIds['reconciler'],
+            'reconciled_at_utc' => now()->utc(),
+            'created_at' => now(),
+        ]);
+        DB::table('governance_election_electorate_acceptances')->insert([
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'snapshot_id' => $snapshotId,
+            'snapshot_version' => 1,
+            'snapshot_source_digest' => $digest,
+            'snapshot_manifest_digest' => $manifestDigest,
+            'authority_evidence' => json_encode(['authority_evidence_id' => $authorityEvidenceId], JSON_THROW_ON_ERROR),
+            'legal_evidence' => json_encode([], JSON_THROW_ON_ERROR),
+            'state' => 'accepted',
+            'prepared_by' => $actorIds['preparer'],
+            'prepared_at_utc' => now()->utc(),
+            'accepted_by' => $actorIds['acceptor'],
+            'accepted_at_utc' => now()->utc(),
+            'acceptance_reason' => 'Independent legal electorate acceptance fixture',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $reservation = app(GovernanceElectionProxyEntitlementService::class)
+            ->reserveNonProxyChannel((int) $tenant->id, $electionId, $shareholderId, 'personal', $actorIds['acceptor']);
+
+        self::assertTrue($reservation['eligible']);
+        self::assertSame('reserved', $reservation['status']);
+        self::assertSame('synthetic_only_pending_independent_production_approval', $reservation['ballot_activation']);
+        self::assertSame('blocked_unverified', DB::table('governance_election_source_snapshots')->where('id', $snapshotId)->value('electorate_state'));
+        self::assertDatabaseHas('governance_election_entitlement_claims', [
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'shareholder_id' => $shareholderId,
+            'channel' => 'personal',
+            'source_snapshot_id' => $snapshotId,
+            'status' => 'reserved',
+        ]);
+    }
+
 }
