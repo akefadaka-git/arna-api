@@ -109,21 +109,19 @@ return [
     | This list is intentionally broader than SANCTUM_STATEFUL_DOMAINS.
     |
     */
-    'allowed_origins' => array_values(array_filter(array_map(
-        'trim',
-        explode(',', (string) env('CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173'))
-    ))),
+    'allowed_origins' => array_values(array_unique(array_filter(array_merge(
+        array_filter(array_map(
+            'trim',
+            explode(',', (string) env('CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173'))
+        )),
+        [
+            'https://app.maalearna.com.et',
+            'https://portal.maalearna.com.et',
+            'https://admin.maalearna.com.et',
+            'https://finance.maalearna.com.et',
+        ]
+    ), static fn ($origin): bool => strtolower(rtrim((string) $origin, '/')) !== 'https://www.maalearna.com.et'))),
 
-    /*
-    |--------------------------------------------------------------------------
-    | Allowed Origins Patterns
-    |--------------------------------------------------------------------------
-    |
-    | Regex patterns for origins. Left empty deliberately: an explicit
-    | allow-list is easier to audit and less prone to accidental
-    | over-permission than a regex.
-    |
-    */
     'allowed_origins_patterns' => [],
 
     /*
