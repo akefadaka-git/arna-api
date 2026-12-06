@@ -31,6 +31,29 @@ final class AccountOnboardingTest extends TestCase
     }
 
     #[Test]
+    public function administrator_recovery_sets_the_first_login_profile_gate(): void
+    {
+        $user = User::factory()->create([
+            'is_active' => true,
+            'onboarding_required' => false,
+        ]);
+        $token = Password::broker('users')->createToken($user);
+
+        $this->postJson('/api/password/admin-recovery', [
+            'email' => $user->email,
+            'token' => $token,
+            'password' => 'NewPrivatePassword!2026',
+            'password_confirmation' => 'NewPrivatePassword!2026',
+        ])->assertOk()
+            ->assertJsonPath('data.password_reset', true)
+            ->assertJsonPath('data.login_required', true);
+
+        $user->refresh();
+        $this->assertTrue($user->onboarding_required);
+        $this->assertTrue(Hash::check('NewPrivatePassword!2026', $user->password));
+    }
+
+    #[Test]
     public function first_login_user_can_read_and_complete_their_own_profile(): void
     {
         $user = User::factory()->create([
