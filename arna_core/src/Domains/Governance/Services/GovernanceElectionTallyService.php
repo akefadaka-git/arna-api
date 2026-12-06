@@ -89,7 +89,7 @@ final class GovernanceElectionTallyService
                 'teller_signature_reference' => trim($signatureReference), 'prepared_by' => (int) $actor->getAuthIdentifier(),
                 'preparation_reason' => trim($reason),
             ];
-            $digest = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
+            $digest = $this->digest($payload);
             $storedPayload = $payload;
             $storedPayload['reconciliation'] = json_encode($reconciliation, JSON_THROW_ON_ERROR);
             $storedPayload['candidate_tallies'] = json_encode($candidateTallies, JSON_THROW_ON_ERROR);
@@ -132,7 +132,7 @@ final class GovernanceElectionTallyService
                 'teller_signature_reference' => $record->teller_signature_reference, 'prepared_by' => (int) $record->prepared_by,
                 'preparation_reason' => $record->preparation_reason,
             ];
-            if (!hash_equals((string) $record->record_digest, hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR)))) {
+            if (!hash_equals((string) $record->record_digest, $this->digest($payload))) {
                 throw new ConflictHttpException('The tally record digest does not match its stored evidence.');
             }
             DB::table('governance_election_tally_records')->where('id', $recordId)->update([
@@ -177,7 +177,7 @@ final class GovernanceElectionTallyService
                 'evidence_reference' => trim($evidenceReference), 'reason' => trim($reason), 'certified_at' => $now,
             ];
             $id = DB::table('governance_election_certifications')->insertGetId($certificatePayload + [
-                'state' => 'certified', 'certificate_digest' => hash('sha256', json_encode($certificatePayload, JSON_THROW_ON_ERROR)),
+                'state' => 'certified', 'certificate_digest' => $this->digest($certificatePayload),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             return (array) DB::table('governance_election_certifications')->where('id', $id)->first();
@@ -194,6 +194,15 @@ final class GovernanceElectionTallyService
         if (!$tally || !hash_equals((string) $cert->tally_digest, (string) $tally->record_digest)) {
             throw new ConflictHttpException('The certified tally evidence no longer matches its certification digest.');
         }
+        $certificatePayload = [
+            'tenant_id' => (int) $cert->tenant_id, 'election_id' => (int) $cert->election_id,
+            'tally_record_id' => (int) $cert->tally_record_id, 'tally_digest' => $cert->tally_digest,
+            'certified_by' => (int) $cert->certified_by, 'evidence_reference' => $cert->evidence_reference,
+            'reason' => $cert->certification_reason, 'certified_at' => $cert->certified_at,
+        ];
+        if (!hash_equals((string) $cert->certificate_digest, $this->digest($certificatePayload))) {
+            throw new ConflictHttpException('The certification record digest does not match its stored evidence.');
+        }
         return [
             'election_id' => $electionId, 'revision' => (int) $tally->revision,
             'record_type' => $tally->record_type,
@@ -205,6 +214,20 @@ final class GovernanceElectionTallyService
             ],
             'notice' => 'Synthetic aggregate only. The service does not determine winners, thresholds, seat allocation or legal authority.',
         ];
+    }
+
+
+    private function digest(array $payload): string
+    {
+        return hash('sha256', json_encode($this->canonicalize($payload), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    private function canonicalize(mixed $value): mixed
+    {
+        if (!is_array($value)) return $value;
+        if (!array_is_list($value)) ksort($value);
+        foreach ($value as $key => $item) $value[$key] = $this->canonicalize($item);
+        return $value;
     }
 
     private function validateReconciliation(array $counts): array
