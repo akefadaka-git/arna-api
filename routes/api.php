@@ -73,7 +73,9 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use App\Http\Controllers\Auth\AuthController;\nuse App\Http\Controllers\Auth\FirstLoginPasswordController;\nuse App\Http\Middleware\RequirePasswordChange;
+use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\FirstLoginPasswordController;
+use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\FileController;
@@ -271,7 +273,11 @@ Route::post('/verify-email/resend', [AuthController::class, 'resendVerificationE
 // `tenant.membership` middleware, NOT here.
 // =============================================================================
 
-Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static function (): void {\n\n    Route::post('/auth/password/change', [FirstLoginPasswordController::class, 'change'])\n        ->middleware('throttle:5,1')\n        ->name('api.auth.password.change');
+Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static function (): void {
+
+    Route::post('/auth/password/change', [FirstLoginPasswordController::class, 'change'])
+        ->middleware('throttle:5,1')
+        ->name('api.auth.password.change');
 
     Route::get('/auth/sessions', [AuthController::class, 'deviceSessions'])
         ->name('api.auth.sessions.index');
