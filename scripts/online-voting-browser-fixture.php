@@ -63,9 +63,9 @@ $role = Role::query()->create([
 
 $permissionSlugs = [
     'governance.election.view',
-    'governance.election.ballot.inventory.view',
-    'governance.election.ballot.inventory.manage',
+    'governance.election.online_voting.issue',
     'governance.election.online_voting.cast',
+    'governance.election.online_voting.receipt.verify',
 ];
 foreach ($permissionSlugs as $slug) {
     $permission = Permission::query()->firstOrCreate(
