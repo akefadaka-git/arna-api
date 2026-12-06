@@ -54,7 +54,7 @@ return [
                 'finance.maalearna.com.et',
             ]
         )
-    ), static fn ($host): bool => strtolower((string) $host) !== 'www.maalearna.com.et'))),
+    ), static fn ($host): bool => strtolower(explode(':', (string) $host, 2)[0]) !== 'www.maalearna.com.et'))),
 
     'guard' => ['web'],
 
