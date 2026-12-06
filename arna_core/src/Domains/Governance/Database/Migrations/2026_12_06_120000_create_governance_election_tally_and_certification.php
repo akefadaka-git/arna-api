@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
@@ -92,7 +93,7 @@ return new class extends Migration
             DB::unprepared("CREATE TRIGGER ge_tally_bd BEFORE DELETE ON governance_election_tally_records BEGIN SELECT RAISE(ABORT, 'Election tally records are append-only'); END");
             return;
         }
-        throw new \\RuntimeException("Unsupported database driver for election evidence immutability: {$driver}");
+        throw new \RuntimeException("Unsupported database driver for election evidence immutability: {$driver}");
     }
 
     public function down(): void
