@@ -13,6 +13,7 @@ final class RequireProfileOnboarding
 {
     private const ALLOWED_ROUTES = [
         'api.auth.profile',
+        'api.auth.onboarding.profile',
         'api.user',
         'api.auth.onboarding.complete',
         'api.auth.logout',
