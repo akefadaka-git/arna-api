@@ -576,7 +576,7 @@ Route::name('api.governance.')->group(static function (): void {
     Route::post('/test/elections/{election}/online-voting/credentials', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceOnlineVotingTestController::class, 'issue'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.inventory.manage')->name('elections.online-voting-test.credentials');
     Route::post('/test/elections/{election}/online-voting/cast', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceOnlineVotingTestController::class, 'cast'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.inventory.view')->name('elections.online-voting-test.cast');
+        ->whereNumber('election')->middleware('auth.permission:governance.election.online_voting.cast')->name('elections.online-voting-test.cast');
     Route::post('/test/elections/{election}/online-voting/receipts/verify', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceOnlineVotingTestController::class, 'verify'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.inventory.view')->name('elections.online-voting-test.receipts.verify');
 
