@@ -471,6 +471,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static 
                 'email'             => $user->email,
                 'locale'            => $user->locale,
                 'default_tenant_id' => $user->default_tenant_id,
+                'must_change_password' => (bool) $user->must_change_password,
                 'tenants'           => $user->tenants->pluck('slug'),
                 'roles'             => $user->roles->pluck('slug'),
                 'permissions'       => $permissionSlugs,
