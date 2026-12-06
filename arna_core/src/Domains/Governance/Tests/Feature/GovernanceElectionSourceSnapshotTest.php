@@ -157,6 +157,7 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
             'governance.election.register.view',
             'governance.election.register.prepare',
             'governance.election.register.accept.prepare',
+            'governance.election.register.accept.review',
         ]);
         [, $reconciler] = $this->makeActor('accept-reconcile', [
             'governance.election.register.view',
