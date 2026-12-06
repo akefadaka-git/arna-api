@@ -204,7 +204,7 @@ final class GovernanceElectionProxyEntitlementService
             'activation_reasons' => array_values(array_unique($activationReasons)),
             'ballot_activation' => !$eligible
                 ? 'disabled_pending_technical_proxy'
-                : ($activationReasons !== [] ? 'disabled_pending_legal_evidence' : 'disabled_ballot_subsystem_not_implemented'),
+                : ($activationReasons !== [] ? 'disabled_pending_legal_evidence' : 'synthetic_only_pending_independent_production_approval'),
         ];
     }
 
