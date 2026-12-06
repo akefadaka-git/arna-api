@@ -38,13 +38,13 @@ final class GovernanceOnlineVotingTestService
 
         $now = now()->utc();
         if (!empty($election->scheduled_start_at)) {
-            $startsAt = \\Illuminate\\Support\\Carbon::parse($election->scheduled_start_at, 'UTC');
+            $startsAt = \Illuminate\Support\Carbon::parse($election->scheduled_start_at, 'UTC');
             if ($now->lt($startsAt)) {
                 throw new ConflictHttpException('Election voting window has not opened.');
             }
         }
         if (!empty($election->scheduled_end_at)) {
-            $endsAt = \\Illuminate\\Support\\Carbon::parse($election->scheduled_end_at, 'UTC');
+            $endsAt = \Illuminate\Support\Carbon::parse($election->scheduled_end_at, 'UTC');
             if ($now->gte($endsAt)) {
                 throw new ConflictHttpException('Election voting window has closed.');
             }
