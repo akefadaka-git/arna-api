@@ -176,7 +176,10 @@ final class GovernanceElectionTallyService
                 'tally_digest' => $record->record_digest, 'certified_by' => (int) $actor->getAuthIdentifier(),
                 'evidence_reference' => trim($evidenceReference), 'reason' => trim($reason), 'certified_at' => $now,
             ];
-            $id = DB::table('governance_election_certifications')->insertGetId($certificatePayload + [
+            $storedCertificate = $certificatePayload;
+            unset($storedCertificate['reason']);
+            $storedCertificate['certification_reason'] = trim($reason);
+            $id = DB::table('governance_election_certifications')->insertGetId($storedCertificate + [
                 'state' => 'certified', 'certificate_digest' => $this->digest($certificatePayload),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
