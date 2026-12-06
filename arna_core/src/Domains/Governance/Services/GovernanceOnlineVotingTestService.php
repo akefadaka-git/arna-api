@@ -11,6 +11,11 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 
+/**
+ * Synthetic integration-test prototype only. Encryption at rest and receipt
+ * hashing do not establish ballot unlinkability, coercion resistance, or a
+ * certified secret-ballot protocol. Never enable this service for production.
+ */
 final class GovernanceOnlineVotingTestService
 {
     public function assertTestBoundary(): void
