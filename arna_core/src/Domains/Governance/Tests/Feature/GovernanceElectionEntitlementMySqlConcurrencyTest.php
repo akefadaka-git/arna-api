@@ -361,6 +361,27 @@ final class GovernanceElectionEntitlementMySqlConcurrencyTest extends TestCase
             'created_at' => now(),
         ]);
 
+        // The accepted-electorate gate is separate from the immutable snapshot.
+        // Keep its preparer, reconciler and legal acceptor independent.
+        DB::table('governance_election_electorate_acceptances')->insert([
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'snapshot_id' => $snapshotId,
+            'snapshot_version' => 1,
+            'snapshot_source_digest' => $sourceDigest,
+            'snapshot_manifest_digest' => hash('sha256', 'manifest-'.$suffix),
+            'authority_evidence' => json_encode(['fixture' => 'synthetic-concurrency'], JSON_THROW_ON_ERROR),
+            'legal_evidence' => json_encode(['fixture' => 'synthetic-concurrency'], JSON_THROW_ON_ERROR),
+            'state' => 'accepted',
+            'prepared_by' => $users['applicant']->id,
+            'prepared_at_utc' => now()->utc(),
+            'accepted_by' => $users['reviewer']->id,
+            'accepted_at_utc' => now()->utc(),
+            'acceptance_reason' => 'Synthetic independent acceptance fixture for concurrency testing.',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         $authorizationId = (int) DB::table('governance_proxy_authorizations')->insertGetId([
             'tenant_id' => $tenant->id,
             'shareholder_id' => $shareholderId,
