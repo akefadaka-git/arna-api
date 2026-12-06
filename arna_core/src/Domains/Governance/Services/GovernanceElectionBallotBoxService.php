@@ -74,7 +74,7 @@ final class GovernanceElectionBallotBoxService
             if ($box->state !== 'open' || (int) $box->current_custodian_user_id !== $fromId) {
                 throw new ConflictHttpException('Custody transfer requires an open box and the recorded current custodian as transferor.');
             }
-            if (!DB::table('users')->whereIn('id', [$fromId, $toId])->count() === 2) {
+            if (DB::table('users')->whereIn('id', [$fromId, $toId])->count() !== 2) {
                 throw ValidationException::withMessages(['custody' => 'Both custodians must be existing users.']);
             }
             DB::table('governance_election_ballot_boxes')->where('id', $box->id)->update([
