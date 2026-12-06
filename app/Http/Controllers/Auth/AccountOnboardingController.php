@@ -153,6 +153,19 @@ final class AccountOnboardingController extends Controller
             'issued_count' => count($issued),
             'ip' => $request->ip(),
         ]);
+        app(SecurityEventService::class)->log(
+            'administrator.password_recovery.batch_issued',
+            [
+                'user_id' => $actor->getKey(),
+                'target_user_ids' => array_column($issued, 'user_id'),
+                'tenant_id' => $tenantId,
+                'target_set_hash' => hash('sha256', implode(',', $ids)),
+                'issued_count' => count($issued),
+                'ip' => $request->ip(),
+            ],
+            'warning',
+            'A platform administrator issued one-time recovery credentials for a bounded account batch.',
+        );
 
         return response()->json([
             'success' => true,
@@ -268,6 +281,16 @@ final class AccountOnboardingController extends Controller
             'filled_fields' => array_keys($updates),
             'ip' => $request->ip(),
         ]);
+        app(SecurityEventService::class)->log(
+            'account.first_login_profile_completed',
+            [
+                'user_id' => $user->getKey(),
+                'filled_fields' => array_keys($updates),
+                'ip' => $request->ip(),
+            ],
+            'info',
+            'An account holder completed the required first-login profile fields.',
+        );
 
         return response()->json([
             'success' => true,
