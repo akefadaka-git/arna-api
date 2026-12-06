@@ -271,7 +271,7 @@ Route::post('/verify-email/resend', [AuthController::class, 'resendVerificationE
 // `tenant.membership` middleware, NOT here.
 // =============================================================================
 
-Route::middleware(['auth:sanctum'])->group(static function (): void {
+Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static function (): void {\n\n    Route::post('/auth/password/change', [FirstLoginPasswordController::class, 'change'])\n        ->middleware('throttle:5,1')\n        ->name('api.auth.password.change');
 
     Route::get('/auth/sessions', [AuthController::class, 'deviceSessions'])
         ->name('api.auth.sessions.index');
