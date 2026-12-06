@@ -461,7 +461,14 @@ final class GovernanceServiceProvider extends ServiceProvider
      */
     private function loadDomainMigrations(): void
     {
+        // Production discovers only the domain's approved migrations. The
+        // synthetic online-voting schema is registered exclusively while
+        // running the isolated automated test environment.
         $this->loadMigrationsFrom(self::MIGRATIONS_PATH);
+
+        if ($this->app->environment('testing')) {
+            $this->loadMigrationsFrom(__DIR__ . '/../Tests/Database/Migrations');
+        }
     }
 
     // =========================================================================
