@@ -6,7 +6,7 @@ use Laravel\Sanctum\Sanctum;
 
 /*
 | Sanctum authentication configuration.
-| Stateful SPA hosts: app.maalearna.com.et and portal.maalearna.com.et only;
+| Stateful SPA hosts: app.maalearna.com.et, portal.maalearna.com.et, and admin.maalearna.com.et;
 | CORS origins are configured separately.
 | The User model is configured in auth.php; Sanctum has no user_model key.
 | Rate limits use Laravel RateLimiter and route throttle middleware.
@@ -26,7 +26,7 @@ return [
     |
     | Requests from these domains / hosts will receive stateful API
     | authentication cookies. In production set SANCTUM_STATEFUL_DOMAINS in .env to exactly the
-    | Workspace and Shareholder Portal hosts. Bearer-token clients and public
+    | Workspace, Shareholder Portal, and Admin Console hosts. Bearer-token clients and public
     | browser origins are not Sanctum stateful hosts.
     |
     | The fallback list below is local-development only. It includes
@@ -39,11 +39,17 @@ return [
     | stateful allow-list.
     |
     */
-    'stateful' => explode(',', env('SANCTUM_STATEFUL_DOMAINS', sprintf(
-        '%s%s',
-        'localhost,localhost:3000,127.0.0.1,127.0.0.1:8000,::1',
-        Sanctum::currentApplicationUrlWithPort()
-    ))),
+    'stateful' => array_values(array_unique(array_filter(array_map(
+        'trim',
+        array_merge(
+            explode(',', (string) env('SANCTUM_STATEFUL_DOMAINS', sprintf(
+                '%s%s',
+                'localhost,localhost:3000,127.0.0.1,127.0.0.1:8000,::1,app.maalearna.com.et,portal.maalearna.com.et,',
+                Sanctum::currentApplicationUrlWithPort()
+            ))),
+            ['app.maalearna.com.et', 'portal.maalearna.com.et', 'admin.maalearna.com.et']
+        )
+    )))),
 
     /*
     |--------------------------------------------------------------------------
