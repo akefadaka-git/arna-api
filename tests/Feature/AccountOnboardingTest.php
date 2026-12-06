@@ -61,10 +61,12 @@ final class AccountOnboardingTest extends TestCase
         $user = User::factory()->create([
             'is_active' => true,
             'onboarding_required' => true,
-            'first_name_en' => 'Existing',
-            'father_name_en' => 'Value',
             'first_name_am' => null,
             'father_name_am' => null,
+            'grandfather_name_am' => null,
+            'first_name_en' => null,
+            'father_name_en' => null,
+            'grandfather_name_en' => null,
             'address' => null,
             'phone' => '+251911000001',
         ]);
