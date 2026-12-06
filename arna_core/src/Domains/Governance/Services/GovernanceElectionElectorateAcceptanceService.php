@@ -201,6 +201,13 @@ final class GovernanceElectionElectorateAcceptanceService
                 throw new ConflictHttpException('The credential is invalid, already consumed, or revoked.');
             }
             $election = $this->election((int) $credentialRow->tenant_id, $electionId, true);
+            // Serialize ballot casting against a pending/confirmed box closure.
+            $box = DB::table('governance_election_ballot_boxes')
+                ->where('tenant_id', (int) $credentialRow->tenant_id)->where('election_id', $electionId)
+                ->lockForUpdate()->first();
+            if ($box && $box->state !== 'open') {
+                throw new ConflictHttpException('The ballot box is not open; no further ballots can be cast.');
+            }
             $acceptance = DB::table('governance_election_electorate_acceptances')
                 ->where('tenant_id', $credentialRow->tenant_id)->where('election_id', $electionId)
                 ->where('id', $credentialRow->acceptance_id)->where('state', 'accepted')->exists();

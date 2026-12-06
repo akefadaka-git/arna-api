@@ -546,6 +546,23 @@ Route::name('api.governance.')->group(static function (): void {
 
 
 
+    // A3 — synthetic ballot-box closure and append-only custody accounting.
+    Route::get('/elections/{election}/ballot-box', [GovernanceElectionBallotBoxController::class, 'show'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.box.view')
+        ->name('elections.ballot-box.show');
+    Route::post('/elections/{election}/ballot-box/open', [GovernanceElectionBallotBoxController::class, 'open'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.box.manage')
+        ->name('elections.ballot-box.open');
+    Route::post('/elections/{election}/ballot-box/custody-transfers', [GovernanceElectionBallotBoxController::class, 'transfer'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.box.manage')
+        ->name('elections.ballot-box.custody.transfer');
+    Route::post('/elections/{election}/ballot-box/closure-proposals', [GovernanceElectionBallotBoxController::class, 'proposeClosure'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.box.manage')
+        ->name('elections.ballot-box.closure.propose');
+    Route::post('/elections/{election}/ballot-box/closure-confirmation', [GovernanceElectionBallotBoxController::class, 'confirmClosure'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.box.close')
+        ->name('elections.ballot-box.closure.confirm');
+
     // Module 2 — candidate intake, nomination, consent and human eligibility decisions.
     Route::post('/elections/{election}/nomination-window', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'configureWindow'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.nomination-window.configure');

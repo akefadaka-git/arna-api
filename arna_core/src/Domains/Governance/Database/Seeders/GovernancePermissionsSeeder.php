@@ -665,6 +665,24 @@ final class GovernancePermissionsSeeder extends Seeder
             'name_en'  => 'Cast synthetic anonymous ballots',
             'category' => 'governance',
         ],
+        [
+            'slug'     => 'governance.election.ballot.box.view',
+            'name_am'  => 'የምርጫ ድምፅ መስጫ ሳጥን ማየት',
+            'name_en'  => 'View election ballot box custody',
+            'category' => 'governance',
+        ],
+        [
+            'slug'     => 'governance.election.ballot.box.manage',
+            'name_am'  => 'የምርጫ ድምፅ መስጫ ሳጥን እና ጥበቃ ማስተዳደር',
+            'name_en'  => 'Manage election ballot box and custody',
+            'category' => 'governance',
+        ],
+        [
+            'slug'     => 'governance.election.ballot.box.close',
+            'name_am'  => 'የምርጫ ድምፅ መስጫ ሳጥን መዝጊያን በገለልተኛነት ማረጋገጥ',
+            'name_en'  => 'Independently confirm ballot-box closure',
+            'category' => 'governance',
+        ],
 
         // ---------------------------------------------------------------------
         // Documents

@@ -14,12 +14,20 @@ on:
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingAttendanceTest.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionEntitlementMySqlConcurrencyTest.php"
       - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_06_000001_create_governance_electorate_acceptance_and_anonymous_ballots.php"
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_06_110000_create_governance_election_ballot_boxes_and_custody_events.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceElectionBallotBoxService.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionBallotBoxController.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionBallotBoxBoundaryTest.php"
       - "arna_core/src/Domains/Governance/Services/GovernanceElectionElectorateAcceptanceService.php"
       - "arna_core/src/Domains/Governance/Services/GovernanceElectionProxyEntitlementService.php"
       - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionElectorateAcceptanceController.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionElectorateAcceptanceBoundaryTest.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php"
       - "arna_core/src/Domains/Governance/Database/Seeders/GovernancePermissionsSeeder.php"
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_06_110000_create_governance_election_ballot_boxes_and_custody_events.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceElectionBallotBoxService.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionBallotBoxController.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionBallotBoxBoundaryTest.php"
   pull_request:
     branches: [main]
     paths:
@@ -36,6 +44,9 @@ on:
       - "arna_core/src/Domains/Governance/Routes/api.php"
       - "arna_core/src/Domains/Governance/Database/Seeders/GovernancePermissionsSeeder.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionBallotBoxBoundaryTest.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceElectionBallotBoxService.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionBallotBoxController.php"
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionShareholderSourceServiceTest.php"
       - "arna_core/src/Domains/Governance/Database/Migrations/2026_11_30_100000_create_governance_election_entitlement_claims.php"
       - "arna_core/src/Domains/Governance/Database/Migrations/2026_11_30_100001_add_proxy_appointment_target_scope.php"
@@ -156,6 +167,10 @@ jobs:
           php artisan migrate:status --no-ansi | grep -F "2026_11_30_110000_create_governance_election_entitlement_claim_events"
       - name: Confirm electorate acceptance and anonymous ballot migration was applied
         run: php artisan migrate:status --no-ansi | grep -F "2026_12_06_000001_create_governance_electorate_acceptance_and_anonymous_ballots"
+      - name: Confirm ballot-box custody migration was applied
+        run: php artisan migrate:status --no-ansi | grep -F "2026_12_06_110000_create_governance_election_ballot_boxes_and_custody_events"
+      - name: Run ballot-box closure and custody boundary tests
+        run: vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionBallotBoxBoundaryTest.php
       - name: Run electorate acceptance and anonymous ballot privacy boundary tests
         run: vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionElectorateAcceptanceBoundaryTest.php
       - name: Run MySQL source snapshot, tenant and append-only integration tests
