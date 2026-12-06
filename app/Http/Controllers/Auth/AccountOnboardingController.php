@@ -167,7 +167,7 @@ final class AccountOnboardingController extends Controller
                 'expires_in_minutes' => (int) config('auth.passwords.users.expire', 60),
                 'single_use' => true,
                 'delivery' => 'administrator_controlled_out_of_band',
-                'delivery_notice' => 'Each token is shown once. Verify each recipient independently and deliver through a separately verified secure channel. Do not copy tokens into tickets, chat, email groups, logs or shared files.',
+                'delivery_notice' => 'Each token is shown once. Have the account holder open https://app.maalearna.com.et/admin-recovery, then verify their identity independently and deliver the token through a separately verified secure channel. Do not copy tokens into tickets, chat, email groups, logs or shared files.',
             ],
         ], 200, [
             'Cache-Control' => 'no-store, max-age=0',
