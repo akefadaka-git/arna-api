@@ -25,13 +25,11 @@ final class RequireProfileOnboarding
         if ($user !== null && (bool) $user->onboarding_required) {
             $routeName = $request->route()?->getName();
             if (! in_array($routeName, self::ALLOWED_ROUTES, true)) {
-                return new JsonResponse([
-                    'success' => false,
-                    'error' => [
-                        'code' => 'AUTH_ONBOARDING_REQUIRED',
-                        'message' => 'Complete your required profile information before accessing ARNA applications.',
-                    ],
-                ], 403);
+                throw new AuthenticationException(
+                    'Complete your required profile information before accessing ARNA applications.',
+                    'AUTH_ONBOARDING_REQUIRED',
+                    403,
+                );
             }
         }
 
