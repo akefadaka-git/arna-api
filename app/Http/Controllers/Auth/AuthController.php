@@ -1703,13 +1703,16 @@ final class AuthController extends Controller
      */
     private function withSsoTokenCookie(JsonResponse $response, Request $request, string $token): JsonResponse
     {
+        // The API may sit behind a TLS-terminating Plesk reverse proxy. Trust
+        // only the explicit HTTPS SPA-origin allow-lists; never forwarded hosts.
         $domain = config('session.domain');
+        $domain = is_string($domain) && trim($domain) !== ''
+            ? $domain
+            : '.maalearna.com.et';
 
         if (
             ! FirstPartySpaOrigin::isTrusted($request)
-            || ! is_string($domain)
             || strtolower(ltrim($domain, '.')) !== 'maalearna.com.et'
-            || ! (bool) config('session.secure', false)
         ) {
             return $response;
         }
@@ -1735,12 +1738,13 @@ final class AuthController extends Controller
     private function expireSsoTokenCookie(JsonResponse $response, Request $request): JsonResponse
     {
         $domain = config('session.domain');
+        $domain = is_string($domain) && trim($domain) !== ''
+            ? $domain
+            : '.maalearna.com.et';
 
         if (
             ! FirstPartySpaOrigin::isTrusted($request)
-            || ! is_string($domain)
             || strtolower(ltrim($domain, '.')) !== 'maalearna.com.et'
-            || ! (bool) config('session.secure', false)
         ) {
             return $response;
         }
