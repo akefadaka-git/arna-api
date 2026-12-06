@@ -7,12 +7,42 @@ namespace Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 final class FirstLoginPasswordChangeTest extends TestCase
 {
     use RefreshDatabase;
+
+    #[Test]
+    public function a_user_can_login_with_the_temporary_password_and_receives_the_change_required_flag(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $user = User::factory()->create([
+            'password' => Hash::make('Arna@2019'),
+            'default_tenant_id' => $tenant->id,
+            'must_change_password' => true,
+        ]);
+        $user->tenants()->attach($tenant->id);
+
+        $response = $this->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => 'Arna@2019',
+            'tenant_id' => $tenant->id,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('data.user.id', $user->id)
+            ->assertJsonPath('data.user.must_change_password', true)
+            ->assertJsonPath('data.token_type', 'Bearer');
+
+        $token = $response->json('data.token');
+        $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->getJson('/api/profile')
+            ->assertForbidden()
+            ->assertJsonPath('error.code', 'AUTH_PASSWORD_CHANGE_REQUIRED');
+    }
 
     #[Test]
     public function temporary_password_accounts_are_blocked_from_normal_api_routes(): void
