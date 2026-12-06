@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionSourceSnapshotController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionElectorateAcceptanceController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionBallotBoxController;
+use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionTallyController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionProxyEntitlementController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceAppointmentController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceAuthorityGrantController;
@@ -563,6 +564,23 @@ Route::name('api.governance.')->group(static function (): void {
     Route::post('/elections/{election}/ballot-box/closure-confirmation', [GovernanceElectionBallotBoxController::class, 'confirmClosure'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.box.close')
         ->name('elections.ballot-box.closure.confirm');
+
+    // A3 — dual-control synthetic tally, linked recount, certification and aggregate-only result.
+    Route::post('/elections/{election}/tallies', [GovernanceElectionTallyController::class, 'prepare'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.tally.prepare')
+        ->name('elections.tallies.prepare');
+    Route::post('/elections/{election}/tallies/{tally}/approve', [GovernanceElectionTallyController::class, 'approve'])
+        ->whereNumber('election')->whereNumber('tally')->middleware('auth.permission:governance.election.tally.approve')
+        ->name('elections.tallies.approve');
+    Route::post('/elections/{election}/tallies/{tally}/recounts', [GovernanceElectionTallyController::class, 'recount'])
+        ->whereNumber('election')->whereNumber('tally')->middleware('auth.permission:governance.election.tally.recount')
+        ->name('elections.tallies.recount');
+    Route::post('/elections/{election}/certifications', [GovernanceElectionTallyController::class, 'certify'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.results.certify')
+        ->name('elections.certifications.store');
+    Route::get('/elections/{election}/results', [GovernanceElectionTallyController::class, 'result'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.tally.view')
+        ->name('elections.results.show');
 
     // Module 2 — candidate intake, nomination, consent and human eligibility decisions.
     Route::post('/elections/{election}/nomination-window', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'configureWindow'])

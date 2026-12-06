@@ -683,6 +683,36 @@ final class GovernancePermissionsSeeder extends Seeder
             'name_en'  => 'Independently confirm ballot-box closure',
             'category' => 'governance',
         ],
+        [
+            'slug'     => 'governance.election.tally.view',
+            'name_am'  => 'የምርጫ የቆጠራ ውጤት ማየት',
+            'name_en'  => 'View election tally and certified aggregates',
+            'category' => 'governance',
+        ],
+        [
+            'slug'     => 'governance.election.tally.prepare',
+            'name_am'  => 'የምርጫ ድምፅ ቆጠራ ማዘጋጀት',
+            'name_en'  => 'Prepare election tally',
+            'category' => 'governance',
+        ],
+        [
+            'slug'     => 'governance.election.tally.approve',
+            'name_am'  => 'የምርጫ ድምፅ ቆጠራን በገለልተኛነት ማጽደቅ',
+            'name_en'  => 'Independently approve election tally',
+            'category' => 'governance',
+        ],
+        [
+            'slug'     => 'governance.election.tally.recount',
+            'name_am'  => 'የምርጫ ድጋሚ ቆጠራ ማዘጋጀት',
+            'name_en'  => 'Prepare linked election recount',
+            'category' => 'governance',
+        ],
+        [
+            'slug'     => 'governance.election.results.certify',
+            'name_am'  => 'የምርጫ ውጤት ማረጋገጫ መመዝገብ',
+            'name_en'  => 'Record election result certification',
+            'category' => 'governance',
+        ],
 
         // ---------------------------------------------------------------------
         // Documents

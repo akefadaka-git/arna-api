@@ -15,9 +15,17 @@ on:
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionEntitlementMySqlConcurrencyTest.php"
       - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_06_000001_create_governance_electorate_acceptance_and_anonymous_ballots.php"
       - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_06_110000_create_governance_election_ballot_boxes_and_custody_events.php"
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_06_120000_create_governance_election_tally_and_certification.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceElectionTallyService.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionTallyController.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionTallyBoundaryTest.php"
       - "arna_core/src/Domains/Governance/Services/GovernanceElectionBallotBoxService.php"
       - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionBallotBoxController.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionBallotBoxBoundaryTest.php"
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_06_120000_create_governance_election_tally_and_certification.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceElectionTallyService.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionTallyController.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionTallyBoundaryTest.php"
       - "arna_core/src/Domains/Governance/Services/GovernanceElectionElectorateAcceptanceService.php"
       - "arna_core/src/Domains/Governance/Services/GovernanceElectionProxyEntitlementService.php"
       - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionElectorateAcceptanceController.php"
@@ -169,6 +177,10 @@ jobs:
         run: php artisan migrate:status --no-ansi | grep -F "2026_12_06_000001_create_governance_electorate_acceptance_and_anonymous_ballots"
       - name: Confirm ballot-box custody migration was applied
         run: php artisan migrate:status --no-ansi | grep -F "2026_12_06_110000_create_governance_election_ballot_boxes_and_custody_events"
+      - name: Confirm tally and certification migration was applied
+        run: php artisan migrate:status --no-ansi | grep -F "2026_12_06_120000_create_governance_election_tally_and_certification"
+      - name: Run tally, recount and certification boundary tests
+        run: vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionTallyBoundaryTest.php
       - name: Run ballot-box closure and custody boundary tests
         run: vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionBallotBoxBoundaryTest.php
       - name: Run electorate acceptance and anonymous ballot privacy boundary tests
