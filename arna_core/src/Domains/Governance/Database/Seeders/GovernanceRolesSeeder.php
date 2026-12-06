@@ -116,6 +116,9 @@ final class GovernanceRolesSeeder extends Seeder
 
             // Elections
             'governance.election.view',
+            'governance.election.ballot.box.view',
+            'governance.election.ballot.box.manage',
+            'governance.election.ballot.box.close',
             'governance.election.manage',
             'governance.election.authorize',
             'governance.election.schedule',
@@ -204,6 +207,7 @@ final class GovernanceRolesSeeder extends Seeder
 
             // Elections
             'governance.election.view',
+            'governance.election.ballot.box.view',
             'governance.election.manage',
 
             // Documents
@@ -251,6 +255,7 @@ final class GovernanceRolesSeeder extends Seeder
             'governance.delegation.view',
             'governance.declaration.view',
             'governance.election.view',
+            'governance.election.ballot.box.view',
 
             // Documents — read and download only
             'governance.document.view',
@@ -302,6 +307,7 @@ final class GovernanceRolesSeeder extends Seeder
             'governance.action.view',
             'governance.delegation.view',
             'governance.election.view',
+            'governance.election.ballot.box.view',
             'governance.document.view',
             'governance.document.download',
             'app.governance.access',
@@ -345,6 +351,7 @@ final class GovernanceRolesSeeder extends Seeder
             'governance.proxy.revoke',
             'governance.proxy.audit.view',
             'governance.election.view',
+            'governance.election.ballot.box.view',
             'governance.document.view',
             'governance.document.download',
             'app.governance.access',
@@ -387,6 +394,8 @@ final class GovernanceRolesSeeder extends Seeder
             'governance.proxy.review',
             'governance.proxy.audit.view',
             'governance.election.view',
+            'governance.election.ballot.box.view',
+            'governance.election.ballot.box.manage',
 
             'governance.document.view',
             'governance.document.upload',

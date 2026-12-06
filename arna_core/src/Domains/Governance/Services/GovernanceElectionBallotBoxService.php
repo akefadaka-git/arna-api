@@ -41,7 +41,10 @@ final class GovernanceElectionBallotBoxService
                     ->where('election_id', $electionId)->where('state', 'accepted')->exists()) {
                 throw ValidationException::withMessages(['election' => 'A scheduled, authority-verified election with independently accepted electorate is required to open the ballot box.']);
             }
-            if ((int) $actor->getAuthIdentifier() !== $custodianId) {\n                throw ValidationException::withMessages(['custodian_user_id' => 'The opening actor must take initial custody of the sealed box.']);\n            }\n            if (!DB::table('users')->where('id', $custodianId)->exists()) {
+            if ((int) $actor->getAuthIdentifier() !== $custodianId) {
+                throw ValidationException::withMessages(['custodian_user_id' => 'The opening actor must take initial custody of the sealed box.']);
+            }
+            if (!DB::table('users')->where('id', $custodianId)->exists()) {
                 throw ValidationException::withMessages(['custodian_user_id' => 'The named custodian must be an existing user.']);
             }
             if (DB::table('governance_election_ballot_boxes')->where('tenant_id', $tenantId)->where('election_id', $electionId)->exists()) {
@@ -71,7 +74,8 @@ final class GovernanceElectionBallotBoxService
         }
         return DB::transaction(function () use ($tenantId, $electionId, $fromId, $toId, $seal, $actor): array {
             $box = $this->box($tenantId, $electionId, true);
-            if ($box->state !== 'open' || (int) $box->current_custodian_user_id !== $fromId\n                || (int) $actor->getAuthIdentifier() !== $fromId) {
+            if ($box->state !== 'open' || (int) $box->current_custodian_user_id !== $fromId
+                || (int) $actor->getAuthIdentifier() !== $fromId) {
                 throw new ConflictHttpException('Custody transfer requires an open box and the recorded current custodian as transferor.');
             }
             if (DB::table('users')->whereIn('id', [$fromId, $toId])->count() !== 2) {
@@ -101,6 +105,9 @@ final class GovernanceElectionBallotBoxService
             $box = $this->box($tenantId, $electionId, true);
             if ($box->state !== 'open') {
                 throw new ConflictHttpException('Only an open ballot box can enter closure review.');
+            }
+            if ((int) $box->current_custodian_user_id !== (int) $actor->getAuthIdentifier()) {
+                throw ValidationException::withMessages(['custodian' => 'Only the recorded current custodian may propose ballot-box closure.']);
             }
             $actualCast = (int) DB::table('governance_election_anonymous_ballots')
                 ->where('election_id', $electionId)->where('ballot_state', 'cast')->count();
