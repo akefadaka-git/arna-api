@@ -236,8 +236,8 @@ final class GovernanceElectionTallyService
             }
             $candidateId = (int) $row['candidate_id'];
             if (isset($seen[$candidateId]) || !DB::table('governance_election_candidates')->where('tenant_id', $tenantId)
-                ->where('election_id', $electionId)->where('id', $candidateId)->exists()) {
-                throw ValidationException::withMessages(['candidate_tallies' => 'Candidate rows must be unique and belong to this tenant election.']);
+                ->where('election_id', $electionId)->where('id', $candidateId)->where('status', 'eligible')->exists()) {
+                throw ValidationException::withMessages(['candidate_tallies' => 'Candidate rows must be unique, eligible and belong to this tenant election.']);
             }
             $seen[$candidateId] = true;
             $normalized[] = ['candidate_id' => $candidateId, 'votes' => (int) $row['votes'], 'voting_weight' => (string) $row['voting_weight']];

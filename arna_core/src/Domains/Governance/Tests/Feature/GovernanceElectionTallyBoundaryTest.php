@@ -67,7 +67,7 @@ final class GovernanceElectionTallyBoundaryTest extends TestCase
         ]);
         app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $preparer = $this->makeActor($tenant, 'tally-preparer', [
-            'governance.election.tally.prepare', 'governance.election.tally.recount',
+            'governance.election.tally.prepare', 'governance.election.tally.recount', 'governance.election.tally.approve',
         ]);
         $reviewer = $this->makeActor($tenant, 'tally-reviewer', ['governance.election.tally.approve']);
         $certifier = $this->makeActor($tenant, 'tally-certifier', ['governance.election.results.certify']);
