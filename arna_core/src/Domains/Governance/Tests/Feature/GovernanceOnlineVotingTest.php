@@ -156,4 +156,44 @@ final class GovernanceOnlineVotingTest extends TestCase
             $this->tenantId, $this->electionId, $this->shareholderId
         );
     }
+
+    public function test_credentials_are_rejected_before_the_scheduled_start(): void
+    {
+        DB::table('governance_elections')->where('id', $this->electionId)
+            ->update(['scheduled_start_at' => now()->addMinute()]);
+        $this->expectException(ConflictHttpException::class);
+        app(GovernanceOnlineVotingTestService::class)->issueCredential(
+            $this->tenantId, $this->electionId, $this->shareholderId
+        );
+    }
+
+    public function test_cast_is_rejected_after_the_scheduled_end_even_with_a_valid_credential(): void
+    {
+        $service = app(GovernanceOnlineVotingTestService::class);
+        $issued = $service->issueCredential($this->tenantId, $this->electionId, $this->shareholderId);
+        DB::table('governance_elections')->where('id', $this->electionId)
+            ->update(['scheduled_end_at' => now()->subSecond()]);
+        $this->expectException(ConflictHttpException::class);
+        $service->cast($this->tenantId, $this->electionId, $issued['credential'], str_repeat('w', 24), [11]);
+    }
+
+    public function test_cast_is_rejected_when_election_is_closed_or_cancelled(): void
+    {
+        $service = app(GovernanceOnlineVotingTestService::class);
+        $issued = $service->issueCredential($this->tenantId, $this->electionId, $this->shareholderId);
+        DB::table('governance_elections')->where('id', $this->electionId)->update(['status' => 'closed']);
+        $this->expectException(ConflictHttpException::class);
+        $service->cast($this->tenantId, $this->electionId, $issued['credential'], str_repeat('z', 24), [11]);
+    }
+
+    public function test_cast_route_uses_a_dedicated_permission_not_inventory_view(): void
+    {
+        $route = collect(app('router')->getRoutes()->getRoutes())->first(
+            fn ($candidate) => str_ends_with($candidate->uri(), '/test/elections/{election}/online-voting/cast')
+        );
+        self::assertNotNull($route);
+        $middleware = $route->gatherMiddleware();
+        self::assertContains('auth.permission:governance.election.online_voting.cast', $middleware);
+        self::assertNotContains('auth.permission:governance.election.ballot.inventory.view', $middleware);
+    }
 }
