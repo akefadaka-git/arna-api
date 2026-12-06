@@ -46,6 +46,7 @@ final class GovernanceElectionTallyBoundaryTest extends TestCase
     public function test_tally_recount_certification_and_result_routes_have_separate_permissions(): void
     {
         $routes = [
+            'api.governance.elections.tallies.index' => 'auth.permission:governance.election.tally.view',
             'api.governance.elections.tallies.prepare' => 'auth.permission:governance.election.tally.prepare',
             'api.governance.elections.tallies.approve' => 'auth.permission:governance.election.tally.approve',
             'api.governance.elections.tallies.recount' => 'auth.permission:governance.election.tally.recount',

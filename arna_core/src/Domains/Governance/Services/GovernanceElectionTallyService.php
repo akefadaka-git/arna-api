@@ -16,6 +16,13 @@ final class GovernanceElectionTallyService
 {
     public function __construct(private readonly AuthorizationService $authorization) {}
 
+    public function records(int $tenantId, int $electionId): array
+    {
+        return DB::table('governance_election_tally_records')->where('tenant_id', $tenantId)
+            ->where('election_id', $electionId)->orderByDesc('revision')->get()
+            ->map(static fn ($record): array => (array) $record)->all();
+    }
+
     public function prepare(int $tenantId, int $electionId, array $reconciliation, array $candidateTallies,
         string $sheetReference, string $signatureReference, string $reason, User $actor,
         string $recordType = 'tally', ?int $parentRecordId = null): array

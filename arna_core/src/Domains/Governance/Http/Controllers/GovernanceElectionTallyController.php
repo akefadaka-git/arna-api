@@ -12,6 +12,11 @@ use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionTallyServi
 
 final class GovernanceElectionTallyController extends Controller
 {
+    public function index(Request $request, int $election, GovernanceElectionTallyService $service): JsonResponse
+    {
+        return response()->json(['data' => $service->records($this->tenantId(), $election)]);
+    }
+
     public function prepare(Request $request, int $election, GovernanceElectionTallyService $service): JsonResponse
     {
         $data = $request->validate([

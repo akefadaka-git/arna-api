@@ -566,6 +566,9 @@ Route::name('api.governance.')->group(static function (): void {
         ->name('elections.ballot-box.closure.confirm');
 
     // A3 — dual-control synthetic tally, linked recount, certification and aggregate-only result.
+    Route::get('/elections/{election}/tallies', [GovernanceElectionTallyController::class, 'index'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.tally.view')
+        ->name('elections.tallies.index');
     Route::post('/elections/{election}/tallies', [GovernanceElectionTallyController::class, 'prepare'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.tally.prepare')
         ->name('elections.tallies.prepare');
