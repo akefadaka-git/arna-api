@@ -65,6 +65,7 @@ $permissionSlugs = [
     'governance.election.view',
     'governance.election.ballot.inventory.view',
     'governance.election.ballot.inventory.manage',
+    'governance.election.online_voting.cast',
 ];
 foreach ($permissionSlugs as $slug) {
     $permission = Permission::query()->firstOrCreate(
