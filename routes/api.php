@@ -305,6 +305,9 @@ Route::middleware(['auth:sanctum', 'onboarding.complete'])->group(static functio
         ->middleware(['auth.role:super_admin', 'throttle:3,10'])
         ->name('api.auth.admin.password-recovery.batch.issue');
 
+    Route::get('/onboarding/profile', [AccountOnboardingController::class, 'profile'])
+        ->name('api.auth.onboarding.profile');
+
     Route::post('/onboarding/profile', [AccountOnboardingController::class, 'completeProfile'])
         ->middleware('throttle:10,1')
         ->name('api.auth.onboarding.complete');
