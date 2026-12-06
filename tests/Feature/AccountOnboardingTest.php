@@ -80,6 +80,8 @@ final class AccountOnboardingTest extends TestCase
             'first_name_en' => 'Attempted overwrite',
             'first_name_am' => 'የመጀመሪያ ስም',
             'father_name_am' => 'የአባት ስም',
+            'grandfather_name_am' => 'የአያት ስም',
+            'grandfather_name_en' => 'Grandfather',
             'address' => 'Maale',
             'phone' => '+251900000000',
         ])->assertOk()
@@ -89,6 +91,8 @@ final class AccountOnboardingTest extends TestCase
         $this->assertSame('Existing', $user->first_name_en);
         $this->assertSame('የመጀመሪያ ስም', $user->first_name_am);
         $this->assertSame('የአባት ስም', $user->father_name_am);
+        $this->assertSame('የአያት ስም', $user->grandfather_name_am);
+        $this->assertSame('Grandfather', $user->grandfather_name_en);
         $this->assertSame('Maale', $user->address);
         $this->assertSame('+251911000001', $user->phone);
         $this->assertFalse($user->onboarding_required);
@@ -110,6 +114,30 @@ final class AccountOnboardingTest extends TestCase
 
         $this->postJson('/api/onboarding/profile', [
             'first_name_am' => 'Only first name',
+        ])->assertUnprocessable();
+
+        $this->assertTrue($user->fresh()->onboarding_required);
+    }
+    #[Test]
+    public function blank_non_name_profile_fields_must_also_be_completed(): void
+    {
+        $user = User::factory()->create([
+            'is_active' => true,
+            'onboarding_required' => true,
+            'first_name_en' => 'Existing',
+            'father_name_en' => 'Value',
+            'first_name_am' => null,
+            'father_name_am' => null,
+            'grandfather_name_am' => null,
+            'grandfather_name_en' => null,
+            'address' => null,
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/onboarding/profile', [
+            'first_name_am' => 'የመጀመሪያ ስም',
+            'father_name_am' => 'የአባት ስም',
         ])->assertUnprocessable();
 
         $this->assertTrue($user->fresh()->onboarding_required);
