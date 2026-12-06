@@ -120,7 +120,7 @@ return [
             'https://admin.maalearna.com.et',
             'https://finance.maalearna.com.et',
         ]
-    ), static fn ($origin): bool => strtolower(rtrim((string) $origin, '/')) !== 'https://www.maalearna.com.et'))),
+    ), static fn ($origin): bool => strtolower((string) parse_url((string) $origin, PHP_URL_HOST)) !== 'www.maalearna.com.et'))),
 
     'allowed_origins_patterns' => [],
 
