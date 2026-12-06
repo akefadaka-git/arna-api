@@ -48,4 +48,115 @@ final class GovernanceElectionTallyBoundaryTest extends TestCase
             self::assertContains($permission, $route->gatherMiddleware());
         }
     }
+
+    public function test_dual_control_tally_linked_recount_and_independent_certification_flow(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name_am' => 'የቆጠራ ሙከራ', 'name_en' => 'Tally Test',
+            'slug' => 'tally-test-' . uniqid(), 'domain' => 'tally-test-' . uniqid() . '.example.test',
+            'is_active' => true,
+        ]);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
+        $preparer = $this->makeActor($tenant, 'tally-preparer', [
+            'governance.election.tally.prepare', 'governance.election.tally.recount',
+        ]);
+        $reviewer = $this->makeActor($tenant, 'tally-reviewer', ['governance.election.tally.approve']);
+        $certifier = $this->makeActor($tenant, 'tally-certifier', ['governance.election.results.certify']);
+
+        $electionId = (int) DB::table('governance_elections')->insertGetId([
+            'tenant_id' => $tenant->id, 'code' => 'TALLY-' . $tenant->id,
+            'election_scope' => 'board', 'election_type' => 'board', 'status' => 'scheduled',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $person = new Person(['first_name_en' => 'Candidate', 'father_name_en' => 'Tally']);
+        $person->user_id = $preparer->id;
+        $person->status = 'active';
+        $person->save();
+        PersonTenantAccess::query()->create([
+            'person_id' => $person->id, 'tenant_id' => $tenant->id,
+            'created_by' => $preparer->id, 'status' => 'active',
+        ]);
+        $candidateId = (int) DB::table('governance_election_candidates')->insertGetId([
+            'tenant_id' => $tenant->id, 'election_id' => $electionId, 'person_id' => $person->id,
+            'status' => 'eligible', 'consent_status' => 'accepted', 'version' => 1,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('governance_election_ballot_boxes')->insert([
+            'tenant_id' => $tenant->id, 'election_id' => $electionId, 'state' => 'closed', 'version' => 2,
+            'current_custodian_user_id' => $preparer->id, 'seal_reference' => 'SEAL-TALLY-001',
+            'closure_counts' => json_encode(['issued' => 2, 'cast' => 2, 'spoiled' => 0, 'unused' => 0, 'returned' => 0]),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        foreach (['synthetic-ballot-one', 'synthetic-ballot-two'] as $token) {
+            DB::table('governance_election_anonymous_ballots')->insert([
+                'election_id' => $electionId, 'ballot_token' => hash('sha256', $token),
+                'encrypted_choice' => 'synthetic-encrypted-choice',
+                'cast_at_utc' => now()->utc(), 'ballot_state' => 'cast',
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        $service = app(GovernanceElectionTallyService::class);
+        $reconciliation = [
+            'issued' => 2, 'cast' => 2, 'spoiled' => 0, 'unused' => 0, 'returned' => 0,
+            'valid' => 2, 'invalid' => 0, 'challenged' => 0,
+        ];
+        $candidateTallies = [['candidate_id' => $candidateId, 'votes' => 2, 'voting_weight' => '2.00']];
+        $tally = $service->prepare(
+            (int) $tenant->id, $electionId, $reconciliation, $candidateTallies,
+            'FILE:TALLY-SHEET-001', 'FILE:TELLER-SIGNATURE-001', 'Initial synthetic teller count', $preparer,
+        );
+        self::assertSame('pending_review', $tally['state']);
+        try {
+            $service->approve((int) $tenant->id, $electionId, (int) $tally['id'], 'Attempt self approval', $preparer);
+            self::fail('A tally preparer must not approve their own tally.');
+        } catch (ValidationException) {
+            self::assertSame('pending_review', DB::table('governance_election_tally_records')->where('id', $tally['id'])->value('state'));
+        }
+        $approved = $service->approve((int) $tenant->id, $electionId, (int) $tally['id'], 'Independent teller review completed', $reviewer);
+        self::assertSame('approved', $approved['state']);
+
+        $recount = $service->prepare(
+            (int) $tenant->id, $electionId, $reconciliation, $candidateTallies,
+            'FILE:RECOUNT-SHEET-001', 'FILE:RECOUNT-SIGNATURE-001', 'Independent recount requested and completed', $preparer,
+            'recount', (int) $approved['id'],
+        );
+        self::assertSame('recount', $recount['record_type']);
+        self::assertSame((int) $approved['id'], (int) $recount['parent_record_id']);
+        $recountApproved = $service->approve(
+            (int) $tenant->id, $electionId, (int) $recount['id'], 'Independent recount tally verified', $reviewer,
+        );
+        self::assertSame('approved', $recountApproved['state']);
+
+        $certificate = $service->certify(
+            (int) $tenant->id, $electionId, (int) $recountApproved['id'],
+            'FILE:CERTIFICATION-EVIDENCE-001', 'Synthetic certification after independent recount review', $certifier,
+        );
+        self::assertSame('certified', $certificate['state']);
+        $published = $service->publishedResult((int) $tenant->id, $electionId);
+        self::assertSame('recount', $published['record_type']);
+        self::assertSame(2, $published['reconciliation']['cast']);
+        self::assertSame(2, $published['candidate_tallies'][0]['votes']);
+        self::assertArrayNotHasKey('winner', $published);
+    }
+
+    private function makeActor(Tenant $tenant, string $label, array $slugs): User
+    {
+        $user = User::query()->create([
+            'first_name_en' => $label, 'father_name_en' => 'Tally',
+            'email' => $label . '-' . uniqid() . '@example.test', 'password' => bcrypt('not-used'),
+            'locale' => 'am', 'is_active' => true, 'default_tenant_id' => $tenant->id,
+        ]);
+        $user->tenants()->attach($tenant->id, ['joined_at' => now()]);
+        foreach ($slugs as $slug) {
+            $permission = Permission::query()->firstOrCreate(['slug' => $slug], [
+                'name_am' => $slug, 'name_en' => $slug, 'description_am' => $slug, 'description_en' => $slug,
+                'category' => 'governance', 'scope' => 'tenant', 'tenant_id' => null,
+                'application_id' => null, 'is_active' => true, 'is_system' => true,
+            ]);
+            $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        }
+        return $user;
+    }
+
 }
