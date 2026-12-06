@@ -16,7 +16,7 @@ final class RequirePasswordChange
         $user = $request->user();
 
         if ($user !== null && (bool) $user->must_change_password) {
-            if ($request->routeIs('api.auth.password.change', 'api.auth.logout')) {
+            if ($request->routeIs('api.auth.password.change', 'api.auth.logout', 'api.user')) {
                 return $next($request);
             }
 
