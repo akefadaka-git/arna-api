@@ -19,6 +19,11 @@ final class GovernanceOnlineVotingConcurrencyTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('The independent-session concurrency acceptance test requires MySQL.');
+        }
+
         putenv('ARNA_ONLINE_VOTING_TEST_ENABLED=true');
 
         $suffix = bin2hex(random_bytes(5));
