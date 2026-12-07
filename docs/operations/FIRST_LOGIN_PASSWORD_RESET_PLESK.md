@@ -31,7 +31,7 @@ Use the Plesk Laravel/Artisan interface if enabled. Otherwise create a one-time 
 3. Run the pending API migrations through Plesk before resetting accounts:
 
    ```sh
-   php artisan migrate --force
+   php artisan migrate --path=database/migrations/2026_12_07_000001_add_must_change_password_to_users_table.php --force
    ```
 
    Confirm that `2026_12_07_000001_add_must_change_password_to_users_table` appears as migrated.
