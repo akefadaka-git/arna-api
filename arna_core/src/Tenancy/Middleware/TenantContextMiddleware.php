@@ -7,10 +7,10 @@ namespace MaaleArna\Arna\Core\Tenancy\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 use MaaleArna\Arna\Core\Platform\Contracts\TenantContextResolverInterface;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use MaaleArna\Arna\Core\Exceptions\TenantException;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
  * TenantContextMiddleware
@@ -19,21 +19,15 @@ use Symfony\Component\HttpFoundation\Response;
  * TenantContextService for the duration of the request.
  *
  * Responsibilities:
- *   1. Ask the configured `TenantContextResolverInterface` to resolve a tenant ID.
- *   2. If resolved, load the tenant via `TenantContextService::setTenantById()`.
- *   3. If no tenant is resolved (or the ID is invalid), clear the context.
- *   4. Optionally enforce that a tenant MUST be present (via `$requireTenant`).
+ *   1. Ask TenantContextResolverInterface to resolve a tenant identifier.
+ *   2. Load the tenant by primary key, or by slug only for a validated tenant subdomain.
+ *   3. Clear stale or invalid context.
+ *   4. Optionally require a tenant via the $requireTenant middleware argument.
  *
- * **IMPORTANT:**
- *   - This middleware does **NOT** verify user membership. That is the
- *     responsibility of `TenantMembershipMiddleware`.
- *   - When `$requireTenant` is `false` (default), the request always
- *     continues, even if no tenant could be resolved.
- *   - When `$requireTenant` is `true`, a missing/invalid tenant results in a
- *     `TenantException` (400 or 404 respectively).
+ * This middleware does NOT verify user membership. TenantMembershipMiddleware
+ * owns membership enforcement for tenant-scoped routes.
  *
- * The `$requireTenant` parameter can be passed via a route middleware alias:
- *
+ * Route example:
  *     Route::middleware('tenant.context:true')->group(...);
  *
  * @package MaaleArna\Arna\Core\Tenancy\Middleware
@@ -46,81 +40,72 @@ final class TenantContextMiddleware
         'hr', 'admin', 'arna', 'ai', 'file', 'launcher',
     ];
 
-    /**
-     * @var TenantContextResolverInterface
-     */
-    private TenantContextResolverInterface $resolver;
-
-    /**
-     * @var TenantContextService
-     */
-    private TenantContextService $tenantContext;
-
     public function __construct(
-        TenantContextResolverInterface $resolver,
-        TenantContextService $tenantContext
+        private readonly TenantContextResolverInterface $resolver,
+        private readonly TenantContextService $tenantContext,
     ) {
-        $this->resolver = $resolver;
-        $this->tenantContext = $tenantContext;
     }
 
     /**
-     * Handle an incoming request.
-     *
-     * @param Request $request
-     * @param Closure $next
-     * @param string|bool $requireTenant  Accepts "true", "1", true, or false.
-     * @return mixed
-     *
      * @throws TenantException
      */
-    public function handle(Request $request, Closure $next, string|bool $requireTenant = false): mixed
-    {
-        // Normalise the parameter – middleware aliases pass strings.
-        $requireTenant = filter_var($requireTenant, FILTER_VALIDATE_BOOLEAN);
+    public function handle(
+        Request $request,
+        Closure $next,
+        string|bool $requireTenant = false,
+    ): mixed {
+        // Middleware aliases pass strings. Invalid configuration must not
+        // silently downgrade a required-tenant route to optional tenancy.
+        $requireTenant = filter_var(
+            $requireTenant,
+            FILTER_VALIDATE_BOOLEAN,
+            FILTER_NULL_ON_FAILURE,
+        );
 
-        // This service is registered as a singleton. Clear any context left
-        // by an earlier request (notably under long-lived workers) before
-        // resolving this request's tenant.
+        if ($requireTenant === null) {
+            throw new InvalidArgumentException(
+                'The tenant.context middleware argument must be true, false, 1, or 0.'
+            );
+        }
+
+        // The context service is a singleton; clear state left by a previous
+        // request before resolving this request (including under long-lived workers).
         $this->tenantContext->clearTenant();
 
-        // Resolve the tenant identifier from the request.
         try {
             $tenantId = $this->resolver->resolve($request);
         } catch (\Throwable $e) {
             Log::error('Tenant resolver threw an exception', [
-                'error' => $e->getMessage(),
+                'exception' => $e::class,
                 'path' => $request->path(),
             ]);
 
-            // A resolver failure is never a valid reason to crash the request.
             $this->tenantContext->clearTenant();
 
             if ($requireTenant) {
                 throw new TenantException(
                     'Unable to resolve tenant context.',
                     'TENANT_RESOLUTION_FAILED',
-                    400
+                    400,
                 );
             }
 
             return $next($request);
         }
 
-        // No tenant ID resolved – clear context and continue (or throw if required).
         if ($tenantId === null) {
             $this->tenantContext->clearTenant();
 
             Log::debug('Tenant context cleared (no tenant requested)', [
                 'path' => $request->path(),
-                'ip'  => $request->ip(),
+                'ip' => $request->ip(),
             ]);
 
             if ($requireTenant) {
                 throw new TenantException(
                     'No tenant context could be resolved for this request.',
                     'TENANT_REQUIRED',
-                    400
+                    400,
                 );
             }
 
@@ -128,14 +113,15 @@ final class TenantContextMiddleware
         }
 
         // A non-empty X-Tenant-ID is an explicit primary-key contract.
-        // Only when no such header was supplied may the validated platform
-        // subdomain be interpreted as a tenant slug.
+        // Only when that header is absent may a validated platform subdomain
+        // be interpreted as a tenant slug.
         $headerTenant = $request->header('X-Tenant-ID');
         $host = strtolower($request->getHost());
         $suffix = '.maalearna.com.et';
         $subdomain = str_ends_with($host, $suffix)
             ? substr($host, 0, -strlen($suffix))
             : null;
+
         $isSubdomainSlug = ($headerTenant === null || $headerTenant === '')
             && $subdomain !== null
             && $tenantId === $subdomain
@@ -151,7 +137,7 @@ final class TenantContextMiddleware
         } catch (\Throwable $e) {
             Log::error('Failed to set tenant context', [
                 $tenantIdentifierKey => $tenantId,
-                'error' => $e->getMessage(),
+                'exception' => $e::class,
                 'path' => $request->path(),
             ]);
 
@@ -161,19 +147,18 @@ final class TenantContextMiddleware
                 throw new TenantException(
                     'Failed to load the requested tenant.',
                     'TENANT_LOAD_FAILED',
-                    404
+                    404,
                 );
             }
 
             return $next($request);
         }
 
-        // Tenant ID was resolved, but the tenant does not exist or is inactive.
         if ($tenant === null) {
             Log::warning('Tenant resolution failed: tenant not found or inactive', [
-                'tenant_id' => $tenantId,
-                'ip'        => $request->ip(),
-                'path'      => $request->path(),
+                $tenantIdentifierKey => $tenantId,
+                'ip' => $request->ip(),
+                'path' => $request->path(),
             ]);
 
             $this->tenantContext->clearTenant();
@@ -182,23 +167,23 @@ final class TenantContextMiddleware
                 throw new TenantException(
                     'The requested tenant does not exist or is inactive.',
                     'TENANT_NOT_FOUND',
-                    404
+                    404,
                 );
             }
 
             return $next($request);
         }
 
-        // Success – tenant is set. Log it for diagnostics.
         Log::debug('Tenant context set', [
-            'tenant_id'   => $tenant->id,
+            'tenant_id' => $tenant->id,
             'tenant_slug' => $tenant->slug ?? null,
-            'url'         => $request->fullUrl(),
+            // Do not log fullUrl(): query strings can contain credentials or tokens.
+            'host' => $host,
+            'path' => $request->path(),
         ]);
 
-        // Continue the request with the tenant context bound.
-        // NOTE: Membership is NOT verified here. Use TenantMembershipMiddleware
-        // for routes that require an authenticated user to belong to the tenant.
+        // Membership is deliberately not checked here. Tenant-scoped routes
+        // must also run TenantMembershipMiddleware after authentication.
         return $next($request);
     }
 }
