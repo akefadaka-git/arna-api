@@ -120,6 +120,7 @@ final class GovernanceOnlineVotingConcurrencyTest extends TestCase
                 fclose($pair[0]);
                 $workerSocket = $pair[1];
 
+                $connectionId = null;
                 try {
                     fwrite($workerSocket, "READY\n");
                     fflush($workerSocket);
@@ -149,11 +150,13 @@ final class GovernanceOnlineVotingConcurrencyTest extends TestCase
                 } catch (ConflictHttpException $exception) {
                     $payload = [
                         'status' => 'rejected',
+                        'connection_id' => $connectionId,
                         'reason' => $exception->getMessage(),
                     ];
                 } catch (\Throwable $exception) {
                     $payload = [
                         'status' => 'error',
+                        'connection_id' => $connectionId,
                         'class' => get_class($exception),
                         'reason' => $exception->getMessage(),
                     ];
