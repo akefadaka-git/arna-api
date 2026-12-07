@@ -71,22 +71,28 @@ final class TenantContextService
                 ->whereNull('deleted_at')
                 ->first();
         } catch (\Throwable $e) {
-            Log::error('Tenant lookup threw an exception', [
-                $logKey => $identifier,
-                'error' => $e->getMessage(),
-                'class' => $e::class,
-            ]);
-
+            // A database/connection failure is not equivalent to a missing
+            // tenant. Preserve the cause and return a service-unavailable
+            // response rather than silently continuing without tenant scope.
             $this->tenant = null;
 
-            return null;
+            Log::error('Tenant lookup failed because the data store is unavailable', [
+                $logKey => $identifier,
+                'exception' => $e::class,
+            ]);
+
+            throw new TenantException(
+                'Tenant context is temporarily unavailable. Please retry the request.',
+                TenantException::ERROR_TENANT_CONTEXT_UNAVAILABLE,
+                503,
+                0,
+                $e,
+            );
         }
 
         if ($row === null) {
             Log::warning('Tenant not found or inactive', [
                 $logKey => $identifier,
-                'connection' => DB::connection()->getName(),
-                'database' => DB::connection()->getDatabaseName(),
             ]);
 
             $this->tenant = null;
