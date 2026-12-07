@@ -32,6 +32,7 @@ on:
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
+      - "config/**"
 
 permissions:
   contents: read
@@ -81,6 +82,12 @@ jobs:
           extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
           tools: composer:v2
           coverage: none
+
+      - name: Prepare runner-local Laravel environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch .env
 
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
