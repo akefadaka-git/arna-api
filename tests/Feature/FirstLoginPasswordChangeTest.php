@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Auth\Models\DeviceSession;
+use MaaleArna\Arna\Core\Auth\Services\DeviceSessionService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -80,11 +82,17 @@ final class FirstLoginPasswordChangeTest extends TestCase
         Config::set('session.connection', null);
         Config::set('session.table', 'sessions');
 
+        $tenant = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create([
             'password' => Hash::make('Arna@2019'),
             'must_change_password' => true,
+            'last_login_at' => now(),
+            'default_tenant_id' => $tenant->id,
         ]);
+        $user->tenants()->attach($tenant->id);
         $token = $user->createToken('first-login-existing-token');
+        $deviceSessionId = $this->enrollAndroidDevice($user, $tenant->id, 'first-login-password-change-device');
+        $this->createPendingStepUpState($user);
         DB::table('sessions')->insert([
             'id' => 'first-login-password-change-session',
             'user_id' => $user->id,
@@ -111,6 +119,17 @@ final class FirstLoginPasswordChangeTest extends TestCase
         $this->assertFalse(Hash::check('Arna@2019', $user->password));
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->accessToken->id]);
         $this->assertDatabaseMissing('sessions', ['id' => 'first-login-password-change-session']);
+        $revokedDevice = DeviceSession::query()->where('public_id', $deviceSessionId)->firstOrFail();
+        $this->assertNotNull($revokedDevice->revoked_at);
+        $this->assertNull($revokedDevice->personal_access_token_id);
+        $this->assertNull(app(DeviceSessionService::class)->resumeWithPin(
+            $user->fresh(),
+            $tenant->id,
+            'first-login-password-change-device',
+            '482951',
+        ));
+        $this->assertNotNull(DB::table('auth_step_up_challenges')->where('user_id', $user->id)->value('consumed_at'));
+        $this->assertNotNull(DB::table('auth_step_up_grants')->where('user_id', $user->id)->value('consumed_at'));
     }
 
     #[Test]
@@ -132,11 +151,17 @@ final class FirstLoginPasswordChangeTest extends TestCase
         Config::set('session.table', 'sessions');
         Config::set('arna_security.initial_temporary_password', 'Arna@2019');
 
+        $tenant = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create([
             'password' => Hash::make('OldIndividualPassword!2026'),
             'must_change_password' => false,
+            'last_login_at' => now(),
+            'default_tenant_id' => $tenant->id,
         ]);
+        $user->tenants()->attach($tenant->id);
         $token = $user->createToken('existing-session');
+        $deviceSessionId = $this->enrollAndroidDevice($user, $tenant->id, 'first-login-bulk-reset-device');
+        $this->createPendingStepUpState($user);
 
         DB::table('sessions')->insert([
             'id' => 'first-login-reset-test-session',
@@ -160,6 +185,67 @@ final class FirstLoginPasswordChangeTest extends TestCase
         $this->assertFalse(Hash::check('OldIndividualPassword!2026', $user->password));
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->accessToken->id]);
         $this->assertDatabaseMissing('sessions', ['id' => 'first-login-reset-test-session']);
+        $revokedDevice = DeviceSession::query()->where('public_id', $deviceSessionId)->firstOrFail();
+        $this->assertNotNull($revokedDevice->revoked_at);
+        $this->assertNull($revokedDevice->personal_access_token_id);
+        $this->assertNull(app(DeviceSessionService::class)->resumeWithPin(
+            $user->fresh(),
+            $tenant->id,
+            'first-login-bulk-reset-device',
+            '482951',
+        ));
+        $this->assertNotNull(DB::table('auth_step_up_challenges')->where('user_id', $user->id)->value('consumed_at'));
+        $this->assertNotNull(DB::table('auth_step_up_grants')->where('user_id', $user->id)->value('consumed_at'));
+    }
+
+    private function enrollAndroidDevice(User $user, int $tenantId, string $installationId): string
+    {
+        $service = app(DeviceSessionService::class);
+        $token = $user->createToken(
+            DeviceSessionService::MOBILE_TOKEN_NAME,
+            [DeviceSessionService::MOBILE_ABILITY],
+            now()->addDays(7),
+        );
+        $session = new DeviceSession();
+        $session->tenant_id = $tenantId;
+        $session->installation_hash = $service->installationHash($installationId);
+        $session->platform = 'android';
+        $session->last_seen_at = now();
+        $session->expires_at = now()->addDays(7);
+        $session->personal_access_token_id = $token->accessToken->getKey();
+        $session->user()->associate($user);
+        $session->save();
+        $service->enrollPin($user, $session->public_id, '482951');
+
+        return $session->public_id;
+    }
+
+    private function createPendingStepUpState(User $user): void
+    {
+        DB::table('auth_step_up_challenges')->insert([
+            'user_id' => $user->getKey(),
+            'tenant_id' => $user->default_tenant_id,
+            'action' => 'finance.payment.approve',
+            'channel' => 'totp',
+            'challenge_hash' => hash('sha256', 'first-login-challenge-'.$user->getKey()),
+            'context_hash' => hash('sha256', 'first-login-context-'.$user->getKey()),
+            'code_hash' => Hash::make('123456'),
+            'expires_at' => now()->addMinutes(5),
+            'attempts' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('auth_step_up_grants')->insert([
+            'user_id' => $user->getKey(),
+            'tenant_id' => $user->default_tenant_id,
+            'action' => 'finance.payment.approve',
+            'grant_hash' => hash('sha256', 'first-login-grant-'.$user->getKey()),
+            'context_hash' => hash('sha256', 'first-login-grant-context-'.$user->getKey()),
+            'verified_factor_groups' => json_encode(['totp'], JSON_THROW_ON_ERROR),
+            'expires_at' => now()->addMinutes(5),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     #[Test]
