@@ -84,6 +84,15 @@ final class FirstLoginPasswordChangeTest extends TestCase
             'password' => Hash::make('Arna@2019'),
             'must_change_password' => true,
         ]);
+        $token = $user->createToken('first-login-existing-token');
+        DB::table('sessions')->insert([
+            'id' => 'first-login-password-change-session',
+            'user_id' => $user->id,
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'phpunit',
+            'payload' => 'first-login-session-payload',
+            'last_activity' => time(),
+        ]);
 
         $this->actingAs($user, 'sanctum')
             ->postJson('/api/auth/password/change', [
@@ -100,6 +109,8 @@ final class FirstLoginPasswordChangeTest extends TestCase
         $this->assertFalse((bool) $user->must_change_password);
         $this->assertTrue(Hash::check('New@26', $user->password));
         $this->assertFalse(Hash::check('Arna@2019', $user->password));
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->accessToken->id]);
+        $this->assertDatabaseMissing('sessions', ['id' => 'first-login-password-change-session']);
     }
 
     #[Test]
