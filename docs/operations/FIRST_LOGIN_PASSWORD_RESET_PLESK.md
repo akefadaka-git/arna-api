@@ -64,7 +64,7 @@ Use the Plesk Laravel/Artisan interface if enabled. Otherwise create a one-time 
 - Users sign in with their existing email/username and the temporary password communicated to them.
 - The API permits only current-user bootstrap, logout, and the password-change endpoint while the flag is set. Other authenticated API routes return `AUTH_PASSWORD_CHANGE_REQUIRED`.
 - The App directs users to the bilingual first-login password page.
-- Each user must choose a new personal password of at least 12 characters and confirm it.
+- Each user must choose a new personal password of at least 6 characters and confirm it.
 - Successful replacement revokes remaining tokens and database sessions. The user is returned to login and must sign in again using the new password.
 
 ## Safety and scope
