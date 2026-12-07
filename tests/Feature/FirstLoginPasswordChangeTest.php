@@ -66,6 +66,20 @@ final class FirstLoginPasswordChangeTest extends TestCase
     #[Test]
     public function first_login_password_change_updates_password_and_clears_the_flag(): void
     {
+        if (! Schema::hasTable('sessions')) {
+            Schema::create('sessions', function (Blueprint $table): void {
+                $table->string('id')->primary();
+                $table->foreignId('user_id')->nullable()->index();
+                $table->string('ip_address', 45)->nullable();
+                $table->text('user_agent')->nullable();
+                $table->longText('payload');
+                $table->integer('last_activity')->index();
+            });
+        }
+        Config::set('session.driver', 'database');
+        Config::set('session.connection', null);
+        Config::set('session.table', 'sessions');
+
         $user = User::factory()->create([
             'password' => Hash::make('Arna@2019'),
             'must_change_password' => true,
