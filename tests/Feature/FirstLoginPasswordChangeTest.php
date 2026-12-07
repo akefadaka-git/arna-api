@@ -88,8 +88,8 @@ final class FirstLoginPasswordChangeTest extends TestCase
         $this->actingAs($user, 'sanctum')
             ->postJson('/api/auth/password/change', [
                 'current_password' => 'Arna@2019',
-                'password' => 'MaaleArna!Secure2026',
-                'password_confirmation' => 'MaaleArna!Secure2026',
+                'password' => 'New@26',
+                'password_confirmation' => 'New@26',
             ])
             ->assertOk()
             ->assertJsonPath('data.must_change_password', false)
@@ -98,7 +98,7 @@ final class FirstLoginPasswordChangeTest extends TestCase
         $user->refresh();
 
         $this->assertFalse((bool) $user->must_change_password);
-        $this->assertTrue(Hash::check('MaaleArna!Secure2026', $user->password));
+        $this->assertTrue(Hash::check('New@26', $user->password));
         $this->assertFalse(Hash::check('Arna@2019', $user->password));
     }
 
@@ -152,6 +152,58 @@ final class FirstLoginPasswordChangeTest extends TestCase
     }
 
     #[Test]
+    public function a_six_character_new_password_is_accepted(): void
+    {
+        if (! Schema::hasTable('sessions')) {
+            Schema::create('sessions', function (Blueprint $table): void {
+                $table->string('id')->primary();
+                $table->foreignId('user_id')->nullable()->index();
+                $table->string('ip_address', 45)->nullable();
+                $table->text('user_agent')->nullable();
+                $table->longText('payload');
+                $table->integer('last_activity')->index();
+            });
+        }
+        Config::set('session.driver', 'database');
+        Config::set('session.connection', null);
+        Config::set('session.table', 'sessions');
+
+        $user = User::factory()->create([
+            'password' => Hash::make('Arna@2019'),
+            'must_change_password' => true,
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/auth/password/change', [
+                'current_password' => 'Arna@2019',
+                'password' => 'New@26',
+                'password_confirmation' => 'New@26',
+            ])
+            ->assertOk();
+
+        $user->refresh();
+        $this->assertTrue(Hash::check('New@26', $user->password));
+    }
+
+    #[Test]
+    public function passwords_shorter_than_six_characters_are_rejected(): void
+    {
+        $user = User::factory()->create([
+            'password' => Hash::make('Arna@2019'),
+            'must_change_password' => true,
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/auth/password/change', [
+                'current_password' => 'Arna@2019',
+                'password' => 'Ab@12',
+                'password_confirmation' => 'Ab@12',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['password']);
+    }
+
+    #[Test]
     public function incorrect_temporary_password_does_not_change_account_credentials(): void
     {
         $user = User::factory()->create([
@@ -162,8 +214,8 @@ final class FirstLoginPasswordChangeTest extends TestCase
         $this->actingAs($user, 'sanctum')
             ->postJson('/api/auth/password/change', [
                 'current_password' => 'incorrect',
-                'password' => 'MaaleArna!Secure2026',
-                'password_confirmation' => 'MaaleArna!Secure2026',
+                'password' => 'New@26',
+                'password_confirmation' => 'New@26',
             ])
             ->assertUnprocessable()
             ->assertJsonPath('error.code', 'AUTH_INVALID_CREDENTIALS');
