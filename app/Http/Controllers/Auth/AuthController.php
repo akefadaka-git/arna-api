@@ -195,7 +195,7 @@ final class AuthController extends Controller
         $response = response()->json([
             'success' => true,
             'data'    => [
-                'user'       => $result['user']->only(['id', 'name', 'email', 'locale', 'default_tenant_id']),
+                'user'       => $result['user']->only(['id', 'name', 'email', 'locale', 'default_tenant_id', 'must_change_password']),
                 'token'      => $mobileSession['token'] ?? $result['token'],
                 'token_type' => 'Bearer',
                 ...($mobileSession !== null ? ['session_id' => $mobileSession['session_id'], 'expires_at' => $mobileSession['expires_at']] : []),
@@ -603,7 +603,7 @@ final class AuthController extends Controller
 
             // Contact and authentication.
             'email'               => ['required', 'string', 'email', 'max:255'],
-            'password'            => ['required', 'string', 'min:8', 'confirmed'],
+            'password'            => ['required', 'string', 'min:6', 'confirmed'],
             'locale'              => ['sometimes', 'string', 'in:am,en'],
             'tenant_id'           => ['sometimes', 'integer', 'exists:tenants,id'],
             'remember'            => ['sometimes', 'boolean'],
@@ -1022,7 +1022,7 @@ final class AuthController extends Controller
             'authenticator' => ['required', 'string', 'in:otp,google_authenticator'],
             'code' => ['required', 'string', 'min:6', 'max:64', 'regex:/^[A-Za-z0-9]{6,64}$/'],
             'challenge_token' => ['required_if:authenticator,otp', 'nullable', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', 'min:6', 'confirmed'],
         ]);
 
         $identifier = trim((string) ($validated['identifier'] ?? $validated['email'] ?? ''));
@@ -1057,7 +1057,7 @@ final class AuthController extends Controller
             ]);
         }
 
-        $user->forceFill(['password' => Hash::make($validated['password'])])->save();
+        $user->forceFill(['password' => Hash::make($validated['password']), 'must_change_password' => false, 'password_changed_at' => now()])->save();
         app(DeviceSessionService::class)->revokeAllForUser($user, 'password_recovery');
 
         Log::info('Password recovery completed', [
@@ -1169,8 +1169,8 @@ final class AuthController extends Controller
         $validated = $request->validate([
             'email' => ['required', 'string', 'email', 'max:255'],
             'token' => ['required', 'string', 'max:255'],
-            'password' => ['required', 'string', 'min:12', 'confirmed'],
-            'password_confirmation' => ['required', 'string', 'min:12'],
+            'password' => ['required', 'string', 'min:6', 'confirmed'],
+            'password_confirmation' => ['required', 'string', 'min:6'],
         ]);
 
         $normalizedEmail = strtolower(trim($validated['email']));
@@ -1193,7 +1193,7 @@ final class AuthController extends Controller
                 'password_confirmation' => $validated['password_confirmation'],
             ],
             function (CoreUser $user, string $password): void {
-                $user->forceFill(['password' => Hash::make($password)])->save();
+                $user->forceFill(['password' => Hash::make($password), 'must_change_password' => false, 'password_changed_at' => now()])->save();
                 $user->recordPasswordChange();
                 app(DeviceSessionService::class)->revokeAllForUser($user, 'administrator_password_recovery');
             },

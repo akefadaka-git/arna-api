@@ -77,6 +77,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\FirstLoginPasswordController;
+use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\FileController;
@@ -295,7 +297,11 @@ Route::post('/verify-email/resend', [AuthController::class, 'resendVerificationE
 // `tenant.membership` middleware, NOT here.
 // =============================================================================
 
-Route::middleware(['auth:sanctum'])->group(static function (): void {
+Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static function (): void {
+
+    Route::post('/auth/password/change', [FirstLoginPasswordController::class, 'change'])
+        ->middleware('throttle:5,1')
+        ->name('api.auth.password.change');
 
     Route::get('/auth/sessions', [AuthController::class, 'deviceSessions'])
         ->name('api.auth.sessions.index');
@@ -495,6 +501,7 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
                 'email'             => $user->email,
                 'locale'            => $user->locale,
                 'default_tenant_id' => $user->default_tenant_id,
+                'must_change_password' => (bool) $user->must_change_password,
                 'tenants'           => $user->tenants->pluck('slug'),
                 'roles'             => $user->roles->pluck('slug'),
                 'permissions'       => $permissionSlugs,
@@ -533,7 +540,7 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
 // =============================================================================
 // Corporate Site CMS Administration — platform-wide, permission-gated
 // =============================================================================
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:public-content.review'])
     ->prefix('admin/corporate-site/pages')
     ->name('api.admin.corporate-site.pages.')
     ->group(static function (): void {
@@ -549,7 +556,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
 
 
 // Public website layout manager — authenticated, permission-gated.
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:public-content.review'])
     ->prefix('admin/corporate-site/layout')
     ->name('api.admin.corporate-site.layout.')
     ->group(static function (): void {
@@ -563,7 +570,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
     });
 
 // Corporate editorial entries and contact-inquiry administration.
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:public-content.review'])
     ->prefix('admin/corporate-site')
     ->name('api.admin.corporate-site.')
     ->group(static function (): void {
@@ -582,7 +589,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
 // =============================================================================
 // Public Content Administration — platform-wide, permission-gated
 // =============================================================================
-Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:public-content.review'])
     ->prefix('admin/public-content')
     ->name('api.admin.public-content.')
     ->group(static function (): void {
@@ -615,7 +622,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:public-content.review'])
 // `AuthorizationFailureEvent` pipeline (see LogAuthorizationFailureListener).
 // =============================================================================
 
-Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function (): void {
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])->group(static function (): void {
 
     // Read-only Executive Overview; the controller enforces the frozen role audience
     // and independently authorizes each Finance widget against the current tenant.
@@ -797,7 +804,7 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function 
  * Organization domain — tenant membership is necessary but not sufficient;
  * each operation also checks an explicit domain permission and tenant boundary.
  */
-Route::middleware(['auth:sanctum', 'tenant.membership'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])
     ->prefix('organization')
     ->name('api.organization.')
     ->group(static function (): void {
@@ -842,7 +849,7 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])
 
 // Admin audit and security investigation — read-only audit trail plus
 // explicitly audited security-event resolution. All reads and writes are tenant-bound.
-Route::middleware(['auth:sanctum', 'auth.permission:app.admin.access', 'tenant.membership'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access', 'tenant.membership'])
     ->prefix('admin')
     ->name('api.admin.audit-security.')
     ->group(static function (): void {
@@ -869,7 +876,7 @@ Route::middleware(['auth:sanctum', 'auth.permission:app.admin.access', 'tenant.m
 
 
 // D08 Task & Work Management — the authoritative task lifecycle owner.
-Route::middleware(['auth:sanctum', 'tenant.membership'])->prefix('/tasks')->name('api.tasks.')->group(static function (): void {
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])->prefix('/tasks')->name('api.tasks.')->group(static function (): void {
     $controller = \MaaleArna\Arna\Core\Domains\Task\Http\Controllers\TaskController::class;
 
     Route::get('/', [$controller, 'index'])->middleware('auth.permission:task.view')->name('index');
@@ -885,7 +892,7 @@ Route::middleware(['auth:sanctum', 'tenant.membership'])->prefix('/tasks')->name
 });
 
 // Calendar — authenticated tenant members with explicit Calendar capabilities.
-Route::middleware(['auth:sanctum', 'tenant.membership'])->group(static function (): void {
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])->group(static function (): void {
     // Calendar — tenant membership plus explicit Calendar capability checks.
     Route::prefix('/calendar')->name('api.calendar.')->group(static function (): void {
         $controller = \MaaleArna\Arna\Core\Calendar\Http\Controllers\CalendarController::class;

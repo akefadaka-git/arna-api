@@ -394,43 +394,54 @@ final class DeviceSessionService
      */
     public function revokeAllForUser(User $user, string $reason = 'security_event'): void
     {
-        DB::transaction(function () use ($user, $reason): void {
-            $sessions = DeviceSession::query()
+        $connection = $user->getConnection();
+        $sessionDriver = (string) config('session.driver');
+        $sessionTable = (string) config('session.table', 'sessions');
+        $sessionConnection = DB::connection(config('session.connection'));
+
+        if ($sessionDriver === 'database' && $sessionConnection->getName() !== $connection->getName()) {
+            throw new \RuntimeException('Database sessions must share the user connection for atomic credential revocation.');
+        }
+
+        $connection->transaction(function () use ($user, $reason, $connection, $sessionDriver, $sessionTable): void {
+            $sessions = DeviceSession::on($connection->getName())
                 ->where('user_type', $user->getMorphClass())
                 ->where('user_id', $user->getKey())
                 ->whereNull('revoked_at')
                 ->lockForUpdate()
                 ->get();
 
-            $tokenIds = $sessions->pluck('personal_access_token_id')->filter()->values()->all();
-
             if ($sessions->isNotEmpty()) {
-                DeviceSession::query()->whereIn('id', $sessions->pluck('id'))->update([
-                    'personal_access_token_id' => null,
-                    'revoked_at' => now(),
-                    'revocation_reason' => substr($reason, 0, 64),
-                    'updated_at' => now(),
-                ]);
+                DeviceSession::on($connection->getName())
+                    ->whereIn('id', $sessions->pluck('id'))
+                    ->update([
+                        'personal_access_token_id' => null,
+                        'revoked_at' => now(),
+                        'revocation_reason' => substr($reason, 0, 64),
+                        'updated_at' => now(),
+                    ]);
             }
 
-            if ($tokenIds !== []) {
-                PersonalAccessToken::query()->whereIn('id', $tokenIds)->delete();
+            $schema = Schema::connection($connection->getName());
+            if ($schema->hasTable('personal_access_tokens')) {
+                $connection->table('personal_access_tokens')
+                    ->where('tokenable_type', $user->getMorphClass())
+                    ->where('tokenable_id', $user->getKey())
+                    ->delete();
             }
 
-            $user->tokens()->delete();
-
-            if (Schema::hasTable('auth_step_up_challenges')) {
-                DB::table('auth_step_up_challenges')->where('user_id', $user->getKey())
-                    ->whereNull('consumed_at')->update(['consumed_at' => now(), 'updated_at' => now()]);
+            foreach (['auth_step_up_challenges', 'auth_step_up_grants'] as $table) {
+                if ($schema->hasTable($table)) {
+                    $connection->table($table)->where('user_id', $user->getKey())
+                        ->whereNull('consumed_at')
+                        ->update(['consumed_at' => now(), 'updated_at' => now()]);
+                }
             }
 
-            if (Schema::hasTable('auth_step_up_grants')) {
-                DB::table('auth_step_up_grants')->where('user_id', $user->getKey())
-                    ->whereNull('consumed_at')->update(['consumed_at' => now(), 'updated_at' => now()]);
-            }
-
-            if (Schema::hasTable('sessions')) {
-                DB::table('sessions')->where('user_id', $user->getKey())->delete();
+            if ($sessionDriver === 'database'
+                && $schema->hasTable($sessionTable)
+                && $schema->hasColumn($sessionTable, 'user_id')) {
+                $connection->table($sessionTable)->where('user_id', $user->getKey())->delete();
             }
 
             foreach ($sessions as $session) {
