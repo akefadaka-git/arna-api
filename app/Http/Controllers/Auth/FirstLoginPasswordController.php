@@ -82,16 +82,8 @@ final class FirstLoginPasswordController extends Controller
                 'remember_token' => Str::random(60),
             ])->save();
 
-            if ($connection->getSchemaBuilder()->hasTable('personal_access_tokens')) {
-                $connection->table('personal_access_tokens')
-                    ->where('tokenable_type', $locked->getMorphClass())
-                    ->where('tokenable_id', $locked->getKey())
-                    ->delete();
-            }
-
-            if ($sessionDriver === 'database') {
-                $connection->table($sessionTable)->where('user_id', $locked->getKey())->delete();
-            }
+            app(\MaaleArna\Arna\Core\Auth\Services\DeviceSessionService::class)
+                ->revokeAllForUser($locked, 'first_login_password_change');
         });
 
         return response()->json([
