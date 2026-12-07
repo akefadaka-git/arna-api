@@ -22,8 +22,8 @@ final class ResetAllUserPasswordsForFirstLogin extends Command
     {
         $password = (string) config('arna_security.initial_temporary_password', '');
 
-        if (strlen($password) < 8) {
-            $this->error('Set ARNA_INITIAL_TEMP_PASSWORD in the protected Plesk environment to a value of at least 8 characters. No accounts were changed.');
+        if (strlen($password) < 6) {
+            $this->error('Set ARNA_INITIAL_TEMP_PASSWORD in the protected Plesk environment to a value of at least 6 characters. No accounts were changed.');
             return self::FAILURE;
         }
 
