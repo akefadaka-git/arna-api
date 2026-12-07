@@ -531,8 +531,7 @@ final class TenantResolutionTest extends TestCase
                     }
 
                     return array_key_exists('tenant_id', $payload)
-                        && array_key_exists('connection', $payload)
-                        && array_key_exists('database', $payload);
+                        && count($payload) === 1;
                 }
             ));
 
