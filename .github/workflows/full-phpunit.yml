@@ -98,12 +98,34 @@ jobs:
       - name: Generate Laravel package manifest
         run: php artisan package:discover --ansi
 
+      - name: PHP syntax-check production configuration and tenant-context code
+        shell: bash
+        run: |
+          set -euo pipefail
+          php_files=(
+            "config/database.php"
+            "arna_core/src/Exceptions/CoreException.php"
+            "arna_core/src/Exceptions/TenantException.php"
+            "arna_core/src/Tenancy/Services/TenantContextService.php"
+            "arna_core/src/Tenancy/Middleware/TenantContextMiddleware.php"
+            "tests/Unit/TenantContextServiceTest.php"
+          )
+          for php_file in "${php_files[@]}"; do
+            test -f "$php_file"
+            php -l "$php_file"
+          done
+          if grep -Eq '^[[:space:]]*use[[:space:]]+PDO[[:space:]]*;' config/database.php; then
+            echo "::error::config/database.php contains an ineffective global PDO import"
+            exit 1
+          fi
+
       - name: Run affected regression suites first
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p storage/logs
           test_files=(
+            "tests/Unit/TenantContextServiceTest.php"
             "tests/Feature/CalendarAppointmentBookingTest.php"
             "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
             "tests/Feature/DocumentsWorkflowAuthorizationCatalogueTest.php"
