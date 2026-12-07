@@ -250,6 +250,12 @@ Route::post('/password/reset', [AuthController::class, 'resetPassword'])
     ->middleware('throttle:5,1')
     ->name('api.auth.password.reset');
 
+// Administrator-assisted password recovery redemption is public by design:
+// possession of the expiring, single-use broker token is the proof.
+Route::post('/password/admin-recovery', [AuthController::class, 'completeAdministratorRecovery'])
+    ->middleware('throttle:5,10')
+    ->name('api.auth.admin.password-recovery.complete');
+
 // -----------------------------------------------------------------------------
 // Email Verification
 // -----------------------------------------------------------------------------
@@ -261,6 +267,7 @@ Route::post('/password/reset', [AuthController::class, 'resetPassword'])
  * which is included in the verification link sent to the user.
  */
 Route::get('/verify-email/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+    ->middleware(['signed', 'throttle:10,1'])
     ->name('api.auth.verify-email');
 
 /**
@@ -305,6 +312,13 @@ Route::middleware(['auth:sanctum'])->group(static function (): void {
     Route::post('/auth/step-up/verify', [AuthController::class, 'verifyStepUpChallenge'])
         ->middleware('throttle:5,1')
         ->name('api.auth.step-up.verify');
+
+    // Administrator-assisted recovery is limited to platform super-admins.
+    // The controller consumes a target-bound, single-use critical-action grant.
+    Route::post('/admin/users/{userId}/password-recovery-token', [AuthController::class, 'issueAdministratorRecoveryToken'])
+        ->whereNumber('userId')
+        ->middleware(['auth.role:super_admin', 'throttle:3,10'])
+        ->name('api.auth.admin.password-recovery.issue');
 
     Route::post('/auth/device-pin/enroll', [AuthController::class, 'enrollDevicePin'])
         ->middleware('auth.step_up:identity_change')
