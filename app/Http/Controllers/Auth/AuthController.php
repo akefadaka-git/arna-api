@@ -603,7 +603,7 @@ final class AuthController extends Controller
 
             // Contact and authentication.
             'email'               => ['required', 'string', 'email', 'max:255'],
-            'password'            => ['required', 'string', 'min:8', 'confirmed'],
+            'password'            => ['required', 'string', 'min:6', 'confirmed'],
             'locale'              => ['sometimes', 'string', 'in:am,en'],
             'tenant_id'           => ['sometimes', 'integer', 'exists:tenants,id'],
             'remember'            => ['sometimes', 'boolean'],
@@ -1022,7 +1022,7 @@ final class AuthController extends Controller
             'authenticator' => ['required', 'string', 'in:otp,google_authenticator'],
             'code' => ['required', 'string', 'min:6', 'max:64', 'regex:/^[A-Za-z0-9]{6,64}$/'],
             'challenge_token' => ['required_if:authenticator,otp', 'nullable', 'string', 'size:64', 'regex:/^[a-f0-9]{64}$/'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', 'min:6', 'confirmed'],
         ]);
 
         $identifier = trim((string) ($validated['identifier'] ?? $validated['email'] ?? ''));
@@ -1169,8 +1169,8 @@ final class AuthController extends Controller
         $validated = $request->validate([
             'email' => ['required', 'string', 'email', 'max:255'],
             'token' => ['required', 'string', 'max:255'],
-            'password' => ['required', 'string', 'min:12', 'confirmed'],
-            'password_confirmation' => ['required', 'string', 'min:12'],
+            'password' => ['required', 'string', 'min:6', 'confirmed'],
+            'password_confirmation' => ['required', 'string', 'min:6'],
         ]);
 
         $normalizedEmail = strtolower(trim($validated['email']));
