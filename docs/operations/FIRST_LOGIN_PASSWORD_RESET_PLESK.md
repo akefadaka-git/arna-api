@@ -28,13 +28,21 @@ Use the Plesk Laravel/Artisan interface if enabled. Otherwise create a one-time 
    php artisan config:cache
    ```
 
-3. Run the dry-run first. This reports the number of non-deleted accounts that will be affected and makes no changes:
+3. Run the pending API migrations through Plesk before resetting accounts:
+
+   ```sh
+   php artisan migrate --force
+   ```
+
+   Confirm that `2026_12_07_000001_add_must_change_password_to_users_table` appears as migrated.
+
+4. Run the dry-run first. This reports the number of non-deleted accounts that will be affected and makes no changes:
 
    ```sh
    php artisan arna:users:reset-passwords-for-first-login
    ```
 
-4. Verify the target application/database and the dry-run count. Then execute exactly once:
+5. Verify the target application/database and the dry-run count. Then execute exactly once:
 
    ```sh
    php artisan arna:users:reset-passwords-for-first-login --apply --force
@@ -42,14 +50,14 @@ Use the Plesk Laravel/Artisan interface if enabled. Otherwise create a one-time 
 
    `--apply` is required to mutate accounts. `--force` skips the interactive confirmation for a Plesk scheduled task. The command hashes the temporary password with Laravel's configured hasher, marks every non-deleted account as requiring a password change, clears the password-change timestamp, rotates remember tokens, deletes Sanctum tokens, deletes database browser sessions, and invalidates outstanding password-reset tokens. It prints counts only, never the password or hash.
 
-5. Immediately remove `ARNA_INITIAL_TEMP_PASSWORD` from the Plesk environment and refresh configuration cache again:
+6. Immediately remove `ARNA_INITIAL_TEMP_PASSWORD` from the Plesk environment and refresh configuration cache again:
 
    ```sh
    php artisan config:clear
    php artisan config:cache
    ```
 
-6. Remove the one-time scheduled task if one was created. Do not rerun the bulk reset after users begin choosing their individual passwords.
+7. Remove the one-time scheduled task if one was created. Do not rerun the bulk reset after users begin choosing their individual passwords.
 
 ## User login behavior
 
