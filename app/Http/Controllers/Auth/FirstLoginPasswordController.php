@@ -50,15 +50,22 @@ final class FirstLoginPasswordController extends Controller
         $sessionDriver = (string) config('session.driver');
         $sessionTable = (string) config('session.table', 'sessions');
         $connection = $user->getConnection();
+        $sessionConnection = DB::connection(config('session.connection'));
 
-        if ($sessionDriver === 'database') {
-            $sessionSchema = Schema::connection($connection->getName());
-            if (! $sessionSchema->hasTable($sessionTable) || ! $sessionSchema->hasColumn($sessionTable, 'user_id')) {
-                return response()->json(['success' => false, 'error' => [
-                    'code' => 'AUTH_SESSION_REVOCATION_UNAVAILABLE',
-                    'message' => 'The session store is not ready for secure password replacement.',
-                ]], 503);
-            }
+        if ($sessionDriver !== 'database'
+            || $sessionConnection->getName() !== $connection->getName()) {
+            return response()->json(['success' => false, 'error' => [
+                'code' => 'AUTH_SESSION_REVOCATION_UNAVAILABLE',
+                'message' => 'Database-backed sessions on the user database are required for secure password replacement.',
+            ]], 503);
+        }
+
+        $sessionSchema = Schema::connection($sessionConnection->getName());
+        if (! $sessionSchema->hasTable($sessionTable) || ! $sessionSchema->hasColumn($sessionTable, 'user_id')) {
+            return response()->json(['success' => false, 'error' => [
+                'code' => 'AUTH_SESSION_REVOCATION_UNAVAILABLE',
+                'message' => 'The session store is not ready for secure password replacement.',
+            ]], 503);
         }
 
         $connection->transaction(function () use ($user, $validated, $connection, $sessionDriver, $sessionTable): void {
