@@ -55,9 +55,12 @@ final class FirstPartySpaOriginTest extends TestCase
         $this->assertFalse($this->requestFrom('https://finance.maalearna.com.et'));
     }
 
-    public function test_public_site_is_excluded_from_cors_and_sanctum_configuration(): void
+    public function test_public_site_can_call_public_api_but_is_excluded_from_sanctum_stateful_auth(): void
     {
-        $this->assertNotContains('https://www.maalearna.com.et', config('cors.allowed_origins', []));
+        // CORS permits the public website to read public API content.
+        // Sanctum stateful authentication remains restricted to the four
+        // authenticated SPA hosts; this does not grant public SSO.
+        $this->assertContains('https://www.maalearna.com.et', config('cors.allowed_origins', []));
         $this->assertNotContains('www.maalearna.com.et', config('sanctum.stateful', []));
     }
 
