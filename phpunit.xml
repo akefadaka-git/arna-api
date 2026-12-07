@@ -250,7 +250,7 @@
             ================================================================
         -->
         <env name="BCRYPT_ROUNDS"            value="4"/>
-        <env name="SANCTUM_STATEFUL_DOMAINS" value="localhost,127.0.0.1,api.maalearna.test"/>
+        <env name="SANCTUM_STATEFUL_DOMAINS" value="app.maalearna.com.et,portal.maalearna.com.et,admin.maalearna.com.et,finance.maalearna.com.et,localhost,127.0.0.1,api.maalearna.test"/>
         <env name="SANCTUM_TOKEN_PREFIX"     value=""/>
         <env name="SESSION_LIFETIME"         value="120"/>
 
