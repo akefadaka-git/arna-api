@@ -5,7 +5,7 @@ name: ARNA isolated online voting MySQL lifecycle
 
 on:
   push:
-    branches: [a3/online-voting-isolated]
+    branches: [a3/online-voting-isolated, a3/board-election-current-main-integration]
     paths:
       - "arna_core/src/Domains/Governance/Tests/Database/Migrations/2026_12_05_100000_create_governance_online_voting_test_tables.php"
       - "arna_core/src/Domains/Governance/Services/GovernanceOnlineVotingTestService.php"
@@ -13,6 +13,7 @@ on:
       - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceOnlineVotingTestController.php"
       - "arna_core/src/Domains/Governance/Routes/api.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceOnlineVotingTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceOnlineVotingConcurrencyTest.php"
       - ".github/workflows/arna-online-voting-isolated-mysql.yml"
   pull_request:
     branches: [a3/board-election-current-main-integration]
@@ -23,6 +24,7 @@ on:
       - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceOnlineVotingTestController.php"
       - "arna_core/src/Domains/Governance/Routes/api.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceOnlineVotingTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceOnlineVotingConcurrencyTest.php"
       - ".github/workflows/arna-online-voting-isolated-mysql.yml"
 
 permissions:
@@ -74,5 +76,7 @@ jobs:
           php -r 'if (getenv("APP_ENV") !== "testing" || getenv("ARNA_ONLINE_VOTING_TEST_ENABLED") !== "true") exit(1);'
       - name: Run complete clean MySQL migrations
         run: php artisan migrate --force -vvv
-      - name: Run synthetic online voting lifecycle tests
+      - name: Run online voting service lifecycle tests
         run: vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceOnlineVotingTest.php
+      - name: Run actual-service MySQL concurrency race
+        run: vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceOnlineVotingConcurrencyTest.php
