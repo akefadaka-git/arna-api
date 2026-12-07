@@ -128,6 +128,12 @@ final class FirstLoginPasswordChangeTest extends TestCase
             'first-login-password-change-device',
             '482951',
         ));
+        $this->postJson('/api/login/pin', [
+            'identifier' => $user->email,
+            'pin' => '482951',
+            'device_installation_id' => 'first-login-password-change-device',
+            'tenant_id' => $tenant->id,
+        ])->assertUnauthorized()->assertJsonPath('error.code', 'AUTH_INVALID_CREDENTIALS');
         $this->assertNotNull(DB::table('auth_step_up_challenges')->where('user_id', $user->id)->value('consumed_at'));
         $this->assertNotNull(DB::table('auth_step_up_grants')->where('user_id', $user->id)->value('consumed_at'));
     }
@@ -194,6 +200,12 @@ final class FirstLoginPasswordChangeTest extends TestCase
             'first-login-bulk-reset-device',
             '482951',
         ));
+        $this->postJson('/api/login/pin', [
+            'identifier' => $user->email,
+            'pin' => '482951',
+            'device_installation_id' => 'first-login-bulk-reset-device',
+            'tenant_id' => $tenant->id,
+        ])->assertUnauthorized()->assertJsonPath('error.code', 'AUTH_INVALID_CREDENTIALS');
         $this->assertNotNull(DB::table('auth_step_up_challenges')->where('user_id', $user->id)->value('consumed_at'));
         $this->assertNotNull(DB::table('auth_step_up_grants')->where('user_id', $user->id)->value('consumed_at'));
     }
