@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Tests\\Feature;
+namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Feature;
 
-use Illuminate\\Foundation\\Testing\\DatabaseMigrations;
-use Illuminate\\Support\\Facades\\DB;
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\GovernanceOnlineVotingTestService;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceOnlineVotingTestService;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Tests\TestCase;
 
 final class GovernanceOnlineVotingConcurrencyTest extends TestCase
 {
@@ -121,10 +121,10 @@ final class GovernanceOnlineVotingConcurrencyTest extends TestCase
                 $workerSocket = $pair[1];
 
                 try {
-                    fwrite($workerSocket, "READY\\n");
+                    fwrite($workerSocket, "READY\n");
                     fflush($workerSocket);
                     if (trim((string) fgets($workerSocket)) !== 'GO') {
-                        throw new \\RuntimeException('Race barrier was not released.');
+                        throw new \RuntimeException('Race barrier was not released.');
                     }
 
                     $alias = 'online_vote_race_' . $index;
@@ -151,7 +151,7 @@ final class GovernanceOnlineVotingConcurrencyTest extends TestCase
                         'status' => 'rejected',
                         'reason' => $exception->getMessage(),
                     ];
-                } catch (\\Throwable $exception) {
+                } catch (\Throwable $exception) {
                     $payload = [
                         'status' => 'error',
                         'class' => get_class($exception),
@@ -159,7 +159,7 @@ final class GovernanceOnlineVotingConcurrencyTest extends TestCase
                     ];
                 }
 
-                fwrite($workerSocket, json_encode($payload, JSON_THROW_ON_ERROR) . "\\n");
+                fwrite($workerSocket, json_encode($payload, JSON_THROW_ON_ERROR) . "\n");
                 fflush($workerSocket);
                 fclose($workerSocket);
                 exit(0);
@@ -174,7 +174,7 @@ final class GovernanceOnlineVotingConcurrencyTest extends TestCase
             self::assertSame("READY", trim((string) fgets($worker['socket'])));
         }
         foreach ($workers as $worker) {
-            fwrite($worker['socket'], "GO\\n");
+            fwrite($worker['socket'], "GO\n");
             fflush($worker['socket']);
         }
 
