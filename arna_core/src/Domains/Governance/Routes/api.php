@@ -14,6 +14,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCo
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionAuthorityController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCommitteeAppointmentController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionController;
+use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionManualBallotController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMeetingAttendanceController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMeetingLifecycleController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController;
@@ -554,6 +555,31 @@ Route::name('api.governance.')->group(static function (): void {
     Route::post('/elections/{election}/candidates/{candidate}/eligibility-decision', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'decide'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidates.eligibility-decision');
 
+
+    // Physical stock/custody only; no voter issue or ballot-choice endpoint.
+    Route::get('/elections/{election}/manual-ballots', [GovernanceElectionManualBallotController::class, 'index'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.inventory.view')->name('elections.manual-ballots.index');
+    Route::post('/elections/{election}/manual-ballots/allocate', [GovernanceElectionManualBallotController::class, 'allocate'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.inventory.manage')->name('elections.manual-ballots.allocate');
+    Route::post('/elections/{election}/manual-ballots/{ballot}/issue', [GovernanceElectionManualBallotController::class, 'issue'])
+        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:governance.election.ballot.custody.manage')->name('elections.manual-ballots.issue');
+    Route::post('/elections/{election}/manual-ballots/{ballot}/return', [GovernanceElectionManualBallotController::class, 'returnUnused'])
+        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:governance.election.ballot.custody.manage')->name('elections.manual-ballots.return');
+    Route::post('/elections/{election}/manual-ballots/{ballot}/spoil', [GovernanceElectionManualBallotController::class, 'spoil'])
+        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:governance.election.ballot.custody.manage')->name('elections.manual-ballots.spoil');
+    Route::post('/elections/{election}/manual-ballots/{ballot}/replace', [GovernanceElectionManualBallotController::class, 'replace'])
+        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:governance.election.ballot.custody.manage')->name('elections.manual-ballots.replace');
+
+
+    // Synthetic online-voting prototype. Register no test endpoints outside APP_ENV=testing.
+    if (app()->environment('testing')) {
+        Route::post('/test/elections/{election}/online-voting/credentials', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceOnlineVotingTestController::class, 'issue'])
+            ->whereNumber('election')->middleware('auth.permission:governance.election.online_voting.issue')->name('elections.online-voting-test.credentials');
+        Route::post('/test/elections/{election}/online-voting/cast', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceOnlineVotingTestController::class, 'cast'])
+            ->whereNumber('election')->middleware('auth.permission:governance.election.online_voting.cast')->name('elections.online-voting-test.cast');
+        Route::post('/test/elections/{election}/online-voting/receipts/verify', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceOnlineVotingTestController::class, 'verify'])
+            ->whereNumber('election')->middleware('auth.permission:governance.election.online_voting.receipt.verify')->name('elections.online-voting-test.receipts.verify');
+    }
 
     // Election-specific proxy eligibility and single-channel entitlement reservation.
     Route::get('/elections/{election}/proxy-entitlements', [GovernanceElectionProxyEntitlementController::class, 'index'])

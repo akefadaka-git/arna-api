@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+// Regression coverage for signed verification and target-bound administrator recovery.
+
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
