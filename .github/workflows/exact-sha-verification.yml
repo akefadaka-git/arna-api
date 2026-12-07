@@ -190,6 +190,7 @@ jobs:
             local expected_sha256="$3"
             local file
             file="$(mktemp)"
+            # Bounded retries absorb transient transport resets; all response and digest assertions below remain mandatory.
             local response
             response="$(curl --fail --location --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --retry-max-time 100 --max-time 30 --output "$file" --write-out '%{http_code}|%{content_type}' "$url")"
             local status="${response%%|*}"
