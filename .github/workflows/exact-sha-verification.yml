@@ -191,7 +191,7 @@ jobs:
             local file
             file="$(mktemp)"
             local response
-            response="$(curl --fail --location --silent --show-error --max-time 30 --output "$file" --write-out '%{http_code}|%{content_type}' "$url")"
+            response="$(curl --fail --location --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --retry-max-time 100 --max-time 30 --output "$file" --write-out '%{http_code}|%{content_type}' "$url")"
             local status="${response%%|*}"
             local content_type="${response#*|}"
             test "$status" = "200"
