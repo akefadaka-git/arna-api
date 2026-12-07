@@ -29,8 +29,8 @@ final class FirstLoginPasswordController extends Controller
 
         $validated = $request->validate([
             'current_password' => ['required', 'string', 'max:255'],
-            'password' => ['required', 'string', 'min:12', 'confirmed', 'different:current_password'],
-            'password_confirmation' => ['required', 'string', 'min:12'],
+            'password' => ['required', 'string', 'min:6', 'confirmed', 'different:current_password'],
+            'password_confirmation' => ['required', 'string', 'min:6'],
         ]);
 
         if (! Hash::check($validated['current_password'], (string) $user->password)) {
