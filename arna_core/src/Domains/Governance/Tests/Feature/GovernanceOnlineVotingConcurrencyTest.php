@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Feature;
 
-use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceOnlineVotingTestService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
@@ -13,8 +12,6 @@ use Tests\TestCase;
 
 final class GovernanceOnlineVotingConcurrencyTest extends TestCase
 {
-    use DatabaseMigrations;
-
     private int $tenantId;
     private int $electionId;
     private int $shareholderId;
