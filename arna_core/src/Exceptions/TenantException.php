@@ -30,10 +30,9 @@ final class TenantException extends CoreException
         int $code = 0,
         ?Throwable $previous = null,
     ) {
-        // CoreException's second constructor argument is an integer exception
-        // code, not the public ARNA error identifier. Preserve both correctly.
-        parent::__construct($message, $code, $previous);
-        $this->setErrorCode($errorCode);
+        // Preserve CoreException's constructor contract:
+        // message, public error identifier, native exception code, previous.
+        parent::__construct($message, $errorCode, $code, $previous);
         $this->setHttpStatusCode($httpStatusCode);
     }
 
