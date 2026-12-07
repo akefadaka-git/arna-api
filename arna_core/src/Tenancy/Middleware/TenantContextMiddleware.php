@@ -134,6 +134,11 @@ final class TenantContextMiddleware
             $tenant = $isSubdomainSlug
                 ? $this->tenantContext->setTenantBySlug($subdomain)
                 : $this->tenantContext->setTenantById($tenantId);
+        } catch (TenantException $e) {
+            // Preserve typed infrastructure failures (notably HTTP 503) from
+            // TenantContextService; do not relabel them as tenant-not-found.
+            $this->tenantContext->clearTenant();
+            throw $e;
         } catch (\Throwable $e) {
             Log::error('Failed to set tenant context', [
                 $tenantIdentifierKey => $tenantId,
