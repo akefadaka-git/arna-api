@@ -400,7 +400,7 @@ final class DeviceSessionService
         $sessionConnection = DB::connection(config('session.connection'));
 
         if ($sessionDriver === 'database' && $sessionConnection->getName() !== $connection->getName()) {
-            throw new \\RuntimeException('Database sessions must share the user connection for atomic credential revocation.');
+            throw new \RuntimeException('Database sessions must share the user connection for atomic credential revocation.');
         }
 
         $connection->transaction(function () use ($user, $reason, $connection, $sessionDriver, $sessionTable): void {
