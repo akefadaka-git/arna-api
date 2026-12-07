@@ -101,11 +101,14 @@ final class ResetAllUserPasswordsForFirstLogin extends Command
                     $tokensRevoked += $userConnection->table('personal_access_tokens')
                         ->where('tokenable_type', $user->getMorphClass())
                         ->where('tokenable_id', $user->getKey())
-                        ->delete();
+                        ->count();
 
                     $sessionsRevoked += $userConnection->table($sessionTable)
                         ->where('user_id', $user->getKey())
-                        ->delete();
+                        ->count();
+
+                    app(\MaaleArna\Arna\Core\Auth\Services\DeviceSessionService::class)
+                        ->revokeAllForUser($user, 'first_login_password_reset');
 
                     $resetTokensDeleted += $userConnection->table('password_reset_tokens')
                         ->where('email', $user->email)
