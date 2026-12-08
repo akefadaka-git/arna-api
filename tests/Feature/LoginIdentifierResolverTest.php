@@ -348,4 +348,24 @@ final class LoginIdentifierResolverTest extends TestCase
         }
     }
 
+
+    #[Test]
+    public function username_resolves_through_active_default_tenant_when_request_omits_tenant(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'akefaayele@example.test',
+            'username' => 'akefa',
+            'default_tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $user->tenants()->attach($this->tenant->id, ['status' => 'active']);
+
+        $resolved = $this->resolver->resolve('akefa', null);
+
+        $this->assertNotNull($resolved);
+        $this->assertSame($user->id, $resolved['user']->id);
+        $this->assertSame($this->tenant->id, $resolved['tenant_id']);
+    }
+
+
 }
