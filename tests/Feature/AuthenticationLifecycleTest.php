@@ -215,7 +215,6 @@ final class AuthenticationLifecycleTest extends TestCase
     public function a_user_can_login_by_username_without_explicit_tenant_using_default_tenant(): void
     {
         $user = User::factory()->create([
-            'name' => 'Default Tenant Login',
             'email' => 'default-tenant-login@example.test',
             'username' => 'akefa',
             'password' => Hash::make('Password123!'),
