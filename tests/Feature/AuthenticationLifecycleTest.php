@@ -206,6 +206,42 @@ final class AuthenticationLifecycleTest extends TestCase
      *
      * @return void
      */
+    /**
+     * The actual login endpoint must resolve a username through the user's
+     * active default tenant when neither tenant_id nor trusted tenant context
+     * is supplied by the request.
+     */
+    #[Test]
+    public function a_user_can_login_by_username_without_explicit_tenant_using_default_tenant(): void
+    {
+        $user = User::factory()->create([
+            'name' => 'Default Tenant Login',
+            'email' => 'default-tenant-login@example.test',
+            'username' => 'akefa',
+            'password' => Hash::make('Password123!'),
+            'default_tenant_id' => $this->tenant->id,
+            'is_active' => true,
+            'email_verified_at' => now(),
+        ]);
+
+        $user->tenants()->attach($this->tenant->id, [
+            'joined_at' => now(),
+            'status' => TenantMembership::STATUS_ACTIVE,
+        ]);
+
+        $response = $this->postJson('/api/login', [
+            'email' => 'akefa',
+            'password' => 'Password123!',
+            'remember' => false,
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJsonPath('success', true);
+        $response->assertJsonPath('data.user.id', $user->id);
+        $response->assertJsonPath('data.user.email', 'default-tenant-login@example.test');
+        $response->assertJsonPath('data.token_type', 'Bearer');
+    }
+
     #[Test]
     public function a_user_cannot_login_with_invalid_password(): void
     {
