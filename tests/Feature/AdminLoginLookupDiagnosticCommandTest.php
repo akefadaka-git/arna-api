@@ -101,6 +101,53 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
     }
 
     #[Test]
+    public function admin_password_recovery_command_can_explicitly_print_a_configured_one_time_reset_url_without_sending_email(): void
+    {
+        \\Illuminate\\Support\\Facades\\Notification::fake();
+        config(['app.frontend_url' => 'https://admin.maalearna.com.et']);
+        $user = User::factory()->create([
+            'email' => 'admin@maalearna.com.et',
+            'is_active' => true,
+        ]);
+        $originalHash = $user->password;
+
+        $exitCode = \\Illuminate\\Support\\Facades\\Artisan::call('arna:request-admin-password-reset', [
+            '--show-link' => true,
+        ]);
+        $output = \\Illuminate\\Support\\Facades\\Artisan::output();
+
+        self::assertSame(0, $exitCode);
+        self::assertStringContainsString('https://admin.maalearna.com.et/password/reset?', $output);
+        self::assertStringContainsString('Treat this one-time reset URL as a secret', $output);
+        self::assertSame($originalHash, $user->fresh()->password);
+        self::assertSame(0, preg_match('/http:\\/\\//', $output));
+
+        self::assertSame(1, preg_match('~https://admin\\.maalearna\\.com\\.et/password/reset\\?([^\\s]+)~', $output, $matches));
+        parse_str((string) parse_url('https://admin.maalearna.com.et/password/reset?' . $matches[1], PHP_URL_QUERY), $query);
+        self::assertSame($user->email, $query['email'] ?? null);
+        self::assertIsString($query['token'] ?? null);
+        self::assertTrue(\\Illuminate\\Support\\Facades\\Password::broker()->tokenExists($user, $query['token']));
+        \\Illuminate\\Support\\Facades\\Notification::assertNothingSent();
+    }
+
+    #[Test]
+    public function direct_password_reset_link_requires_an_explicit_frontend_url_and_creates_no_token_when_missing(): void
+    {
+        config(['app.frontend_url' => null]);
+        $user = User::factory()->create([
+            'email' => 'admin@maalearna.com.et',
+            'is_active' => true,
+        ]);
+
+        $this->artisan('arna:request-admin-password-reset', ['--show-link' => true])
+            ->expectsOutputToContain('A valid FRONTEND_URL is required')
+            ->assertExitCode(1);
+
+        self::assertSame(0, \\Illuminate\\Support\\Facades\\DB::table('password_reset_tokens')->count());
+        self::assertNotEmpty($user->fresh()->password);
+    }
+
+    #[Test]
     public function admin_password_recovery_command_rejects_an_invalid_target_without_mutating_accounts(): void
     {
         $user = User::factory()->create([
