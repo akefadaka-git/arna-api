@@ -1,0 +1,141 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\\Http\\Controllers\\Auth;
+
+use App\\Http\\Controllers\\Controller;
+use Illuminate\\Http\\RedirectResponse;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Facades\\Hash;
+use Illuminate\\Support\\Facades\\Log;
+use Illuminate\\Support\\Facades\\Password;
+use Illuminate\\Support\\Facades\\Schema;
+use Illuminate\\Validation\\ValidationException;
+use Illuminate\\View\\View;
+use MaaleArna\\Arna\\Core\\Auth\\Models\\User as CoreUser;
+
+final class TemporaryAccountRecoveryController extends Controller
+{
+    private const IDENTIFIER_COLUMNS = [
+        'email' => 'email',
+        'username' => 'username',
+        'phone' => 'phone',
+        'shareholder_number' => 'shareholder_number',
+        'employee_number' => 'employee_number',
+    ];
+
+    public function show(Request $request): View
+    {
+        abort_unless($this->validRecoveryLink($request), 404);
+
+        return response()
+            ->view('auth.temporary-account-recovery', [
+                'email' => strtolower(trim((string) $request->query('email'))),
+                'token' => (string) $request->query('token'),
+            ])
+            ->withHeaders($this->privateHeaders());
+    }
+
+    public function recover(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email', 'max:255'],
+            'token' => ['required', 'string', 'max:255'],
+            'password' => ['required', 'string', 'min:12', 'confirmed'],
+            'new_email' => ['sometimes', 'nullable', 'string', 'email', 'max:255'],
+            'username' => ['sometimes', 'nullable', 'string', 'min:3', 'max:100'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'shareholder_number' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'employee_number' => ['sometimes', 'nullable', 'string', 'max:100'],
+        ]);
+
+        $email = strtolower(trim($validated['email']));
+        $target = CoreUser::query()->whereRaw('LOWER(email) = ?', [$email])->where('is_active', true)->first();
+        if (! $target instanceof CoreUser) {
+            throw ValidationException::withMessages(['token' => [__('passwords.token')]]);
+        }
+
+        $table = $target->getTable();
+        $changes = [];
+        foreach (self::IDENTIFIER_COLUMNS as $input => $column) {
+            $inputKey = $input === 'email' ? 'new_email' : $input;
+            if (! array_key_exists($inputKey, $validated) || blank($validated[$inputKey])) {
+                continue;
+            }
+            if (! Schema::hasColumn($table, $column)) {
+                throw ValidationException::withMessages([$inputKey => ['This identifier is not supported by the current account schema.']]);
+            }
+            $value = trim((string) $validated[$inputKey]);
+            $duplicate = DB::table($table)->where($column, $value)->where($target->getKeyName(), '<>', $target->getKey())->exists();
+            if ($duplicate) {
+                throw ValidationException::withMessages([$inputKey => ['This login identifier is already assigned to another account.']]);
+            }
+            $changes[$column] = $value;
+        }
+
+        $status = Password::broker('users')->reset(
+            [
+                'email' => $email,
+                'token' => $validated['token'],
+                'password' => $validated['password'],
+                'password_confirmation' => $validated['password_confirmation'],
+            ],
+            function (CoreUser $user, string $password) use ($changes): void {
+                DB::transaction(function () use ($user, $password, $changes): void {
+                    $user->forceFill(array_merge($changes, [
+                        'password' => Hash::make($password),
+                        'must_change_password' => true,
+                        'password_changed_at' => now(),
+                    ]))->save();
+                    if (method_exists($user, 'recordPasswordChange')) {
+                        $user->recordPasswordChange();
+                    }
+                }, 3);
+            },
+        );
+
+        if ($status !== Password::PASSWORD_RESET) {
+            Log::notice('Temporary account recovery token rejected', [
+                'email_hash' => hash('sha256', $email),
+                'broker_status' => $status,
+                'ip' => $request->ip(),
+            ]);
+            throw ValidationException::withMessages(['token' => [__('passwords.token')]]);
+        }
+
+        Log::warning('Temporary account recovery completed', [
+            'user_id' => $target->getKey(),
+            'changed_identifiers' => array_keys($changes),
+            'ip' => $request->ip(),
+        ]);
+
+        return redirect()->route('temporary-account-recovery.complete')
+            ->withHeaders($this->privateHeaders());
+    }
+
+    public function complete(): View
+    {
+        return response()->view('auth.temporary-account-recovery-complete')
+            ->withHeaders($this->privateHeaders());
+    }
+
+    private function validRecoveryLink(Request $request): bool
+    {
+        return is_string($request->query('token'))
+            && strlen((string) $request->query('token')) >= 16
+            && is_string($request->query('email'))
+            && filter_var($request->query('email'), FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    private function privateHeaders(): array
+    {
+        return [
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, private',
+            'Pragma' => 'no-cache',
+            'Referrer-Policy' => 'no-referrer',
+            'X-Robots-Tag' => 'noindex, nofollow, noarchive',
+        ];
+    }
+}
