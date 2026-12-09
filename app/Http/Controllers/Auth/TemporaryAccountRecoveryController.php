@@ -56,6 +56,7 @@ final class TemporaryAccountRecoveryController extends Controller
             'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
             'shareholder_number' => ['sometimes', 'nullable', 'string', 'max:100'],
             'employee_number' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'wallet_account_number' => ['sometimes', 'nullable', 'string', 'max:100'],
         ]);
 
         $email = strtolower(trim($validated['email']));
@@ -96,43 +97,85 @@ final class TemporaryAccountRecoveryController extends Controller
 
         $tenantId = (int) ($target->default_tenant_id ?? 0);
         $domainChanges = [];
-        foreach (['shareholder_number' => 'shareholders', 'employee_number' => 'employees'] as $input => $domainTable) {
+        foreach (['shareholder_number' => 'shareholders', 'employee_number' => 'employees', 'wallet_account_number' => 'wallet_account_identifiers'] as $input => $domainTable) {
             if (! array_key_exists($input, $validated) || blank($validated[$input])) {
                 continue;
             }
 
-            $requiredColumns = $domainTable === 'shareholders'
-                ? ['id', 'tenant_id', 'user_id', 'representative_user_id', 'shareholder_number', 'is_active']
-                : ['id', 'tenant_id', 'user_id', 'employee_number', 'is_active', 'deleted_at'];
-
-            if ($tenantId < 1 || ! Schema::hasTable($domainTable) || ! Schema::hasColumns($domainTable, $requiredColumns)) {
-                throw ValidationException::withMessages([$input => ['The account has no supported tenant-scoped record for this identifier.']]);
-            }
-
-            $query = DB::table($domainTable)
-                ->where('tenant_id', $tenantId)
-                ->where('is_active', true);
-
-            if ($domainTable === 'shareholders') {
-                $query->where(function ($builder) use ($target): void {
-                    $builder->where('user_id', $target->getKey())
-                        ->orWhere('representative_user_id', $target->getKey());
-                });
+            if ($domainTable === 'wallet_account_identifiers') {
+                $schemaReady = $tenantId > 0
+                    && Schema::hasTable('wallet_account_identifiers')
+                    && Schema::hasColumns('wallet_account_identifiers', ['id', 'tenant_id', 'wallet_id', 'account_number', 'is_active', 'deleted_at'])
+                    && Schema::hasTable('wallets')
+                    && Schema::hasColumns('wallets', ['id', 'tenant_id', 'shareholder_id', 'is_active'])
+                    && Schema::hasTable('shareholders')
+                    && Schema::hasColumns('shareholders', ['id', 'tenant_id', 'user_id', 'representative_user_id', 'is_active']);
+                if (! $schemaReady) {
+                    throw ValidationException::withMessages([$input => ['The account has no supported tenant-scoped wallet identifier record.']]);
+                }
+                $records = DB::table('wallet_account_identifiers as identifiers')
+                    ->join('wallets', function ($join) use ($tenantId): void {
+                        $join->on('wallets.id', '=', 'identifiers.wallet_id')->where('wallets.tenant_id', '=', $tenantId);
+                    })
+                    ->join('shareholders', function ($join) use ($tenantId): void {
+                        $join->on('shareholders.id', '=', 'wallets.shareholder_id')->where('shareholders.tenant_id', '=', $tenantId);
+                    })
+                    ->where('identifiers.tenant_id', $tenantId)
+                    ->where('identifiers.is_active', true)
+                    ->whereNull('identifiers.deleted_at')
+                    ->where('wallets.is_active', true)
+                    ->where('shareholders.is_active', true)
+                    ->where(function ($builder) use ($target): void {
+                        $builder->where('shareholders.user_id', $target->getKey())
+                            ->orWhere('shareholders.representative_user_id', $target->getKey());
+                    })
+                    ->limit(2)
+                    ->get(['identifiers.id']);
+                if ($records->count() !== 1) {
+                    throw ValidationException::withMessages([$input => ['Exactly one active tenant-scoped wallet identifier is required before changing this value.']]);
+                }
+                $value = strtoupper(trim((string) $validated[$input]));
+                $duplicate = DB::table('wallet_account_identifiers')
+                    ->where('tenant_id', $tenantId)
+                    ->where('account_number', $value)
+                    ->where('id', '<>', $records->first()->id)
+                    ->exists();
+                $column = 'account_number';
             } else {
-                $query->where('user_id', $target->getKey())->whereNull('deleted_at');
-            }
+                $requiredColumns = $domainTable === 'shareholders'
+                    ? ['id', 'tenant_id', 'user_id', 'representative_user_id', 'shareholder_number', 'is_active']
+                    : ['id', 'tenant_id', 'user_id', 'employee_number', 'is_active', 'deleted_at'];
 
-            $records = $query->limit(2)->get(['id']);
-            if ($records->count() !== 1) {
-                throw ValidationException::withMessages([$input => ['Exactly one active tenant-scoped record is required before changing this identifier.']]);
-            }
+                if ($tenantId < 1 || ! Schema::hasTable($domainTable) || ! Schema::hasColumns($domainTable, $requiredColumns)) {
+                    throw ValidationException::withMessages([$input => ['The account has no supported tenant-scoped record for this identifier.']]);
+                }
 
-            $value = strtoupper(trim((string) $validated[$input]));
-            $duplicate = DB::table($domainTable)
-                ->where('tenant_id', $tenantId)
-                ->where($input, $value)
-                ->where('id', '<>', $records->first()->id)
-                ->exists();
+                $query = DB::table($domainTable)
+                    ->where('tenant_id', $tenantId)
+                    ->where('is_active', true);
+
+                if ($domainTable === 'shareholders') {
+                    $query->where(function ($builder) use ($target): void {
+                        $builder->where('user_id', $target->getKey())
+                            ->orWhere('representative_user_id', $target->getKey());
+                    });
+                } else {
+                    $query->where('user_id', $target->getKey())->whereNull('deleted_at');
+                }
+
+                $records = $query->limit(2)->get(['id']);
+                if ($records->count() !== 1) {
+                    throw ValidationException::withMessages([$input => ['Exactly one active tenant-scoped record is required before changing this identifier.']]);
+                }
+
+                $value = strtoupper(trim((string) $validated[$input]));
+                $column = $input;
+                $duplicate = DB::table($domainTable)
+                    ->where('tenant_id', $tenantId)
+                    ->where($column, $value)
+                    ->where('id', '<>', $records->first()->id)
+                    ->exists();
+            }
 
             if ($duplicate) {
                 throw ValidationException::withMessages([$input => ['This domain identifier is already assigned within the tenant.']]);
@@ -140,7 +183,7 @@ final class TemporaryAccountRecoveryController extends Controller
 
             $domainChanges[$domainTable] = [
                 'id' => $records->first()->id,
-                'column' => $input,
+                'column' => $column,
                 'value' => $value,
             ];
         }
