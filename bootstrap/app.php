@@ -369,11 +369,7 @@ if (!function_exists('arna_resolve_error')) {
         }
 
         // 4. Unknown exception — never leak the original message in production.
-        // This resolver also runs while Laravel is reporting early bootstrap failures.
-        // Do not resolve the application/container here: its environment binding may
-        // not be available yet, and a secondary exception would mask the original.
-        $environment = getenv('APP_ENV') ?: ($_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? 'production');
-        $message = $environment === 'production'
+        $message = app()->environment('production')
             ? 'An internal server error occurred. Please try again later.'
             : ($e->getMessage() ?: 'An internal server error occurred.');
 
@@ -582,13 +578,6 @@ return Application::configure(basePath: dirname(__DIR__))
         // Server-side diagnostic enrichment is intentionally restricted to
         // server failures. The diagnostic engine is deterministic and read-only.
         $exceptions->reportable(function (\Throwable $e): void {
-            // This diagnostic is for HTTP request failures only. Artisan and
-            // Composer invoke the exception reporter before the HTTP request
-            // binding exists; resolving request() here masks the original CLI error.
-            if (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg') {
-                return;
-            }
-
             [$code, , $status] = arna_resolve_error($e);
             if ($status < 500) {
                 return;
