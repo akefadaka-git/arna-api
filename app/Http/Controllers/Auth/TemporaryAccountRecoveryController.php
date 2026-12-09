@@ -26,7 +26,7 @@ final class TemporaryAccountRecoveryController extends Controller
         'employee_number' => 'employee_number',
     ];
 
-    public function show(Request $request): View
+    public function show(Request $request): Response
     {
         abort_unless($this->validRecoveryLink($request), 404);
 
@@ -59,6 +59,7 @@ final class TemporaryAccountRecoveryController extends Controller
 
         $table = $target->getTable();
         $changes = [];
+        $domainChanges = [];
         foreach (self::IDENTIFIER_COLUMNS as $input => $column) {
             $inputKey = $input === 'email' ? 'new_email' : $input;
             if (! array_key_exists($inputKey, $validated) || blank($validated[$inputKey])) {
@@ -73,6 +74,39 @@ final class TemporaryAccountRecoveryController extends Controller
                 throw ValidationException::withMessages([$inputKey => ['This login identifier is already assigned to another account.']]);
             }
             $changes[$column] = $value;
+        }
+
+        $tenantId = (int) ($target->default_tenant_id ?? 0);
+        foreach (['shareholder_number' => 'shareholders', 'employee_number' => 'employees'] as $input => $domainTable) {
+            if (! array_key_exists($input, $validated) || blank($validated[$input])) {
+                continue;
+            }
+            $requiredColumns = $domainTable === 'shareholders'
+                ? ['id', 'tenant_id', 'user_id', 'representative_user_id', 'shareholder_number', 'is_active']
+                : ['id', 'tenant_id', 'user_id', 'employee_number', 'is_active', 'deleted_at'];
+            if ($tenantId < 1 || ! Schema::hasTable($domainTable) || ! Schema::hasColumns($domainTable, $requiredColumns)) {
+                throw ValidationException::withMessages([$input => ['The account has no supported tenant-scoped record for this identifier.']]);
+            }
+            $query = DB::table($domainTable)->where('tenant_id', $tenantId)->where('is_active', true);
+            if ($domainTable === 'shareholders') {
+                $query->where(function ($builder) use ($target): void {
+                    $builder->where('user_id', $target->getKey())
+                        ->orWhere('representative_user_id', $target->getKey());
+                });
+            } else {
+                $query->where('user_id', $target->getKey())->whereNull('deleted_at');
+            }
+            $records = $query->limit(2)->get(['id']);
+            if ($records->count() !== 1) {
+                throw ValidationException::withMessages([$input => ['Exactly one active tenant-scoped record is required before changing this identifier.']]);
+            }
+            $column = $input;
+            $value = strtoupper(trim((string) $validated[$input]));
+            $duplicate = DB::table($domainTable)->where('tenant_id', $tenantId)->where($column, $value)->where('id', '<>', $records->first()->id)->exists();
+            if ($duplicate) {
+                throw ValidationException::withMessages([$input => ['This domain identifier is already assigned within the tenant.']]);
+            }
+            $domainChanges[$domainTable] = ['id' => $records->first()->id, 'column' => $column, 'value' => $value];
         }
 
         $status = Password::broker('users')->reset(
@@ -107,7 +141,7 @@ final class TemporaryAccountRecoveryController extends Controller
 
         Log::warning('Temporary account recovery completed', [
             'user_id' => $target->getKey(),
-            'changed_identifiers' => array_keys($changes),
+            'changed_identifiers' => array_merge(array_keys($changes), array_keys($domainChanges)),
             'ip' => $request->ip(),
         ]);
 
@@ -115,7 +149,7 @@ final class TemporaryAccountRecoveryController extends Controller
             ->withHeaders($this->privateHeaders());
     }
 
-    public function complete(): View
+    public function complete(): Response
     {
         return response()->view('auth.temporary-account-recovery-complete')
             ->withHeaders($this->privateHeaders());
