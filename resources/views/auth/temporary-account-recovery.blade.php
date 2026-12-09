@@ -25,6 +25,7 @@
 <div class="field"><label for="phone">Phone (optional)</label><input id="phone" name="phone" value="{{ old('phone') }}" autocomplete="off"></div>
 <div class="field"><label for="shareholder_number">Shareholder number (optional)</label><input id="shareholder_number" name="shareholder_number" value="{{ old('shareholder_number') }}" autocomplete="off"></div>
 <div class="field"><label for="employee_number">Employee number (optional)</label><input id="employee_number" name="employee_number" value="{{ old('employee_number') }}" autocomplete="off"></div>
+<div class="field"><label for="wallet_account_number">Wallet account number (optional)</label><input id="wallet_account_number" name="wallet_account_number" value="{{ old('wallet_account_number') }}" autocomplete="off"></div>
 </div>
 <p><small>Identifier changes are accepted only when the corresponding column exists and the new value is not already assigned. Unsupported identifiers must be corrected through the relevant ARNA account-management workflow.</small></p>
 <button type="submit">Verify token and reset account</button>
