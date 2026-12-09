@@ -93,6 +93,14 @@ final class TemporaryAccountRecoveryController extends Controller
             if ($input === 'email' && Schema::hasColumn($userTable, 'email_verified_at')) {
                 $userChanges['email_verified_at'] = null;
             }
+            if ($input === 'phone') {
+                if (Schema::hasColumn($userTable, 'phone_verified_at')) {
+                    $userChanges['phone_verified_at'] = null;
+                }
+                if (Schema::hasColumn($userTable, 'phone_verified')) {
+                    $userChanges['phone_verified'] = false;
+                }
+            }
         }
 
         $tenantId = (int) ($target->default_tenant_id ?? 0);
