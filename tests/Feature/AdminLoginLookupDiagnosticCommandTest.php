@@ -104,7 +104,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
     public function admin_password_recovery_command_can_explicitly_print_a_configured_one_time_reset_url_without_sending_email(): void
     {
         \Illuminate\Support\Facades\Notification::fake();
-        config(['app.frontend_url' => 'https://admin.maalearna.com.et']);
+        config(['app.url' => 'https://api.maalearna.com.et']);
         $user = User::factory()->create([
             'email' => 'admin@maalearna.com.et',
             'is_active' => true,
@@ -117,7 +117,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         $output = \Illuminate\Support\Facades\Artisan::output();
 
         self::assertSame(0, $exitCode);
-        self::assertStringContainsString('https://admin.maalearna.com.et/password/reset?', $output);
+        self::assertStringContainsString('https://api.maalearna.com.et/temporary-account-recovery?', $output);
         self::assertStringContainsString('Treat this one-time reset URL as a secret', $output);
         self::assertStringNotContainsString('http://localhost', $output);
         self::assertSame($originalHash, $user->fresh()->password);
@@ -126,21 +126,21 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         parse_str((string) parse_url('https://admin.maalearna.com.et/password/reset?' . $matches[1], PHP_URL_QUERY), $query);
         self::assertSame($user->email, $query['email'] ?? null);
         self::assertIsString($query['token'] ?? null);
-        self::assertTrue(\Illuminate\Support\Facades\Password::broker()->tokenExists($user, $query['token']));
+        self::assertTrue(\Illuminate\Support\Facades\Password::broker('users')->tokenExists($user, $query['token']));
         \Illuminate\Support\Facades\Notification::assertNothingSent();
     }
 
     #[Test]
     public function direct_password_reset_link_requires_an_explicit_frontend_url_and_creates_no_token_when_missing(): void
     {
-        config(['app.frontend_url' => null]);
+        config(['app.url' => null]);
         $user = User::factory()->create([
             'email' => 'admin@maalearna.com.et',
             'is_active' => true,
         ]);
 
         $this->artisan('arna:request-admin-password-reset', ['--show-link' => true])
-            ->expectsOutputToContain('A valid FRONTEND_URL is required')
+            ->expectsOutputToContain('A valid HTTPS APP_URL for api.maalearna.com.et is required')
             ->assertExitCode(1);
 
         self::assertSame(0, \Illuminate\Support\Facades\DB::table('password_reset_tokens')->count());
