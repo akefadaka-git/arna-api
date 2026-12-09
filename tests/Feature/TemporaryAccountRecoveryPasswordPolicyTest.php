@@ -38,6 +38,28 @@ final class TemporaryAccountRecoveryPasswordPolicyTest extends TestCase
     }
 
     #[Test]
+    public function recovery_accepts_a_six_character_password_before_token_verification(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'temporary-recovery-six@example.test',
+            'is_active' => true,
+        ]);
+
+        $response = $this->post('/temporary-account-recovery', [
+            'email' => $user->email,
+            'token' => 'invalid-token-for-policy-test-123456',
+            'password' => 'abc123',
+            'password_confirmation' => 'abc123',
+        ]);
+
+        // The six-character password passes request validation; the deliberately
+        // invalid token is the only reason recovery is rejected.
+        $response->assertUnprocessable()
+            ->assertInvalid(['token'])
+            ->assertJsonMissingPath('errors.password');
+    }
+
+    #[Test]
     public function recovery_rejects_passwords_shorter_than_six_characters(): void
     {
         $user = User::factory()->create([
@@ -46,15 +68,15 @@ final class TemporaryAccountRecoveryPasswordPolicyTest extends TestCase
         ]);
         $originalPasswordHash = $user->password;
 
-        $response = $this->from('/temporary-account-recovery')->post('/temporary-account-recovery', [
+        $response = $this->post('/temporary-account-recovery', [
             'email' => $user->email,
             'token' => str_repeat('a', 64),
             'password' => '12345',
             'password_confirmation' => '12345',
         ]);
 
-        $response->assertRedirect('/temporary-account-recovery')
-            ->assertSessionHasErrors(['password']);
+        $response->assertUnprocessable()
+            ->assertInvalid(['password']);
 
         $this->assertSame($originalPasswordHash, $user->fresh()->password);
     }
