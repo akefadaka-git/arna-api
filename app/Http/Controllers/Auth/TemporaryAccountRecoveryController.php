@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace App\\Http\\Controllers\\Auth;
+namespace App\Http\Controllers\Auth;
 
-use App\\Http\\Controllers\\Controller;
-use Illuminate\\Http\\RedirectResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Hash;
-use Illuminate\\Support\\Facades\\Log;
-use Illuminate\\Support\\Facades\\Password;
-use Illuminate\\Support\\Facades\\Schema;
-use Illuminate\\Validation\\ValidationException;
-use Illuminate\\View\\View;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User as CoreUser;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+use MaaleArna\Arna\Core\Auth\Models\User as CoreUser;
 
 final class TemporaryAccountRecoveryController extends Controller
 {
