@@ -163,4 +163,31 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         self::assertSame($originalHash, $user->fresh()->password);
     }
 
+
+    #[Test]
+    public function temporary_recovery_rejects_an_invalid_token_without_changing_credentials_or_identifiers(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'admin@maalearna.com.et',
+            'username' => 'admin',
+            'is_active' => true,
+        ]);
+        $originalPasswordHash = $user->password;
+
+        $this->from('/temporary-account-recovery')
+            ->post('/temporary-account-recovery', [
+                'email' => $user->email,
+                'token' => 'not-a-valid-broker-token-123456',
+                'password' => 'A-New-Secure-Password-2026!',
+                'password_confirmation' => 'A-New-Secure-Password-2026!',
+                'new_email' => 'new-admin@example.com',
+                'username' => 'new-admin',
+            ])
+            ->assertSessionHasErrors('token');
+
+        self::assertSame($originalPasswordHash, $user->fresh()->password);
+        self::assertSame('admin@maalearna.com.et', $user->fresh()->email);
+        self::assertSame('admin', $user->fresh()->username);
+    }
+
 }
