@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Hash;
-use Illuminate\\Support\\Facades\\Mail;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Auth\\Services\\DeviceSessionService;
-use MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Models\\Shareholder;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use PHPUnit\\Framework\\Attributes\\DataProvider;
-use PHPUnit\\Framework\\Attributes\\Test;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Auth\Services\DeviceSessionService;
+use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
 
 /**
  * End-to-end compatibility coverage for every supported login identifier
@@ -159,7 +159,7 @@ final class LoginIdentifierAuthenticationMethodsTest extends TestCase
             'shareholder_legacy_alias' => 'SH-AUTH-0001',
             'employee_number' => 'EMP-AUTH-000001',
             'wallet_account_number' => 'WAL-AUTH-000001',
-            default => throw new \\InvalidArgumentException('Unsupported test identifier.'),
+            default => throw new \InvalidArgumentException('Unsupported test identifier.'),
         };
 
         if (in_array($kind, ['shareholder_number', 'shareholder_legacy_alias', 'wallet_account_number'], true)) {
