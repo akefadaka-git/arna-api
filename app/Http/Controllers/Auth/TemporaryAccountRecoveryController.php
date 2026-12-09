@@ -149,7 +149,7 @@ final class TemporaryAccountRecoveryController extends Controller
                 DB::transaction(function () use ($user, $password, $userChanges, $domainChanges): void {
                     $user->forceFill(array_merge($userChanges, [
                         'password' => Hash::make($password),
-                        'must_change_password' => true,
+                        'must_change_password' => false,
                         'password_changed_at' => now(),
                     ]))->save();
 
