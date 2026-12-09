@@ -405,7 +405,7 @@ Artisan::command('arna:diagnose-admin-login-lookup', function (): int {
         $this->comment('No user credentials, password hashes, tokens, or email addresses were emitted.');
 
         return self::SUCCESS;
-    } catch (\\Throwable $exception) {
+    } catch (\Throwable $exception) {
         $this->error('Diagnostic failed (' . class_basename($exception) . '). Details were intentionally suppressed.');
 
         return self::FAILURE;
