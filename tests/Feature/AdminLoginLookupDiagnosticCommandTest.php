@@ -91,7 +91,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         ]);
 
         $this->artisan('arna:request-admin-password-reset')
-            ->expectsOutputToContain('Password recovery link requested')
+            ->expectsOutputToContain('Laravel processed the password recovery notification. Email delivery is not confirmed')
             ->assertExitCode(0);
 
         \Illuminate\Support\Facades\Notification::assertSentTo(
