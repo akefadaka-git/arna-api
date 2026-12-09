@@ -352,3 +352,66 @@ Artisan::command('calendar:dispatch-reminders {--limit=100}', function (Calendar
 })->purpose('Dispatch due tenant-scoped Calendar reminder notifications');
 
 Schedule::command('calendar:dispatch-reminders --limit=100')->everyMinute()->withoutOverlapping();
+
+
+/*
+ * Temporary, read-only production login lookup diagnostic.
+ *
+ * Compares the raw query builder, the ARNA User model (including SoftDeletes),
+ * and the exact active-email predicate used by AuthenticationService.
+ * It intentionally never selects or emits password hashes, tokens, or secrets.
+ * Remove this command after the production lookup divergence is identified.
+ */
+Artisan::command('arna:diagnose-admin-login-lookup', function (): int {
+    $email = 'admin@maalearna.com.et';
+
+    try {
+        $userModel = new User();
+        $userConnection = $userModel->getConnection();
+        // SQLite is used by the isolated PHPUnit suite; MySQL server
+        // metadata is queried only when the active model connection is MySQL.
+        $server = $userConnection->getDriverName() === 'mysql'
+            ? $userConnection->selectOne(
+                'SELECT DATABASE() AS database_name, @@hostname AS mysql_host, @@port AS mysql_port'
+            )
+            : null;
+
+        $rawRow = $userConnection->table('users')
+            ->where('email', $email)
+            ->first(['id', 'is_active', 'deleted_at']);
+
+        $eloquentRow = User::query()
+            ->where('email', $email)
+            ->first(['id', 'is_active', 'deleted_at']);
+
+        // This is the exact lookup predicate currently used by
+        // AuthenticationService::login().
+        $authenticationRow = User::query()
+            ->where('email', $email)
+            ->where('is_active', true)
+            ->first(['id', 'is_active', 'deleted_at']);
+
+        $this->info('ARNA production admin login lookup diagnostic (read-only)');
+        $this->line('default_connection: ' . DB::connection()->getName());
+        $this->line('user_model_connection: ' . $userConnection->getName());
+        $this->line('user_model_database: ' . $userConnection->getDatabaseName());
+        $this->line('mysql_database: ' . (string) ($server->database_name ?? 'unavailable'));
+        $this->line('mysql_host: ' . (string) ($server->mysql_host ?? 'unavailable'));
+        $this->line('mysql_port: ' . (string) ($server->mysql_port ?? 'unavailable'));
+        $this->line('raw_query_found: ' . ($rawRow !== null ? 'yes' : 'no'));
+        $this->line('raw_user_id: ' . ($rawRow?->id ?? 'null'));
+        $this->line('raw_is_active: ' . ($rawRow === null ? 'n/a' : ((bool) $rawRow->is_active ? 'true' : 'false')));
+        $this->line('raw_deleted_at_is_null: ' . ($rawRow === null ? 'n/a' : ($rawRow->deleted_at === null ? 'true' : 'false')));
+        $this->line('eloquent_query_found: ' . ($eloquentRow !== null ? 'yes' : 'no'));
+        $this->line('eloquent_user_id: ' . ($eloquentRow?->id ?? 'null'));
+        $this->line('authentication_lookup_found: ' . ($authenticationRow !== null ? 'yes' : 'no'));
+        $this->line('authentication_user_id: ' . ($authenticationRow?->id ?? 'null'));
+        $this->comment('No user credentials, password hashes, tokens, or email addresses were emitted.');
+
+        return self::SUCCESS;
+    } catch (\Throwable $exception) {
+        $this->error('Diagnostic failed (' . class_basename($exception) . '). Details were intentionally suppressed.');
+
+        return self::FAILURE;
+    }
+})->purpose('Read-only comparison of the production admin login lookup across query builder and Eloquent');
