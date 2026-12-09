@@ -123,7 +123,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         self::assertSame($originalHash, $user->fresh()->password);
 
         self::assertSame(1, preg_match('~https://admin\.maalearna\.com\.et/password/reset\?([^\s]+)~', $output, $matches));
-        parse_str((string) parse_url('https://admin.maalearna.com.et/password/reset?' . $matches[1], PHP_URL_QUERY), $query);
+        parse_str((string) parse_url('https://api.maalearna.com.et/temporary-account-recovery?' . $matches[1], PHP_URL_QUERY), $query);
         self::assertSame($user->email, $query['email'] ?? null);
         self::assertIsString($query['token'] ?? null);
         self::assertTrue(\Illuminate\Support\Facades\Password::broker('users')->tokenExists($user, $query['token']));
@@ -131,7 +131,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
     }
 
     #[Test]
-    public function direct_password_reset_link_requires_an_explicit_frontend_url_and_creates_no_token_when_missing(): void
+    public function temporary_recovery_link_requires_an_explicit_https_api_url_and_creates_no_token_when_missing(): void
     {
         config(['app.url' => null]);
         $user = User::factory()->create([
