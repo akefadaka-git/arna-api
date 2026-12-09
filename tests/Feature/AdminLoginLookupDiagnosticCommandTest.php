@@ -190,4 +190,27 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         self::assertSame('admin', $user->fresh()->username);
     }
 
+
+    #[Test]
+    public function temporary_recovery_page_renders_only_for_a_valid_broker_token_and_disables_caching(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'admin@maalearna.com.et',
+            'is_active' => true,
+        ]);
+        $token = \Illuminate\Support\Facades\Password::broker('users')->createToken($user);
+        $response = $this->get('/temporary-account-recovery?'.http_build_query([
+            'token' => $token,
+            'email' => $user->email,
+        ]));
+
+        $response->assertOk()
+            ->assertSee('ARNA Temporary Account Recovery')
+            ->assertHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+            ->assertHeader('Referrer-Policy', 'no-referrer');
+
+        $this->get('/temporary-account-recovery?token=not-a-valid-token-123456&email='.$user->email)
+            ->assertNotFound();
+    }
+
 }
