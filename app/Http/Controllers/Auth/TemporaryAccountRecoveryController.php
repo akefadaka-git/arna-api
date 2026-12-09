@@ -50,7 +50,7 @@ final class TemporaryAccountRecoveryController extends Controller
         $validated = $request->validate([
             'email' => ['required', 'string', 'email', 'max:255'],
             'token' => ['required', 'string', 'max:255'],
-            'password' => ['required', 'string', 'min:12', 'confirmed'],
+            'password' => ['required', 'string', 'min:6', 'max:255', 'confirmed'],
             'new_email' => ['sometimes', 'nullable', 'string', 'email', 'max:255'],
             'username' => ['sometimes', 'nullable', 'string', 'min:3', 'max:100'],
             'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
