@@ -582,6 +582,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // Server-side diagnostic enrichment is intentionally restricted to
         // server failures. The diagnostic engine is deterministic and read-only.
         $exceptions->reportable(function (\Throwable $e): void {
+            // This diagnostic is for HTTP request failures only. Artisan and
+            // Composer invoke the exception reporter before the HTTP request
+            // binding exists; resolving request() here masks the original CLI error.
+            if (PHP_SAPI === 'cli' || PHP_SAPI === 'phpdbg') {
+                return;
+            }
+
             [$code, , $status] = arna_resolve_error($e);
             if ($status < 500) {
                 return;
