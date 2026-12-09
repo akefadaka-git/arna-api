@@ -415,3 +415,82 @@ Artisan::command('arna:diagnose-admin-login-lookup', function (): int {
         return self::FAILURE;
     }
 })->purpose('Read-only comparison of the production admin login lookup across query builder and Eloquent');
+
+
+/*
+ * Temporary read-only resolver diagnostic for the production admin identity.
+ * It compares the canonical tenant-safe resolver with the active-membership
+ * relation and emits identifiers only as booleans/IDs, never as raw values.
+ */
+Artisan::command('arna:diagnose-login-resolver {identifier? : Login identifier; defaults to the production admin email} {--tenant= : Explicit tenant ID}', function (): int {
+    $identifier = trim((string) ($this->argument('identifier') ?: 'admin@maalearna.com.et'));
+    $tenantOption = $this->option('tenant');
+    $tenantId = $tenantOption === null || $tenantOption === '' ? null : filter_var($tenantOption, FILTER_VALIDATE_INT);
+
+    if ($identifier === '' || strlen($identifier) > 255 || ($tenantOption !== null && $tenantId === false)) {
+        $this->error('Invalid diagnostic input. No data was changed.');
+        return self::INVALID;
+    }
+
+    try {
+        $resolution = app(\\MaaleArna\\Arna\\Core\\Auth\\Services\\LoginIdentifierResolver::class)
+            ->resolve($identifier, $tenantId === false ? null : $tenantId);
+
+        $this->info('ARNA login identifier resolver diagnostic (read-only)');
+        $this->line('identifier_supplied: yes');
+        $this->line('requested_tenant_id: ' . ($tenantId === null ? 'none' : (string) $tenantId));
+        $this->line('resolver_found: ' . (is_array($resolution) ? 'yes' : 'no'));
+        $this->line('resolved_user_id: ' . (is_array($resolution) ? (string) $resolution['user']->getKey() : 'null'));
+        $this->line('resolved_tenant_id: ' . (is_array($resolution) ? (string) $resolution['tenant_id'] : 'null'));
+
+        if (is_array($resolution)) {
+            $user = $resolution['user'];
+            $resolvedTenantId = (int) $resolution['tenant_id'];
+            $this->line('resolved_user_active: ' . ($user->is_active ? 'true' : 'false'));
+            $this->line('active_tenant_exists: ' . (\\MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant::query()
+                ->whereKey($resolvedTenantId)->where('is_active', true)->exists() ? 'yes' : 'no'));
+            $this->line('active_membership_exists: ' . ($user->activeTenants()
+                ->where('tenants.id', $resolvedTenantId)->exists() ? 'yes' : 'no'));
+            $this->line('default_tenant_matches: ' . ((int) $user->default_tenant_id === $resolvedTenantId ? 'yes' : 'no'));
+        }
+
+        $this->comment('No identifier value, password, password hash, token, or secret was emitted.');
+        return self::SUCCESS;
+    } catch (\\Throwable $exception) {
+        $this->error('Resolver diagnostic failed (' . class_basename($exception) . '). Details were intentionally suppressed.');
+        return self::FAILURE;
+    }
+})->purpose('Read-only check of tenant-safe login identifier resolution for production troubleshooting');
+
+/*
+ * Safe administrator password recovery entry point. This command requests
+ * the existing single-use, expiring password-reset notification; it never
+ * accepts or prints a password and never writes credentials directly.
+ */
+Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com.et : Target account email}', function (): int {
+    $email = strtolower(trim((string) $this->option('email')));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255) {
+        $this->error('A valid target email is required. No account was changed.');
+        return self::INVALID;
+    }
+
+    $user = User::query()->where('email', $email)->where('is_active', true)->first(['id', 'email']);
+    if ($user === null) {
+        $this->error('No eligible active account was found. No account was changed.');
+        return self::FAILURE;
+    }
+
+    $status = Password::sendResetLink(['email' => $email]);
+    if ($status === Password::RESET_LINK_SENT) {
+        $this->info('Password recovery link requested. Check the account mailbox; no password was changed.');
+        return self::SUCCESS;
+    }
+
+    if ($status === Password::RESET_THROTTLED) {
+        $this->warn('A password recovery request was recently sent. Wait for the configured throttle window; no password was changed.');
+        return self::SUCCESS;
+    }
+
+    $this->error('The password recovery request could not be completed (' . (string) $status . '). No password was changed.');
+    return self::FAILURE;
+})->purpose('Send the existing single-use password recovery link to the active administrator account');
