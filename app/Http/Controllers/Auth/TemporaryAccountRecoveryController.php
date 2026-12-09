@@ -89,7 +89,7 @@ final class TemporaryAccountRecoveryController extends Controller
                 throw ValidationException::withMessages([$inputKey => ['This login identifier is already assigned to another account.']]);
             }
             $userChanges[$column] = $value;
-        }
+            if ($input === 'email' && Schema::hasColumn($userTable, 'email_verified_at')) {\n                $userChanges['email_verified_at'] = null;\n            }\n        }
 
         $tenantId = (int) ($target->default_tenant_id ?? 0);
         $domainChanges = [];
