@@ -481,24 +481,23 @@ Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com
         return self::FAILURE;
     }
 
-    if ((bool) $this->option('show-link')) {
-        $frontendUrl = trim((string) config('app.frontend_url', ''));
-        $parts = $frontendUrl === '' ? false : parse_url($frontendUrl);
-        $scheme = strtolower((string) (is_array($parts) ? ($parts['scheme'] ?? '') : ''));
-        $validFrontendUrl = is_array($parts)
-            && in_array($scheme, ['https', 'http'], true)
-            && !empty($parts['host'])
-            && !isset($parts['user'])
-            && !isset($parts['pass'])
-            && !isset($parts['query'])
-            && !isset($parts['fragment'])
-            && ($scheme === 'https' || app()->environment(['local', 'testing']));
-
-        if (!$validFrontendUrl) {
-            $this->error('A valid FRONTEND_URL is required. Configure the browser application URL (HTTPS in production), then retry. No reset token was created and no account was changed.');
+    // Stage one is always the platform administrator. Recovery tokens for
+    // every other account remain unavailable until that administrator has
+    // changed credentials and then completed a normal successful sign-in.
+    if ($email !== 'admin@maalearna.com.et') {
+        $bootstrapAdmin = User::query()
+            ->where('email', 'admin@maalearna.com.et')
+            ->where('is_active', true)
+            ->first(['id', 'last_login_at', 'password_changed_at']);
+        $lastLogin = $bootstrapAdmin?->last_login_at ? strtotime((string) $bootstrapAdmin->last_login_at) : false;
+        $passwordChanged = $bootstrapAdmin?->password_changed_at ? strtotime((string) $bootstrapAdmin->password_changed_at) : false;
+        if ($lastLogin === false || $passwordChanged === false || $lastLogin < $passwordChanged) {
+            $this->error('Stage one is incomplete. Recover admin@maalearna.com.et, then sign in successfully with its new credentials before requesting another account recovery token.');
             return self::FAILURE;
         }
+    }
 
+    if ((bool) $this->option('show-link')) {
         try {
             // Laravel stores only a hash of this broker token and enforces the
             // configured expiry and one-time use when the reset is completed.
