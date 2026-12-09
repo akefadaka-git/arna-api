@@ -28,17 +28,20 @@ final class TemporaryAccountRecoveryController extends Controller
 
     public function show(Request $request): Response
     {
+        $token = (string) $request->query('token', '');
+        $email = strtolower(trim((string) $request->query('email', '')));
         abort_unless(
-            is_string($request->query('token'))
-                && strlen((string) $request->query('token')) >= 16
-                && is_string($request->query('email'))
-                && filter_var($request->query('email'), FILTER_VALIDATE_EMAIL) !== false,
+            strlen($token) >= 16 && filter_var($email, FILTER_VALIDATE_EMAIL) !== false,
             404,
         );
 
+        $target = CoreUser::query()->whereRaw('LOWER(email) = ?', [$email])
+            ->where('is_active', true)->first();
+        abort_unless($target instanceof CoreUser && Password::broker('users')->tokenExists($target, $token), 404);
+
         return response()->view('auth.temporary-account-recovery', [
-            'email' => strtolower(trim((string) $request->query('email'))),
-            'token' => (string) $request->query('token'),
+            'email' => $email,
+            'token' => $token,
         ])->withHeaders($this->privateHeaders());
     }
 
