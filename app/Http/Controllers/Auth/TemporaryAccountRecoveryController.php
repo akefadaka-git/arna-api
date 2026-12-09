@@ -7,35 +7,38 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
-use Illuminate\View\View;
 use MaaleArna\Arna\Core\Auth\Models\User as CoreUser;
+use MaaleArna\Arna\Core\Auth\Services\DeviceSessionService;
 
 final class TemporaryAccountRecoveryController extends Controller
 {
-    private const IDENTIFIER_COLUMNS = [
+    private const USER_IDENTIFIER_COLUMNS = [
         'email' => 'email',
         'username' => 'username',
         'phone' => 'phone',
-        'shareholder_number' => 'shareholder_number',
-        'employee_number' => 'employee_number',
     ];
 
     public function show(Request $request): Response
     {
-        abort_unless($this->validRecoveryLink($request), 404);
+        abort_unless(
+            is_string($request->query('token'))
+                && strlen((string) $request->query('token')) >= 16
+                && is_string($request->query('email'))
+                && filter_var($request->query('email'), FILTER_VALIDATE_EMAIL) !== false,
+            404,
+        );
 
-        return response()
-            ->view('auth.temporary-account-recovery', [
-                'email' => strtolower(trim((string) $request->query('email'))),
-                'token' => (string) $request->query('token'),
-            ])
-            ->withHeaders($this->privateHeaders());
+        return response()->view('auth.temporary-account-recovery', [
+            'email' => strtolower(trim((string) $request->query('email'))),
+            'token' => (string) $request->query('token'),
+        ])->withHeaders($this->privateHeaders());
     }
 
     public function recover(Request $request): RedirectResponse
@@ -52,42 +55,57 @@ final class TemporaryAccountRecoveryController extends Controller
         ]);
 
         $email = strtolower(trim($validated['email']));
-        $target = CoreUser::query()->whereRaw('LOWER(email) = ?', [$email])->where('is_active', true)->first();
+        $target = CoreUser::query()
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->where('is_active', true)
+            ->first();
+
         if (! $target instanceof CoreUser) {
             throw ValidationException::withMessages(['token' => [__('passwords.token')]]);
         }
 
-        $table = $target->getTable();
-        $changes = [];
-        $domainChanges = [];
-        foreach (self::IDENTIFIER_COLUMNS as $input => $column) {
+        $userTable = $target->getTable();
+        $userChanges = [];
+        foreach (self::USER_IDENTIFIER_COLUMNS as $input => $column) {
             $inputKey = $input === 'email' ? 'new_email' : $input;
             if (! array_key_exists($inputKey, $validated) || blank($validated[$inputKey])) {
                 continue;
             }
-            if (! Schema::hasColumn($table, $column)) {
+            if (! Schema::hasColumn($userTable, $column)) {
                 throw ValidationException::withMessages([$inputKey => ['This identifier is not supported by the current account schema.']]);
             }
-            $value = trim((string) $validated[$inputKey]);
-            $duplicate = DB::table($table)->where($column, $value)->where($target->getKeyName(), '<>', $target->getKey())->exists();
+            $value = $input === 'email'
+                ? strtolower(trim((string) $validated[$inputKey]))
+                : trim((string) $validated[$inputKey]);
+            $duplicate = DB::table($userTable)
+                ->whereRaw('LOWER('.$column.') = ?', [strtolower($value)])
+                ->where($target->getKeyName(), '<>', $target->getKey())
+                ->exists();
             if ($duplicate) {
                 throw ValidationException::withMessages([$inputKey => ['This login identifier is already assigned to another account.']]);
             }
-            $changes[$column] = $value;
+            $userChanges[$column] = $value;
         }
 
         $tenantId = (int) ($target->default_tenant_id ?? 0);
+        $domainChanges = [];
         foreach (['shareholder_number' => 'shareholders', 'employee_number' => 'employees'] as $input => $domainTable) {
             if (! array_key_exists($input, $validated) || blank($validated[$input])) {
                 continue;
             }
+
             $requiredColumns = $domainTable === 'shareholders'
                 ? ['id', 'tenant_id', 'user_id', 'representative_user_id', 'shareholder_number', 'is_active']
                 : ['id', 'tenant_id', 'user_id', 'employee_number', 'is_active', 'deleted_at'];
+
             if ($tenantId < 1 || ! Schema::hasTable($domainTable) || ! Schema::hasColumns($domainTable, $requiredColumns)) {
                 throw ValidationException::withMessages([$input => ['The account has no supported tenant-scoped record for this identifier.']]);
             }
-            $query = DB::table($domainTable)->where('tenant_id', $tenantId)->where('is_active', true);
+
+            $query = DB::table($domainTable)
+                ->where('tenant_id', $tenantId)
+                ->where('is_active', true);
+
             if ($domainTable === 'shareholders') {
                 $query->where(function ($builder) use ($target): void {
                     $builder->where('user_id', $target->getKey())
@@ -96,17 +114,28 @@ final class TemporaryAccountRecoveryController extends Controller
             } else {
                 $query->where('user_id', $target->getKey())->whereNull('deleted_at');
             }
+
             $records = $query->limit(2)->get(['id']);
             if ($records->count() !== 1) {
                 throw ValidationException::withMessages([$input => ['Exactly one active tenant-scoped record is required before changing this identifier.']]);
             }
-            $column = $input;
+
             $value = strtoupper(trim((string) $validated[$input]));
-            $duplicate = DB::table($domainTable)->where('tenant_id', $tenantId)->where($column, $value)->where('id', '<>', $records->first()->id)->exists();
+            $duplicate = DB::table($domainTable)
+                ->where('tenant_id', $tenantId)
+                ->where($input, $value)
+                ->where('id', '<>', $records->first()->id)
+                ->exists();
+
             if ($duplicate) {
                 throw ValidationException::withMessages([$input => ['This domain identifier is already assigned within the tenant.']]);
             }
-            $domainChanges[$domainTable] = ['id' => $records->first()->id, 'column' => $column, 'value' => $value];
+
+            $domainChanges[$domainTable] = [
+                'id' => $records->first()->id,
+                'column' => $input,
+                'value' => $value,
+            ];
         }
 
         $status = Password::broker('users')->reset(
@@ -116,13 +145,21 @@ final class TemporaryAccountRecoveryController extends Controller
                 'password' => $validated['password'],
                 'password_confirmation' => $validated['password_confirmation'],
             ],
-            function (CoreUser $user, string $password) use ($changes): void {
-                DB::transaction(function () use ($user, $password, $changes): void {
-                    $user->forceFill(array_merge($changes, [
+            function (CoreUser $user, string $password) use ($userChanges, $domainChanges): void {
+                DB::transaction(function () use ($user, $password, $userChanges, $domainChanges): void {
+                    $user->forceFill(array_merge($userChanges, [
                         'password' => Hash::make($password),
                         'must_change_password' => true,
                         'password_changed_at' => now(),
                     ]))->save();
+
+                    foreach ($domainChanges as $domainTable => $change) {
+                        DB::table($domainTable)
+                            ->where('id', $change['id'])
+                            ->update([$change['column'] => $change['value'], 'updated_at' => now()]);
+                    }
+
+                    app(DeviceSessionService::class)->revokeAllForUser($user, 'temporary_account_recovery');
                     if (method_exists($user, 'recordPasswordChange')) {
                         $user->recordPasswordChange();
                     }
@@ -141,7 +178,7 @@ final class TemporaryAccountRecoveryController extends Controller
 
         Log::warning('Temporary account recovery completed', [
             'user_id' => $target->getKey(),
-            'changed_identifiers' => array_merge(array_keys($changes), array_keys($domainChanges)),
+            'changed_identifiers' => array_merge(array_keys($userChanges), array_keys($domainChanges)),
             'ip' => $request->ip(),
         ]);
 
@@ -153,14 +190,6 @@ final class TemporaryAccountRecoveryController extends Controller
     {
         return response()->view('auth.temporary-account-recovery-complete')
             ->withHeaders($this->privateHeaders());
-    }
-
-    private function validRecoveryLink(Request $request): bool
-    {
-        return is_string($request->query('token'))
-            && strlen((string) $request->query('token')) >= 16
-            && is_string($request->query('email'))
-            && filter_var($request->query('email'), FILTER_VALIDATE_EMAIL) !== false;
     }
 
     private function privateHeaders(): array
