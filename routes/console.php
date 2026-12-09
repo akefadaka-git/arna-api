@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -467,7 +468,7 @@ Artisan::command('arna:diagnose-login-resolver {identifier? : Login identifier; 
  * the existing single-use, expiring password-reset notification; it never
  * accepts or prints a password and never writes credentials directly.
  */
-Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com.et : Target account email}', function (): int {
+Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com.et : Target account email} {--show-link : Print a one-time reset URL instead of sending email}', function (): int {
     $email = strtolower(trim((string) $this->option('email')));
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255) {
         $this->error('A valid target email is required. No account was changed.');
@@ -480,17 +481,57 @@ Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com
         return self::FAILURE;
     }
 
+    if ((bool) $this->option('show-link')) {
+        $frontendUrl = trim((string) config('app.frontend_url', ''));
+        $parts = $frontendUrl === '' ? false : parse_url($frontendUrl);
+        $scheme = strtolower((string) (is_array($parts) ? ($parts['scheme'] ?? '') : ''));
+        $validFrontendUrl = is_array($parts)
+            && in_array($scheme, ['https', 'http'], true)
+            && !empty($parts['host'])
+            && !isset($parts['user'])
+            && !isset($parts['pass'])
+            && !isset($parts['query'])
+            && !isset($parts['fragment'])
+            && ($scheme === 'https' || app()->environment(['local', 'testing']));
+
+        if (!$validFrontendUrl) {
+            $this->error('A valid FRONTEND_URL is required. Configure the browser application URL (HTTPS in production), then retry. No reset token was created and no account was changed.');
+            return self::FAILURE;
+        }
+
+        try {
+            // Laravel stores only a hash of this broker token and enforces the
+            // configured expiry and one-time use when the reset is completed.
+            $token = Password::broker()->createToken($user);
+            $resetUrl = rtrim($frontendUrl, '/') . '/password/reset?' . http_build_query(
+                ['token' => $token, 'email' => $email],
+                '',
+                '&',
+                PHP_QUERY_RFC3986,
+            );
+        } catch (\Throwable $exception) {
+            report($exception);
+            $this->error('The reset URL could not be generated. No password was changed.');
+            return self::FAILURE;
+        }
+
+        $this->warn('Treat this one-time reset URL as a secret. Anyone with it may reset this account password.');
+        $this->line($resetUrl);
+        $this->comment('The password is unchanged. The token expires according to Laravel password-broker configuration and can be used once.');
+        return self::SUCCESS;
+    }
+
     $status = Password::sendResetLink(['email' => $email]);
     if ($status === Password::RESET_LINK_SENT) {
-        $this->info('Password recovery link requested. Check the account mailbox; no password was changed.');
+        $this->info('Laravel processed the password recovery notification. Email delivery is not confirmed; no password was changed.');
         return self::SUCCESS;
     }
 
     if ($status === Password::RESET_THROTTLED) {
-        $this->warn('A password recovery request was recently sent. Wait for the configured throttle window; no password was changed.');
+        $this->warn('A password recovery request was recently processed. Wait for the configured throttle window; no password was changed.');
         return self::SUCCESS;
     }
 
     $this->error('The password recovery request could not be completed (' . (string) $status . '). No password was changed.');
     return self::FAILURE;
-})->purpose('Send the existing single-use password recovery link to the active administrator account');
+})->purpose('Send or explicitly display a single-use password recovery link for an active administrator account');
