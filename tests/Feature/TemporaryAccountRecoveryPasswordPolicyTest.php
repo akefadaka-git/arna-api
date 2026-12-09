@@ -41,7 +41,7 @@ final class TemporaryAccountRecoveryPasswordPolicyTest extends TestCase
     #[Test]
     public function recovery_rejects_passwords_shorter_than_six_characters(): void
     {
-        $response = $this->from('/temporary-account-recovery')->post('/temporary-account-recovery', [
+        $user = User::factory()->create(['email' => 'temporary-recovery-short@example.test', 'is_active' => true]);\n        $originalPasswordHash = $user->password;\n\n        $response = $this->from('/temporary-account-recovery')->post('/temporary-account-recovery', [
             'email' => 'temporary-recovery-policy@example.test',
             'token' => str_repeat('a', 64),
             'password' => '12345',
@@ -51,6 +51,6 @@ final class TemporaryAccountRecoveryPasswordPolicyTest extends TestCase
         $response->assertRedirect('/temporary-account-recovery')
             ->assertSessionHasErrors(['password']);
 
-        $this->assertFalse(Hash::check('12345', Hash::make('not-the-password')));
+        $this->assertSame($originalPasswordHash, $user->fresh()->password);
     }
 }
