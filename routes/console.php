@@ -433,7 +433,7 @@ Artisan::command('arna:diagnose-login-resolver {identifier? : Login identifier; 
     }
 
     try {
-        $resolution = app(\\MaaleArna\\Arna\\Core\\Auth\\Services\\LoginIdentifierResolver::class)
+        $resolution = app(\MaaleArna\Arna\Core\Auth\Services\LoginIdentifierResolver::class)
             ->resolve($identifier, $tenantId === false ? null : $tenantId);
 
         $this->info('ARNA login identifier resolver diagnostic (read-only)');
@@ -447,7 +447,7 @@ Artisan::command('arna:diagnose-login-resolver {identifier? : Login identifier; 
             $user = $resolution['user'];
             $resolvedTenantId = (int) $resolution['tenant_id'];
             $this->line('resolved_user_active: ' . ($user->is_active ? 'true' : 'false'));
-            $this->line('active_tenant_exists: ' . (\\MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant::query()
+            $this->line('active_tenant_exists: ' . (\MaaleArna\Arna\Core\Tenancy\Models\Tenant::query()
                 ->whereKey($resolvedTenantId)->where('is_active', true)->exists() ? 'yes' : 'no'));
             $this->line('active_membership_exists: ' . ($user->activeTenants()
                 ->where('tenants.id', $resolvedTenantId)->exists() ? 'yes' : 'no'));
@@ -456,7 +456,7 @@ Artisan::command('arna:diagnose-login-resolver {identifier? : Login identifier; 
 
         $this->comment('No identifier value, password, password hash, token, or secret was emitted.');
         return self::SUCCESS;
-    } catch (\\Throwable $exception) {
+    } catch (\Throwable $exception) {
         $this->error('Resolver diagnostic failed (' . class_basename($exception) . '). Details were intentionally suppressed.');
         return self::FAILURE;
     }
