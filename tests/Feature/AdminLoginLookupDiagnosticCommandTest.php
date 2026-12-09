@@ -206,8 +206,10 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
 
         $response->assertOk()
             ->assertSee('ARNA Temporary Account Recovery')
-            ->assertHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private')
             ->assertHeader('Referrer-Policy', 'no-referrer');
+
+        $cacheControl = array_map('trim', explode(',', (string) $response->headers->get('Cache-Control')));
+        self::assertEqualsCanonicalizing(['no-store', 'no-cache', 'must-revalidate', 'private'], $cacheControl);
 
         $this->get('/temporary-account-recovery?token=not-a-valid-token-123456&email='.$user->email)
             ->assertNotFound();
