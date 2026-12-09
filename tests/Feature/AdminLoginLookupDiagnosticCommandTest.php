@@ -60,7 +60,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
     #[Test]
     public function resolver_diagnostic_reports_tenant_safe_admin_resolution_without_emitting_the_identifier(): void
     {
-        $tenant = \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant::factory()->create(['is_active' => true]);
+        $tenant = \MaaleArna\Arna\Core\Tenancy\Models\Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create([
             'email' => 'admin@maalearna.com.et',
             'default_tenant_id' => $tenant->id,
@@ -84,7 +84,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
     #[Test]
     public function admin_password_recovery_command_sends_the_existing_single_use_reset_notification(): void
     {
-        \\Illuminate\\Support\\Facades\\Notification::fake();
+        \Illuminate\Support\Facades\Notification::fake();
         $user = User::factory()->create([
             'email' => 'admin@maalearna.com.et',
             'is_active' => true,
@@ -95,9 +95,9 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
             ->expectsOutputToContain('no password was changed')
             ->assertExitCode(0);
 
-        \\Illuminate\\Support\\Facades\\Notification::assertSentTo(
+        \Illuminate\Support\Facades\Notification::assertSentTo(
             $user,
-            \\MaaleArna\\Arna\\Core\\Auth\\Models\\CustomResetPasswordNotification::class,
+            \MaaleArna\Arna\Core\Auth\Models\CustomResetPasswordNotification::class,
         );
     }
 
