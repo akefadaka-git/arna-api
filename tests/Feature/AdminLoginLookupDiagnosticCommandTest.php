@@ -122,7 +122,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         self::assertStringNotContainsString('http://localhost', $output);
         self::assertSame($originalHash, $user->fresh()->password);
 
-        self::assertSame(1, preg_match('~https://admin\.maalearna\.com\.et/password/reset\?([^\s]+)~', $output, $matches));
+        self::assertSame(1, preg_match('~https://api\.maalearna\.com\.et/temporary-account-recovery\?([^\s]+)~', $output, $matches));
         parse_str((string) parse_url('https://api.maalearna.com.et/temporary-account-recovery?' . $matches[1], PHP_URL_QUERY), $query);
         self::assertSame($user->email, $query['email'] ?? null);
         self::assertIsString($query['token'] ?? null);
