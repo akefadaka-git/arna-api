@@ -104,7 +104,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
     public function admin_password_recovery_command_can_explicitly_print_a_configured_one_time_reset_url_without_sending_email(): void
     {
         \Illuminate\Support\Facades\Notification::fake();
-        config(['app.frontend_url' => 'https://admin.maalearna.com.et']);
+        config(['app.url' => 'https://api.maalearna.com.et']);
         $user = User::factory()->create([
             'email' => 'admin@maalearna.com.et',
             'is_active' => true,
@@ -117,30 +117,30 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         $output = \Illuminate\Support\Facades\Artisan::output();
 
         self::assertSame(0, $exitCode);
-        self::assertStringContainsString('https://admin.maalearna.com.et/password/reset?', $output);
+        self::assertStringContainsString('https://api.maalearna.com.et/temporary-account-recovery?', $output);
         self::assertStringContainsString('Treat this one-time reset URL as a secret', $output);
         self::assertStringNotContainsString('http://localhost', $output);
         self::assertSame($originalHash, $user->fresh()->password);
 
-        self::assertSame(1, preg_match('~https://admin\.maalearna\.com\.et/password/reset\?([^\s]+)~', $output, $matches));
-        parse_str((string) parse_url('https://admin.maalearna.com.et/password/reset?' . $matches[1], PHP_URL_QUERY), $query);
+        self::assertSame(1, preg_match('~https://api\.maalearna\.com\.et/temporary-account-recovery\?([^\s]+)~', $output, $matches));
+        parse_str((string) parse_url('https://api.maalearna.com.et/temporary-account-recovery?' . $matches[1], PHP_URL_QUERY), $query);
         self::assertSame($user->email, $query['email'] ?? null);
         self::assertIsString($query['token'] ?? null);
-        self::assertTrue(\Illuminate\Support\Facades\Password::broker()->tokenExists($user, $query['token']));
+        self::assertTrue(\Illuminate\Support\Facades\Password::broker('users')->tokenExists($user, $query['token']));
         \Illuminate\Support\Facades\Notification::assertNothingSent();
     }
 
     #[Test]
-    public function direct_password_reset_link_requires_an_explicit_frontend_url_and_creates_no_token_when_missing(): void
+    public function temporary_recovery_link_requires_an_explicit_https_api_url_and_creates_no_token_when_missing(): void
     {
-        config(['app.frontend_url' => null]);
+        config(['app.url' => null]);
         $user = User::factory()->create([
             'email' => 'admin@maalearna.com.et',
             'is_active' => true,
         ]);
 
         $this->artisan('arna:request-admin-password-reset', ['--show-link' => true])
-            ->expectsOutputToContain('A valid FRONTEND_URL is required')
+            ->expectsOutputToContain('APP_URL must be exactly https://api.maalearna.com.et')
             ->assertExitCode(1);
 
         self::assertSame(0, \Illuminate\Support\Facades\DB::table('password_reset_tokens')->count());
@@ -163,4 +163,101 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         self::assertSame($originalHash, $user->fresh()->password);
     }
 
+    #[Test]
+    public function temporary_recovery_rejects_an_invalid_token_without_changing_credentials_or_identifiers(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'admin@maalearna.com.et',
+            'username' => 'admin',
+            'is_active' => true,
+        ]);
+        $originalPasswordHash = $user->password;
+
+        $this->from('/temporary-account-recovery')
+            ->post('/temporary-account-recovery', [
+                'email' => $user->email,
+                'token' => 'not-a-valid-broker-token-123456',
+                'password' => 'A-New-Secure-Password-2026!',
+                'password_confirmation' => 'A-New-Secure-Password-2026!',
+                'new_email' => 'new-admin@example.com',
+                'username' => 'new-admin',
+            ])
+            ->assertInvalid(['token']);
+
+        self::assertSame($originalPasswordHash, $user->fresh()->password);
+        self::assertSame('admin@maalearna.com.et', $user->fresh()->email);
+        self::assertSame('admin', $user->fresh()->username);
+    }
+
+    #[Test]
+    public function temporary_recovery_page_renders_only_for_a_valid_broker_token_and_disables_caching(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'admin@maalearna.com.et',
+            'is_active' => true,
+        ]);
+        $token = \Illuminate\Support\Facades\Password::broker('users')->createToken($user);
+        $response = $this->get('/temporary-account-recovery?'.http_build_query([
+            'token' => $token,
+            'email' => $user->email,
+        ]));
+
+        $response->assertOk()
+            ->assertSee('ARNA Temporary Account Recovery')
+            ->assertHeader('Referrer-Policy', 'no-referrer');
+
+        $cacheControl = array_map('trim', explode(',', (string) $response->headers->get('Cache-Control')));
+        self::assertEqualsCanonicalizing(['no-store', 'no-cache', 'must-revalidate', 'private'], $cacheControl);
+
+        $this->get('/temporary-account-recovery?token=not-a-valid-token-123456&email='.$user->email)
+            ->assertNotFound();
+    }
+
+    #[Test]
+    public function recovery_tokens_for_other_users_are_blocked_until_admin_signs_in_after_recovery(): void
+    {
+        $admin = User::factory()->create([
+            'email' => 'admin@maalearna.com.et',
+            'is_active' => true,
+            'password_changed_at' => now()->subMinute(),
+            'last_login_at' => null,
+        ]);
+        $target = User::factory()->create([
+            'email' => 'member@example.com',
+            'is_active' => true,
+        ]);
+
+        $this->artisan('arna:request-admin-password-reset', [
+            '--email' => $target->email,
+            '--show-link' => true,
+        ])
+            ->expectsOutputToContain('Stage one is incomplete')
+            ->assertExitCode(1);
+
+        self::assertSame(0, \Illuminate\Support\Facades\DB::table('password_reset_tokens')->count());
+        self::assertNotEmpty($admin->fresh()->password);
+    }
+
+    #[Test]
+    public function recovery_tokens_for_other_users_are_allowed_after_admin_signs_in_with_new_credentials(): void
+    {
+        config(['app.url' => 'https://api.maalearna.com.et']);
+        User::factory()->create([
+            'email' => 'admin@maalearna.com.et',
+            'is_active' => true,
+            'password_changed_at' => now()->subMinutes(5),
+            'last_login_at' => now(),
+        ]);
+        $target = User::factory()->create([
+            'email' => 'member@example.com',
+            'is_active' => true,
+        ]);
+
+        $this->artisan('arna:request-admin-password-reset', [
+            '--email' => $target->email,
+            '--show-link' => true,
+        ])
+            ->expectsOutputToContain('https://api.maalearna.com.et/temporary-account-recovery?')
+            ->assertExitCode(0);
+    }
 }
