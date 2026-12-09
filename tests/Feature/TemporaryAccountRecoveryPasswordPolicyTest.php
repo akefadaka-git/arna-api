@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use PHPUnit\Framework\Attributes\Test;
@@ -41,8 +40,14 @@ final class TemporaryAccountRecoveryPasswordPolicyTest extends TestCase
     #[Test]
     public function recovery_rejects_passwords_shorter_than_six_characters(): void
     {
-        $user = User::factory()->create(['email' => 'temporary-recovery-short@example.test', 'is_active' => true]);\n        $originalPasswordHash = $user->password;\n\n        $response = $this->from('/temporary-account-recovery')->post('/temporary-account-recovery', [
-            'email' => 'temporary-recovery-policy@example.test',
+        $user = User::factory()->create([
+            'email' => 'temporary-recovery-short@example.test',
+            'is_active' => true,
+        ]);
+        $originalPasswordHash = $user->password;
+
+        $response = $this->from('/temporary-account-recovery')->post('/temporary-account-recovery', [
+            'email' => $user->email,
             'token' => str_repeat('a', 64),
             'password' => '12345',
             'password_confirmation' => '12345',
