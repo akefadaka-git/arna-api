@@ -140,7 +140,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         ]);
 
         $this->artisan('arna:request-admin-password-reset', ['--show-link' => true])
-            ->expectsOutputToContain('A valid HTTPS APP_URL for api.maalearna.com.et is required')
+            ->expectsOutputToContain('APP_URL must be exactly https://api.maalearna.com.et')
             ->assertExitCode(1);
 
         self::assertSame(0, \Illuminate\Support\Facades\DB::table('password_reset_tokens')->count());
