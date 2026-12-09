@@ -89,7 +89,10 @@ final class TemporaryAccountRecoveryController extends Controller
                 throw ValidationException::withMessages([$inputKey => ['This login identifier is already assigned to another account.']]);
             }
             $userChanges[$column] = $value;
-            if ($input === 'email' && Schema::hasColumn($userTable, 'email_verified_at')) {\n                $userChanges['email_verified_at'] = null;\n            }\n        }
+            if ($input === 'email' && Schema::hasColumn($userTable, 'email_verified_at')) {
+                $userChanges['email_verified_at'] = null;
+            }
+        }
 
         $tenantId = (int) ($target->default_tenant_id ?? 0);
         $domainChanges = [];
@@ -158,9 +161,11 @@ final class TemporaryAccountRecoveryController extends Controller
                     ]))->save();
 
                     foreach ($domainChanges as $domainTable => $change) {
-                        DB::table($domainTable)
-                            ->where('id', $change['id'])
-                            ->update([$change['column'] => $change['value'], 'updated_at' => now()]);
+                        $domainUpdate = [$change['column'] => $change['value']];
+                        if (Schema::hasColumn($domainTable, 'updated_at')) {
+                            $domainUpdate['updated_at'] = now();
+                        }
+                        DB::table($domainTable)->where('id', $change['id'])->update($domainUpdate);
                     }
 
                     app(DeviceSessionService::class)->revokeAllForUser($user, 'temporary_account_recovery');
