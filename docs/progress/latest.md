@@ -1,6 +1,6 @@
-# ARNA OS — Daily Repository Progress Report (2026-12-08)
+# ARNA OS — Daily Repository Progress Report (2026-12-09)
 
-**Generated:** 2026-12-08T09:57:59.587560+03:00  
+**Generated:** 2026-12-09T08:17:24.799663+03:00  
 **Repositories:** akefadaka-git/arna-api, akefadaka-git/arna-app  
 **Assessment mode:** read-only repository metadata and workflow evidence; no source-code mutation.
 
@@ -50,12 +50,13 @@
 - Default branch: `main`
 - Open PRs: 43
 - PRs merged in last 30 days: 42
-- Failed/action-required workflow runs in last 14 days: 72
+- Failed/action-required workflow runs in last 14 days: 81
 - Cancelled workflow runs in last 14 days: 0
 - Currently queued/in-progress workflow runs in sampled page: 1
-- Most recent commit in sampled 30 commits: 2026-12-08T01:12:26+00:00
+- Most recent commit in sampled 30 commits: 2026-12-08T06:58:06+00:00
 
 **Open pull requests (sample, up to 12):**
+- diagnostics(auth): add read-only production admin lookup command
 - Add secure bulk password recovery and first-login onboarding
 - [Draft] Restore functional ARNA proxy management and separate ballot activation
 - feat(admin): add platform read-only control-plane APIs
@@ -67,7 +68,6 @@
 - feat(shareholder): establish statutory register evidence provenance foundation
 - docs(architecture): ARNA Core namespace and path migration proposal
 - docs(governance): close A3.1 Shareholder and Board Election reconciliation
-- docs(governance): define Shareholder and Board Election integration contract
 
 **PRs merged in last 30 days (sample, up to 12):**
 - [DRAFT] Enforce first-login password replacement
@@ -84,18 +84,18 @@
 - A3.2: Correct safe baseline orchestration
 
 **Failed workflows (sample, up to 12):**
+- ARNA clean-install MySQL verification #4372
+- ARNA shareholder seed-number initialization regression #3245
+- ARNA Full PHPUnit Suite #476
+- ARNA A3.3.2 exact-SHA document issuance MySQL verification #624
+- ARNA G-01 tenant isolation regression gate #3237
+- ARNA Executive Overview A4 API security verification #1897
+- ARNA API exact-SHA verification #594
+- ARNA Phase 0 effective authorization audit #3016
+- ARNA P0.9 credential rotation regression #265
 - ARNA Admin SSO authentication regression #63
 - ARNA Finance FIN-02 exact-SHA MySQL acceptance #440
 - ARNA clean-install MySQL verification #4371
-- ARNA Full PHPUnit Suite #475
-- ARNA clean-install MySQL verification #4370
-- ARNA Admin SSO authentication regression #62
-- ARNA Finance FIN-02 exact-SHA MySQL acceptance #439
-- ARNA Full PHPUnit Suite #474
-- ARNA API exact-SHA verification #592
-- ARNA Full PHPUnit Suite #473
-- ARNA clean-install MySQL verification #4369
-- ARNA Finance FIN-02 exact-SHA MySQL acceptance #438
 
 ### akefadaka-git/arna-app
 
@@ -151,7 +151,7 @@
 
 ## Recommendations and enhancement priorities
 
-- **akefadaka-git/arna-api:** triage 72 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-api:** triage 81 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
 - **akefadaka-git/arna-api:** review 43 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
 - **akefadaka-git/arna-app:** triage 30 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
 - **akefadaka-git/arna-app:** review 55 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
