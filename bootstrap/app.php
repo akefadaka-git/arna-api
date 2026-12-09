@@ -369,7 +369,11 @@ if (!function_exists('arna_resolve_error')) {
         }
 
         // 4. Unknown exception — never leak the original message in production.
-        $message = app()->environment('production')
+        // This resolver also runs while Laravel is reporting early bootstrap failures.
+        // Do not resolve the application/container here: its environment binding may
+        // not be available yet, and a secondary exception would mask the original.
+        $environment = getenv('APP_ENV') ?: ($_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? 'production');
+        $message = $environment === 'production'
             ? 'An internal server error occurred. Please try again later.'
             : ($e->getMessage() ?: 'An internal server error occurred.');
 
