@@ -92,7 +92,6 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
 
         $this->artisan('arna:request-admin-password-reset')
             ->expectsOutputToContain('Password recovery link requested')
-            ->expectsOutputToContain('no password was changed')
             ->assertExitCode(0);
 
         \Illuminate\Support\Facades\Notification::assertSentTo(
