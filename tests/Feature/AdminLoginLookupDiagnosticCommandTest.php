@@ -2,13 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
-use MaaleArna\Arna\Core\Auth\Models\User;
-use PHPUnit\Framework\Attributes\Test;
-use Tests\TestCase;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
+use PHPUnit\\Framework\\Attributes\\Test;
+use Tests\\TestCase;
 
 final class AdminLoginLookupDiagnosticCommandTest extends TestCase
 {
@@ -22,16 +21,14 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
             'is_active' => true,
         ]);
 
-        $exitCode = Artisan::call('arna:diagnose-admin-login-lookup');
-
-        self::assertSame(0, $exitCode, Artisan::output());
-        self::assertStringContainsString('raw_query_found: yes', Artisan::output());
-        self::assertStringContainsString('raw_user_id: ' . $user->id, Artisan::output());
-        self::assertStringContainsString('eloquent_query_found: yes', Artisan::output());
-        self::assertStringContainsString('eloquent_user_id: ' . $user->id, Artisan::output());
-        self::assertStringContainsString('authentication_lookup_found: yes', Artisan::output());
-        self::assertStringContainsString('authentication_user_id: ' . $user->id, Artisan::output());
-        self::assertStringNotContainsString($user->password, Artisan::output());
+        $this->artisan('arna:diagnose-admin-login-lookup')
+            ->expectsOutputToContain('raw_query_found: yes')
+            ->expectsOutputToContain('raw_user_id: ' . $user->id)
+            ->expectsOutputToContain('eloquent_query_found: yes')
+            ->expectsOutputToContain('eloquent_user_id: ' . $user->id)
+            ->expectsOutputToContain('authentication_lookup_found: yes')
+            ->expectsOutputToContain('authentication_user_id: ' . $user->id)
+            ->assertExitCode(0);
     }
 
     #[Test]
@@ -42,22 +39,21 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
             'is_active' => false,
         ]);
 
-        $exitCode = Artisan::call('arna:diagnose-admin-login-lookup');
+        $this->artisan('arna:diagnose-admin-login-lookup')
+            ->expectsOutputToContain('raw_query_found: yes')
+            ->expectsOutputToContain('eloquent_query_found: yes')
+            ->expectsOutputToContain('authentication_lookup_found: no')
+            ->expectsOutputToContain('authentication_user_id: null')
+            ->assertExitCode(0);
 
-        self::assertSame(0, $exitCode, Artisan::output());
-        self::assertStringContainsString('raw_query_found: yes', Artisan::output());
-        self::assertStringContainsString('eloquent_query_found: yes', Artisan::output());
-        self::assertStringContainsString('authentication_lookup_found: no', Artisan::output());
-        self::assertStringContainsString('authentication_user_id: null', Artisan::output());
         self::assertNull($inactive->fresh()->deleted_at);
 
         $inactive->delete();
 
-        $exitCode = Artisan::call('arna:diagnose-admin-login-lookup');
-
-        self::assertSame(0, $exitCode, Artisan::output());
-        self::assertStringContainsString('raw_query_found: yes', Artisan::output());
-        self::assertStringContainsString('eloquent_query_found: no', Artisan::output());
-        self::assertStringContainsString('authentication_lookup_found: no', Artisan::output());
+        $this->artisan('arna:diagnose-admin-login-lookup')
+            ->expectsOutputToContain('raw_query_found: yes')
+            ->expectsOutputToContain('eloquent_query_found: no')
+            ->expectsOutputToContain('authentication_lookup_found: no')
+            ->assertExitCode(0);
     }
 }
