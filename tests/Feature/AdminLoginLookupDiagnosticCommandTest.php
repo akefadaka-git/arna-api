@@ -122,7 +122,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         self::assertStringNotContainsString('http://localhost', $output);
         self::assertSame($originalHash, $user->fresh()->password);
 
-        self::assertSame(1, preg_match('~https://api\.maalearna\.com\.et/temporary-account-recovery\?([^\s]+)~', $output, $matches));
+        self::assertSame(1, preg_match('~https://api\.maalearna\.com\.et/temporary-account-recovery\\?([^\\s]+)~', $output, $matches));
         parse_str((string) parse_url('https://api.maalearna.com.et/temporary-account-recovery?' . $matches[1], PHP_URL_QUERY), $query);
         self::assertSame($user->email, $query['email'] ?? null);
         self::assertIsString($query['token'] ?? null);
@@ -163,7 +163,6 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         self::assertSame($originalHash, $user->fresh()->password);
     }
 
-
     #[Test]
     public function temporary_recovery_rejects_an_invalid_token_without_changing_credentials_or_identifiers(): void
     {
@@ -183,13 +182,12 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
                 'new_email' => 'new-admin@example.com',
                 'username' => 'new-admin',
             ])
-            ->assertSessionHasErrors('token');
+            ->assertInvalid(['token']);
 
         self::assertSame($originalPasswordHash, $user->fresh()->password);
         self::assertSame('admin@maalearna.com.et', $user->fresh()->email);
         self::assertSame('admin', $user->fresh()->username);
     }
-
 
     #[Test]
     public function temporary_recovery_page_renders_only_for_a_valid_broker_token_and_disables_caching(): void
@@ -214,7 +212,6 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         $this->get('/temporary-account-recovery?token=not-a-valid-token-123456&email='.$user->email)
             ->assertNotFound();
     }
-
 
     #[Test]
     public function recovery_tokens_for_other_users_are_blocked_until_admin_signs_in_after_recovery(): void
@@ -263,5 +260,4 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
             ->expectsOutputToContain('https://api.maalearna.com.et/temporary-account-recovery?')
             ->assertExitCode(0);
     }
-
 }
