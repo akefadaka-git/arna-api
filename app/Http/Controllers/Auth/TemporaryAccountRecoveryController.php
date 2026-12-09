@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User as CoreUser;
 use MaaleArna\Arna\Core\Auth\Services\DeviceSessionService;
+use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 
 final class TemporaryAccountRecoveryController extends Controller
 {
@@ -176,11 +177,18 @@ final class TemporaryAccountRecoveryController extends Controller
             throw ValidationException::withMessages(['token' => [__('passwords.token')]]);
         }
 
+        $changedIdentifiers = array_merge(array_keys($userChanges), array_keys($domainChanges));
         Log::warning('Temporary account recovery completed', [
             'user_id' => $target->getKey(),
-            'changed_identifiers' => array_merge(array_keys($userChanges), array_keys($domainChanges)),
+            'changed_identifiers' => $changedIdentifiers,
             'ip' => $request->ip(),
         ]);
+        app(SecurityEventService::class)->log(
+            'account.temporary_recovery.completed',
+            ['user_id' => $target->getKey(), 'changed_identifiers' => $changedIdentifiers, 'tenant_id' => $tenantId, 'ip' => $request->ip()],
+            'warning',
+            'A token-authorized temporary account recovery was completed.',
+        );
 
         return redirect()->route('temporary-account-recovery.complete')
             ->withHeaders($this->privateHeaders());
