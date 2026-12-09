@@ -55,7 +55,9 @@ $configuredHosts = trim(
 if ($configuredHosts === '') {
     $configuredHosts = implode(
         ',',
-        app()->environment('production')
+        // Config files are evaluated before the application container is booted.
+        // Read APP_ENV directly instead of resolving app()->environment() here.
+        (env('APP_ENV', 'production') === 'production')
             ? $productionHosts
             : array_merge($productionHosts, $localHosts)
     );
