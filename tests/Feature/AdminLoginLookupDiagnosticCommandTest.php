@@ -213,4 +213,53 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
             ->assertNotFound();
     }
 
+
+    #[Test]
+    public function recovery_tokens_for_other_users_are_blocked_until_admin_signs_in_after_recovery(): void
+    {
+        $admin = User::factory()->create([
+            'email' => 'admin@maalearna.com.et',
+            'is_active' => true,
+            'password_changed_at' => now()->subMinute(),
+            'last_login_at' => null,
+        ]);
+        $target = User::factory()->create([
+            'email' => 'member@example.com',
+            'is_active' => true,
+        ]);
+
+        $this->artisan('arna:request-admin-password-reset', [
+            '--email' => $target->email,
+            '--show-link' => true,
+        ])
+            ->expectsOutputToContain('Stage one is incomplete')
+            ->assertExitCode(1);
+
+        self::assertSame(0, \Illuminate\Support\Facades\DB::table('password_reset_tokens')->count());
+        self::assertNotEmpty($admin->fresh()->password);
+    }
+
+    #[Test]
+    public function recovery_tokens_for_other_users_are_allowed_after_admin_signs_in_with_new_credentials(): void
+    {
+        config(['app.url' => 'https://api.maalearna.com.et']);
+        User::factory()->create([
+            'email' => 'admin@maalearna.com.et',
+            'is_active' => true,
+            'password_changed_at' => now()->subMinutes(5),
+            'last_login_at' => now(),
+        ]);
+        $target = User::factory()->create([
+            'email' => 'member@example.com',
+            'is_active' => true,
+        ]);
+
+        $this->artisan('arna:request-admin-password-reset', [
+            '--email' => $target->email,
+            '--show-link' => true,
+        ])
+            ->expectsOutputToContain('https://api.maalearna.com.et/temporary-account-recovery?')
+            ->assertExitCode(0);
+    }
+
 }
