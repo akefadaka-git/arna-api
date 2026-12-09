@@ -504,8 +504,17 @@ Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com
             $token = Password::broker('users')->createToken($user);
             $apiUrl = rtrim((string) config('app.url', ''), '/');
             $apiParts = $apiUrl === '' ? false : parse_url($apiUrl);
-            if (! is_array($apiParts) || empty($apiParts['host']) || strtolower((string) ($apiParts['scheme'] ?? '')) !== 'https') {
-                $this->error('A valid HTTPS APP_URL for api.maalearna.com.et is required. No recovery link was generated.');
+            $apiPath = is_array($apiParts) ? (string) ($apiParts['path'] ?? '') : '';
+            $validApiUrl = is_array($apiParts)
+                && strtolower((string) ($apiParts['scheme'] ?? '')) === 'https'
+                && strtolower((string) ($apiParts['host'] ?? '')) === 'api.maalearna.com.et'
+                && ! isset($apiParts['user'])
+                && ! isset($apiParts['pass'])
+                && ! isset($apiParts['query'])
+                && ! isset($apiParts['fragment'])
+                && ($apiPath === '' || $apiPath === '/');
+            if (! $validApiUrl) {
+                $this->error('APP_URL must be exactly https://api.maalearna.com.et for this temporary recovery page. No recovery link was generated.');
                 return self::FAILURE;
             }
             $resetUrl = $apiUrl . '/temporary-account-recovery?' . http_build_query(
