@@ -201,7 +201,7 @@ final class TemporaryAccountRecoveryController extends Controller
                 'email' => $email,
                 'token' => $validated['token'],
                 'password' => $validated['password'],
-                'password_confirmation' => $validated['password_confirmation'],
+                'password_confirmation' => $validated['password'],
             ],
             function (CoreUser $user, string $password) use ($userChanges, $domainChanges): void {
                 DB::transaction(function () use ($user, $password, $userChanges, $domainChanges): void {
