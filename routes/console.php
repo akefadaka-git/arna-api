@@ -368,9 +368,13 @@ Artisan::command('arna:diagnose-admin-login-lookup', function (): int {
     try {
         $userModel = new User();
         $userConnection = $userModel->getConnection();
-        $server = $userConnection->selectOne(
-            'SELECT DATABASE() AS database_name, @@hostname AS mysql_host, @@port AS mysql_port'
-        );
+        // SQLite is used by the isolated PHPUnit suite; MySQL server
+        // metadata is queried only when the active model connection is MySQL.
+        $server = $userConnection->getDriverName() === 'mysql'
+            ? $userConnection->selectOne(
+                'SELECT DATABASE() AS database_name, @@hostname AS mysql_host, @@port AS mysql_port'
+            )
+            : null;
 
         $rawRow = $userConnection->table('users')
             ->where('email', $email)
