@@ -501,7 +501,6 @@ Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com
         try {
             // Laravel stores only a hash of this broker token and enforces the
             // configured expiry and one-time use when the reset is completed.
-            $token = Password::broker('users')->createToken($user);
             $apiUrl = rtrim((string) config('app.url', ''), '/');
             $apiParts = $apiUrl === '' ? false : parse_url($apiUrl);
             $apiPath = is_array($apiParts) ? (string) ($apiParts['path'] ?? '') : '';
@@ -517,6 +516,7 @@ Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com
                 $this->error('APP_URL must be exactly https://api.maalearna.com.et for this temporary recovery page. No recovery link was generated.');
                 return self::FAILURE;
             }
+            $token = Password::broker('users')->createToken($user);
             $resetUrl = $apiUrl . '/temporary-account-recovery?' . http_build_query(
                 ['token' => $token, 'email' => $email],
                 '',
