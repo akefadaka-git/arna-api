@@ -57,6 +57,11 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    // Browser application URL used by password-reset links. Intentionally
+    // has no localhost fallback: production reset links must target the
+    // explicitly configured frontend (for example admin.maalearna.com.et).
+    'frontend_url' => env('FRONTEND_URL'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone
