@@ -32,7 +32,7 @@ final class CorporateSitePublishingTest extends TestCase
     public function test_platform_admin_corporate_content_permission_seeder_is_narrow_and_idempotent(): void
     {
         $platformAdmin = Role::factory()->create(['slug' => 'platform_admin']);
-        $tenantAdmin = Role::factory()->create(['slug' => 'tenant_admin']);
+        $otherRole = Role::factory()->create(['slug' => 'other_admin']);
         $permission = Permission::query()->create([
             'name_am' => 'ይፋዊ ይዘት መገምገምና ማተም',
             'name_en' => 'Review and publish public content',
@@ -53,7 +53,7 @@ final class CorporateSitePublishingTest extends TestCase
             $platformAdmin->fresh()->permissions()->where('permissions.id', $permission->id)->exists()
         );
         $this->assertFalse(
-            $tenantAdmin->fresh()->permissions()->where('permissions.id', $permission->id)->exists()
+            $otherRole->fresh()->permissions()->where('permissions.id', $permission->id)->exists()
         );
         $this->assertSame(1, DB::table('role_has_permissions')
             ->where('role_id', $platformAdmin->id)
