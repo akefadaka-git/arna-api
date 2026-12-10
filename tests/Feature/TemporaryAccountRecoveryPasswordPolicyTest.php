@@ -6,7 +6,9 @@ namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Hash;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -57,6 +59,40 @@ final class TemporaryAccountRecoveryPasswordPolicyTest extends TestCase
         $response->assertUnprocessable()
             ->assertInvalid(['token'])
             ->assertJsonMissingPath('errors.password');
+    }
+
+    #[Test]
+    public function a_password_set_through_temporary_recovery_authenticates_through_the_normal_login_endpoint(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $user = User::factory()->create([
+            'email' => 'recovered-login@example.test',
+            'default_tenant_id' => $tenant->id,
+            'is_active' => true,
+        ]);
+        $user->tenants()->attach($tenant->id, [
+            'joined_at' => now(),
+            'status' => 'active',
+        ]);
+        $token = Password::broker('users')->createToken($user);
+        $newPassword = 'RecoveredLogin2026!';
+
+        $this->post('/temporary-account-recovery', [
+            'email' => $user->email,
+            'token' => $token,
+            'password' => $newPassword,
+            'password_confirmation' => $newPassword,
+        ])->assertRedirect(route('temporary-account-recovery.complete'));
+
+        self::assertTrue(Hash::check($newPassword, $user->fresh()->password));
+
+        $this->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => $newPassword,
+        ])->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.user.id', $user->id)
+            ->assertJsonPath('data.token_type', 'Bearer');
     }
 
     #[Test]
