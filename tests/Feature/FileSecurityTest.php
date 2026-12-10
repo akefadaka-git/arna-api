@@ -18,6 +18,8 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Exceptions\FileException;
 use Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
+use App\Http\Controllers\FileWorkspaceController;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 final class FileSecurityTest extends TestCase
 {
@@ -763,6 +765,89 @@ final class FileSecurityTest extends TestCase
         $this->assertSame($file->id, $newVersion->parent_file_id);
         $this->assertFileException(403, fn () => $this->fileService->find($newVersion->id, user: $editor));
         $this->assertFileException(403, fn () => $this->fileService->download($newVersion, $editor));
+    }
+
+    #[Test]
+    public function workspace_foreign_keys_reject_cross_tenant_folder_assignments(): void
+    {
+        ['user' => $owner, 'tenant' => $tenantA] = $this->createUserWithPermissions(['file.upload']);
+        $tenantB = Tenant::factory()->create();
+        $this->actingAs($owner, 'sanctum');
+        $folderId = DB::table('file_folders')->insertGetId([
+            'tenant_id' => $tenantA->id, 'parent_id' => null, 'name' => 'Tenant A folder',
+            'created_by' => $owner->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('tenant-bound.pdf', 12, 'application/pdf'),
+            tenantId: $tenantA->id,
+            user: $owner,
+            folderId: $folderId
+        );
+
+        try {
+            DB::table('files')->where('id', $file->id)->update(['tenant_id' => $tenantB->id]);
+            $this->fail('A file must not be reassigned to another tenant while retaining its folder.');
+        } catch (\\Illuminate\\Database\\QueryException) {
+            $this->assertSame($tenantA->id, (int) DB::table('files')->where('id', $file->id)->value('tenant_id'));
+        }
+    }
+
+    #[Test]
+    public function share_scope_mismatch_does_not_consume_access_quota(): void
+    {
+        ['user' => $owner, 'tenant' => $tenant] = $this->createUserWithPermissions(['file.upload']);
+        $this->actingAs($owner, 'sanctum');
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('view-only.pdf', 10, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $owner
+        );
+        $token = str_repeat('a', 64);
+        $shareId = DB::table('file_shares')->insertGetId([
+            'tenant_id' => $tenant->id, 'file_id' => $file->id, 'created_by' => $owner->id,
+            'token_hash' => hash('sha256', $token), 'scope' => 'view',
+            'expires_at' => now()->addHour(), 'password_hash' => null,
+            'max_accesses' => 1, 'access_count' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $controller = app(FileWorkspaceController::class);
+        try {
+            $controller->publicShareDownload(\\Illuminate\\Http\\Request::create('/share', 'GET'), $token);
+            $this->fail('A view-only share must not permit download.');
+        } catch (HttpExceptionInterface $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+
+        $this->assertSame(0, (int) DB::table('file_shares')->where('id', $shareId)->value('access_count'));
+        $this->assertSame(0, DB::table('file_share_events')->where('share_id', $shareId)->count());
+    }
+
+    #[Test]
+    public function successful_share_view_consumes_one_access_after_metadata_is_resolved(): void
+    {
+        ['user' => $owner, 'tenant' => $tenant] = $this->createUserWithPermissions(['file.upload']);
+        $this->actingAs($owner, 'sanctum');
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('share-view.pdf', 10, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $owner
+        );
+        $token = str_repeat('b', 64);
+        $shareId = DB::table('file_shares')->insertGetId([
+            'tenant_id' => $tenant->id, 'file_id' => $file->id, 'created_by' => $owner->id,
+            'token_hash' => hash('sha256', $token), 'scope' => 'view',
+            'expires_at' => now()->addHour(), 'password_hash' => null,
+            'max_accesses' => 1, 'access_count' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $response = app(FileWorkspaceController::class)->publicShare(
+            \\Illuminate\\Http\\Request::create('/share', 'GET'),
+            $token
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(1, (int) DB::table('file_shares')->where('id', $shareId)->value('access_count'));
+        $this->assertSame(1, DB::table('file_share_events')->where('share_id', $shareId)->count());
     }
 
     #[Test]
