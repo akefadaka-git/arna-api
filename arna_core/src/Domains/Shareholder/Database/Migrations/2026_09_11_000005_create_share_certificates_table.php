@@ -55,7 +55,7 @@ use Illuminate\Support\Facades\Schema;
  * number: the UNIQUE index enforces this.
  *
  * The UNIQUE is GLOBAL (not per-tenant). Phase 2A operates with a single
- * tenant. If MASES later becomes genuinely multi-tenant, the uniqueness
+ * tenant. If ARNA later becomes genuinely multi-tenant, the uniqueness
  * contract must become `(tenant_id, certificate_number)` — which requires
  * adding a `tenant_id` column and a follow-up CR. See F-2A10-4.
  *
