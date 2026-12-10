@@ -724,6 +724,48 @@ final class FileSecurityTest extends TestCase
 
 
     #[Test]
+    public function new_file_versions_retain_folder_acl_and_cannot_escape_visibility(): void
+    {
+        ['user' => $owner, 'tenant' => $tenant] = $this->createUserWithPermissions([
+            'file.upload', 'file.view', 'file.update', 'file.download',
+        ]);
+        $this->actingAs($owner, 'sanctum');
+
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('restricted-v1.pdf', 20, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $owner
+        );
+        $folderId = DB::table('file_folders')->insertGetId([
+            'tenant_id' => $tenant->id, 'parent_id' => null, 'name' => 'Version ACL',
+            'created_by' => $owner->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $file->folder_id = $folderId;
+        $file->save();
+
+        ['user' => $editor] = $this->createUserWithPermissions([
+            'file.view', 'file.update', 'file.download',
+        ], $tenant);
+        DB::table('file_folder_permissions')->insert([
+            'tenant_id' => $tenant->id, 'folder_id' => $folderId, 'user_id' => $editor->id,
+            'permission_slug' => 'file.update', 'granted_by' => $owner->id,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($editor, 'sanctum');
+        $newVersion = $this->fileService->update(
+            file: $file,
+            newFile: UploadedFile::fake()->create('restricted-v2.pdf', 24, 'application/pdf'),
+            user: $editor
+        );
+
+        $this->assertSame($folderId, $newVersion->folder_id);
+        $this->assertSame($file->id, $newVersion->parent_file_id);
+        $this->assertFileException(403, fn () => $this->fileService->find($newVersion->id, user: $editor));
+        $this->assertFileException(403, fn () => $this->fileService->download($newVersion, $editor));
+    }
+
+    #[Test]
     public function folder_acl_restricts_file_reads_and_mutations_within_the_same_tenant(): void
     {
         ['user' => $actor, 'tenant' => $tenant] = $this->createUserWithPermissions([
