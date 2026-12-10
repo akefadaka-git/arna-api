@@ -787,7 +787,7 @@ final class FileSecurityTest extends TestCase
         try {
             DB::table('files')->where('id', $file->id)->update(['tenant_id' => $tenantB->id]);
             $this->fail('A file must not be reassigned to another tenant while retaining its folder.');
-        } catch (\\Illuminate\\Database\\QueryException) {
+        } catch (\Illuminate\\Database\\QueryException) {
             $this->assertSame($tenantA->id, (int) DB::table('files')->where('id', $file->id)->value('tenant_id'));
         }
     }
@@ -812,7 +812,7 @@ final class FileSecurityTest extends TestCase
 
         $controller = app(FileWorkspaceController::class);
         try {
-            $controller->publicShareDownload(\\Illuminate\\Http\\Request::create('/share', 'GET'), $token);
+            $controller->publicShareDownload(\Illuminate\\Http\\Request::create('/share', 'GET'), $token);
             $this->fail('A view-only share must not permit download.');
         } catch (HttpExceptionInterface $exception) {
             $this->assertSame(403, $exception->getStatusCode());
@@ -841,7 +841,7 @@ final class FileSecurityTest extends TestCase
         ]);
 
         $response = app(FileWorkspaceController::class)->publicShare(
-            \\Illuminate\\Http\\Request::create('/share', 'GET'),
+            \Illuminate\\Http\\Request::create('/share', 'GET'),
             $token
         );
 
