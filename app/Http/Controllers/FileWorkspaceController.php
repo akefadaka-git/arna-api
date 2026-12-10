@@ -204,7 +204,7 @@ final class FileWorkspaceController extends Controller
         $share = $this->resolveShare($token, $request);
         abort_unless($share->scope === 'download', 403);
         $file = File::query()->where('tenant_id', $share->tenant_id)->findOrFail($share->file_id);
-        return app(\\MaaleArna\\Arna\\Core\\Domains\\FileManagement\\Services\\FileService::class)->download($file, null);
+        return \\Illuminate\\Support\\Facades\\Storage::disk($file->disk)->download($file->path, basename($file->original_name));
     }
 
     private function resolveShare(string $token, Request $request): object
