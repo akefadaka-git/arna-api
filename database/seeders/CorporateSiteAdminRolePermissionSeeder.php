@@ -24,10 +24,16 @@ final class CorporateSiteAdminRolePermissionSeeder extends Seeder
         if ($role === null) {
             throw new RuntimeException('CorporateSiteAdminRolePermissionSeeder requires the platform_admin role to exist.');
         }
+        if ($role->scope !== 'platform') {
+            throw new RuntimeException('CorporateSiteAdminRolePermissionSeeder requires a platform-scoped platform_admin role.');
+        }
 
         $permission = Permission::query()->where('slug', 'public-content.review')->first();
         if ($permission === null) {
             throw new RuntimeException('CorporateSiteAdminRolePermissionSeeder requires the public-content.review permission to exist.');
+        }
+        if ($permission->scope !== 'global') {
+            throw new RuntimeException('CorporateSiteAdminRolePermissionSeeder requires public-content.review to be global-scoped.');
         }
 
         $role->givePermissionTo($permission);
