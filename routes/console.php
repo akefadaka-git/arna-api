@@ -481,18 +481,35 @@ Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com
         return self::FAILURE;
     }
 
-    // Stage one is always the platform administrator. Recovery tokens for
-    // every other account remain unavailable until that administrator has
-    // changed credentials and then completed a normal successful sign-in.
-    if ($email !== 'admin@maalearna.com.et') {
-        $bootstrapAdmin = User::query()
-            ->where('email', 'admin@maalearna.com.et')
-            ->where('is_active', true)
-            ->first(['id', 'last_login_at', 'password_changed_at']);
-        $lastLogin = $bootstrapAdmin?->last_login_at ? strtotime((string) $bootstrapAdmin->last_login_at) : false;
-        $passwordChanged = $bootstrapAdmin?->password_changed_at ? strtotime((string) $bootstrapAdmin->password_changed_at) : false;
+    // Identify the bootstrap platform administrator by its immutable RBAC
+    // assignment, not by a mutable email address. The administrator's email
+    // may legitimately change during account recovery.
+    $platformAdmins = User::query()
+        ->where('is_active', true)
+        ->whereHas('roles', function ($query): void {
+            $query->where('slug', 'platform_admin')
+                ->where('scope', 'platform')
+                ->whereNull('tenant_id')
+                ->where('is_active', true);
+        })
+        ->limit(2)
+        ->get(['id', 'last_login_at', 'password_changed_at']);
+
+    if ($platformAdmins->count() !== 1) {
+        $this->error('Exactly one active platform administrator must be assigned the platform_admin role. No recovery token was created.');
+        return self::FAILURE;
+    }
+
+    $bootstrapAdmin = $platformAdmins->first();
+
+    // The bootstrap administrator may recover its own account regardless of
+    // its current email. Recovery tokens for other accounts remain blocked
+    // until the administrator signs in after the latest password change.
+    if ((int) $user->getKey() !== (int) $bootstrapAdmin->getKey()) {
+        $lastLogin = $bootstrapAdmin->last_login_at ? strtotime((string) $bootstrapAdmin->last_login_at) : false;
+        $passwordChanged = $bootstrapAdmin->password_changed_at ? strtotime((string) $bootstrapAdmin->password_changed_at) : false;
         if ($lastLogin === false || $passwordChanged === false || $lastLogin < $passwordChanged) {
-            $this->error('Stage one is incomplete. Recover admin@maalearna.com.et, then sign in successfully with its new credentials before requesting another account recovery token.');
+            $this->error('Stage one is incomplete. The platform administrator must complete a successful sign-in after its latest password recovery before other accounts can be recovered.');
             return self::FAILURE;
         }
     }
