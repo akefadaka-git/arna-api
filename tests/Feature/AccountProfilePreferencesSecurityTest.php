@@ -106,7 +106,7 @@ final class AccountProfilePreferencesSecurityTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->patchJson('/api/preferences', [
-                'preferences' => ['density' => 'ultra', 'is_admin' => true],
+                'preferences' => ['density' => 'ultra', 'theme' => 'dark', 'is_admin' => true],
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['preferences', 'preferences.density']);
