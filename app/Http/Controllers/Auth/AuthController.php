@@ -1540,10 +1540,11 @@ final class AuthController extends Controller
                 'email_verified_at' => $user->email_verified_at?->toIso8601String(),
                 'created_at'        => $user->created_at?->toIso8601String(),
                 'updated_at'        => $user->updated_at?->toIso8601String(),
-                'tenants'           => $user->tenants->map(fn ($tenant) => [
+                'tenants'           => $user->activeTenants->map(fn ($tenant) => [
                     'id'   => $tenant->id,
                     'slug' => $tenant->slug,
-                    'name' => $tenant->name,
+                    'name'      => $tenant->display_name,
+                    'is_active' => (bool) $tenant->is_active,
                 ]),
                 'roles'             => $user->roles->map(fn ($role) => [
                     'id'   => $role->id,
