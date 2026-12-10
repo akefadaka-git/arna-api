@@ -8,6 +8,10 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Notifications\Services\NotificationService;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Domains\Finance\Services\DividendPaymentService;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 
@@ -16,6 +20,7 @@ final class DividendPaymentController extends Controller
     public function __construct(
         private readonly TenantContextService $tenantContext,
         private readonly DividendPaymentService $payments,
+        private readonly NotificationService $notifications,
     ) {}
 
     private function tenantId(): int
@@ -86,10 +91,14 @@ final class DividendPaymentController extends Controller
             'evidence_reference' => ['required', 'string', 'max:500'],
             'paid_on' => ['required', 'date'],
         ]);
+        $tenantId = $this->tenantId();
         $result = $this->payments->confirmPayment(
-            $this->tenantId(), $batchId, $itemId, (int) $request->user()->getAuthIdentifier(),
+            $tenantId, $batchId, $itemId, (int) $request->user()->getAuthIdentifier(),
             $data['bank_reference'], $data['evidence_reference'], $data['paid_on']
         );
+        if (($result['status'] ?? null) === 'paid' && !($result['idempotent_replay'] ?? false)) {
+            $this->notifyDividendPaymentRecipient($tenantId, $batchId, $itemId);
+        }
         return response()->json(['success' => true, 'data' => $result]);
     }
 
@@ -114,4 +123,41 @@ final class DividendPaymentController extends Controller
         );
         return response()->json(['success' => true, 'data' => $batch]);
     }
+
+    private function notifyDividendPaymentRecipient(int $tenantId, int $batchId, int $itemId): void
+    {
+        $shareholderId = DB::table('finance_dividend_payment_batch_items')
+            ->where('tenant_id', $tenantId)->where('batch_id', $batchId)->where('id', $itemId)
+            ->value('shareholder_id');
+        if ($shareholderId === null) return;
+
+        $userId = DB::table('shareholders')->where('tenant_id', $tenantId)
+            ->where('id', (int) $shareholderId)->value('user_id');
+        if ($userId === null) return;
+
+        $tenant = Tenant::query()->find($tenantId);
+        $recipient = User::query()->find((int) $userId);
+        if ($tenant === null || $recipient === null) return;
+
+        try {
+            $this->notifications->publish($tenant, [$recipient], [
+                'event_key' => 'finance.dividend.payment.confirmed',
+                'category' => 'finance',
+                'priority' => 'normal',
+                'title' => ['am' => 'የትርፍ ድርሻ ክፍያ ተረጋግጧል', 'en' => 'Dividend payment confirmed'],
+                'body' => [
+                    'am' => 'የትርፍ ድርሻ ክፍያዎ ተፈጽሞ በሂሳብ መዝገብ ተመዝግቧል።',
+                    'en' => 'Your dividend payment has been confirmed and recorded.',
+                ],
+                'resource_ref' => ['shareholder_id' => (int) $shareholderId, 'payment_batch_id' => $batchId, 'payment_item_id' => $itemId],
+                'dedupe_key' => 'dividend-payment-confirmed:'.$tenantId.':'.$batchId.':'.$itemId,
+            ]);
+        } catch (\Throwable $exception) {
+            Log::warning('Dividend payment notification could not be published.', [
+                'tenant_id' => $tenantId, 'payment_batch_id' => $batchId,
+                'payment_item_id' => $itemId, 'exception' => $exception->getMessage(),
+            ]);
+        }
+    }
+
 }
