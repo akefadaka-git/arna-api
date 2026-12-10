@@ -46,6 +46,14 @@
     },
 
     "config": {
+        "audit": {
+            "ignore": {
+                "PKSA-t3j2-z489-s8s7": {
+                    "apply": "all",
+                    "reason": "Temporary mitigation: the affected two-argument whereRelation/wherePivot/whereNot call forms are prohibited by ComposerSecurityAdvisoryGuardTest. The application uses only explicit-operator wherePivot calls; no whereRelation calls exist. Remove this exception after the dedicated Laravel 13.46+ migration."
+                }
+            }
+        },
         "optimize-autoloader": true,
         "preferred-install": "dist",
         "sort-packages": true,
