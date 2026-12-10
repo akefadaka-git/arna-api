@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -251,16 +252,16 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         ]);
         $this->attachPlatformAdminRole($admin);
 
-        $exitCode = \\Illuminate\\Support\\Facades\\Artisan::call('arna:request-admin-password-reset', [
+        $exitCode = \Illuminate\Support\Facades\Artisan::call('arna:request-admin-password-reset', [
             '--email' => $admin->email,
             '--show-link' => true,
         ]);
-        $output = \\Illuminate\\Support\\Facades\\Artisan::output();
+        $output = \Illuminate\Support\Facades\Artisan::output();
 
         self::assertSame(0, $exitCode);
         self::assertStringContainsString('https://api.maalearna.com.et/temporary-account-recovery?', $output);
         self::assertStringContainsString('email=adminarna%40gmail.com', $output);
-        self::assertTrue(\\Illuminate\\Support\\Facades\\Password::broker('users')->tokenExists(
+        self::assertTrue(\Illuminate\Support\Facades\Password::broker('users')->tokenExists(
             $admin,
             (function () use ($output): string {
                 preg_match('~[?&]token=([^&\\s]+)~', $output, $matches);
