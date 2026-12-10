@@ -63,7 +63,7 @@ $integrationHealthController = \MaaleArna\Arna\Core\Domains\Finance\Http\Control
 Route::get('/operations/integration-health', $integrationHealthController)->middleware('auth.permission:finance.integration.view')->name('operations.integration-health');
 
 // Annual shareholder dividends, payments, tax remittance and reinvestment.
-$dividendDistributionController = \\MaaleArna\\Arna\\Core\\Domains\\Finance\\Http\\Controllers\\AnnualDividendDistributionController::class;
+$dividendDistributionController = \MaaleArna\Arna\\Core\\Domains\\Finance\\Http\\Controllers\\AnnualDividendDistributionController::class;
 Route::get('/dividend-distributions', [$dividendDistributionController, 'index'])->middleware('auth.permission:finance.entity.view')->name('dividend-distributions.index');
 Route::post('/dividend-distributions', [$dividendDistributionController, 'store'])->middleware('auth.permission:finance.entity.manage')->name('dividend-distributions.store');
 Route::get('/dividend-distributions/{distributionId}', [$dividendDistributionController, 'show'])->whereNumber('distributionId')->middleware('auth.permission:finance.entity.view')->name('dividend-distributions.show');
