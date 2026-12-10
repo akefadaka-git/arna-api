@@ -746,32 +746,6 @@ final class FileWorkspaceController extends Controller
                 ->where('id', $cursor->parent_id)->first();
             if ($cursor === null) {
                 return false;
-            }
-        }
-        return true;
-    }
-
-            $visited[$folderId] = true;
-            if ((bool) $cursor->acl_enabled) {
-                $granted = DB::table('file_folder_permissions')->where('tenant_id', $folder->tenant_id)
-                    ->where('folder_id', $folderId)->where('user_id', $request->user()->id)
-                    ->where('permission_slug', $permission)->exists();
-                if (!$granted) {
-                    return false;
-                }
-            }
-            if ($cursor->parent_id === null) {
-                return true;
-            }
-            $cursor = DB::table('file_folders')->where('tenant_id', $folder->tenant_id)
-                ->where('id', $cursor->parent_id)->first();
-            if ($cursor === null) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     private function assertFolderGrant(File $file, Request $request, string $permission): void
     {
         abort_unless($this->folderGrantAllows($file, $request, $permission), 403, 'Folder access does not grant this operation.');
