@@ -169,6 +169,7 @@ final class SeederRegistry
                     \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceApplicationSeeder::class,
                     \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernancePermissionsSeeder::class,
                     \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyPermissionsSeeder::class,
+                    \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyRolePermissionsSeeder::class,
                     \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceElectionCommitteePermissionsSeeder::class,
                     \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder::class,
                 ], 'baseline', 'orchestrator_only',
@@ -194,6 +195,16 @@ final class SeederRegistry
                 ['permissions'], [], 'baseline', 'reference_only',
                 ['permissions.slug'], 'Upserts permission definitions only; no role/user grants.', 'medium',
                 'Idempotent slug-based upserts.', 'Proxy permission changes require explicit security/governance approval.', $baseline
+            ),
+            \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyRolePermissionsSeeder::class => self::entry(
+                'governance', 'Grants shareholder self-service proxy permissions after the proxy catalogue is registered.',
+                ['role_has_permissions'], [
+                    \Database\Seeders\RoleSeeder::class,
+                    \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyPermissionsSeeder::class,
+                ], 'baseline', 'reference_only',
+                ['roles.slug', 'permissions.slug', 'role_has_permissions.role_id+permission_id'],
+                'Adds only the four shareholder self-service proxy permissions; does not grant reviewer or approval authority.', 'medium',
+                'Repeatable additive role grant.', 'Proxy shareholder access requires explicit security/governance approval.', $baseline
             ),
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder::class => self::entry(
                 'governance', 'Synchronizes Governance grants for managed roles using a domain-preserving composite sync.',
@@ -310,6 +321,7 @@ final class SeederRegistry
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceApplicationSeeder::class => ['database/migrations/2026_09_07_000004_create_platform_applications_table.php'],
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernancePermissionsSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyPermissionsSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
+            \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyRolePermissionsSeeder::class => ['database/migrations/2026_09_07_000007_create_role_has_permissions_table.php'],
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder::class => ['database/migrations/2026_09_07_000007_create_role_has_permissions_table.php'],
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceElectionCommitteePermissionsSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
             \Database\Seeders\LegalEntityBootstrapSeeder::class => [

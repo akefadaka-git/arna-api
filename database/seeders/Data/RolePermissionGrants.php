@@ -29,7 +29,7 @@ final class RolePermissionGrants
      */
     /**
      * Permissions intentionally excluded from broad wildcard grants.
-     * They may be granted only by an explicit literal slug in a role spec.
+     * They may be granted only by an explicit literal grant in a role spec or a domain-specific permission seeder.
      *
      * @var array<int, string>
      */
