@@ -1,4 +1,4 @@
-name: Build ARNA vendor for PHP 8.3
+name: Build ARNA PHP 8.3 deployment artifacts
 
 on:
   workflow_dispatch:
@@ -86,6 +86,50 @@ jobs:
         with:
           name: arna-vendor-php83-${{ steps.source.outputs.sha }}
           path: artifact/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
+
+      - name: Assemble Plesk API release tree
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p api-release
+          for path in app arna_core bootstrap config database public resources routes scripts; do
+            test -d "$path"
+            cp -a "$path" api-release/
+          done
+          cp artisan composer.json composer.lock .env.example .env.production.example README.md api-release/
+          cp -a vendor api-release/vendor
+          if [[ -d api-release/bootstrap/cache ]]; then
+            find api-release/bootstrap/cache -type f ! -name .gitignore -delete
+          fi
+          mkdir -p api-release/bootstrap/cache
+          {
+            printf 'source_sha=%s\n' "$SOURCE_SHA"
+            printf 'php_runtime=8.3\n'
+            printf 'composer_mode=production-only\n'
+            printf 'environment_file_included=false\n'
+            printf 'storage_included=false\n'
+            printf 'tests_included=false\n'
+            printf 'node_modules_included=false\n'
+          } > api-release/RELEASE_SOURCE.txt
+          sha256sum composer.lock > api-release/COMPOSER_LOCK_SHA256.txt
+          cat > api-release/DEPLOYMENT_NOTES.txt <<'NOTES'
+          ARNA API production release tree.
+          Preserve the production .env and storage directories on the server.
+          Do not replace production uploads, logs, cache, or user data.
+          Use Plesk PHP 8.3 CLI for reviewed Artisan commands.
+          Do not run migrate:fresh, db:seed (except the separately approved CorporateSiteBaselineSeeder), or destructive commands.
+          NOTES
+
+      - name: Upload exact-SHA Plesk API release artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: arna-api-plesk-${{ steps.source.outputs.sha }}
+          path: api-release/
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 30
