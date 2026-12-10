@@ -13,6 +13,7 @@ final class GovernanceSettlementAccountMapping extends Model
     public const ROLE_FINE_RECEIVABLE = 'fine_receivable';
     public const ROLE_CASH_BANK = 'cash_bank';
     public const ROLE_DIVIDEND_PAYABLE = 'dividend_payable';
+    public const ROLE_SHARE_TRANSFER_PAYABLE = 'share_transfer_payable';
     public const ROLE_PENALTY_INCOME = 'penalty_income';
 
     public const STATUS_PENDING = 'pending';
@@ -56,6 +57,6 @@ final class GovernanceSettlementAccountMapping extends Model
 
     public static function roles(): array
     {
-        return [self::ROLE_FINE_RECEIVABLE, self::ROLE_CASH_BANK, self::ROLE_DIVIDEND_PAYABLE, self::ROLE_PENALTY_INCOME];
+        return [self::ROLE_FINE_RECEIVABLE, self::ROLE_CASH_BANK, self::ROLE_DIVIDEND_PAYABLE, self::ROLE_PENALTY_INCOME, self::ROLE_SHARE_TRANSFER_PAYABLE];
     }
 }
