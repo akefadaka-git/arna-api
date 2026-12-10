@@ -118,6 +118,7 @@ final class FileWorkspaceController extends Controller
         if ($folderId !== null) {
             abort_unless(DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $folderId)->exists(), 404);
         }
+        $this->assertFolderGrant($file, $request, 'file.update');
         $old = $file->folder_id;
         $file->folder_id = $folderId;
         $file->save();
@@ -146,7 +147,8 @@ final class FileWorkspaceController extends Controller
     public function assignTags(Request $request, int $id): JsonResponse
     {
         $tenant = $this->tenant($request, 'file.tag.assign');
-        File::query()->where('tenant_id', $tenant)->findOrFail($id);
+        $file = File::query()->where('tenant_id', $tenant)->findOrFail($id);
+        $this->assertFolderGrant($file, $request, 'file.update');
         $data = $request->validate(['tag_ids' => ['required','array','max:50'], 'tag_ids.*' => ['required','integer','distinct']]);
         $tags = DB::table('file_tags')->where('tenant_id', $tenant)->whereIn('id', $data['tag_ids'])->pluck('id')->all();
         abort_unless(count($tags) === count($data['tag_ids']), 422, 'One or more tags are outside this tenant.');
@@ -167,14 +169,21 @@ final class FileWorkspaceController extends Controller
     {
         $tenant = $this->tenant($request, 'file.favorite');
         $ids = DB::table('file_favorites')->where('tenant_id', $tenant)->where('user_id', $request->user()->id)->pluck('file_id');
-        $files = File::query()->where('tenant_id', $tenant)->whereIn('id', $ids)->get();
+        $files = File::query()->where('tenant_id', $tenant)->whereIn('id', $ids)->get()
+            ->filter(fn (File $file): bool => $this->folderGrantAllows($file, $request, 'file.view'))
+            ->map(fn (File $file): array => [
+                'id' => $file->id, 'original_name' => $file->original_name,
+                'mime_type' => $file->mime_type, 'extension' => $file->extension,
+                'size' => $file->size, 'folder_id' => $file->folder_id,
+            ])->values();
         return response()->json(['success' => true, 'data' => $files]);
     }
 
     public function toggleFavorite(Request $request, int $id): JsonResponse
     {
         $tenant = $this->tenant($request, 'file.favorite');
-        File::query()->where('tenant_id', $tenant)->findOrFail($id);
+        $file = File::query()->where('tenant_id', $tenant)->findOrFail($id);
+        abort_unless($this->folderGrantAllows($file, $request, 'file.view'), 403);
         $query = DB::table('file_favorites')->where('tenant_id', $tenant)->where('user_id', $request->user()->id)->where('file_id', $id);
         if ($query->exists()) {
             $query->delete();
@@ -193,7 +202,8 @@ final class FileWorkspaceController extends Controller
     public function createShare(Request $request, int $id): JsonResponse
     {
         $tenant = $this->tenant($request, 'file.share');
-        File::query()->where('tenant_id', $tenant)->findOrFail($id);
+        $file = File::query()->where('tenant_id', $tenant)->findOrFail($id);
+        $this->assertFolderGrant($file, $request, 'file.share');
         $data = $request->validate([
             'scope' => ['required','in:view,download'], 'expires_at' => ['required','date','after:now'],
             'password' => ['nullable','string','min:10','max:200'], 'max_accesses' => ['nullable','integer','min:1','max:10000'],
@@ -255,6 +265,25 @@ final class FileWorkspaceController extends Controller
             'created_at' => now(),
         ]);
         return $share;
+    }
+
+
+    private function folderGrantAllows(File $file, Request $request, string $permission): bool
+    {
+        if ($file->folder_id === null) {
+            return true;
+        }
+        $acl = DB::table('file_folder_permissions')->where('tenant_id', $file->tenant_id)
+            ->where('folder_id', $file->folder_id);
+        if (!$acl->exists()) {
+            return true;
+        }
+        return $acl->where('user_id', $request->user()->id)->where('permission_slug', $permission)->exists();
+    }
+
+    private function assertFolderGrant(File $file, Request $request, string $permission): void
+    {
+        abort_unless($this->folderGrantAllows($file, $request, $permission), 403, 'Folder access does not grant this operation.');
     }
 
     private function tenant(Request $request, string $permission): int|string
