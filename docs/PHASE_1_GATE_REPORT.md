@@ -1,7 +1,7 @@
 # ARNA Phase 1 Gate Report
 ## Core Platform Foundation — Verification & Sign-Off
 
-**Project:** Maale Arna Smart Enterprise System (ARNA)
+**Project:** Maale Arna Smart System (ARNA)
 **Organization:** Maale Arna Share Company
 **Document type:** Phase 1 / Phase 1.5 Gate Report
 **Status:** ✅ PASSED — Phase 1 baseline frozen; cleared to begin Phase 2
