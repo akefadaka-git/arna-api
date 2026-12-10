@@ -217,11 +217,12 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
     public function recovery_tokens_for_other_users_are_blocked_until_admin_signs_in_after_recovery(): void
     {
         $admin = User::factory()->create([
-            'email' => 'admin@maalearna.com.et',
+            'email' => 'adminarna@gmail.com',
             'is_active' => true,
             'password_changed_at' => now()->subMinute(),
             'last_login_at' => null,
         ]);
+        $this->attachPlatformAdminRole($admin);
         $target = User::factory()->create([
             'email' => 'member@example.com',
             'is_active' => true,
@@ -239,15 +240,60 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
     }
 
     #[Test]
+    public function renamed_platform_administrator_can_request_its_own_recovery_link_before_first_successful_login(): void
+    {
+        config(['app.url' => 'https://api.maalearna.com.et']);
+        $admin = User::factory()->create([
+            'email' => 'adminarna@gmail.com',
+            'is_active' => true,
+            'password_changed_at' => now(),
+            'last_login_at' => null,
+        ]);
+        $this->attachPlatformAdminRole($admin);
+
+        $exitCode = \\Illuminate\\Support\\Facades\\Artisan::call('arna:request-admin-password-reset', [
+            '--email' => $admin->email,
+            '--show-link' => true,
+        ]);
+        $output = \\Illuminate\\Support\\Facades\\Artisan::output();
+
+        self::assertSame(0, $exitCode);
+        self::assertStringContainsString('https://api.maalearna.com.et/temporary-account-recovery?', $output);
+        self::assertStringContainsString('email=adminarna%40gmail.com', $output);
+        self::assertTrue(\\Illuminate\\Support\\Facades\\Password::broker('users')->tokenExists(
+            $admin,
+            (function () use ($output): string {
+                preg_match('~[?&]token=([^&\\s]+)~', $output, $matches);
+                return rawurldecode($matches[1] ?? '');
+            })(),
+        ));
+    }
+
+    private function attachPlatformAdminRole(User $user): void
+    {
+        $role = Role::factory()->create([
+            'slug' => 'platform_admin',
+            'scope' => 'platform',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $user->roles()->attach($role->getKey(), [
+            'assigned_at' => now(),
+            'assigned_by' => null,
+        ]);
+    }
+
+    #[Test]
     public function recovery_tokens_for_other_users_are_allowed_after_admin_signs_in_with_new_credentials(): void
     {
         config(['app.url' => 'https://api.maalearna.com.et']);
-        User::factory()->create([
-            'email' => 'admin@maalearna.com.et',
+        $admin = User::factory()->create([
+            'email' => 'adminarna@gmail.com',
             'is_active' => true,
             'password_changed_at' => now()->subMinutes(5),
             'last_login_at' => now(),
         ]);
+        $this->attachPlatformAdminRole($admin);
         $target = User::factory()->create([
             'email' => 'member@example.com',
             'is_active' => true,
