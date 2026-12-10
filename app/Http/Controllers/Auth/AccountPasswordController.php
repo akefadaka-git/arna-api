@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Auth;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use MaaleArna\Arna\Core\Auth\Models\User as CoreUser;
+use MaaleArna\Arna\Core\Auth\Services\DeviceSessionService;
+
+final class AccountPasswordController extends Controller
+{
+    /**
+     * Change a normal account password and revoke every existing session.
+     * First-login password replacement remains a separate endpoint.
+     */
+    public function update(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'string', 'max:255'],
+            'password' => ['required', 'string', 'min:6', 'confirmed', 'different:current_password'],
+            'password_confirmation' => ['required', 'string', 'min:6'],
+        ]);
+
+        $user = $request->user();
+        if (! $user instanceof CoreUser) {
+            return response()->json([
+                'success' => false,
+                'error' => ['code' => 'AUTH_UNAUTHENTICATED', 'message' => 'Authentication is required.'],
+            ], 401);
+        }
+
+        if (! Hash::check($validated['current_password'], (string) $user->password)) {
+            return response()->json([
+                'success' => false,
+                'error' => ['code' => 'AUTH_INVALID_CREDENTIALS', 'message' => 'The current password is incorrect.'],
+            ], 422);
+        }
+
+        DB::connection($user->getConnectionName())->transaction(function () use ($user, $validated): void {
+            $locked = CoreUser::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+            if (! Hash::check($validated['current_password'], (string) $locked->password)) {
+                abort(409, 'The account password changed during this request. Sign in again.');
+            }
+
+            $locked->forceFill([
+                'password' => Hash::make($validated['password']),
+                'password_changed_at' => now(),
+                'remember_token' => Str::random(60),
+            ])->save();
+
+            app(DeviceSessionService::class)->revokeAllForUser($locked, 'account_password_change');
+        }, 3);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Password updated. Sign in again using your new password.',
+            'data' => ['password_updated' => true, 'login_required' => true],
+        ]);
+    }
+}
