@@ -219,7 +219,7 @@ final class AuthenticationLifecycleTest extends TestCase
         $response->assertOk()
             ->assertJsonPath('data.tenants.0.id', $this->tenant->id)
             ->assertJsonPath('data.tenants.0.slug', $this->tenant->slug)
-            ->assertJsonPath('data.tenants.0.name', 'Maale Arna Main')
+            ->assertJsonPath('data.tenants.0.name', 'ዋና ማኅበር')
             ->assertJsonPath('data.tenants.0.is_active', true);
 
         $this->assertCount(1, $response->json('data.tenants'));
