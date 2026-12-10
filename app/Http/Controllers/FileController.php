@@ -34,6 +34,8 @@ final class FileController extends Controller
     {
         $validated = $request->validate([
             'file'          => ['required', 'file', 'max:' . (config('arna.files.max_upload_size', 100) * 1024)],
+            'name'          => ['sometimes', 'string', 'max:255'],
+            'file_name'     => ['sometimes', 'string', 'max:255'],
             'directory'     => ['sometimes', 'string', 'max:255'],
             'is_public'     => ['sometimes', 'boolean'],
             'metadata'      => ['sometimes', 'array'],
@@ -57,7 +59,7 @@ final class FileController extends Controller
 
         $file = $this->fileService->upload(
             uploadedFile: $uploadedFile,
-            fileName: $validated['file_name'] ?? '',
+            fileName: $validated['name'] ?? $validated['file_name'] ?? '',
             directory: $validated['directory'] ?? null,
             isPublic: $validated['is_public'] ?? false,
             metadata: $validated['metadata'] ?? [],
@@ -191,8 +193,11 @@ final class FileController extends Controller
         $validated = $request->validate([
             'status'    => ['sometimes', 'string', 'in:draft,published,archived'],
             'is_public' => ['sometimes', 'boolean'],
-            'metadata'  => ['sometimes', 'array'],
-            'file'      => ['sometimes', 'file', 'max:' . (config('arna.files.max_upload_size', 100) * 1024)],
+            'metadata'      => ['sometimes', 'array'],
+            'original_name' => ['sometimes', 'string', 'max:255'],
+            'display_name_am' => ['sometimes', 'string', 'max:255'],
+            'display_name_en' => ['sometimes', 'string', 'max:255'],
+            'file'          => ['sometimes', 'file', 'max:' . (config('arna.files.max_upload_size', 100) * 1024)],
         ]);
 
         $user = $request->user();
@@ -304,15 +309,78 @@ final class FileController extends Controller
             tenantId: arna_tenant_id()
         );
 
-        $filters = $request->only(['status', 'is_public', 'user_id', 'mime_type', 'order_by', 'order_direction', 'limit']);
-        $files = $this->fileService->getFilesForTenant(
+        $filters = $request->validate([
+            'status' => ['sometimes', 'string', 'in:draft,published,archived'],
+            'is_public' => ['sometimes', 'boolean'],
+            'user_id' => ['sometimes', 'integer'],
+            'mime_type' => ['sometimes', 'string', 'max:100'],
+            'extension' => ['sometimes', 'string', 'max:20'],
+            'search' => ['sometimes', 'string', 'max:255'],
+            'date_from' => ['sometimes', 'date'],
+            'date_to' => ['sometimes', 'date', 'after_or_equal:date_from'],
+            'order_by' => ['sometimes', 'string', 'in:original_name,size,created_at,updated_at,mime_type,extension'],
+            'order_direction' => ['sometimes', 'string', 'in:asc,desc'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
+        $files = $this->fileService->paginateFilesForTenant(
             tenantId: arna_tenant_id(),
             filters: $filters
         );
 
         return response()->json([
             'success' => true,
-            'data'    => $files->map(fn (File $file) => $this->formatFileResponse($file))->values(),
+            'data' => collect($files->items())->map(fn (File $file) => $this->formatFileResponse($file))->values(),
+            'meta' => [
+                'current_page' => $files->currentPage(),
+                'last_page' => $files->lastPage(),
+                'per_page' => $files->perPage(),
+                'total' => $files->total(),
+                'from' => $files->firstItem(),
+                'to' => $files->lastItem(),
+            ],
+        ]);
+    }
+
+    /**
+     * List recoverable files in the current tenant's recycle bin.
+     */
+    public function trash(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (!$user) {
+            throw FileException::authRequired();
+        }
+
+        $this->authorizationService->requirePermission(
+            user: $user,
+            permissionSlug: 'file.restore',
+            tenantId: arna_tenant_id()
+        );
+
+        $filters = $request->validate([
+            'search' => ['sometimes', 'string', 'max:255'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'order_by' => ['sometimes', 'string', 'in:original_name,size,created_at,updated_at'],
+            'order_direction' => ['sometimes', 'string', 'in:asc,desc'],
+        ]);
+        $files = $this->fileService->paginateTrashedFilesForTenant(
+            tenantId: arna_tenant_id(),
+            filters: $filters
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => collect($files->items())->map(fn (File $file) => $this->formatFileResponse($file))->values(),
+            'meta' => [
+                'current_page' => $files->currentPage(),
+                'last_page' => $files->lastPage(),
+                'per_page' => $files->perPage(),
+                'total' => $files->total(),
+                'from' => $files->firstItem(),
+                'to' => $files->lastItem(),
+            ],
         ]);
     }
 
@@ -390,6 +458,8 @@ final class FileController extends Controller
         return [
             'id'            => $file->id,
             'original_name' => $file->original_name,
+            'display_name_am' => $file->display_name_am,
+            'display_name_en' => $file->display_name_en,
             'file_name'     => $file->name,
             'mime_type'     => $file->mime_type,
             'extension'     => $file->extension,
