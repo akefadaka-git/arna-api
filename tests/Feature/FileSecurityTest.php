@@ -903,6 +903,49 @@ final class FileSecurityTest extends TestCase
     }
 
     #[Test]
+    public function folder_acl_inherits_through_nested_folder_ancestors(): void
+    {
+        ['user' => $owner, 'tenant' => $tenant] = $this->createUserWithPermissions([
+            'file.upload', 'file.view',
+        ]);
+        $this->actingAs($owner, 'sanctum');
+        $parentId = DB::table('file_folders')->insertGetId([
+            'tenant_id' => $tenant->id, 'parent_id' => null, 'name' => 'Restricted parent',
+            'acl_enabled' => true, 'created_by' => $owner->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $childId = DB::table('file_folders')->insertGetId([
+            'tenant_id' => $tenant->id, 'parent_id' => $parentId, 'name' => 'Open child',
+            'acl_enabled' => false, 'created_by' => $owner->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('nested-restricted.pdf', 10, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $owner,
+            folderId: $childId
+        );
+        ['user' => $editor] = $this->createUserWithPermissions(['file.view'], $tenant);
+
+        $this->assertFileException(403, fn () => $this->fileService->find($file->id, user: $editor));
+
+        DB::table('file_folder_permissions')->insert([
+            'tenant_id' => $tenant->id, 'folder_id' => $parentId, 'user_id' => $editor->id,
+            'permission_slug' => 'file.view', 'granted_by' => $owner->id,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->assertSame($file->id, $this->fileService->find($file->id, user: $editor)?->id);
+
+        DB::table('file_folders')->where('id', $childId)->update(['acl_enabled' => true]);
+        $this->assertFileException(403, fn () => $this->fileService->find($file->id, user: $editor));
+
+        DB::table('file_folder_permissions')->insert([
+            'tenant_id' => $tenant->id, 'folder_id' => $childId, 'user_id' => $editor->id,
+            'permission_slug' => 'file.view', 'granted_by' => $owner->id,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->assertSame($file->id, $this->fileService->find($file->id, user: $editor)?->id);
+    }
+
+    #[Test]
     public function folder_acl_restricts_file_reads_and_mutations_within_the_same_tenant(): void
     {
         ['user' => $actor, 'tenant' => $tenant] = $this->createUserWithPermissions([
