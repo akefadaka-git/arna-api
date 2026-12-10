@@ -227,6 +227,45 @@ final class FileController extends Controller
     }
 
     /**
+     * Create a new immutable content version for an existing file.
+     */
+    public function createVersion(Request $request, int|string $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'max:' . (config('arna.files.max_upload_size', 100) * 1024)],
+        ]);
+
+        $user = $request->user();
+        if (!$user) {
+            throw FileException::authRequired();
+        }
+
+        $file = $this->fileService->find($id);
+        if (!$file) {
+            throw FileException::notFound((string) $id);
+        }
+
+        $this->authorizationService->requirePermission(
+            user: $user,
+            permissionSlug: 'file.update',
+            tenantId: $file->tenant_id
+        );
+
+        $newVersion = $this->fileService->update(
+            file: $file,
+            data: [],
+            newFile: $validated['file'],
+            user: $user
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'New file version created successfully.',
+            'data' => $this->formatFileResponse($newVersion),
+        ], 201);
+    }
+
+    /**
      * Force delete a file (permanent).
      */
     public function forceDestroy(Request $request, int|string $id): JsonResponse
