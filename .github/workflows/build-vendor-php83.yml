@@ -107,6 +107,10 @@ jobs:
             find api-release/bootstrap/cache -type f ! -name .gitignore -delete
           fi
           mkdir -p api-release/bootstrap/cache
+          (
+            cd api-release
+            APP_ENV=production APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan package:discover --ansi
+          )
           {
             printf 'source_sha=%s\n' "$SOURCE_SHA"
             printf 'php_runtime=8.3\n'
@@ -124,6 +128,7 @@ jobs:
           Use Plesk PHP 8.3 CLI for reviewed Artisan commands.
           Do not run migrate:fresh, db:seed (except the separately approved CorporateSiteBaselineSeeder), or destructive commands.
           NOTES
+          (cd api-release && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 
       - name: Upload exact-SHA Plesk API release artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
