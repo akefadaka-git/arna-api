@@ -1526,7 +1526,7 @@ final class AuthController extends Controller
          * anticipated this endpoint's needs), and a single query
          * per relationship when they were not.
          */
-        $user->loadMissing(['tenants', 'roles', 'permissions']);
+        $user->loadMissing(['activeTenants', 'roles', 'permissions']);
 
         return response()->json([
             'success' => true,
