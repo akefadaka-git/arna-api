@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Hash;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -113,11 +116,19 @@ final class AccountProfilePreferencesSecurityTest extends TestCase
 
     public function test_normal_password_change_accepts_six_characters_and_revokes_existing_tokens(): void
     {
-        Config::set('session.driver', 'file');
+        $this->configureDatabaseSessions();
         $user = User::factory()->create([
             'password' => Hash::make('OldPass123!'),
         ]);
         $token = $user->createToken('account-password-change');
+        DB::table('sessions')->insert([
+            'id' => 'account-password-change-session',
+            'user_id' => $user->id,
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'phpunit',
+            'payload' => 'account-password-change-session',
+            'last_activity' => time(),
+        ]);
 
         $this->withToken($token->plainTextToken)
             ->patchJson('/api/auth/password/update', [
@@ -133,6 +144,7 @@ final class AccountProfilePreferencesSecurityTest extends TestCase
         $this->assertTrue(Hash::check('New@26', $user->password));
         $this->assertFalse(Hash::check('OldPass123!', $user->password));
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->accessToken->id]);
+        $this->assertDatabaseMissing('sessions', ['id' => 'account-password-change-session']);
     }
 
     public function test_normal_password_change_rejects_an_incorrect_current_password(): void
@@ -150,6 +162,24 @@ final class AccountProfilePreferencesSecurityTest extends TestCase
             ->assertJsonPath('error.code', 'AUTH_INVALID_CREDENTIALS');
 
         $this->assertTrue(Hash::check('OldPass123!', $user->fresh()->password));
+    }
+
+    private function configureDatabaseSessions(): void
+    {
+        if (! Schema::hasTable('sessions')) {
+            Schema::create('sessions', function (Blueprint $table): void {
+                $table->string('id')->primary();
+                $table->foreignId('user_id')->nullable()->index();
+                $table->string('ip_address', 45)->nullable();
+                $table->text('user_agent')->nullable();
+                $table->longText('payload');
+                $table->integer('last_activity')->index();
+            });
+        }
+
+        Config::set('session.driver', 'database');
+        Config::set('session.connection', null);
+        Config::set('session.table', 'sessions');
     }
 
     public function test_account_endpoints_require_authentication(): void
