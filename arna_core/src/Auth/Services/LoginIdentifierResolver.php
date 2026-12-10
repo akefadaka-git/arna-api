@@ -259,7 +259,7 @@ final class LoginIdentifierResolver
             return $defaultTenantId;
         }
 
-        $tenantIds = $user->tenants()
+        $tenantIds = $user->activeTenants()
             ->where('tenants.is_active', true)
             ->pluck('tenants.id')
             ->map(static fn ($id): int => (int) $id)
@@ -280,6 +280,6 @@ final class LoginIdentifierResolver
     private function isMemberOfTenant(User $user, int $tenantId): bool
     {
         return $this->isActiveTenant($tenantId)
-            && $user->tenants()->where('tenants.id', $tenantId)->exists();
+            && $user->activeTenants()->where('tenants.id', $tenantId)->exists();
     }
 }
