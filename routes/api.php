@@ -774,6 +774,10 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::get('/trash', [FileController::class, 'trash'])
             ->name('trash');
 
+        /** Tenant storage usage summary. */
+        Route::get('/storage', [FileController::class, 'storageSummary'])
+            ->name('storage');
+
         /** Get file metadata (no content). */
         Route::get('/{id}', [FileController::class, 'show'])
             ->name('show');
