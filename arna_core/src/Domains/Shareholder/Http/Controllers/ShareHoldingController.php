@@ -281,9 +281,14 @@ final class ShareHoldingController extends Controller
          */
         Gate::authorize('viewForShareholder', [ShareHolding::class, $shareholder]);
 
+        $relations = ['shareholder', 'shareClass'];
+        if ($request->boolean('include_entries')) {
+            $relations[] = 'entries';
+        }
+
         $holdings = ShareHolding::query()
             ->where('shareholder_id', $shareholder->id)
-            ->with(['shareholder', 'shareClass'])
+            ->with($relations)
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc')
             ->get();
