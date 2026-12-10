@@ -23,8 +23,11 @@ jobs:
           legacy_expansion="$(printf '\115\141\141\154\145\040\101\162\156\141\040\123\155\141\162\164\040\105\156\164\145\162\160\162\151\163\145\040\123\171\163\164\145\155')"
           legacy_ecosystem="$(printf '\115\141\141\154\145\040\101\162\156\141\040\123\155\141\162\164\040\105\156\164\145\162\160\162\151\163\145\040\105\143\157\163\171\163\164\145\155')"
           legacy_directory_label="$(printf '\101\122\116\101\040\105\116\124\105\122\120\122\111\123\105\040\123\131\123\124\105\115')"
+          legacy_amharic_enterprise="$(printf '\u12e8\u12f5\u122d\u1305\u1275\u0020\u1235\u121b\u122d\u1275\u0020\u1232\u1235\u1270\u121d')"
+          legacy_english_enterprise="$(printf '\101\122\116\101\040\105\156\164\145\162\160\162\151\163\145\040\123\155\141\162\164\040\123\171\163\164\145\155')"
+          legacy_api_smart_system="$(printf '\101\122\116\101\040\123\155\141\162\164\040\123\171\163\164\145\155\040\101\120\111\040\163\145\162\166\151\143\145')"
           set +e
-          git grep -n -I -i -e "$legacy_ascii" -e "$legacy_amharic" -e "$legacy_amharic_product" -e "$legacy_expansion" -e "$legacy_ecosystem" -e "$legacy_directory_label" -- .
+          git grep -n -I -i -e "$legacy_ascii" -e "$legacy_amharic" -e "$legacy_amharic_product" -e "$legacy_amharic_enterprise" -e "$legacy_expansion" -e "$legacy_ecosystem" -e "$legacy_directory_label" -e "$legacy_english_enterprise" -e "$legacy_api_smart_system" -- .
           result=$?
           set -e
           if [ "$result" -eq 0 ]; then
