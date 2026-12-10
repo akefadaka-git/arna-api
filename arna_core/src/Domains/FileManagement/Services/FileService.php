@@ -272,7 +272,7 @@ final class FileService
             Log::error('Audit failed during file download: ' . $e->getMessage());
         }
 
-        $safeFilename = basename(str_replace('\\\\', '/', $file->original_name));
+        $safeFilename = basename(str_replace('\\', '/', $file->original_name));
         $fallbackFilename = preg_replace('/[^A-Za-z0-9._-]/', '_', Str::ascii($safeFilename)) ?: 'download';
         $headers = [
             'Content-Type' => $file->mime_type ?: 'application/octet-stream',
