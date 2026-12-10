@@ -91,7 +91,8 @@ final class FileService
         ?User $user = null,
         int|string|null $tenantId = null,
         int|string|null $parentFileId = null,
-        bool $authorizeUploadPermission = true
+        bool $authorizeUploadPermission = true,
+        int|string|null $folderId = null
     ): File {
         $user = $user ?? arna_user();
         $tenantId = $tenantId ?? arna_tenant_id();
@@ -143,15 +144,19 @@ final class FileService
         // 6. Determine version (if this is a new version of an existing file)
         $version = 1;
         if ($parentFileId !== null) {
-            $parentFile = File::find($parentFileId);
-            if ($parentFile) {
-                if ((string) $parentFile->tenant_id !== (string) $tenantId) {
-                    // Remove uploaded file to prevent orphan
-                    Storage::disk($this->disk)->delete($path);
-                    throw FileException::accessDenied('Parent file does not belong to the same tenant.');
-                }
-                $version = $parentFile->version + 1;
+            $parentFile = File::query()->where('tenant_id', $tenantId)->find($parentFileId);
+            if (!$parentFile) {
+                Storage::disk($this->disk)->delete($path);
+                throw FileException::notFound((string) $parentFileId);
             }
+            $folderId = $folderId ?? $parentFile->folder_id;
+            $version = $parentFile->version + 1;
+        }
+
+        if ($folderId !== null && !DB::table('file_folders')
+            ->where('tenant_id', $tenantId)->where('id', $folderId)->exists()) {
+            Storage::disk($this->disk)->delete($path);
+            throw FileException::accessDenied('Folder does not belong to the same tenant.');
         }
 
         // 7. Create the file record
@@ -159,6 +164,7 @@ final class FileService
             $file = File::create([
                 'user_id'        => $user?->id,
                 'tenant_id'      => $tenantId,
+                'folder_id'      => $folderId,
                 'original_name'  => $originalName,
                 'name'           => $storedName,
                 'mime_type'      => $uploadedFile->getMimeType(),
@@ -326,7 +332,8 @@ final class FileService
                 user: $user,
                 tenantId: $file->tenant_id,
                 parentFileId: $file->id,
-                authorizeUploadPermission: false
+                authorizeUploadPermission: false,
+                folderId: $file->folder_id
             );
 
             // Archive the old version
