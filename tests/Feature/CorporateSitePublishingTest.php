@@ -22,10 +22,44 @@ use MaaleArna\Arna\Core\Domains\PublicContent\Models\CorporateSiteEntry;
 use MaaleArna\Arna\Core\Domains\PublicContent\Models\CorporateSiteInquiry;
 use Tests\TestCase;
 use Database\Seeders\CorporateSiteBaselineSeeder;
+use Database\Seeders\CorporateSiteAdminRolePermissionSeeder;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
 
 final class CorporateSitePublishingTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_platform_admin_corporate_content_permission_seeder_is_narrow_and_idempotent(): void
+    {
+        $platformAdmin = Role::factory()->create(['slug' => 'platform_admin']);
+        $tenantAdmin = Role::factory()->create(['slug' => 'tenant_admin']);
+        $permission = Permission::query()->create([
+            'name_am' => 'ይፋዊ ይዘት መገምገምና ማተም',
+            'name_en' => 'Review and publish public content',
+            'slug' => 'public-content.review',
+            'category' => 'public_content',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+            'is_system' => false,
+        ]);
+
+        $seeder = new CorporateSiteAdminRolePermissionSeeder();
+        $seeder->run();
+        $seeder->run();
+
+        $this->assertTrue(
+            $platformAdmin->fresh()->permissions()->where('permissions.id', $permission->id)->exists()
+        );
+        $this->assertFalse(
+            $tenantAdmin->fresh()->permissions()->where('permissions.id', $permission->id)->exists()
+        );
+        $this->assertSame(1, DB::table('role_has_permissions')
+            ->where('role_id', $platformAdmin->id)
+            ->where('permission_id', $permission->id)
+            ->count());
+    }
 
     public function test_admin_store_rejects_home_without_bilingual_community_responsibility_section(): void
     {
