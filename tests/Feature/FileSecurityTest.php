@@ -748,6 +748,7 @@ final class FileSecurityTest extends TestCase
         ['user' => $editor] = $this->createUserWithPermissions([
             'file.view', 'file.update', 'file.download',
         ], $tenant);
+        DB::table('file_folders')->where('id', $folderId)->update(['acl_enabled' => true]);
         DB::table('file_folder_permissions')->insert([
             'tenant_id' => $tenant->id, 'folder_id' => $folderId, 'user_id' => $editor->id,
             'permission_slug' => 'file.update', 'granted_by' => $owner->id,
@@ -870,6 +871,7 @@ final class FileSecurityTest extends TestCase
         ]);
         $file->folder_id = $folderId;
         $file->save();
+        DB::table('file_folders')->where('id', $folderId)->update(['acl_enabled' => true]);
         DB::table('file_folder_permissions')->insert([
             'tenant_id' => $tenant->id, 'folder_id' => $folderId, 'user_id' => $grantee->id,
             'permission_slug' => 'file.view', 'granted_by' => $actor->id,
@@ -881,6 +883,13 @@ final class FileSecurityTest extends TestCase
         });
         $this->assertFileException(403, function () use ($file, $actor): void {
             $this->fileService->update($file, ['metadata' => ['blocked' => true]], user: $actor);
+        });
+
+        // Revoking the final grant must not turn a restricted folder public.
+        DB::table('file_folder_permissions')->where('tenant_id', $tenant->id)
+            ->where('folder_id', $folderId)->delete();
+        $this->assertFileException(403, function () use ($file, $actor): void {
+            $this->fileService->find($file->id, user: $actor);
         });
     }
 
