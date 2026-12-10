@@ -654,9 +654,12 @@ final class FileService
             return null;
         }
 
-        return File::where('parent_file_id', $fileId)
-            ->orWhere('id', $fileId)
+        $familyIds = $this->getVersionFamilyIds($file);
+
+        return File::where('tenant_id', $file->tenant_id)
+            ->whereIn('id', $familyIds)
             ->orderBy('version', 'desc')
+            ->orderBy('id', 'desc')
             ->first();
     }
 
@@ -675,10 +678,58 @@ final class FileService
             return collect();
         }
 
-        return File::where('parent_file_id', $fileId)
-            ->orWhere('id', $fileId)
+        $familyIds = $this->getVersionFamilyIds($file);
+
+        return File::where('tenant_id', $file->tenant_id)
+            ->whereIn('id', $familyIds)
             ->orderBy('version', 'asc')
+            ->orderBy('id', 'asc')
             ->get();
+    }
+
+    /**
+     * Resolve every version in a file's tenant-scoped lineage.
+     *
+     * Version records point to the immediately preceding version, not
+     * always to the original root. Walk to the root, then collect all
+     * descendants in bounded tenant-scoped batches.
+     *
+     * @return list<int>
+     */
+    private function getVersionFamilyIds(File $file): array
+    {
+        $root = $file;
+        while ($root->parent_file_id !== null) {
+            $parent = File::query()
+                ->where('tenant_id', $file->tenant_id)
+                ->find($root->parent_file_id);
+            if (!$parent) {
+                break;
+            }
+            $root = $parent;
+        }
+
+        $ids = [(int) $root->id];
+        $frontier = $ids;
+
+        while ($frontier !== []) {
+            $children = File::query()
+                ->where('tenant_id', $file->tenant_id)
+                ->whereIn('parent_file_id', $frontier)
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            $newIds = array_values(array_diff($children, $ids));
+            if ($newIds === []) {
+                break;
+            }
+
+            $ids = array_merge($ids, $newIds);
+            $frontier = $newIds;
+        }
+
+        return $ids;
     }
 
     /**
