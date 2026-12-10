@@ -313,7 +313,7 @@ final class FileService
             $newVersion = $this->upload(
                 uploadedFile: $newFile,
                 fileName: pathinfo($file->original_name, PATHINFO_FILENAME),
-                directory: dirname($file->path),
+                directory: $this->directoryForVersion($file),
                 isPublic: $data['is_public'] ?? $file->is_public,
                 metadata: $data['metadata'] ?? $file->metadata,
                 user: $user,
@@ -727,6 +727,30 @@ final class FileService
             ->orderBy('version', 'asc')
             ->orderBy('id', 'asc')
             ->get();
+    }
+
+    /**
+     * Recover the caller-supplied directory from the canonical storage path.
+     * buildPath appends the tenant segment itself, so passing dirname(path)
+     * directly would duplicate tenant_{id} on every new version.
+     */
+    private function directoryForVersion(File $file): ?string
+    {
+        $directory = dirname($file->path);
+        $tenantSegment = 'tenant_' . $file->tenant_id;
+
+        if ($directory === $tenantSegment || $directory === '.') {
+            return null;
+        }
+
+        $tenantSuffix = '/' . $tenantSegment;
+        if (!str_ends_with($directory, $tenantSuffix)) {
+            return null;
+        }
+
+        $relativeDirectory = substr($directory, 0, -strlen($tenantSuffix));
+
+        return $relativeDirectory !== '' ? $relativeDirectory : null;
     }
 
     /**
