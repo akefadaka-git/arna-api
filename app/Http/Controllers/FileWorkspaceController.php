@@ -36,6 +36,8 @@ final class FileWorkspaceController extends Controller
         if (!empty($data['parent_id'])) {
             $parent = DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $data['parent_id'])->first();
             abort_unless($parent, 404);
+            abort_unless($this->folderGrantAllowsFolder($parent, $request, 'file.update'), 403,
+                'Parent folder access does not grant this operation.');
         }
         $id = DB::table('file_folders')->insertGetId([
             'tenant_id' => $tenant, 'parent_id' => $parent?->id, 'name' => trim($data['name']),
@@ -92,6 +94,8 @@ final class FileWorkspaceController extends Controller
         if ($parentId !== null) {
             $parent = DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $parentId)->first();
             abort_unless($parent && $parentId !== $id, 422);
+            abort_unless($this->folderGrantAllowsFolder($parent, $request, 'file.update'), 403,
+                'Parent folder access does not grant this operation.');
             $cursor = $parent;
             while ($cursor) {
                 abort_if((int) $cursor->id === $id, 422, 'Folder hierarchy cannot contain a cycle.');
@@ -359,12 +363,37 @@ final class FileWorkspaceController extends Controller
         }
         $folder = DB::table('file_folders')->where('tenant_id', $file->tenant_id)
             ->where('id', $file->folder_id)->first();
-        if (!$folder || !$folder->acl_enabled) {
-            return true;
+        return $folder !== null && $this->folderGrantAllowsFolder($folder, $request, $permission);
+    }
+
+    private function folderGrantAllowsFolder(object $folder, Request $request, string $permission): bool
+    {
+        $cursor = $folder;
+        $visited = [];
+        while ($cursor !== null) {
+            $folderId = (int) $cursor->id;
+            if (isset($visited[$folderId])) {
+                return false;
+            }
+            $visited[$folderId] = true;
+            if ((bool) $cursor->acl_enabled) {
+                $granted = DB::table('file_folder_permissions')->where('tenant_id', $folder->tenant_id)
+                    ->where('folder_id', $folderId)->where('user_id', $request->user()->id)
+                    ->where('permission_slug', $permission)->exists();
+                if (!$granted) {
+                    return false;
+                }
+            }
+            if ($cursor->parent_id === null) {
+                return true;
+            }
+            $cursor = DB::table('file_folders')->where('tenant_id', $folder->tenant_id)
+                ->where('id', $cursor->parent_id)->first();
+            if ($cursor === null) {
+                return false;
+            }
         }
-        return DB::table('file_folder_permissions')->where('tenant_id', $file->tenant_id)
-            ->where('folder_id', $file->folder_id)->where('user_id', $request->user()->id)
-            ->where('permission_slug', $permission)->exists();
+        return true;
     }
 
     private function assertFolderGrant(File $file, Request $request, string $permission): void
