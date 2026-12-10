@@ -37,7 +37,7 @@ final class AccountPreferencesController extends Controller
     public function update(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'preferences' => ['required', 'array:theme,density,notifications,dashboard'],
+            'preferences' => ['required', 'array:density,notifications,dashboard'],
             'preferences.density' => ['sometimes', 'string', 'in:comfortable,compact'],
             'preferences.notifications' => ['sometimes', 'array:email,push'],
             'preferences.notifications.email' => ['sometimes', 'boolean'],
