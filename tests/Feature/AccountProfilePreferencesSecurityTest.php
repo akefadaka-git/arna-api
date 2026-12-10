@@ -78,7 +78,6 @@ final class AccountProfilePreferencesSecurityTest extends TestCase
         $this->actingAs($first, 'sanctum')
             ->patchJson('/api/preferences', [
                 'preferences' => [
-                    'theme' => 'dark',
                     'density' => 'compact',
                     'notifications' => ['email' => false],
                 ],
