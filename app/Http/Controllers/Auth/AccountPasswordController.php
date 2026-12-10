@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use MaaleArna\Arna\Core\Auth\Models\User as CoreUser;
 use MaaleArna\Arna\Core\Auth\Services\DeviceSessionService;
@@ -42,7 +43,27 @@ final class AccountPasswordController extends Controller
             ], 422);
         }
 
-        DB::connection($user->getConnectionName())->transaction(function () use ($user, $validated): void {
+        $sessionDriver = (string) config('session.driver');
+        $sessionTable = (string) config('session.table', 'sessions');
+        $userConnection = $user->getConnection();
+        $sessionConnection = DB::connection(config('session.connection'));
+
+        if ($sessionDriver !== 'database' || $sessionConnection->getName() !== $userConnection->getName()) {
+            return response()->json([
+                'success' => false,
+                'error' => ['code' => 'AUTH_SESSION_REVOCATION_UNAVAILABLE', 'message' => 'Secure password changes require database-backed sessions on the account database.'],
+            ], 503);
+        }
+
+        $sessionSchema = Schema::connection($sessionConnection->getName());
+        if (! $sessionSchema->hasTable($sessionTable) || ! $sessionSchema->hasColumn($sessionTable, 'user_id')) {
+            return response()->json([
+                'success' => false,
+                'error' => ['code' => 'AUTH_SESSION_REVOCATION_UNAVAILABLE', 'message' => 'The session store is not ready for secure password changes.'],
+            ], 503);
+        }
+
+        $userConnection->transaction(function () use ($user, $validated): void {
             $locked = CoreUser::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
             if (! Hash::check($validated['current_password'], (string) $locked->password)) {
                 abort(409, 'The account password changed during this request. Sign in again.');
