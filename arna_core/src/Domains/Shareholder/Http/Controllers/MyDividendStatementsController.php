@@ -17,7 +17,33 @@ final class MyDividendStatementsController extends Controller
         abort_if($tenantId === null, 403, 'A resolved tenant context is required.');
         $userId = (int) $request->user()->getAuthIdentifier();
 
-        $query = DB::table('finance_dividend_distribution_items as i')
+        return $this->respond(
+            $request,
+            $this->baseQuery((int) $tenantId)->where('s.user_id', $userId)
+        );
+    }
+
+    public function forShareholder(Request $request, int $shareholder): JsonResponse
+    {
+        $tenantId = arna_tenant_id();
+        abort_if($tenantId === null, 403, 'A resolved tenant context is required.');
+
+        $exists = DB::table('shareholders')
+            ->where('tenant_id', (int) $tenantId)
+            ->where('id', $shareholder)
+            ->whereNull('deleted_at')
+            ->exists();
+        abort_unless($exists, 404, 'The shareholder was not found in the resolved tenant.');
+
+        return $this->respond(
+            $request,
+            $this->baseQuery((int) $tenantId)->where('s.id', $shareholder)
+        );
+    }
+
+    private function baseQuery(int $tenantId)
+    {
+        return DB::table('finance_dividend_distribution_items as i')
             ->join('finance_dividend_distributions as d', function ($join) {
                 $join->on('d.id', '=', 'i.distribution_id')
                     ->on('d.tenant_id', '=', 'i.tenant_id');
@@ -36,8 +62,7 @@ final class MyDividendStatementsController extends Controller
                     ->on('t.distribution_id', '=', 'i.distribution_id')
                     ->on('t.shareholder_id', '=', 'i.shareholder_id');
             })
-            ->where('i.tenant_id', (int) $tenantId)
-            ->where('s.user_id', $userId)
+            ->where('i.tenant_id', $tenantId)
             ->whereNull('s.deleted_at')
             ->whereIn('d.status', ['approved', 'posted', 'partially_paid', 'paid'])
             ->select([
@@ -55,7 +80,10 @@ final class MyDividendStatementsController extends Controller
             ->selectRaw("(SELECT COALESCE(SUM(r.unapplied_amount), 0) FROM finance_dividend_reinvestments r WHERE r.tenant_id = i.tenant_id AND r.distribution_item_id = i.id AND r.status = 'posted') AS reinvestment_unapplied_amount")
             ->selectRaw("COALESCE(p.net_payable_amount - p.cash_paid_amount - p.penalty_offset_amount - p.reinvested_amount, 0) AS remaining_payable_amount")
             ->orderByDesc('d.declared_on');
+    }
 
+    private function respond(Request $request, $query): JsonResponse
+    {
         $paginator = $query->paginate(min(max($request->integer('per_page', 25), 1), 100));
 
         return response()->json([
@@ -69,4 +97,5 @@ final class MyDividendStatementsController extends Controller
             ],
         ]);
     }
+
 }
