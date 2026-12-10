@@ -132,7 +132,11 @@ final class FileWorkspaceController extends Controller
         $data = $request->validate(['folder_id' => ['nullable','integer']]);
         $folderId = $data['folder_id'] ?? null;
         if ($folderId !== null) {
-            abort_unless(DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $folderId)->exists(), 404);
+            $targetFolder = DB::table('file_folders')->where('tenant_id', $tenant)
+                ->where('id', $folderId)->first();
+            abort_unless($targetFolder, 404);
+            abort_unless($this->folderGrantAllowsFolder($targetFolder, $request, 'file.update'), 403,
+                'Target folder access does not grant this operation.');
         }
         $this->assertFolderGrant($file, $request, 'file.update');
         $old = $file->folder_id;
