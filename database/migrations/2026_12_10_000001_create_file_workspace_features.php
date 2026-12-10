@@ -15,6 +15,7 @@ return new class extends Migration
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
             $table->unsignedBigInteger('parent_id')->nullable();
             $table->string('name', 160);
+            $table->boolean('acl_enabled')->default(false);
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
             $table->unique(['tenant_id', 'id'], 'file_folders_tenant_id_unique');
