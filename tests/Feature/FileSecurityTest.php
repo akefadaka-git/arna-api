@@ -672,4 +672,30 @@ final class FileSecurityTest extends TestCase
     }
 
 
+
+    #[Test]
+    public function file_update_permission_is_sufficient_to_upload_a_new_version(): void
+    {
+        ['user' => $uploader, 'tenant' => $tenant] = $this->createUserWithPermissions(['file.upload', 'file.view']);
+        $this->actingAs($uploader, 'sanctum');
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('policy-v1.pdf', 20, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $uploader
+        );
+
+        ['user' => $editor] = $this->createUserWithPermissions(['file.view', 'file.update'], $tenant);
+        $this->actingAs($editor, 'sanctum');
+        $newVersion = $this->fileService->update(
+            file: $file,
+            data: [],
+            newFile: UploadedFile::fake()->create('policy-v2.pdf', 24, 'application/pdf'),
+            user: $editor
+        );
+
+        $this->assertSame(2, $newVersion->version);
+        $this->assertSame($file->id, $newVersion->parent_file_id);
+    }
+
+
 }
