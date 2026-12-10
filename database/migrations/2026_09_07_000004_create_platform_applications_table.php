@@ -25,10 +25,10 @@ return new class extends Migration
      * Run the migrations.
      *
      * Creates the `platform_applications` table — the registry of every
-     * user-facing MASES application (Shareholder Portal, Finance, HR,
+     * user-facing ARNA application (Shareholder Portal, Finance, HR,
      * Administration, ARNA, the workspace, and the launcher itself).
      *
-     * ይህ ማይግሬሽን የMASES ተጠቃሚ ፊት ለፊት የሚታዩትን መተግበሪያዎች ዝርዝር
+     * ይህ ማይግሬሽን የARNA ተጠቃሚ ፊት ለፊት የሚታዩትን መተግበሪያዎች ዝርዝር
      * (`platform_applications`) ይፈጥራል። ስርዓቱ አማርኛ‑ቅድሚያ ስለሚሰጥ፣ የማሳያ
      * ስሞች እና መግለጫዎች በሁለቱም በአማርኛ እና በእንግሊዝኛ ተቀምጠዋል።
      *
@@ -105,7 +105,7 @@ return new class extends Migration
      * -----------------------------------------------------------------------------
      * The bilinguality of display strings
      * -----------------------------------------------------------------------------
-     * MASES is Amharic-first. name_am and description_am are the
+     * ARNA is Amharic-first. name_am and description_am are the
      * primary display strings; name_en and description_en are the
      * fallback. The Eloquent model's display_name and
      * display_description accessors implement the resolution rule —

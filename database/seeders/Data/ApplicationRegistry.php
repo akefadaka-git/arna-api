@@ -47,7 +47,7 @@ final class ApplicationRegistry
      */
     public const ROWS = [
         'portal' => [
-            'slug' => 'portal', 'name_am' => 'የባለአክሲዮኖች ፖርታል', 'name_en' => 'Shareholder Portal',
+            'slug' => 'portal', 'name_am' => 'ባለአክሲዮን ፖርታል', 'name_en' => 'Shareholder Portal',
             'description_am' => 'የባለአክሲዮኖች መረጃና ተሳትፎ', 'description_en' => 'Shareholder information and engagement.',
             'domain' => 'portal.maalearna.com.et', 'is_active' => true,
             'is_frontend_ready' => true, 'icon_key' => 'users', 'category' => 'shareholder', 'display_order' => 10,
@@ -60,7 +60,7 @@ final class ApplicationRegistry
             'is_frontend_ready' => false, 'icon_key' => 'briefcase', 'category' => 'operations', 'display_order' => 30,
         ],
         'admin' => [
-            'slug' => 'admin', 'name_am' => 'አስተዳደር', 'name_en' => 'Administration',
+            'slug' => 'admin', 'name_am' => 'አድሚኒስትሬሽን', 'name_en' => 'Administration',
             'description_am' => 'የፕላትፎርም አስተዳደርና ውቅር', 'description_en' => 'Platform administration and configuration.',
             'domain' => 'admin.maalearna.com.et', 'is_active' => true,
             'is_frontend_ready' => false, 'icon_key' => null, 'category' => 'platform', 'display_order' => 40,
@@ -72,7 +72,7 @@ final class ApplicationRegistry
             'is_frontend_ready' => false, 'icon_key' => null, 'category' => 'intelligence', 'display_order' => 50,
         ],
         'app' => [
-            'slug' => 'app', 'name_am' => 'ማሴስ ወርክስፔስ', 'name_en' => 'ARNA Workspace',
+            'slug' => 'app', 'name_am' => 'ወርክስፔስ', 'name_en' => 'Workspace',
             'description_am' => 'ማዕከላዊ የሥራ ቦታና የጋራ ዳሽቦርድ', 'description_en' => 'Central workspace and unified dashboard.',
             'domain' => 'app.maalearna.com.et', 'is_active' => true,
             'is_frontend_ready' => true, 'icon_key' => 'home', 'category' => 'platform', 'display_order' => 60,

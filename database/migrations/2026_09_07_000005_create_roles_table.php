@@ -11,12 +11,12 @@ return new class extends Migration
     /**
      * Run the migrations.
      *
-     * Creates the `roles` table for the MASES RBAC system.
+     * Creates the `roles` table for the ARNA RBAC system.
      * Roles have a scope: 'platform', 'tenant', or 'application'.
      * Display names and descriptions are stored in both Amharic and English
      * to support the Amharic‑first design with locale switching.
      *
-     * ይህ ማይግሬሽን ለMASES የተግባር ፈቃድ ሥርዓት `roles` ሠንጠረዥ ይፈጥራል።
+     * ይህ ማይግሬሽን ለARNA የተግባር ፈቃድ ሥርዓት `roles` ሠንጠረዥ ይፈጥራል።
      * ሚናዎች 'platform'፣ 'tenant'፣ ወይም 'application' የሚባል ወሰን አላቸው።
      * የማሳያ ስሞች እና መግለጫዎች በሁለቱም በአማርኛ እና በእንግሊዝኛ ተቀምጠዋል።
      *

@@ -1,0 +1,38 @@
+name: ARNA brand identity guard
+
+on:
+  pull_request:
+  push:
+    branches: [main, "fix/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject retired identity references in tracked files
+        shell: bash
+        run: |
+          set -euo pipefail
+          legacy_ascii="$(printf '\115\101\123\105\123')"
+          legacy_amharic="$(printf '\u121b\u1234\u1235')"
+          legacy_amharic_product="$(printf '\u12d3\u122d\u1293\u0020\u12a2\u1295\u1270\u122d\u1355\u122b\u12ed\u12dd\u0020\u1235\u121b\u122d\u1275\u0020\u1232\u1235\u1270\u121d')"
+          legacy_expansion="$(printf '\115\141\141\154\145\040\101\162\156\141\040\123\155\141\162\164\040\105\156\164\145\162\160\162\151\163\145\040\123\171\163\164\145\155')"
+          legacy_ecosystem="$(printf '\115\141\141\154\145\040\101\162\156\141\040\123\155\141\162\164\040\105\156\164\145\162\160\162\151\163\145\040\105\143\157\163\171\163\164\145\155')"
+          legacy_directory_label="$(printf '\101\122\116\101\040\105\116\124\105\122\120\122\111\123\105\040\123\131\123\124\105\115')"
+          legacy_amharic_enterprise="$(printf '\u12e8\u12f5\u122d\u1305\u1275\u0020\u1235\u121b\u122d\u1275\u0020\u1232\u1235\u1270\u121d')"
+          legacy_english_enterprise="$(printf '\101\122\116\101\040\105\156\164\145\162\160\162\151\163\145\040\123\155\141\162\164\040\123\171\163\164\145\155')"
+          set +e
+          git grep -n -I -i -e "$legacy_ascii" -e "$legacy_amharic" -e "$legacy_amharic_product" -e "$legacy_amharic_enterprise" -e "$legacy_expansion" -e "$legacy_ecosystem" -e "$legacy_directory_label" -e "$legacy_english_enterprise" -- .
+          result=$?
+          set -e
+          if [ "$result" -eq 0 ]; then
+            echo "::error::A retired identity reference remains in tracked repository content."
+            exit 1
+          elif [ "$result" -ne 1 ]; then
+            exit "$result"
+          fi
+          echo "Tracked repository content passed the brand identity guard."

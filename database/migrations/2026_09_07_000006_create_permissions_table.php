@@ -11,11 +11,11 @@ return new class extends Migration
     /**
      * Run the migrations.
      *
-     * Creates the `permissions` table for the MASES RBAC system.
+     * Creates the `permissions` table for the ARNA RBAC system.
      * Permissions are atomic authorization units with a scope: 'global', 'tenant', or 'application'.
      * Display names and descriptions are stored in both Amharic and English to support the Amharic‑first design.
      *
-     * ይህ ማይግሬሽን ለMASES የተግባር ፈቃድ ሥርዓት `permissions` ሠንጠረዥ ይፈጥራል።
+     * ይህ ማይግሬሽን ለARNA የተግባር ፈቃድ ሥርዓት `permissions` ሠንጠረዥ ይፈጥራል።
      * ፈቃዶች 'global'፣ 'tenant'፣ ወይም 'application' የሚባል ወሰን አላቸው።
      * የማሳያ ስሞች እና መግለጫዎች በሁለቱም በአማርኛ እና በእንግሊዝኛ ተቀምጠዋል።
      *

@@ -12,13 +12,13 @@ return new class extends Migration
      * Run the migrations.
      *
      * Creates the central `users` table – the identity authority for all
-     * MASES users. Users can belong to multiple tenants via
+     * ARNA users. Users can belong to multiple tenants via
      * `tenant_memberships`. The system is Amharic‑first: user‑visible
      * name fields are stored in both Amharic and English so that the
      * UI can display the appropriate version based on the user's
      * selected locale.
      *
-     * ይህ ማይግሬሽን የMASES ማእከላዊ የተጠቃሚዎች ሠንጠረዥ (`users`) ይፈጥራል።
+     * ይህ ማይግሬሽን የARNA ማእከላዊ የተጠቃሚዎች ሠንጠረዥ (`users`) ይፈጥራል።
      * ተጠቃሚዎች በ `tenant_memberships` በኩል ከብዙ ተከራዮች ጋር ሊገናኙ ይችላሉ።
      * ስርዓቱ አማርኛ‑ቅድሚያ የሚሰጠው ሲሆን የተጠቃሚ ስም መስኮች በሁለቱም በአማርኛ እና በእንግሊዝኛ
      * ተቀምጠዋል፤ ይህም የተጠቃሚው ምርጫ ቋንቋ ላይ ተመስርቶ ትክክለኛውን ስም ለማሳየት ያስችላል።
@@ -205,7 +205,7 @@ return new class extends Migration
              * region-suffixed tags like "am-ET" and "en-US" in
              * addition to the current two-letter values.
              *
-             * Default 'am' matches the MASES Amharic-first policy:
+             * Default 'am' matches the ARNA Amharic-first policy:
              * a user created without an explicit locale is
              * assumed to prefer Amharic until they change it.
              */
