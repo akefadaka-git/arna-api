@@ -14,6 +14,7 @@ use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Exceptions\FileException;
 use MaaleArna\Arna\Core\Domains\FileManagement\Models\File;
 use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 /**
  * FileService
