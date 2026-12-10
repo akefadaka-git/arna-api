@@ -87,7 +87,8 @@ final class FileService
         array $metadata = [],
         ?User $user = null,
         int|string|null $tenantId = null,
-        int|string|null $parentFileId = null
+        int|string|null $parentFileId = null,
+        bool $authorizeUploadPermission = true
     ): File {
         $user = $user ?? arna_user();
         $tenantId = $tenantId ?? arna_tenant_id();
@@ -100,8 +101,11 @@ final class FileService
             }
         }
 
-        // 2. Permission check (require 'file.upload')
-        $this->authorizeAction('file.upload', null, $user, $tenantId);
+        // 2. Permission check. Version updates already require file.update;
+        // initial uploads require the separate file.upload capability.
+        if ($authorizeUploadPermission) {
+            $this->authorizeAction('file.upload', null, $user, $tenantId);
+        }
 
         // 3. Validate the uploaded file
         $this->validateFile($uploadedFile);
@@ -318,7 +322,8 @@ final class FileService
                 metadata: $data['metadata'] ?? $file->metadata,
                 user: $user,
                 tenantId: $file->tenant_id,
-                parentFileId: $file->id
+                parentFileId: $file->id,
+                authorizeUploadPermission: false
             );
 
             // Archive the old version
