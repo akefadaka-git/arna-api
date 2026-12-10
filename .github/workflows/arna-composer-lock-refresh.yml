@@ -7,7 +7,8 @@ on:
       - composer.json
       - .github/workflows/arna-composer-lock-refresh.yml
 permissions:
-  contents: read
+  contents: write
+  actions: write
 jobs:
   refresh:
     runs-on: ubuntu-latest
@@ -26,6 +27,34 @@ jobs:
         run: composer validate --strict
       - name: Audit resolved dependency graph
         run: composer audit --format=plain
+      - name: Commit regenerated lockfile
+        id: lock_commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- composer.lock; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git add composer.lock
+            git commit -m "build(deps): refresh patched Composer lock"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "target_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Dispatch exact-SHA API verification gates
+        if: steps.lock_commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ steps.lock_commit.outputs.target_sha }}
+        run: |
+          set -euo pipefail
+          gh workflow run exact-sha-verification.yml --ref "${GITHUB_REF_NAME}" -f target_sha="${TARGET_SHA}"
+          gh workflow run full-phpunit.yml --ref "${GITHUB_REF_NAME}" -f target_sha="${TARGET_SHA}"
+          gh workflow run arna-clean-install-mysql.yml --ref "${GITHUB_REF_NAME}" -f target_sha="${TARGET_SHA}"
       - name: Upload regenerated lockfile and dependency evidence
         if: always()
         uses: actions/upload-artifact@v4
