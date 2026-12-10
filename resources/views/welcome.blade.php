@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta name="description" content="ዓርና — የድርጅት ስማርት ሲስተም። ARNA Enterprise Smart System API service.">
+<meta name="description" content="ዓርና — የድርጅት ስማርት ሲስተም። ARNA Smart System API service.">
 <meta name="theme-color" content="#FFFDF7"><meta name="color-scheme" content="light">
-<title>ARNA API | ዓርና — Enterprise Smart System</title>
+<title>ARNA API | ዓርና — Smart System</title>
 <meta property="og:site_name" content="ARNA">
 <meta property="og:title" content="ARNA API | ዓርና">
-<meta property="og:description" content="ARNA Enterprise Smart System API service.">
+<meta property="og:description" content="ARNA Smart System API service.">
 <meta property="og:image" content="https://www.maalearna.com.et/logo.png">
 <link rel="icon" type="image/png" href="https://www.maalearna.com.et/favicon.png">
 <link rel="apple-touch-icon" href="https://www.maalearna.com.et/favicon.png">
@@ -38,5 +38,5 @@
 <p class="note">ይህ አድራሻ የARNA API አገልግሎት መግቢያ ነው። የAPI መጨረሻ ነጥቦችን በተፈቀደላቸው የመዳረሻ ፈቃዶች ብቻ ይጠቀሙ።</p>
 <p class="note" lang="en">This host is the ARNA API service entry point. Use documented endpoints only with the access permissions assigned to your account.</p></aside>
 </section></main>
-<footer><span>© {{ date('Y') }} ዓርና · ARNA. All rights reserved.</span><span>Enterprise Smart System</span></footer>
+<footer><span>© {{ date('Y') }} ዓርና · ARNA. All rights reserved.</span><span>Smart System</span></footer>
 </div></body></html>
