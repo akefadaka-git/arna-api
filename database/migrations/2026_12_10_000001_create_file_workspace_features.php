@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
@@ -122,10 +123,66 @@ return new class extends Migration
             $table->timestamp('created_at')->useCurrent();
             $table->index(['tenant_id', 'file_id', 'created_at']);
         });
+
+        // Preserve nullable audit references while enforcing tenant/resource consistency.
+        // MySQL cascaded SET NULL actions retain the event row; these guards validate new
+        // and explicitly updated references without preventing later resource deletion.
+        if (DB::getDriverName() === 'mysql') {
+            DB::unprepared(<<<'SQL'
+CREATE TRIGGER file_share_events_tenant_guard_insert
+BEFORE INSERT ON file_share_events
+FOR EACH ROW
+BEGIN
+    IF NEW.share_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM file_shares WHERE id = NEW.share_id AND tenant_id = NEW.tenant_id
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'file_share_events share tenant mismatch';
+    END IF;
+    IF NEW.file_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM files WHERE id = NEW.file_id AND tenant_id = NEW.tenant_id
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'file_share_events file tenant mismatch';
+    END IF;
+    IF NEW.share_id IS NOT NULL AND NEW.file_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM file_shares
+        WHERE id = NEW.share_id AND tenant_id = NEW.tenant_id AND file_id = NEW.file_id
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'file_share_events share/file mismatch';
+    END IF;
+END
+SQL);
+            DB::unprepared(<<<'SQL'
+CREATE TRIGGER file_share_events_tenant_guard_update
+BEFORE UPDATE ON file_share_events
+FOR EACH ROW
+BEGIN
+    IF NEW.share_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM file_shares WHERE id = NEW.share_id AND tenant_id = NEW.tenant_id
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'file_share_events share tenant mismatch';
+    END IF;
+    IF NEW.file_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM files WHERE id = NEW.file_id AND tenant_id = NEW.tenant_id
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'file_share_events file tenant mismatch';
+    END IF;
+    IF NEW.share_id IS NOT NULL AND NEW.file_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM file_shares
+        WHERE id = NEW.share_id AND tenant_id = NEW.tenant_id AND file_id = NEW.file_id
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'file_share_events share/file mismatch';
+    END IF;
+END
+SQL);
+        }
     }
 
     public function down(): void
     {
+        if (DB::getDriverName() === 'mysql') {
+            DB::unprepared('DROP TRIGGER IF EXISTS file_share_events_tenant_guard_update');
+            DB::unprepared('DROP TRIGGER IF EXISTS file_share_events_tenant_guard_insert');
+        }
         Schema::dropIfExists('file_share_events');
         Schema::dropIfExists('file_folder_permissions');
         Schema::dropIfExists('file_shares');
