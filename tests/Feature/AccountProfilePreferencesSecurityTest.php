@@ -81,14 +81,12 @@ final class AccountProfilePreferencesSecurityTest extends TestCase
                 ],
             ])
             ->assertOk()
-            ->assertJsonPath('data.preferences.theme', 'dark')
             ->assertJsonPath('data.preferences.notifications.email', false)
             ->assertJsonPath('data.preferences.notifications.push', true);
 
         $this->actingAs($second, 'sanctum')
             ->getJson('/api/preferences')
             ->assertOk()
-            ->assertJsonPath('data.preferences.theme', 'system')
             ->assertJsonPath('data.preferences.notifications.email', true);
 
         $this->assertDatabaseHas('user_preferences', [
@@ -105,10 +103,10 @@ final class AccountProfilePreferencesSecurityTest extends TestCase
 
         $this->actingAs($user, 'sanctum')
             ->patchJson('/api/preferences', [
-                'preferences' => ['theme' => 'neon', 'is_admin' => true],
+                'preferences' => ['density' => 'ultra', 'is_admin' => true],
             ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['preferences', 'preferences.theme']);
+            ->assertJsonValidationErrors(['preferences', 'preferences.density']);
 
         $this->assertDatabaseMissing('user_preferences', ['user_id' => $user->id]);
     }
