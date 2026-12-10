@@ -41,7 +41,7 @@ return new class extends Migration
 
         Schema::table('files', function (Blueprint $table): void {
             // Composite keys prevent a file from pointing at another tenant's folder.
-            $table->unique(['tenant_id', 'id'], 'files_tenant_id_unique');
+            // The core files migration already defines the tenant/id unique key used below.
             $table->unsignedBigInteger('folder_id')->nullable()->after('tenant_id');
             $table->index(['tenant_id', 'folder_id']);
             $table->foreign(['tenant_id', 'folder_id'], 'files_tenant_folder_fk')
@@ -133,7 +133,6 @@ return new class extends Migration
             $table->dropForeign('files_tenant_folder_fk');
             $table->dropIndex(['tenant_id', 'folder_id']);
             $table->dropColumn('folder_id');
-            $table->dropUnique('files_tenant_id_unique');
         });
         Schema::dropIfExists('file_folders');
     }
