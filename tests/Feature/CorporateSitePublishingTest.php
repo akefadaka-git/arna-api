@@ -1004,4 +1004,58 @@ final class CorporateSitePublishingTest extends TestCase
         ])->assertForbidden();
     }
 
+
+    public function test_public_home_preserves_bilingual_structured_metric_and_map_widgets(): void
+    {
+        $page = CorporateSitePage::query()->create([
+            'page_key' => 'home',
+            'slug_am' => 'ber',
+            'slug_en' => 'home',
+            'translations' => [
+                'am' => ['title' => 'ማሌ ዓርና', 'summary' => 'የማኅበሩ ይፋዊ ድረ ገጽ'],
+                'en' => ['title' => 'Maale Arna', 'summary' => 'Official corporate website'],
+            ],
+            'sections' => [
+                [
+                    'type' => 'community_responsibility',
+                    'content' => [
+                        'am' => ['title' => 'ማኅበረሰባዊ ኃላፊነት', 'items' => [['kind' => 'priority', 'title' => 'ትምህርት']]],
+                        'en' => ['title' => 'Community Responsibility', 'items' => [['kind' => 'priority', 'title' => 'Education']]],
+                    ],
+                ],
+                [
+                    'type' => 'metric_grid',
+                    'content' => [
+                        'visible' => true,
+                        'am' => ['title' => 'የማኅበሩ መረጃ', 'items' => [['label' => 'የመለያ አይነት', 'value' => 'አክሲዮን ማኅበር']]],
+                        'en' => ['title' => 'Corporate facts', 'items' => [['label' => 'Entity type', 'value' => 'Share Company']]],
+                    ],
+                ],
+                [
+                    'type' => 'location_map',
+                    'content' => [
+                        'visible' => true,
+                        'am' => ['title' => 'መገኛ', 'items' => [['title' => 'ዋና መሥሪያ ቤት', 'location' => 'ኮይቤ', 'latitude' => 6.2, 'longitude' => 36.8]]],
+                        'en' => ['title' => 'Location', 'items' => [['title' => 'Head office', 'location' => 'Koybe', 'latitude' => 6.2, 'longitude' => 36.8]]],
+                    ],
+                ],
+            ],
+        ]);
+        $page->forceFill(['status' => 'published', 'published_at' => now()->subMinute()])->save();
+
+        $this->getJson('/api/public/site/home?locale=en')
+            ->assertOk()
+            ->assertJsonPath('data.sections.1.type', 'metric_grid')
+            ->assertJsonPath('data.sections.1.content.en.items.0.label', 'Entity type')
+            ->assertJsonPath('data.sections.1.content.en.items.0.value', 'Share Company')
+            ->assertJsonPath('data.sections.2.type', 'location_map')
+            ->assertJsonPath('data.sections.2.content.en.items.0.latitude', 6.2)
+            ->assertJsonPath('data.sections.2.content.en.items.0.longitude', 36.8);
+
+        $this->getJson('/api/public/site/home?locale=am')
+            ->assertOk()
+            ->assertJsonPath('data.sections.1.content.am.items.0.value', 'አክሲዮን ማኅበር')
+            ->assertJsonPath('data.sections.2.content.am.items.0.location', 'ኮይቤ');
+    }
+
 }
