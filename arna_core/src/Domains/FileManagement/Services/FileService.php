@@ -575,7 +575,12 @@ final class FileService
 
         return $this->buildTenantFileQuery($tenantId, $filters, true)
             ->onlyTrashed()
-            ->paginate((int) ($filters['per_page'] ?? 20))
+            ->paginate(
+                (int) ($filters['per_page'] ?? 20),
+                ['*'],
+                'page',
+                max(1, (int) ($filters['page'] ?? 1))
+            )
             ->withQueryString();
     }
 
