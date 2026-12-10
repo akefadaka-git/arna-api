@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Domains\Shareholder\Http\Requests\StoreShareHoldingRequest;
 use MaaleArna\Arna\Core\Domains\Shareholder\Http\Resources\ShareHoldingResource;
@@ -20,6 +21,9 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Domains\Shareholder\Repositories\ShareholderRepository;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareHoldingService;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Notifications\Services\NotificationService;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 
 /**
  * ShareHoldingController
@@ -199,6 +203,7 @@ final class ShareHoldingController extends Controller
     public function __construct(
         private readonly ShareHoldingService $shareHoldingService,
         private readonly ShareholderRepository $shareholderRepository,
+        private readonly NotificationService $notifications,
     ) {
     }
 
@@ -458,6 +463,7 @@ final class ShareHoldingController extends Controller
             ->findOrFail($entry->share_holding_id);
 
         $updatedHolding->setRelation('entries', new Collection([$entry]));
+        $this->notifyShareholderOfLedgerEntry($shareholder, $tenantId, $entry);
 
         return response()->json([
             'success' => true,
@@ -519,4 +525,40 @@ final class ShareHoldingController extends Controller
             );
         }
     }
+
+    private function notifyShareholderOfLedgerEntry(Shareholder $shareholder, int $tenantId, $entry): void
+    {
+        if ($shareholder->user_id === null) return;
+
+        $tenant = Tenant::query()->find($tenantId);
+        $recipient = User::query()->find((int) $shareholder->user_id);
+        if ($tenant === null || $recipient === null) return;
+
+        try {
+            $this->notifications->publish($tenant, [$recipient], [
+                'event_key' => 'shareholder.share_transaction.recorded',
+                'category' => 'finance',
+                'priority' => 'normal',
+                'title' => ['am' => 'የአክሲዮን መዝገብ ተዘምኗል', 'en' => 'Share ledger updated'],
+                'body' => [
+                    'am' => 'የአክሲዮን እንቅስቃሴዎ ተመዝግቧል።',
+                    'en' => 'A share transaction has been recorded on your shareholder ledger.',
+                ],
+                'resource_ref' => [
+                    'shareholder_id' => (int) $shareholder->id,
+                    'share_holding_id' => (int) $entry->share_holding_id,
+                    'share_holding_entry_id' => (int) $entry->id,
+                ],
+                'dedupe_key' => 'share-ledger-entry:'.$tenantId.':'.$entry->id,
+            ]);
+        } catch (\Throwable $exception) {
+            Log::warning('Shareholder ledger notification could not be published.', [
+                'tenant_id' => $tenantId,
+                'shareholder_id' => (int) $shareholder->id,
+                'share_holding_entry_id' => (int) $entry->id,
+                'exception' => $exception->getMessage(),
+            ]);
+        }
+    }
+
 }
