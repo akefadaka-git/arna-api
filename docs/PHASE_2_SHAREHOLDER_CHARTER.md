@@ -1,6 +1,6 @@
-# MASES Phase 2 — Financial Primitives & Shareholder Management Charter (SCAFFOLD)
+# ARNA Phase 2 — Financial Primitives & Shareholder Management Charter (SCAFFOLD)
 
-**Project:** Maale Arna Smart Enterprise System (MASES)
+**Project:** Maale Arna Smart Enterprise System (ARNA)
 **Organization:** Maale Arna Share Company
 **Document type:** Domain Charter (Phase 2) — Scaffold / Decision Register
 **Status:** 🔒 DRAFT — NOT APPROVED — Phase 2 implementation BLOCKED
@@ -12,7 +12,7 @@
 
 ## 1. Purpose
 
-This document is the **charter scaffold** for MASES Phase 2. It is a
+This document is the **charter scaffold** for ARNA Phase 2. It is a
 **decision register**, not a specification.
 
 Phase 2 now covers **three peer domains**:
@@ -57,7 +57,7 @@ Maale Arna Articles of Association / Memorandum / bylaws
 Approved company policies
 ↓
 
-MASES Phase 2 Charter (this document)
+ARNA Phase 2 Charter (this document)
 ↓
 
 Database schema + services + authorization
@@ -81,7 +81,7 @@ Additional constraints specific to Phase 2:
 
 | Constraint | Source |
 |-----------|--------|
-| Wallet, Loans, and Shareholder each own their migrations under `mases_core/src/Migrations/<Domain>/` | Phase 1 Gate Report §9.1 |
+| Wallet, Loans, and Shareholder each own their migrations under `arna_core/src/Migrations/<Domain>/` | Phase 1 Gate Report §9.1 |
 | Wallet and Loans are **peer domains**, not Shareholder sub-features | Charter v0.3.0 §4.1 (A1, A2) |
 | The Shareholder domain **consumes** Wallet and Loans but does not own them | Charter v0.3.0 §7 |
 | Wallet is a **statement-of-account ledger**, not a bank account | Charter v0.4.0 §4.1 (A3) |
@@ -100,23 +100,23 @@ Additional constraints specific to Phase 2:
 | **A2** | Where do loans live? | **Option C — own domain** (`domains/Loans/`) | Platform financial primitive. |
 | **A3** | Wallet regulatory model | **W1 + Resolution B — Merchant Payments Model** | Statement-of-account ledger. No custody. Inbound payments only, for specific obligations. |
 | **A4** | Meaning of "crypto styled wallet" | **C3 + UI** — crypto-style wallet addresses (identification only), crypto-style UI. **No blockchain. No crypto assets.** | See §6.4 (D107). |
-| **A5** | Does the wallet hold funds on behalf of shareholders? | **No.** | Funds are received into a MASES merchant account and immediately attributed to a specific obligation. No spendable balance is created. |
+| **A5** | Does the wallet hold funds on behalf of shareholders? | **No.** | Funds are received into a ARNA merchant account and immediately attributed to a specific obligation. No spendable balance is created. |
 | **A6** | Does the wallet process external money movement itself? | **Inbound only.** | The wallet accepts inbound payments (mobile money, bank transfer) attributed to specific obligations. It does **not** execute outbound transfers. |
-| **Q-W1** | Where do incoming funds land? | **MASES merchant account**, immediately attributed to a specific obligation. | Not a "deposit" — an attributed payment. |
-| **Q-W2** | Who executes outgoing transfers? | **W2-c — wallet does not support outgoing transfers.** | Outbound payments (dividends, loan proceeds) are executed by MASES externally and recorded in the ledger after settlement. |
+| **Q-W1** | Where do incoming funds land? | **ARNA merchant account**, immediately attributed to a specific obligation. | Not a "deposit" — an attributed payment. |
+| **Q-W2** | Who executes outgoing transfers? | **W2-c — wallet does not support outgoing transfers.** | Outbound payments (dividends, loan proceeds) are executed by ARNA externally and recorded in the ledger after settlement. |
 
 ### 4.2 What Resolution B means — the wallet's contract
 
 The wallet **is:**
 
 - A **statement-of-account ledger** recording the shareholder's financial
-  relationship with MASES.
+  relationship with ARNA.
 - A **receipt channel** for inbound payments attributed to specific
   obligations (share subscription, transfer payment, loan repayment, fees).
 - A **historical record** of transactions — inbound and outbound.
 - A **display surface** with a crypto-style UI (addresses, transaction list,
   optional running totals).
-- A **linkage** between the shareholder, MASES's merchant account, and the
+- A **linkage** between the shareholder, ARNA's merchant account, and the
   obligations being paid.
 
 The wallet **is not:**
@@ -128,7 +128,7 @@ The wallet **is not:**
 - A channel for outgoing transfers.
 - A holder of funds.
 - A cryptocurrency wallet.
-- A MASES liability that can be demanded back on demand.
+- A ARNA liability that can be demanded back on demand.
 
 ### 4.3 Still pending
 
@@ -136,7 +136,7 @@ The wallet **is not:**
 |---|----------|---------|----------|
 | A7 | Is AML/KYC compliance in scope for Phase 2? | Yes / No / Under legal review | **PENDING** — Resolution B reduces the burden but does not necessarily eliminate it for large inbound payments. |
 | A8 | Is the wallet expected to have an interest-bearing savings balance? | Yes / No / Under legal review | **PENDING** — Resolution B implies **No** (no balance to pay interest on). |
-| A9 | Are loan interest calculations performed by MASES or provided externally? | MASES / External / Mixed | **PENDING** |
+| A9 | Are loan interest calculations performed by ARNA or provided externally? | ARNA / External / Mixed | **PENDING** |
 | A10 | Is loan collateral (including share pledge) modelled in Phase 2? | Yes / No / Under legal review | **PENDING** |
 | A11 | Charter layout — Option X (combined) or Option Y (split)? | X / Y | **PENDING** |
 
@@ -265,11 +265,11 @@ D166–D177 — renumbered from v0.3.0 D170–D181. All still PENDING.
 
 ---
 
-## 7. Relationship to MASES Core
+## 7. Relationship to ARNA Core
 
 | Constraint | Detail |
 |-----------|--------|
-| Wallet, Loans, Shareholder are peer domains | Each has its own `domains/<Domain>/` and `mases_core/src/Migrations/<Domain>/`. |
+| Wallet, Loans, Shareholder are peer domains | Each has its own `domains/<Domain>/` and `arna_core/src/Migrations/<Domain>/`. |
 | Shareholder consumes Wallet | Dividend payments are recorded in the wallet ledger as outbound transactions after external settlement. |
 | Shareholder consumes Loans | Shareholder loans are provisioned through the Loans domain, attributed via polymorphic link. |
 | Wallet consumes Files | Settlement proofs, statements, and receipts stored via `FileService`. |
@@ -280,6 +280,6 @@ D166–D177 — renumbered from v0.3.0 D170–D181. All still PENDING.
 
 ## 8. Migration Architecture
 
-**Single authority:** `mases_core/src/Migrations/`.
+**Single authority:** `arna_core/src/Migrations/`.
 
 Phase 2 adds three subdirectories:
