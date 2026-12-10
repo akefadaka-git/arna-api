@@ -78,6 +78,9 @@ use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\FirstLoginPasswordController;
+use App\Http\Controllers\Auth\AccountPasswordController;
+use App\Http\Controllers\Account\AccountProfileController;
+use App\Http\Controllers\Account\AccountPreferencesController;
 use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
@@ -312,6 +315,21 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static 
     Route::post('/auth/password/change', [FirstLoginPasswordController::class, 'change'])
         ->middleware('throttle:5,1')
         ->name('api.auth.password.change');
+
+    Route::patch('/auth/password/update', [AccountPasswordController::class, 'update'])
+        ->middleware('throttle:5,1')
+        ->name('api.auth.password.update');
+
+    Route::patch('/profile', [AccountProfileController::class, 'update'])
+        ->middleware('throttle:10,1')
+        ->name('api.auth.profile.update');
+
+    Route::get('/preferences', [AccountPreferencesController::class, 'show'])
+        ->name('api.preferences.show');
+
+    Route::patch('/preferences', [AccountPreferencesController::class, 'update'])
+        ->middleware('throttle:30,1')
+        ->name('api.preferences.update');
 
     Route::get('/auth/sessions', [AuthController::class, 'deviceSessions'])
         ->name('api.auth.sessions.index');
