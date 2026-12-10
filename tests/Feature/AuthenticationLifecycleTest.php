@@ -199,6 +199,32 @@ final class AuthenticationLifecycleTest extends TestCase
         $protectedResponse->assertJsonPath('data.email', 'test@example.com');
     }
 
+    #[Test]
+    public function authenticated_user_summary_returns_schema_compatible_active_tenant_summaries(): void
+    {
+        $this->tenant->forceFill([
+            'name_am' => 'ዋና ማኅበር',
+            'name_en' => 'Maale Arna Main',
+        ])->save();
+
+        $inactiveTenant = Tenant::factory()->create(['is_active' => true]);
+        $this->user->tenants()->attach($inactiveTenant->id, [
+            'joined_at' => now(),
+            'status' => 'inactive',
+        ]);
+
+        $this->actingAs($this->user, 'sanctum');
+        $response = $this->getJson('/api/user');
+
+        $response->assertOk()
+            ->assertJsonPath('data.tenants.0.id', $this->tenant->id)
+            ->assertJsonPath('data.tenants.0.slug', $this->tenant->slug)
+            ->assertJsonPath('data.tenants.0.name', 'ዋና ማኅበር')
+            ->assertJsonPath('data.tenants.0.is_active', true);
+
+        $this->assertCount(1, $response->json('data.tenants'));
+    }
+
     /**
      * Test that a user cannot log in with an incorrect password.
      *

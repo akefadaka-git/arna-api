@@ -469,7 +469,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static 
          * `$user->roles`, and adds `roles.permissions` (the new
          * dependency introduced by revision 1.3.1).
          */
-        $user->loadMissing(['tenants', 'roles.permissions', 'permissions']);
+        $user->loadMissing(['activeTenants', 'roles.permissions', 'permissions']);
 
         /*
          * Merge direct grants with role-derived grants, deduplicate by
@@ -502,7 +502,12 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static 
                 'locale'            => $user->locale,
                 'default_tenant_id' => $user->default_tenant_id,
                 'must_change_password' => (bool) $user->must_change_password,
-                'tenants'           => $user->tenants->pluck('slug'),
+                'tenants'           => $user->activeTenants->map(static fn ($tenant): array => [
+                    'id'        => $tenant->id,
+                    'slug'      => $tenant->slug,
+                    'name'      => $tenant->display_name,
+                    'is_active' => (bool) $tenant->is_active,
+                ])->values(),
                 'roles'             => $user->roles->pluck('slug'),
                 'permissions'       => $permissionSlugs,
             ],

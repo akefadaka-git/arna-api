@@ -367,5 +367,23 @@ final class LoginIdentifierResolverTest extends TestCase
         $this->assertSame($this->tenant->id, $resolved['tenant_id']);
     }
 
+    #[Test]
+    public function inactive_membership_is_not_eligible_for_direct_or_default_tenant_resolution(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'inactive-membership@example.test',
+            'username' => 'inactive-member',
+            'default_tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $user->tenants()->attach($this->tenant->id, [
+            'joined_at' => now(),
+            'status' => 'inactive',
+        ]);
+
+        $this->assertNull($this->resolver->resolve('inactive-member', $this->tenant->id));
+        $this->assertNull($this->resolver->resolve('inactive-member'));
+    }
+
 
 }

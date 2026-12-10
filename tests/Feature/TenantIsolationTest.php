@@ -117,7 +117,11 @@ final class TenantIsolationTest extends TestCase
     public function member_can_access_their_tenant(): void
     {
         // Arrange: create a tenant and a user who is a member.
-        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $tenant = Tenant::factory()->create([
+            'is_active' => true,
+            'name_am' => 'የሙከራ ቴናንት',
+            'name_en' => 'Tenant Display Name',
+        ]);
         $user   = User::factory()->create(['is_active' => true]);
         $user->tenants()->attach($tenant->id);
 
@@ -132,6 +136,7 @@ final class TenantIsolationTest extends TestCase
         $response->assertStatus(200);
         $response->assertJsonPath('success', true);
         $response->assertJsonPath('data.tenant_id', $tenant->id);
+        $response->assertJsonPath('data.tenant_name', 'የሙከራ ቴናንት');
         $response->assertJsonPath('data.is_member', true);
         $response->assertJsonPath('data.user_id', $user->id);
         $response->assertJsonPath('data.resolution_source', 'header');
