@@ -36,6 +36,7 @@ return new class extends Migration
             $table->foreignId('granted_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
             $table->unique(['folder_id', 'user_id', 'permission_slug'], 'file_folder_user_permission_unique');
+            $table->index(['tenant_id', 'folder_id'], 'file_folder_permissions_tenant_folder_index');
             $table->index(['tenant_id', 'user_id', 'permission_slug']);
         });
 
@@ -70,6 +71,7 @@ return new class extends Migration
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
             $table->primary(['file_id', 'tag_id']);
+            $table->index(['tenant_id', 'file_id'], 'file_file_tag_tenant_file_index');
             $table->index(['tenant_id', 'tag_id']);
         });
 
@@ -82,6 +84,7 @@ return new class extends Migration
                 ->references(['tenant_id', 'id'])->on('files')->cascadeOnDelete();
             $table->timestamps();
             $table->unique(['tenant_id', 'user_id', 'file_id']);
+            $table->index(['tenant_id', 'file_id'], 'file_favorites_tenant_file_index');
             $table->index(['tenant_id', 'user_id']);
         });
 
