@@ -46,7 +46,7 @@ final class FileWorkspaceController extends Controller
         $tenant = $this->tenant($request, 'file.folder.manage');
         $data = $request->validate([
             'user_id' => ['required','integer'],
-            'permission_slug' => ['required','in:file.view,file.download,file.update,file.delete,file.share'],
+            'permission_slug' => ['required','in:file.view,file.download,file.update,file.delete,file.force_delete,file.restore,file.share'],
             'enabled' => ['required','boolean'],
         ]);
         $folder = DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $id)->first();
