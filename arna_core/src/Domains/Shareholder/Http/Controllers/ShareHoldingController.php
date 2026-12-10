@@ -538,6 +538,7 @@ final class ShareHoldingController extends Controller
                 'event_key' => 'shareholder.share_transaction.recorded',
                 'category' => 'finance',
                 'priority' => 'normal',
+                'action_route_name' => 'portal-my-holdings',
                 'title' => ['am' => 'የአክሲዮን መዝገብ ተዘምኗል', 'en' => 'Share ledger updated'],
                 'body' => [
                     'am' => 'የአክሲዮን እንቅስቃሴዎ ተመዝግቧል።',
