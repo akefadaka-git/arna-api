@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Hash;
-use Illuminate\\Support\\Str;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Domains\\FileManagement\\Models\\File;
-use Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Domains\FileManagement\Models\File;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class FileWorkspaceController extends Controller
 {
@@ -51,7 +51,7 @@ final class FileWorkspaceController extends Controller
         ]);
         $folder = DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $id)->first();
         abort_unless($folder, 404);
-        $target = \\MaaleArna\\Arna\\Core\\Auth\\Models\\User::query()->findOrFail($data['user_id']);
+        $target = \MaaleArna\Arna\Core\Auth\Models\User::query()->findOrFail($data['user_id']);
         abort_unless($target->tenants()->where('tenant_id', $tenant)->exists(), 404);
         $grant = [
             'tenant_id' => $tenant, 'folder_id' => $id, 'user_id' => $target->id,
@@ -259,7 +259,7 @@ final class FileWorkspaceController extends Controller
         $share = $this->resolveShare($token, $request);
         abort_unless($share->scope === 'download', 403);
         $file = File::query()->where('tenant_id', $share->tenant_id)->findOrFail($share->file_id);
-        return \\Illuminate\\Support\\Facades\\Storage::disk($file->disk)->download($file->path, basename($file->original_name));
+        return \Illuminate\Support\Facades\Storage::disk($file->disk)->download($file->path, basename($file->original_name));
     }
 
     private function resolveShare(string $token, Request $request): object
