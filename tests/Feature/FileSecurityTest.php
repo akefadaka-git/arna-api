@@ -698,4 +698,27 @@ final class FileSecurityTest extends TestCase
     }
 
 
+
+    #[Test]
+    public function restore_permission_is_independent_of_soft_delete_permission(): void
+    {
+        ['user' => $deleter, 'tenant' => $tenant] = $this->createUserWithPermissions([
+            'file.upload', 'file.view', 'file.delete',
+        ]);
+        $this->actingAs($deleter, 'sanctum');
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('restore-me.pdf', 12, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $deleter
+        );
+        $this->fileService->delete($file, $deleter);
+
+        ['user' => $restorer] = $this->createUserWithPermissions(['file.view', 'file.restore'], $tenant);
+        $this->actingAs($restorer, 'sanctum');
+        $restored = $this->fileService->restore($file->id, $restorer);
+
+        $this->assertNull($restored->deleted_at);
+    }
+
+
 }
