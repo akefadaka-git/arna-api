@@ -80,7 +80,7 @@
 ### 4.1 Recovered prior-conversation materials — classification
 
 1. **Corporate bylaws PDF:** `የማሌ_ዓርና_አክሲዮን_ማኅበር_መተዳደሪያ_ደንብ.pdf` — source located in the Library; 17-page scan with signatures/stamps. Clause-level interpretation must be conservative; page references are PDF page positions, not necessarily printed clause numbering.
-2. **ARNA Governance Framework — Revision 2:** prior-conversation file `Pasted markdown(9).md`, dated 2026-09-08. It identifies itself as a “Reconciliation Draft” for internal review and uses [A]–[F] classifications. Proposed thresholds (ETB 100,000 / 500,000 / 2,000,000 and a proposed CEO limit of ETB 5,000,000) are **not independently verified corporate approvals** merely because they appear in that draft.
+2. **Prior Governance Framework — Revision 2:** prior-conversation file `Pasted markdown(9).md`, dated 2026-09-08. It identifies itself as a “Reconciliation Draft” for internal review and uses [A]–[F] classifications. Proposed thresholds (ETB 100,000 / 500,000 / 2,000,000 and a proposed CEO limit of ETB 5,000,000) are **not independently verified corporate approvals** merely because they appear in that draft.
 3. **Earlier committee framework:** prior-conversation file `Pasted markdown(7).md`, dated 2026-09-08. It contains proposed committee compositions, procurement/sales/inventory thresholds and policy suggestions. It is a working framework, not proof those values were adopted.
 4. **Shareholder charter scaffold:** `docs/PHASE_2_SHAREHOLDER_CHARTER.md` identifies itself as “SCAFFOLD” and “DRAFT — NOT APPROVED”; it is not an approved authority instrument.
 
@@ -186,7 +186,7 @@
 ### 4.5 የተገኙ ሰነዶች እና የማስረጃ ክብደት
 
 - **የውስጥ ደንብ PDF:** 17 ገጽ ስካን፣ 2026-09-08 በLibrary የተጫነ። የገጽ 3 እና 5 ይዘት ቅድመ OCR ንባብ ነው፤ እንደ ትክክለኛ የሕግ ጥቅስ ከመጠቀም በፊት በሰው መረጋገጥ አለበት።
-- **ARNA Governance Framework — Revision 2 (Pasted markdown(9).md):** ራሱን “Reconciliation Draft / internal review” ብሎ ይገልጻል፤ የETB 100,000 / 500,000 / 2,000,000 እና CEO ETB 5,000,000 ገደቦች ሀሳቦች ናቸው፣ የተፈቀዱ ውሳኔዎች አይደሉም።
+- **Prior Governance Framework — Revision 2 (Pasted markdown(9).md):** ራሱን “Reconciliation Draft / internal review” ብሎ ይገልጻል፤ የETB 100,000 / 500,000 / 2,000,000 እና CEO ETB 5,000,000 ገደቦች ሀሳቦች ናቸው፣ የተፈቀዱ ውሳኔዎች አይደሉም።
 - **Earlier committee framework (Pasted markdown(7).md):** የሥራ ረቂቅ ብቻ፤ የሹመት፣ የገደብ ወይም የሥልጣን ማስረጃ አይደለም።
 - **Articles of Association / Memorandum:** በዚህ ዙር የLibrary ፍለጋ ውስጥ ተለይተው አልተገኙም፤ ከእነሱ ምንም የሥልጣን ጥያቄ አልተደገፈም።
 - **Board/shareholder resolutions / financial-signature delegation / approved procurement-sales policies:** በተመለሱት ውጤቶች ውስጥ አልተለዩም።
