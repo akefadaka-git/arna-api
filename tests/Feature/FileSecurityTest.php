@@ -1166,8 +1166,6 @@ final class FileSecurityTest extends TestCase
         $this->putJson('/api/files/' . $fileB->id . '/folder', ['folder_id' => null], $headersA)->assertNotFound();
         $this->putJson('/api/files/' . $fileA->id . '/tags', ['tag_ids' => [$tagBId]], $headersA)->assertUnprocessable();
         $this->deleteJson('/api/files/shares/' . $shareBId, [], $headersA)->assertNotFound();
-        $this->putJson('/api/files/folders/' . $rootId . '/move', ['parent_id' => $folderBId], $headersA)
-            ->assertUnprocessable();
         $crossTenantRoot = $this->postJson('/api/files/folders', ['name' => 'Cross-tenant move target'], $headersA)
             ->assertCreated();
         $crossTenantRootId = (int) $crossTenantRoot->json('data.id');
@@ -1208,7 +1206,7 @@ final class FileSecurityTest extends TestCase
             'max_accesses' => null, 'access_count' => 0, 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $this->expectException(\\Illuminate\\Database\\QueryException::class);
+        $this->expectException(\Illuminate\Database\QueryException::class);
         DB::table('file_share_events')->insert([
             'tenant_id' => $tenantA->id, 'share_id' => $shareId, 'file_id' => $fileB->id,
             'actor_id' => $ownerA->id, 'event' => 'share.accessed',
