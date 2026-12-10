@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Domains\FileManagement\Services;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use MaaleArna\Arna\Core\Audit\Services\AuditService;
