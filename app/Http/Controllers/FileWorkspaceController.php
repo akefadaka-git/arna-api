@@ -225,6 +225,8 @@ final class FileWorkspaceController extends Controller
         $tenant = $this->tenant($request, 'file.share');
         $share = DB::table('file_shares')->where('tenant_id', $tenant)->where('id', $shareId)->first();
         abort_unless($share, 404);
+        $file = File::query()->where('tenant_id', $tenant)->findOrFail($share->file_id);
+        $this->assertFolderGrant($file, $request, 'file.share');
         DB::table('file_shares')->where('tenant_id', $tenant)->where('id', $shareId)->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
         $this->audit($tenant, $request, 'file.share_revoked', null, ['share_id' => $shareId], $share->file_id, $shareId);
         return response()->json(['success' => true]);
@@ -251,22 +253,24 @@ final class FileWorkspaceController extends Controller
 
     private function resolveShare(string $token, Request $request): object
     {
-        $share = DB::table('file_shares')->where('token_hash', hash('sha256', $token))->first();
-        abort_unless($share && !$share->revoked_at && now()->lt($share->expires_at), 404);
-        abort_if($share->max_accesses !== null && $share->access_count >= $share->max_accesses, 410);
-        if ($share->password_hash !== null) {
-            abort_unless(is_string($request->input('password')) && Hash::check($request->input('password'), $share->password_hash), 403);
-        }
-        DB::table('file_shares')->where('id', $share->id)->increment('access_count');
-        DB::table('file_share_events')->insert([
-            'tenant_id' => $share->tenant_id, 'share_id' => $share->id, 'file_id' => $share->file_id,
-            'actor_id' => null, 'event' => 'share.accessed',
-            'ip_hash' => hash('sha256', (string) $request->ip()), 'context' => json_encode(['scope' => $share->scope]),
-            'created_at' => now(),
-        ]);
-        return $share;
+        return DB::transaction(function () use ($token, $request): object {
+            $share = DB::table('file_shares')->where('token_hash', hash('sha256', $token))
+                ->lockForUpdate()->first();
+            abort_unless($share && !$share->revoked_at && now()->lt($share->expires_at), 404);
+            abort_if($share->max_accesses !== null && $share->access_count >= $share->max_accesses, 410);
+            if ($share->password_hash !== null) {
+                abort_unless(is_string($request->input('password')) && Hash::check($request->input('password'), $share->password_hash), 403);
+            }
+            DB::table('file_shares')->where('id', $share->id)->increment('access_count');
+            DB::table('file_share_events')->insert([
+                'tenant_id' => $share->tenant_id, 'share_id' => $share->id, 'file_id' => $share->file_id,
+                'actor_id' => null, 'event' => 'share.accessed',
+                'ip_hash' => hash('sha256', (string) $request->ip()),
+                'context' => json_encode(['scope' => $share->scope]), 'created_at' => now(),
+            ]);
+            return $share;
+        });
     }
-
 
     private function folderGrantAllows(File $file, Request $request, string $permission): bool
     {
