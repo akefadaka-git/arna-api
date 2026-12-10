@@ -386,6 +386,7 @@ final class FileSecurityTest extends TestCase
         $this->assertNotEquals($file->id, $updated->id);
         $this->assertEquals(2, $updated->version);
         $this->assertEquals($file->id, $updated->parent_file_id);
+        $this->assertSame(dirname($file->path), dirname($updated->path));
 
         $thirdFile = UploadedFile::fake()->create('v3.pdf', 140, 'application/pdf');
         $thirdVersion = $this->fileService->update(
@@ -399,6 +400,7 @@ final class FileSecurityTest extends TestCase
         $this->assertCount(3, $history);
         $this->assertSame([1, 2, 3], $history->pluck('version')->all());
         $this->assertSame($thirdVersion->id, $this->fileService->getLatestVersion($file->id)?->id);
+        $this->assertSame(dirname($file->path), dirname($thirdVersion->path));
     }
 
     // ------------------------------------------------------------------
