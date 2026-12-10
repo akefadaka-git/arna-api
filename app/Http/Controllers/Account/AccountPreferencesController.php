@@ -14,7 +14,6 @@ use MaaleArna\Arna\Core\Auth\Models\User as CoreUser;
 final class AccountPreferencesController extends Controller
 {
     private const DEFAULTS = [
-        'theme' => 'system',
         'density' => 'comfortable',
         'notifications' => [
             'email' => true,
@@ -39,7 +38,6 @@ final class AccountPreferencesController extends Controller
     {
         $validated = $request->validate([
             'preferences' => ['required', 'array:theme,density,notifications,dashboard'],
-            'preferences.theme' => ['sometimes', 'string', 'in:light,dark,system'],
             'preferences.density' => ['sometimes', 'string', 'in:comfortable,compact'],
             'preferences.notifications' => ['sometimes', 'array:email,push'],
             'preferences.notifications.email' => ['sometimes', 'boolean'],
