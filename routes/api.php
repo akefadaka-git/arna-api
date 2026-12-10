@@ -770,6 +770,10 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::get('/', [FileController::class, 'index'])
             ->name('index');
 
+        /** List recoverable files in the tenant recycle bin. */
+        Route::get('/trash', [FileController::class, 'trash'])
+            ->name('trash');
+
         /** Get file metadata (no content). */
         Route::get('/{id}', [FileController::class, 'show'])
             ->name('show');
