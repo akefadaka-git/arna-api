@@ -305,6 +305,7 @@ final class FileWorkspaceController extends Controller
         $share = DB::table('file_shares')->where('token_hash', hash('sha256', $token))->first();
         abort_unless($share && !$share->revoked_at && now()->lt($share->expires_at), 404);
         abort_unless($share->scope === $requiredScope, 403);
+        abort_if($share->max_accesses !== null && $share->access_count >= $share->max_accesses, 410);
         $this->assertSharePassword($share, $request);
         return $share;
     }
