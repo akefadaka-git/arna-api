@@ -102,7 +102,7 @@ jobs:
             test -d "$path"
             cp -a "$path" api-release/
           done
-          cp artisan composer.json composer.lock .env.example .env.production.example README.md api-release/
+          cp artisan composer.json composer.lock .env.example README.md api-release/
           cp -a vendor api-release/vendor
           if [[ -d api-release/bootstrap/cache ]]; then
             find api-release/bootstrap/cache -type f ! -name .gitignore -delete
@@ -116,7 +116,7 @@ jobs:
             printf 'source_sha=%s\n' "$SOURCE_SHA"
             printf 'php_runtime=8.3\n'
             printf 'composer_mode=production-only\n'
-            printf 'environment_file_included=false\n'
+            printf '.env_included=false\n'\n            printf '.env_example_included=true\n'
             printf 'storage_included=false\n'
             printf 'tests_included=false\n'
             printf 'node_modules_included=false\n'
