@@ -262,15 +262,28 @@ final class FileController extends Controller
             throw FileException::authRequired();
         }
 
-        $file = $this->fileService->find($id);
+        // Resolve the target inside the active tenant before any file-level
+        // authorization. Membership in a second tenant must not let a caller
+        // cross the tenant selected for this request by guessing a file ID.
+        $activeTenantId = arna_tenant_id();
+        $file = File::query()
+            ->where('tenant_id', $activeTenantId)
+            ->find($id);
         if (!$file) {
+            throw FileException::notFound((string) $id);
+        }
+
+        // Re-run the canonical FileService view authorization on the
+        // tenant-constrained model, then enforce the update capability.
+        $authorizedFile = $this->fileService->find($file->id, user: $user);
+        if (!$authorizedFile) {
             throw FileException::notFound((string) $id);
         }
 
         $this->authorizationService->requirePermission(
             user: $user,
             permissionSlug: 'file.update',
-            tenantId: $file->tenant_id
+            tenantId: $activeTenantId
         );
 
         $newVersion = $this->fileService->update(
