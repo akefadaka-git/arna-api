@@ -1,6 +1,6 @@
 # ARNA Phase 2 — Financial Primitives & Shareholder Management Charter (SCAFFOLD)
 
-**Project:** Maale Arna Smart Enterprise System (ARNA)
+**Project:** Maale Arna Smart System (ARNA)
 **Organization:** Maale Arna Share Company
 **Document type:** Domain Charter (Phase 2) — Scaffold / Decision Register
 **Status:** 🔒 DRAFT — NOT APPROVED — Phase 2 implementation BLOCKED
