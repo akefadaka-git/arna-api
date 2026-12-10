@@ -2,6 +2,12 @@ name: Build ARNA vendor for PHP 8.3
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-vendor-php83.yml"
+      - "composer.json"
+      - "composer.lock"
 
 permissions:
   contents: read
@@ -12,8 +18,31 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Resolve exact source SHA
+        id: source
+        shell: bash
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          target="${PR_HEAD_SHA:-$EVENT_SHA}"
+          [[ "$target" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid source SHA"; exit 1; }
+          echo "sha=$target" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout exact source revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          persist-credentials: false
+
+      - name: Assert exact checked-out source SHA
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
@@ -43,10 +72,20 @@ jobs:
           mkdir -p artifact
           cp -a vendor artifact/vendor
 
-      - name: Publish vendor directory as ZIP artifact
-        uses: actions/upload-artifact@v4
+      - name: Write production dependency release manifest
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          printf 'source_sha=%s\nphp_runtime=8.3\n' "$SOURCE_SHA" > artifact/RELEASE_SOURCE.txt
+          sha256sum composer.lock > artifact/COMPOSER_LOCK_SHA256.txt
+
+      - name: Publish exact-SHA vendor directory as ZIP artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: arna-vendor-php83-${{ github.sha }}
+          name: arna-vendor-php83-${{ steps.source.outputs.sha }}
           path: artifact/
           if-no-files-found: error
-          retention-days: 3
+          include-hidden-files: true
+          retention-days: 30
