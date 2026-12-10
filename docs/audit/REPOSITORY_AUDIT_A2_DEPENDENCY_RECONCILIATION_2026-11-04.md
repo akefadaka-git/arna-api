@@ -8,8 +8,8 @@ Working branch: audit/arna-repository-consolidation-2026-11-04
 
 The active provider registry is bootstrap/providers.php. It registers AppServiceProvider, CoreServiceProvider, AuthServiceProvider, and domain providers. It does not register:
 - app/Providers/EventServiceProvider.php
-- arna_core/src/Providers/ArnaCoreServiceProvider.php
-- arna_core/src/Providers/LocalizationServiceProvider.php
+- ArnaCoreServiceProvider (inactive Core provider)
+- LocalizationServiceProvider (inactive localization provider)
 
 CoreServiceProvider explicitly registers the active login/logout audit listeners, authorization listeners and canonical localization services. AuthenticationService dispatches the platform FailedLogin event consumed by CoreServiceProvider.
 
@@ -34,14 +34,14 @@ Reference analysis:
 - TimeZoneManager has no in-repository consumer.
 - EthiopianDateTime is used only by the inactive formatter/manager cluster.
 - The legacy EthiopianCalendar is distinct from the active canonical class at Localization/Calendar/EthiopianCalendar.php.
-- The old provider refers to config/localization.php and arna_core/config paths that are not present in the current tree.
+- The old provider refers to config/localization.php and former Core configuration paths that are not present in the current tree.
 - The active LocalizationService uses Localization/Calendar/EthiopianCalendar and is consumed by Shareholder and Governance resources; it is retained.
 
 Disposition: retire the inactive provider, middleware, facade and legacy localization implementation as one bounded deletion. Preserve the canonical LocalizationService, LocalizationMiddleware, Calendar/EthiopianCalendar, EthiopianDate and all active resource integrations.
 
 ## Legacy provider duplication
 
-- ArnaCoreServiceProvider is not registered and points to obsolete migration/config directories.
+- The inactive ArnaCoreServiceProvider is not registered and points to obsolete migration/config directories.
 - EventServiceProvider is not registered. Its Login/Logout listener registrations duplicate CoreServiceProvider's active registrations. Its Laravel Failed event mapping is superseded by AuthenticationService's platform FailedLogin event and CoreServiceProvider listener.
 - Removing these unregistered providers does not alter the current provider registry. Keep current CoreServiceProvider and AppServiceProvider.
 
