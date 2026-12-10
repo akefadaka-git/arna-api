@@ -41,6 +41,38 @@ final class FileWorkspaceController extends Controller
         return response()->json(['success' => true, 'data' => DB::table('file_folders')->where('id', $id)->first()], 201);
     }
 
+    public function setFolderPermission(Request $request, int $id): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.folder.manage');
+        $data = $request->validate([
+            'user_id' => ['required','integer'],
+            'permission_slug' => ['required','in:file.view,file.download,file.update,file.delete,file.share'],
+            'enabled' => ['required','boolean'],
+        ]);
+        $folder = DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $id)->first();
+        abort_unless($folder, 404);
+        $target = \\MaaleArna\\Arna\\Core\\Auth\\Models\\User::query()->findOrFail($data['user_id']);
+        abort_unless($target->tenants()->where('tenant_id', $tenant)->exists(), 404);
+        $grant = [
+            'tenant_id' => $tenant, 'folder_id' => $id, 'user_id' => $target->id,
+            'permission_slug' => $data['permission_slug'], 'granted_by' => $request->user()->id,
+            'created_at' => now(), 'updated_at' => now(),
+        ];
+        if ($data['enabled']) {
+            DB::table('file_folder_permissions')->updateOrInsert(
+                ['folder_id' => $id, 'user_id' => $target->id, 'permission_slug' => $data['permission_slug']],
+                $grant
+            );
+        } else {
+            DB::table('file_folder_permissions')->where('tenant_id', $tenant)->where('folder_id', $id)
+                ->where('user_id', $target->id)->where('permission_slug', $data['permission_slug'])->delete();
+        }
+        $this->audit($tenant, $request, $data['enabled'] ? 'folder.permission_granted' : 'folder.permission_revoked', null, [
+            'folder_id' => $id, 'user_id' => $target->id, 'permission_slug' => $data['permission_slug'],
+        ]);
+        return response()->json(['success' => true]);
+    }
+
     public function moveFolder(Request $request, int $id): JsonResponse
     {
         $tenant = $this->tenant($request, 'file.folder.manage');
