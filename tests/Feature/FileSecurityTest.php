@@ -1168,7 +1168,12 @@ final class FileSecurityTest extends TestCase
         $this->deleteJson('/api/files/shares/' . $shareBId, [], $headersA)->assertNotFound();
         $this->putJson('/api/files/folders/' . $rootId . '/move', ['parent_id' => $folderBId], $headersA)
             ->assertUnprocessable();
-        $this->putJson('/api/files/folders/' . $rootId . '/permissions', [
+        $crossTenantRoot = $this->postJson('/api/files/folders', ['name' => 'Cross-tenant move target'], $headersA)
+            ->assertCreated();
+        $crossTenantRootId = (int) $crossTenantRoot->json('data.id');
+        $this->putJson('/api/files/folders/' . $crossTenantRootId . '/move', ['parent_id' => $folderBId], $headersA)
+            ->assertUnprocessable();
+        $this->putJson('/api/files/folders/' . $crossTenantRootId . '/permissions', [
             'user_id' => $ownerB->id, 'permission_slug' => 'file.view', 'enabled' => true,
         ], $headersA)->assertNotFound();
         $this->assertDatabaseHas('file_shares', ['id' => $shareBId, 'tenant_id' => $tenantB->id, 'revoked_at' => null]);
