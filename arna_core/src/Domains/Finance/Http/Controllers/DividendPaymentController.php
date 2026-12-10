@@ -144,6 +144,7 @@ final class DividendPaymentController extends Controller
                 'event_key' => 'finance.dividend.payment.confirmed',
                 'category' => 'finance',
                 'priority' => 'normal',
+                'action_route_name' => 'portal-my-dividends',
                 'title' => ['am' => 'የትርፍ ድርሻ ክፍያ ተረጋግጧል', 'en' => 'Dividend payment confirmed'],
                 'body' => [
                     'am' => 'የትርፍ ድርሻ ክፍያዎ ተፈጽሞ በሂሳብ መዝገብ ተመዝግቧል።',
