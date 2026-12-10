@@ -790,6 +790,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 
         /** Get file metadata (no content). */
         Route::get('/{id}', [FileController::class, 'show'])
+            ->whereNumber('id')
             ->name('show');
 
         /** Download file content (streamed). */
