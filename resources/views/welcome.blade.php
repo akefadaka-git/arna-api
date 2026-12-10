@@ -25,7 +25,7 @@
 <main id="main-content">
 <div class="eyebrow">ዓርና</div>
 <h1>የድርጅት ስራን <span>በብልህነት</span> ማስተዳደር።</h1>
-<p class="lead">ዓርና የድርጅት ስራዎችን፣ አስተዳደርንና መረጃን በአንድ የተቀናጀ ስርዓት ለማገናኘት የተዘጋጀ የዓርና ስማርት ሲስተም ነው።</p>
+<p class="lead">ዓርና የድርጅት ስራዎችን፣ አስተዳደርንና መረጃን በአንድ የተቀናጀ ስርዓት ለማገናኘት የተዘጋጀ የማሌ ዓርና ስማርት ሲስተም ነው።</p>
 <p class="lead-en" lang="en">ARNA is the Maale Arna Smart System, connecting organizational operations, governance, and information through one platform.</p>
 <p class="lead-en" lang="en">The ARNA corporate website package is not installed on this server yet. This host provides the API service; use the health endpoint below to check its availability.</p>
 <p class="lead-en">የዓርና ይፋዊ ድረ ገጽ ጥቅል በዚህ አገልጋይ ላይ ገና አልተጫነም። ይህ አድራሻ የAPI አገልግሎትን ያቀርባል፤ ሁኔታውን ከታች ባለው የጤና መፈተሻ ይመልከቱ።</p>
