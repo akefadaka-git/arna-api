@@ -270,7 +270,7 @@ final class FileWorkspaceController extends Controller
             abort_unless($share && !$share->revoked_at && now()->lt($share->expires_at), 404);
             abort_if($share->max_accesses !== null && $share->access_count >= $share->max_accesses, 410);
             if ($share->password_hash !== null) {
-                abort_unless(is_string($request->input('password')) && Hash::check($request->input('password'), $share->password_hash), 403);
+                abort_unless($request->isMethod('POST') && is_string($request->input('password')) && Hash::check($request->input('password'), $share->password_hash), 403);
             }
             DB::table('file_shares')->where('id', $share->id)->increment('access_count');
             DB::table('file_share_events')->insert([
