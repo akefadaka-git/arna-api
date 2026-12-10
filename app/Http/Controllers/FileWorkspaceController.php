@@ -356,15 +356,6 @@ final class FileWorkspaceController extends Controller
         return $folder !== null && $this->folderGrantAllowsFolder($folder, $request, $permission);
     }
 
-    private function folderGrantAllowsFolder(object $folder, Request $request, string $permission): bool
-    {
-        $cursor = $folder;
-        $visited = [];
-        while ($cursor !== null) {
-            $folderId = (int) $cursor->id;
-            if (isset($visited[$folderId])) {
-                return false;
-            }
             $visited[$folderId] = true;
             if ((bool) $cursor->acl_enabled) {
                 $granted = DB::table('file_folder_permissions')->where('tenant_id', $folder->tenant_id)
