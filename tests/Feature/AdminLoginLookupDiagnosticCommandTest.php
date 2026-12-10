@@ -275,10 +275,13 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
 
     private function attachPlatformAdminRole(User $user): void
     {
-        $role = Role::factory()->create([
+        $role = Role::query()->create([
+            'name_am' => 'የመድረክ አስተዳዳሪ',
+            'name_en' => 'Platform Administrator',
             'slug' => 'platform_admin',
             'scope' => 'platform',
             'tenant_id' => null,
+            'application_id' => null,
             'is_active' => true,
         ]);
         $user->roles()->attach($role->getKey(), [
