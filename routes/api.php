@@ -284,6 +284,10 @@ Route::post('/verify-email/resend', [AuthController::class, 'resendVerificationE
 // Secure file shares are bearer-token capabilities; raw tokens are never stored.
 Route::get('/public/file-shares/{token}', [\\App\\Http\\Controllers\\FileWorkspaceController::class, 'publicShare'])
     ->middleware('throttle:20,1')->name('api.public.file-shares.show');
+Route::post('/public/file-shares/{token}', [\\App\\Http\\Controllers\\FileWorkspaceController::class, 'publicShare'])
+    ->middleware('throttle:20,1')->name('api.public.file-shares.access');
+Route::post('/public/file-shares/{token}/download', [\\App\\Http\\Controllers\\FileWorkspaceController::class, 'publicShareDownload'])
+    ->middleware('throttle:10,1')->name('api.public.file-shares.download-password');
 Route::get('/public/file-shares/{token}/download', [\\App\\Http\\Controllers\\FileWorkspaceController::class, 'publicShareDownload'])
     ->middleware('throttle:10,1')->name('api.public.file-shares.download');
 
@@ -829,6 +833,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::put('/{id}/tags', [$workspace, 'assignTags'])->whereNumber('id')->name('tags.assign');
         Route::get('/favorites', [$workspace, 'favorites'])->name('favorites.index');
         Route::put('/{id}/favorite', [$workspace, 'toggleFavorite'])->whereNumber('id')->name('favorites.toggle');
+        Route::get('/{id}/shares', [$workspace, 'shares'])->whereNumber('id')->name('shares.index');
         Route::post('/{id}/shares', [$workspace, 'createShare'])->whereNumber('id')->name('shares.store');
         Route::delete('/shares/{shareId}', [$workspace, 'revokeShare'])->whereNumber('shareId')->name('shares.revoke');
 
