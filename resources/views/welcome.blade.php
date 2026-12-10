@@ -21,12 +21,12 @@
 <body>
 <a class="skip" href="#main-content">ወደ ዋናው ይዘት ዝለል / Skip to content</a>
 <div class="shell">
-<header class="topbar"><a class="brand" href="/" aria-label="ዓርና ARNA home"><img src="https://www.maalearna.com.et/logo.png" alt="Maale Arna corporate emblem" width="56" height="56"><span><span class="brand-name">ARNA</span><span class="brand-sub">ENTERPRISE SMART SYSTEM</span></span></a><span class="service-tag"><span class="dot" aria-hidden="true"></span> API SERVICE · የAPI አገልግሎት</span></header>
+<header class="topbar"><a class="brand" href="/" aria-label="ዓርና ARNA home"><img src="https://www.maalearna.com.et/logo.png" alt="Maale Arna corporate emblem" width="56" height="56"><span><span class="brand-name">ARNA</span><span class="brand-sub">MAALE ARNA SMART SYSTEM</span></span></a><span class="service-tag"><span class="dot" aria-hidden="true"></span> API SERVICE · የAPI አገልግሎት</span></header>
 <main id="main-content">
 <div class="eyebrow">ዓርና · ARNA</div>
 <h1>የድርጅት ስራን <span>በብልህነት</span> ማስተዳደር።</h1>
-<p class="lead">ዓርና የድርጅት ስራዎችን፣ አስተዳደርንና መረጃን በአንድ የተቀናጀ ስርዓት ለማገናኘት የተዘጋጀ የኢንተርፕራይዝ ስማርት ሲስተም ነው።</p>
-<p class="lead-en" lang="en">ARNA is an integrated enterprise smart system connecting organizational operations, governance, and information through a unified platform.</p>
+<p class="lead">ዓርና የድርጅት ስራዎችን፣ አስተዳደርንና መረጃን በአንድ የተቀናጀ ስርዓት ለማገናኘት የተዘጋጀ የዓርና ስማርት ሲስተም ነው።</p>
+<p class="lead-en" lang="en">ARNA is the Maale Arna Smart System, connecting organizational operations, governance, and information through one platform.</p>
 <p class="lead-en" lang="en">The ARNA corporate website package is not installed on this server yet. This host provides the API service; use the health endpoint below to check its availability.</p>
 <p class="lead-en">የዓርና ይፋዊ ድረ ገጽ ጥቅል በዚህ አገልጋይ ላይ ገና አልተጫነም። ይህ አድራሻ የAPI አገልግሎትን ያቀርባል፤ ሁኔታውን ከታች ባለው የጤና መፈተሻ ይመልከቱ።</p>
 <section class="grid" aria-label="API service information">
@@ -38,5 +38,5 @@
 <p class="note">ይህ አድራሻ የARNA API አገልግሎት መግቢያ ነው። የAPI መጨረሻ ነጥቦችን በተፈቀደላቸው የመዳረሻ ፈቃዶች ብቻ ይጠቀሙ።</p>
 <p class="note" lang="en">This host is the ARNA API service entry point. Use documented endpoints only with the access permissions assigned to your account.</p></aside>
 </section></main>
-<footer><span>© {{ date('Y') }} ዓርና · ARNA. All rights reserved.</span><span>Smart System</span></footer>
+<footer><span>© {{ date('Y') }} ዓርና · ARNA. All rights reserved.</span><span>Maale Arna Smart System</span></footer>
 </div></body></html>
