@@ -15,7 +15,7 @@ name: ARNA clean-install MySQL verification
 
 on:
   push:
-    branches: [main, integration/**, feat/a3-2-baseline-orchestration]
+    branches: [main, integration/**, feat/a3-2-baseline-orchestration, feat/files-management-api-a3.2]
   pull_request:
     # Include active stacked implementation bases so exact-head MySQL gates run on their PRs.
     branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry]

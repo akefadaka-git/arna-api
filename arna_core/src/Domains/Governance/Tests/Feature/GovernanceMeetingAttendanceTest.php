@@ -1326,8 +1326,10 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $upload->assertCreated();
         $uploadedFile = $upload->json('data');
         $this->assertFalse((bool) $uploadedFile['is_public']);
-        Storage::disk('local')->assertExists($uploadedFile['path']);
-        $this->assertSame($expectedContent, Storage::disk('local')->get($uploadedFile['path']));
+        $upload->assertJsonMissingPath('data.path');
+        $storedFile = \MaaleArna\Arna\Core\Domains\FileManagement\Models\File::query()->findOrFail((int) $uploadedFile['id']);
+        Storage::disk($storedFile->disk)->assertExists($storedFile->path);
+        $this->assertSame($expectedContent, Storage::disk($storedFile->disk)->get($storedFile->path));
 
         $attached = $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.documents.store', [
             'authorization' => $authorizationId,

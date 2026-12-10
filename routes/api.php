@@ -281,6 +281,16 @@ Route::post('/verify-email/resend', [AuthController::class, 'resendVerificationE
     ->middleware('throttle:3,1')
     ->name('api.auth.verify-email.resend');
 
+// Secure file shares are bearer-token capabilities; raw tokens are never stored.
+Route::get('/public/file-shares/{token}', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShare'])
+    ->middleware('throttle:20,1')->name('api.public.file-shares.show');
+Route::post('/public/file-shares/{token}', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShare'])
+    ->middleware('throttle:20,1')->name('api.public.file-shares.access');
+Route::post('/public/file-shares/{token}/download', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShareDownload'])
+    ->middleware('throttle:10,1')->name('api.public.file-shares.download-password');
+Route::get('/public/file-shares/{token}/download', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShareDownload'])
+    ->middleware('throttle:10,1')->name('api.public.file-shares.download');
+
 // =============================================================================
 // 2 & 3. Authenticated Routes – Require a valid Sanctum token
 // =============================================================================
@@ -770,8 +780,17 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::get('/', [FileController::class, 'index'])
             ->name('index');
 
+        /** List recoverable files in the tenant recycle bin. */
+        Route::get('/trash', [FileController::class, 'trash'])
+            ->name('trash');
+
+        /** Tenant storage usage summary. */
+        Route::get('/storage', [FileController::class, 'storageSummary'])
+            ->name('storage');
+
         /** Get file metadata (no content). */
         Route::get('/{id}', [FileController::class, 'show'])
+            ->whereNumber('id')
             ->name('show');
 
         /** Download file content (streamed). */
@@ -781,6 +800,10 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         /** Update file metadata or replace content (creates a new version). */
         Route::put('/{id}', [FileController::class, 'update'])
             ->name('update');
+
+        /** Upload a replacement binary as a new immutable version. */
+        Route::post('/{id}/versions', [FileController::class, 'createVersion'])
+            ->name('versions.create');
 
         /** Soft delete a file (recoverable). */
         Route::delete('/{id}', [FileController::class, 'destroy'])
@@ -797,6 +820,23 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         /** Get version history of a file. */
         Route::get('/{id}/versions', [FileController::class, 'versions'])
             ->name('versions');
+
+        // Tenant workspace organization, metadata and capability sharing.
+        $workspace = \App\Http\Controllers\FileWorkspaceController::class;
+        Route::get('/folders', [$workspace, 'folders'])->name('folders.index');
+        Route::post('/folders', [$workspace, 'createFolder'])->name('folders.store');
+        Route::put('/folders/{id}/permissions', [$workspace, 'setFolderPermission'])->whereNumber('id')->name('folders.permissions');
+        Route::put('/folders/{id}/move', [$workspace, 'moveFolder'])->whereNumber('id')->name('folders.move');
+        Route::delete('/folders/{id}', [$workspace, 'deleteFolder'])->whereNumber('id')->name('folders.destroy');
+        Route::put('/{id}/folder', [$workspace, 'moveFile'])->whereNumber('id')->name('folder.update');
+        Route::get('/tags', [$workspace, 'tags'])->name('tags.index');
+        Route::post('/tags', [$workspace, 'createTag'])->name('tags.store');
+        Route::put('/{id}/tags', [$workspace, 'assignTags'])->whereNumber('id')->name('tags.assign');
+        Route::get('/favorites', [$workspace, 'favorites'])->name('favorites.index');
+        Route::put('/{id}/favorite', [$workspace, 'toggleFavorite'])->whereNumber('id')->name('favorites.toggle');
+        Route::get('/{id}/shares', [$workspace, 'shares'])->whereNumber('id')->name('shares.index');
+        Route::post('/{id}/shares', [$workspace, 'createShare'])->whereNumber('id')->name('shares.store');
+        Route::delete('/shares/{shareId}', [$workspace, 'revokeShare'])->whereNumber('shareId')->name('shares.revoke');
 
         /** Get the latest version of a file. */
         Route::get('/{id}/latest', [FileController::class, 'latestVersion'])

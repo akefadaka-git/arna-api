@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Domains\FileManagement\Services;
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use MaaleArna\Arna\Core\Audit\Services\AuditService;
@@ -14,6 +16,7 @@ use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Exceptions\FileException;
 use MaaleArna\Arna\Core\Domains\FileManagement\Models\File;
 use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 /**
  * FileService
@@ -87,7 +90,9 @@ final class FileService
         array $metadata = [],
         ?User $user = null,
         int|string|null $tenantId = null,
-        int|string|null $parentFileId = null
+        int|string|null $parentFileId = null,
+        bool $authorizeUploadPermission = true,
+        int|string|null $folderId = null
     ): File {
         $user = $user ?? arna_user();
         $tenantId = $tenantId ?? arna_tenant_id();
@@ -100,8 +105,11 @@ final class FileService
             }
         }
 
-        // 2. Permission check (require 'file.upload')
-        $this->authorizeAction('file.upload', null, $user, $tenantId);
+        // 2. Permission check. Version updates already require file.update;
+        // initial uploads require the separate file.upload capability.
+        if ($authorizeUploadPermission) {
+            $this->authorizeAction('file.upload', null, $user, $tenantId);
+        }
 
         // 3. Validate the uploaded file
         $this->validateFile($uploadedFile);
@@ -136,15 +144,19 @@ final class FileService
         // 6. Determine version (if this is a new version of an existing file)
         $version = 1;
         if ($parentFileId !== null) {
-            $parentFile = File::find($parentFileId);
-            if ($parentFile) {
-                if ((string) $parentFile->tenant_id !== (string) $tenantId) {
-                    // Remove uploaded file to prevent orphan
-                    Storage::disk($this->disk)->delete($path);
-                    throw FileException::accessDenied('Parent file does not belong to the same tenant.');
-                }
-                $version = $parentFile->version + 1;
+            $parentFile = File::query()->where('tenant_id', $tenantId)->find($parentFileId);
+            if (!$parentFile) {
+                Storage::disk($this->disk)->delete($path);
+                throw FileException::notFound((string) $parentFileId);
             }
+            $folderId = $folderId ?? $parentFile->folder_id;
+            $version = $parentFile->version + 1;
+        }
+
+        if ($folderId !== null && !DB::table('file_folders')
+            ->where('tenant_id', $tenantId)->where('id', $folderId)->exists()) {
+            Storage::disk($this->disk)->delete($path);
+            throw FileException::accessDenied('Folder does not belong to the same tenant.');
         }
 
         // 7. Create the file record
@@ -152,6 +164,7 @@ final class FileService
             $file = File::create([
                 'user_id'        => $user?->id,
                 'tenant_id'      => $tenantId,
+                'folder_id'      => $folderId,
                 'original_name'  => $originalName,
                 'name'           => $storedName,
                 'mime_type'      => $uploadedFile->getMimeType(),
@@ -272,10 +285,17 @@ final class FileService
             Log::error('Audit failed during file download: ' . $e->getMessage());
         }
 
+        $safeFilename = basename(str_replace('\\', '/', $file->original_name));
+        $fallbackFilename = preg_replace('/[^A-Za-z0-9._-]/', '_', Str::ascii($safeFilename)) ?: 'download';
         $headers = [
-            'Content-Type'        => $file->mime_type,
-            'Content-Disposition' => 'attachment; filename="' . $file->original_name . '"',
-            'Content-Length'      => $file->size,
+            'Content-Type' => $file->mime_type ?: 'application/octet-stream',
+            'Content-Disposition' => HeaderUtils::makeDisposition(
+                HeaderUtils::DISPOSITION_ATTACHMENT,
+                $safeFilename,
+                $fallbackFilename
+            ),
+            'Content-Length' => $file->size,
+            'X-Content-Type-Options' => 'nosniff',
         ];
 
         return new Response($content, 200, $headers);
@@ -306,12 +326,14 @@ final class FileService
             $newVersion = $this->upload(
                 uploadedFile: $newFile,
                 fileName: pathinfo($file->original_name, PATHINFO_FILENAME),
-                directory: dirname($file->path),
+                directory: $this->directoryForVersion($file),
                 isPublic: $data['is_public'] ?? $file->is_public,
                 metadata: $data['metadata'] ?? $file->metadata,
                 user: $user,
                 tenantId: $file->tenant_id,
-                parentFileId: $file->id
+                parentFileId: $file->id,
+                authorizeUploadPermission: false,
+                folderId: $file->folder_id
             );
 
             // Archive the old version
@@ -332,7 +354,7 @@ final class FileService
         }
 
         // Metadata-only update
-        $fillable = ['status', 'is_public', 'metadata'];
+        $fillable = ['original_name', 'display_name_am', 'display_name_en', 'status', 'is_public', 'metadata'];
         $changes = [];
         foreach ($fillable as $field) {
             if (array_key_exists($field, $data)) {
@@ -443,7 +465,7 @@ final class FileService
         $file = $this->resolveFile($file, true);
         $user = $user ?? arna_user();
 
-        $this->authorizeAction('file.delete', $file, $user); // or 'file.restore'
+        $this->authorizeAction('file.restore', $file, $user);
 
         if (!$file->trashed()) {
             throw FileException::notDeleted();
@@ -536,6 +558,216 @@ final class FileService
     }
 
     /**
+     * Paginate tenant files using validated, allow-listed filters.
+     *
+     * @param int|string|null $tenantId
+     * @param array<string, mixed> $filters
+     */
+    public function paginateFilesForTenant(
+        int|string|null $tenantId = null,
+        array $filters = []
+    ): LengthAwarePaginator {
+        $tenantId = $tenantId ?? arna_tenant_id();
+        $user = arna_user();
+        $this->authorizeAction('file.view', null, $user, $tenantId);
+
+        return $this->buildTenantFileQuery($tenantId, $filters, false, $user)
+            ->paginate(
+                (int) ($filters['per_page'] ?? 20),
+                ['*'],
+                'page',
+                max(1, (int) ($filters['page'] ?? 1))
+            )
+            ->withQueryString();
+    }
+
+    /**
+     * Paginate the current tenant's recoverable, soft-deleted files.
+     *
+     * @param int|string|null $tenantId
+     * @param array<string, mixed> $filters
+     */
+    public function paginateTrashedFilesForTenant(
+        int|string|null $tenantId = null,
+        array $filters = []
+    ): LengthAwarePaginator {
+        $tenantId = $tenantId ?? arna_tenant_id();
+        $user = arna_user();
+        $this->authorizeAction('file.restore', null, $user, $tenantId);
+
+        return $this->buildTenantFileQuery($tenantId, $filters, true, $user)
+            ->onlyTrashed()
+            ->paginate(
+                (int) ($filters['per_page'] ?? 20),
+                ['*'],
+                'page',
+                max(1, (int) ($filters['page'] ?? 1))
+            )
+            ->withQueryString();
+    }
+
+    /**
+     * Return folders for which the user has effective access, applying every
+     * restricted ancestor in the tenant-scoped folder hierarchy.
+     *
+     * ACL grants are cumulative: a restricted parent and a restricted child
+     * both require an explicit grant for the requested permission.
+     *
+     * @return list<int|string>
+     */
+    private function accessibleFolderIds(int|string|null $tenantId, User $user, string $permissionSlug): array
+    {
+        $folders = DB::table('file_folders')->where('tenant_id', $tenantId)
+            ->get(['id', 'parent_id', 'acl_enabled'])
+            ->keyBy(static fn (object $folder): string => (string) $folder->id);
+        $grants = DB::table('file_folder_permissions')->where('tenant_id', $tenantId)
+            ->where('user_id', $user->id)->where('permission_slug', $permissionSlug)
+            ->pluck('folder_id')->map(static fn ($id): string => (string) $id)->flip();
+
+        $visible = [];
+        foreach ($folders as $folder) {
+            $cursor = $folder;
+            $allowed = true;
+            $visited = [];
+            while ($cursor !== null) {
+                $cursorId = (string) $cursor->id;
+                if (isset($visited[$cursorId])) {
+                    $allowed = false;
+                    break;
+                }
+                $visited[$cursorId] = true;
+                if ((bool) $cursor->acl_enabled && !$grants->has($cursorId)) {
+                    $allowed = false;
+                    break;
+                }
+                if ($cursor->parent_id === null) {
+                    $cursor = null;
+                    continue;
+                }
+                $parentId = (string) $cursor->parent_id;
+                if (!$folders->has($parentId)) {
+                    $allowed = false;
+                    break;
+                }
+                $cursor = $folders->get($parentId);
+            }
+            if ($allowed) {
+                $visible[] = $folder->id;
+            }
+        }
+
+        return $visible;
+    }
+
+    /**
+     * Build a tenant-scoped file query. Sort columns are allow-listed to
+     * prevent user-controlled SQL identifiers; every query remains tenant-bound.
+     *
+     * @param int|string|null $tenantId
+     * @param array<string, mixed> $filters
+     */
+    private function buildTenantFileQuery(
+        int|string|null $tenantId,
+        array $filters,
+        bool $includeTrashed,
+        ?User $user
+    ) {
+        $query = File::query()
+            ->when($includeTrashed, fn ($builder) => $builder->withTrashed())
+            ->where('tenant_id', $tenantId);
+
+        // Folder restrictions inherit through every ancestor. A user must have
+        // the requested permission on each restricted folder in the file's path.
+        if ($user !== null) {
+            $visibleFolderIds = $this->accessibleFolderIds($tenantId, $user, 'file.view');
+            $query->where(function ($access) use ($visibleFolderIds): void {
+                $access->whereNull('folder_id');
+                if ($visibleFolderIds !== []) {
+                    $access->orWhereIn('folder_id', $visibleFolderIds);
+                }
+            });
+        }
+
+        if (isset($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+        if (array_key_exists('is_public', $filters)) {
+            $query->where('is_public', (bool) $filters['is_public']);
+        }
+        if (isset($filters['user_id'])) {
+            $query->where('user_id', $filters['user_id']);
+        }
+        if (isset($filters['mime_type'])) {
+            $query->where('mime_type', $filters['mime_type']);
+        }
+        if (isset($filters['extension'])) {
+            $query->where('extension', strtolower((string) $filters['extension']));
+        }
+        if (isset($filters['search']) && trim((string) $filters['search']) !== '') {
+            $term = trim((string) $filters['search']);
+            $query->where(function ($builder) use ($term): void {
+                $builder->where('original_name', 'like', '%' . addcslashes($term, '%_\\\\') . '%')
+                    ->orWhere('display_name_am', 'like', '%' . addcslashes($term, '%_\\\\') . '%')
+                    ->orWhere('display_name_en', 'like', '%' . addcslashes($term, '%_\\\\') . '%');
+            });
+        }
+        if (isset($filters['date_from'])) {
+            $query->whereDate('created_at', '>=', $filters['date_from']);
+        }
+        if (isset($filters['date_to'])) {
+            $query->whereDate('created_at', '<=', $filters['date_to']);
+        }
+
+        $sortColumns = ['original_name', 'size', 'created_at', 'updated_at', 'mime_type', 'extension'];
+        $orderBy = in_array($filters['order_by'] ?? 'created_at', $sortColumns, true)
+            ? ($filters['order_by'] ?? 'created_at')
+            : 'created_at';
+        $direction = ($filters['order_direction'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+
+        return $query->orderBy($orderBy, $direction)->orderBy('id', 'desc');
+    }
+
+    /**
+     * Summarize active and recoverable file storage for one tenant.
+     *
+     * @return array<string, mixed>
+     */
+    public function getStorageSummaryForTenant(int|string|null $tenantId = null): array
+    {
+        $tenantId = $tenantId ?? arna_tenant_id();
+        $this->authorizeAction('file.view', null, arna_user(), $tenantId);
+
+        $user = arna_user();
+        $active = $this->buildTenantFileQuery($tenantId, [], false, $user);
+        $trashed = $this->buildTenantFileQuery($tenantId, [], true, $user)->onlyTrashed();
+
+        $byMimeType = (clone $active)
+            // The tenant query carries its normal file-list ordering. Clear it
+            // before aggregation so MySQL ONLY_FULL_GROUP_BY never sees
+            // non-grouped created_at/id columns in the grouped MIME summary.
+            ->reorder()
+            ->selectRaw("COALESCE(mime_type, 'unknown') as mime_type, COUNT(*) as file_count, COALESCE(SUM(size), 0) as bytes")
+            ->groupBy('mime_type')
+            ->orderByDesc('bytes')
+            ->get()
+            ->map(static fn ($row): array => [
+                'mime_type' => (string) $row->mime_type,
+                'file_count' => (int) $row->file_count,
+                'bytes' => (int) $row->bytes,
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'active_files' => (clone $active)->count(),
+            'active_bytes' => (int) (clone $active)->sum('size'),
+            'trashed_files' => (clone $trashed)->count(),
+            'trashed_bytes' => (int) (clone $trashed)->sum('size'),
+            'by_mime_type' => $byMimeType,
+        ];
+    }
+
+    /**
      * Get the latest version of a file.
      *
      * @param int|string $fileId The original file ID.
@@ -550,9 +782,12 @@ final class FileService
             return null;
         }
 
-        return File::where('parent_file_id', $fileId)
-            ->orWhere('id', $fileId)
+        $familyIds = $this->getVersionFamilyIds($file);
+
+        return File::where('tenant_id', $file->tenant_id)
+            ->whereIn('id', $familyIds)
             ->orderBy('version', 'desc')
+            ->orderBy('id', 'desc')
             ->first();
     }
 
@@ -571,10 +806,82 @@ final class FileService
             return collect();
         }
 
-        return File::where('parent_file_id', $fileId)
-            ->orWhere('id', $fileId)
+        $familyIds = $this->getVersionFamilyIds($file);
+
+        return File::where('tenant_id', $file->tenant_id)
+            ->whereIn('id', $familyIds)
             ->orderBy('version', 'asc')
+            ->orderBy('id', 'asc')
             ->get();
+    }
+
+    /**
+     * Recover the caller-supplied directory from the canonical storage path.
+     * buildPath appends the tenant segment itself, so passing dirname(path)
+     * directly would duplicate tenant_{id} on every new version.
+     */
+    private function directoryForVersion(File $file): ?string
+    {
+        $directory = dirname($file->path);
+        $tenantSegment = 'tenant_' . $file->tenant_id;
+
+        if ($directory === $tenantSegment || $directory === '.') {
+            return null;
+        }
+
+        $tenantSuffix = '/' . $tenantSegment;
+        if (!str_ends_with($directory, $tenantSuffix)) {
+            return null;
+        }
+
+        $relativeDirectory = substr($directory, 0, -strlen($tenantSuffix));
+
+        return $relativeDirectory !== '' ? $relativeDirectory : null;
+    }
+
+    /**
+     * Resolve every version in a file's tenant-scoped lineage.
+     *
+     * Version records point to the immediately preceding version, not
+     * always to the original root. Walk to the root, then collect all
+     * descendants in bounded tenant-scoped batches.
+     *
+     * @return list<int>
+     */
+    private function getVersionFamilyIds(File $file): array
+    {
+        $root = $file;
+        while ($root->parent_file_id !== null) {
+            $parent = File::query()
+                ->where('tenant_id', $file->tenant_id)
+                ->find($root->parent_file_id);
+            if (!$parent) {
+                break;
+            }
+            $root = $parent;
+        }
+
+        $ids = [(int) $root->id];
+        $frontier = $ids;
+
+        while ($frontier !== []) {
+            $children = File::query()
+                ->where('tenant_id', $file->tenant_id)
+                ->whereIn('parent_file_id', $frontier)
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            $newIds = array_values(array_diff($children, $ids));
+            if ($newIds === []) {
+                break;
+            }
+
+            $ids = array_merge($ids, $newIds);
+            $frontier = $newIds;
+        }
+
+        return $ids;
     }
 
     /**
@@ -752,6 +1059,19 @@ final class FileService
                 FileException::ERROR_FILE_ACCESS_DENIED,
                 403
             );
+        }
+
+        // A folder's ACL applies to its full descendant path. Every restricted
+        // ancestor must grant the requested operation; no child can escape a parent ACL.
+        if ($file !== null && $file->folder_id !== null) {
+            $allowedFolderIds = $this->accessibleFolderIds($tenantId, $user, $permissionSlug);
+            if (!in_array((string) $file->folder_id, array_map('strval', $allowedFolderIds), true)) {
+                throw new FileException(
+                    "Folder access does not grant '$permissionSlug'.",
+                    FileException::ERROR_FILE_ACCESS_DENIED,
+                    403
+                );
+            }
         }
     }
 

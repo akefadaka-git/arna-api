@@ -70,6 +70,7 @@ final class File extends Model
     protected $fillable = [
         'user_id',
         'tenant_id',
+        'folder_id',
         'original_name',
         'display_name_am',
         'display_name_en',

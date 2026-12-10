@@ -72,6 +72,7 @@ final class RolePermissionGrants
         'tenant_admin'    => [
             'scope:tenant',
             'app.portal.access', ...FinanceRolePermissionGrants::MAP['tenant_admin'], 'app.hr.access',
+            'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
             'app.admin.access', 'app.arna.access', 'app.app.access', 'app.launcher.access',
         ],
         'manager'         => [
@@ -79,7 +80,7 @@ final class RolePermissionGrants
             'calendar.view', 'calendar.create', 'calendar.update',
             'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
             'user.profile.view', 'user.list',
-            'file.list', 'file.view', 'file.download', 'announcement.view',
+            'file.list', 'file.view', 'file.download', 'file.folder.view', 'file.tag.view', 'file.tag.assign', 'file.favorite', 'announcement.view',
             ...FinanceRolePermissionGrants::MAP['manager'], 'app.hr.access', 'app.portal.access',
         ],
         'finance_manager' => [...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.executive.view',
@@ -87,7 +88,7 @@ final class RolePermissionGrants
         'hr_manager'      => [
             'task.view', 'task.create', 'task.update',
             'app.hr.access',
-            'file.upload', 'file.download', 'file.view', 'file.list',
+            'file.upload', 'file.download', 'file.view', 'file.list', 'file.folder.view', 'file.tag.view', 'file.favorite',
             'user.profile.view',
         ],
         'shareholder'     => [
@@ -115,7 +116,7 @@ final class RolePermissionGrants
             'calendar.view', 'calendar.create', 'calendar.update',
             'task.view', 'task.create', 'task.update',
             'app.portal.access', 'user.profile.view', 'announcement.view', 'announcement.manage',
-            'file.view', 'file.list', 'file.download', 'file.upload', 'file.update',
+            'file.view', 'file.list', 'file.download', 'file.upload', 'file.update', 'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
         ],
         'cashier'         => [...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
         'ceo'             => [
@@ -126,6 +127,7 @@ final class RolePermissionGrants
             'user.profile.view', 'user.list', 'user.create', 'user.update',
             'role.list', 'permission.list', 'dashboard.executive.view',
             'file.view', 'file.list', 'file.download', 'file.upload', 'file.update',
+            'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
         ],
     ];
 }

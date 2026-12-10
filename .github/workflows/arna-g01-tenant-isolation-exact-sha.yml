@@ -2,7 +2,7 @@ name: ARNA G-01 tenant isolation regression gate
 
 on:
   push:
-    branches: [audit/g01-tenant-isolation-exact-sha]
+    branches: [audit/g01-tenant-isolation-exact-sha, feat/files-management-api-a3.2]
   pull_request:
     branches: [main]
   workflow_dispatch:

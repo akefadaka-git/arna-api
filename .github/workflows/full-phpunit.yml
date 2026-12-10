@@ -23,6 +23,7 @@ on:
     branches:
       - main
       - feat/finance-phase01-foundation
+      - feat/files-management-api-a3.2
     paths:
       - ".github/workflows/full-phpunit.yml"
       - "arna_core/**"
