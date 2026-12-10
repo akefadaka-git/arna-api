@@ -820,6 +820,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         $workspace = \\App\\Http\\Controllers\\FileWorkspaceController::class;
         Route::get('/folders', [$workspace, 'folders'])->name('folders.index');
         Route::post('/folders', [$workspace, 'createFolder'])->name('folders.store');
+        Route::put('/folders/{id}/permissions', [$workspace, 'setFolderPermission'])->whereNumber('id')->name('folders.permissions');
         Route::put('/folders/{id}/move', [$workspace, 'moveFolder'])->whereNumber('id')->name('folders.move');
         Route::delete('/folders/{id}', [$workspace, 'deleteFolder'])->whereNumber('id')->name('folders.destroy');
         Route::put('/{id}/folder', [$workspace, 'moveFile'])->whereNumber('id')->name('folder.update');
