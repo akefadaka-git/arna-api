@@ -849,6 +849,57 @@ final class FileSecurityTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame(1, (int) DB::table('file_shares')->where('id', $shareId)->value('access_count'));
         $this->assertSame(1, DB::table('file_share_events')->where('share_id', $shareId)->count());
+
+        try {
+            app(FileWorkspaceController::class)->publicShare(
+                IlluminateHttpRequest::create('/share', 'GET'),
+                $token
+            );
+            $this->fail('A share at its access limit must reject further access.');
+        } catch (HttpExceptionInterface $exception) {
+            $this->assertSame(410, $exception->getStatusCode());
+        }
+        $this->assertSame(1, (int) DB::table('file_shares')->where('id', $shareId)->value('access_count'));
+    }
+
+    #[Test]
+    public function password_protected_share_requires_posted_password_and_counts_only_success(): void
+    {
+        ['user' => $owner, 'tenant' => $tenant] = $this->createUserWithPermissions(['file.upload']);
+        $this->actingAs($owner, 'sanctum');
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('password-share.pdf', 10, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $owner
+        );
+        $token = str_repeat('c', 64);
+        $shareId = DB::table('file_shares')->insertGetId([
+            'tenant_id' => $tenant->id, 'file_id' => $file->id, 'created_by' => $owner->id,
+            'token_hash' => hash('sha256', $token), 'scope' => 'view',
+            'expires_at' => now()->addHour(), 'password_hash' => IlluminateSupportFacadesHash::make('CorrectPass123'),
+            'max_accesses' => 2, 'access_count' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $controller = app(FileWorkspaceController::class);
+
+        foreach ([
+            IlluminateHttpRequest::create('/share', 'GET'),
+            IlluminateHttpRequest::create('/share', 'POST', ['password' => 'WrongPass123']),
+        ] as $request) {
+            try {
+                $controller->publicShare($request, $token);
+                $this->fail('A protected share must reject missing or incorrect passwords.');
+            } catch (HttpExceptionInterface $exception) {
+                $this->assertSame(403, $exception->getStatusCode());
+            }
+        }
+        $this->assertSame(0, (int) DB::table('file_shares')->where('id', $shareId)->value('access_count'));
+
+        $response = $controller->publicShare(
+            IlluminateHttpRequest::create('/share', 'POST', ['password' => 'CorrectPass123']),
+            $token
+        );
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(1, (int) DB::table('file_shares')->where('id', $shareId)->value('access_count'));
     }
 
     #[Test]
