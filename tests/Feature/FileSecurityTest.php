@@ -8,8 +8,10 @@ use ReflectionMethod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Files\Models\File;
 use MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
@@ -813,7 +815,7 @@ final class FileSecurityTest extends TestCase
 
         $controller = app(FileWorkspaceController::class);
         try {
-            $controller->publicShareDownload(\Illuminate\\Http\\Request::create('/share', 'GET'), $token);
+            $controller->publicShareDownload(Request::create('/share', 'GET'), $token);
             $this->fail('A view-only share must not permit download.');
         } catch (HttpExceptionInterface $exception) {
             $this->assertSame(403, $exception->getStatusCode());
@@ -842,7 +844,7 @@ final class FileSecurityTest extends TestCase
         ]);
 
         $response = app(FileWorkspaceController::class)->publicShare(
-            \Illuminate\\Http\\Request::create('/share', 'GET'),
+            Request::create('/share', 'GET'),
             $token
         );
 
@@ -852,7 +854,7 @@ final class FileSecurityTest extends TestCase
 
         try {
             app(FileWorkspaceController::class)->publicShare(
-                IlluminateHttpRequest::create('/share', 'GET'),
+                Request::create('/share', 'GET'),
                 $token
             );
             $this->fail('A share at its access limit must reject further access.');
@@ -876,14 +878,14 @@ final class FileSecurityTest extends TestCase
         $shareId = DB::table('file_shares')->insertGetId([
             'tenant_id' => $tenant->id, 'file_id' => $file->id, 'created_by' => $owner->id,
             'token_hash' => hash('sha256', $token), 'scope' => 'view',
-            'expires_at' => now()->addHour(), 'password_hash' => IlluminateSupportFacadesHash::make('CorrectPass123'),
+            'expires_at' => now()->addHour(), 'password_hash' => Hash::make('CorrectPass123'),
             'max_accesses' => 2, 'access_count' => 0, 'created_at' => now(), 'updated_at' => now(),
         ]);
         $controller = app(FileWorkspaceController::class);
 
         foreach ([
-            IlluminateHttpRequest::create('/share', 'GET'),
-            IlluminateHttpRequest::create('/share', 'POST', ['password' => 'WrongPass123']),
+            Request::create('/share', 'GET'),
+            Request::create('/share', 'POST', ['password' => 'WrongPass123']),
         ] as $request) {
             try {
                 $controller->publicShare($request, $token);
@@ -895,7 +897,7 @@ final class FileSecurityTest extends TestCase
         $this->assertSame(0, (int) DB::table('file_shares')->where('id', $shareId)->value('access_count'));
 
         $response = $controller->publicShare(
-            IlluminateHttpRequest::create('/share', 'POST', ['password' => 'CorrectPass123']),
+            Request::create('/share', 'POST', ['password' => 'CorrectPass123']),
             $token
         );
         $this->assertSame(200, $response->getStatusCode());
