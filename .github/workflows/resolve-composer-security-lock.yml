@@ -1,0 +1,37 @@
+name: Resolve Composer security advisories
+
+on:
+  push:
+    branches:
+      - fix/composer-security-lock-2026-12-10
+    paths:
+      - ".github/workflows/resolve-composer-security-lock.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  update-locked-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+          coverage: none
+      - name: Update patched Laravel and Guzzle releases
+        run: composer update laravel/framework guzzlehttp/guzzle --with-all-dependencies --no-security-blocking --prefer-dist --no-interaction --no-progress
+      - name: Enforce Composer advisory policy
+        run: composer audit --format=plain
+      - name: Commit generated lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add composer.lock
+          if git diff --cached --quiet; then echo "No lockfile change required."; exit 0; fi
+          git commit -m "chore(deps): update Laravel and Guzzle security fixes [skip ci]"
+          git push origin HEAD
