@@ -607,6 +607,59 @@ final class FileService
     }
 
     /**
+     * Return folders for which the user has effective access, applying every
+     * restricted ancestor in the tenant-scoped folder hierarchy.
+     *
+     * ACL grants are cumulative: a restricted parent and a restricted child
+     * both require an explicit grant for the requested permission.
+     *
+     * @return list<int|string>
+     */
+    private function accessibleFolderIds(int|string|null $tenantId, User $user, string $permissionSlug): array
+    {
+        $folders = DB::table('file_folders')->where('tenant_id', $tenantId)
+            ->get(['id', 'parent_id', 'acl_enabled'])
+            ->keyBy(static fn (object $folder): string => (string) $folder->id);
+        $grants = DB::table('file_folder_permissions')->where('tenant_id', $tenantId)
+            ->where('user_id', $user->id)->where('permission_slug', $permissionSlug)
+            ->pluck('folder_id')->map(static fn ($id): string => (string) $id)->flip();
+
+        $visible = [];
+        foreach ($folders as $folder) {
+            $cursor = $folder;
+            $allowed = true;
+            $visited = [];
+            while ($cursor !== null) {
+                $cursorId = (string) $cursor->id;
+                if (isset($visited[$cursorId])) {
+                    $allowed = false;
+                    break;
+                }
+                $visited[$cursorId] = true;
+                if ((bool) $cursor->acl_enabled && !$grants->has($cursorId)) {
+                    $allowed = false;
+                    break;
+                }
+                if ($cursor->parent_id === null) {
+                    $cursor = null;
+                    continue;
+                }
+                $parentId = (string) $cursor->parent_id;
+                if (!$folders->has($parentId)) {
+                    $allowed = false;
+                    break;
+                }
+                $cursor = $folders->get($parentId);
+            }
+            if ($allowed) {
+                $visible[] = $folder->id;
+            }
+        }
+
+        return $visible;
+    }
+
+    /**
      * Build a tenant-scoped file query. Sort columns are allow-listed to
      * prevent user-controlled SQL identifiers; every query remains tenant-bound.
      *
@@ -623,24 +676,15 @@ final class FileService
             ->when($includeTrashed, fn ($builder) => $builder->withTrashed())
             ->where('tenant_id', $tenantId);
 
-        // Hide files in ACL-managed folders unless this user has an explicit
-        // view grant for that folder. Unmanaged folders retain tenant ACL behavior.
+        // Folder restrictions inherit through every ancestor. A user must have
+        // the requested permission on each restricted folder in the file's path.
         if ($user !== null) {
-            $query->where(function ($access) use ($tenantId, $user): void {
-                $access->whereNull('folder_id')
-                    ->orWhereExists(function ($folder) use ($tenantId): void {
-                        $folder->selectRaw('1')->from('file_folders as ff')
-                            ->whereColumn('ff.id', 'files.folder_id')
-                            ->where('ff.tenant_id', $tenantId)
-                            ->where('ff.acl_enabled', false);
-                    })
-                    ->orWhereExists(function ($acl) use ($tenantId, $user): void {
-                        $acl->selectRaw('1')->from('file_folder_permissions as ffp')
-                            ->whereColumn('ffp.folder_id', 'files.folder_id')
-                            ->where('ffp.tenant_id', $tenantId)
-                            ->where('ffp.user_id', $user->id)
-                            ->where('ffp.permission_slug', 'file.view');
-                    });
+            $visibleFolderIds = $this->accessibleFolderIds($tenantId, $user, 'file.view');
+            $query->where(function ($access) use ($visibleFolderIds): void {
+                $access->whereNull('folder_id');
+                if ($visibleFolderIds !== []) {
+                    $access->orWhereIn('folder_id', $visibleFolderIds);
+                }
             });
         }
 
@@ -693,8 +737,9 @@ final class FileService
         $tenantId = $tenantId ?? arna_tenant_id();
         $this->authorizeAction('file.view', null, arna_user(), $tenantId);
 
-        $active = File::query()->where('tenant_id', $tenantId);
-        $trashed = File::withTrashed()->where('tenant_id', $tenantId)->onlyTrashed();
+        $user = arna_user();
+        $active = $this->buildTenantFileQuery($tenantId, [], false, $user);
+        $trashed = $this->buildTenantFileQuery($tenantId, [], true, $user)->onlyTrashed();
 
         $byMimeType = (clone $active)
             ->selectRaw("COALESCE(mime_type, 'unknown') as mime_type, COUNT(*) as file_count, COALESCE(SUM(size), 0) as bytes")
@@ -1012,28 +1057,16 @@ final class FileService
             );
         }
 
-        // A folder becomes ACL-managed once explicit grants exist. In that
-        // mode, tenant-wide permissions alone cannot bypass folder restrictions.
+        // A folder's ACL applies to its full descendant path. Every restricted
+        // ancestor must grant the requested operation; no child can escape a parent ACL.
         if ($file !== null && $file->folder_id !== null) {
-            $folderIsRestricted = DB::table('file_folders')
-                ->where('tenant_id', $tenantId)
-                ->where('id', $file->folder_id)
-                ->where('acl_enabled', true)
-                ->exists();
-            if ($folderIsRestricted) {
-                $folderAllowsAction = DB::table('file_folder_permissions')
-                    ->where('tenant_id', $tenantId)
-                    ->where('folder_id', $file->folder_id)
-                    ->where('user_id', $user->id)
-                    ->where('permission_slug', $permissionSlug)
-                    ->exists();
-                if (!$folderAllowsAction) {
-                    throw new FileException(
-                        "Folder access does not grant '$permissionSlug'.",
-                        FileException::ERROR_FILE_ACCESS_DENIED,
-                        403
-                    );
-                }
+            $allowedFolderIds = $this->accessibleFolderIds($tenantId, $user, $permissionSlug);
+            if (!in_array((string) $file->folder_id, array_map('strval', $allowedFolderIds), true)) {
+                throw new FileException(
+                    "Folder access does not grant '$permissionSlug'.",
+                    FileException::ERROR_FILE_ACCESS_DENIED,
+                    403
+                );
             }
         }
     }
