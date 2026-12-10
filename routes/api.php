@@ -281,6 +281,12 @@ Route::post('/verify-email/resend', [AuthController::class, 'resendVerificationE
     ->middleware('throttle:3,1')
     ->name('api.auth.verify-email.resend');
 
+// Secure file shares are bearer-token capabilities; raw tokens are never stored.
+Route::get('/public/file-shares/{token}', [\\App\\Http\\Controllers\\FileWorkspaceController::class, 'publicShare'])
+    ->middleware('throttle:20,1')->name('api.public.file-shares.show');
+Route::get('/public/file-shares/{token}/download', [\\App\\Http\\Controllers\\FileWorkspaceController::class, 'publicShareDownload'])
+    ->middleware('throttle:10,1')->name('api.public.file-shares.download');
+
 // =============================================================================
 // 2 & 3. Authenticated Routes – Require a valid Sanctum token
 // =============================================================================
@@ -809,6 +815,21 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         /** Get version history of a file. */
         Route::get('/{id}/versions', [FileController::class, 'versions'])
             ->name('versions');
+
+        // Tenant workspace organization, metadata and capability sharing.
+        $workspace = \\App\\Http\\Controllers\\FileWorkspaceController::class;
+        Route::get('/folders', [$workspace, 'folders'])->name('folders.index');
+        Route::post('/folders', [$workspace, 'createFolder'])->name('folders.store');
+        Route::patch('/folders/{id}/move', [$workspace, 'moveFolder'])->whereNumber('id')->name('folders.move');
+        Route::delete('/folders/{id}', [$workspace, 'deleteFolder'])->whereNumber('id')->name('folders.destroy');
+        Route::patch('/{id}/folder', [$workspace, 'moveFile'])->whereNumber('id')->name('folder.update');
+        Route::get('/tags', [$workspace, 'tags'])->name('tags.index');
+        Route::post('/tags', [$workspace, 'createTag'])->name('tags.store');
+        Route::put('/{id}/tags', [$workspace, 'assignTags'])->whereNumber('id')->name('tags.assign');
+        Route::get('/favorites', [$workspace, 'favorites'])->name('favorites.index');
+        Route::put('/{id}/favorite', [$workspace, 'toggleFavorite'])->whereNumber('id')->name('favorites.toggle');
+        Route::post('/{id}/shares', [$workspace, 'createShare'])->whereNumber('id')->name('shares.store');
+        Route::delete('/shares/{shareId}', [$workspace, 'revokeShare'])->whereNumber('shareId')->name('shares.revoke');
 
         /** Get the latest version of a file. */
         Route::get('/{id}/latest', [FileController::class, 'latestVersion'])
