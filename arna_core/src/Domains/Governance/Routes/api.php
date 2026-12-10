@@ -382,6 +382,9 @@ Route::name('api.governance.')->group(static function (): void {
         ->name('meetings.lifecycle.cancel');
 
     // G5 A3 — meeting attendance, proxies, penalties and Finance settlement requests.
+    Route::get('/shareholders/{shareholder}/meeting-attendance', [GovernanceMeetingAttendanceController::class, 'shareholderAttendance'])
+        ->whereNumber('shareholder')->middleware('auth.permission:governance.meeting.view')->name('shareholders.meeting-attendance.index');
+
     Route::get('/meetings', [GovernanceMeetingAttendanceController::class, 'index'])
         ->middleware('auth.permission:governance.meeting.view')
         ->name('meetings.index');
