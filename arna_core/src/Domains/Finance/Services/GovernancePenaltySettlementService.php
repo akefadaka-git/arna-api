@@ -83,6 +83,102 @@ final class GovernancePenaltySettlementService
         });
     }
 
+    public function accrueDividendDistribution(
+        int $tenantId,
+        int $entityId,
+        int $distributionId,
+        string $reference,
+        string $effectiveDate,
+        string $grossAmount,
+        string $netAmount,
+        string $withholdingAmount,
+        int $actorId,
+    ): JournalEntry {
+        $gross = $this->money($grossAmount);
+        $net = $this->money($netAmount);
+        $withholding = $this->money($withholdingAmount);
+        if (bccomp($gross, '0.0000', 4) <= 0
+            || bccomp(bcadd($net, $withholding, 4), $gross, 4) !== 0
+            || $distributionId < 1 || trim($reference) === '') {
+            throw ValidationException::withMessages(['distribution' => 'Dividend accrual totals must reconcile exactly: gross = net payable + withholding liability.']);
+        }
+
+        $entity = DB::table('legal_entities')->where('tenant_id', $tenantId)
+            ->where('id', $entityId)->where('status', 'active')->first();
+        if (!$entity) {
+            throw ValidationException::withMessages(['legal_entity_id' => 'An active legal entity in the trusted tenant is required.']);
+        }
+
+        $mappings = GovernanceSettlementAccountMapping::query()
+            ->forEntity($tenantId, $entityId)->approved()->get()->keyBy('account_role');
+        foreach ([GovernanceSettlementAccountMapping::ROLE_DIVIDEND_EQUITY,
+            GovernanceSettlementAccountMapping::ROLE_DIVIDEND_PAYABLE] as $role) {
+            if (!$mappings->has($role)) {
+                throw ValidationException::withMessages(['account_mapping' => 'Finance must independently approve the dividend equity and shareholder payable account mappings before approval.']);
+            }
+        }
+        if (bccomp($withholding, '0.0000', 4) > 0
+            && !$mappings->has(GovernanceSettlementAccountMapping::ROLE_WITHHOLDING_TAX_PAYABLE)) {
+            throw ValidationException::withMessages(['account_mapping' => 'Finance must independently approve a withholding-tax liability account mapping before approval.']);
+        }
+
+        $lines = [
+            ['account_id' => (int) $mappings[GovernanceSettlementAccountMapping::ROLE_DIVIDEND_EQUITY]->ledger_account_id,
+                'debit_amount' => $gross, 'credit_amount' => '0.0000', 'description' => 'Approved dividend distribution '.$reference],
+            ['account_id' => (int) $mappings[GovernanceSettlementAccountMapping::ROLE_DIVIDEND_PAYABLE]->ledger_account_id,
+                'debit_amount' => '0.0000', 'credit_amount' => $net, 'description' => 'Net shareholder dividend payable '.$reference],
+        ];
+        if (bccomp($withholding, '0.0000', 4) > 0) {
+            $lines[] = [
+                'account_id' => (int) $mappings[GovernanceSettlementAccountMapping::ROLE_WITHHOLDING_TAX_PAYABLE]->ledger_account_id,
+                'debit_amount' => '0.0000', 'credit_amount' => $withholding,
+                'description' => 'Dividend withholding-tax liability '.$reference,
+            ];
+        }
+
+        $journal = $this->journals->createDraft($tenantId, $actorId, [
+            'legal_entity_id' => $entityId,
+            'journal_number' => 'DIV-ACR-'.$distributionId,
+            'effective_date' => $effectiveDate,
+            'currency' => (string) $entity->base_currency,
+            'description' => 'Dividend accrual '.$reference,
+            'source_type' => JournalSourceType::SYSTEM->value,
+            'idempotency_key' => 'dividend-accrual:'.$tenantId.':'.$entityId.':'.$distributionId,
+        ], $lines);
+
+        if ($journal->status === JournalEntry::DRAFT) {
+            return $this->journals->post($tenantId, $actorId, (int) $journal->id);
+        }
+        if ($journal->status !== JournalEntry::POSTED) {
+            throw new ConflictHttpException('The idempotent dividend accrual journal exists but is not posted.');
+        }
+        return $journal->load('lines');
+    }
+
+    /**
+     * Reverse the posted accrual journal for a legally cancelled dividend.
+     * The general ledger owns reversal mechanics and enforces an open period.
+     */
+    public function reverseDividendAccrual(
+        int $tenantId,
+        int $entityId,
+        int $distributionId,
+        string $journalNumber,
+        string $effectiveDate,
+        string $reason,
+        int $actorId,
+    ): JournalEntry {
+        $original = JournalEntry::query()->where('tenant_id', $tenantId)
+            ->where('legal_entity_id', $entityId)->where('journal_number', $journalNumber)->first();
+        if (!$original) {
+            throw ValidationException::withMessages(['accrual_journal_reference' => 'The original dividend accrual journal cannot be found.']);
+        }
+        return $this->journals->reverse(
+            $tenantId, $actorId, (int) $original->id,
+            'DIV-REV-'.$distributionId, $effectiveDate, $reason
+        );
+    }
+
     public function createDividendPayable(int $tenantId, int $entityId, int $shareholderId, string $reference, string $declaredOn, string $dueOn, string $amount, int $actorId): ShareholderDividendPayable
     {
         $amount = $this->money($amount);

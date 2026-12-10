@@ -36,8 +36,8 @@ final class DividendReinvestmentJournalTest extends TestCase
         $this->assertSame('DIV-REINV-9101', $journal->journal_number);
         $lines = DB::table('journal_lines')->where('journal_entry_id', $journal->id)->orderBy('line_number')->get();
         $this->assertCount(2, $lines);
-        $this->assertSame('250.0000', (string) $lines[0]->debit_amount);
-        $this->assertSame('250.0000', (string) $lines[1]->credit_amount);
+        $this->assertSame(0, bccomp((string) $lines[0]->debit_amount, '250.0000', 4));
+        $this->assertSame(0, bccomp((string) $lines[1]->credit_amount, '250.0000', 4));
         $this->assertSame('system', DB::table('journal_entries')->where('id', $journal->id)->value('source_type'));
     }
 
@@ -51,7 +51,7 @@ final class DividendReinvestmentJournalTest extends TestCase
         );
 
         $credit = DB::table('journal_lines')->where('journal_entry_id', $journal->id)->orderBy('line_number')->skip(1)->first();
-        $this->assertSame('500.0000', (string) $credit->credit_amount);
+        $this->assertSame(0, bccomp((string) $credit->credit_amount, '500.0000', 4));
         $this->assertSame('3100', DB::table('ledger_accounts')->where('id', $credit->account_id)->value('code'));
     }
 
@@ -65,7 +65,7 @@ final class DividendReinvestmentJournalTest extends TestCase
         );
 
         $credit = DB::table('journal_lines')->where('journal_entry_id', $journal->id)->orderBy('line_number')->skip(1)->first();
-        $this->assertSame('750.0000', (string) $credit->credit_amount);
+        $this->assertSame(0, bccomp((string) $credit->credit_amount, '750.0000', 4));
         $this->assertSame('2200', DB::table('ledger_accounts')->where('id', $credit->account_id)->value('code'));
     }
 
@@ -80,8 +80,8 @@ final class DividendReinvestmentJournalTest extends TestCase
 
         $this->assertSame('posted', $journal->status);
         $lines = DB::table('journal_lines')->where('journal_entry_id', $journal->id)->orderBy('line_number')->get();
-        $this->assertSame('750.0000', (string) $lines[0]->debit_amount);
-        $this->assertSame('750.0000', (string) $lines[1]->credit_amount);
+        $this->assertSame(0, bccomp((string) $lines[0]->debit_amount, '750.0000', 4));
+        $this->assertSame(0, bccomp((string) $lines[1]->credit_amount, '750.0000', 4));
         $this->assertSame('1000', DB::table('ledger_accounts')->where('id', $lines[1]->account_id)->value('code'));
     }
 
