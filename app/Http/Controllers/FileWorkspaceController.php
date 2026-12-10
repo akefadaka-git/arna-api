@@ -114,11 +114,11 @@ final class FileWorkspaceController extends Controller
             $lockedFolder = DB::table('file_folders')->where('tenant_id', $tenant)
                 ->where('id', $id)->lockForUpdate()->first();
             abort_unless($lockedFolder, 404);
-            $hasChildren = DB::table('file_folders')->where('tenant_id', $tenant)
-                ->where('parent_id', $id)->lockForUpdate()->exists();
-            $hasFiles = File::withTrashed()->where('tenant_id', $tenant)
-                ->where('folder_id', $id)->lockForUpdate()->exists();
-            abort_if($hasChildren || $hasFiles, 409, 'Folder must be empty before deletion.');
+            $child = DB::table('file_folders')->where('tenant_id', $tenant)
+                ->where('parent_id', $id)->lockForUpdate()->first();
+            $attachedFile = File::withTrashed()->where('tenant_id', $tenant)
+                ->where('folder_id', $id)->lockForUpdate()->first();
+            abort_if($child !== null || $attachedFile !== null, 409, 'Folder must be empty before deletion.');
             DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $id)->delete();
         });
         $this->audit($tenant, $request, 'folder.deleted', ['folder_id' => $id], null);
