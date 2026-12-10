@@ -346,16 +346,6 @@ final class FileWorkspaceController extends Controller
         }
     }
 
-    private function folderGrantAllowsFolder(object $folder, Request $request, string $permission): bool
-    {
-        if (!$folder->acl_enabled) {
-            return true;
-        }
-        return DB::table('file_folder_permissions')->where('tenant_id', $folder->tenant_id)
-            ->where('folder_id', $folder->id)->where('user_id', $request->user()->id)
-            ->where('permission_slug', $permission)->exists();
-    }
-
     private function folderGrantAllows(File $file, Request $request, string $permission): bool
     {
         if ($file->folder_id === null) {

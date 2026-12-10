@@ -788,7 +788,7 @@ final class FileSecurityTest extends TestCase
         try {
             DB::table('files')->where('id', $file->id)->update(['tenant_id' => $tenantB->id]);
             $this->fail('A file must not be reassigned to another tenant while retaining its folder.');
-        } catch (\Illuminate\\Database\\QueryException) {
+        } catch (\Illuminate\Database\QueryException) {
             $this->assertSame($tenantA->id, (int) DB::table('files')->where('id', $file->id)->value('tenant_id'));
         }
     }
