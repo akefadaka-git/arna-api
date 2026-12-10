@@ -90,6 +90,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
             'email' => 'admin@maalearna.com.et',
             'is_active' => true,
         ]);
+        $this->attachPlatformAdminRole($user);
 
         $this->artisan('arna:request-admin-password-reset')
             ->expectsOutputToContain('Laravel processed the password recovery notification. Email delivery is not confirmed')
@@ -110,6 +111,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
             'email' => 'admin@maalearna.com.et',
             'is_active' => true,
         ]);
+        $this->attachPlatformAdminRole($user);
         $originalHash = $user->password;
 
         $exitCode = \Illuminate\Support\Facades\Artisan::call('arna:request-admin-password-reset', [
@@ -139,6 +141,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
             'email' => 'admin@maalearna.com.et',
             'is_active' => true,
         ]);
+        $this->attachPlatformAdminRole($user);
 
         $this->artisan('arna:request-admin-password-reset', ['--show-link' => true])
             ->expectsOutputToContain('APP_URL must be exactly https://api.maalearna.com.et')
