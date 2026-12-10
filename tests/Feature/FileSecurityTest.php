@@ -721,4 +721,39 @@ final class FileSecurityTest extends TestCase
     }
 
 
+
+    #[Test]
+    public function folder_acl_restricts_file_reads_and_mutations_within_the_same_tenant(): void
+    {
+        ['user' => $actor, 'tenant' => $tenant] = $this->createUserWithPermissions([
+            'file.upload', 'file.view', 'file.update',
+        ]);
+        ['user' => $grantee] = $this->createUserWithPermissions(['file.view'], $tenant);
+        $this->actingAs($actor, 'sanctum');
+
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('folder-acl.pdf', 16, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $actor
+        );
+        $folderId = DB::table('file_folders')->insertGetId([
+            'tenant_id' => $tenant->id, 'parent_id' => null, 'name' => 'Restricted',
+            'created_by' => $actor->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $file->folder_id = $folderId;
+        $file->save();
+        DB::table('file_folder_permissions')->insert([
+            'tenant_id' => $tenant->id, 'folder_id' => $folderId, 'user_id' => $grantee->id,
+            'permission_slug' => 'file.view', 'granted_by' => $actor->id,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->assertFileException(403, function () use ($file, $actor): void {
+            $this->fileService->find($file->id, user: $actor);
+        });
+        $this->assertFileException(403, function () use ($file, $actor): void {
+            $this->fileService->update($file, ['metadata' => ['blocked' => true]], user: $actor);
+        });
+    }
+
 }
