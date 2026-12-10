@@ -742,6 +742,10 @@ final class FileService
         $trashed = $this->buildTenantFileQuery($tenantId, [], true, $user)->onlyTrashed();
 
         $byMimeType = (clone $active)
+            // The tenant query carries its normal file-list ordering. Clear it
+            // before aggregation so MySQL ONLY_FULL_GROUP_BY never sees
+            // non-grouped created_at/id columns in the grouped MIME summary.
+            ->reorder()
             ->selectRaw("COALESCE(mime_type, 'unknown') as mime_type, COUNT(*) as file_count, COALESCE(SUM(size), 0) as bytes")
             ->groupBy('mime_type')
             ->orderByDesc('bytes')
