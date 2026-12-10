@@ -1201,6 +1201,11 @@ final class FileSecurityTest extends TestCase
             tenantId: $tenantB->id,
             user: $ownerB
         );
+        $otherFileA = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('event-a-other.pdf', 10, 'application/pdf'),
+            tenantId: $tenantA->id,
+            user: $ownerA
+        );
         $shareToken = str_repeat('e', 64);
         $shareId = DB::table('file_shares')->insertGetId([
             'tenant_id' => $tenantA->id, 'file_id' => $fileA->id, 'created_by' => $ownerA->id,
@@ -1211,7 +1216,7 @@ final class FileSecurityTest extends TestCase
 
         try {
             DB::table('file_share_events')->insert([
-                'tenant_id' => $tenantA->id, 'share_id' => $shareId, 'file_id' => $fileB->id,
+                'tenant_id' => $tenantA->id, 'share_id' => $shareId, 'file_id' => $otherFileA->id,
                 'actor_id' => $ownerA->id, 'event' => 'share.accessed',
                 'ip_hash' => hash('sha256', 'insert-test'), 'context' => json_encode(['scope' => 'view']),
                 'created_at' => now(),
@@ -1236,7 +1241,7 @@ final class FileSecurityTest extends TestCase
         }
 
         try {
-            DB::table('file_share_events')->where('id', $eventId)->update(['file_id' => $fileB->id]);
+            DB::table('file_share_events')->where('id', $eventId)->update(['file_id' => $otherFileA->id]);
             $this->fail('The update guard must reject a share paired with another tenant file.');
         } catch (\Illuminate\Database\QueryException $exception) {
             $this->assertStringContainsString('share/file mismatch', $exception->getMessage());
