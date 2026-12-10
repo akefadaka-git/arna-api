@@ -132,7 +132,7 @@ final class TenantContextController extends Controller
             'data'    => [
                 'tenant_id'              => $tenant?->id,
                 'tenant_slug'            => $tenant?->slug,
-                'tenant_name'            => $tenant?->name,
+                'tenant_name'            => $tenant?->display_name,
                 'is_active'              => (bool) ($tenant?->is_active ?? false),
                 'user_id'                => $user?->id,
                 'user_email'             => $user?->email,
