@@ -9,7 +9,7 @@
 
 ## Scope delivered
 
-- Moved 642 Core files from `arna_core/src/` to `arna_core/src/`.
+- Moved 642 Core files into `arna_core/src/`.
 - Migrated PHP namespaces to `MaaleArna\\Arna\\Core\\`.
 - Updated Composer package/autoload declarations, configuration naming, container aliases, publish tags, environment names, helpers, seeder, command, factory path, localization key, PHPUnit/Rector configuration, scripts, documentation and 27 affected CI workflow files.
 - Renamed the dormant Core service provider and kept it unregistered.
