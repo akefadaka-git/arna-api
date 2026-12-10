@@ -81,7 +81,7 @@ Additional constraints specific to Phase 2:
 
 | Constraint | Source |
 |-----------|--------|
-| Wallet, Loans, and Shareholder each own their migrations under `arna_core/src/Migrations/<Domain>/` | Phase 1 Gate Report §9.1 |
+| Wallet, Loans, and Shareholder each own their migrations under the domain-owned migration directories | Phase 1 Gate Report §9.1 |
 | Wallet and Loans are **peer domains**, not Shareholder sub-features | Charter v0.3.0 §4.1 (A1, A2) |
 | The Shareholder domain **consumes** Wallet and Loans but does not own them | Charter v0.3.0 §7 |
 | Wallet is a **statement-of-account ledger**, not a bank account | Charter v0.4.0 §4.1 (A3) |
@@ -269,7 +269,7 @@ D166–D177 — renumbered from v0.3.0 D170–D181. All still PENDING.
 
 | Constraint | Detail |
 |-----------|--------|
-| Wallet, Loans, Shareholder are peer domains | Each has its own `domains/<Domain>/` and `arna_core/src/Migrations/<Domain>/`. |
+| Wallet, Loans, Shareholder are peer domains | Each has its own `domains/<Domain>/` and the domain-owned migration directories. |
 | Shareholder consumes Wallet | Dividend payments are recorded in the wallet ledger as outbound transactions after external settlement. |
 | Shareholder consumes Loans | Shareholder loans are provisioned through the Loans domain, attributed via polymorphic link. |
 | Wallet consumes Files | Settlement proofs, statements, and receipts stored via `FileService`. |
@@ -280,6 +280,6 @@ D166–D177 — renumbered from v0.3.0 D170–D181. All still PENDING.
 
 ## 8. Migration Architecture
 
-**Single authority:** `arna_core/src/Migrations/`.
+**Single authority:** the domain-owned migration directories.
 
 Phase 2 adds three subdirectories:
