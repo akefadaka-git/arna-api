@@ -421,6 +421,7 @@ final class FileController extends Controller
 
         $filters = $request->validate([
             'search' => ['sometimes', 'string', 'max:255'],
+            'extension' => ['sometimes', 'string', 'max:20'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'page' => ['sometimes', 'integer', 'min:1'],
             'order_by' => ['sometimes', 'string', 'in:original_name,size,created_at,updated_at'],
