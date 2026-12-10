@@ -1,0 +1,38 @@
+name: Refresh patched Composer lock
+on:
+  push:
+    branches:
+      - feat/account-profile-preferences-security
+    paths:
+      - composer.json
+      - .github/workflows/arna-composer-lock-refresh.yml
+permissions:
+  contents: read
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact branch head
+        uses: actions/checkout@v4
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, bcmath, curl, dom, fileinfo, gd, intl, json, mysql, openssl, pdo, pdo_mysql, tokenizer, xml
+          tools: composer:v2
+      - name: Resolve patched framework and HTTP client dependencies
+        run: composer update laravel/framework guzzlehttp/guzzle --with-all-dependencies --no-interaction --prefer-dist --no-progress --no-scripts
+      - name: Validate resolved dependency lock
+        run: composer validate --strict
+      - name: Audit resolved dependency graph
+        run: composer audit --format=plain
+      - name: Upload regenerated lockfile and dependency evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-patched-composer-lock
+          path: |
+            composer.lock
+            composer.json
+          if-no-files-found: error
+          retention-days: 7
