@@ -174,6 +174,7 @@ return [
         'Origin',
         'X-Requested-With',
         'X-Request-ID',
+        'X-Tenant-ID',
         'X-CSRF-TOKEN',
         'X-XSRF-TOKEN',
         'Cache-Control',
