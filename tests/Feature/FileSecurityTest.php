@@ -1109,6 +1109,9 @@ final class FileSecurityTest extends TestCase
 
         $this->getJson('/api/files/folders', $headersA)
             ->assertOk()->assertJsonFragment(['id' => $rootId])->assertJsonFragment(['id' => $childId]);
+        // Static workspace endpoints must not be consumed by the dynamic /{id} file route.
+        $this->getJson('/api/files/tags', $headersA)->assertOk();
+        $this->getJson('/api/files/favorites', $headersA)->assertOk();
         $this->putJson('/api/files/folders/' . $rootId . '/move', ['parent_id' => $childId], $headersA)
             ->assertUnprocessable();
         $this->deleteJson('/api/files/folders/' . $rootId, [], $headersA)->assertStatus(409);
@@ -1206,13 +1209,38 @@ final class FileSecurityTest extends TestCase
             'max_accesses' => null, 'access_count' => 0, 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $this->expectException(\Illuminate\Database\QueryException::class);
-        DB::table('file_share_events')->insert([
-            'tenant_id' => $tenantA->id, 'share_id' => $shareId, 'file_id' => $fileB->id,
+        try {
+            DB::table('file_share_events')->insert([
+                'tenant_id' => $tenantA->id, 'share_id' => $shareId, 'file_id' => $fileB->id,
+                'actor_id' => $ownerA->id, 'event' => 'share.accessed',
+                'ip_hash' => hash('sha256', 'insert-test'), 'context' => json_encode(['scope' => 'view']),
+                'created_at' => now(),
+            ]);
+            $this->fail('The insert guard must reject a share paired with another file.');
+        } catch (\Illuminate\Database\QueryException $exception) {
+            $this->assertStringContainsString('share/file mismatch', $exception->getMessage());
+        }
+
+        $eventId = DB::table('file_share_events')->insertGetId([
+            'tenant_id' => $tenantA->id, 'share_id' => $shareId, 'file_id' => $fileA->id,
             'actor_id' => $ownerA->id, 'event' => 'share.accessed',
-            'ip_hash' => hash('sha256', 'test'), 'context' => json_encode(['scope' => 'view']),
+            'ip_hash' => hash('sha256', 'update-test'), 'context' => json_encode(['scope' => 'view']),
             'created_at' => now(),
         ]);
+
+        try {
+            DB::table('file_share_events')->where('id', $eventId)->update(['tenant_id' => $tenantB->id]);
+            $this->fail('The update guard must reject a share moved to another tenant.');
+        } catch (\Illuminate\Database\QueryException $exception) {
+            $this->assertStringContainsString('share tenant mismatch', $exception->getMessage());
+        }
+
+        try {
+            DB::table('file_share_events')->where('id', $eventId)->update(['file_id' => $fileB->id]);
+            $this->fail('The update guard must reject a share paired with another tenant file.');
+        } catch (\Illuminate\Database\QueryException $exception) {
+            $this->assertStringContainsString('share/file mismatch', $exception->getMessage());
+        }
     }
 
 }
