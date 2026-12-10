@@ -287,7 +287,7 @@ Status labels: **Current foundation** = verified by source inventory on current 
 
 - API PR #247 exact-SHA MySQL/clean-install pass: NOT ESTABLISHED.
 - App PR #150 type-check/build pass: NOT ESTABLISHED.
-- Legacy `arna_core/src/` branches: no current-main exact-SHA verification established by this A2 record.
+- Pre-migration Core-tree branches: no current-main exact-SHA verification established by this A2 record.
 - D12 Treasury: candidate requirements document only; not A1 approved.
 - Production data, bank/provider systems, production migrations, real financial postings and deployment: NOT TESTED / NOT AUTHORIZED.
 
