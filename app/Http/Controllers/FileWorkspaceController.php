@@ -57,6 +57,11 @@ final class FileWorkspaceController extends Controller
         abort_unless($folder, 404);
         $target = \MaaleArna\Arna\Core\Auth\Models\User::query()->findOrFail($data['user_id']);
         abort_unless($target->tenants()->where('tenant_id', $tenant)->exists(), 404);
+        if ($data['enabled']) {
+            // Once restricted, a folder stays restricted even after its last grant is revoked.
+            DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $id)
+                ->update(['acl_enabled' => true, 'updated_at' => now()]);
+        }
         $grant = [
             'tenant_id' => $tenant, 'folder_id' => $id, 'user_id' => $target->id,
             'permission_slug' => $data['permission_slug'], 'granted_by' => $request->user()->id,
@@ -334,12 +339,11 @@ final class FileWorkspaceController extends Controller
 
     private function folderGrantAllowsFolder(object $folder, Request $request, string $permission): bool
     {
-        $acl = DB::table('file_folder_permissions')->where('tenant_id', $folder->tenant_id)
-            ->where('folder_id', $folder->id);
-        if (!$acl->exists()) {
+        if (!$folder->acl_enabled) {
             return true;
         }
-        return $acl->where('user_id', $request->user()->id)
+        return DB::table('file_folder_permissions')->where('tenant_id', $folder->tenant_id)
+            ->where('folder_id', $folder->id)->where('user_id', $request->user()->id)
             ->where('permission_slug', $permission)->exists();
     }
 
@@ -348,12 +352,14 @@ final class FileWorkspaceController extends Controller
         if ($file->folder_id === null) {
             return true;
         }
-        $acl = DB::table('file_folder_permissions')->where('tenant_id', $file->tenant_id)
-            ->where('folder_id', $file->folder_id);
-        if (!$acl->exists()) {
+        $folder = DB::table('file_folders')->where('tenant_id', $file->tenant_id)
+            ->where('id', $file->folder_id)->first();
+        if (!$folder || !$folder->acl_enabled) {
             return true;
         }
-        return $acl->where('user_id', $request->user()->id)->where('permission_slug', $permission)->exists();
+        return DB::table('file_folder_permissions')->where('tenant_id', $file->tenant_id)
+            ->where('folder_id', $file->folder_id)->where('user_id', $request->user()->id)
+            ->where('permission_slug', $permission)->exists();
     }
 
     private function assertFolderGrant(File $file, Request $request, string $permission): void
