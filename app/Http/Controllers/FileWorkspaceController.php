@@ -220,6 +220,17 @@ final class FileWorkspaceController extends Controller
         return response()->json(['success' => true, 'data' => ['id' => $shareId, 'token' => $token, 'scope' => $data['scope'], 'expires_at' => $data['expires_at']] ], 201);
     }
 
+    public function shares(Request $request, int $id): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.share');
+        $file = File::query()->where('tenant_id', $tenant)->findOrFail($id);
+        $this->assertFolderGrant($file, $request, 'file.share');
+        $rows = DB::table('file_shares')->where('tenant_id', $tenant)->where('file_id', $id)
+            ->orderByDesc('created_at')
+            ->get(['id', 'scope', 'expires_at', 'revoked_at', 'max_accesses', 'access_count', 'created_at']);
+        return response()->json(['success' => true, 'data' => $rows]);
+    }
+
     public function revokeShare(Request $request, int $shareId): JsonResponse
     {
         $tenant = $this->tenant($request, 'file.share');
