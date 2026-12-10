@@ -332,7 +332,7 @@ final class FileService
         }
 
         // Metadata-only update
-        $fillable = ['status', 'is_public', 'metadata'];
+        $fillable = ['original_name', 'display_name_am', 'display_name_en', 'status', 'is_public', 'metadata'];
         $changes = [];
         foreach ($fillable as $field) {
             if (array_key_exists($field, $data)) {
@@ -443,7 +443,7 @@ final class FileService
         $file = $this->resolveFile($file, true);
         $user = $user ?? arna_user();
 
-        $this->authorizeAction('file.delete', $file, $user); // or 'file.restore'
+        $this->authorizeAction('file.restore', $file, $user);
 
         if (!$file->trashed()) {
             throw FileException::notDeleted();
@@ -533,6 +533,100 @@ final class FileService
         }
 
         return $query->get();
+    }
+
+    /**
+     * Paginate tenant files using validated, allow-listed filters.
+     *
+     * @param int|string|null $tenantId
+     * @param array<string, mixed> $filters
+     */
+    public function paginateFilesForTenant(
+        int|string|null $tenantId = null,
+        array $filters = []
+    ): LengthAwarePaginator {
+        $tenantId = $tenantId ?? arna_tenant_id();
+        $user = arna_user();
+        $this->authorizeAction('file.view', null, $user, $tenantId);
+
+        return $this->buildTenantFileQuery($tenantId, $filters, false)
+            ->paginate((int) ($filters['per_page'] ?? 20))
+            ->withQueryString();
+    }
+
+    /**
+     * Paginate the current tenant's recoverable, soft-deleted files.
+     *
+     * @param int|string|null $tenantId
+     * @param array<string, mixed> $filters
+     */
+    public function paginateTrashedFilesForTenant(
+        int|string|null $tenantId = null,
+        array $filters = []
+    ): LengthAwarePaginator {
+        $tenantId = $tenantId ?? arna_tenant_id();
+        $user = arna_user();
+        $this->authorizeAction('file.restore', null, $user, $tenantId);
+
+        return $this->buildTenantFileQuery($tenantId, $filters, true)
+            ->onlyTrashed()
+            ->paginate((int) ($filters['per_page'] ?? 20))
+            ->withQueryString();
+    }
+
+    /**
+     * Build a tenant-scoped file query. Sort columns are allow-listed to
+     * prevent user-controlled SQL identifiers; every query remains tenant-bound.
+     *
+     * @param int|string|null $tenantId
+     * @param array<string, mixed> $filters
+     */
+    private function buildTenantFileQuery(
+        int|string|null $tenantId,
+        array $filters,
+        bool $includeTrashed
+    ) {
+        $query = File::query()
+            ->when($includeTrashed, fn ($builder) => $builder->withTrashed())
+            ->where('tenant_id', $tenantId);
+
+        if (isset($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+        if (array_key_exists('is_public', $filters)) {
+            $query->where('is_public', (bool) $filters['is_public']);
+        }
+        if (isset($filters['user_id'])) {
+            $query->where('user_id', $filters['user_id']);
+        }
+        if (isset($filters['mime_type'])) {
+            $query->where('mime_type', $filters['mime_type']);
+        }
+        if (isset($filters['extension'])) {
+            $query->where('extension', strtolower((string) $filters['extension']));
+        }
+        if (isset($filters['search']) && trim((string) $filters['search']) !== '') {
+            $term = trim((string) $filters['search']);
+            $query->where(function ($builder) use ($term): void {
+                $builder->where('original_name', 'like', '%' . addcslashes($term, '%_\\\\') . '%')
+                    ->orWhere('display_name_am', 'like', '%' . addcslashes($term, '%_\\\\') . '%')
+                    ->orWhere('display_name_en', 'like', '%' . addcslashes($term, '%_\\\\') . '%');
+            });
+        }
+        if (isset($filters['date_from'])) {
+            $query->whereDate('created_at', '>=', $filters['date_from']);
+        }
+        if (isset($filters['date_to'])) {
+            $query->whereDate('created_at', '<=', $filters['date_to']);
+        }
+
+        $sortColumns = ['original_name', 'size', 'created_at', 'updated_at', 'mime_type', 'extension'];
+        $orderBy = in_array($filters['order_by'] ?? 'created_at', $sortColumns, true)
+            ? ($filters['order_by'] ?? 'created_at')
+            : 'created_at';
+        $direction = ($filters['order_direction'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+
+        return $query->orderBy($orderBy, $direction)->orderBy('id', 'desc');
     }
 
     /**
