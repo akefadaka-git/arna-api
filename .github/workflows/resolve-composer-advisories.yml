@@ -28,7 +28,7 @@ jobs:
           tools: composer:v2
           coverage: none
       - name: Update only the affected direct dependency graph
-        run: composer update laravel/framework guzzlehttp/guzzle --with-all-dependencies --prefer-dist --no-interaction --no-progress
+        run: composer update laravel/framework guzzlehttp/guzzle --with-all-dependencies --no-security-blocking --prefer-dist --no-interaction --no-progress
       - name: Enforce the Composer advisory gate
         run: composer audit --format=plain
       - name: Commit the generated lockfile
