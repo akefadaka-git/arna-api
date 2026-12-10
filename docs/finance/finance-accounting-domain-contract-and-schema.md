@@ -205,7 +205,7 @@ These are capability identifiers only. The role/position-to-permission and appro
 
 ### Evidence result
 
-- **VERIFIED:** the Library contains draft Governance/ARNA blueprint documents and a large legacy SQL dump; these are useful discovery inputs, not proof of Board adoption or an approved accounting policy.
+- **VERIFIED:** the Library contains draft Governance blueprint documents and a large legacy SQL dump; these are useful discovery inputs, not proof of Board adoption or an approved accounting policy.
 - **VERIFIED:** a separate Finance & Accounting architecture contract exists on `main`; it defines a proposed GL boundary and logical model, but it does not demonstrate implemented GL runtime or approved accounting policy.
 - **MISSING from retrieved evidence:** an approved company accounting-policy document; current adopted Board/General Assembly resolution approving Finance policies; verified legal-entity register and entity-to-tenant mapping; signed opening-trial-balance/cutover pack; approved chart of accounts; signed-off Wallet/Loan/Shareholder event-to-accounting map.
 - **NOT VERIFIED:** accounting basis, fiscal year/period calendar, reporting and functional currencies by legal entity, tax treatment, FX source/rounding, financial approval limits, financial-statement signatories, and consolidation/elimination policy.
@@ -353,7 +353,7 @@ This section supersedes any earlier wording in this companion that does not refl
 | #251 — FIN-02 opening-balance integrity | MERGED | Canonical opening-balance provenance and posting safeguards. Preserve safe-default-empty resolver behavior and explicit posting. |
 | #247 — dimensions/Documents integration | MERGED | Reuse current dimensions, required-dimension enforcement, append-only document references and journal outbox integration. Do not re-port its old branch. |
 | #260 — CoA safeguards/A4 | CLOSED as duplicate (not merged); 283 commits behind / 18 ahead | All 13 changed-file blob SHAs were compared with current main and matched exactly. No unique patch remained to port. The PR was closed to prevent a duplicate/divergent candidate from being merged. |
-| #190 — governance settlement segregation of duties | CLOSED as superseded (not merged); 1,322 commits behind / 9 ahead | Current `arna_core` already has the three dedicated settlement capabilities, route-level permission gates, and authorization regressions. The obsolete `arna_core/src` patch was not ported. The proposed cashier execution grant was excluded. |
+| #190 — governance settlement segregation of duties | CLOSED as superseded (not merged); 1,322 commits behind / 9 ahead | Current `arna_core` already has the three dedicated settlement capabilities, route-level permission gates, and authorization regressions. The obsolete pre-migration Core-tree patch was not ported. The proposed cashier execution grant was excluded. |
 | #30 — this companion A1 | DOCUMENTATION ONLY | Keep subordinate to canonical contract and current implementation. It records decisions and dependencies; it must not create a second schema or policy authority. |
 
 Merged PRs #250, #251 and #247 are the source of truth for their respective integrated capabilities. Historical PR #248 is superseded. PRs #190 and #260 were closed unmerged after current-main reconciliation: #190's required capability gates/tests are present under canonical `arna_core` paths, and all 13 #260 changed-file blobs exactly match current main.
