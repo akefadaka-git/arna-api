@@ -1,0 +1,247 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\\Http\\Controllers;
+
+use Illuminate\\Http\\JsonResponse;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Facades\\Hash;
+use Illuminate\\Support\\Str;
+use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
+use MaaleArna\\Arna\\Core\\Domains\\FileManagement\\Models\\File;
+use Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException;
+
+final class FileWorkspaceController extends Controller
+{
+    public function __construct(private readonly AuthorizationService $authorization) {}
+
+    public function folders(Request $request): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.folder.view');
+        $rows = DB::table('file_folders')->where('tenant_id', $tenant)->orderBy('name')->get();
+        return response()->json(['success' => true, 'data' => $rows]);
+    }
+
+    public function createFolder(Request $request): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.folder.manage');
+        $data = $request->validate(['name' => ['required','string','max:160'], 'parent_id' => ['nullable','integer']]);
+        $parent = null;
+        if (!empty($data['parent_id'])) {
+            $parent = DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $data['parent_id'])->first();
+            abort_unless($parent, 404);
+        }
+        $id = DB::table('file_folders')->insertGetId([
+            'tenant_id' => $tenant, 'parent_id' => $parent?->id, 'name' => trim($data['name']),
+            'created_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->audit($tenant, $request, 'folder.created', null, ['folder_id' => $id, 'parent_id' => $parent?->id]);
+        return response()->json(['success' => true, 'data' => DB::table('file_folders')->where('id', $id)->first()], 201);
+    }
+
+    public function moveFolder(Request $request, int $id): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.folder.manage');
+        $data = $request->validate(['parent_id' => ['nullable','integer']]);
+        $folder = DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $id)->first();
+        abort_unless($folder, 404);
+        $parentId = $data['parent_id'] ?? null;
+        if ($parentId !== null) {
+            $parent = DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $parentId)->first();
+            abort_unless($parent && $parentId !== $id, 422);
+            $cursor = $parent;
+            while ($cursor) {
+                abort_if((int) $cursor->id === $id, 422, 'Folder hierarchy cannot contain a cycle.');
+                $cursor = $cursor->parent_id
+                    ? DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $cursor->parent_id)->first()
+                    : null;
+            }
+        }
+        DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $id)->update(['parent_id' => $parentId, 'updated_at' => now()]);
+        $this->audit($tenant, $request, 'folder.moved', null, ['folder_id' => $id, 'parent_id' => $parentId]);
+        return response()->json(['success' => true]);
+    }
+
+    public function deleteFolder(Request $request, int $id): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.folder.manage');
+        $folder = DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $id)->first();
+        abort_unless($folder, 404);
+        $hasChildren = DB::table('file_folders')->where('tenant_id', $tenant)->where('parent_id', $id)->exists();
+        $hasFiles = File::query()->where('tenant_id', $tenant)->where('folder_id', $id)->exists();
+        abort_if($hasChildren || $hasFiles, 409, 'Folder must be empty before deletion.');
+        DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $id)->delete();
+        $this->audit($tenant, $request, 'folder.deleted', ['folder_id' => $id], null);
+        return response()->json(['success' => true]);
+    }
+
+    public function moveFile(Request $request, int $id): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.update');
+        $file = File::query()->where('tenant_id', $tenant)->findOrFail($id);
+        $data = $request->validate(['folder_id' => ['nullable','integer']]);
+        $folderId = $data['folder_id'] ?? null;
+        if ($folderId !== null) {
+            abort_unless(DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $folderId)->exists(), 404);
+        }
+        $old = $file->folder_id;
+        $file->folder_id = $folderId;
+        $file->save();
+        $this->audit($tenant, $request, 'file.moved', ['folder_id' => $old], ['folder_id' => $folderId], $id);
+        return response()->json(['success' => true, 'data' => ['id' => $id, 'folder_id' => $folderId]]);
+    }
+
+    public function tags(Request $request): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.tag.view');
+        return response()->json(['success' => true, 'data' => DB::table('file_tags')->where('tenant_id', $tenant)->orderBy('name')->get()]);
+    }
+
+    public function createTag(Request $request): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.tag.manage');
+        $data = $request->validate(['name' => ['required','string','max:80'], 'color' => ['nullable','string','max:24']]);
+        $id = DB::table('file_tags')->insertGetId([
+            'tenant_id' => $tenant, 'name' => trim($data['name']), 'color' => $data['color'] ?? null,
+            'created_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->audit($tenant, $request, 'tag.created', null, ['tag_id' => $id]);
+        return response()->json(['success' => true, 'data' => DB::table('file_tags')->where('id', $id)->first()], 201);
+    }
+
+    public function assignTags(Request $request, int $id): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.tag.assign');
+        File::query()->where('tenant_id', $tenant)->findOrFail($id);
+        $data = $request->validate(['tag_ids' => ['required','array','max:50'], 'tag_ids.*' => ['required','integer','distinct']]);
+        $tags = DB::table('file_tags')->where('tenant_id', $tenant)->whereIn('id', $data['tag_ids'])->pluck('id')->all();
+        abort_unless(count($tags) === count($data['tag_ids']), 422, 'One or more tags are outside this tenant.');
+        DB::transaction(function () use ($tenant, $id, $tags, $request): void {
+            DB::table('file_file_tag')->where('tenant_id', $tenant)->where('file_id', $id)->delete();
+            foreach ($tags as $tagId) {
+                DB::table('file_file_tag')->insert([
+                    'tenant_id' => $tenant, 'file_id' => $id, 'tag_id' => $tagId,
+                    'created_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
+        });
+        $this->audit($tenant, $request, 'file.tags_updated', null, ['tag_ids' => $tags], $id);
+        return response()->json(['success' => true, 'data' => ['tag_ids' => $tags]]);
+    }
+
+    public function favorites(Request $request): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.favorite');
+        $ids = DB::table('file_favorites')->where('tenant_id', $tenant)->where('user_id', $request->user()->id)->pluck('file_id');
+        $files = File::query()->where('tenant_id', $tenant)->whereIn('id', $ids)->get();
+        return response()->json(['success' => true, 'data' => $files]);
+    }
+
+    public function toggleFavorite(Request $request, int $id): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.favorite');
+        File::query()->where('tenant_id', $tenant)->findOrFail($id);
+        $query = DB::table('file_favorites')->where('tenant_id', $tenant)->where('user_id', $request->user()->id)->where('file_id', $id);
+        if ($query->exists()) {
+            $query->delete();
+            $active = false;
+        } else {
+            DB::table('file_favorites')->insert([
+                'tenant_id' => $tenant, 'user_id' => $request->user()->id, 'file_id' => $id,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $active = true;
+        }
+        $this->audit($tenant, $request, $active ? 'file.favorited' : 'file.unfavorited', null, ['favorite' => $active], $id);
+        return response()->json(['success' => true, 'data' => ['favorite' => $active]]);
+    }
+
+    public function createShare(Request $request, int $id): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.share');
+        File::query()->where('tenant_id', $tenant)->findOrFail($id);
+        $data = $request->validate([
+            'scope' => ['required','in:view,download'], 'expires_at' => ['required','date','after:now'],
+            'password' => ['nullable','string','min:10','max:200'], 'max_accesses' => ['nullable','integer','min:1','max:10000'],
+        ]);
+        $token = Str::random(64);
+        $shareId = DB::table('file_shares')->insertGetId([
+            'tenant_id' => $tenant, 'file_id' => $id, 'created_by' => $request->user()->id,
+            'token_hash' => hash('sha256', $token), 'scope' => $data['scope'],
+            'expires_at' => $data['expires_at'], 'password_hash' => isset($data['password']) ? Hash::make($data['password']) : null,
+            'max_accesses' => $data['max_accesses'] ?? null, 'access_count' => 0,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->audit($tenant, $request, 'file.share_created', null, ['share_id' => $shareId, 'scope' => $data['scope'], 'expires_at' => $data['expires_at']], $id, $shareId);
+        return response()->json(['success' => true, 'data' => ['id' => $shareId, 'token' => $token, 'scope' => $data['scope'], 'expires_at' => $data['expires_at']] ], 201);
+    }
+
+    public function revokeShare(Request $request, int $shareId): JsonResponse
+    {
+        $tenant = $this->tenant($request, 'file.share');
+        $share = DB::table('file_shares')->where('tenant_id', $tenant)->where('id', $shareId)->first();
+        abort_unless($share, 404);
+        DB::table('file_shares')->where('tenant_id', $tenant)->where('id', $shareId)->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
+        $this->audit($tenant, $request, 'file.share_revoked', null, ['share_id' => $shareId], $share->file_id, $shareId);
+        return response()->json(['success' => true]);
+    }
+
+    public function publicShare(Request $request, string $token): JsonResponse
+    {
+        $share = $this->resolveShare($token, $request);
+        abort_unless($share->scope === 'view', 403);
+        $file = File::query()->where('tenant_id', $share->tenant_id)->findOrFail($share->file_id);
+        return response()->json(['success' => true, 'data' => [
+            'id' => $file->id, 'name' => $file->display_name, 'mime_type' => $file->mime_type,
+            'size' => $file->size, 'created_at' => $file->created_at?->toIso8601String(),
+        ]]);
+    }
+
+    public function publicShareDownload(Request $request, string $token)
+    {
+        $share = $this->resolveShare($token, $request);
+        abort_unless($share->scope === 'download', 403);
+        $file = File::query()->where('tenant_id', $share->tenant_id)->findOrFail($share->file_id);
+        return app(\\MaaleArna\\Arna\\Core\\Domains\\FileManagement\\Services\\FileService::class)->download($file, null);
+    }
+
+    private function resolveShare(string $token, Request $request): object
+    {
+        $share = DB::table('file_shares')->where('token_hash', hash('sha256', $token))->first();
+        abort_unless($share && !$share->revoked_at && now()->lt($share->expires_at), 404);
+        abort_if($share->max_accesses !== null && $share->access_count >= $share->max_accesses, 410);
+        if ($share->password_hash !== null) {
+            abort_unless(is_string($request->input('password')) && Hash::check($request->input('password'), $share->password_hash), 403);
+        }
+        DB::table('file_shares')->where('id', $share->id)->increment('access_count');
+        DB::table('file_share_events')->insert([
+            'tenant_id' => $share->tenant_id, 'share_id' => $share->id, 'file_id' => $share->file_id,
+            'actor_id' => null, 'event' => 'share.accessed',
+            'ip_hash' => hash('sha256', (string) $request->ip()), 'context' => json_encode(['scope' => $share->scope]),
+            'created_at' => now(),
+        ]);
+        return $share;
+    }
+
+    private function tenant(Request $request, string $permission): int|string
+    {
+        $user = $request->user();
+        abort_unless($user, 401);
+        $tenant = arna_tenant_id();
+        abort_unless($tenant, 403);
+        $this->authorization->requirePermission(user: $user, permissionSlug: $permission, tenantId: $tenant);
+        return $tenant;
+    }
+
+    private function audit(int|string $tenant, Request $request, string $event, ?array $old = null, ?array $new = null, ?int $fileId = null, ?int $shareId = null): void
+    {
+        DB::table('file_share_events')->insert([
+            'tenant_id' => $tenant, 'share_id' => $shareId, 'file_id' => $fileId,
+            'actor_id' => $request->user()?->id, 'event' => $event,
+            'ip_hash' => hash('sha256', (string) $request->ip()),
+            'context' => json_encode(['old' => $old, 'new' => $new]), 'created_at' => now(),
+        ]);
+    }
+}
