@@ -628,10 +628,11 @@ final class FileService
         if ($user !== null) {
             $query->where(function ($access) use ($tenantId, $user): void {
                 $access->whereNull('folder_id')
-                    ->orWhereNotExists(function ($acl) use ($tenantId): void {
-                        $acl->selectRaw('1')->from('file_folder_permissions as ffp')
-                            ->whereColumn('ffp.folder_id', 'files.folder_id')
-                            ->where('ffp.tenant_id', $tenantId);
+                    ->orWhereExists(function ($folder) use ($tenantId): void {
+                        $folder->selectRaw('1')->from('file_folders as ff')
+                            ->whereColumn('ff.id', 'files.folder_id')
+                            ->where('ff.tenant_id', $tenantId)
+                            ->where('ff.acl_enabled', false);
                     })
                     ->orWhereExists(function ($acl) use ($tenantId, $user): void {
                         $acl->selectRaw('1')->from('file_folder_permissions as ffp')
@@ -1014,11 +1015,12 @@ final class FileService
         // A folder becomes ACL-managed once explicit grants exist. In that
         // mode, tenant-wide permissions alone cannot bypass folder restrictions.
         if ($file !== null && $file->folder_id !== null) {
-            $folderHasAcl = DB::table('file_folder_permissions')
+            $folderIsRestricted = DB::table('file_folders')
                 ->where('tenant_id', $tenantId)
-                ->where('folder_id', $file->folder_id)
+                ->where('id', $file->folder_id)
+                ->where('acl_enabled', true)
                 ->exists();
-            if ($folderHasAcl) {
+            if ($folderIsRestricted) {
                 $folderAllowsAction = DB::table('file_folder_permissions')
                     ->where('tenant_id', $tenantId)
                     ->where('folder_id', $file->folder_id)
