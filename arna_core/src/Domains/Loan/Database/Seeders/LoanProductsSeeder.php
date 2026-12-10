@@ -120,7 +120,7 @@ final class LoanProductsSeeder extends Seeder
             $this->command->info(sprintf(
                 'LoanProductsSeeder: tenant #%d (%s) — %d product(s) created, %d preserved.',
                 $tenant->id,
-                $tenant->slug ?? $tenant->name ?? '—',
+                $tenant->display_name,
                 $created,
                 $preserved,
             ));
