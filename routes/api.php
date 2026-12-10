@@ -282,13 +282,13 @@ Route::post('/verify-email/resend', [AuthController::class, 'resendVerificationE
     ->name('api.auth.verify-email.resend');
 
 // Secure file shares are bearer-token capabilities; raw tokens are never stored.
-Route::get('/public/file-shares/{token}', [\\App\\Http\\Controllers\\FileWorkspaceController::class, 'publicShare'])
+Route::get('/public/file-shares/{token}', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShare'])
     ->middleware('throttle:20,1')->name('api.public.file-shares.show');
-Route::post('/public/file-shares/{token}', [\\App\\Http\\Controllers\\FileWorkspaceController::class, 'publicShare'])
+Route::post('/public/file-shares/{token}', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShare'])
     ->middleware('throttle:20,1')->name('api.public.file-shares.access');
-Route::post('/public/file-shares/{token}/download', [\\App\\Http\\Controllers\\FileWorkspaceController::class, 'publicShareDownload'])
+Route::post('/public/file-shares/{token}/download', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShareDownload'])
     ->middleware('throttle:10,1')->name('api.public.file-shares.download-password');
-Route::get('/public/file-shares/{token}/download', [\\App\\Http\\Controllers\\FileWorkspaceController::class, 'publicShareDownload'])
+Route::get('/public/file-shares/{token}/download', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShareDownload'])
     ->middleware('throttle:10,1')->name('api.public.file-shares.download');
 
 // =============================================================================
@@ -821,7 +821,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
             ->name('versions');
 
         // Tenant workspace organization, metadata and capability sharing.
-        $workspace = \\App\\Http\\Controllers\\FileWorkspaceController::class;
+        $workspace = \App\Http\Controllers\FileWorkspaceController::class;
         Route::get('/folders', [$workspace, 'folders'])->name('folders.index');
         Route::post('/folders', [$workspace, 'createFolder'])->name('folders.store');
         Route::put('/folders/{id}/permissions', [$workspace, 'setFolderPermission'])->whereNumber('id')->name('folders.permissions');
