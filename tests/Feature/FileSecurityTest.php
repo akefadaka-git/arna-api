@@ -639,4 +639,35 @@ final class FileSecurityTest extends TestCase
     }
 
 
+
+    #[Test]
+    public function tenant_storage_summary_separates_active_and_recoverable_files(): void
+    {
+        ['user' => $user, 'tenant' => $tenant] = $this->createUserWithPermissions([
+            'file.upload', 'file.view', 'file.delete',
+        ]);
+        $this->actingAs($user, 'sanctum');
+
+        $active = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('active.pdf', 12, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $user
+        );
+        $trashed = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('trashed.pdf', 8, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $user
+        );
+        $this->fileService->delete($trashed, $user);
+
+        $summary = $this->fileService->getStorageSummaryForTenant($tenant->id);
+
+        $this->assertSame(1, $summary['active_files']);
+        $this->assertSame(1, $summary['trashed_files']);
+        $this->assertSame((int) $active->size, $summary['active_bytes']);
+        $this->assertSame((int) $trashed->size, $summary['trashed_bytes']);
+        $this->assertSame('application/pdf', $summary['by_mime_type'][0]['mime_type']);
+    }
+
+
 }
