@@ -21,11 +21,11 @@ No code was changed for these findings. No test was executed. The recommended ne
 
 All links below point to the same baseline commit, `1ef479898975f9cdab23d94ca7d4af739ba08797`.
 
-- [LoanRepaymentService.php](https://github.com/akeayu/arna-api/blob/1ef479898975f9cdab23d94ca7d4af739ba08797/arna_core/src/Domains/Loan/Services/LoanRepaymentService.php)
-- [LoanRepaymentController.php](https://github.com/akeayu/arna-api/blob/1ef479898975f9cdab23d94ca7d4af739ba08797/arna_core/src/Domains/Loan/Http/Controllers/LoanRepaymentController.php)
-- [StoreRepaymentRequest.php](https://github.com/akeayu/arna-api/blob/1ef479898975f9cdab23d94ca7d4af739ba08797/arna_core/src/Domains/Loan/Http/Requests/StoreRepaymentRequest.php)
-- [PaymentService.php](https://github.com/akeayu/arna-api/blob/1ef479898975f9cdab23d94ca7d4af739ba08797/arna_core/src/Domains/Wallet/Services/PaymentService.php)
-- [AllocationService.php](https://github.com/akeayu/arna-api/blob/1ef479898975f9cdab23d94ca7d4af739ba08797/arna_core/src/Domains/Wallet/Services/AllocationService.php)
+- `LoanRepaymentService.php`
+- `LoanRepaymentController.php`
+- `StoreRepaymentRequest.php`
+- `PaymentService.php`
+- `AllocationService.php`
 
 ## 3. Finding LRP-01 — stale loan read and lost update risk
 
