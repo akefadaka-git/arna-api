@@ -424,7 +424,7 @@ final class FileController extends Controller
             'extension' => ['sometimes', 'string', 'max:20'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'page' => ['sometimes', 'integer', 'min:1'],
-            'order_by' => ['sometimes', 'string', 'in:original_name,size,created_at,updated_at'],
+            'order_by' => ['sometimes', 'string', 'in:original_name,size,created_at,updated_at,mime_type,extension'],
             'order_direction' => ['sometimes', 'string', 'in:asc,desc'],
         ]);
         $files = $this->fileService->paginateTrashedFilesForTenant(
