@@ -37,6 +37,25 @@ final class AccountProfilePreferencesSecurityTest extends TestCase
         ]);
     }
 
+    public function test_profile_read_returns_the_editable_bilingual_name_and_address_fields(): void
+    {
+        $user = User::factory()->create([
+            'first_name_am' => 'አከፋ',
+            'first_name_en' => 'Akefa',
+            'father_name_am' => 'ዳካ',
+            'father_name_en' => 'Daka',
+            'address' => 'Maale',
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/profile')
+            ->assertOk()
+            ->assertJsonPath('data.first_name_am', 'አከፋ')
+            ->assertJsonPath('data.first_name_en', 'Akefa')
+            ->assertJsonPath('data.father_name_am', 'ዳካ')
+            ->assertJsonPath('data.address', 'Maale');
+    }
+
     public function test_profile_update_rejects_login_identifiers_and_empty_payloads(): void
     {
         $user = User::factory()->create(['email' => 'profile@example.test']);
