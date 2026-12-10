@@ -157,6 +157,28 @@ final class FileController extends Controller
     }
 
     /**
+     * Return tenant-scoped storage usage analytics.
+     */
+    public function storageSummary(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (!$user) {
+            throw FileException::authRequired();
+        }
+
+        $this->authorizationService->requirePermission(
+            user: $user,
+            permissionSlug: 'file.view',
+            tenantId: arna_tenant_id()
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->fileService->getStorageSummaryForTenant(arna_tenant_id()),
+        ]);
+    }
+
+    /**
      * Get file metadata.
      */
     public function show(Request $request, int|string $id): JsonResponse
