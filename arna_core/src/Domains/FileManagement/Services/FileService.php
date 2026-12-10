@@ -614,6 +614,26 @@ final class FileService
             ->when($includeTrashed, fn ($builder) => $builder->withTrashed())
             ->where('tenant_id', $tenantId);
 
+        // Hide files in ACL-managed folders unless this user has an explicit
+        // view grant for that folder. Unmanaged folders retain tenant ACL behavior.
+        if ($user !== null) {
+            $query->where(function ($access) use ($tenantId, $user): void {
+                $access->whereNull('folder_id')
+                    ->orWhereNotExists(function ($acl) use ($tenantId): void {
+                        $acl->selectRaw('1')->from('file_folder_permissions as ffp')
+                            ->whereColumn('ffp.folder_id', 'files.folder_id')
+                            ->where('ffp.tenant_id', $tenantId);
+                    })
+                    ->orWhereExists(function ($acl) use ($tenantId, $user): void {
+                        $acl->selectRaw('1')->from('file_folder_permissions as ffp')
+                            ->whereColumn('ffp.folder_id', 'files.folder_id')
+                            ->where('ffp.tenant_id', $tenantId)
+                            ->where('ffp.user_id', $user->id)
+                            ->where('ffp.permission_slug', 'file.view');
+                    });
+            });
+        }
+
         if (isset($filters['status'])) {
             $query->where('status', $filters['status']);
         }
@@ -980,6 +1000,30 @@ final class FileService
                 FileException::ERROR_FILE_ACCESS_DENIED,
                 403
             );
+        }
+
+        // A folder becomes ACL-managed once explicit grants exist. In that
+        // mode, tenant-wide permissions alone cannot bypass folder restrictions.
+        if ($file !== null && $file->folder_id !== null) {
+            $folderHasAcl = DB::table('file_folder_permissions')
+                ->where('tenant_id', $tenantId)
+                ->where('folder_id', $file->folder_id)
+                ->exists();
+            if ($folderHasAcl) {
+                $folderAllowsAction = DB::table('file_folder_permissions')
+                    ->where('tenant_id', $tenantId)
+                    ->where('folder_id', $file->folder_id)
+                    ->where('user_id', $user->id)
+                    ->where('permission_slug', $permissionSlug)
+                    ->exists();
+                if (!$folderAllowsAction) {
+                    throw new FileException(
+                        "Folder access does not grant '$permissionSlug'.",
+                        FileException::ERROR_FILE_ACCESS_DENIED,
+                        403
+                    );
+                }
+            }
         }
     }
 
