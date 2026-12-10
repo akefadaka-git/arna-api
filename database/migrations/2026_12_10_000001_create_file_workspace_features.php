@@ -21,6 +21,18 @@ return new class extends Migration
             $table->unique(['tenant_id', 'parent_id', 'name'], 'file_folders_tenant_parent_name_unique');
         });
 
+        Schema::create('file_folder_permissions', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
+            $table->foreignId('folder_id')->constrained('file_folders')->cascadeOnDelete();
+            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->string('permission_slug', 64);
+            $table->foreignId('granted_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamps();
+            $table->unique(['folder_id', 'user_id', 'permission_slug'], 'file_folder_user_permission_unique');
+            $table->index(['tenant_id', 'user_id', 'permission_slug']);
+        });
+
         Schema::table('files', function (Blueprint $table): void {
             $table->foreignId('folder_id')->nullable()->after('tenant_id')
                 ->constrained('file_folders')->nullOnDelete();
@@ -91,6 +103,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('file_share_events');
+        Schema::dropIfExists('file_folder_permissions');
         Schema::dropIfExists('file_shares');
         Schema::dropIfExists('file_favorites');
         Schema::dropIfExists('file_file_tag');
