@@ -99,7 +99,6 @@ final class AccountProfilePreferencesSecurityTest extends TestCase
         Config::set('session.driver', 'file');
         $user = User::factory()->create([
             'password' => Hash::make('OldPass123!'),
-            'must_change_password' => false,
         ]);
         $token = $user->createToken('account-password-change');
 
