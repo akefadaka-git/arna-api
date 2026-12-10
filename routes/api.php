@@ -786,6 +786,10 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::put('/{id}', [FileController::class, 'update'])
             ->name('update');
 
+        /** Upload a replacement binary as a new immutable version. */
+        Route::post('/{id}/versions', [FileController::class, 'createVersion'])
+            ->name('versions.create');
+
         /** Soft delete a file (recoverable). */
         Route::delete('/{id}', [FileController::class, 'destroy'])
             ->name('destroy');
