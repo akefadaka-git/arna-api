@@ -989,4 +989,89 @@ final class FileSecurityTest extends TestCase
         });
     }
 
+
+    #[Test]
+    public function file_listing_requires_file_list_in_addition_to_file_view(): void
+    {
+        ['user' => $reader, 'tenant' => $tenant] = $this->createUserWithPermissions(['file.view']);
+
+        $response = $this->actingAs($reader, 'sanctum')->getJson('/api/files', [
+            'X-Tenant-ID' => (string) $tenant->id,
+        ]);
+
+        $response->assertForbidden();
+    }
+
+    #[Test]
+    public function version_creation_cannot_cross_the_active_tenant_context(): void
+    {
+        $tenantA = Tenant::factory()->create();
+        $tenantB = Tenant::factory()->create();
+        $user = User::factory()->create();
+        $user->tenants()->attach([$tenantA->id, $tenantB->id]);
+        foreach (['file.upload', 'file.view', 'file.update'] as $permission) {
+            $this->givePermission($user, $permission);
+        }
+
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('tenant-b-original.pdf', 10, 'application/pdf'),
+            tenantId: $tenantB->id,
+            user: $user
+        );
+
+        $response = $this->actingAs($user, 'sanctum')->post(
+            '/api/files/' . $file->id . '/versions',
+            ['file' => UploadedFile::fake()->create('tenant-b-replacement.pdf', 12, 'application/pdf')],
+            ['X-Tenant-ID' => (string) $tenantA->id]
+        );
+
+        $response->assertNotFound();
+        $this->assertSame(1, DB::table('files')->where('tenant_id', $tenantB->id)->count());
+    }
+
+    #[Test]
+    public function password_protected_download_share_requires_post_and_counts_only_valid_access(): void
+    {
+        ['user' => $owner, 'tenant' => $tenant] = $this->createUserWithPermissions(['file.upload']);
+        $this->actingAs($owner, 'sanctum');
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('password-download.pdf', 10, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $owner
+        );
+        Storage::disk($file->disk)->put($file->path, 'secure-download-content');
+
+        $token = str_repeat('d', 64);
+        $shareId = DB::table('file_shares')->insertGetId([
+            'tenant_id' => $tenant->id, 'file_id' => $file->id, 'created_by' => $owner->id,
+            'token_hash' => hash('sha256', $token), 'scope' => 'download',
+            'expires_at' => now()->addHour(), 'password_hash' => Hash::make('CorrectPass123'),
+            'max_accesses' => 1, 'access_count' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $controller = app(FileWorkspaceController::class);
+
+        foreach ([
+            Request::create('/share/download', 'GET'),
+            Request::create('/share/download', 'POST', ['password' => 'WrongPass123']),
+        ] as $request) {
+            try {
+                $controller->publicShareDownload($request, $token);
+                $this->fail('A protected download must reject GET and an incorrect password.');
+            } catch (HttpExceptionInterface $exception) {
+                $this->assertSame(403, $exception->getStatusCode());
+            }
+        }
+        $this->assertSame(0, (int) DB::table('file_shares')->where('id', $shareId)->value('access_count'));
+
+        $response = $controller->publicShareDownload(
+            Request::create('/share/download', 'POST', ['password' => 'CorrectPass123']),
+            $token
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('secure-download-content', $response->getContent());
+        $this->assertSame(1, (int) DB::table('file_shares')->where('id', $shareId)->value('access_count'));
+        $this->assertSame(1, DB::table('file_share_events')->where('share_id', $shareId)->count());
+    }
+
 }
