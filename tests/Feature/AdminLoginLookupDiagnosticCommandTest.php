@@ -203,7 +203,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
         ]));
 
         $response->assertOk()
-            ->assertSee('ARNA Temporary Account Recovery')
+            ->assertSee('ARNA | Temporary Account Recovery')
             ->assertHeader('Referrer-Policy', 'no-referrer');
 
         $cacheControl = array_map('trim', explode(',', (string) $response->headers->get('Cache-Control')));
