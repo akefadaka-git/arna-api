@@ -20,7 +20,11 @@ final class FileWorkspaceController extends Controller
     public function folders(Request $request): JsonResponse
     {
         $tenant = $this->tenant($request, 'file.folder.view');
-        $rows = DB::table('file_folders')->where('tenant_id', $tenant)->orderBy('name')->get();
+        // Folder ACLs are folder-local: parent grants do not implicitly grant access
+        // to child folders. Each ACL-managed folder requires its own explicit grant.
+        $rows = DB::table('file_folders')->where('tenant_id', $tenant)->orderBy('name')->get()
+            ->filter(fn (object $folder): bool => $this->folderGrantAllowsFolder($folder, $request, 'file.view'))
+            ->values();
         return response()->json(['success' => true, 'data' => $rows]);
     }
 
@@ -101,10 +105,17 @@ final class FileWorkspaceController extends Controller
         $tenant = $this->tenant($request, 'file.folder.manage');
         $folder = DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $id)->first();
         abort_unless($folder, 404);
-        $hasChildren = DB::table('file_folders')->where('tenant_id', $tenant)->where('parent_id', $id)->exists();
-        $hasFiles = File::query()->where('tenant_id', $tenant)->where('folder_id', $id)->exists();
-        abort_if($hasChildren || $hasFiles, 409, 'Folder must be empty before deletion.');
-        DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $id)->delete();
+        DB::transaction(function () use ($tenant, $id): void {
+            $lockedFolder = DB::table('file_folders')->where('tenant_id', $tenant)
+                ->where('id', $id)->lockForUpdate()->first();
+            abort_unless($lockedFolder, 404);
+            $hasChildren = DB::table('file_folders')->where('tenant_id', $tenant)
+                ->where('parent_id', $id)->lockForUpdate()->exists();
+            $hasFiles = File::withTrashed()->where('tenant_id', $tenant)
+                ->where('folder_id', $id)->lockForUpdate()->exists();
+            abort_if($hasChildren || $hasFiles, 409, 'Folder must be empty before deletion.');
+            DB::table('file_folders')->where('tenant_id', $tenant)->where('id', $id)->delete();
+        });
         $this->audit($tenant, $request, 'folder.deleted', ['folder_id' => $id], null);
         return response()->json(['success' => true]);
     }
@@ -245,42 +256,91 @@ final class FileWorkspaceController extends Controller
 
     public function publicShare(Request $request, string $token): JsonResponse
     {
-        $share = $this->resolveShare($token, $request);
-        abort_unless($share->scope === 'view', 403);
+        $share = $this->resolveShare($token, $request, 'view');
         $file = File::query()->where('tenant_id', $share->tenant_id)->findOrFail($share->file_id);
-        return response()->json(['success' => true, 'data' => [
+        $response = response()->json(['success' => true, 'data' => [
             'id' => $file->id, 'name' => $file->display_name, 'mime_type' => $file->mime_type,
             'size' => $file->size, 'created_at' => $file->created_at?->toIso8601String(),
         ]]);
+        $this->recordShareAccess($share, $token, $request, 'view');
+        return $response;
     }
 
-    public function publicShareDownload(Request $request, string $token)
+    public function publicShareDownload(Request $request, string $token): \Illuminate\Http\Response
     {
-        $share = $this->resolveShare($token, $request);
-        abort_unless($share->scope === 'download', 403);
+        $share = $this->resolveShare($token, $request, 'download');
         $file = File::query()->where('tenant_id', $share->tenant_id)->findOrFail($share->file_id);
-        return \Illuminate\Support\Facades\Storage::disk($file->disk)->download($file->path, basename($file->original_name));
+        $disk = \Illuminate\Support\Facades\Storage::disk($file->disk);
+        abort_unless($disk->exists($file->path), 404, 'Shared file is unavailable.');
+        $content = $disk->get($file->path);
+        abort_if($content === false, 404, 'Shared file is unavailable.');
+
+        $safeFilename = basename(str_replace('\\', '/', $file->original_name));
+        $fallbackFilename = preg_replace('/[^A-Za-z0-9._-]/', '_', Str::ascii($safeFilename)) ?: 'download';
+        $response = response($content, 200, [
+            'Content-Type' => $file->mime_type ?: 'application/octet-stream',
+            'Content-Disposition' => \Symfony\Component\HttpFoundation\HeaderUtils::makeDisposition(
+                \Symfony\Component\HttpFoundation\HeaderUtils::DISPOSITION_ATTACHMENT,
+                $safeFilename,
+                $fallbackFilename
+            ),
+            'Content-Length' => strlen($content),
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+        $this->recordShareAccess($share, $token, $request, 'download');
+        return $response;
     }
 
-    private function resolveShare(string $token, Request $request): object
+    private function resolveShare(string $token, Request $request, string $requiredScope): object
     {
-        return DB::transaction(function () use ($token, $request): object {
-            $share = DB::table('file_shares')->where('token_hash', hash('sha256', $token))
-                ->lockForUpdate()->first();
-            abort_unless($share && !$share->revoked_at && now()->lt($share->expires_at), 404);
-            abort_if($share->max_accesses !== null && $share->access_count >= $share->max_accesses, 410);
-            if ($share->password_hash !== null) {
-                abort_unless($request->isMethod('POST') && is_string($request->input('password')) && Hash::check($request->input('password'), $share->password_hash), 403);
-            }
-            DB::table('file_shares')->where('id', $share->id)->increment('access_count');
+        $share = DB::table('file_shares')->where('token_hash', hash('sha256', $token))->first();
+        abort_unless($share && !$share->revoked_at && now()->lt($share->expires_at), 404);
+        abort_unless($share->scope === $requiredScope, 403);
+        $this->assertSharePassword($share, $request);
+        return $share;
+    }
+
+    private function recordShareAccess(object $share, string $token, Request $request, string $requiredScope): void
+    {
+        DB::transaction(function () use ($share, $token, $request, $requiredScope): void {
+            $locked = DB::table('file_shares')->where('id', $share->id)
+                ->where('token_hash', hash('sha256', $token))->lockForUpdate()->first();
+            abort_unless($locked && !$locked->revoked_at && now()->lt($locked->expires_at), 404);
+            abort_unless($locked->scope === $requiredScope, 403);
+            abort_if($locked->max_accesses !== null && $locked->access_count >= $locked->max_accesses, 410);
+            $this->assertSharePassword($locked, $request);
+
+            DB::table('file_shares')->where('id', $locked->id)->increment('access_count');
             DB::table('file_share_events')->insert([
-                'tenant_id' => $share->tenant_id, 'share_id' => $share->id, 'file_id' => $share->file_id,
+                'tenant_id' => $locked->tenant_id, 'share_id' => $locked->id, 'file_id' => $locked->file_id,
                 'actor_id' => null, 'event' => 'share.accessed',
                 'ip_hash' => hash('sha256', (string) $request->ip()),
-                'context' => json_encode(['scope' => $share->scope]), 'created_at' => now(),
+                'context' => json_encode(['scope' => $requiredScope]), 'created_at' => now(),
             ]);
-            return $share;
         });
+    }
+
+    private function assertSharePassword(object $share, Request $request): void
+    {
+        if ($share->password_hash !== null) {
+            abort_unless(
+                $request->isMethod('POST')
+                    && is_string($request->input('password'))
+                    && Hash::check($request->input('password'), $share->password_hash),
+                403
+            );
+        }
+    }
+
+    private function folderGrantAllowsFolder(object $folder, Request $request, string $permission): bool
+    {
+        $acl = DB::table('file_folder_permissions')->where('tenant_id', $folder->tenant_id)
+            ->where('folder_id', $folder->id);
+        if (!$acl->exists()) {
+            return true;
+        }
+        return $acl->where('user_id', $request->user()->id)
+            ->where('permission_slug', $permission)->exists();
     }
 
     private function folderGrantAllows(File $file, Request $request, string $permission): bool
