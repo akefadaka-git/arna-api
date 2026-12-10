@@ -640,6 +640,41 @@ final class FileService
     }
 
     /**
+     * Summarize active and recoverable file storage for one tenant.
+     *
+     * @return array<string, mixed>
+     */
+    public function getStorageSummaryForTenant(int|string|null $tenantId = null): array
+    {
+        $tenantId = $tenantId ?? arna_tenant_id();
+        $this->authorizeAction('file.view', null, arna_user(), $tenantId);
+
+        $active = File::query()->where('tenant_id', $tenantId);
+        $trashed = File::withTrashed()->where('tenant_id', $tenantId)->onlyTrashed();
+
+        $byMimeType = (clone $active)
+            ->selectRaw("COALESCE(mime_type, 'unknown') as mime_type, COUNT(*) as file_count, COALESCE(SUM(size), 0) as bytes")
+            ->groupBy('mime_type')
+            ->orderByDesc('bytes')
+            ->get()
+            ->map(static fn ($row): array => [
+                'mime_type' => (string) $row->mime_type,
+                'file_count' => (int) $row->file_count,
+                'bytes' => (int) $row->bytes,
+            ])
+            ->values()
+            ->all();
+
+        return [
+            'active_files' => (clone $active)->count(),
+            'active_bytes' => (int) (clone $active)->sum('size'),
+            'trashed_files' => (clone $trashed)->count(),
+            'trashed_bytes' => (int) (clone $trashed)->sum('size'),
+            'by_mime_type' => $byMimeType,
+        ];
+    }
+
+    /**
      * Get the latest version of a file.
      *
      * @param int|string $fileId The original file ID.
