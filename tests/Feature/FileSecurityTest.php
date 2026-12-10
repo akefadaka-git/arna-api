@@ -547,4 +547,88 @@ final class FileSecurityTest extends TestCase
             $reflection->invoke($this->fileService, 'file.download', $file, $user);
         });
     }
+
+    #[Test]
+    public function tenant_file_listing_supports_search_and_real_pagination(): void
+    {
+        ['user' => $user, 'tenant' => $tenant] = $this->createUserWithPermissions(['file.upload', 'file.view']);
+        $this->actingAs($user, 'sanctum');
+
+        foreach (['invoice-january.pdf', 'invoice-february.pdf', 'minutes.pdf'] as $name) {
+            $this->fileService->upload(
+                uploadedFile: UploadedFile::fake()->create($name, 10, 'application/pdf'),
+                tenantId: $tenant->id,
+                user: $user
+            );
+        }
+
+        $page = $this->fileService->paginateFilesForTenant($tenant->id, [
+            'search' => 'invoice',
+            'per_page' => 1,
+            'order_by' => 'original_name',
+            'order_direction' => 'asc',
+        ]);
+
+        $this->assertSame(2, $page->total());
+        $this->assertSame(1, $page->perPage());
+        $this->assertSame(2, $page->lastPage());
+        $this->assertSame('invoice-february.pdf', $page->items()[0]->original_name);
+    }
+
+    #[Test]
+    public function recycle_bin_is_tenant_scoped_and_restore_uses_its_own_permission(): void
+    {
+        ['user' => $user, 'tenant' => $tenant] = $this->createUserWithPermissions([
+            'file.upload', 'file.view', 'file.delete', 'file.restore',
+        ]);
+        $this->actingAs($user, 'sanctum');
+
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('recoverable.pdf', 10, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $user
+        );
+        $this->fileService->delete($file, $user);
+
+        $trash = $this->fileService->paginateTrashedFilesForTenant($tenant->id, ['per_page' => 10]);
+        $this->assertSame(1, $trash->total());
+        $this->assertSame($file->id, $trash->items()[0]->id);
+
+        $restored = $this->fileService->restore($file->id, $user);
+        $this->assertNull($restored->deleted_at);
+        $this->assertDatabaseHas('files', ['id' => $file->id, 'deleted_at' => null]);
+    }
+
+    #[Test]
+    public function recycle_bin_rejects_users_without_restore_permission(): void
+    {
+        ['user' => $user, 'tenant' => $tenant] = $this->createUserWithPermissions(['file.upload', 'file.view']);
+        $this->actingAs($user, 'sanctum');
+
+        $this->assertFileException(403, function () use ($tenant): void {
+            $this->fileService->paginateTrashedFilesForTenant($tenant->id);
+        });
+    }
+
+    #[Test]
+    public function file_metadata_rename_preserves_the_stored_binary_path(): void
+    {
+        ['user' => $user, 'tenant' => $tenant] = $this->createUserWithPermissions(['file.upload', 'file.update']);
+        $this->actingAs($user, 'sanctum');
+
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('original.pdf', 10, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $user
+        );
+        $storedPath = $file->path;
+
+        $renamed = $this->fileService->update($file, ['original_name' => 'renamed.pdf'], user: $user);
+
+        $this->assertSame('renamed.pdf', $renamed->original_name);
+        $this->assertSame($storedPath, $renamed->path);
+        $this->assertTrue(Storage::disk('local')->exists($storedPath));
+    }
+
+
 }
