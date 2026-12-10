@@ -45,7 +45,7 @@ The Phase 1 baseline is **frozen**, and business-domain development may begin.
 
 This revision corrects a **documentation error** about migration location.
 The previous version stated that all migrations live under
-`arna_core/src/Migrations/`. In fact, the working migrations — the ones
+the former Core migration directory. In fact, the working migrations — the ones
 that were actually run to produce the verified schema — live flat in
 `api.maalearna.com.et/database/migrations/`.
 
@@ -137,7 +137,7 @@ ignored, regardless of how many paths are registered via
 `loadMigrationsFrom()`.
 
 > The earlier v2.1.0 statement that migrations live under
-> `arna_core/src/Migrations/` was incorrect. The working migrations — the
+> the former Core migration directory was incorrect. The working migrations — the
 > ones that produced the verified schema — have always been in
 > `database/migrations/`.
 
@@ -344,7 +344,7 @@ API error contract & production non-leakage	ApiErrorContractTest
 The Phase 1.5 gate surfaced eight real bugs that would otherwise have
 propagated into Phase 2. All are now fixed and verified by the test suite.
 #	Bug	Root cause	Fix file
-1	Migrations not discovered on Plesk	Laravel's migrator uses glob($path.'/*_*.php'), which does not scan subdirectories — so arna_core/src/Migrations/ subfolders were silently ignored	Migrations moved flat into database/migrations/
+1	Migrations not discovered on Plesk	Laravel's migrator uses glob($path.'/*_*.php'), which does not scan subdirectories — so former Core migration subfolders were silently ignored	Migrations moved flat into database/migrations/
 2	TenantMembershipMiddleware returned raw JSON, bypassing the canonical envelope	The middleware built its own response instead of throwing	TenantMembershipMiddleware.php
 3	AuthorizationMiddleware had a 4-arg signature incompatible with Laravel's single-parameter route middleware aliases	Signature was handle(Request, Closure, string, string)	AuthorizationMiddleware.php
 4	AuthorizationFailureEvent was dispatched via ::dispatch(), which Laravel treats as constructor arguments	event() helper is the correct pattern for a pre-constructed instance	AuthorizationMiddleware.php
