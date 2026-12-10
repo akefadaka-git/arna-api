@@ -563,7 +563,7 @@ final class FileService
         $user = arna_user();
         $this->authorizeAction('file.view', null, $user, $tenantId);
 
-        return $this->buildTenantFileQuery($tenantId, $filters, false)
+        return $this->buildTenantFileQuery($tenantId, $filters, false, $user)
             ->paginate(
                 (int) ($filters['per_page'] ?? 20),
                 ['*'],
@@ -587,7 +587,7 @@ final class FileService
         $user = arna_user();
         $this->authorizeAction('file.restore', null, $user, $tenantId);
 
-        return $this->buildTenantFileQuery($tenantId, $filters, true)
+        return $this->buildTenantFileQuery($tenantId, $filters, true, $user)
             ->onlyTrashed()
             ->paginate(
                 (int) ($filters['per_page'] ?? 20),
@@ -608,7 +608,8 @@ final class FileService
     private function buildTenantFileQuery(
         int|string|null $tenantId,
         array $filters,
-        bool $includeTrashed
+        bool $includeTrashed,
+        ?User $user
     ) {
         $query = File::query()
             ->when($includeTrashed, fn ($builder) => $builder->withTrashed())
