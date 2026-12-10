@@ -31,8 +31,24 @@ final class CorporateSitePublishingTest extends TestCase
 
     public function test_platform_admin_corporate_content_permission_seeder_is_narrow_and_idempotent(): void
     {
-        $platformAdmin = Role::factory()->create(['slug' => 'platform_admin']);
-        $otherRole = Role::factory()->create(['slug' => 'other_admin']);
+        $platformAdmin = Role::query()->create([
+            'name_am' => 'የመድረክ አስተዳዳሪ',
+            'name_en' => 'Platform administrator',
+            'slug' => 'platform_admin',
+            'scope' => 'platform',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $otherRole = Role::query()->create([
+            'name_am' => 'ሌላ አስተዳዳሪ',
+            'name_en' => 'Other administrator',
+            'slug' => 'other_admin',
+            'scope' => 'platform',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
         $permission = Permission::query()->create([
             'name_am' => 'ይፋዊ ይዘት መገምገምና ማተም',
             'name_en' => 'Review and publish public content',
