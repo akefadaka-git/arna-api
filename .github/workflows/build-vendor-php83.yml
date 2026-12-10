@@ -80,6 +80,7 @@ jobs:
           set -euo pipefail
           printf 'source_sha=%s\nphp_runtime=8.3\n' "$SOURCE_SHA" > artifact/RELEASE_SOURCE.txt
           sha256sum composer.lock > artifact/COMPOSER_LOCK_SHA256.txt
+          (cd artifact && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 
       - name: Publish exact-SHA vendor directory as ZIP artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
