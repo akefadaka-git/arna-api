@@ -550,7 +550,12 @@ final class FileService
         $this->authorizeAction('file.view', null, $user, $tenantId);
 
         return $this->buildTenantFileQuery($tenantId, $filters, false)
-            ->paginate((int) ($filters['per_page'] ?? 20))
+            ->paginate(
+                (int) ($filters['per_page'] ?? 20),
+                ['*'],
+                'page',
+                max(1, (int) ($filters['page'] ?? 1))
+            )
             ->withQueryString();
     }
 
