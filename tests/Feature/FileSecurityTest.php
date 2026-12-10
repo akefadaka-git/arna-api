@@ -1074,4 +1074,142 @@ final class FileSecurityTest extends TestCase
         $this->assertSame(1, DB::table('file_share_events')->where('share_id', $shareId)->count());
     }
 
+
+    #[Test]
+    public function file_workspace_management_routes_cover_lifecycle_and_reject_cross_tenant_resources(): void
+    {
+        $tenantA = Tenant::factory()->create();
+        $tenantB = Tenant::factory()->create();
+        $permissions = [
+            'file.upload', 'file.view', 'file.update', 'file.folder.view', 'file.folder.manage',
+            'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
+        ];
+        ['user' => $ownerA] = $this->createUserWithPermissions($permissions, $tenantA);
+        ['user' => $ownerB] = $this->createUserWithPermissions($permissions, $tenantB);
+        $fileA = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('workspace-a.pdf', 12, 'application/pdf'),
+            tenantId: $tenantA->id,
+            user: $ownerA
+        );
+        $fileB = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('workspace-b.pdf', 12, 'application/pdf'),
+            tenantId: $tenantB->id,
+            user: $ownerB
+        );
+        $headersA = ['X-Tenant-ID' => (string) $tenantA->id];
+        $headersB = ['X-Tenant-ID' => (string) $tenantB->id];
+
+        $this->actingAs($ownerA, 'sanctum');
+        $root = $this->postJson('/api/files/folders', ['name' => 'Workspace root'], $headersA)
+            ->assertCreated()->assertJsonPath('data.name', 'Workspace root');
+        $rootId = (int) $root->json('data.id');
+        $child = $this->postJson('/api/files/folders', ['name' => 'Workspace child', 'parent_id' => $rootId], $headersA)
+            ->assertCreated();
+        $childId = (int) $child->json('data.id');
+
+        $this->getJson('/api/files/folders', $headersA)
+            ->assertOk()->assertJsonFragment(['id' => $rootId])->assertJsonFragment(['id' => $childId]);
+        $this->putJson('/api/files/folders/' . $rootId . '/move', ['parent_id' => $childId], $headersA)
+            ->assertUnprocessable();
+        $this->deleteJson('/api/files/folders/' . $rootId, [], $headersA)->assertStatus(409);
+
+        $this->putJson('/api/files/' . $fileA->id . '/folder', ['folder_id' => $childId], $headersA)
+            ->assertOk()->assertJsonPath('data.folder_id', $childId);
+        $this->deleteJson('/api/files/folders/' . $childId, [], $headersA)->assertStatus(409);
+        $this->putJson('/api/files/' . $fileA->id . '/folder', ['folder_id' => null], $headersA)
+            ->assertOk()->assertJsonPath('data.folder_id', null);
+        $this->deleteJson('/api/files/folders/' . $childId, [], $headersA)->assertOk();
+        $this->deleteJson('/api/files/folders/' . $rootId, [], $headersA)->assertOk();
+
+        $tag = $this->postJson('/api/files/tags', ['name' => 'Contract'], $headersA)
+            ->assertCreated()->assertJsonPath('data.name', 'Contract');
+        $tagId = (int) $tag->json('data.id');
+        $this->getJson('/api/files/tags', $headersA)->assertOk()->assertJsonFragment(['id' => $tagId]);
+        $this->putJson('/api/files/' . $fileA->id . '/tags', ['tag_ids' => [$tagId]], $headersA)
+            ->assertOk()->assertJsonPath('data.tag_ids.0', $tagId);
+
+        $this->putJson('/api/files/' . $fileA->id . '/favorite', [], $headersA)
+            ->assertOk()->assertJsonPath('data.favorite', true);
+        $this->getJson('/api/files/favorites', $headersA)
+            ->assertOk()->assertJsonFragment(['id' => $fileA->id]);
+        $this->putJson('/api/files/' . $fileA->id . '/favorite', [], $headersA)
+            ->assertOk()->assertJsonPath('data.favorite', false);
+
+        $share = $this->postJson('/api/files/' . $fileA->id . '/shares', [
+            'scope' => 'view', 'expires_at' => now()->addDay()->toIso8601String(), 'max_accesses' => 3,
+        ], $headersA)->assertCreated();
+        $shareId = (int) $share->json('data.id');
+        $this->assertNotEmpty($share->json('data.token'));
+        $this->getJson('/api/files/' . $fileA->id . '/shares', $headersA)
+            ->assertOk()->assertJsonFragment(['id' => $shareId]);
+        $this->deleteJson('/api/files/shares/' . $shareId, [], $headersA)->assertOk();
+        $this->assertNotNull(DB::table('file_shares')->where('id', $shareId)->value('revoked_at'));
+
+        $shareEvent = DB::table('file_share_events')->where('share_id', $shareId)->whereNotNull('file_id')->first();
+        $this->assertNotNull($shareEvent);
+        $this->assertSame((int) $tenantA->id, (int) $shareEvent->tenant_id);
+        $this->assertSame((int) $fileA->id, (int) $shareEvent->file_id);
+
+        $tagB = $this->actingAs($ownerB, 'sanctum')
+            ->postJson('/api/files/tags', ['name' => 'Tenant B only'], $headersB)
+            ->assertCreated();
+        $tagBId = (int) $tagB->json('data.id');
+        $shareB = $this->postJson('/api/files/' . $fileB->id . '/shares', [
+            'scope' => 'view', 'expires_at' => now()->addDay()->toIso8601String(),
+        ], $headersB)->assertCreated();
+        $shareBId = (int) $shareB->json('data.id');
+        $folderB = $this->postJson('/api/files/folders', ['name' => 'Tenant B folder'], $headersB)
+            ->assertCreated();
+        $folderBId = (int) $folderB->json('data.id');
+
+        $this->actingAs($ownerA, 'sanctum');
+        $this->putJson('/api/files/' . $fileB->id . '/folder', ['folder_id' => null], $headersA)->assertNotFound();
+        $this->putJson('/api/files/' . $fileA->id . '/tags', ['tag_ids' => [$tagBId]], $headersA)->assertUnprocessable();
+        $this->deleteJson('/api/files/shares/' . $shareBId, [], $headersA)->assertNotFound();
+        $this->putJson('/api/files/folders/' . $rootId . '/move', ['parent_id' => $folderBId], $headersA)
+            ->assertUnprocessable();
+        $this->putJson('/api/files/folders/' . $rootId . '/permissions', [
+            'user_id' => $ownerB->id, 'permission_slug' => 'file.view', 'enabled' => true,
+        ], $headersA)->assertNotFound();
+        $this->assertDatabaseHas('file_shares', ['id' => $shareBId, 'tenant_id' => $tenantB->id, 'revoked_at' => null]);
+    }
+
+    #[Test]
+    public function share_event_database_guard_rejects_cross_tenant_and_mismatched_file_references(): void
+    {
+        if (DB::getDriverName() !== 'mysql') {
+            $this->markTestSkipped('The production MySQL migration installs the share-event integrity triggers.');
+        }
+
+        $tenantA = Tenant::factory()->create();
+        $tenantB = Tenant::factory()->create();
+        ['user' => $ownerA] = $this->createUserWithPermissions(['file.upload'], $tenantA);
+        ['user' => $ownerB] = $this->createUserWithPermissions(['file.upload'], $tenantB);
+        $fileA = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('event-a.pdf', 10, 'application/pdf'),
+            tenantId: $tenantA->id,
+            user: $ownerA
+        );
+        $fileB = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('event-b.pdf', 10, 'application/pdf'),
+            tenantId: $tenantB->id,
+            user: $ownerB
+        );
+        $shareToken = str_repeat('e', 64);
+        $shareId = DB::table('file_shares')->insertGetId([
+            'tenant_id' => $tenantA->id, 'file_id' => $fileA->id, 'created_by' => $ownerA->id,
+            'token_hash' => hash('sha256', $shareToken), 'scope' => 'view',
+            'expires_at' => now()->addHour(), 'password_hash' => null,
+            'max_accesses' => null, 'access_count' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->expectException(\\Illuminate\\Database\\QueryException::class);
+        DB::table('file_share_events')->insert([
+            'tenant_id' => $tenantA->id, 'share_id' => $shareId, 'file_id' => $fileB->id,
+            'actor_id' => $ownerA->id, 'event' => 'share.accessed',
+            'ip_hash' => hash('sha256', 'test'), 'context' => json_encode(['scope' => 'view']),
+            'created_at' => now(),
+        ]);
+    }
+
 }
