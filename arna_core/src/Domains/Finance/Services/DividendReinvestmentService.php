@@ -214,19 +214,64 @@ final class DividendReinvestmentService
     public function post(int $tenantId, int $id, int $actorId): object
     {
         return DB::transaction(function () use ($tenantId, $id, $actorId) {
-            $row = DB::table('finance_dividend_reinvestments')->where('tenant_id', $tenantId)->where('id', $id)->lockForUpdate()->first();
+            // The initial read is deliberately non-locking: the distribution is
+            // the serialization root for both posting and cancellation.
+            $lookup = DB::table('finance_dividend_reinvestments')
+                ->where('tenant_id', $tenantId)->where('id', $id)->first();
+            if (!$lookup) {
+                throw ValidationException::withMessages(['reinvestment' => 'The reinvestment record does not exist in this tenant.']);
+            }
+
+            $distribution = DB::table('finance_dividend_distributions')
+                ->where('tenant_id', $tenantId)->where('id', (int) $lookup->distribution_id)
+                ->lockForUpdate()->first();
+            if (!$distribution || !in_array((string) $distribution->status, ['approved', 'posted', 'partially_paid', 'paid'], true)) {
+                throw ConflictHttpException('The originating dividend distribution is not approved for settlement or has been cancelled.');
+            }
+
+            $item = DB::table('finance_dividend_distribution_items')->where('tenant_id', $tenantId)
+                ->where('distribution_id', (int) $distribution->id)->where('id', (int) $lookup->distribution_item_id)
+                ->where('shareholder_id', (int) $lookup->shareholder_id)->lockForUpdate()->first();
+            $payable = $item ? DB::table('finance_shareholder_dividend_payables')
+                ->where('tenant_id', $tenantId)->where('id', (int) $item->payable_id)
+                ->lockForUpdate()->first() : null;
+            $row = DB::table('finance_dividend_reinvestments')
+                ->where('tenant_id', $tenantId)->where('id', $id)->lockForUpdate()->first();
+
             if (!$row || $row->status !== 'approved' || (int) $row->created_by === $actorId || (int) $row->approved_by === $actorId) {
                 throw ValidationException::withMessages(['reinvestment' => 'Posting requires an approved record and a posting actor independent of maker and checker.']);
             }
-            $buyer = Shareholder::query()->where('tenant_id', $tenantId)->whereKey((int) $row->shareholder_id)->whereNull('deleted_at')->firstOrFail();
-            $item = DB::table('finance_dividend_distribution_items')->where('tenant_id', $tenantId)
-                ->where('distribution_id', (int) $row->distribution_id)->where('id', (int) $row->distribution_item_id)
-                ->where('shareholder_id', (int) $row->shareholder_id)->lockForUpdate()->first();
-            $payable = $item ? DB::table('finance_shareholder_dividend_payables')
-                ->where('tenant_id', $tenantId)->where('id', (int) $item->payable_id)->lockForUpdate()->first() : null;
-            if (!$item || !$payable) {
+            if (!$item || !$payable || (int) $row->distribution_id !== (int) $distribution->id) {
                 throw new ConflictHttpException('The linked dividend payable is missing; reinvestment cannot be posted.');
             }
+            if (!in_array((string) $payable->status, ['approved', 'payable'], true)) {
+                throw new ConflictHttpException('The linked dividend payable is not open for settlement.');
+            }
+
+            $otherReserved = (string) DB::table('finance_dividend_reinvestments')
+                ->where('tenant_id', $tenantId)->where('distribution_item_id', (int) $item->id)
+                ->where('id', '<>', $id)->whereIn('status', ['pending', 'approved'])
+                ->sum('applied_amount');
+            $cashReserved = (string) DB::table('finance_dividend_payment_batch_items as bi')
+                ->join('finance_dividend_payment_batches as b', function ($join) {
+                    $join->on('b.id', '=', 'bi.batch_id')->on('b.tenant_id', '=', 'bi.tenant_id');
+                })
+                ->where('bi.tenant_id', $tenantId)->where('bi.payable_id', (int) $payable->id)
+                ->where('bi.status', 'pending')->whereIn('b.status', ['draft', 'approved', 'partially_paid'])
+                ->sum('bi.amount');
+            $committed = bcadd(
+                bcadd((string) $payable->cash_paid_amount, (string) $payable->penalty_offset_amount, 4),
+                bcadd((string) ($payable->reinvested_amount ?? '0.0000'), bcadd($otherReserved, $cashReserved, 4), 4),
+                4
+            );
+            $remaining = bcsub((string) $payable->net_payable_amount, $committed, 4);
+            if (bccomp((string) $row->applied_amount, '0.0000', 4) <= 0
+                || bccomp((string) $row->applied_amount, (string) $row->entitlement_amount, 4) > 0
+                || bccomp((string) $row->applied_amount, $remaining, 4) > 0) {
+                throw new ConflictHttpException('The dividend entitlement is no longer available after cash settlement, prior reinvestments and reserved payment batches.');
+            }
+
+            $buyer = Shareholder::query()->where('tenant_id', $tenantId)->whereKey((int) $row->shareholder_id)->whereNull('deleted_at')->firstOrFail();
             if ($row->settlement_type === 'subscription_balance') {
                 $balance = DB::table('finance_share_subscription_balances')->where('tenant_id', $tenantId)
                     ->where('id', (int) $row->subscription_balance_id)->lockForUpdate()->first();
@@ -266,11 +311,7 @@ final class DividendReinvestmentService
                     ]);
                 }
             }
-            $distribution = DB::table('finance_dividend_distributions')->where('tenant_id', $tenantId)
-                ->where('id', (int) $row->distribution_id)->first();
-            if (!$distribution) {
-                throw new ConflictHttpException('The originating distribution cannot be resolved for GL posting.');
-            }
+
             $journal = $this->settlements->postDividendReinvestment(
                 $tenantId,
                 (int) $payable->legal_entity_id,
