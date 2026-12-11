@@ -272,7 +272,7 @@ final class CorporateSiteLayoutTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.version', 2)
             ->assertJsonPath('data.config.header.sticky', false)
-            ->assertJsonPath('data.config.header.show_search', false);
+            ->assertJsonPath('data.config.header.show_search', true);
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'corporate_site_layout.revision_restored',
