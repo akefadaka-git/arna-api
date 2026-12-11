@@ -101,7 +101,7 @@ final class DividendLifecycleMySqlRegressionTest extends TestCase
         DB::purge();
         $pid = pcntl_fork();
         if ($pid === -1) {
-            throw new \\RuntimeException('Unable to fork dividend lifecycle concurrency worker.');
+            throw new \RuntimeException('Unable to fork dividend lifecycle concurrency worker.');
         }
         if ($pid === 0) {
             DB::purge();
@@ -124,7 +124,7 @@ final class DividendLifecycleMySqlRegressionTest extends TestCase
             } catch (ConflictHttpException $exception) {
                 file_put_contents($result, 'conflict:'.$exception->getMessage());
                 exit(0);
-            } catch (\\Throwable $exception) {
+            } catch (\Throwable $exception) {
                 file_put_contents($result, 'error:'.get_class($exception).':'.$exception->getMessage());
                 exit(3);
             }
