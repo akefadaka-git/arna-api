@@ -563,20 +563,43 @@ final class AnnualDividendDistributionService
 
             $reversal = null;
             if ($d->status === 'approved') {
+                // Serialize cancellation with reinvestment posting. Both paths lock
+                // the distribution first, then payable rows, then reinvestment rows.
+                $payables = DB::table('finance_shareholder_dividend_payables')
+                    ->where('tenant_id', $tenantId)->where('legal_entity_id', $d->legal_entity_id)
+                    ->where('distribution_reference', $d->distribution_reference)
+                    ->orderBy('id')->lockForUpdate()->get([
+                        'id', 'cash_paid_amount', 'penalty_offset_amount', 'reinvested_amount',
+                    ]);
+                $reinvestments = DB::table('finance_dividend_reinvestments')
+                    ->where('tenant_id', $tenantId)->where('distribution_id', $d->id)
+                    ->orderBy('id')->lockForUpdate()->get([
+                        'id', 'status', 'applied_amount', 'buyer_holding_entry_id',
+                        'seller_holding_entry_id', 'journal_reference',
+                        'seller_settlement_status', 'seller_journal_reference',
+                    ]);
                 $paid = DB::table('finance_dividend_payment_batch_items as i')
                     ->join('finance_dividend_payment_batches as b', function ($join) {
                         $join->on('b.id', '=', 'i.batch_id')->on('b.tenant_id', '=', 'i.tenant_id');
                     })
                     ->where('b.tenant_id', $tenantId)->where('b.distribution_id', $d->id)
                     ->where('i.status', 'paid')->exists();
-                $offset = DB::table('finance_shareholder_dividend_payables')
-                    ->where('tenant_id', $tenantId)->where('legal_entity_id', $d->legal_entity_id)
-                    ->where('distribution_reference', $d->distribution_reference)
-                    ->where(function ($query) {
-                        $query->where('cash_paid_amount', '>', 0)->orWhere('penalty_offset_amount', '>', 0);
-                    })->exists();
-                if ($paid || $offset) {
-                    throw ConflictHttpException('This distribution has settled shareholder value. Use a separately approved recovery/refund workflow; cancellation cannot erase creditor rights.');
+                $settledPayableValue = $payables->contains(fn ($payable) =>
+                    bccomp((string) $payable->cash_paid_amount, '0.0000', 4) > 0
+                    || bccomp((string) $payable->penalty_offset_amount, '0.0000', 4) > 0
+                    || bccomp((string) ($payable->reinvested_amount ?? '0.0000'), '0.0000', 4) > 0
+                );
+                $hasReinvestmentLifecycle = $reinvestments->contains(fn ($row) =>
+                    in_array((string) $row->status, ['pending', 'approved', 'posted'], true)
+                    || bccomp((string) $row->applied_amount, '0.0000', 4) > 0
+                    || $row->buyer_holding_entry_id !== null
+                    || $row->seller_holding_entry_id !== null
+                    || trim((string) ($row->journal_reference ?? '')) !== ''
+                    || trim((string) ($row->seller_journal_reference ?? '')) !== ''
+                    || !in_array((string) ($row->seller_settlement_status ?? 'not_applicable'), ['not_applicable', 'cancelled'], true)
+                );
+                if ($paid || $settledPayableValue || $hasReinvestmentLifecycle) {
+                    throw ConflictHttpException('This distribution has reserved or settled shareholder value, including reinvestment lifecycle activity. Use a controlled reversal/recovery workflow; cancellation cannot erase creditor, subscription, holding or journal effects.');
                 }
                 if (trim((string) $d->accrual_journal_reference) === '') {
                     throw ConflictHttpException('The approved distribution has no traceable accrual journal to reverse.');
