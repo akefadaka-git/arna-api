@@ -230,7 +230,7 @@ final class CorporateSiteLayoutController extends Controller
     {
         return [
             'schema_version' => 1,
-            'header' => ['sticky' => true, 'show_brand' => true, 'show_locale_switcher' => true, 'show_search' => false, 'navigation' => []],
+            'header' => ['sticky' => false, 'show_brand' => true, 'show_locale_switcher' => true, 'show_search' => false, 'navigation' => []],
             'sidebar' => ['enabled' => false, 'position' => 'start', 'width' => 'narrow', 'groups' => []],
             'footer' => ['columns' => [], 'show_contact' => false, 'show_social' => false, 'social_links' => [], 'copyright' => ['am' => 'መብቱ በሕግ የተጠበቀ ነው', 'en' => 'All rights reserved']],
             'theme' => ['content_width' => 'wide', 'density' => 'comfortable', 'radius' => 'medium'],
@@ -273,6 +273,9 @@ final class CorporateSiteLayoutController extends Controller
             $this->validateLinks($group['links']);
         }
         $this->validateLinks($footer['social_links'] ?? []);
+        foreach ($footer['social_links'] ?? [] as $socialLink) {
+            abort_unless(is_array($socialLink) && is_string($socialLink['href'] ?? null) && preg_match('/^https:\/\//i', $socialLink['href']) === 1, 422, 'Social destinations must be HTTPS URLs.');
+        }
         foreach ($footer['columns'] as $column) {
             abort_unless(is_array($column) && is_array($column['links'] ?? null), 422, 'Footer column is invalid.');
             $this->validateLinks($column['links']);
