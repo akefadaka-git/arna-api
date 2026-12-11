@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 final class CorporateSiteEntryController extends Controller
 {
-    private const TYPES = ['news', 'announcement', 'publication', 'media', 'career', 'opportunity', 'business', 'service', 'advertisement', 'marketplace'];
+    private const TYPES = ['news', 'announcement', 'blog', 'publication', 'media', 'career', 'opportunity', 'business', 'service', 'advertisement', 'marketplace'];
 
 
     public function sitemap(): \Illuminate\Http\Response
@@ -208,7 +208,7 @@ final class CorporateSiteEntryController extends Controller
     public function adminStore(Request $request): JsonResponse
     {
         $validated = Validator::make($request->all(), [
-            'entry_type' => ['required', 'in:news,announcement,publication,career,opportunity,business,service,advertisement,marketplace'],
+            'entry_type' => ['required', 'in:news,announcement,blog,publication,career,opportunity,business,service,advertisement,marketplace'],
             'slug_am' => ['nullable', 'string', 'max:180', 'unique:corporate_site_entries,slug_am'],
             'slug_en' => ['nullable', 'string', 'max:180', 'unique:corporate_site_entries,slug_en'],
             'translations' => ['required', 'array'],
@@ -578,7 +578,7 @@ final class CorporateSiteEntryController extends Controller
             'summary' => (string) ($translation['summary'] ?? ''),
             'body' => (string) ($translation['body'] ?? ''),
             'payload' => $this->publicPayload($entry),
-            'asset_url' => $entry->asset_path ? url('/api/public/site/media/' . $entry->public_id . '/asset') : null,
+            'asset_url' => $entry->asset_path ? url('/api/public/site/media/' . $entry->public_id . '/asset') : null,\n            'asset_mime' => $entry->asset_mime,
             'seo' => $entry->seo[$locale] ?? null,
             'published_at' => $entry->published_at?->toIso8601String(),
         ];
