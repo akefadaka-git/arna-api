@@ -578,7 +578,8 @@ final class CorporateSiteEntryController extends Controller
             'summary' => (string) ($translation['summary'] ?? ''),
             'body' => (string) ($translation['body'] ?? ''),
             'payload' => $this->publicPayload($entry),
-            'asset_url' => $entry->asset_path ? url('/api/public/site/media/' . $entry->public_id . '/asset') : null,\n            'asset_mime' => $entry->asset_mime,
+            'asset_url' => $entry->asset_path ? url('/api/public/site/media/' . $entry->public_id . '/asset') : null,
+            'asset_mime' => $entry->asset_mime,
             'seo' => $entry->seo[$locale] ?? null,
             'published_at' => $entry->published_at?->toIso8601String(),
         ];
