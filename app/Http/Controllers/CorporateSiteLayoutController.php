@@ -274,7 +274,17 @@ final class CorporateSiteLayoutController extends Controller
         }
         $this->validateLinks($footer['social_links'] ?? []);
         foreach ($footer['social_links'] ?? [] as $socialLink) {
-            abort_unless(is_array($socialLink) && is_string($socialLink['href'] ?? null) && preg_match('/^https:\/\//i', $socialLink['href']) === 1, 422, 'Social destinations must be HTTPS URLs.');
+            $socialHref = is_array($socialLink) ? ($socialLink['href'] ?? null) : null;
+            $socialUrl = is_string($socialHref) ? parse_url($socialHref) : false;
+            abort_unless(
+                is_array($socialUrl)
+                && strtolower((string) ($socialUrl['scheme'] ?? '')) === 'https'
+                && filled($socialUrl['host'] ?? null)
+                && !isset($socialUrl['user'], $socialUrl['pass'])
+                && filter_var($socialHref, FILTER_VALIDATE_URL) !== false,
+                422,
+                'Social destinations must be valid HTTPS URLs.',
+            );
         }
         foreach ($footer['columns'] as $column) {
             abort_unless(is_array($column) && is_array($column['links'] ?? null), 422, 'Footer column is invalid.');
