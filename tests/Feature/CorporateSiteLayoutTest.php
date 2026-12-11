@@ -37,7 +37,7 @@ final class CorporateSiteLayoutTest extends TestCase
         return [
             'schema_version' => 1,
             'header' => [
-                'sticky' => true,
+                'sticky' => false,
                 'show_brand' => true,
                 'show_locale_switcher' => true,
                 'show_search' => false,
