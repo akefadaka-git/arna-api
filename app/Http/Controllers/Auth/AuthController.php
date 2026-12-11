@@ -1533,6 +1533,13 @@ final class AuthController extends Controller
             'data'    => [
                 'id'                => $user->id,
                 'name'              => $user->name,
+                'first_name_am'     => $user->first_name_am,
+                'first_name_en'     => $user->first_name_en,
+                'father_name_am'    => $user->father_name_am,
+                'father_name_en'    => $user->father_name_en,
+                'grandfather_name_am' => $user->grandfather_name_am,
+                'grandfather_name_en' => $user->grandfather_name_en,
+                'address'           => $user->address,
                 'email'             => $user->email,
                 'locale'            => $user->locale,
                 'default_tenant_id' => $user->default_tenant_id,
