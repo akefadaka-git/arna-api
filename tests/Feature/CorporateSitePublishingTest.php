@@ -1110,7 +1110,7 @@ final class CorporateSitePublishingTest extends TestCase
 
     public function test_public_blog_collection_and_media_mime_metadata_are_available_after_publication(): void
     {
-        CorporateSiteEntry::query()->create([
+        $blog = CorporateSiteEntry::query()->create([
             'entry_type' => 'blog',
             'slug_am' => 'blog-test',
             'slug_en' => 'blog-test-en',
@@ -1118,11 +1118,10 @@ final class CorporateSitePublishingTest extends TestCase
                 'am' => ['title' => 'የብሎግ ሙከራ', 'body' => 'የአማርኛ ጽሑፍ'],
                 'en' => ['title' => 'Blog test', 'body' => 'English article'],
             ],
-            'status' => 'published',
-            'published_at' => now()->subMinute(),
         ]);
+        $blog->forceFill(['status' => 'published', 'published_at' => now()->subMinute()])->save();
 
-        CorporateSiteEntry::query()->create([
+        $media = CorporateSiteEntry::query()->create([
             'entry_type' => 'media',
             'slug_am' => 'video-test',
             'slug_en' => 'video-test-en',
@@ -1132,9 +1131,8 @@ final class CorporateSitePublishingTest extends TestCase
             ],
             'asset_path' => 'corporate-approved/video-test.mp4',
             'asset_mime' => 'video/mp4',
-            'status' => 'published',
-            'published_at' => now(),
         ]);
+        $media->forceFill(['status' => 'published', 'published_at' => now()])->save();
 
         $this->getJson('/api/public/site/content/blog?locale=en')
             ->assertOk()
