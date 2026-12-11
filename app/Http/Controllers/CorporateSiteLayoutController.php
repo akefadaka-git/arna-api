@@ -230,9 +230,9 @@ final class CorporateSiteLayoutController extends Controller
     {
         return [
             'schema_version' => 1,
-            'header' => ['sticky' => true, 'show_brand' => true, 'show_locale_switcher' => true, 'show_search' => false, 'navigation' => []],
+            'header' => ['sticky' => false, 'show_brand' => true, 'show_locale_switcher' => true, 'show_search' => false, 'navigation' => []],
             'sidebar' => ['enabled' => false, 'position' => 'start', 'width' => 'narrow', 'groups' => []],
-            'footer' => ['columns' => [], 'show_contact' => false, 'show_social' => false, 'copyright' => ['am' => 'መብቱ በሕግ የተጠበቀ ነው', 'en' => 'All rights reserved']],
+            'footer' => ['columns' => [], 'show_contact' => false, 'show_social' => false, 'social_links' => [], 'copyright' => ['am' => 'መብቱ በሕግ የተጠበቀ ነው', 'en' => 'All rights reserved']],
             'theme' => ['content_width' => 'wide', 'density' => 'comfortable', 'radius' => 'medium'],
             'components' => [],
             'page_templates' => [],
@@ -261,6 +261,7 @@ final class CorporateSiteLayoutController extends Controller
         abort_unless(in_array($sidebar['width'] ?? null, ['narrow', 'normal', 'wide'], true), 422, 'Sidebar width is invalid.');
         abort_unless(is_array($sidebar['groups'] ?? null) && count($sidebar['groups']) <= 12, 422, 'Sidebar groups are invalid.');
         abort_unless(is_array($footer['columns'] ?? null) && count($footer['columns']) <= 6, 422, 'Footer columns are invalid.');
+        abort_unless(is_array($footer['social_links'] ?? []) && count($footer['social_links'] ?? []) <= 12, 422, 'Footer social links are invalid.');
         abort_unless(is_bool($footer['show_contact'] ?? null) && is_bool($footer['show_social'] ?? null), 422, 'Footer flags must be boolean.');
         abort_unless(in_array($theme['content_width'] ?? null, ['narrow', 'wide', 'full'], true), 422, 'Content width token is invalid.');
         abort_unless(in_array($theme['density'] ?? null, ['compact', 'comfortable', 'spacious'], true), 422, 'Density token is invalid.');
@@ -270,6 +271,21 @@ final class CorporateSiteLayoutController extends Controller
         foreach ($sidebar['groups'] as $group) {
             abort_unless(is_array($group) && is_array($group['links'] ?? null), 422, 'Sidebar group is invalid.');
             $this->validateLinks($group['links']);
+        }
+        $this->validateLinks($footer['social_links'] ?? []);
+        foreach ($footer['social_links'] ?? [] as $socialLink) {
+            $socialHref = is_array($socialLink) ? ($socialLink['href'] ?? null) : null;
+            $socialUrl = is_string($socialHref) ? parse_url($socialHref) : false;
+            abort_unless(
+                is_array($socialUrl)
+                && strtolower((string) ($socialUrl['scheme'] ?? '')) === 'https'
+                && filled($socialUrl['host'] ?? null)
+                && !isset($socialUrl['user'])
+                && !isset($socialUrl['pass'])
+                && filter_var($socialHref, FILTER_VALIDATE_URL) !== false,
+                422,
+                'Social destinations must be valid HTTPS URLs.',
+            );
         }
         foreach ($footer['columns'] as $column) {
             abort_unless(is_array($column) && is_array($column['links'] ?? null), 422, 'Footer column is invalid.');

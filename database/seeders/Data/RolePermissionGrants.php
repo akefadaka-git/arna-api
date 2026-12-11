@@ -68,6 +68,8 @@ final class RolePermissionGrants
         'platform_admin'  => [
             'scope:global', 'scope:tenant',
             'app.admin.access', 'app.app.access', 'app.launcher.access',
+            // Platform administrators are the authorized owners of the corporate public-content lifecycle.
+            'public-content.review',
         ],
         'tenant_admin'    => [
             'scope:tenant',

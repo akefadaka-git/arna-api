@@ -22,10 +22,60 @@ use MaaleArna\Arna\Core\Domains\PublicContent\Models\CorporateSiteEntry;
 use MaaleArna\Arna\Core\Domains\PublicContent\Models\CorporateSiteInquiry;
 use Tests\TestCase;
 use Database\Seeders\CorporateSiteBaselineSeeder;
+use Database\Seeders\CorporateSiteAdminRolePermissionSeeder;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
 
 final class CorporateSitePublishingTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_platform_admin_corporate_content_permission_seeder_is_narrow_and_idempotent(): void
+    {
+        $platformAdmin = Role::query()->create([
+            'name_am' => 'የመድረክ አስተዳዳሪ',
+            'name_en' => 'Platform administrator',
+            'slug' => 'platform_admin',
+            'scope' => 'platform',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $otherRole = Role::query()->create([
+            'name_am' => 'ሌላ አስተዳዳሪ',
+            'name_en' => 'Other administrator',
+            'slug' => 'other_admin',
+            'scope' => 'platform',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $permission = Permission::query()->create([
+            'name_am' => 'ይፋዊ ይዘት መገምገምና ማተም',
+            'name_en' => 'Review and publish public content',
+            'slug' => 'public-content.review',
+            'category' => 'public_content',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+            'is_system' => false,
+        ]);
+
+        $seeder = new CorporateSiteAdminRolePermissionSeeder();
+        $seeder->run();
+        $seeder->run();
+
+        $this->assertTrue(
+            $platformAdmin->fresh()->permissions()->where('permissions.id', $permission->id)->exists()
+        );
+        $this->assertFalse(
+            $otherRole->fresh()->permissions()->where('permissions.id', $permission->id)->exists()
+        );
+        $this->assertSame(1, DB::table('role_has_permissions')
+            ->where('role_id', $platformAdmin->id)
+            ->where('permission_id', $permission->id)
+            ->count());
+    }
 
     public function test_admin_store_rejects_home_without_bilingual_community_responsibility_section(): void
     {
@@ -1002,6 +1052,96 @@ final class CorporateSitePublishingTest extends TestCase
         $this->postJson('/api/admin/corporate-site/entries/' . $entry->id . '/approve', [
             'expected_version' => $entry->version,
         ])->assertForbidden();
+    }
+
+
+    public function test_public_home_preserves_bilingual_structured_metric_and_map_widgets(): void
+    {
+        $page = CorporateSitePage::query()->create([
+            'page_key' => 'home',
+            'slug_am' => 'ber',
+            'slug_en' => 'home',
+            'translations' => [
+                'am' => ['title' => 'ማሌ ዓርና', 'summary' => 'የማኅበሩ ይፋዊ ድረ ገጽ'],
+                'en' => ['title' => 'Maale Arna', 'summary' => 'Official corporate website'],
+            ],
+            'sections' => [
+                [
+                    'type' => 'community_responsibility',
+                    'content' => [
+                        'am' => ['title' => 'ማኅበረሰባዊ ኃላፊነት', 'items' => [['kind' => 'priority', 'title' => 'ትምህርት']]],
+                        'en' => ['title' => 'Community Responsibility', 'items' => [['kind' => 'priority', 'title' => 'Education']]],
+                    ],
+                ],
+                [
+                    'type' => 'metric_grid',
+                    'content' => [
+                        'visible' => true,
+                        'am' => ['title' => 'የማኅበሩ መረጃ', 'items' => [['label' => 'የመለያ አይነት', 'value' => 'አክሲዮን ማኅበር']]],
+                        'en' => ['title' => 'Corporate facts', 'items' => [['label' => 'Entity type', 'value' => 'Share Company']]],
+                    ],
+                ],
+                [
+                    'type' => 'location_map',
+                    'content' => [
+                        'visible' => true,
+                        'am' => ['title' => 'መገኛ', 'items' => [['title' => 'ዋና መሥሪያ ቤት', 'location' => 'ኮይቤ', 'latitude' => 6.2, 'longitude' => 36.8]]],
+                        'en' => ['title' => 'Location', 'items' => [['title' => 'Head office', 'location' => 'Koybe', 'latitude' => 6.2, 'longitude' => 36.8]]],
+                    ],
+                ],
+            ],
+        ]);
+        $page->forceFill(['status' => 'published', 'published_at' => now()->subMinute()])->save();
+
+        $this->getJson('/api/public/site/home?locale=en')
+            ->assertOk()
+            ->assertJsonPath('data.sections.1.type', 'metric_grid')
+            ->assertJsonPath('data.sections.1.content.en.items.0.label', 'Entity type')
+            ->assertJsonPath('data.sections.1.content.en.items.0.value', 'Share Company')
+            ->assertJsonPath('data.sections.2.type', 'location_map')
+            ->assertJsonPath('data.sections.2.content.en.items.0.latitude', 6.2)
+            ->assertJsonPath('data.sections.2.content.en.items.0.longitude', 36.8);
+
+        $this->getJson('/api/public/site/home?locale=am')
+            ->assertOk()
+            ->assertJsonPath('data.sections.1.content.am.items.0.value', 'አክሲዮን ማኅበር')
+            ->assertJsonPath('data.sections.2.content.am.items.0.location', 'ኮይቤ');
+    }
+
+    public function test_public_blog_collection_and_media_mime_metadata_are_available_after_publication(): void
+    {
+        $blog = CorporateSiteEntry::query()->create([
+            'entry_type' => 'blog',
+            'slug_am' => 'blog-test',
+            'slug_en' => 'blog-test-en',
+            'translations' => [
+                'am' => ['title' => 'የብሎግ ሙከራ', 'body' => 'የአማርኛ ጽሑፍ'],
+                'en' => ['title' => 'Blog test', 'body' => 'English article'],
+            ],
+        ]);
+        $blog->forceFill(['status' => 'published', 'published_at' => now()->subMinute()])->save();
+
+        $media = CorporateSiteEntry::query()->create([
+            'entry_type' => 'media',
+            'slug_am' => 'video-test',
+            'slug_en' => 'video-test-en',
+            'translations' => [
+                'am' => ['title' => 'የቪዲዮ ሙከራ'],
+                'en' => ['title' => 'Video test'],
+            ],
+            'asset_path' => 'corporate-approved/video-test.mp4',
+            'asset_mime' => 'video/mp4',
+        ]);
+        $media->forceFill(['status' => 'published', 'published_at' => now()])->save();
+
+        $this->getJson('/api/public/site/content/blog?locale=en')
+            ->assertOk()
+            ->assertJsonPath('data.items.0.type', 'blog')
+            ->assertJsonPath('data.items.0.title', 'Blog test');
+
+        $this->getJson('/api/public/site/content/media?locale=en')
+            ->assertOk()
+            ->assertJsonPath('data.items.0.asset_mime', 'video/mp4');
     }
 
 }
