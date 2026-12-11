@@ -280,7 +280,8 @@ final class CorporateSiteLayoutController extends Controller
                 is_array($socialUrl)
                 && strtolower((string) ($socialUrl['scheme'] ?? '')) === 'https'
                 && filled($socialUrl['host'] ?? null)
-                && !isset($socialUrl['user'], $socialUrl['pass'])
+                && !isset($socialUrl['user'])
+                && !isset($socialUrl['pass'])
                 && filter_var($socialHref, FILTER_VALIDATE_URL) !== false,
                 422,
                 'Social destinations must be valid HTTPS URLs.',
