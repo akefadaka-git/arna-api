@@ -37,7 +37,7 @@ final class CorporateSiteLayoutTest extends TestCase
         return [
             'schema_version' => 1,
             'header' => [
-                'sticky' => true,
+                'sticky' => false,
                 'show_brand' => true,
                 'show_locale_switcher' => true,
                 'show_search' => false,
@@ -52,7 +52,13 @@ final class CorporateSiteLayoutTest extends TestCase
             'footer' => [
                 'columns' => [],
                 'show_contact' => true,
-                'show_social' => false,
+                'show_social' => true,
+                'social_links' => [[
+                    'id' => 'facebook',
+                    'label' => ['am' => 'Facebook', 'en' => 'Facebook'],
+                    'href' => 'https://www.facebook.com/arna-official',
+                    'visible' => true,
+                ]],
                 'copyright' => ['am' => 'መብቱ በሕግ የተጠበቀ ነው', 'en' => 'All rights reserved'],
             ],
             'theme' => ['content_width' => 'wide', 'density' => 'comfortable', 'radius' => 'medium'],
@@ -87,6 +93,7 @@ final class CorporateSiteLayoutTest extends TestCase
             ->assertJsonPath('data.locale', 'en')
             ->assertJsonPath('data.version', 1)
             ->assertJsonPath('data.config.header.navigation.0.label.en', 'Home')
+            ->assertJsonPath('data.config.footer.social_links.0.href', 'https://www.facebook.com/arna-official')
             ->assertJsonMissingPath('data.draft_config');
     }
 
@@ -159,7 +166,7 @@ final class CorporateSiteLayoutTest extends TestCase
 
         Sanctum::actingAs($author);
         $changed = $this->config();
-        $changed['header']['sticky'] = false;
+        $changed['header']['show_search'] = true;
         $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 1, 'config' => $changed])
             ->assertOk()->assertJsonPath('data.version', 2)->assertJsonPath('data.status', 'draft');
 
@@ -212,7 +219,7 @@ final class CorporateSiteLayoutTest extends TestCase
 
         Sanctum::actingAs($author);
         $newDraft = $this->config();
-        $newDraft['header']['sticky'] = false;
+        $newDraft['header']['show_search'] = true;
         $this->putJson('/api/admin/corporate-site/layout', [
             'expected_version' => 1,
             'config' => $newDraft,
@@ -221,7 +228,8 @@ final class CorporateSiteLayoutTest extends TestCase
         $this->getJson('/api/public/site/layout?locale=en')
             ->assertOk()
             ->assertJsonPath('data.version', 1)
-            ->assertJsonPath('data.config.header.sticky', true);
+            ->assertJsonPath('data.config.header.sticky', false)
+            ->assertJsonPath('data.config.header.show_search', false);
     }
 
 
@@ -241,7 +249,7 @@ final class CorporateSiteLayoutTest extends TestCase
 
         Sanctum::actingAs($author);
         $second = $this->config();
-        $second['header']['sticky'] = false;
+        $second['header']['show_search'] = true;
         $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 1, 'config' => $second])->assertOk();
 
         Sanctum::actingAs($reviewer);
@@ -263,7 +271,8 @@ final class CorporateSiteLayoutTest extends TestCase
         $this->getJson('/api/public/site/layout?locale=en')
             ->assertOk()
             ->assertJsonPath('data.version', 2)
-            ->assertJsonPath('data.config.header.sticky', false);
+            ->assertJsonPath('data.config.header.sticky', false)
+            ->assertJsonPath('data.config.header.show_search', true);
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'corporate_site_layout.revision_restored',
@@ -271,4 +280,17 @@ final class CorporateSiteLayoutTest extends TestCase
         ]);
     }
 
+
+
+    public function test_layout_rejects_non_https_social_destinations(): void
+    {
+        Sanctum::actingAs($this->reviewer());
+        $config = $this->config();
+        $config['footer']['social_links'][0]['href'] = 'http://example.test/social';
+
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $config,
+        ])->assertUnprocessable();
+    }
 }
