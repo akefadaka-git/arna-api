@@ -329,6 +329,16 @@ jobs:
       - name: Run all registered migrations on empty MySQL
         run: php artisan migrate --force -vvv
 
+      - name: Run account profile, preferences, password and session-revocation tests on migrated MySQL
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: arna_migration_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: php artisan test --compact tests/Feature/AccountProfilePreferencesSecurityTest.php
+
       - name: Run website authentication identifier and MFA parity tests on migrated MySQL
         env:
           DB_CONNECTION: mysql
