@@ -166,7 +166,7 @@ final class CorporateSiteLayoutTest extends TestCase
 
         Sanctum::actingAs($author);
         $changed = $this->config();
-        $changed['header']['sticky'] = false;
+        $changed['header']['show_search'] = true;
         $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 1, 'config' => $changed])
             ->assertOk()->assertJsonPath('data.version', 2)->assertJsonPath('data.status', 'draft');
 
@@ -249,7 +249,7 @@ final class CorporateSiteLayoutTest extends TestCase
 
         Sanctum::actingAs($author);
         $second = $this->config();
-        $second['header']['sticky'] = false;
+        $second['header']['show_search'] = true;
         $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 1, 'config' => $second])->assertOk();
 
         Sanctum::actingAs($reviewer);
@@ -271,7 +271,8 @@ final class CorporateSiteLayoutTest extends TestCase
         $this->getJson('/api/public/site/layout?locale=en')
             ->assertOk()
             ->assertJsonPath('data.version', 2)
-            ->assertJsonPath('data.config.header.sticky', false);
+            ->assertJsonPath('data.config.header.sticky', false)
+            ->assertJsonPath('data.config.header.show_search', false);
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'corporate_site_layout.revision_restored',
