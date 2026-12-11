@@ -86,7 +86,7 @@ final class CorporateSiteLayoutTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.locale', 'en')
             ->assertJsonPath('data.version', 1)
-            ->assertJsonPath('data.config.header.navigation.0.label.en', 'Home')
+            ->assertJsonPath('data.config.header.navigation.0.label.en', 'Home')\n            ->assertJsonPath('data.config.footer.social_links.0.href', 'https://www.facebook.com/arna-official')
             ->assertJsonMissingPath('data.draft_config');
     }
 
@@ -272,3 +272,15 @@ final class CorporateSiteLayoutTest extends TestCase
     }
 
 }
+    public function test_layout_rejects_non_https_social_destinations(): void
+    {
+        Sanctum::actingAs($this->reviewer());
+        $config = $this->config();
+        $config['footer']['social_links'][0]['href'] = 'http://example.test/social';
+
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $config,
+        ])->assertUnprocessable();
+    }
+
