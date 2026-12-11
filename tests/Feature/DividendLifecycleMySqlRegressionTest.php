@@ -86,6 +86,11 @@ final class DividendLifecycleMySqlRegressionTest extends TestCase
         }
 
         $fixture = $this->fixture('approved', '0.0000', '25.0000');
+        // Make the fixture visible to the independent worker; the remaining
+        // test transaction is then opened specifically for the row-lock race.
+        if (DB::transactionLevel() > 0) {
+            DB::commit();
+        }
         $started = tempnam(sys_get_temp_dir(), 'arna-dividend-start-');
         $result = tempnam(sys_get_temp_dir(), 'arna-dividend-result-');
         @unlink($started);
@@ -145,6 +150,7 @@ final class DividendLifecycleMySqlRegressionTest extends TestCase
             'id' => $fixture['payable_id'],
             'reinvested_amount' => '0.0000',
         ]);
+        $this->cleanupFixture($fixture);
     }
 
     /** @param array<string,int> $fixture */
@@ -276,6 +282,23 @@ final class DividendLifecycleMySqlRegressionTest extends TestCase
             'payable_id' => $payableId,
             'reinvestment_id' => $reinvestmentId,
             'poster_id' => (int) $poster->id,
+            'maker_id' => (int) $maker->id,
+            'approver_id' => (int) $approver->id,
+            'entity_id' => $entityId,
+            'shareholder_id' => $shareholderId,
         ];
+    }
+
+    /** @param array<string,int> $fixture */
+    private function cleanupFixture(array $fixture): void
+    {
+        DB::table('finance_dividend_reinvestments')->where('tenant_id', $fixture['tenant_id'])->delete();
+        DB::table('finance_dividend_distribution_items')->where('tenant_id', $fixture['tenant_id'])->delete();
+        DB::table('finance_shareholder_dividend_payables')->where('tenant_id', $fixture['tenant_id'])->delete();
+        DB::table('finance_dividend_distributions')->where('tenant_id', $fixture['tenant_id'])->delete();
+        DB::table('shareholders')->where('id', $fixture['shareholder_id'])->delete();
+        DB::table('legal_entities')->where('id', $fixture['entity_id'])->delete();
+        DB::table('users')->whereIn('id', [$fixture['maker_id'], $fixture['approver_id'], $fixture['poster_id']])->delete();
+        DB::table('tenants')->where('id', $fixture['tenant_id'])->delete();
     }
 }
