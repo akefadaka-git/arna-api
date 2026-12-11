@@ -279,6 +279,7 @@ final class CorporateSiteLayoutTest extends TestCase
     }
 
 }
+
     public function test_layout_rejects_non_https_social_destinations(): void
     {
         Sanctum::actingAs($this->reviewer());
@@ -290,4 +291,3 @@ final class CorporateSiteLayoutTest extends TestCase
             'config' => $config,
         ])->assertUnprocessable();
     }
-
