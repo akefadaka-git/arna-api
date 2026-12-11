@@ -52,7 +52,13 @@ final class CorporateSiteLayoutTest extends TestCase
             'footer' => [
                 'columns' => [],
                 'show_contact' => true,
-                'show_social' => false,
+                'show_social' => true,
+                'social_links' => [[
+                    'id' => 'facebook',
+                    'label' => ['am' => 'Facebook', 'en' => 'Facebook'],
+                    'href' => 'https://www.facebook.com/arna-official',
+                    'visible' => true,
+                ]],
                 'copyright' => ['am' => 'መብቱ በሕግ የተጠበቀ ነው', 'en' => 'All rights reserved'],
             ],
             'theme' => ['content_width' => 'wide', 'density' => 'comfortable', 'radius' => 'medium'],
