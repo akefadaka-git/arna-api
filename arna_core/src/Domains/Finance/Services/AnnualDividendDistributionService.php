@@ -599,10 +599,10 @@ final class AnnualDividendDistributionService
                     || !in_array((string) ($row->seller_settlement_status ?? 'not_applicable'), ['not_applicable', 'cancelled'], true)
                 );
                 if ($paid || $settledPayableValue || $hasReinvestmentLifecycle) {
-                    throw ConflictHttpException('This distribution has reserved or settled shareholder value, including reinvestment lifecycle activity. Use a controlled reversal/recovery workflow; cancellation cannot erase creditor, subscription, holding or journal effects.');
+                    throw new ConflictHttpException('This distribution has reserved or settled shareholder value, including reinvestment lifecycle activity. Use a controlled reversal/recovery workflow; cancellation cannot erase creditor, subscription, holding or journal effects.');
                 }
                 if (trim((string) $d->accrual_journal_reference) === '') {
-                    throw ConflictHttpException('The approved distribution has no traceable accrual journal to reverse.');
+                    throw new ConflictHttpException('The approved distribution has no traceable accrual journal to reverse.');
                 }
                 $reversal = $this->payables->reverseDividendAccrual(
                     $tenantId, (int) $d->legal_entity_id, (int) $d->id,
