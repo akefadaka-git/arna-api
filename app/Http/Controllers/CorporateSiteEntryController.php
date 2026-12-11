@@ -57,6 +57,7 @@ final class CorporateSiteEntryController extends Controller
         abort_unless(in_array($type, self::TYPES, true), 404);
         $locale = $this->locale($request->query('locale', 'am'));
         $entries = CorporateSiteEntry::query()->published()->where('entry_type', $type)
+            ->whereNotNull("translations->{$locale}->title")
             ->latest('published_at')->paginate(min(max((int) $request->query('per_page', 12), 1), 50));
 
         return response()->json(['success' => true, 'data' => [
