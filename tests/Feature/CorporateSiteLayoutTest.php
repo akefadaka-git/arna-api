@@ -219,7 +219,7 @@ final class CorporateSiteLayoutTest extends TestCase
 
         Sanctum::actingAs($author);
         $newDraft = $this->config();
-        $newDraft['header']['sticky'] = false;
+        $newDraft['header']['show_search'] = true;
         $this->putJson('/api/admin/corporate-site/layout', [
             'expected_version' => 1,
             'config' => $newDraft,
@@ -228,7 +228,8 @@ final class CorporateSiteLayoutTest extends TestCase
         $this->getJson('/api/public/site/layout?locale=en')
             ->assertOk()
             ->assertJsonPath('data.version', 1)
-            ->assertJsonPath('data.config.header.sticky', true);
+            ->assertJsonPath('data.config.header.sticky', false)
+            ->assertJsonPath('data.config.header.show_search', false);
     }
 
 
