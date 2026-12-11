@@ -96,18 +96,23 @@ final class DividendLifecycleMySqlRegressionTest extends TestCase
         @unlink($started);
         @unlink($result);
 
-        DB::beginTransaction();
-        DB::table('finance_dividend_distributions')->where('id', $fixture['distribution_id'])
-            ->lockForUpdate()->first();
-
+        // Close the fixture transaction and discard its PDO handle before
+        // forking. Each process then opens an independent MySQL connection.
+        DB::purge();
         $pid = pcntl_fork();
         if ($pid === -1) {
-            DB::rollBack();
-            throw new \RuntimeException('Unable to fork dividend lifecycle concurrency worker.');
+            throw new \\RuntimeException('Unable to fork dividend lifecycle concurrency worker.');
         }
         if ($pid === 0) {
             DB::purge();
-            file_put_contents($started, 'started');
+            $deadline = microtime(true) + 10;
+            while (! file_exists($started) && microtime(true) < $deadline) {
+                usleep(10000);
+            }
+            if (! file_exists($started)) {
+                file_put_contents($result, 'error:release-timeout');
+                exit(2);
+            }
             try {
                 app(DividendReinvestmentService::class)->post(
                     $fixture['tenant_id'],
@@ -119,16 +124,18 @@ final class DividendLifecycleMySqlRegressionTest extends TestCase
             } catch (ConflictHttpException $exception) {
                 file_put_contents($result, 'conflict:'.$exception->getMessage());
                 exit(0);
-            } catch (\Throwable $exception) {
+            } catch (\\Throwable $exception) {
                 file_put_contents($result, 'error:'.get_class($exception).':'.$exception->getMessage());
                 exit(3);
             }
         }
 
-        $deadline = microtime(true) + 5;
-        while (! file_exists($started) && microtime(true) < $deadline) {
-            usleep(10000);
-        }
+        DB::reconnect();
+        DB::beginTransaction();
+        DB::table('finance_dividend_distributions')->where('id', $fixture['distribution_id'])
+            ->lockForUpdate()->first();
+        // Signal the child only after the parent owns the serialization row.
+        file_put_contents($started, 'locked');
         usleep(250000);
         DB::table('finance_dividend_distributions')->where('id', $fixture['distribution_id'])
             ->update(['status' => 'cancelled']);
