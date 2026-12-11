@@ -226,7 +226,7 @@ final class DividendReinvestmentService
                 ->where('tenant_id', $tenantId)->where('id', (int) $lookup->distribution_id)
                 ->lockForUpdate()->first();
             if (!$distribution || !in_array((string) $distribution->status, ['approved', 'posted', 'partially_paid', 'paid'], true)) {
-                throw ConflictHttpException('The originating dividend distribution is not approved for settlement or has been cancelled.');
+                throw new ConflictHttpException('The originating dividend distribution is not approved for settlement or has been cancelled.');
             }
 
             $item = DB::table('finance_dividend_distribution_items')->where('tenant_id', $tenantId)
