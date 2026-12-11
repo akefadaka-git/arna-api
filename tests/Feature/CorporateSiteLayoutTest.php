@@ -86,7 +86,8 @@ final class CorporateSiteLayoutTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.locale', 'en')
             ->assertJsonPath('data.version', 1)
-            ->assertJsonPath('data.config.header.navigation.0.label.en', 'Home')\n            ->assertJsonPath('data.config.footer.social_links.0.href', 'https://www.facebook.com/arna-official')
+            ->assertJsonPath('data.config.header.navigation.0.label.en', 'Home')
+            ->assertJsonPath('data.config.footer.social_links.0.href', 'https://www.facebook.com/arna-official')
             ->assertJsonMissingPath('data.draft_config');
     }
 
