@@ -1108,4 +1108,42 @@ final class CorporateSitePublishingTest extends TestCase
             ->assertJsonPath('data.sections.2.content.am.items.0.location', 'ኮይቤ');
     }
 
+    public function test_public_blog_collection_and_media_mime_metadata_are_available_after_publication(): void
+    {
+        CorporateSiteEntry::query()->create([
+            'entry_type' => 'blog',
+            'slug_am' => 'blog-test',
+            'slug_en' => 'blog-test-en',
+            'translations' => [
+                'am' => ['title' => 'የብሎግ ሙከራ', 'body' => 'የአማርኛ ጽሑፍ'],
+                'en' => ['title' => 'Blog test', 'body' => 'English article'],
+            ],
+            'status' => 'published',
+            'published_at' => now()->subMinute(),
+        ]);
+
+        CorporateSiteEntry::query()->create([
+            'entry_type' => 'media',
+            'slug_am' => 'video-test',
+            'slug_en' => 'video-test-en',
+            'translations' => [
+                'am' => ['title' => 'የቪዲዮ ሙከራ'],
+                'en' => ['title' => 'Video test'],
+            ],
+            'asset_path' => 'corporate-approved/video-test.mp4',
+            'asset_mime' => 'video/mp4',
+            'status' => 'published',
+            'published_at' => now(),
+        ]);
+
+        $this->getJson('/api/public/site/content/blog?locale=en')
+            ->assertOk()
+            ->assertJsonPath('data.items.0.type', 'blog')
+            ->assertJsonPath('data.items.0.title', 'Blog test');
+
+        $this->getJson('/api/public/site/content/media?locale=en')
+            ->assertOk()
+            ->assertJsonPath('data.items.0.asset_mime', 'video/mp4');
+    }
+
 }
