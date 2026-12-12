@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ops-safe-rebase-runner-v3
+  group: ops-safe-rebase-runner-v4
   cancel-in-progress: false
 jobs:
   rebase:
@@ -56,98 +56,62 @@ jobs:
           while [[ "$rebase_status" -ne 0 ]]; do
             conflict_commit="$(git rev-parse REBASE_HEAD)"
             unmerged_paths="$(git diff --name-only --diff-filter=U)"
-            duplicate=false
-            if [[ "$unmerged_paths" == *"routes/api.php"* ]] && [[ "$conflict_commit" == ea12b9cc* ]] &&
+            if [[ "$unmerged_paths" == *"routes/api.php"* ]] &&
+               git diff --cc -- routes/api.php | grep -Fq "PlatformOverviewController" &&
                git grep -Fq "PlatformOverviewController::class" HEAD &&
                git grep -Fq "PlatformApplicationsController::class" HEAD; then
-              echo "Verified route commit already exists in #305; skipping duplicate $conflict_commit." | tee -a "$GITHUB_STEP_SUMMARY"
-              duplicate=true
-            elif [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]] && [[ "$conflict_commit" == 5ee44765* ]] &&
+              echo "Verified duplicate platform overview/application route commit; skipping." | tee -a "$GITHUB_STEP_SUMMARY"
+              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]] &&
+                 git diff --cc -- database/seeders/Data/PermissionCatalogue.php | grep -Fq "platform.applications.read" &&
                  git grep -Fq "platform.overview.read" HEAD &&
                  git grep -Fq "platform.applications.read" HEAD; then
-              echo "Verified permission entries already exist in #305; skipping duplicate $conflict_commit." | tee -a "$GITHUB_STEP_SUMMARY"
-              duplicate=true
-            fi
-            if [[ "$duplicate" == true ]]; then
-              if git rebase --skip; then
-                rebase_status=0
-              else
-                rebase_status=$?
-              fi
-            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] && git diff --cc -- routes/api.php | grep -Fq "PlatformDomainInventoryController" && grep -Fq "domains.index" routes/api.php; then
+              echo "Verified duplicate platform overview/application permission commit; skipping." | tee -a "$GITHUB_STEP_SUMMARY"
+              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] &&
+                 git diff --cc -- routes/api.php | grep -Fq "domains.index" &&
+                 ! grep -Fq "domains.index" routes/api.php; then
               python3 - <<'PY'
-          import os, subprocess
+          import os, re, subprocess
           from pathlib import Path
           source = subprocess.check_output(["git", "show", f"origin/{os.environ['SOURCE_BRANCH']}:routes/api.php"], text=True)
           path = Path("routes/api.php")
           target = path.read_text()
-          source_line = next((line for line in source.splitlines() if "Route::get('/domains'" in line), None)
-          if source_line is None:
-              raise SystemExit("Corrected platform domains route missing from source branch")
-          lines = target.splitlines()
-          for index, line in enumerate(lines):
-              if "Route::get('/domains'" in line:
-                  lines[index] = source_line
-                  break
-          else:
-              raise SystemExit("Target platform domains route missing for namespace correction")
-          path.write_text("\n".join(lines) + "\n")
-          PY
-              git add routes/api.php
-              if git rebase --continue; then
-                rebase_status=0
-              else
-                rebase_status=$?
-              fi
-            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] && git diff --cc -- routes/api.php | grep -Fq "PlatformDomainInventoryController" && grep -Fq "domains.index" routes/api.php; then
-              python3 - <<'PY'
-          import os, subprocess
-          from pathlib import Path
-          source = subprocess.check_output(["git", "show", f"origin/{os.environ['SOURCE_BRANCH']}:routes/api.php"], text=True)
-          path = Path("routes/api.php")
-          target = path.read_text()
-          source_line = next((line for line in source.splitlines() if "Route::get('/domains'" in line), None)
-          if source_line is None:
-              raise SystemExit("Corrected platform domains route missing from source branch")
-          lines = target.splitlines()
-          for index, line in enumerate(lines):
-              if "Route::get('/domains'" in line:
-                  lines[index] = source_line
-                  break
-          else:
-              raise SystemExit("Target platform domains route missing for namespace correction")
-          path.write_text("\n".join(lines) + "\n")
-          PY
-              git add routes/api.php
-              if git rebase --continue; then
-                rebase_status=0
-              else
-                rebase_status=$?
-              fi
-              python3 - "$conflict_commit" "$SOURCE_SHA" <<'PY'
-          import re, subprocess, sys
-          from pathlib import Path
-          commit = sys.argv[1]
-          source = subprocess.check_output(["git", "show", f"{sys.argv[2]}:routes/api.php"], text=True)
-          target_path = Path("routes/api.php")
-          target = target_path.read_text()
           match = re.search(r"(?ms)^        Route::get\('/domains'.*?^            ->name\('domains.index'\);", source)
           if not match:
-              raise SystemExit("Expected domains route block missing from conflict commit")
-          if "->name('domains.index')" not in target:
-              needle = "            ->name('applications.index');"
-              if needle not in target:
-                  raise SystemExit("Cannot locate platform applications route insertion point")
-              target = target.replace(needle, needle + "\n\n" + match.group(0), 1)
-              target_path.write_text(target)
+              raise SystemExit("Platform domains route missing from pinned source branch")
+          needle = "            ->name('applications.index');"
+          if needle not in target:
+              raise SystemExit("Cannot locate platform applications route insertion point")
+          path.write_text(target.replace(needle, needle + "\n\n" + match.group(0), 1))
           PY
               git add routes/api.php
-              if git rebase --continue; then
-                rebase_status=0
-              else
-                rebase_status=$?
-              fi
-            elif [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]] && git diff --cc -- database/seeders/Data/PermissionCatalogue.php | grep -Fq "platform.domains.read"; then
+              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] &&
+                 git diff --cc -- routes/api.php | grep -Fq "PlatformDomainInventoryController" &&
+                 grep -Fq "domains.index" routes/api.php; then
+              python3 - <<'PY'
+          import os, subprocess
+          from pathlib import Path
+          source = subprocess.check_output(["git", "show", f"origin/{os.environ['SOURCE_BRANCH']}:routes/api.php"], text=True)
+          path = Path("routes/api.php")
+          lines = path.read_text().splitlines()
+          source_line = next((line for line in source.splitlines() if "Route::get('/domains'" in line), None)
+          if source_line is None:
+              raise SystemExit("Corrected domain route missing from pinned source branch")
+          for index, line in enumerate(lines):
+              if "Route::get('/domains'" in line:
+                  lines[index] = source_line
+                  break
+          else:
+              raise SystemExit("Domain route missing while applying namespace correction")
+          path.write_text("\n".join(lines) + "\n")
+          PY
+              git add routes/api.php
+              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]] &&
+                 git diff --cc -- database/seeders/Data/PermissionCatalogue.php | grep -Fq "platform.domains.read" &&
+                 ! grep -Fq "'platform.domains.read'" database/seeders/Data/PermissionCatalogue.php; then
               python3 - <<'PY'
           import os, re, subprocess
           from pathlib import Path
@@ -156,35 +120,31 @@ jobs:
           target = path.read_text()
           match = re.search(r"(?m)^\s*\['slug' => 'platform\.domains\.read'.*$", source)
           if not match:
-              raise SystemExit("Platform domains permission missing from source SHA")
-          if "'platform.domains.read'" not in target:
-              needle = next((line for line in target.splitlines() if "'platform.applications.read'" in line), None)
-              if needle is None:
-                  raise SystemExit("Cannot locate platform applications permission insertion point")
-              target = target.replace(needle, needle + "\n" + match.group(0), 1)
-              path.write_text(target)
+              raise SystemExit("Platform domains permission missing from pinned source branch")
+          needle = next((line for line in target.splitlines() if "'platform.applications.read'" in line), None)
+          if needle is None:
+              raise SystemExit("Cannot locate platform applications permission insertion point")
+          path.write_text(target.replace(needle, needle + "\n" + match.group(0), 1))
           PY
               git add database/seeders/Data/PermissionCatalogue.php
-              if git rebase --continue; then
-                rebase_status=0
-              else
-                rebase_status=$?
-              fi
-            elif [[ "$unmerged_paths" == *"admin-domain-inventory-a4.yml"* ]] && grep -Fq "workflow_dispatch:" .github/workflows/admin-domain-inventory-a4.yml && grep -Fq "Run clean MySQL migrations" .github/workflows/admin-domain-inventory-a4.yml; then
-              echo "Verified #305 already contains the stronger exact-SHA MySQL domain inventory workflow; skipping older duplicate workflow commit." | tee -a "$GITHUB_STEP_SUMMARY"
-              if git rebase --skip; then
-                rebase_status=0
-              else
-                rebase_status=$?
-              fi
+              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"admin-domain-inventory-a4.yml"* ]] &&
+                 grep -Fq "workflow_dispatch:" .github/workflows/admin-domain-inventory-a4.yml &&
+                 grep -Fq "Run clean MySQL migrations" .github/workflows/admin-domain-inventory-a4.yml; then
+              echo "Keeping the newer exact-SHA MySQL domain inventory workflow already in #305." | tee -a "$GITHUB_STEP_SUMMARY"
+              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"admin-integration-center-a4.yml"* ]] &&
+                 grep -Fq "workflow_dispatch:" .github/workflows/admin-integration-center-a4.yml &&
+                 grep -Fq "Run clean MySQL migrations" .github/workflows/admin-integration-center-a4.yml; then
+              echo "Keeping the newer exact-SHA MySQL Integration Center workflow already in #305." | tee -a "$GITHUB_STEP_SUMMARY"
+              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
             else
               {
                 echo "## Rebase conflict evidence"
                 echo "- Source: $SOURCE_SHA"
                 echo "- Target: $TARGET_SHA"
                 echo "- Conflict commit: $conflict_commit"
-                echo "- Unmerged paths:"
-                git diff --name-only --diff-filter=U || true
+                echo "- Unmerged paths: $unmerged_paths"
                 echo
                 echo "- Conflict hunks:"
                 git diff --cc || true
