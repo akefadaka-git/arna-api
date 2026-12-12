@@ -532,7 +532,7 @@ Route::name('api.governance.')->group(static function (): void {
 
 
     // Module 2 — candidate intake, nomination, consent and human eligibility decisions.
-    Route::get('/elections/{election}/nomination-window', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceElectionCandidateController::class, 'showWindow'])
+    Route::get('/elections/{election}/nomination-window', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'showWindow'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.view')->name('elections.nomination-window.show');
     Route::post('/elections/{election}/nomination-window', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'configureWindow'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.nomination-window.configure');
