@@ -1,0 +1,70 @@
+# Election API–App Integration Contract
+
+**Status:** A3 contract baseline; verify against current API routes and tests before each implementation slice.  
+**API baseline:** `5b0b428db4d816fdd848cc3e08dfb33c6fb2abe3`  
+**App baseline:** `036aa684a19829ed9935ec0b9e87cdb4725a645e`  
+**Change class:** Documentation only.
+
+## Architecture and ownership
+
+- API `arna_core/src/Domains/Governance/` owns election aggregates, authorization, lifecycle, nominations, candidate decisions, source snapshots, proxy entitlements and physical ballot-stock custody.
+- The Shareholder domain owns shareholder identities and the share/holding ledger. The election domain reads it through the canonical Shareholder source adapter; it does not clone or mutate that ledger.
+- App owns presentation, user interaction, validation feedback and typed API clients. It must not derive legal eligibility, quorum, voting weight, proxy validity, ballot acceptance or result status on the client.
+- API responses and server-side policy decisions are authoritative. UI labels are explanatory, never a substitute for API authorization.
+- All requests must use the established tenant/session/authentication context and existing API error/request-correlation conventions.
+
+## Integration rules
+
+1. Treat IDs, tenant scope, lifecycle status, version numbers, permissions and decision outcomes as server-owned values.
+2. Send the aggregate version/expected version on every mutation where the API uses optimistic concurrency. On conflict, refresh the resource and present a recoverable conflict state; never silently retry a stale mutation.
+3. Mutations require the server's current authorization and required evidence references. Hiding a button is not authorization.
+4. Render audit/event history read-only and preserve server ordering, actor, timestamp, reason and evidence references.
+5. For candidate submissions, preserve idempotency keys and explicit consent/declaration capture. Show deferred/unresolved decisions distinctly from eligible/ineligible decisions.
+6. Display source snapshot record date, version, digest, reconciliation status and electorate state exactly as returned. `blocked_unverified` must be shown as blocked; never relabel it as approved, final or ready.
+7. Proxy UI must show election scope, representative, review state, permitted activities and entitlement result. It must not imply an approved proxy is a second independent vote.
+8. Physical ballot-stock UI may manage stock/custody only. It must not imply voter issuance, marked-ballot capture, vote counting or results.
+9. Do not implement production voting UI against synthetic/test-only endpoints or stale API revisions.
+10. Keep API clients typed and feature-scoped; do not duplicate server policy in a shared client-side utility.
+
+## Capability-to-screen mapping
+
+| API capability | App screen/workflow | A3 acceptance condition |
+|---|---|---|
+| Election list/detail and lifecycle | Governance election list and election workspace | Server-derived state, tenant scope, permissions, version-aware actions, audit trail |
+| Authority and committee appointments | Authority evidence and committee workspace | Appointment/revocation evidence and conflict/recusal states are explicit; no invented committee rules |
+| Nomination windows and submissions | Candidate intake and nomination review | Consent, declarations, evidence, idempotency, correction/withdrawal and recorded human decision |
+| Shareholder source snapshot | Snapshot detail and reconciliation view | Record date, manifest/digest, version and blocked/unverified state displayed faithfully |
+| Proxy authorization and entitlement | Shareholder proxy portal plus authorized governance review | Identity/evidence review, scoped decision, revocation and mutually exclusive entitlement semantics |
+| Physical ballot stock | Custody and inventory panel | Serial allocation, custody, return, spoilage and replacement only; no voting semantics |
+| Count/certification | Not yet available | Do not expose production screens until API, legal policy, audit and security gates exist |
+
+## API contract verification before implementation
+
+For every feature slice, verify against the exact API SHA:
+- route path, HTTP method, request schema and response schema;
+- authentication, tenant scope, permission and authority requirements;
+- validation/error codes, idempotency behavior and optimistic concurrency;
+- pagination/filter/sort behavior;
+- audit/event payloads and evidence-reference semantics;
+- API integration tests and clean-install/migration compatibility.
+
+Do not copy endpoint paths from PR #149 or #168 without re-verifying them against current API `main`. The historical App branches are materially divergent from current main and their pinned API revisions are stale.
+
+## UI behavior and accessibility
+
+- Distinguish `draft`, `scheduled`, `suspended`, `cancelled`, `archived`, candidate decision states and source verification states using API-provided enums; do not infer state from dates.
+- Every irreversible or legally consequential action requires a clear confirmation, reason/evidence capture where required by API, and visible completion/failure feedback.
+- Preserve keyboard access, semantic labels, responsive layout, loading/empty/error states and Amharic/English localization.
+- Do not show public election administration routes or sensitive governance data to unauthenticated/public experiences.
+
+## A3 delivery order
+
+1. Refresh the election UI/API client work from PR #149 and #168 selectively onto a fresh branch based on current App main; do not merge either branch wholesale.
+2. Implement read-only list/detail, authority/committee, source snapshot and proxy views first.
+3. Add candidate and committee mutations after route-level authorization and request/response tests are confirmed.
+4. Keep electorate approval, production voting, count and certification blocked until their API and legal/policy prerequisites are satisfied.
+5. Run frontend typecheck, lint, unit/component tests, browser tests and API contract tests against exact paired API/App SHAs.
+
+## Deployment boundary
+
+This contract and its documentation do not authorize production deployment, migrations, seed operations, production election activation or the use of synthetic voting functionality in production.
