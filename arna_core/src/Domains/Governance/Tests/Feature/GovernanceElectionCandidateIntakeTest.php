@@ -177,6 +177,54 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         }
     }
 
+    public function test_candidate_can_self_nominate_and_record_direct_consent_and_declarations_over_http(): void
+    {
+        $candidateAccount = $this->makeUser('portal-self-service-candidate');
+        $candidatePerson = $this->makePerson($candidateAccount);
+        $this->makeShareholder($candidateAccount, $candidatePerson, 'individual');
+        $tenantHeader = ['X-Tenant-ID' => (string) $this->tenant->id];
+
+        $nomination = $this->withHeaders($tenantHeader)
+            ->actingAs($candidateAccount, 'sanctum')
+            ->postJson('/api/governance/elections/' . $this->electionId . '/nominations', [
+                'candidate_person_id' => (int) $candidatePerson->id,
+                'idempotency_key' => 'portal-self-service-http-001',
+                'statement' => 'I submit my own candidacy.',
+            ]);
+
+        $nomination->assertCreated()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.self_nomination', true);
+        $candidateId = (int) $nomination->json('data.candidate_id');
+
+        $this->withHeaders($tenantHeader)
+            ->actingAs($candidateAccount, 'sanctum')
+            ->postJson('/api/governance/elections/' . $this->electionId . '/candidates/' . $candidateId . '/consent', [
+                'method' => 'direct',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.consent_status', 'accepted');
+
+        $this->withHeaders($tenantHeader)
+            ->actingAs($candidateAccount, 'sanctum')
+            ->postJson('/api/governance/elections/' . $this->electionId . '/candidates/' . $candidateId . '/declarations', [
+                'method' => 'direct',
+                'declarations' => ['conflict_of_interest' => 'None declared', 'qualification' => 'Candidate declaration test'],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.declarations.conflict_of_interest', 'None declared');
+
+        $this->withHeaders($tenantHeader)
+            ->actingAs($candidateAccount, 'sanctum')
+            ->getJson('/api/governance/elections/my/candidacies')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.person_id', (int) $candidatePerson->id)
+            ->assertJsonPath('data.0.candidacy.id', $candidateId)
+            ->assertJsonPath('data.0.candidacy.consent_status', 'accepted')
+            ->assertJsonPath('data.0.candidacy.declarations.qualification', 'Candidate declaration test');
+    }
+
     public function test_candidate_portal_lists_only_the_authenticated_persons_own_candidacy(): void
     {
         $nominator = $this->makeUser('portal-nominator');
