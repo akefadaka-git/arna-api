@@ -121,6 +121,16 @@ final class GovernanceElectionCandidateCaseService
             if ($action === 'open' && ($now->lt($window->opens_at) || $now->gte($window->closes_at))) {
                 throw new ConflictHttpException('The configured filing period is not currently active.');
             }
+            if ($action === 'open') {
+                $election = DB::table('governance_elections')->where('tenant_id', $tenantId)
+                    ->where('id', $electionId)->lockForUpdate()->first();
+                if (!$election || !in_array($election->status, ['authorized', 'scheduled'], true)
+                    || !hash_equals((string) $election->rule_set_version, (string) $window->rule_set_version)
+                    || !hash_equals(strtolower((string) $election->rule_set_digest), strtolower((string) $window->rule_set_digest))
+                    || !hash_equals((string) $election->authority_reference, (string) $window->authority_reference)) {
+                    throw new ConflictHttpException('Election authority or approved rule-set evidence changed after case-window configuration.');
+                }
+            }
             $values = [
                 'status' => $action === 'open' ? 'open' : 'closed',
                 'version' => $expectedVersion + 1,
@@ -182,7 +192,7 @@ final class GovernanceElectionCandidateCaseService
 
     public function listForElection(int $tenantId, int $electionId, User $actor): array
     {
-        $this->authorize($actor, $tenantId, 'governance.election.view');
+        $this->authorize($actor, $tenantId, 'governance.election.committee.decide');
         $this->assertElection($tenantId, $electionId);
         $cases = DB::table('governance_election_candidate_cases as c')
             ->join('governance_election_candidates as candidate', function ($join): void {
@@ -230,9 +240,13 @@ final class GovernanceElectionCandidateCaseService
                 }
                 return $existing;
             }
+            $currentPersonId = $this->resolvePerson($tenantId, $actor);
+            if ($currentPersonId !== $personId) {
+                throw new AuthorizationException('The authenticated Person-to-user tenant identity changed during case filing.');
+            }
             $candidate = DB::table('governance_election_candidates')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)->where('id', $candidateId)
-                ->first();
+                ->lockForUpdate()->first();
             if (!$candidate) {
                 throw new NotFoundHttpException('Candidate not found in this tenant and election.');
             }
@@ -309,8 +323,8 @@ final class GovernanceElectionCandidateCaseService
 
     public function reviewCase(int $tenantId, int $electionId, int $caseId, User $actor, int $expectedVersion): object
     {
-        $this->assertReviewer($tenantId, $electionId, $actor, $caseId);
         return DB::transaction(function () use ($tenantId, $electionId, $caseId, $actor, $expectedVersion): object {
+            $this->assertReviewer($tenantId, $electionId, $actor, $caseId);
             $case = DB::table('governance_election_candidate_cases')->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)->where('id', $caseId)->lockForUpdate()->first();
             if (!$case) throw new NotFoundHttpException('Candidate case not found.');
@@ -330,8 +344,8 @@ final class GovernanceElectionCandidateCaseService
         if (!in_array($outcome, ['upheld', 'dismissed'], true) || mb_strlen(trim($rationale)) < 10 || mb_strlen($rationale) > 2000 || count($evidenceIds) < 1) {
             throw ValidationException::withMessages(['decision' => 'A supported outcome, reasoned rationale and at least one case evidence reference are required.']);
         }
-        $this->assertReviewer($tenantId, $electionId, $actor, $caseId);
         return DB::transaction(function () use ($tenantId, $electionId, $caseId, $actor, $expectedVersion, $outcome, $rationale, $evidenceIds): object {
+            $this->assertReviewer($tenantId, $electionId, $actor, $caseId);
             $case = DB::table('governance_election_candidate_cases')->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)->where('id', $caseId)->lockForUpdate()->first();
             if (!$case) throw new NotFoundHttpException('Candidate case not found.');
@@ -372,7 +386,7 @@ final class GovernanceElectionCandidateCaseService
         if (!$case) throw new NotFoundHttpException('Candidate case not found.');
         $member = DB::table('governance_election_committee_members')->where('tenant_id', $tenantId)
             ->where('election_id', $electionId)->where('user_id', (int) $actor->getAuthIdentifier())
-            ->where('status', 'active')->first();
+            ->where('status', 'active')->lockForUpdate()->first();
         if (!$member) {
             throw new AuthorizationException('An active election committee appointment is required.');
         }
