@@ -248,7 +248,56 @@ for domain in ("api/loans", "api/governance"):
                     and "$actor->getAuthIdentifier()" in service_body
                     and "governance.election.manage" in service_body
                 )
-        authorized = permission_middleware or controller_guard or self_service_guard or module2_service_guard
+        # A3.2 candidate objection/appeal actions delegate identity, tenant,
+        # deadline, evidence, committee appointment and recusal checks to the
+        # dedicated candidate-case service. Validate the concrete delegated method.
+        candidate_case_service_guard = False
+        if domain == "api/governance" and path is not None and path.name == "GovernanceElectionCandidateCaseController.php":
+            case_service_source = read_text(ROOT / "arna_core/src/Domains/Governance/Services/GovernanceElectionCandidateCaseService.php")
+            case_service_method = {
+                "mine": "listMine",
+                "windowsForMe": "listWindowsForActor",
+                "index": "listForElection",
+                "configureWindow": "configureWindow",
+                "transitionWindow": "transitionWindow",
+                "object": "fileCase",
+                "appeal": "fileCase",
+                "review": "reviewCase",
+                "decide": "decideCase",
+            }.get(method)
+            case_service_body = method_body(case_service_source, case_service_method) if case_service_method else ""
+            if method == "mine":
+                candidate_case_service_guard = (
+                    "resolvePerson($tenantId, $actor)" in case_service_body
+                    and "filer_person_id" in case_service_body
+                    and "where('c.tenant_id', $tenantId)" in case_service_body
+                )
+            elif method == "windowsForMe":
+                candidate_case_service_guard = (
+                    "resolvePerson($tenantId, $actor)" in case_service_body
+                    and "hasCandidate" in case_service_body
+                    and "hasShareholder" in case_service_body
+                )
+            elif method in ("object", "appeal"):
+                candidate_case_service_guard = (
+                    "resolvePerson($tenantId, $actor)" in case_service_body
+                    and "caseType" in case_service_body
+                    and "authority_reference" in case_service_body
+                    and "evidenceFileIds" in case_service_body
+                    and "shareholder_type" in case_service_body
+                    and "ineligible" in case_service_body
+                )
+            elif method in ("review", "decide"):
+                candidate_case_service_guard = (
+                    "assertReviewer($tenantId, $electionId, $actor, $caseId)" in case_service_body
+                    and "expectedVersion" in case_service_body
+                )
+            elif method in ("configureWindow", "transitionWindow", "index"):
+                candidate_case_service_guard = (
+                    "$this->authorize($actor, $tenantId" in case_service_body
+                    and "tenant_id" in case_service_body
+                )
+        authorized = permission_middleware or controller_guard or self_service_guard or module2_service_guard or candidate_case_service_guard
         finding(f"{domain}:action-auth:{methods} {uri}", authorized,
                 "Explicit route authorization middleware or controller guard found." if authorized else
                 f"No recognizable route-level permission or controller policy guard found for {action or 'unknown action'}.")

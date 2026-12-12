@@ -621,6 +621,266 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
     }
 
 
+    public function test_shareholder_objection_is_deadline_bound_idempotent_and_append_only(): void
+    {
+        $filer = $this->makeUser('objection-filer');
+        $filerPerson = $this->makePerson($filer);
+        $this->makeShareholder($filer, $filerPerson, 'individual');
+        $candidateAccount = $this->makeUser('objection-candidate');
+        $candidatePerson = $this->makePerson($candidateAccount);
+        Auth::login($filer);
+        $nomination = app(GovernanceElectionCandidateService::class)->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $filer,
+            (int) $candidatePerson->id, 'objection-target-nomination', 'Candidate nomination for objection test.',
+        );
+
+        $service = app(\MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCandidateCaseService::class);
+        $window = $service->configureWindow(
+            (int) $this->tenant->id, $this->electionId, 'objection', $this->manager,
+            now()->subMinute()->toIso8601String(), now()->addDay()->toIso8601String(),
+            'NOM-1.0', $this->ruleDigest, 'GA-RESOLUTION-CANDIDATE',
+        );
+        $opened = $service->transitionWindow(
+            (int) $this->tenant->id, $this->electionId, 'objection', $this->manager,
+            (int) $window->version, 'open',
+        );
+        $evidence = $this->makePublishedAuthorityFile($this->tenant, $filer, "%PDF-1.4\nObjection evidence\n");
+        $case = $service->fileCase(
+            (int) $this->tenant->id, $this->electionId, (int) $nomination->candidate_id,
+            'objection', $filer, 'objection-idempotency-001',
+            'The filer submits a reasoned objection with supporting evidence for committee review.',
+            [(int) $evidence->id],
+        );
+        $repeat = $service->fileCase(
+            (int) $this->tenant->id, $this->electionId, (int) $nomination->candidate_id,
+            'objection', $filer, 'objection-idempotency-001',
+            'The filer submits a reasoned objection with supporting evidence for committee review.',
+            [(int) $evidence->id],
+        );
+
+        $this->assertSame((int) $case->id, (int) $repeat->id);
+        $this->assertSame('submitted', $case->status);
+        $this->assertSame('NOM-1.0', $case->rule_set_version);
+        $this->assertSame(1, DB::table('governance_election_candidate_case_evidence')->where('case_id', $case->id)->count());
+        $this->assertSame(1, DB::table('governance_election_candidate_case_events')->where('case_id', $case->id)->count());
+        $this->assertSame(2, DB::table('governance_election_candidate_case_window_events')->where('window_id', $window->id)->count());
+
+        try {
+            $service->fileCase(
+                (int) $this->tenant->id, $this->electionId, (int) $nomination->candidate_id,
+                'objection', $filer, 'objection-idempotency-001',
+                'A changed payload must not replace the original objection or its evidence.',
+                [(int) $evidence->id],
+            );
+            $this->fail('An objection idempotency key must be immutable.');
+        } catch (ConflictHttpException) {
+            $this->assertSame(1, DB::table('governance_election_candidate_cases')->where('id', $case->id)->count());
+        }
+
+        $service->transitionWindow(
+            (int) $this->tenant->id, $this->electionId, 'objection', $this->manager,
+            (int) $opened->version, 'close', 'The authority-backed objection period has closed.',
+        );
+        $this->expectException(ConflictHttpException::class);
+        $service->fileCase(
+            (int) $this->tenant->id, $this->electionId, (int) $nomination->candidate_id,
+            'objection', $filer, 'objection-after-deadline',
+            'This filing must be rejected because the configured objection deadline has closed.',
+            [(int) $evidence->id],
+        );
+    }
+
+    public function test_case_review_requires_unrecused_committee_authority_and_decision_evidence(): void
+    {
+        $filer = $this->makeUser('case-review-filer');
+        $filerPerson = $this->makePerson($filer);
+        $this->makeShareholder($filer, $filerPerson, 'individual');
+        $candidatePerson = $this->makePerson($this->makeUser('case-review-candidate'));
+        Auth::login($filer);
+        $nomination = app(GovernanceElectionCandidateService::class)->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $filer,
+            (int) $candidatePerson->id, 'case-review-nomination', 'Candidate nomination for review test.',
+        );
+        $service = app(\MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCandidateCaseService::class);
+        $window = $service->configureWindow(
+            (int) $this->tenant->id, $this->electionId, 'objection', $this->manager,
+            now()->subMinute()->toIso8601String(), now()->addDay()->toIso8601String(),
+            'NOM-1.0', $this->ruleDigest, 'GA-RESOLUTION-CANDIDATE',
+        );
+        $service->transitionWindow((int) $this->tenant->id, $this->electionId, 'objection', $this->manager, (int) $window->version, 'open');
+        $evidence = $this->makePublishedAuthorityFile($this->tenant, $filer, "%PDF-1.4\nCase evidence\n");
+        $case = $service->fileCase(
+            (int) $this->tenant->id, $this->electionId, (int) $nomination->candidate_id,
+            'objection', $filer, 'case-review-idempotency',
+            'A reasoned objection for review with supporting documentary evidence attached.',
+            [(int) $evidence->id],
+        );
+        $caseEvidenceId = (int) DB::table('governance_election_candidate_case_evidence')->where('case_id', $case->id)->value('id');
+
+        $recused = $this->makeUser('recused-case-reviewer');
+        $recusedPerson = $this->makePerson($recused);
+        $this->grant($recused, 'governance.election.committee.decide');
+        DB::table('governance_election_committee_members')->insert([
+            'tenant_id' => $this->tenant->id, 'election_id' => $this->electionId,
+            'person_id' => $recusedPerson->id, 'user_id' => $recused->id,
+            'member_role' => 'committee_member', 'ex_officio' => false, 'status' => 'active',
+            'appointed_at' => now(), 'appointed_by' => $this->manager->id,
+            'recused_at' => now(), 'recusal_scope' => 'candidate:' . $candidatePerson->id,
+            'appointment_reference' => 'GA-RESOLUTION-RECUSAL',
+            'appointment_evidence_id' => $this->authorityEvidenceId,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        Auth::login($recused);
+        try {
+            $service->reviewCase((int) $this->tenant->id, $this->electionId, (int) $case->id, $recused, 1);
+            $this->fail('A recused committee member must not review the case.');
+        } catch (AuthorizationException) {
+            $this->assertSame('submitted', DB::table('governance_election_candidate_cases')->where('id', $case->id)->value('status'));
+        }
+
+        $reviewer = $this->makeUser('valid-case-reviewer');
+        $reviewerPerson = $this->makePerson($reviewer);
+        $this->grant($reviewer, 'governance.election.committee.decide');
+        DB::table('governance_election_committee_members')->insert([
+            'tenant_id' => $this->tenant->id, 'election_id' => $this->electionId,
+            'person_id' => $reviewerPerson->id, 'user_id' => $reviewer->id,
+            'member_role' => 'committee_member', 'ex_officio' => false, 'status' => 'active',
+            'appointed_at' => now(), 'appointed_by' => $this->manager->id,
+            'recused_at' => null, 'recusal_scope' => null,
+            'appointment_reference' => 'GA-RESOLUTION-REVIEWER',
+            'appointment_evidence_id' => $this->authorityEvidenceId,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        Auth::login($reviewer);
+        $reviewing = $service->reviewCase((int) $this->tenant->id, $this->electionId, (int) $case->id, $reviewer, 1);
+        $this->assertSame('under_review', $reviewing->status);
+        $decided = $service->decideCase(
+            (int) $this->tenant->id, $this->electionId, (int) $case->id, $reviewer,
+            (int) $reviewing->version, 'upheld',
+            'The evidence was reviewed under the approved election rule set.',
+            [$caseEvidenceId],
+        );
+        $this->assertSame('upheld', $decided->status);
+        $this->assertSame(1, DB::table('governance_election_candidate_case_decisions')->where('case_id', $case->id)->count());
+        $this->assertSame(3, DB::table('governance_election_candidate_case_events')->where('case_id', $case->id)->count());
+
+        $this->expectException(ConflictHttpException::class);
+        $service->decideCase(
+            (int) $this->tenant->id, $this->electionId, (int) $case->id, $reviewer,
+            (int) $reviewing->version, 'dismissed', 'A stale competing decision must be rejected.',
+            [$caseEvidenceId],
+        );
+    }
+
+    public function test_candidate_appeal_requires_own_persisted_ineligible_decision_and_open_deadline(): void
+    {
+        $candidateAccount = $this->makeUser('appeal-candidate');
+        $candidatePerson = $this->makePerson($candidateAccount);
+        $this->makeShareholder($candidateAccount, $candidatePerson, 'individual');
+        Auth::login($candidateAccount);
+        $nomination = app(GovernanceElectionCandidateService::class)->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $candidateAccount,
+            (int) $candidatePerson->id, 'appeal-self-nomination', 'Candidate appeal test nomination.',
+        );
+        $candidate = DB::table('governance_election_candidates')->where('id', $nomination->candidate_id)->first();
+        DB::table('governance_election_candidate_decisions')->insert([
+            'tenant_id' => $this->tenant->id, 'election_id' => $this->electionId,
+            'candidate_id' => $candidate->id, 'outcome' => 'ineligible',
+            'rule_set_version' => 'NOM-1.0', 'rule_set_digest' => $this->ruleDigest,
+            'rationale' => 'A recorded adverse decision for appeal workflow testing.',
+            'evidence_references' => json_encode([1]), 'decided_by' => $this->manager->id,
+            'aggregate_version' => 2, 'decided_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('governance_election_candidates')->where('id', $candidate->id)->update(['status' => 'ineligible', 'version' => 2]);
+
+        $service = app(\MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCandidateCaseService::class);
+        $window = $service->configureWindow(
+            (int) $this->tenant->id, $this->electionId, 'appeal', $this->manager,
+            now()->subMinute()->toIso8601String(), now()->addDay()->toIso8601String(),
+            'NOM-1.0', $this->ruleDigest, 'GA-RESOLUTION-CANDIDATE',
+        );
+        $service->transitionWindow((int) $this->tenant->id, $this->electionId, 'appeal', $this->manager, (int) $window->version, 'open');
+        $evidence = $this->makePublishedAuthorityFile($this->tenant, $candidateAccount, "%PDF-1.4\nAppeal evidence\n");
+        $appeal = $service->fileCase(
+            (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
+            'appeal', $candidateAccount, 'appeal-idempotency',
+            'The candidate appeals the persisted adverse eligibility decision with documentary evidence.',
+            [(int) $evidence->id],
+        );
+        $this->assertSame('appeal', $appeal->case_type);
+        $this->assertSame('submitted', $appeal->status);
+        $this->assertSame($candidatePerson->id, (int) $appeal->filer_person_id);
+    }
+
+    public function test_candidate_case_window_rejects_unmatched_authority_and_rechecks_before_open(): void
+    {
+        $service = app(\MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCandidateCaseService::class);
+        try {
+            $service->configureWindow(
+                (int) $this->tenant->id, $this->electionId, 'objection', $this->manager,
+                now()->subMinute()->toIso8601String(), now()->addDay()->toIso8601String(),
+                'NOM-1.0', hash('sha256', 'unapproved-rule-set'), 'GA-RESOLUTION-CANDIDATE',
+            );
+            $this->fail('A filing window must not accept a rule-set digest that differs from the authorized election.');
+        } catch (ConflictHttpException) {
+            $this->assertSame(0, DB::table('governance_election_candidate_case_windows')->count());
+        }
+
+        $window = $service->configureWindow(
+            (int) $this->tenant->id, $this->electionId, 'objection', $this->manager,
+            now()->subMinute()->toIso8601String(), now()->addDay()->toIso8601String(),
+            'NOM-1.0', $this->ruleDigest, 'GA-RESOLUTION-CANDIDATE',
+        );
+        DB::table('governance_elections')->where('tenant_id', $this->tenant->id)
+            ->where('id', $this->electionId)->update(['rule_set_digest' => hash('sha256', 'changed-after-window-configuration')]);
+
+        try {
+            $service->transitionWindow(
+                (int) $this->tenant->id, $this->electionId, 'objection', $this->manager,
+                (int) $window->version, 'open',
+            );
+            $this->fail('Opening must fail if the election authority snapshot changed after configuration.');
+        } catch (ConflictHttpException) {
+            $this->assertSame('draft', DB::table('governance_election_candidate_case_windows')->where('id', $window->id)->value('status'));
+            $this->assertSame(1, DB::table('governance_election_candidate_case_window_events')->where('window_id', $window->id)->count());
+        }
+    }
+
+    public function test_candidate_case_rejects_evidence_from_another_tenant(): void
+    {
+        $filer = $this->makeUser('cross-tenant-case-filer');
+        $filerPerson = $this->makePerson($filer);
+        $this->makeShareholder($filer, $filerPerson, 'individual');
+        $candidatePerson = $this->makePerson($this->makeUser('cross-tenant-case-candidate'));
+        Auth::login($filer);
+        $nomination = app(GovernanceElectionCandidateService::class)->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $filer,
+            (int) $candidatePerson->id, 'cross-tenant-case-nomination', 'Nomination for tenant evidence isolation.',
+        );
+        $service = app(\MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCandidateCaseService::class);
+        $window = $service->configureWindow(
+            (int) $this->tenant->id, $this->electionId, 'objection', $this->manager,
+            now()->subMinute()->toIso8601String(), now()->addDay()->toIso8601String(),
+            'NOM-1.0', $this->ruleDigest, 'GA-RESOLUTION-CANDIDATE',
+        );
+        $service->transitionWindow((int) $this->tenant->id, $this->electionId, 'objection', $this->manager, (int) $window->version, 'open');
+
+        $otherTenant = Tenant::factory()->create(['is_active' => true]);
+        $foreignEvidence = $this->makePublishedAuthorityFile($otherTenant, $filer, "%PDF-1.4\nForeign tenant evidence\n");
+        try {
+            $service->fileCase(
+                (int) $this->tenant->id, $this->electionId, (int) $nomination->candidate_id,
+                'objection', $filer, 'cross-tenant-evidence-idempotency',
+                'This objection must not be able to reference a file stored in a different tenant.',
+                [(int) $foreignEvidence->id],
+            );
+            $this->fail('Cross-tenant evidence must be rejected.');
+        } catch (\Illuminate\Validation\ValidationException) {
+            $this->assertSame(0, DB::table('governance_election_candidate_cases')
+                ->where('tenant_id', $this->tenant->id)->where('idempotency_key', 'cross-tenant-evidence-idempotency')->count());
+        }
+    }
+
     private function verifyAuthorityEvidence(Tenant $tenant, User $reviewer, int $electionId, File $document, string $authorityReference): int
     {
         $recorder = $this->makeUser('authority-recorder');

@@ -48,6 +48,30 @@ final class GovernanceElectionApiContractTest extends TestCase
         }
     }
 
+    public function test_candidate_objection_and_appeal_routes_are_registered_with_authority_bound_permissions(): void
+    {
+        $expected = [
+            'api.governance.elections.my-candidate-cases.index' => ['GET', 'api/governance/elections/my/candidate-cases', null],
+            'api.governance.elections.candidate-case-windows.mine' => ['GET', 'api/governance/elections/{election}/candidate-case-windows', null],
+            'api.governance.elections.candidate-cases.index' => ['GET', 'api/governance/elections/{election}/candidate-cases', 'auth.permission:governance.election.committee.decide'],
+            'api.governance.elections.candidate-case-windows.configure' => ['POST', 'api/governance/elections/{election}/candidate-case-windows', 'auth.permission:governance.election.manage'],
+            'api.governance.elections.candidates.objections.store' => ['POST', 'api/governance/elections/{election}/candidates/{candidate}/objections', null],
+            'api.governance.elections.candidates.appeals.store' => ['POST', 'api/governance/elections/{election}/candidates/{candidate}/appeals', null],
+            'api.governance.elections.candidate-cases.review' => ['POST', 'api/governance/elections/{election}/candidate-cases/{case}/review', 'auth.permission:governance.election.committee.decide'],
+            'api.governance.elections.candidate-cases.decision' => ['POST', 'api/governance/elections/{election}/candidate-cases/{case}/decision', 'auth.permission:governance.election.committee.decide'],
+        ];
+
+        foreach ($expected as $name => [$method, $uri, $permission]) {
+            $route = Route::getRoutes()->getByName($name);
+            self::assertNotNull($route, "Missing candidate case route: {$name}");
+            self::assertContains($method, $route->methods());
+            self::assertSame($uri, $route->uri());
+            if ($permission !== null) {
+                self::assertContains($permission, $route->gatherMiddleware());
+            }
+        }
+    }
+
     public function test_online_is_not_a_supported_entitlement_reservation_channel(): void
     {
         $controller = file_get_contents(base_path('arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionProxyEntitlementController.php'));
