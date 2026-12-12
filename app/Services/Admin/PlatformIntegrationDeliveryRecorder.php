@@ -111,7 +111,7 @@ final class PlatformIntegrationDeliveryRecorder
             if ($delivery === null) {
                 throw new RuntimeException('Delivery record not found.');
             }
-            if (! in_array($delivery->status, ['pending', 'processing', 'retry_queued'], true)) {
+            if (! in_array($delivery->status, ['pending', 'processing', 'retry_queued', 'failed'], true)) {
                 throw ValidationException::withMessages(['status' => 'A delivery in its current state cannot accept another attempt.']);
             }
 
