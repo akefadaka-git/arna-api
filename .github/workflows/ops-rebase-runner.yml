@@ -18,7 +18,7 @@ jobs:
       SOURCE_BRANCH: feat/provider-health-scheduler-2026-12-12
       TARGET_BRANCH: feat/admin-platform-readonly-foundation-2026-12-12
       EXPECTED_SOURCE_SHA: e736e8d729a83b2a9071994177ba2d4e24f86c28
-      EXPECTED_TARGET_SHA: 443cdaed5bfbf0b48d61dea6480e499f214825d2
+      EXPECTED_TARGET_SHA: d354f5396487e96a37fb66775fb68cf7a58171b5
     steps:
       - name: Checkout runner branch with full history
         uses: actions/checkout@v4
