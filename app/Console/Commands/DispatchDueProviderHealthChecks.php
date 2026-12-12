@@ -20,13 +20,14 @@ final class DispatchDueProviderHealthChecks extends Command
             ->where('i.monitoring_enabled', true)->where('i.lifecycle_state', 'active')
             ->where('a.lifecycle_state', 'active')->whereNull('i.deleted_at')->whereNull('a.deleted_at')
             ->whereNotNull('i.next_health_check_at')->where('i.next_health_check_at', '<=', now())
-            ->orderBy('i.next_health_check_at')->limit(100)->pluck('i.id');
+            ->orderBy('i.next_health_check_at')->limit(100)->get(['i.id', 'i.monitoring_interval_minutes']);
         $queued = 0;
-        foreach ($ids as $id) {
+        foreach ($ids as $candidate) {
+            $id = (int) $candidate->id;
             $claimed = DB::table('platform_integrations')->where('id', $id)
                 ->where('monitoring_enabled', true)->where('lifecycle_state', 'active')
                 ->where('next_health_check_at', '<=', now())
-                ->update(['next_health_check_at' => now()->addMinutes(15), 'updated_at' => now()]);
+                ->update(['next_health_check_at' => now()->addMinutes(max(15, min(1440, (int) $candidate->monitoring_interval_minutes))), 'updated_at' => now()]);
             if ($claimed) { RunProviderHealthCheck::dispatch((int) $id); $queued++; }
         }
         $this->info("Queued {$queued} provider health check(s).");
