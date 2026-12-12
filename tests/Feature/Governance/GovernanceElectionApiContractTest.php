@@ -14,6 +14,7 @@ final class GovernanceElectionApiContractTest extends TestCase
         $expected = [
             'api.governance.elections.index' => ['GET', 'api/governance/elections', 'auth.permission:governance.election.view'],
             'api.governance.elections.show' => ['GET', 'api/governance/elections/{election}', 'auth.permission:governance.election.view'],
+            'api.governance.elections.candidates.index' => ['GET', 'api/governance/elections/{election}/candidates', 'auth.permission:governance.election.view'],
             'api.governance.elections.authority-evidence.index' => ['GET', 'api/governance/elections/{election}/authority-evidence', 'auth.permission:governance.election.view'],
             'api.governance.elections.committee.members.index' => ['GET', 'api/governance/elections/{election}/committee/members', 'auth.permission:governance.election.committee.view'],
             'api.governance.elections.shareholder-source-snapshots.index' => ['GET', 'api/governance/elections/{election}/shareholder-source-snapshots', 'auth.permission:governance.election.register.view'],
