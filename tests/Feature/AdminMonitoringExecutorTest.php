@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Services\Monitoring\DatabaseConnectivityProbe;
+use App\Services\Monitoring\MonitoringExecutor;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use Tests\TestCase;
+
+final class AdminMonitoringExecutorTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function configuration(Tenant $tenant, array $overrides = []): object
+    {
+        $now = now();
+        $id = DB::table('tenant_monitoring_configurations')->insertGetId(array_merge([
+            'tenant_id' => $tenant->id,
+            'monitor_key' => 'database_connectivity',
+            'enabled' => true,
+            'interval_seconds' => 300,
+            'timeout_seconds' => 5,
+            'stale_after_seconds' => 900,
+            'thresholds' => json_encode([], JSON_THROW_ON_ERROR),
+            'config_version' => 1,
+            'next_check_at' => $now->copy()->subSecond(),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ], $overrides));
+
+        return DB::table('tenant_monitoring_configurations')->where('id', $id)->first();
+    }
+
+    private function result(string $status): array
+    {
+        return [
+            'status' => $status,
+            'summary_code' => $status === 'healthy' ? 'database.connectivity.ok' : 'database.connectivity.failed',
+            'details' => ['probe' => 'database_connectivity'],
+            'duration_ms' => 1,
+        ];
+    }
+
+    public function test_active_lease_is_not_reclaimed_and_expired_lease_is_recovered(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $this->configuration($tenant, [
+            'lease_token' => (string) Str::uuid(),
+            'lease_expires_at' => now()->addMinute(),
+        ]);
+
+        $executor = app(MonitoringExecutor::class);
+        $this->assertSame(['claimed' => 0, 'completed' => 0, 'discarded_stale' => 0], $executor->runDue());
+
+        DB::table('tenant_monitoring_configurations')->where('tenant_id', $tenant->id)->update([
+            'lease_expires_at' => now()->subSecond(),
+        ]);
+
+        $result = $executor->runDue();
+        $this->assertSame(1, $result['claimed']);
+        $this->assertSame(1, $result['completed']);
+        $this->assertNull(DB::table('tenant_monitoring_configurations')->where('tenant_id', $tenant->id)->value('lease_token'));
+        $this->assertSame(1, DB::table('monitoring_checks')->where('tenant_id', $tenant->id)->count());
+    }
+
+    public function test_configuration_version_change_discards_in_flight_result(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $config = $this->configuration($tenant);
+        $probe = \Mockery::mock(DatabaseConnectivityProbe::class);
+        $probe->shouldReceive('run')->once()->andReturnUsing(function () use ($config) {
+            DB::table('tenant_monitoring_configurations')->where('id', $config->id)
+                ->update(['config_version' => 2]);
+            return $this->result('healthy');
+        });
+        app()->instance(DatabaseConnectivityProbe::class, $probe);
+
+        $result = app(MonitoringExecutor::class)->runDue();
+        $this->assertSame(1, $result['claimed']);
+        $this->assertSame(0, $result['completed']);
+        $this->assertSame(1, $result['discarded_stale']);
+        $this->assertSame(0, DB::table('monitoring_checks')->where('tenant_id', $tenant->id)->count());
+    }
+
+    public function test_unhealthy_probe_opens_alert_and_healthy_probe_resolves_it(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $config = $this->configuration($tenant);
+        $probe = \Mockery::mock(DatabaseConnectivityProbe::class);
+        $probe->shouldReceive('run')->twice()->andReturn($this->result('unhealthy'), $this->result('healthy'));
+        app()->instance(DatabaseConnectivityProbe::class, $probe);
+
+        app(MonitoringExecutor::class)->runDue();
+        $alert = DB::table('monitoring_alerts')->where('tenant_id', $tenant->id)->first();
+        $this->assertNotNull($alert);
+        $this->assertSame('open', $alert->status);
+
+        DB::table('tenant_monitoring_configurations')->where('id', $config->id)
+            ->update(['next_check_at' => now()->subSecond()]);
+        app(MonitoringExecutor::class)->runDue();
+
+        $this->assertSame('resolved', DB::table('monitoring_alerts')->where('id', $alert->id)->value('status'));
+        $this->assertSame(['opened', 'recovered'], DB::table('monitoring_alert_events')
+            ->where('alert_id', $alert->id)->orderBy('sequence_number')->pluck('event_type')->all());
+        $this->assertSame(2, DB::table('monitoring_checks')->where('tenant_id', $tenant->id)->count());
+    }
+
+    public function test_repeated_failure_reopens_resolved_alert_with_append_only_event(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $config = $this->configuration($tenant);
+        $probe = \Mockery::mock(DatabaseConnectivityProbe::class);
+        $probe->shouldReceive('run')->times(3)->andReturn(
+            $this->result('unhealthy'), $this->result('healthy'), $this->result('unhealthy')
+        );
+        app()->instance(DatabaseConnectivityProbe::class, $probe);
+        $executor = app(MonitoringExecutor::class);
+
+        $executor->runDue();
+        DB::table('tenant_monitoring_configurations')->where('id', $config->id)->update(['next_check_at' => now()->subSecond()]);
+        $executor->runDue();
+        DB::table('tenant_monitoring_configurations')->where('id', $config->id)->update(['next_check_at' => now()->subSecond()]);
+        $executor->runDue();
+
+        $alert = DB::table('monitoring_alerts')->where('tenant_id', $tenant->id)->first();
+        $this->assertSame('open', $alert->status);
+        $this->assertSame(['opened', 'recovered', 'reopened'], DB::table('monitoring_alert_events')
+            ->where('alert_id', $alert->id)->orderBy('sequence_number')->pluck('event_type')->all());
+    }
+}
