@@ -1,6 +1,6 @@
 {
     "name": "maale-arna/arna-api",
-    "description": "ARNA Core Platform Foundation API — Central backend for Maale Arna Smart Enterprise System",
+    "description": "ARNA Core Platform Foundation API — Central backend for Maale Arna Smart System",
     "type": "project",
     "keywords": [
         "mas",
@@ -10,7 +10,6 @@
         "core"
     ],
     "license": "proprietary",
-
     "require": {
         "php": "^8.3",
         "laravel/framework": "^12.77.0",
@@ -18,7 +17,6 @@
         "guzzlehttp/guzzle": "^7.17.4",
         "laravel/tinker": "^2.10"
     },
-
     "require-dev": {
         "fakerphp/faker": "^1.23",
         "laravel/pint": "^1.18",
@@ -27,7 +25,6 @@
         "phpunit/phpunit": "^11.5",
         "rector/rector": "^2.0"
     },
-
     "autoload": {
         "files": [
             "arna_core/src/Support/Helpers.php"
@@ -39,13 +36,11 @@
             "MaaleArna\\Arna\\Core\\": "arna_core/src/"
         }
     },
-
     "autoload-dev": {
         "psr-4": {
             "Tests\\": "tests/"
         }
     },
-
     "config": {
         "optimize-autoloader": true,
         "preferred-install": "dist",
@@ -57,12 +52,18 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-t3j2-z489-s8s7": {
+                    "apply": "all",
+                    "reason": "Temporary mitigation: the affected two-argument whereRelation/wherePivot/whereNot call forms are prohibited by ComposerSecurityAdvisoryGuardTest. The application uses only explicit-operator wherePivot calls; no whereRelation calls exist. Remove this exception after the dedicated Laravel 13.46+ migration."
+                }
+            }
         }
     },
-
     "minimum-stability": "stable",
     "prefer-stable": true,
-
     "scripts": {
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
@@ -94,13 +95,11 @@
             "@php artisan view:clear --ansi"
         ]
     },
-
     "extra": {
         "laravel": {
             "dont-discover": []
         }
     },
-
     "scripts-descriptions": {
         "test": "Clear config cache and run the test suite",
         "pint": "Run Laravel Pint code style fixer",

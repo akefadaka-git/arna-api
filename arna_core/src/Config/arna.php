@@ -12,7 +12,7 @@ return [
     | and UI titles where the application name is displayed.
     |
     */
-    'name' => env('ARNA_APP_NAME', 'ARNA'),
+    'name' => env('ARNA_APP_NAME', 'Maale Arna Smart System'),
 
     /*
     |--------------------------------------------------------------------------
@@ -98,7 +98,7 @@ return [
         ],
         [
             'slug' => 'app',
-            'name' => 'ARNA Workspace',
+            'name' => 'Workspace',
             'domain' => 'app.maalearna.com.et',
             'description' => 'Central workspace and unified dashboard.',
         ],

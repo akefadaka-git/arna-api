@@ -232,7 +232,20 @@ jobs:
         run: composer validate --no-check-publish
 
       - name: Install locked dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if composer install --prefer-dist --no-interaction --no-progress; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Composer install failed after three attempts." >&2
+              exit 1
+            fi
+            echo "Composer install failed (attempt $attempt); retrying after transient package-host errors."
+            sleep $((attempt * 10))
+          done
       - name: Run centralized error diagnostics unit tests
         run: php artisan test --compact tests/Unit/ErrorDiagnosticEngineTest.php
 

@@ -127,6 +127,46 @@ final class GovernanceMeetingAttendanceController extends Controller
         return response()->json(['success' => true, 'data' => $record]);
     }
 
+    public function shareholderAttendance(int $shareholder): JsonResponse
+    {
+        $tenantId = $this->tenantId();
+        $exists = DB::table('shareholders')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $shareholder)
+            ->whereNull('deleted_at')
+            ->exists();
+        if (!$exists) {
+            throw new NotFoundHttpException('The shareholder was not found in the resolved tenant.');
+        }
+
+        $rows = DB::table('governance_meeting_attendance as a')
+            ->join('governance_meetings as m', function ($join): void {
+                $join->on('m.id', '=', 'a.meeting_id')
+                    ->on('m.tenant_id', '=', 'a.tenant_id');
+            })
+            ->where('a.tenant_id', $tenantId)
+            ->where('a.subject_type', 'shareholder')
+            ->where('a.subject_id', $shareholder)
+            ->orderByDesc('m.starts_at')
+            ->limit(100)
+            ->get([
+                'm.id as meeting_id',
+                'm.meeting_code',
+                'm.title_am',
+                'm.title_en',
+                'm.meeting_kind',
+                'm.starts_at',
+                'm.ends_at',
+                'm.status as meeting_status',
+                'a.id as attendance_id',
+                'a.attendance_status',
+                'a.arrived_at',
+                'a.notes',
+            ]);
+
+        return response()->json(['success' => true, 'data' => $rows]);
+    }
+
     public function recordAttendance(Request $request, int $meeting): JsonResponse
     {
         $data = $request->validate([

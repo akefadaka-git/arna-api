@@ -77,7 +77,7 @@ final class TaskService
         }
 
         $task = $query->firstOrFail();
-        $dependencies = $task->dependencies()->wherePivot('tenant_id', $tenantId)
+        $dependencies = $task->dependencies()->wherePivot('tenant_id', '=', $tenantId)
             ->where('tasks.tenant_id', $tenantId);
 
         if (!$this->authorization->hasPermission('task.view_all', $actor, $tenantId)) {

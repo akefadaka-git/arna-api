@@ -492,7 +492,7 @@ declare(strict_types=1);
  * delivery and no historical rows exist, the first rollback loses
  * nothing. Subsequent rollbacks after real governance data is
  * entered would lose that data — the same caution that applies to
- * every MASES migration.
+ * every ARNA migration.
  *
  * =============================================================================
  * What this migration deliberately does NOT do

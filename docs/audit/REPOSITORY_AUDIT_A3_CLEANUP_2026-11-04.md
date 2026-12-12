@@ -13,16 +13,16 @@ Reconciliation against current `main` at `5aaac2bb77f58140d8954dbc79611c32f95867
 The following candidate paths are therefore retained pending a separate, complete runtime and reference audit:
 
 - `app/Providers/EventServiceProvider.php`
-- `mases_core/src/Providers/MasesCoreServiceProvider.php`
-- `mases_core/src/Providers/LocalizationServiceProvider.php`
-- `mases_core/src/Localization/EthiopianFormatter.php`
-- `mases_core/src/Localization/LocaleManager.php`
-- `mases_core/src/Localization/LocalizationManager.php`
-- `mases_core/src/Localization/LocalizationFacade.php`
-- `mases_core/src/Localization/EthiopianDateTime.php`
-- `mases_core/src/Localization/EthiopianCalendar.php`
-- `mases_core/src/Localization/TimeZoneManager.php`
-- `mases_core/src/Middleware/LocaleMiddleware.php`
+- `arna_core/src/Providers/ArnaCoreServiceProvider.php`
+- `arna_core/src/Providers/LocalizationServiceProvider.php`
+- `arna_core/src/Localization/EthiopianFormatter.php`
+- `arna_core/src/Localization/LocaleManager.php`
+- `arna_core/src/Localization/LocalizationManager.php`
+- `arna_core/src/Localization/LocalizationFacade.php`
+- `arna_core/src/Localization/EthiopianDateTime.php`
+- `arna_core/src/Localization/EthiopianCalendar.php`
+- `arna_core/src/Localization/TimeZoneManager.php`
+- `arna_core/src/Middleware/LocaleMiddleware.php`
 
 The canonical provider registry from current `main` is preserved. No localization/provider deletion is represented as completed cleanup.
 

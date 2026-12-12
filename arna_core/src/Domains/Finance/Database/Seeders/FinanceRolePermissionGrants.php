@@ -21,7 +21,7 @@ final class FinanceRolePermissionGrants
             'app.finance.access',
             'file.upload', 'file.download', 'file.view', 'file.list',
             'user.profile.view',
-            'finance.entity.view',
+            'finance.entity.view', 'finance.entity.manage',
             'finance.account.view', 'finance.account.manage',
             'finance.period.view', 'finance.period.manage',
             'finance.journal.view', 'finance.journal.create',

@@ -1,0 +1,104 @@
+name: ARNA dividend lifecycle MySQL regression
+
+on:
+  push:
+    branches:
+      - 'integration/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/arna-dividend-lifecycle-mysql.yml"
+      - "arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php"
+      - "arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php"
+      - "arna_core/src/Domains/Finance/Database/Migrations/*dividend*"
+      - "tests/Feature/DividendLifecycleMySqlRegressionTest.php"
+      - "composer.json"
+      - "composer.lock"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-dividend-lifecycle-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  dividend-lifecycle:
+    name: Exact-SHA MySQL dividend lifecycle and concurrency
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_dividend_lifecycle_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_dividend_lifecycle_test
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: null
+    steps:
+      - name: Check out exact source SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Verify exact checked-out SHA
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          echo "Expected: ${EXPECTED_SHA}"
+          echo "Actual:   ${actual}"
+          test "${actual}" = "${EXPECTED_SHA}"
+
+      - name: Create isolated environment
+        run: touch .env
+
+      - name: Set up PHP 8.3 with MySQL and pcntl
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, mbstring, pdo_mysql, pcntl, sodium, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate Composer manifest and lock
+        run: composer validate --no-check-publish
+
+      - name: Install exact locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Lint dividend services and regression tests
+        run: |
+          php -l arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php
+          php -l arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php
+          php -l tests/Feature/DividendLifecycleMySqlRegressionTest.php
+
+      - name: Run every migration on fresh disposable MySQL
+        run: php artisan migrate --force -vvv
+
+      - name: Run cancellation, posting and MySQL lock-order regressions
+        env:
+          ARNA_RUN_MYSQL_CONCURRENCY: "1"
+        run: php artisan test --compact tests/Feature/DividendLifecycleMySqlRegressionTest.php
