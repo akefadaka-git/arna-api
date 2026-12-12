@@ -44,6 +44,10 @@ final class AdminPlatformIntegrationOperationsTest extends TestCase
         $this->actingAs($approver, 'sanctum')->postJson("/api/admin/platform/integrations/webhooks/{$webhookId}/approve")
             ->assertOk()->assertJsonPath('data.lifecycle_state', 'active');
 
+        $this->actingAs($manager, 'sanctum')->getJson("/api/admin/platform/integrations/webhooks/{$webhookId}")
+            ->assertOk()->assertJsonPath('data.webhook_key', 'billing.invoice.created')
+            ->assertJsonMissingPath('data.signing_secret_reference');
+
         $this->actingAs($manager, 'sanctum')->getJson('/api/admin/platform/integrations/webhooks')
             ->assertOk()->assertJsonPath('data.data.0.signing_secret_reference_present', true)
             ->assertJsonMissingPath('data.data.0.signing_secret_reference');
@@ -131,6 +135,7 @@ final class AdminPlatformIntegrationOperationsTest extends TestCase
         foreach ([
             'api.admin.platform.integrations.webhooks.index',
             'api.admin.platform.integrations.webhooks.store',
+            'api.admin.platform.integrations.webhooks.show',
             'api.admin.platform.integrations.deliveries.index',
             'api.admin.platform.integrations.deliveries.show',
             'api.admin.platform.integrations.deliveries.retry',
