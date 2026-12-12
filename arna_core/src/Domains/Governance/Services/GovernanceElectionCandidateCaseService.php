@@ -231,8 +231,11 @@ final class GovernanceElectionCandidateCaseService
                     throw new AuthorizationException('An objection requires one active individual-shareholder identity and cannot be filed against the filer.');
                 }
             } else {
-                if ((int) $candidate->person_id !== $personId || $candidate->status !== 'ineligible') {
-                    throw new AuthorizationException('An appeal may be filed only by the candidate against their own recorded ineligible decision.');
+                $hasAdverseDecision = DB::table('governance_election_candidate_decisions')
+                    ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+                    ->where('candidate_id', $candidateId)->where('outcome', 'ineligible')->exists();
+                if ((int) $candidate->person_id !== $personId || $candidate->status !== 'ineligible' || !$hasAdverseDecision) {
+                    throw new AuthorizationException('An appeal may be filed only by the candidate against their own persisted ineligible decision.');
                 }
             }
 
