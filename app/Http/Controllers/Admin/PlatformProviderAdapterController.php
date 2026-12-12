@@ -240,6 +240,15 @@ final class PlatformProviderAdapterController extends Controller
         ]]);
     }
 
+    public function monitoringHistory(int $id): JsonResponse
+    {
+        abort_unless(DB::table('platform_integrations')->whereNull('deleted_at')->where('id', $id)->exists(), 404);
+        $history = DB::table('platform_integration_health_state_history')
+            ->where('integration_id', $id)->orderByDesc('occurred_at')->limit(100)->get();
+        return response()->json(['success' => true, 'data' => $history])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function monitoringAlerts(int $id): JsonResponse
     {
         abort_unless(DB::table('platform_integrations')->whereNull('deleted_at')->where('id', $id)->exists(), 404);
