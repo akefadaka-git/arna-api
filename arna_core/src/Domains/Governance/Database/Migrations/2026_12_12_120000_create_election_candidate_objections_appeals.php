@@ -49,8 +49,8 @@ return new class extends Migration
             $table->dateTime('occurred_at');
             $table->timestamps();
             $table->unique(['tenant_id', 'election_id', 'window_id', 'sequence'], 'gov_candidate_case_window_event_seq_uq');
-            $table->foreign(['tenant_id', 'election_id'], 'gov_candidate_case_window_event_election_fk')
-                ->references(['tenant_id', 'election_id'])->on('governance_election_candidate_case_windows')->restrictOnDelete();
+            $table->foreign('window_id', 'gov_candidate_case_window_event_window_fk')
+                ->references('id')->on('governance_election_candidate_case_windows')->restrictOnDelete();
             $table->foreign('actor_user_id', 'gov_candidate_case_window_event_actor_fk')->references('id')->on('users')->restrictOnDelete();
         });
 
