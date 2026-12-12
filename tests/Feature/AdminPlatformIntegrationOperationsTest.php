@@ -132,7 +132,7 @@ final class AdminPlatformIntegrationOperationsTest extends TestCase
             'provider_key' => 'test.provider',
             'name' => 'Test Integration',
             'category' => 'external_provider',
-            'environment' => 'testing',
+            'environment' => 'development',
         ])->assertCreated();
         $id = (int) $created->json('data.id');
         $approver = $this->userWith('platform.integrations.approve');
