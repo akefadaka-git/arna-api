@@ -165,6 +165,55 @@ final class FileSecurityTest extends TestCase
         });
     }
 
+    #[Test]
+    public function multipart_upload_normalizes_public_visibility_to_a_boolean(): void
+    {
+        ['user' => $user, 'tenant' => $tenant] = $this->createUserWithPermissions(['file.upload']);
+        $this->actingAs($user, 'sanctum');
+        $headers = ['X-Tenant-ID' => (string) $tenant->id];
+
+        $public = $this->post('/api/files/upload', [
+            'file' => UploadedFile::fake()->create('public-visibility.pdf', 10, 'application/pdf'),
+            'name' => 'Public visibility',
+            'is_public' => '1',
+        ], $headers);
+        $public->assertCreated()->assertJsonPath('data.is_public', true);
+
+        $private = $this->post('/api/files/upload', [
+            'file' => UploadedFile::fake()->create('private-visibility.pdf', 10, 'application/pdf'),
+            'name' => 'Private visibility',
+            'is_public' => '0',
+        ], $headers);
+        $private->assertCreated()->assertJsonPath('data.is_public', false);
+
+        $defaultPrivate = $this->post('/api/files/upload', [
+            'file' => UploadedFile::fake()->create('default-private.pdf', 10, 'application/pdf'),
+            'name' => 'Default private',
+        ], $headers);
+        $defaultPrivate->assertCreated()->assertJsonPath('data.is_public', false);
+    }
+
+    #[Test]
+    public function authorized_user_can_download_private_file_through_http_route(): void
+    {
+        ['user' => $user, 'tenant' => $tenant] = $this->createUserWithPermissions([
+            'file.upload', 'file.view', 'file.download',
+        ]);
+        $this->actingAs($user, 'sanctum');
+        $file = $this->fileService->upload(
+            uploadedFile: UploadedFile::fake()->create('download-contract.pdf', 10, 'application/pdf'),
+            tenantId: $tenant->id,
+            user: $user
+        );
+        Storage::disk('local')->put($file->path, 'ARNA Files download response contract');
+        $response = $this->get('/api/files/' . $file->id . '/download', [
+            'X-Tenant-ID' => (string) $tenant->id,
+        ]);
+
+        $response->assertOk();
+        $this->assertSame('ARNA Files download response contract', $response->getContent());
+    }
+
     // ------------------------------------------------------------------
     // Delete Tests
     // ------------------------------------------------------------------
