@@ -1,0 +1,51 @@
+name: Repair Laravel Pint security advisory
+
+on:
+  push:
+    branches:
+      - feat/admin-platform-readonly-foundation-2026-12-12
+    paths:
+      - "composer.json"
+      - ".github/workflows/fix-laravel-pint-security.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arna-pint-security-lock
+  cancel-in-progress: false
+
+jobs:
+  update-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the triggering commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+          coverage: none
+      - name: Resolve patched Pint and update lock
+        run: |
+          composer update laravel/pint --with-dependencies --no-interaction --prefer-dist
+          composer validate --no-check-publish
+          composer show --locked laravel/pint
+          php -r '$v = trim(shell_exec("composer show --locked laravel/pint --format=json")); $p=json_decode($v,true,512,JSON_THROW_ON_ERROR); if (version_compare($p["versions"][0], "1.32.2", "<")) { fwrite(STDERR, "Laravel Pint remains vulnerable\n"); exit(1); }'
+          composer audit --format=plain
+      - name: Commit the verified lockfile
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- composer.lock; then
+            echo "composer.lock already resolves a patched Pint version."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add composer.lock
+          git commit -m "security(api): lock patched Laravel Pint release"
+          git push origin "HEAD:\${GITHUB_REF_NAME}"
