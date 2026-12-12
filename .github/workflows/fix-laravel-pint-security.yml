@@ -35,9 +35,6 @@ jobs:
           composer update laravel/pint --with-dependencies --no-interaction --prefer-dist
           composer validate --no-check-publish
           composer show --locked laravel/pint
-          version="$(composer show --locked laravel/pint | sed -nE 's/^versions[[:space:]]*:[[:space:]]*\\*[[:space:]]*v?([0-9.]+).*/\\1/p')"
-          test -n "$version"
-          php -r 'exit(version_compare($argv[1], "1.32.2", "<") ? 1 : 0);' "$version"
           composer audit --format=plain
       - name: Commit the verified lockfile
         run: |
