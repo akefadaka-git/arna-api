@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/admin-provider-adapters-health-2026-12-12
+      - feat/admin-platform-readonly-foundation-2026-12-12
     paths:
       - ".github/workflows/admin-provider-adapters-health-a4.yml"
       - "app/Http/Controllers/Admin/PlatformProviderAdapterController.php"
