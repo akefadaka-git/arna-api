@@ -25,6 +25,15 @@ final class PlatformIntegrationDeliveryRecorder
         int $maxAttempts = 5,
         string $direction = 'outbound',
     ): int {
+        if ($deliveryKey === '' || strlen($deliveryKey) > 160 || ! preg_match('/^[A-Za-z0-9._:-]+$/', $deliveryKey)) {
+            throw ValidationException::withMessages(['delivery_key' => 'A valid delivery key is required.']);
+        }
+        if ($eventType === '' || strlen($eventType) > 160 || ! preg_match('/^[A-Za-z0-9][A-Za-z0-9._:-]*$/', $eventType)) {
+            throw ValidationException::withMessages(['event_type' => 'A valid event type is required.']);
+        }
+        if (! in_array($direction, ['inbound', 'outbound'], true)) {
+            throw ValidationException::withMessages(['direction' => 'Direction must be inbound or outbound.']);
+        }
         if (! preg_match('/^[a-f0-9]{64}$/i', $payloadSha256)) {
             throw ValidationException::withMessages(['payload_sha256' => 'A SHA-256 payload digest is required.']);
         }
@@ -49,7 +58,11 @@ final class PlatformIntegrationDeliveryRecorder
 
             $existing = DB::table('platform_integration_deliveries')->where('delivery_key', $deliveryKey)->first();
             if ($existing !== null) {
-                if ((int) $existing->integration_id !== $integrationId || ! hash_equals($existing->payload_sha256, $payloadSha256)) {
+                if ((int) $existing->integration_id !== $integrationId
+                    || (int) ($existing->webhook_id ?? 0) !== (int) ($webhookId ?? 0)
+                    || $existing->event_type !== $eventType
+                    || $existing->direction !== $direction
+                    || ! hash_equals($existing->payload_sha256, strtolower($payloadSha256))) {
                     throw ValidationException::withMessages(['delivery_key' => 'The delivery key already exists with different identity or content.']);
                 }
                 return (int) $existing->id;
