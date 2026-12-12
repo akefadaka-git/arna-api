@@ -114,8 +114,11 @@ jobs:
           PY
           php artisan test --configuration="$config" --stop-on-failure --display-errors tests/Feature/AdminPlatformDomainInventoryTest.php
 
-      - name: Run full PHPUnit regression suite
-        run: php artisan test --stop-on-failure --display-errors --exclude-group=isolated-shareholder-migration --exclude-group=isolated-finance-mysql
+      - name: Run full PHPUnit regression suite on isolated SQLite
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ":memory:"
+        run: php artisan test --configuration=phpunit.xml --stop-on-failure --display-errors --exclude-group=isolated-shareholder-migration --exclude-group=isolated-finance-mysql
 
       - name: Record exact-SHA verification
         if: always()
