@@ -565,7 +565,7 @@ Route::name('api.governance.')->group(static function (): void {
     Route::get('/elections/my/candidate-cases', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'mine'])
         ->name('elections.my-candidate-cases.index');
     Route::get('/elections/{election}/candidate-cases', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'index'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.view')->name('elections.candidate-cases.index');
+        ->whereNumber('election')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidate-cases.index');
     Route::get('/elections/{election}/candidate-case-windows', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'windowsForMe'])
         ->whereNumber('election')->name('elections.candidate-case-windows.mine');
     Route::post('/elections/{election}/candidate-case-windows', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'configureWindow'])
