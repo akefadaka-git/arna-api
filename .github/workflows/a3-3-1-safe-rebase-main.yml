@@ -44,45 +44,58 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          while true; do
-            git rebase --rebase-merges origin/main
-            result=$?
-            if [ "$result" -eq 0 ]; then
-              break
-            fi
-
-            # A commit may conflict only because its exact route additions
-            # already exist on main. Skip it only when it changes no other
-            # file and every added route line is already present verbatim.
+          git rebase --rebase-merges origin/main
+          result=$?
+          while [ "$result" -ne 0 ]; do
             commit=$(git rev-parse REBASE_HEAD)
             python3 - "$commit" <<'PY'
           import subprocess
           import sys
+
           commit = sys.argv[1]
           files = subprocess.check_output(
               ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", commit],
               text=True,
           ).splitlines()
           patch = subprocess.check_output(
-              ["git", "show", "--format=", "--unified=0", commit, "--", "routes/api.php"],
+              ["git", "show", "--format=", "--unified=0", commit],
               text=True,
           )
-          added = [
-              line[1:] for line in patch.splitlines()
-              if line.startswith("+") and not line.startswith("+++")
-          ]
-          try:
-              current = open("routes/api.php", encoding="utf-8").read()
-          except FileNotFoundError:
-              current = ""
-          if files == ["routes/api.php"] and added and all(line in current for line in added):
-              print("SAFE_DUPLICATE_ROUTE_COMMIT")
+          additions = {}
+          current_path = None
+          has_deletions = False
+          for line in patch.splitlines():
+              if line.startswith("+++ b/"):
+                  current_path = line[6:]
+                  additions.setdefault(current_path, [])
+              elif line.startswith("--- ") and not line.startswith("--- /dev/null"):
+                  has_deletions = True
+              elif line.startswith("-") and not line.startswith("---"):
+                  has_deletions = True
+              elif line.startswith("+") and not line.startswith("+++"):
+                  if current_path is not None:
+                      additions.setdefault(current_path, []).append(line[1:])
+          safe = bool(files) and not has_deletions and set(files) == set(additions)
+          if safe:
+              for path, lines in additions.items():
+                  try:
+                      current = open(path, encoding="utf-8").read()
+                  except FileNotFoundError:
+                      safe = False
+                      break
+                  if not lines or any(line not in current for line in lines):
+                      safe = False
+                      break
+          if safe:
+              print("SAFE_ALREADY_PRESENT_ADDITIONS")
               sys.exit(0)
           print("CONFLICT_REQUIRES_MANUAL_RESOLUTION")
           sys.exit(1)
           PY
-            if [ "$?" -eq 0 ]; then
+            safe=$?
+            if [ "$safe" -eq 0 ]; then
               git rebase --skip
+              result=$?
               continue
             fi
 
@@ -99,7 +112,7 @@ jobs:
               git diff --cc
             } > rebase-conflicts.txt
             git rebase --abort || true
-            exit "$result"
+            exit 1
           done
           echo "rebased=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
