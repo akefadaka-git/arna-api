@@ -100,5 +100,7 @@ final class PermissionCatalogue
             ['slug' => 'platform.applications.read', 'name_am' => 'የመድረክ መተግበሪያዎችን ማየት', 'name_en' => 'View Platform Applications', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
             ['slug' => 'platform.domains.read', 'name_am' => 'የመድረክ ዶሜይኖችን ማየት', 'name_en' => 'View Platform Domains', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
             ['slug' => 'platform.integrations.read', 'name_am' => 'የመድረክ ውህደቶችን ማየት', 'name_en' => 'View Platform Integrations', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
+            ['slug' => 'platform.integrations.manage', 'name_am' => 'የመድረክ ውህደቶችን ማስተዳደር', 'name_en' => 'Manage Platform Integration Registrations', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
+            ['slug' => 'platform.integrations.approve', 'name_am' => 'የመድረክ ውህደቶችን ማጽደቅ', 'name_en' => 'Approve Platform Integration Registrations', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
 ];
 }
