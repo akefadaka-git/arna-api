@@ -138,6 +138,11 @@ jobs:
                  grep -Fq "Run clean MySQL migrations" .github/workflows/admin-integration-center-a4.yml; then
               echo "Keeping the newer exact-SHA MySQL Integration Center workflow already in #305." | tee -a "$GITHUB_STEP_SUMMARY"
               if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == .github/workflows/*-a4.yml ]] &&
+                 grep -Fq "workflow_dispatch:" "$unmerged_paths" &&
+                 grep -Fq "Run clean MySQL migrations" "$unmerged_paths"; then
+              echo "Keeping the existing exact-SHA MySQL A4 workflow in #305: $unmerged_paths" | tee -a "$GITHUB_STEP_SUMMARY"
+              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
             else
               {
                 echo "## Rebase conflict evidence"
