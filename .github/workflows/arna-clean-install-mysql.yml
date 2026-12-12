@@ -245,6 +245,7 @@ jobs:
             fi
             echo "Composer install failed (attempt $attempt); retrying after transient package-host errors."
             sleep $((attempt * 10))
+          done
       - name: Run centralized error diagnostics unit tests
         run: php artisan test --compact tests/Unit/ErrorDiagnosticEngineTest.php
 
