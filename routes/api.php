@@ -1039,6 +1039,10 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::post('/integrations/registry/{id}/suspend', [\App\Http\Controllers\Admin\PlatformIntegrationRegistryController::class, 'suspend'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
             ->name('integrations.registry.suspend');
+
+        Route::post('/integrations/registry/{id}/retire', [\App\Http\Controllers\Admin\PlatformIntegrationRegistryController::class, 'retire'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
+            ->name('integrations.registry.retire');
     });
 
 Route::fallback(static function (): never {
