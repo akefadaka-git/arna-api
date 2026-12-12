@@ -41,10 +41,14 @@ final class TenantIntegrationDeliveryRecorder
         }
 
         return DB::transaction(function () use ($tenantId, $connectionId, $webhookId, $deliveryKey, $eventType, $payloadSha256, $maxAttempts, $direction): int {
-            $connection = DB::table('tenant_integration_connections')->where('tenant_id', $tenantId)
-                ->whereNull('deleted_at')->lockForUpdate()->find($connectionId);
-            if ($connection === null || $connection->lifecycle_state !== 'active') {
-                throw ValidationException::withMessages(['connection_id' => 'An active connection belonging to this tenant is required.']);
+            $connection = DB::table('tenant_integration_connections as c')
+                ->join('platform_integrations as i', 'i.id', '=', 'c.integration_id')
+                ->where('c.id', $connectionId)->where('c.tenant_id', $tenantId)
+                ->where('c.lifecycle_state', 'active')->whereNull('c.deleted_at')
+                ->where('i.lifecycle_state', 'active')->whereNull('i.deleted_at')
+                ->select('c.*')->lockForUpdate()->first();
+            if ($connection === null) {
+                throw ValidationException::withMessages(['connection_id' => 'An active tenant connection with an active platform integration is required.']);
             }
             if ($webhookId !== null) {
                 $webhook = DB::table('tenant_integration_webhooks')->where('tenant_id', $tenantId)
@@ -97,10 +101,18 @@ final class TenantIntegrationDeliveryRecorder
         }
 
         return DB::transaction(function () use ($tenantId, $deliveryId, $outcome, $httpStatus, $latencyMs, $errorCode, $evidenceSha256, $initiatedBy): int {
-            $delivery = DB::table('tenant_integration_deliveries')->where('tenant_id', $tenantId)
-                ->lockForUpdate()->find($deliveryId);
+            $delivery = DB::table('tenant_integration_deliveries as d')
+                ->join('tenant_integration_connections as c', function ($join) use ($tenantId): void {
+                    $join->on('c.id', '=', 'd.connection_id')->where('c.tenant_id', '=', $tenantId)
+                        ->where('c.lifecycle_state', '=', 'active')->whereNull('c.deleted_at');
+                })
+                ->join('platform_integrations as i', function ($join): void {
+                    $join->on('i.id', '=', 'c.integration_id')->where('i.lifecycle_state', '=', 'active')->whereNull('i.deleted_at');
+                })
+                ->where('d.tenant_id', $tenantId)->where('d.id', $deliveryId)
+                ->select('d.*')->lockForUpdate()->first();
             if ($delivery === null) {
-                throw new RuntimeException('Tenant delivery record not found.');
+                throw ValidationException::withMessages(['delivery_id' => 'Delivery attempts are blocked because the tenant connection or parent platform integration is inactive, or the delivery does not exist.']);
             }
             if (! in_array($delivery->status, ['pending', 'processing', 'retry_queued', 'failed'], true)) {
                 throw ValidationException::withMessages(['status' => 'A delivery in its current state cannot accept another attempt.']);
