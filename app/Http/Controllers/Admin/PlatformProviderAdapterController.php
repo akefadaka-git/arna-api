@@ -203,6 +203,52 @@ final class PlatformProviderAdapterController extends Controller
         return response()->json(['success' => true, 'data' => [...$evidence, 'evidence_sha256' => $evidenceHash]]);
     }
 
+
+    public function updateMonitoring(Request $request, int $id, AuditService $audit): JsonResponse
+    {
+        $data = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'interval_minutes' => ['required', 'integer', 'min:15', 'max:1440'],
+        ]);
+        $integration = DB::table('platform_integrations')->whereNull('deleted_at')->find($id);
+        abort_if($integration === null, 404);
+        if ($data['enabled'] && ($integration->lifecycle_state !== 'active' || $integration->adapter_id === null)) {
+            throw ValidationException::withMessages(['enabled' => 'Monitoring requires an active integration with an attached approved adapter.']);
+        }
+        $adapter = $integration->adapter_id ? DB::table('platform_provider_adapters')->whereNull('deleted_at')->find($integration->adapter_id) : null;
+        if ($data['enabled'] && (!$adapter || $adapter->lifecycle_state !== 'active')) {
+            throw ValidationException::withMessages(['enabled' => 'Monitoring requires an active approved adapter.']);
+        }
+        DB::transaction(function () use ($id, $data, $request, $audit): void {
+            $row = DB::table('platform_integrations')->where('id', $id)->lockForUpdate()->first();
+            $enabled = (bool) $data['enabled'];
+            DB::table('platform_integrations')->where('id', $id)->update([
+                'monitoring_enabled' => $enabled,
+                'monitoring_interval_minutes' => (int) $data['interval_minutes'],
+                'next_health_check_at' => $enabled ? now() : null,
+                'updated_at' => now(),
+            ]);
+            $this->audit($audit, $request, 'platform.integration.monitoring_configured', $id,
+                ['monitoring_enabled' => (bool) $row->monitoring_enabled, 'interval_minutes' => (int) $row->monitoring_interval_minutes],
+                ['monitoring_enabled' => $enabled, 'interval_minutes' => (int) $data['interval_minutes']]);
+        });
+        $row = DB::table('platform_integrations')->find($id);
+        return response()->json(['success' => true, 'data' => [
+            'integration_id' => $id, 'enabled' => (bool) $row->monitoring_enabled,
+            'interval_minutes' => (int) $row->monitoring_interval_minutes,
+            'next_check_at' => $row->next_health_check_at,
+        ]]);
+    }
+
+    public function monitoringAlerts(int $id): JsonResponse
+    {
+        abort_unless(DB::table('platform_integrations')->whereNull('deleted_at')->where('id', $id)->exists(), 404);
+        $alerts = DB::table('platform_integration_health_alerts')->where('integration_id', $id)
+            ->orderByDesc('last_seen_at')->limit(50)->get();
+        return response()->json(['success' => true, 'data' => $alerts])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     private function adapterPayload(object $row): array
     {
         return [

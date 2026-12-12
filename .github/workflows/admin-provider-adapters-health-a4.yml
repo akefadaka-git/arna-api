@@ -4,18 +4,25 @@ on:
   push:
     branches:
       - feat/admin-provider-adapters-health-2026-12-12
+      - feat/provider-health-scheduler-2026-12-12
     paths:
       - ".github/workflows/admin-provider-adapters-health-a4.yml"
       - "app/Http/Controllers/Admin/PlatformProviderAdapterController.php"
       - "database/migrations/2026_12_12_000002_create_platform_provider_adapters_and_health_checks.php"
       - "database/seeders/Data/PermissionCatalogue.php"
       - "routes/api.php"
+      - "routes/console.php"
       - "tests/Feature/AdminPlatformProviderAdapterTest.php"
       - "app/Http/Controllers/Admin/PlatformIntegrationRegistryController.php"
       - "database/migrations/2026_12_12_000001_create_platform_integrations_table.php"
       - "tests/Feature/AdminPlatformIntegrationRegistryTest.php"
       - "app/Http/Controllers/Admin/PlatformIntegrationInventoryController.php"
       - "tests/Feature/AdminPlatformIntegrationInventoryTest.php"
+      - "app/Jobs/RunProviderHealthCheck.php"
+      - "app/Console/Commands/DispatchDueProviderHealthChecks.php"
+      - "app/Console/Commands/MarkStaleProviderHealthChecks.php"
+      - "database/migrations/2026_12_12_000003_add_scheduled_provider_health_monitoring.php"
+      - "tests/Feature/AdminProviderHealthMonitoringTest.php"
 
 permissions:
   contents: read
@@ -90,12 +97,18 @@ jobs:
           php -l database/migrations/2026_12_12_000002_create_platform_provider_adapters_and_health_checks.php
           php -l database/seeders/Data/PermissionCatalogue.php
           php -l routes/api.php
+          php -l routes/console.php
           php -l tests/Feature/AdminPlatformProviderAdapterTest.php
           php -l tests/Feature/AdminPlatformIntegrationRegistryTest.php
+          php -l app/Jobs/RunProviderHealthCheck.php
+          php -l app/Console/Commands/DispatchDueProviderHealthChecks.php
+          php -l app/Console/Commands/MarkStaleProviderHealthChecks.php
+          php -l database/migrations/2026_12_12_000003_add_scheduled_provider_health_monitoring.php
+          php -l tests/Feature/AdminProviderHealthMonitoringTest.php
       - name: Run clean MySQL migrations
         run: php artisan migrate:fresh --force
       - name: Run provider adapter, health evidence and registry tests on MySQL
-        run: php artisan test --stop-on-failure --display-errors tests/Feature/AdminPlatformProviderAdapterTest.php tests/Feature/AdminPlatformIntegrationRegistryTest.php tests/Feature/AdminPlatformIntegrationInventoryTest.php
+        run: php artisan test --stop-on-failure --display-errors tests/Feature/AdminPlatformProviderAdapterTest.php tests/Feature/AdminPlatformIntegrationRegistryTest.php tests/Feature/AdminPlatformIntegrationInventoryTest.php tests/Feature/AdminProviderHealthMonitoringTest.php
       - name: Run full PHPUnit regression suite on isolated SQLite
         env:
           DB_CONNECTION: sqlite

@@ -1067,6 +1067,14 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::get('/integrations/registry/{id}/health-checks', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'checks'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.read')
             ->name('integrations.registry.health-checks.index');
+
+        Route::put('/integrations/registry/{id}/monitoring', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'updateMonitoring'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
+            ->name('integrations.registry.monitoring.update');
+
+        Route::get('/integrations/registry/{id}/health-alerts', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'monitoringAlerts'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.read')
+            ->name('integrations.registry.health-alerts.index');
     });
 
 Route::fallback(static function (): never {
