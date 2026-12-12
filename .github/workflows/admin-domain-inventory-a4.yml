@@ -110,7 +110,7 @@ jobs:
               if source.count(old) != 1:
                   raise SystemExit(f"Expected one phpunit.xml entry: {old}")
               source = source.replace(old, new, 1)
-          Path(config).write_text(source)
+          Path('.phpunit.domain-inventory.mysql.xml').write_text(source)
           PY
           php artisan test --configuration="$config" --stop-on-failure --display-errors tests/Feature/AdminPlatformDomainInventoryTest.php
 
