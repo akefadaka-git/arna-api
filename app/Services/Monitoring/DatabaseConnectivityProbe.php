@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
 
-final class DatabaseConnectivityProbe
+class DatabaseConnectivityProbe
 {
     /**
      * The only registered probe in this increment. It executes a fixed,
