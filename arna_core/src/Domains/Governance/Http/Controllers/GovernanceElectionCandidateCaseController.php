@@ -17,6 +17,11 @@ final class GovernanceElectionCandidateCaseController extends Controller
         return response()->json(['success' => true, 'data' => $service->listMine($this->tenantId(), $this->actor($request))]);
     }
 
+    public function windowsForMe(Request $request, int $election, GovernanceElectionCandidateCaseService $service): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $service->listWindowsForActor($this->tenantId(), $election, $this->actor($request))]);
+    }
+
     public function index(Request $request, int $election, GovernanceElectionCandidateCaseService $service): JsonResponse
     {
         return response()->json(['success' => true, 'data' => [
