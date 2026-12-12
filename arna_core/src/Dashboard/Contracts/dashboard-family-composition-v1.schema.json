@@ -179,6 +179,52 @@
               "error_code"
             ]
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "available"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "freshness": {
+                "properties": {
+                  "is_stale": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "stale"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "freshness": {
+                "properties": {
+                  "is_stale": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     }
