@@ -85,6 +85,16 @@ final class AdminPlatformIntegrationRegistryTest extends TestCase
             'lifecycle_state' => 'suspended',
             'approved_by' => $approver->id,
         ]);
+
+        $this->actingAs($manager, 'sanctum')
+            ->postJson("/api/admin/platform/integrations/registry/{$id}/retire", [
+                'reason' => 'Provider contract has been permanently terminated.',
+            ])->assertOk()->assertJsonPath('data.lifecycle_state', 'retired');
+
+        $this->assertDatabaseHas('platform_integrations', [
+            'id' => $id,
+            'lifecycle_state' => 'retired',
+        ]);
     }
 
     public function test_draft_editing_is_allowed_but_active_registration_is_immutable(): void
