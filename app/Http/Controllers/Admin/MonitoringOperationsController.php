@@ -27,6 +27,9 @@ final class MonitoringOperationsController extends Controller
 
     public function updateConfiguration(Request $request, string $monitorKey): JsonResponse
     {
+        $unknown = array_diff(array_keys($request->all()), ['enabled', 'interval_seconds', 'timeout_seconds', 'stale_after_seconds']);
+        abort_if($unknown !== [], 422, 'Unsupported monitoring configuration fields were supplied.');
+
         $input = $request->validate([
             'enabled' => ['required', 'boolean'],
             'interval_seconds' => ['required', 'integer', 'min:60', 'max:86400'],
