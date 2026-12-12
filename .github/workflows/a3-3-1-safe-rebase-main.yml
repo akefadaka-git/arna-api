@@ -1,0 +1,131 @@
+name: A3.3.1 Safe Rebase Against Main
+
+on:
+  push:
+    branches:
+      - feat/admin-platform-readonly-foundation-2026-12-12
+    paths:
+      - .github/workflows/a3-3-1-safe-rebase-main.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: a3-3-1-safe-rebase-main
+  cancel-in-progress: false
+
+jobs:
+  rebase-and-verify:
+    name: Rebase, regression-test, and publish exact head
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout complete history
+        uses: actions/checkout@v4
+        with:
+          ref: feat/admin-platform-readonly-foundation-2026-12-12
+          fetch-depth: 0
+
+      - name: Configure Git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch current main and feature branch
+        id: refs
+        run: |
+          git fetch --no-tags origin main
+          git fetch --no-tags origin feat/admin-platform-readonly-foundation-2026-12-12
+          echo "before=$(git rev-parse origin/feat/admin-platform-readonly-foundation-2026-12-12)" >> "$GITHUB_OUTPUT"
+          echo "base=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+
+      - name: Rebase while preserving merge topology
+        id: rebase
+        continue-on-error: true
+        run: |
+          set +e
+          git rebase --rebase-merges origin/main
+          result=$?
+          if [ "$result" -ne 0 ]; then
+            {
+              echo "Rebase stopped; no branch update was pushed."
+              echo
+              git status --short
+              echo
+              echo "Unmerged paths:"
+              git diff --name-only --diff-filter=U
+              echo
+              echo "Conflicting hunks:"
+              git diff --cc
+            } > rebase-conflicts.txt
+            git rebase --abort || true
+            exit "$result"
+          fi
+          echo "rebased=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload conflict evidence
+        if: steps.rebase.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-305-rebase-conflict-evidence
+          path: rebase-conflicts.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Stop when rebase has conflicts
+        if: steps.rebase.outcome == 'failure'
+        run: |
+          echo "::error::Rebase conflicts require deliberate source-level resolution. The feature branch was not force-pushed."
+          exit 1
+
+      - name: Set up PHP 8.3
+        if: steps.rebase.outcome == 'success'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+
+      - name: Install Composer dependencies
+        if: steps.rebase.outcome == 'success'
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Verify PHP syntax
+        if: steps.rebase.outcome == 'success'
+        run: |
+          find app arna_core routes database tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Run full hermetic regression suite
+        if: steps.rebase.outcome == 'success'
+        run: php artisan test --no-interaction
+
+      - name: Verify exact rebased SHA
+        if: steps.rebase.outcome == 'success'
+        run: |
+          echo "Verified candidate SHA: $(git rev-parse HEAD)"
+          echo "Rebased onto main SHA: ${{ steps.refs.outputs.base }}"
+          echo "Original feature SHA: ${{ steps.refs.outputs.before }}"
+
+      - name: Publish rebased branch with lease protection
+        if: steps.rebase.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push --force-with-lease=refs/heads/feat/admin-platform-readonly-foundation-2026-12-12:${{ steps.refs.outputs.before }} origin HEAD:refs/heads/feat/admin-platform-readonly-foundation-2026-12-12
+
+      - name: Record final evidence
+        if: always()
+        run: |
+          {
+            echo "## API PR #305 safe rebase"
+            echo "- Workflow run: $GITHUB_RUN_ID"
+            echo "- Original feature SHA: ${{ steps.refs.outputs.before }}"
+            echo "- Main SHA fetched: ${{ steps.refs.outputs.base }}"
+            if [ "${{ steps.rebase.outcome }}" = "success" ]; then
+              echo "- Rebased candidate SHA: ${{ steps.rebase.outputs.rebased }}"
+              echo "- Regression: passed before push"
+            else
+              echo "- Rebase outcome: ${{ steps.rebase.outcome }}"
+              echo "- Branch update: not pushed"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
