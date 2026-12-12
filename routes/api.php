@@ -1111,6 +1111,26 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->middleware('auth.permission:integration.connection.manage')->name('suspend');
     });
 
+
+
+// Tenant-owned webhook catalogue and delivery history. Every handler resolves
+// tenant context server-side and scopes parent/child lookups to that tenant.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access', 'tenant.membership'])
+    ->prefix('tenant/integrations')
+    ->name('api.tenant.integrations.')
+    ->group(static function (): void {
+        $controller = \\App\\Http\\Controllers\\Admin\\TenantIntegrationOperationsController::class;
+        Route::get('/webhooks', [$controller, 'webhooks'])->middleware('auth.permission:integration.webhook.view')->name('webhooks.index');
+        Route::post('/webhooks', [$controller, 'createWebhook'])->middleware('auth.permission:integration.webhook.manage')->name('webhooks.store');
+        Route::get('/webhooks/{id}', [$controller, 'webhook'])->whereNumber('id')->middleware('auth.permission:integration.webhook.view')->name('webhooks.show');
+        Route::post('/webhooks/{id}/approve', [$controller, 'approveWebhook'])->whereNumber('id')->middleware('auth.permission:integration.webhook.manage')->name('webhooks.approve');
+        Route::post('/webhooks/{id}/suspend', [$controller, 'suspendWebhook'])->whereNumber('id')->middleware('auth.permission:integration.webhook.manage')->name('webhooks.suspend');
+
+        Route::get('/deliveries', [$controller, 'deliveries'])->middleware('auth.permission:integration.delivery.view')->name('deliveries.index');
+        Route::get('/deliveries/{id}', [$controller, 'delivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.view')->name('deliveries.show');
+        Route::post('/deliveries/{id}/retry', [$controller, 'retryDelivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.retry')->name('deliveries.retry');
+    });
+
 Route::fallback(static function (): never {
     throw new NotFoundHttpException('The requested endpoint does not exist.');
 })->name('api.fallback');
