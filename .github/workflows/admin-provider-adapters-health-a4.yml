@@ -1,6 +1,7 @@
 name: ARNA Provider Adapters and Health Checks exact-SHA verification
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feat/admin-provider-adapters-health-2026-12-12
