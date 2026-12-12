@@ -61,10 +61,9 @@ final class TenantIntegrationOperationsController extends Controller
             throw ValidationException::withMessages(['endpoint_path' => 'Webhook endpoint path must be a fixed safe relative path.']);
         }
         $id = DB::transaction(function () use ($data, $tenantId, $request, $audit): int {
-            $connection = DB::table('tenant_integration_connections')->where('tenant_id', $tenantId)
-                ->whereNull('deleted_at')->lockForUpdate()->find($data['connection_id']);
-            if ($connection === null || $connection->lifecycle_state !== 'active') {
-                throw ValidationException::withMessages(['connection_id' => 'An active tenant connection is required.']);
+            $connection = $this->activeConnection($tenantId, (int) $data['connection_id'], true);
+            if ($connection === null) {
+                throw ValidationException::withMessages(['connection_id' => 'An active tenant connection with an active platform integration is required.']);
             }
             $id = (int) DB::table('tenant_integration_webhooks')->insertGetId([
                 'tenant_id' => $tenantId, 'connection_id' => $connection->id,
@@ -91,10 +90,9 @@ final class TenantIntegrationOperationsController extends Controller
             $row = DB::table('tenant_integration_webhooks')->where('tenant_id', $tenantId)
                 ->whereNull('deleted_at')->lockForUpdate()->find($id);
             abort_if($row === null, 404);
-            $connection = DB::table('tenant_integration_connections')->where('tenant_id', $tenantId)
-                ->whereNull('deleted_at')->find($row->connection_id);
-            if ($row->lifecycle_state !== 'draft' || $connection === null || $connection->lifecycle_state !== 'active') {
-                throw ValidationException::withMessages(['lifecycle_state' => 'Only draft webhooks on active tenant connections can be approved.']);
+            $connection = $this->activeConnection($tenantId, (int) $row->connection_id, true);
+            if ($row->lifecycle_state !== 'draft' || $connection === null) {
+                throw ValidationException::withMessages(['lifecycle_state' => 'Only draft webhooks on active tenant connections with active platform integrations can be approved.']);
             }
             if ($row->signing_secret_reference === null) {
                 throw ValidationException::withMessages(['signing_secret_reference' => 'A secret-manager reference is required before activation.']);
@@ -182,6 +180,9 @@ final class TenantIntegrationOperationsController extends Controller
         $result = DB::transaction(function () use ($id, $key, $tenantId, $request, $audit): array {
             $delivery = DB::table('tenant_integration_deliveries')->where('tenant_id', $tenantId)->lockForUpdate()->find($id);
             abort_if($delivery === null, 404);
+            if ($this->activeConnection($tenantId, (int) $delivery->connection_id, true) === null) {
+                throw ValidationException::withMessages(['connection_id' => 'Delivery retry is blocked because its tenant connection or parent platform integration is inactive.']);
+            }
             $existing = DB::table('tenant_integration_delivery_retries')->where('delivery_id', $id)->where('idempotency_key', $key)->first();
             if ($existing !== null) {
                 return ['id' => (int) $existing->id, 'state' => $existing->state, 'duplicate' => true];
@@ -249,6 +250,20 @@ final class TenantIntegrationOperationsController extends Controller
             'last_error_code' => $row->last_error_code, 'next_attempt_at' => $row->next_attempt_at,
             'completed_at' => $row->completed_at, 'created_at' => $row->created_at, 'updated_at' => $row->updated_at,
         ];
+    }
+
+    private function activeConnection(int $tenantId, int $connectionId, bool $lock = false): ?object
+    {
+        $query = DB::table('tenant_integration_connections as c')
+            ->join('platform_integrations as i', 'i.id', '=', 'c.integration_id')
+            ->where('c.id', $connectionId)->where('c.tenant_id', $tenantId)
+            ->where('c.lifecycle_state', 'active')->whereNull('c.deleted_at')
+            ->where('i.lifecycle_state', 'active')->whereNull('i.deleted_at')
+            ->select('c.*', 'i.lifecycle_state as integration_lifecycle_state');
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+        return $query->first();
     }
 
     private function tenantId(): int
