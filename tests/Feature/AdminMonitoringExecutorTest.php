@@ -132,7 +132,8 @@ final class AdminMonitoringExecutorTest extends TestCase
         $this->assertSame(['opened', 'recovered', 'reopened'], DB::table('monitoring_alert_events')
             ->where('alert_id', $alert->id)->orderBy('sequence_number')->pluck('event_type')->all());
     }
-}    public function test_due_claims_are_deterministic_and_oldest_due_configuration_runs_first(): void
+
+    public function test_due_claims_are_deterministic_and_oldest_due_configuration_runs_first(): void
     {
         $tenantA = Tenant::factory()->create(['is_active' => true]);
         $tenantB = Tenant::factory()->create(['is_active' => true]);
@@ -151,5 +152,4 @@ final class AdminMonitoringExecutorTest extends TestCase
         $this->assertSame(1, DB::table('monitoring_checks')->where('configuration_id', $older->id)->count());
         $this->assertSame(1, DB::table('monitoring_checks')->where('configuration_id', $newer->id)->count());
     }
-
-
+}
