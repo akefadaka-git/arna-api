@@ -1,6 +1,6 @@
 # ARNA Dashboard A3-W0/W1 Implementation Freeze — API
 
-**Status:** FROZEN PLAN / IMPLEMENTATION NOT STARTED  
+**Status:** A3-W0 implementation in progress / A3-W1 not started  
 **Lifecycle:** A2 closed for repository/source audit. A3-W0/W1 are prepared only.  
 **Base:** `main` at `57e8e16192fd1fa925ed94c3f0add1ac18b442fc`  
 **Branch:** `feat/dashboard-a3-w0-w1-api-2026-12-13-r2`  
@@ -82,3 +82,13 @@ A gate is accepted only when the run conclusion is success, every required job i
 - API A2 documentation head before this branch: `367f7f63c7ce9af049cc546f4901dacb74c46a2c`.
 - API current-main base used for this isolated branch: `e8e4c4a68b3e67c9f4bf2dfb4bfdde214cc39f2f`.
 - CI reference on the A2 documentation head: runs `49016327731`, `49016327678`, `49016327705`, `49016327718` all succeeded. These runs validate the baseline, not future A3 code.
+
+
+## 7. W0 implementation checkpoint
+- JSON Schema: `arna_core/src/Dashboard/Contracts/dashboard-family-manifest-v1.schema.json`.
+- Pure PHP validator: `arna_core/src/Dashboard/Contracts/DashboardFamilyManifestValidator.php`.
+- Focused tests: `tests/Unit/Dashboard/DashboardFamilyManifestValidatorTest.php`.
+- Candidate head: `13659d4662b1b0797c33fd4dad0d2590ad86b2bb`.
+- Draft PR: https://github.com/akefadaka-git/arna-api/pull/325.
+- The earlier branch/PR #324 is superseded because API main advanced to `57e8e16192fd1fa925ed94c3f0add1ac18b442fc`; no merge is requested.
+- Exact-SHA CI is running against the current-main candidate. W0 is not accepted until those checks and the focused test suite are inspected.
