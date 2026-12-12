@@ -1039,7 +1039,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     ->prefix('admin/monitoring')
     ->name('api.admin.monitoring.')
     ->group(static function (): void {
-        $controller = \\App\\Http\\Controllers\\Admin\\MonitoringOperationsController::class;
+        $controller = \App\Http\Controllers\Admin\MonitoringOperationsController::class;
         Route::get('/', [$controller, 'overview'])->middleware('auth.permission:monitoring.view')->name('overview');
         Route::get('/configurations', [$controller, 'configurations'])->middleware('auth.permission:monitoring.view')->name('configurations.index');
         Route::put('/configurations/{monitorKey}', [$controller, 'updateConfiguration'])
@@ -1056,7 +1056,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     ->prefix('admin/monitoring/notification-deliveries')
     ->name('api.admin.monitoring.notification-deliveries.')
     ->group(static function (): void {
-        Route::get('/', [\\App\\Http\\Controllers\\Admin\\MonitoringOperationsController::class, 'deliveries'])
+        Route::get('/', [\App\Http\Controllers\Admin\MonitoringOperationsController::class, 'deliveries'])
             ->middleware('auth.permission:notification.delivery.view')->name('index');
     });
 
