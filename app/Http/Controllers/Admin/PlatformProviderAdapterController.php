@@ -266,6 +266,7 @@ final class PlatformProviderAdapterController extends Controller
             ->select('alert_id')
             ->selectRaw("SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) as email_sent_count")
             ->selectRaw("SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as email_failed_count")
+            ->selectRaw("SUM(CASE WHEN status = 'suppressed' THEN 1 ELSE 0 END) as email_suppressed_count")
             ->selectRaw("SUM(CASE WHEN status IN ('queued', 'sending', 'retrying') THEN 1 ELSE 0 END) as email_pending_count")
             ->groupBy('alert_id');
         $alerts = DB::table('platform_integration_health_alerts as a')
@@ -274,6 +275,7 @@ final class PlatformProviderAdapterController extends Controller
             ->get(['a.*',
                 DB::raw('COALESCE(d.email_sent_count, 0) as email_sent_count'),
                 DB::raw('COALESCE(d.email_failed_count, 0) as email_failed_count'),
+                DB::raw('COALESCE(d.email_suppressed_count, 0) as email_suppressed_count'),
                 DB::raw('COALESCE(d.email_pending_count, 0) as email_pending_count'),
             ]);
         return response()->json(['success' => true, 'data' => $alerts])
