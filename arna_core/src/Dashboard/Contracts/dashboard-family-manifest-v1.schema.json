@@ -21,7 +21,7 @@
    "freshness":{"type":"object","additionalProperties":false,"required":["max_age_seconds"],"properties":{"max_age_seconds":{"type":"integer","minimum":0}}},
    "cache":{"type":"object","additionalProperties":false,"required":["mode"],"properties":{"mode":{"const":"private_no_store"}}},
    "empty_state":{"enum":["empty","unavailable","not_applicable"]},
-   "lineage":{"type":"object","additionalProperties":false,"required":["domain","source_key","calculation_version"],"properties":{"domain":{"type":"string","pattern":"^[a-z][a-z0-9_-]*$"},"source_key":{"type":"string","pattern":"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"},"calculation_version":{"type":"string","minLength":1,"maxLength":64}}}
+   "lineage":{"type":"object","additionalProperties":false,"required":["domain","source_key","calculation_version"],"properties":{"domain":{"type":"string","pattern":"^[a-z][a-z0-9_-]*$"},"source_key":{"type":"string","pattern":"^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"},"calculation_version":{"type":"string","pattern":"\\\\S","minLength":1,"maxLength":64}}}
   }}
  }
 }
