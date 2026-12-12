@@ -48,9 +48,13 @@ final class PlatformIntegrationRegistryController extends Controller
             'category' => ['required', 'in:internal_service,external_provider,webhook'],
             'environment' => ['required', 'in:development,staging,production'],
             'endpoint_url' => ['nullable', 'url', 'max:2048'],
-            'credential_reference' => ['nullable', 'string', 'max:255'],
+            'credential_reference' => ['nullable', 'string', 'max:255', 'regex:/^[a-z][a-z0-9+.-]*:\\/\\/[A-Za-z0-9._\\/-]+$/'],
             'metadata' => ['nullable', 'array'],
         ]);
+
+        if (array_key_exists('metadata', $data)) {
+            $data['metadata'] = $data['metadata'] === null ? null : json_encode($data['metadata'], JSON_THROW_ON_ERROR);
+        }
 
         $id = DB::transaction(function () use ($data, $request, $audit): int {
             $id = DB::table('platform_integrations')->insertGetId([
@@ -91,6 +95,10 @@ final class PlatformIntegrationRegistryController extends Controller
             'credential_reference' => ['sometimes', 'nullable', 'string', 'max:255'],
             'metadata' => ['sometimes', 'nullable', 'array'],
         ]);
+
+        if (array_key_exists('metadata', $data)) {
+            $data['metadata'] = $data['metadata'] === null ? null : json_encode($data['metadata'], JSON_THROW_ON_ERROR);
+        }
 
         if ($data === []) {
             throw ValidationException::withMessages(['integration' => 'At least one mutable registration field is required.']);
