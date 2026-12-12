@@ -1086,21 +1086,21 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->name('integrations.registry.health-checks.index');
         
         // Webhook catalogue and lifecycle. Signing secret references are never serialized.
-        Route::get('/integrations/webhooks', [\\App\\Http\\Controllers\\Admin\\PlatformIntegrationOperationsController::class, 'webhooks'])
+        Route::get('/integrations/webhooks', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'webhooks'])
             ->middleware('auth.permission:platform.integrations.read')->name('integrations.webhooks.index');
-        Route::post('/integrations/webhooks', [\\App\\Http\\Controllers\\Admin\\PlatformIntegrationOperationsController::class, 'createWebhook'])
+        Route::post('/integrations/webhooks', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'createWebhook'])
             ->middleware('auth.permission:platform.integrations.webhooks.manage')->name('integrations.webhooks.store');
-        Route::post('/integrations/webhooks/{id}/approve', [\\App\\Http\\Controllers\\Admin\\PlatformIntegrationOperationsController::class, 'approveWebhook'])
+        Route::post('/integrations/webhooks/{id}/approve', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'approveWebhook'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.approve')->name('integrations.webhooks.approve');
-        Route::post('/integrations/webhooks/{id}/suspend', [\\App\\Http\\Controllers\\Admin\\PlatformIntegrationOperationsController::class, 'suspendWebhook'])
+        Route::post('/integrations/webhooks/{id}/suspend', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'suspendWebhook'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.webhooks.manage')->name('integrations.webhooks.suspend');
 
         // Delivery records contain digests and sanitized attempt evidence only.
-        Route::get('/integrations/deliveries', [\\App\\Http\\Controllers\\Admin\\PlatformIntegrationOperationsController::class, 'deliveries'])
+        Route::get('/integrations/deliveries', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'deliveries'])
             ->middleware('auth.permission:platform.integrations.deliveries.read')->name('integrations.deliveries.index');
-        Route::get('/integrations/deliveries/{id}', [\\App\\Http\\Controllers\\Admin\\PlatformIntegrationOperationsController::class, 'delivery'])
+        Route::get('/integrations/deliveries/{id}', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'delivery'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.deliveries.read')->name('integrations.deliveries.show');
-        Route::post('/integrations/deliveries/{id}/retry', [\\App\\Http\\Controllers\\Admin\\PlatformIntegrationOperationsController::class, 'retryDelivery'])
+        Route::post('/integrations/deliveries/{id}/retry', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'retryDelivery'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.deliveries.retry')->name('integrations.deliveries.retry');
     });
 
