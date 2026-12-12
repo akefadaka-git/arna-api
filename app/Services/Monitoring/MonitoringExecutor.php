@@ -42,11 +42,16 @@ final class MonitoringExecutor
             $query = DB::table('tenant_monitoring_configurations')
                 ->where('enabled', true)
                 ->where(function ($q) use ($now): void {
-                    $q->where('next_check_at', '<=', $now)
-                        ->orWhere(function ($expired) use ($now): void {
-                            $expired->whereNotNull('lease_expires_at')
-                                ->where('lease_expires_at', '<=', $now);
-                        });
+                    $q->where(function ($due) use ($now): void {
+                        $due->where('next_check_at', '<=', $now)
+                            ->where(function ($lease) use ($now): void {
+                                $lease->whereNull('lease_token')
+                                    ->orWhere('lease_expires_at', '<=', $now);
+                            });
+                    })->orWhere(function ($expired) use ($now): void {
+                        $expired->whereNotNull('lease_token')
+                            ->where('lease_expires_at', '<=', $now);
+                    });
                 })
                 ->orderBy('next_check_at')
                 ->limit($limit);
@@ -68,8 +73,16 @@ final class MonitoringExecutor
                     ->where('config_version', $row->config_version)
                     ->where('enabled', true)
                     ->where(function ($q) use ($now): void {
-                        $q->where('next_check_at', '<=', $now)
-                            ->orWhere('lease_expires_at', '<=', $now);
+                        $q->where(function ($due) use ($now): void {
+                            $due->where('next_check_at', '<=', $now)
+                                ->where(function ($lease) use ($now): void {
+                                    $lease->whereNull('lease_token')
+                                        ->orWhere('lease_expires_at', '<=', $now);
+                                });
+                        })->orWhere(function ($expired) use ($now): void {
+                            $expired->whereNotNull('lease_token')
+                                ->where('lease_expires_at', '<=', $now);
+                        });
                     })
                     ->update([
                         'lease_token' => $token,
