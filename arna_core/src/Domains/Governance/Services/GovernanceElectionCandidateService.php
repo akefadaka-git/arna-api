@@ -679,6 +679,98 @@ final class GovernanceElectionCandidateService
         });
     }
 
+    /**
+     * Return only the authenticated shareholder's own candidacy and elections
+     * with an authoritative, currently open nomination window. No election
+     * permission is required: identity and tenant access are resolved here.
+     */
+    public function listMyCandidacies(int $tenantId, User $actor): array
+    {
+        $personRows = DB::table('people as person')
+            ->join('person_tenant_accesses as access', function ($join) use ($tenantId): void {
+                $join->on('access.person_id', '=', 'person.id')
+                    ->where('access.tenant_id', '=', $tenantId)
+                    ->where('access.status', '=', 'active');
+            })
+            ->where('person.user_id', (int) $actor->getAuthIdentifier())
+            ->where('person.status', 'active')
+            ->whereNull('person.deleted_at')
+            ->select('person.id')
+            ->limit(2)
+            ->get();
+
+        if ($personRows->count() !== 1) {
+            return [];
+        }
+
+        $personId = (int) $personRows->first()->id;
+        $canSelfNominate = DB::table('shareholders')
+            ->where('tenant_id', $tenantId)
+            ->where('shareholder_type', 'individual')
+            ->where('person_id', $personId)
+            ->where('user_id', (int) $actor->getAuthIdentifier())
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->count() === 1;
+
+        $now = now('UTC');
+        $openWindows = GovernanceElectionNominationWindow::query()
+            ->where('tenant_id', $tenantId)
+            ->where('status', 'open')
+            ->where('opens_at', '<=', $now)
+            ->where('closes_at', '>', $now)
+            ->whereHas('election', static function ($query): void {
+                $query->whereIn('status', ['authorized', 'scheduled'])
+                    ->whereColumn('governance_elections.rule_set_version', 'governance_election_nomination_windows.rule_set_version')
+                    ->whereColumn('governance_elections.rule_set_digest', 'governance_election_nomination_windows.rule_set_digest');
+            })
+            ->get()
+            ->keyBy('election_id');
+
+        $candidateRows = GovernanceElectionCandidate::query()
+            ->where('tenant_id', $tenantId)
+            ->where('person_id', $personId)
+            ->with([
+                'election:id,code,title_am,title_en,election_scope,election_type,status',
+                'nominations:id,candidate_id,status,self_nomination,statement,submitted_at',
+                'evidence:id,candidate_id,evidence_type,attached_at',
+                'decisions:id,candidate_id,outcome,rationale,decided_at',
+            ])
+            ->orderBy('election_id')
+            ->get()
+            ->keyBy('election_id');
+
+        $electionIds = $openWindows->keys()->merge($candidateRows->keys())->unique()->values();
+        if ($electionIds->isEmpty()) {
+            return [];
+        }
+
+        $elections = GovernanceElection::query()
+            ->forTenant($tenantId)
+            ->whereIn('id', $electionIds)
+            ->get(['id', 'code', 'title_am', 'title_en', 'election_scope', 'election_type', 'status'])
+            ->keyBy('id');
+
+        $result = [];
+        foreach ($electionIds as $electionId) {
+            $election = $elections->get($electionId);
+            if (!$election) {
+                continue;
+            }
+            $candidate = $candidateRows->get($electionId);
+            $window = $openWindows->get($electionId);
+            $result[] = [
+                'person_id' => $personId,
+                'election' => $election,
+                'nomination_window' => $window,
+                'candidacy' => $candidate,
+                'can_self_nominate' => $canSelfNominate && $window !== null && $candidate === null,
+            ];
+        }
+
+        return $result;
+    }
+
     public function listCandidates(int $tenantId, int $electionId, User $actor): array
     {
         $this->authorize($actor, $tenantId, 'governance.election.view');

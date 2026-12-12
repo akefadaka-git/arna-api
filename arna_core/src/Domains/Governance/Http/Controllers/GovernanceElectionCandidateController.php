@@ -90,6 +90,12 @@ final class GovernanceElectionCandidateController extends Controller
         return response()->json(['success' => true, 'data' => $result]);
     }
 
+    public function mine(Request $request, GovernanceElectionCandidateService $service): JsonResponse
+    {
+        $candidacies = $service->listMyCandidacies($this->tenantId(), $this->actor($request));
+        return response()->json(['success' => true, 'data' => $candidacies]);
+    }
+
     public function index(Request $request, int $election, GovernanceElectionCandidateService $service): JsonResponse
     {
         $candidates = $service->listCandidates($this->tenantId(), $election, $this->actor($request));
