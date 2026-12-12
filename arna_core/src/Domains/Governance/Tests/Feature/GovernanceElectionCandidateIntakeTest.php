@@ -101,6 +101,22 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $service->openNominationWindow((int) $this->tenant->id, $this->electionId, $this->manager, 1);
     }
 
+    public function test_authorized_viewer_can_reload_the_persisted_nomination_window(): void
+    {
+        $window = app(GovernanceElectionCandidateService::class)->getNominationWindow(
+            (int) $this->tenant->id,
+            $this->electionId,
+            $this->manager,
+        );
+
+        $this->assertNotNull($window);
+        $this->assertSame('open', $window->status);
+        $this->assertSame(2, (int) $window->version);
+        $this->assertSame('NOM-1.0', $window->rule_set_version);
+        $this->assertSame($this->ruleDigest, $window->rule_set_digest);
+        $this->assertSame('GA-RESOLUTION-CANDIDATE', $window->authority_reference);
+    }
+
     public function test_active_shareholder_can_nominate_a_non_shareholder_person_and_idempotency_is_immutable(): void
     {
         $nominator = $this->makeUser('nominator');
