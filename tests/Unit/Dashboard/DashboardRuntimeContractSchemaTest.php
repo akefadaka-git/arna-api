@@ -70,4 +70,56 @@ final class DashboardRuntimeContractSchemaTest extends TestCase
         self::assertSame(['sanctumBearer' => []], $openapi['security']);
         self::assertArrayHasKey('404', $openapi['paths']['/dashboard/v1/families/{familyId}/composition']['get']['responses']);
     }
+
+    #[Test]
+    public function provider_context_rejects_untrusted_or_inconsistent_scope_values(): void
+    {
+        $asOf = new DateTimeImmutable('2026-12-13T00:00:00+00:00');
+
+        try {
+            new DashboardWidgetProviderContext(null, 12, 'ETB', $asOf);
+            self::fail('Entity/currency scope without a tenant must be rejected.');
+        } catch (InvalidArgumentException) {
+            self::assertTrue(true);
+        }
+
+        try {
+            new DashboardWidgetProviderContext(1, null, 'etb', $asOf);
+            self::fail('Currency codes must be uppercase ISO codes.');
+        } catch (InvalidArgumentException) {
+            self::assertTrue(true);
+        }
+
+        $context = new DashboardWidgetProviderContext(1, 12, 'ETB', $asOf);
+        self::assertSame(1, $context->tenantId);
+        self::assertSame(12, $context->legalEntityId);
+    }
+
+    #[Test]
+    public function provider_results_enforce_typed_available_empty_and_not_applicable_states(): void
+    {
+        $observedAt = new DateTimeImmutable('2026-12-13T00:00:00+00:00');
+        $available = DashboardWidgetProviderResult::available(['total' => 0], $observedAt);
+        self::assertSame('available', $available->status->value);
+        self::assertSame(['total' => 0], $available->value);
+
+        $empty = DashboardWidgetProviderResult::empty($observedAt);
+        self::assertSame('empty', $empty->status->value);
+        self::assertNull($empty->value);
+
+        $notApplicable = DashboardWidgetProviderResult::notApplicable();
+        self::assertSame('not_applicable', $notApplicable->status->value);
+    }
+
+    #[Test]
+    public function provider_available_results_require_an_observation_timestamp(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new DashboardWidgetProviderResult(
+            \\MaaleArna\\Arna\\Core\\Dashboard\\Contracts\\DashboardWidgetProviderStatus::Available,
+            ['total' => 1],
+            null,
+        );
+    }
+
 }
