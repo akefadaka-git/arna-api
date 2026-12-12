@@ -144,13 +144,12 @@ final class AdminMonitoringExecutorTest extends TestCase
 
         $executor = app(MonitoringExecutor::class);
         $executor->runDue(1);
-        $executor->runDue(1);
+        $this->assertSame(1, DB::table('monitoring_checks')->where('configuration_id', $older->id)->count());
+        $this->assertSame(0, DB::table('monitoring_checks')->where('configuration_id', $newer->id)->count());
 
-        $this->assertSame(
-            [(int) $older->id, (int) $newer->id],
-            DB::table('monitoring_checks')->orderBy('checked_at')
-                ->pluck('configuration_id')->map(fn ($id) => (int) $id)->all()
-        );
+        $executor->runDue(1);
+        $this->assertSame(1, DB::table('monitoring_checks')->where('configuration_id', $older->id)->count());
+        $this->assertSame(1, DB::table('monitoring_checks')->where('configuration_id', $newer->id)->count());
     }
 
 
