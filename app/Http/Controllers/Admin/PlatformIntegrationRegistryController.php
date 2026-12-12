@@ -159,6 +159,23 @@ final class PlatformIntegrationRegistryController extends Controller
         return response()->json(['success' => true, 'data' => $this->payload((object) DB::table('platform_integrations')->find($id))]);
     }
 
+    public function retire(Request $request, int $id, AuditService $audit): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:1000']]);
+        DB::transaction(function () use ($id, $request, $audit, $data): void {
+            $row = DB::table('platform_integrations')->whereNull('deleted_at')->lockForUpdate()->find($id);
+            abort_if($row === null, 404);
+            if ($row->lifecycle_state !== 'suspended') {
+                throw ValidationException::withMessages(['lifecycle_state' => 'Only suspended registrations can be retired.']);
+            }
+            DB::table('platform_integrations')->where('id', $id)->update(['lifecycle_state' => 'retired', 'updated_at' => now()]);
+            $this->audit($audit, $request, 'platform.integration.retired', $id,
+                ['lifecycle_state' => 'suspended'], ['lifecycle_state' => 'retired', 'reason' => $data['reason']]);
+        });
+
+        return response()->json(['success' => true, 'data' => $this->payload((object) DB::table('platform_integrations')->find($id))]);
+    }
+
     private function payload(object $row): array
     {
         return [
