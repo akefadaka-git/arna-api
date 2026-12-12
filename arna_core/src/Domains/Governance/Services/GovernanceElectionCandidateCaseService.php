@@ -152,6 +152,15 @@ final class GovernanceElectionCandidateCaseService
             ->all();
     }
 
+    public function listWindows(int $tenantId, int $electionId, User $actor): array
+    {
+        $this->authorize($actor, $tenantId, 'governance.election.view');
+        $this->assertElection($tenantId, $electionId);
+        return DB::table('governance_election_candidate_case_windows')
+            ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+            ->orderBy('case_type')->get()->all();
+    }
+
     public function listForElection(int $tenantId, int $electionId, User $actor): array
     {
         $this->authorize($actor, $tenantId, 'governance.election.view');
