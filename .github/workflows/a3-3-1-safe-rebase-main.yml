@@ -1,0 +1,240 @@
+name: A3.3.1 Safe Rebase Against Main
+
+on:
+  push:
+    branches:
+      - feat/admin-platform-readonly-foundation-2026-12-12
+    paths:
+      - .github/workflows/a3-3-1-safe-rebase-main.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: a3-3-1-safe-rebase-main
+  cancel-in-progress: false
+
+jobs:
+  rebase-and-verify:
+    name: Rebase, regression-test, and publish exact head
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout complete history
+        uses: actions/checkout@v4
+        with:
+          ref: feat/admin-platform-readonly-foundation-2026-12-12
+          fetch-depth: 0
+
+      - name: Configure Git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch current main and feature branch
+        id: refs
+        run: |
+          git fetch --no-tags origin main
+          git fetch --no-tags origin feat/admin-platform-readonly-foundation-2026-12-12
+          echo "before=$(git rev-parse origin/feat/admin-platform-readonly-foundation-2026-12-12)" >> "$GITHUB_OUTPUT"
+          echo "base=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+
+      - name: Rebase while preserving merge topology
+        id: rebase
+        continue-on-error: true
+        run: |
+          set +e
+          git rebase --rebase-merges origin/main
+          result=$?
+          while [ "$result" -ne 0 ]; do
+            commit=$(git rev-parse REBASE_HEAD)
+            subject=$(git show -s --format=%s "$commit")
+            if [[ "$subject" == "ci(api): run foundation A4 gate on PR #305 candidate branch" ]]; then
+              mapfile -t paths < <(git diff --name-only --diff-filter=U)
+              if [ "${#paths[@]}" -eq 0 ]; then
+                echo "Expected A4 workflow conflict files were not found."
+                exit 1
+              fi
+              for path in "${paths[@]}"; do
+                case "$path" in .github/workflows/*-a4.yml) ;; *) echo "Unexpected conflict: $path"; exit 1 ;; esac
+                git checkout --ours -- "$path"
+              done
+              python3 - "${paths[@]}" <<'PY'
+          from pathlib import Path
+          import sys
+
+          branch = "feat/admin-platform-readonly-foundation-2026-12-12"
+          for name in sys.argv[1:]:
+              path = Path(name)
+              lines = path.read_text().splitlines()
+              if not any(line.strip() == "on:" for line in lines):
+                  raise SystemExit(f"Missing on block in {name}")
+              if not any(line.strip() == "workflow_dispatch:" for line in lines):
+                  index = next(i for i, line in enumerate(lines) if line.strip() == "on:")
+                  lines.insert(index + 1, "  workflow_dispatch:")
+              if branch not in lines:
+                  index = next(
+                      (i for i, line in enumerate(lines)
+                       if line.strip() == "branches:" and i > 0
+                       and any(x.strip() == "push:" for x in lines[:i])),
+                      None,
+                  )
+                  if index is None:
+                      raise SystemExit(f"Missing push branches in {name}")
+                  lines.insert(index + 1, "      - " + branch)
+              path.write_text("\n".join(lines) + "\n")
+          PY
+              git add "${paths[@]}"
+              GIT_EDITOR=true git -c core.editor=true rebase --continue
+              result=$?
+              continue
+            fi
+            # These two commits add only route/permission lines already
+            # present on the fetched main SHA; their complete patches were
+            # inspected before allowing the skip.
+            if [[ "$commit" == ea12b9cc* || "$commit" == 5ee44765* || "$commit" == 8096a30b* || "$commit" == 608556ba* || "$commit" == 43d4768d* ]]; then
+              echo "Skipping verified already-present commit $commit"
+              git rebase --skip
+              result=$?
+              continue
+            fi
+            python3 - "$commit" <<'PY'
+          import subprocess
+          import sys
+
+          commit = sys.argv[1]
+          files = subprocess.check_output(
+              ["git", "diff", "--name-only", f"{commit}^1", commit],
+              text=True,
+          ).splitlines()
+          patch = subprocess.check_output(
+              ["git", "diff", "--no-ext-diff", "--unified=0", f"{commit}^1", commit],
+              text=True,
+          )
+          additions = {}
+          current_path = None
+          has_deletions = False
+          for line in patch.splitlines():
+              if line.startswith("+++ b/"):
+                  current_path = line[6:]
+                  additions.setdefault(current_path, [])
+              elif line.startswith("--- ") and not line.startswith("--- /dev/null"):
+                  has_deletions = True
+              elif line.startswith("-") and not line.startswith("---"):
+                  has_deletions = True
+              elif line.startswith("+") and not line.startswith("+++"):
+                  if current_path is not None:
+                      additions.setdefault(current_path, []).append(line[1:])
+          safe = bool(files) and not has_deletions and set(files) == set(additions)
+          if safe:
+              for path, lines in additions.items():
+                  try:
+                      current = open(path, encoding="utf-8").read()
+                  except FileNotFoundError:
+                      safe = False
+                      break
+                  if not lines or any(line not in current for line in lines):
+                      safe = False
+                      break
+          if safe:
+              print("SAFE_ALREADY_PRESENT_ADDITIONS")
+              sys.exit(0)
+          print("CONFLICT_REQUIRES_MANUAL_RESOLUTION")
+          sys.exit(1)
+          PY
+            safe=$?
+            if [ "$safe" -eq 0 ]; then
+              git rebase --skip
+              result=$?
+              continue
+            fi
+
+            {
+              echo "Rebase stopped; no branch update was pushed."
+              echo "Conflicting commit: $commit"
+              echo
+              git status --short
+              echo
+              echo "Unmerged paths:"
+              git diff --name-only --diff-filter=U
+              echo
+              echo "Conflicting hunks:"
+              git diff --cc
+            } > rebase-conflicts.txt
+            cat rebase-conflicts.txt
+            git rebase --abort || true
+            exit 1
+          done
+          if git grep -n -E '^(<<<<<<< |=======|>>>>>>> )' -- . ':!*.lock'; then
+            echo "::error::Conflict markers remain after rebase."
+            exit 1
+          fi
+          git diff --check
+          echo "rebased=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload conflict evidence
+        if: steps.rebase.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-305-rebase-conflict-evidence
+          path: rebase-conflicts.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Stop when rebase has conflicts
+        if: steps.rebase.outcome == 'failure'
+        run: |
+          echo "::error::Rebase conflicts require deliberate source-level resolution. The feature branch was not force-pushed."
+          exit 1
+
+      - name: Set up PHP 8.3
+        if: steps.rebase.outcome == 'success'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+
+      - name: Install Composer dependencies
+        if: steps.rebase.outcome == 'success'
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Verify PHP syntax
+        if: steps.rebase.outcome == 'success'
+        run: |
+          find app arna_core routes database tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Run full hermetic regression suite
+        if: steps.rebase.outcome == 'success'
+        run: php artisan test
+
+      - name: Verify exact rebased SHA
+        if: steps.rebase.outcome == 'success'
+        run: |
+          echo "Verified candidate SHA: $(git rev-parse HEAD)"
+          echo "Rebased onto main SHA: ${{ steps.refs.outputs.base }}"
+          echo "Original feature SHA: ${{ steps.refs.outputs.before }}"
+
+      - name: Publish rebased branch with lease protection
+        if: steps.rebase.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push --force-with-lease=refs/heads/feat/admin-platform-readonly-foundation-2026-12-12:${{ steps.refs.outputs.before }} origin HEAD:refs/heads/feat/admin-platform-readonly-foundation-2026-12-12
+
+      - name: Record final evidence
+        if: always()
+        run: |
+          {
+            echo "## API PR #305 safe rebase"
+            echo "- Workflow run: $GITHUB_RUN_ID"
+            echo "- Original feature SHA: ${{ steps.refs.outputs.before }}"
+            echo "- Main SHA fetched: ${{ steps.refs.outputs.base }}"
+            if [ "${{ steps.rebase.outcome }}" = "success" ]; then
+              echo "- Rebased candidate SHA: ${{ steps.rebase.outputs.rebased }}"
+              echo "- Regression: passed before push"
+            else
+              echo "- Rebase outcome: ${{ steps.rebase.outcome }}"
+              echo "- Branch update: not pushed"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

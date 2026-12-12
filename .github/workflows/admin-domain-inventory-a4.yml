@@ -1,8 +1,10 @@
 name: ARNA Admin Domain Inventory exact-SHA verification
 
 on:
+  workflow_dispatch:
   push:
     branches:
+      - feat/admin-platform-readonly-foundation-2026-12-12
       - feat/admin-platform-domain-inventory-current-main-2026-12-12
     paths:
       - ".github/workflows/admin-domain-inventory-a4.yml"
