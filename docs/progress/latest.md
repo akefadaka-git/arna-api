@@ -1,6 +1,6 @@
-# ARNA OS — Daily Repository Progress Report (2026-12-11)
+# ARNA OS — Daily Repository Progress Report (2026-12-12)
 
-**Generated:** 2026-12-11T13:45:41.065975+03:00  
+**Generated:** 2026-12-12T13:52:23.701447+03:00  
 **Repositories:** akefadaka-git/arna-api, akefadaka-git/arna-app  
 **Assessment mode:** read-only repository metadata and workflow evidence; no source-code mutation.
 
@@ -48,58 +48,68 @@
 ### akefadaka-git/arna-api
 
 - Default branch: `main`
-- Open PRs: 39
-- PRs merged in last 30 days: 48
-- Failed/action-required workflow runs in last 14 days: 3
-- Cancelled workflow runs in last 14 days: 6
-- Currently queued/in-progress workflow runs in sampled page: 1
-- Most recent commit in sampled 30 commits: 2026-12-11T04:09:40+00:00
+- Open PRs: 36
+- PRs merged in last 30 days: 51
+- Failed/action-required workflow runs in last 14 days: 18
+- Cancelled workflow runs in last 14 days: 3
+- Currently queued/in-progress workflow runs in sampled page: 6
+- Most recent commit in sampled 30 commits: 2026-12-12T10:50:08+00:00
 
 **Open pull requests (sample, up to 12):**
-- ci(api): publish Plesk release artifacts from main
-- feat(finance): reconcile annual shareholder dividends in ARNA core
+- Fix API Plesk release workflow push trigger
+- ARNA Admin A3.1 — platform read-only overview and application registry
+- A3 election UI/API contract matrix
+- A3.1 verify candidate register API route and permission
 - feat(account): add profile preferences and account security APIs
+- feat(finance): reconcile annual shareholder dividends in ARNA core
 - chore(brand): remove retired identity references and enforce clean source
 - Add secure bulk password recovery and first-login onboarding
 - [Draft] Restore functional ARNA proxy management and separate ballot activation
 - feat(admin): add platform read-only control-plane APIs
 - [DRAFT] Extend ARNA SSO to Admin and Finance
 - feat(dashboard): add non-activating 30-family registry catalogue
-- Finance: add fail-closed policy approval gate
-- docs(dashboard): establish authoritative implementation specification
-- Finance: enforce source transaction identity and Wallet/Loan correlation
 
 **PRs merged in last 30 days (sample, up to 12):**
+- ci(api): publish Plesk release artifacts from main
+- feat(governance): add persisted candidate objections and appeals
+- feat(governance): add candidate self-service API
+- A3.2 expose persisted nomination-window state
+- Fix exact-SHA Plesk production release packaging
+- feat(governance): add owner-supplied leadership and committee roster
+- docs(governance): publish election A2 reconciliation and App contract
 - feat(cms): support blog, public media collections and social links
 - test(cms): verify bilingual corporate widget payloads
 - feat(files): complete tenant file operations and management APIs
 - fix(cors): allow X-Tenant-ID for first-party SPA requests
 - Fix administrator recovery after email changes
-- Align tenant API summaries with the bilingual schema
-- Fix temporary recovery six-character password policy and improve form
-- Add temporary administrator-first account recovery page
-- Add explicit direct admin password reset link
-- Fix admin login diagnostics and verify identifier/authenticator compatibility
-- diagnostics(auth): add read-only production admin lookup command
-- [DRAFT] Enforce first-login password replacement
 
 **Failed workflows (sample, up to 12):**
-- ARNA Full PHPUnit Suite #705
-- ARNA clean-install MySQL verification #4614
-- ARNA API exact-SHA verification #806
+- .github/workflows/build-vendor-php83.yml #55
+- .github/workflows/build-vendor-php83.yml #54
+- ARNA Executive Overview A4 API security verification #2164
+- ARNA Executive Overview A4 API security verification #2163
+- ARNA API exact-SHA verification #855
+- AGE Module 2 candidate intake verification #807
+- ARNA Full PHPUnit Suite #741
+- ARNA API exact-SHA verification #854
+- ARNA Full PHPUnit Suite #740
+- AGE Module 2 candidate intake verification #806
+- ARNA Full PHPUnit Suite #739
+- ARNA API exact-SHA verification #853
 
 ### akefadaka-git/arna-app
 
 - Default branch: `main`
-- Open PRs: 59
-- PRs merged in last 30 days: 35
-- Failed/action-required workflow runs in last 14 days: 55
+- Open PRs: 53
+- PRs merged in last 30 days: 40
+- Failed/action-required workflow runs in last 14 days: 20
 - Cancelled workflow runs in last 14 days: 0
 - Currently queued/in-progress workflow runs in sampled page: 0
-- Most recent commit in sampled 30 commits: 2026-12-11T04:09:50+00:00
+- Most recent commit in sampled 30 commits: 2026-12-12T10:14:07+00:00
 
 **Open pull requests (sample, up to 12):**
-- fix(admin): make Admin Console dashboard actionable
+- ARNA Admin A3.1 — overview and application registry UI
+- A3 election UI specification and route/API matrix
 - ARNA: implement shared four-row header and active locale indicators
 - feat(shareholders): integrate dividend admin and self-service portal
 - A3: Read-only Governance Election workspace vertical slice
@@ -110,43 +120,42 @@
 - [Draft] Clarify ARNA proxy readiness and ballot activation workflow
 - integration: ARNA brand unification A3 current-head verification v3
 - feat(admin): integrate read-only platform console foundation
-- feat(dashboard): add role-personalized dashboard catalogue route
 
 **PRs merged in last 30 days (sample, up to 12):**
+- feat(governance): add candidate objection and appeal UI
+- feat(portal): add authenticated candidate self-service workflow
+- A3.1 integrate API-backed election candidate register
+- A3.2 implement persisted election nomination and candidate review workflows
+- feat(governance): add read-only election workspace
+- docs(governance): publish election A2 App reconciliation
 - feat(public): deliver multi-page editorial and media experience
 - feat(public): build the ARNA corporate experience system
 - feat(files): complete Files workspace and API integration
 - [DRAFT] Add mandatory first-login password change flow
 - P0.1 — Make Finance host the canonical Finance workspace
 - Finance P0.2 — dashboard and shell standardization
-- [DRAFT] Isolated online voting test harness and browser E2E
-- A4: reject stale public build artifacts and register ARNA manifest
-- A3.2: modularize public homepage and CMS page routes
-- Public corporate site: modularize shared layout partials
-- feat(governance): complete shareholder proxy management experience
-- [DRAFT] Unify ARNA five-domain frontend and Finance host
 
 **Failed workflows (sample, up to 12):**
-- Public corporate website A4 verification #861
-- ARNA Executive Overview A4 frontend verification #1488
-- Frontend verification #5786
-- Frontend verification #5785
-- Frontend verification #5784
-- ARNA Executive Overview A4 frontend verification #1487
-- Public corporate website A4 verification #860
-- Frontend verification #5783
-- Frontend verification #5782
-- Public corporate website A4 verification #859
-- ARNA Executive Overview A4 frontend verification #1486
-- Frontend verification #5781
+- Frontend verification #5857
+- ARNA Executive Overview A4 frontend verification #1542
+- Frontend verification #5856
+- ARNA Executive Overview A4 frontend verification #1541
+- Frontend verification #5855
+- ARNA Executive Overview A4 frontend verification #1540
+- Frontend verification #5849
+- Frontend verification #5848
+- ARNA Executive Overview A4 frontend verification #1527
+- ARNA isolated MySQL browser SSO #579
+- Frontend verification #5840
+- Public corporate website A4 verification #889
 
 ## Recommendations and enhancement priorities
 
-- **akefadaka-git/arna-api:** triage 3 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
-- **akefadaka-git/arna-api:** inspect 6 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
-- **akefadaka-git/arna-api:** review 39 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
-- **akefadaka-git/arna-app:** triage 55 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
-- **akefadaka-git/arna-app:** review 59 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
+- **akefadaka-git/arna-api:** triage 18 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-api:** inspect 3 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
+- **akefadaka-git/arna-api:** review 36 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
+- **akefadaka-git/arna-app:** triage 20 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-app:** review 53 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
 - Continue closing domain acceptance gaps before expanding scope: security, tenant isolation, lifecycle, concurrency, clean-install and cross-domain integration.
 - Prioritize Finance accounting integrity, Governance authority lifecycle, Calendar reservations/concurrency and Communication approval/publishing controls.
 - Improve frontend/API contract tests and production observability; require reproducible evidence for every readiness claim.
