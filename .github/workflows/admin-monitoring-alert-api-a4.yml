@@ -14,6 +14,7 @@ on:
       - "database/migrations/2026_12_12_000002_add_monitoring_execution_leases.php"
       - "database/seeders/Data/PermissionCatalogue.php"
       - "routes/api.php"
+      - "routes/console.php"
       - "tests/Feature/AdminMonitoringApiContractTest.php"
       - "tests/Feature/AdminMonitoringExecutorTest.php"
 
@@ -97,6 +98,7 @@ jobs:
           php -l database/migrations/2026_12_12_000002_add_monitoring_execution_leases.php
           php -l database/seeders/Data/PermissionCatalogue.php
           php -l routes/api.php
+          php -l routes/console.php
           php -l tests/Feature/AdminMonitoringApiContractTest.php
           php -l tests/Feature/AdminMonitoringExecutorTest.php
 
