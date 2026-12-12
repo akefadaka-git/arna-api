@@ -182,6 +182,7 @@ final class PlatformIntegrationRegistryController extends Controller
             'id' => (int) $row->id,
             'integration_key' => $row->integration_key,
             'provider_key' => $row->provider_key,
+            'adapter_id' => $row->adapter_id === null ? null : (int) $row->adapter_id,
             'name' => $row->name,
             'category' => $row->category,
             'environment' => $row->environment,
