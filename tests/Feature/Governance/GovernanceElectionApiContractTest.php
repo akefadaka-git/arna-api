@@ -14,7 +14,7 @@ final class GovernanceElectionApiContractTest extends TestCase
         $route = Route::getRoutes()->getByName('api.governance.elections.my-candidacies.index');
 
         self::assertNotNull($route);
-        self::assertSame(['GET'], $route->methods());
+        self::assertSame(['GET', 'HEAD'], $route->methods());
         self::assertSame('api/governance/elections/my/candidacies', $route->uri());
         self::assertContains('auth:sanctum', $route->gatherMiddleware());
         self::assertContains('tenant.membership', $route->gatherMiddleware());
