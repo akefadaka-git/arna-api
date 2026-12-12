@@ -197,7 +197,7 @@ final class FileSecurityTest extends TestCase
     public function authorized_user_can_download_private_file_through_http_route(): void
     {
         ['user' => $user, 'tenant' => $tenant] = $this->createUserWithPermissions([
-            'file.upload', 'file.download',
+            'file.upload', 'file.view', 'file.download',
         ]);
         $this->actingAs($user, 'sanctum');
         $file = $this->fileService->upload(
