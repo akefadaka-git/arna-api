@@ -66,7 +66,8 @@ final class RunProviderHealthCheck implements ShouldQueue
 
     private function record(object $integration, object $adapter, string $state, ?int $status, ?int $latency, ?string $error): void
     {
-        DB::transaction(function () use ($integration, $adapter, $state, $status, $latency, $error): void {
+        $alertId = null;
+        DB::transaction(function () use ($integration, $adapter, $state, $status, $latency, $error, &$alertId): void {
             $row = DB::table('platform_integrations')->where('id', $this->integrationId)->lockForUpdate()->first();
             if (!$row || !(bool) $row->monitoring_enabled || $row->lifecycle_state !== 'active' || (int) $row->adapter_id !== (int) $adapter->id) return;
             $checked = now();
@@ -95,12 +96,13 @@ final class RunProviderHealthCheck implements ShouldQueue
                 $key = 'state:' . $state;
                 $alert = DB::table('platform_integration_health_alerts')->where('integration_id', $this->integrationId)->where('alert_key', $key)->first();
                 if (!$alert) {
-                    DB::table('platform_integration_health_alerts')->insert([
+                    $alertId = DB::table('platform_integration_health_alerts')->insertGetId([
                         'integration_id' => $this->integrationId, 'alert_key' => $key, 'state' => $state,
                         'severity' => $state === 'unhealthy' ? 'critical' : 'warning', 'occurrence_count' => 1,
                         'first_seen_at' => $checked, 'last_seen_at' => $checked, 'created_at' => $checked, 'updated_at' => $checked,
                     ]);
                 } else {
+                    $alertId = (int) $alert->id;
                     DB::table('platform_integration_health_alerts')->where('id', $alert->id)->update([
                         'occurrence_count' => (int) $alert->occurrence_count + 1, 'last_seen_at' => $checked,
                         'resolved_at' => null, 'updated_at' => $checked,
@@ -111,5 +113,8 @@ final class RunProviderHealthCheck implements ShouldQueue
                     ->whereNull('resolved_at')->update(['resolved_at' => $checked, 'updated_at' => $checked]);
             }
         });
+        if ($alertId !== null) {
+            DeliverProviderHealthAlertNotifications::dispatch($alertId)->afterCommit();
+        }
     }
 }
