@@ -1014,6 +1014,26 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     });
 });
 
+// ARNA platform administration — read-only foundation.
+// These endpoints are platform-scoped: they intentionally do not require a
+// tenant membership header and expose only aggregate/registry metadata.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access'])
+    ->prefix('admin/platform')
+    ->name('api.admin.platform.')
+    ->group(static function (): void {
+        Route::get('/overview', \App\Http\Controllers\Admin\PlatformOverviewController::class)
+            ->middleware('auth.permission:platform.overview.read')
+            ->name('overview');
+
+        Route::get('/applications', [\App\Http\Controllers\Admin\PlatformApplicationsController::class, 'index'])
+            ->middleware('auth.permission:platform.applications.read')
+            ->name('applications.index');
+
+        Route::get('/domains', [\App\Http\Controllers\Admin\PlatformDomainInventoryController::class, 'index'])
+            ->middleware('auth.permission:platform.domains.read')
+            ->name('domains.index');
+    });
+
 Route::fallback(static function (): never {
     throw new NotFoundHttpException('The requested endpoint does not exist.');
 })->name('api.fallback');
