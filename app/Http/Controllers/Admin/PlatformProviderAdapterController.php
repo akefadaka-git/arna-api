@@ -179,8 +179,8 @@ final class PlatformProviderAdapterController extends Controller
         ];
         $evidenceHash = hash('sha256', json_encode($evidence, JSON_THROW_ON_ERROR));
 
-        DB::transaction(function () use ($id, $adapter, $request, $audit, $outcome, $status, $latency, $errorCode, $checkedAt, $evidenceHash): void {
-            DB::table('platform_integration_health_checks')->insert([
+        DB::transaction(function () use ($id, $adapter, $request, $audit, $outcome, $status, $latency, $errorCode, $checkedAt, $evidenceHash, $integration): void {
+            $checkId = DB::table('platform_integration_health_checks')->insertGetId([
                 'integration_id' => $id,
                 'adapter_id' => $adapter->id,
                 'initiated_by' => $request->user()->id,
@@ -193,7 +193,17 @@ final class PlatformProviderAdapterController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
-            DB::table('platform_integrations')->where('id', $id)->update(['health_state' => $outcome, 'evidence_state' => 'verified_probe', 'updated_at' => now()]);
+            DB::table('platform_integrations')->where('id', $id)->update([
+                'health_state' => $outcome, 'evidence_state' => 'verified_probe',
+                'last_health_check_at' => $checkedAt, 'updated_at' => now(),
+            ]);
+            if ((string) $integration->health_state !== $outcome) {
+                DB::table('platform_integration_health_state_history')->insert([
+                    'integration_id' => $id, 'from_state' => (string) $integration->health_state,
+                    'to_state' => $outcome, 'source' => 'manual', 'health_check_id' => $checkId,
+                    'occurred_at' => $checkedAt, 'created_at' => $checkedAt, 'updated_at' => $checkedAt,
+                ]);
+            }
             $this->audit($audit, $request, 'platform.integration.health_checked', $id, null, [
                 'outcome' => $outcome, 'http_status' => $status, 'latency_ms' => $latency,
                 'error_code' => $errorCode, 'evidence_sha256' => $evidenceHash,
