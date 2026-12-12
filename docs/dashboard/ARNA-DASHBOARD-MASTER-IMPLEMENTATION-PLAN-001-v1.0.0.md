@@ -233,3 +233,43 @@ A successful predecessor SHA is not evidence for a newer head. A PR being merged
 ## 12. Governance and change control
 
 This document establishes the planning baseline and does not authorize runtime implementation, permissions, migrations, merging or deployment. Any change to the frozen Executive audience, D08 ownership, cross-tenant aggregation, data classification or domain ownership requires explicit Owner disposition and an updated versioned record.
+
+
+## 13. D01–D30 source-readiness baseline
+
+The following readiness labels are carried forward from the last complete technical crosswalk (2026-12-02) and the targeted 2026-12-12 refresh. They are not a claim that the full recursive current-main crosswalk has been refreshed. A2 must revalidate each row before its dashboard family is activated.
+
+| Domain | Last complete source disposition | Current dashboard implication |
+|---|---|---|
+| D01 Corporate Strategy & Enterprise Planning | UNVERIFIED | No strategy source/provider; DB06 remains disabled |
+| D02 Enterprise Performance Management | PARTIAL adjacency only; no approved KPI | No certified KPI widgets; DB07 remains disabled |
+| D03 Corporate Governance & Board Management | PARTIAL; substantial Governance/Board/election source foundation | Existing Governance pages do not constitute DB03/DB05 dashboards |
+| D04 Enterprise Risk Management | UNVERIFIED | No risk register/provider; DB11 disabled |
+| D05 Compliance & Internal Control Management | UNVERIFIED | Shared audit/security is not compliance management; DB10 incomplete |
+| D06 Legal & Regulatory Affairs | PARTIAL evidence-only adjacency; no Legal domain service | No Legal dashboard/provider |
+| D07 Project, Programme & Portfolio Management | UNVERIFIED | Task subsystem does not complete D07; DB27 project portfolio remains unbuilt |
+| D08 Task & Work Management | PARTIAL; Owner disposition overrides old Organization label; Task API/workspace and Admin task operations now exist | Task operational slice is integrated; full D08 domain and DB04/DB26 composition remain incomplete |
+| D09 People & Human Capital Management | PARTIAL; people/employee source foundation, incomplete lifecycle; Workforce widget requires independent grant | People directory exists; DB25 remains incomplete and workforce widget stays fail-closed |
+| D10 Shareholder & Ownership Management | PARTIAL; register/holdings/certificates foundation | Portal pages exist; DB20 not a complete dashboard |
+| D11 Finance & Accounting Management | PARTIAL; GL/ledger and Trial Balance foundation; statements/source adapters/consolidation incomplete | Finance workspace and DB02 widget exist; DB14/DB15 remain incomplete |
+| D12 Treasury & Cash Management | MISSING | DB17 disabled |
+| D13 Loan & Credit Management | PARTIAL; loan lifecycle/subledger foundation; underwriting/collections/impairment gaps | Loan pages exist; no complete credit dashboard |
+| D14 Wallet & Digital Financial Services | PARTIAL; wallet/payment ledger; external rails/custody/settlement gaps | Wallet pages exist; DB14/treasury integration not implied |
+| D15 Procurement & Supplier Management | MISSING | DB18 disabled |
+| D16 Inventory & Supply Chain Management | MISSING | DB19 inventory scope disabled |
+| D17 Sales, Marketing & Customer Relationship Management | MISSING | DB28 disabled |
+| D18 Operations & Service Delivery Management | UNVERIFIED | Task operations does not establish a full service-delivery domain |
+| D19 Enterprise Asset & Facilities Management | MISSING | DB19 asset scope disabled |
+| D20 Documents & Records Management | PARTIAL; document data/services and permissions, but formal HTTP provider/route incomplete | Files UI is not full records management; DB23 incomplete |
+| D21 Communication & Stakeholder Engagement | PARTIAL; announcements/notifications foundation | Communication pages exist; DB13 incomplete |
+| D22 Calendar, Events & Scheduling Management | SUPPORTED Calendar foundation; broader scheduling/reminders/reschedule acceptance partial | Calendar/appointment pages exist; DB30 not complete dashboard |
+| D23 Enterprise Reporting & Business Intelligence | PARTIAL; Executive Overview only; no enterprise semantic layer or approved KPI set | DB29 and Global analytics remain disabled |
+| D24 Information Technology & Digital Systems Management | UNVERIFIED as ITSM; shared platform operations/security only | Admin pages do not establish complete DB12/ITSM |
+| D25 Investment & Capital Management | MISSING | No investment dashboard/provider |
+| D26 Business Development & Strategic Partnerships | MISSING | No business-development dashboard/provider |
+| D27 Corporate Development, Mergers & Acquisitions | MISSING | No M&A dashboard/provider |
+| D28 Product, Service & Innovation Management | MISSING | No product/innovation dashboard/provider |
+| D29 Grants, Funding & Financing Management | MISSING | No grants/funding dashboard/provider |
+| D30 Enterprise Investment Asset Portfolio | MISSING | No investment-asset portfolio dashboard/provider |
+
+**Organization & Structure exception:** Organization unit/assignment/audit technical records exist, but the former D08 Organization assignment is superseded by the Owner's D08 Task & Work Management disposition. Organization remains unassigned, its canonical permission catalogue/grant disposition is unresolved, and it must remain outside active dashboard registration until a separate Owner-approved domain assignment and authorization contract exist.
