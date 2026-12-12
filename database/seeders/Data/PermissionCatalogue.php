@@ -108,5 +108,7 @@ final class PermissionCatalogue
         ['slug' => 'notification.delivery.view', 'name_am' => 'የማሳወቂያ ማድረሻ መዝገቦችን ማየት', 'name_en' => 'View Notification Delivery History', 'category' => 'monitoring', 'scope' => 'tenant', 'is_system' => false],
 
             ['slug' => 'platform.integrations.read', 'name_am' => 'የመድረክ ውህደቶችን ማየት', 'name_en' => 'View Platform Integrations', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
+            ['slug' => 'platform.integrations.manage', 'name_am' => 'የመድረክ ውህደቶችን ማስተዳደር', 'name_en' => 'Manage Platform Integration Registrations', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
+            ['slug' => 'platform.integrations.approve', 'name_am' => 'የመድረክ ውህደቶችን ማጽደቅ', 'name_en' => 'Approve Platform Integration Registrations', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
 ];
 }
