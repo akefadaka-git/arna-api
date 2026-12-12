@@ -1,7 +1,7 @@
 # ARNA Dashboard Runtime API v1 — Frozen W1.1 Contract
 
 **Contract version:** 1.0.0  
-**Status:** W1.1 contract freeze; runtime routes/providers are not implemented by this change.  
+**Status:** W1.1 contract frozen; OpenAPI/JSON schemas and typed provider interface/DTOs implemented. Runtime routes, registry and concrete providers remain subsequent W1 work.  
 **API baseline inspected:** W0 exact-SHA candidate `6e204f1f6c4d8b8e5034610d906fda255cc1a36a`.  
 **Existing API convention:** authenticated tenant-scoped routes, Sanctum authentication, `RequirePasswordChange`, ARNA success/error envelopes and `Cache-Control: private, no-store`.
 
@@ -60,6 +60,17 @@ Family status:
 - `complete`: all widget results are `available`, `empty` or `not_applicable`.
 - `partial`: at least one widget is usable (`available`, `empty`, `not_applicable` or `stale`) and at least one widget is degraded (`stale`, `unavailable` or `error`).
 - `unavailable`: all visible widget results are `unavailable` or `error`.
+
+## Typed read-only provider contract
+
+The API-side PHP contract is defined in `arna_core/src/Dashboard/Contracts`:
+
+- `DashboardWidgetProvider::key()` returns the stable allow-list key that must match the manifest's provider identifier.
+- `DashboardWidgetProvider::provide(DashboardWidgetProviderContext)` accepts only an immutable server-resolved context. The context carries nullable tenant ID, nullable legal-entity ID, nullable ISO 4217 currency code and server-selected `asOf` time. Entity/currency scope without a tenant is rejected.
+- The provider receives no HTTP request, arbitrary query parameters, authenticated user object, provider class name, SQL selector or client-supplied tenant/entity/currency selector.
+- `DashboardWidgetProviderResult` permits only `available`, `empty` and `not_applicable` provider outcomes. Available results require an observation timestamp; empty/not-applicable results carry no value.
+- `DashboardWidgetProviderFailureCode` exposes only `PROVIDER_TIMEOUT` or `PROVIDER_FAILED`. A missing allow-listed provider is mapped by the registry to `PROVIDER_NOT_CONFIGURED`. Internal exception messages and stack traces never cross the API boundary.
+- Providers are read-only. The future registry/composition executor owns provider allow-listing, execution bounds, timeout handling, freshness classification, lineage attachment and sanitized failure conversion.
 
 ## Error envelope
 
