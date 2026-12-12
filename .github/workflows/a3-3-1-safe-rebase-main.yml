@@ -21,11 +21,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout complete history
+      - name: Validate workflow-capable publishing credential
+        env:
+          ARNA_REBASE_TOKEN: ${{ secrets.ARNA_REBASE_TOKEN }}
+        run: |
+          if [ -z "$ARNA_REBASE_TOKEN" ]; then
+            echo "::error::Repository secret ARNA_REBASE_TOKEN is required. It must authorize contents writes and workflow-file updates."
+            exit 1
+          fi
+
+      - name: Checkout complete history with workflow-capable credential
         uses: actions/checkout@v4
         with:
           ref: feat/admin-platform-readonly-foundation-2026-12-12
           fetch-depth: 0
+          token: ${{ secrets.ARNA_REBASE_TOKEN }}
+          persist-credentials: true
 
       - name: Configure Git identity
         run: |
@@ -269,8 +280,6 @@ jobs:
 
       - name: Publish rebased branch with lease protection
         if: steps.rebase.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           git push --force-with-lease=refs/heads/feat/admin-platform-readonly-foundation-2026-12-12:${{ steps.refs.outputs.before }} origin HEAD:refs/heads/feat/admin-platform-readonly-foundation-2026-12-12
 
