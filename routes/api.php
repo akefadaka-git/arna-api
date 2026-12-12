@@ -1084,6 +1084,68 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::get('/integrations/registry/{id}/health-checks', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'checks'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.read')
             ->name('integrations.registry.health-checks.index');
+        
+        // Webhook catalogue and lifecycle. Signing secret references are never serialized.
+        Route::get('/integrations/webhooks', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'webhooks'])
+            ->middleware('auth.permission:platform.integrations.read')->name('integrations.webhooks.index');
+        Route::get('/integrations/webhooks/{id}', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'webhook'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.read')->name('integrations.webhooks.show');
+
+        Route::post('/integrations/webhooks', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'createWebhook'])
+            ->middleware('auth.permission:platform.integrations.webhooks.manage')->name('integrations.webhooks.store');
+        Route::post('/integrations/webhooks/{id}/approve', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'approveWebhook'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.approve')->name('integrations.webhooks.approve');
+        Route::post('/integrations/webhooks/{id}/suspend', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'suspendWebhook'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.webhooks.manage')->name('integrations.webhooks.suspend');
+
+        // Delivery records contain digests and sanitized attempt evidence only.
+        Route::get('/integrations/deliveries', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'deliveries'])
+            ->middleware('auth.permission:platform.integrations.deliveries.read')->name('integrations.deliveries.index');
+        Route::get('/integrations/deliveries/{id}', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'delivery'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.deliveries.read')->name('integrations.deliveries.show');
+        Route::post('/integrations/deliveries/{id}/retry', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'retryDelivery'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.deliveries.retry')->name('integrations.deliveries.retry');
+    });
+
+
+// Tenant Integration Center — tenant-owned connection metadata and lifecycle.
+// Platform provider registrations remain global; each tenant connection is
+// separately persisted, authorized and audited against the resolved tenant.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access', 'tenant.membership'])
+    ->prefix('tenant/integrations/connections')
+    ->name('api.tenant.integrations.connections.')
+    ->group(static function (): void {
+        $controller = \App\Http\Controllers\Admin\TenantIntegrationConnectionController::class;
+        Route::get('/', [$controller, 'index'])->middleware('auth.permission:integration.connection.view')->name('index');
+        Route::post('/', [$controller, 'store'])->middleware('auth.permission:integration.connection.manage')->name('store');
+        Route::get('/{id}', [$controller, 'show'])->whereNumber('id')
+            ->middleware('auth.permission:integration.connection.view')->name('show');
+        Route::patch('/{id}', [$controller, 'update'])->whereNumber('id')
+            ->middleware('auth.permission:integration.connection.manage')->name('update');
+        Route::post('/{id}/activate', [$controller, 'activate'])->whereNumber('id')
+            ->middleware('auth.permission:integration.connection.manage')->name('activate');
+        Route::post('/{id}/suspend', [$controller, 'suspend'])->whereNumber('id')
+            ->middleware('auth.permission:integration.connection.manage')->name('suspend');
+    });
+
+
+
+// Tenant-owned webhook catalogue and delivery history. Every handler resolves
+// tenant context server-side and scopes parent/child lookups to that tenant.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access', 'tenant.membership'])
+    ->prefix('tenant/integrations')
+    ->name('api.tenant.integrations.')
+    ->group(static function (): void {
+        $controller = \App\Http\Controllers\Admin\TenantIntegrationOperationsController::class;
+        Route::get('/webhooks', [$controller, 'webhooks'])->middleware('auth.permission:integration.webhook.view')->name('webhooks.index');
+        Route::post('/webhooks', [$controller, 'createWebhook'])->middleware('auth.permission:integration.webhook.manage')->name('webhooks.store');
+        Route::get('/webhooks/{id}', [$controller, 'webhook'])->whereNumber('id')->middleware('auth.permission:integration.webhook.view')->name('webhooks.show');
+        Route::post('/webhooks/{id}/approve', [$controller, 'approveWebhook'])->whereNumber('id')->middleware('auth.permission:integration.webhook.manage')->name('webhooks.approve');
+        Route::post('/webhooks/{id}/suspend', [$controller, 'suspendWebhook'])->whereNumber('id')->middleware('auth.permission:integration.webhook.manage')->name('webhooks.suspend');
+
+        Route::get('/deliveries', [$controller, 'deliveries'])->middleware('auth.permission:integration.delivery.view')->name('deliveries.index');
+        Route::get('/deliveries/{id}', [$controller, 'delivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.view')->name('deliveries.show');
+        Route::post('/deliveries/{id}/retry', [$controller, 'retryDelivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.retry')->name('deliveries.retry');
     });
 
 Route::fallback(static function (): never {
