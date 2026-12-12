@@ -9,6 +9,23 @@ use Tests\TestCase;
 
 final class GovernanceElectionApiContractTest extends TestCase
 {
+    public function test_candidate_self_service_route_is_authenticated_tenant_scoped_and_identity_authorized(): void
+    {
+        $route = Route::getRoutes()->getByName('api.governance.elections.my-candidacies.index');
+
+        self::assertNotNull($route);
+        self::assertSame(['GET'], $route->methods());
+        self::assertSame('api/governance/elections/my/candidacies', $route->uri());
+        self::assertContains('auth:sanctum', $route->gatherMiddleware());
+        self::assertContains('tenant.membership', $route->gatherMiddleware());
+        self::assertFalse(
+            collect($route->gatherMiddleware())->contains(
+                static fn (string $middleware): bool => str_starts_with($middleware, 'auth.permission:')
+            ),
+            'Candidate self-service authorization is identity-scoped in the domain service, not a staff permission.',
+        );
+    }
+
     public function test_election_workspace_read_routes_are_registered_with_the_expected_permissions(): void
     {
         $expected = [
