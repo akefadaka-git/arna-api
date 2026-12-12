@@ -12,6 +12,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernancePermission
 use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder;
 use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceSeeder;
 use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyPermissionsSeeder;
+use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyRolePermissionsSeeder;
 use RuntimeException;
 use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanPermissionsSeeder;
 use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanRolesSeeder;
@@ -42,6 +43,7 @@ final class ArnaBaselineSeeder extends Seeder
         GovernanceApplicationSeeder::class,
         GovernancePermissionsSeeder::class,
         ProxyPermissionsSeeder::class,
+        ProxyRolePermissionsSeeder::class,
         GovernanceElectionCommitteePermissionsSeeder::class,
         GovernanceRolesSeeder::class,
     ];
