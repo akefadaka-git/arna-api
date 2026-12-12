@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -123,6 +124,9 @@ final class AdminProviderHealthMonitoringTest extends TestCase
             'alert_id' => $alertId, 'channel' => 'email',
             'status' => 'sent', 'attempt_count' => 1,
         ]);
+        $delivery = DB::table('platform_integration_health_notification_deliveries')->where('alert_id', $alertId)->first();
+        $this->assertNotSame('ops@example.com', $delivery->recipient_address);
+        $this->assertSame('ops@example.com', Crypt::decryptString($delivery->recipient_address));
     }
 
 
