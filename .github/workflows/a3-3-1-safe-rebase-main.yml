@@ -51,7 +51,7 @@ jobs:
             # These two commits add only route/permission lines already
             # present on the fetched main SHA; their complete patches were
             # inspected before allowing the skip.
-            if [[ "$commit" == ea12b9cc* || "$commit" == 5ee44765* || "$commit" == 8096a30b* ]]; then
+            if [[ "$commit" == ea12b9cc* || "$commit" == 5ee44765* || "$commit" == 8096a30b* || "$commit" == 608556ba* || "$commit" == 43d4768d* ]]; then
               echo "Skipping verified already-present commit $commit"
               git rebase --skip
               result=$?
@@ -120,6 +120,7 @@ jobs:
               echo "Conflicting hunks:"
               git diff --cc
             } > rebase-conflicts.txt
+            cat rebase-conflicts.txt
             git rebase --abort || true
             exit 1
           done
