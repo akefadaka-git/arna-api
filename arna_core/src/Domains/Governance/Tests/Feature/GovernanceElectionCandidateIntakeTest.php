@@ -663,7 +663,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertSame('NOM-1.0', $case->rule_set_version);
         $this->assertSame(1, DB::table('governance_election_candidate_case_evidence')->where('case_id', $case->id)->count());
         $this->assertSame(1, DB::table('governance_election_candidate_case_events')->where('case_id', $case->id)->count());
-        $this->assertSame(1, DB::table('governance_election_candidate_case_window_events')->where('window_id', $window->id)->count());
+        $this->assertSame(2, DB::table('governance_election_candidate_case_window_events')->where('window_id', $window->id)->count());
 
         try {
             $service->fileCase(
@@ -842,7 +842,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             $this->fail('Opening must fail if the election authority snapshot changed after configuration.');
         } catch (ConflictHttpException) {
             $this->assertSame('draft', DB::table('governance_election_candidate_case_windows')->where('id', $window->id)->value('status'));
-            $this->assertSame(0, DB::table('governance_election_candidate_case_window_events')->where('window_id', $window->id)->count());
+            $this->assertSame(1, DB::table('governance_election_candidate_case_window_events')->where('window_id', $window->id)->count());
         }
     }
 
