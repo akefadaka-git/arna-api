@@ -40,6 +40,26 @@ jobs:
           echo "before=$(git rev-parse origin/feat/admin-platform-readonly-foundation-2026-12-12)" >> "$GITHUB_OUTPUT"
           echo "base=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
 
+      - name: Set up PHP 8.3 for dependency lock repair
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+
+      - name: Resolve patched Laravel Pint and commit lockfile
+        run: |
+          set -euo pipefail
+          touch .env
+          composer update laravel/pint --with-dependencies --no-interaction --prefer-dist
+          composer validate --no-check-publish
+          composer show --locked laravel/pint
+          composer audit --format=plain
+          if ! git diff --quiet -- composer.lock; then
+            git add composer.lock
+            git commit -m "security(api): lock patched Laravel Pint release"
+          fi
+
       - name: Rebase while preserving merge topology
         id: rebase
         continue-on-error: true
