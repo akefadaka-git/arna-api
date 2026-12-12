@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace App\\Http\\Controllers\\Admin;
+namespace App\Http\Controllers\Admin;
 
-use App\\Http\\Controllers\\Controller;
-use Illuminate\\Http\\Client\\ConnectionException;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Http;
-use Illuminate\\Validation\\ValidationException;
-use MaaleArna\\Arna\\Core\\Audit\\Services\\AuditService;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
+use MaaleArna\Arna\Core\Audit\Services\AuditService;
 use RuntimeException;
 
 final class PlatformProviderAdapterController extends Controller
@@ -34,7 +34,7 @@ final class PlatformProviderAdapterController extends Controller
             'version' => ['required', 'string', 'max:40'],
             'health_check_path' => ['required', 'string', 'max:255', 'regex:/^\/[A-Za-z0-9._~\/-]*$/'],
             'allowed_hosts' => ['required', 'array', 'min:1', 'max:20'],
-            'allowed_hosts.*' => ['required', 'string', 'max:253', 'regex:/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/i'],
+            'allowed_hosts.*' => ['required', 'string', 'max:253', 'regex:/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i'],
         ]);
 
         $path = $data['health_check_path'];
