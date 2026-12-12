@@ -1,4 +1,4 @@
-name: Build ARNA PHP 8.3 deployment artifacts
+name: Build ARNA PHP 8.3 Plesk release
 
 on:
   workflow_dispatch:
@@ -8,15 +8,44 @@ on:
       - ".github/workflows/build-vendor-php83.yml"
       - "composer.json"
       - "composer.lock"
+      - "app/**"
+      - "arna_core/**"
+      - "bootstrap/**"
+      - "config/**"
+      - "database/**"
+      - "lang/**"
+      - "public/**"
+      - "resources/**"
+      - "routes/**"
+      - "scripts/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-vendor-php83.yml"
+      - "composer.json"
+      - "composer.lock"
+      - "app/**"
+      - "arna_core/**"
+      - "bootstrap/**"
+      - "config/**"
+      - "database/**"
+      - "lang/**"
+      - "public/**"
+      - "resources/**"
+      - "routes/**"
+      - "scripts/**"
 
 permissions:
   contents: read
 
-jobs:
-  build-vendor:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+concurrency:
+  group: arna-plesk-release-${{ github.ref }}
+  cancel-in-progress: false
 
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Resolve exact source SHA
         id: source
@@ -36,18 +65,20 @@ jobs:
           ref: ${{ steps.source.outputs.sha }}
           persist-credentials: false
 
-      - name: Assert exact checked-out source SHA
+      - name: Assert checked-out source SHA
         shell: bash
         env:
           EXPECTED_SHA: ${{ steps.source.outputs.sha }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "Building exact source SHA: $actual"
 
-      - name: Set up PHP 8.3
+      - name: Set up PHP 8.3 and Composer
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: "8.3"
           extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
           tools: composer:v2
           coverage: none
@@ -55,87 +86,96 @@ jobs:
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
 
-      - name: Install locked production dependencies
+      - name: Install production-only dependencies
         run: composer install --no-dev --prefer-dist --no-interaction --no-progress --no-scripts --optimize-autoloader
 
-      - name: Verify production platform requirements
-        run: composer check-platform-reqs --no-dev
-
-      - name: Verify generated autoloader
+      - name: Verify production platform requirements and autoloader
         run: |
-          php -r "require 'vendor/autoload.php'; echo 'Composer autoloader loaded successfully', PHP_EOL;"
+          set -euo pipefail
+          composer check-platform-reqs --no-dev
+          php -r "require 'vendor/autoload.php'; echo 'Production Composer autoloader: PASS', PHP_EOL;"
           test -f vendor/autoload.php
           test -f vendor/composer/installed.php
 
-      - name: Prepare ZIP layout with vendor directory at archive root
-        run: |
-          mkdir -p artifact
-          cp -a vendor artifact/vendor
-
-      - name: Write production dependency release manifest
+      - name: Assemble clean Plesk release tree from exact Git commit
         shell: bash
         env:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: |
           set -euo pipefail
-          printf 'source_sha=%s\nphp_runtime=8.3\n' "$SOURCE_SHA" > artifact/RELEASE_SOURCE.txt
-          sha256sum composer.lock > artifact/COMPOSER_LOCK_SHA256.txt
-          (cd artifact && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          rm -rf release dist
+          mkdir -p release dist
+          git archive --format=tar "$SOURCE_SHA" | tar -xf - -C release
+          rm -rf release/.git release/.github release/tests release/docs release/node_modules
+          find release -maxdepth 1 -type f -name '.env*' ! -name '.env.example' -delete
+          rm -f release/phpunit.xml release/phpunit.xml.dist
+          cp -a vendor release/vendor
+          mkdir -p release/bootstrap/cache
+          find release/bootstrap/cache -maxdepth 1 -type f ! -name .gitignore -delete
 
-      - name: Publish exact-SHA vendor directory as ZIP artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: arna-vendor-php83-${{ steps.source.outputs.sha }}
-          path: artifact/
-          if-no-files-found: error
-          include-hidden-files: true
-          retention-days: 30
-
-      - name: Assemble Plesk API release tree
-        shell: bash
-        env:
-          SOURCE_SHA: ${{ steps.source.outputs.sha }}
-        run: |
-          set -euo pipefail
-          mkdir -p api-release
-          for path in app arna_core bootstrap config database public resources routes scripts; do
-            test -d "$path"
-            cp -a "$path" api-release/
-          done
-          cp artisan composer.json composer.lock .env.example README.md api-release/
-          cp -a vendor api-release/vendor
-          if [[ -d api-release/bootstrap/cache ]]; then
-            find api-release/bootstrap/cache -type f ! -name .gitignore -delete
-          fi
-          mkdir -p api-release/bootstrap/cache
+          # Laravel package discovery runs with synthetic settings and no production DB.
           (
-            cd api-release
-            APP_ENV=production APP_DEBUG=false APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= DB_CONNECTION=sqlite DB_DATABASE=:memory: CACHE_STORE=array SESSION_DRIVER=array QUEUE_CONNECTION=sync php artisan package:discover --ansi
+            cd release
+            APP_ENV=production \
+            APP_DEBUG=false \
+            APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+            DB_CONNECTION=sqlite \
+            DB_DATABASE=:memory: \
+            CACHE_STORE=array \
+            SESSION_DRIVER=array \
+            QUEUE_CONNECTION=sync \
+              php artisan package:discover --ansi
           )
-          {
-            printf 'source_sha=%s\n' "$SOURCE_SHA"
-            printf 'php_runtime=8.3\n'
-            printf 'composer_mode=production-only\n'
-            printf '.env_included=false\n'\n            printf '.env_example_included=true\n'
-            printf 'storage_included=false\n'
-            printf 'tests_included=false\n'
-            printf 'node_modules_included=false\n'
-          } > api-release/RELEASE_SOURCE.txt
-          sha256sum composer.lock > api-release/COMPOSER_LOCK_SHA256.txt
-          cat > api-release/DEPLOYMENT_NOTES.txt <<'NOTES'
-          ARNA API production release tree.
-          Preserve the production .env and storage directories on the server.
-          Do not replace production uploads, logs, cache, or user data.
-          Use Plesk PHP 8.3 CLI for reviewed Artisan commands.
-          Do not run migrate:fresh, db:seed (except the separately approved CorporateSiteBaselineSeeder), or destructive commands.
-          NOTES
-          (cd api-release && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 
-      - name: Upload exact-SHA Plesk API release artifact
+          cat > release/RELEASE_SOURCE.txt <<EOF
+          repository=akefadaka-git/arna-api
+          source_sha=$SOURCE_SHA
+          php_runtime=8.3
+          composer_install=no-dev
+          environment_file_included=false
+          production_database_accessed=false
+          production_migrations_executed=false
+          production_seeders_executed=false
+          EOF
+          sha256sum composer.lock > release/COMPOSER_LOCK_SHA256.txt
+          cat > release/DEPLOYMENT_NOTES.txt <<'EOF'
+          ARNA API - Plesk production release
+          Preserve the existing production .env file and all storage contents.
+          Point the API document root to this release's public/ directory.
+          Set storage/ and bootstrap/cache/ writable through Plesk.
+          Back up the database and current application files before replacement.
+          Run only separately reviewed and approved Artisan commands.
+          Never run migrate:fresh or an unrestricted db:seed.
+          The governance roster must remain a private draft unless separately approved.
+          EOF
+          (
+            cd release
+            find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          )
+
+          package="arna-api-plesk-$SOURCE_SHA.zip"
+          (cd release && zip -qr "../dist/$package" .)
+          (cd dist && sha256sum "$package" > "$package.sha256")
+          unzip -Z1 "dist/$package" | sed 's#^\./##' > dist/archive-files.txt
+
+          # Fail closed on secret environment files, repository metadata, or missing runtime files.
+          ! grep -E '(^|/)\.env$|(^|/)\.env\.(production|local|staging)(\.|$)' dist/archive-files.txt
+          ! grep -E '(^|/)(\.git|\.github|tests|node_modules)/' dist/archive-files.txt
+          grep -Fxq artisan dist/archive-files.txt
+          grep -Fxq vendor/autoload.php dist/archive-files.txt
+          grep -Fxq public/index.php dist/archive-files.txt
+          grep -Fxq RELEASE_SOURCE.txt dist/archive-files.txt
+          grep -Fxq SHA256SUMS dist/archive-files.txt
+          unzip -t "dist/$package"
+
+      - name: Upload exact-SHA Plesk release package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: arna-api-plesk-${{ steps.source.outputs.sha }}
-          path: api-release/
+          name: arna-api-plesk-release-${{ steps.source.outputs.sha }}
+          path: |
+            dist/arna-api-plesk-*.zip
+            dist/arna-api-plesk-*.zip.sha256
+            dist/archive-files.txt
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 30
