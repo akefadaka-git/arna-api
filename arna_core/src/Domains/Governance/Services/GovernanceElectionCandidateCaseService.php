@@ -71,6 +71,7 @@ final class GovernanceElectionCandidateCaseService
                 throw new ConflictHttpException('An opened or closed case filing window is immutable.');
             }
             $values = [
+                'case_type' => $caseType,
                 'status' => 'draft', 'opens_at' => $opens->format('Y-m-d H:i:s'),
                 'closes_at' => $closes->format('Y-m-d H:i:s'),
                 'rule_set_version' => $ruleSetVersion, 'rule_set_digest' => strtolower($ruleSetDigest),
