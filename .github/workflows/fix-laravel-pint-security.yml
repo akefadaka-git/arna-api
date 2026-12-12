@@ -7,6 +7,7 @@ on:
     paths:
       - "composer.json"
       - ".github/workflows/fix-laravel-pint-security.yml"
+      - "ci/pint-security-trigger.txt"
 
 permissions:
   contents: write
