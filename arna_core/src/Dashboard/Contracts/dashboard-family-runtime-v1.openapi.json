@@ -102,6 +102,13 @@
           "type": "string",
           "const": "no-cache"
         }
+      },
+      "Vary": {
+        "schema": {
+          "type": "string",
+          "const": "Authorization, Cookie"
+        },
+        "description": "Prevent cache variation across authenticated principals or session contexts."
       }
     },
     "schemas": {
@@ -175,6 +182,9 @@
           },
           "Pragma": {
             "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
           }
         },
         "content": {
@@ -205,6 +215,9 @@
           },
           "Pragma": {
             "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
           }
         },
         "content": {
@@ -235,6 +248,9 @@
           },
           "Pragma": {
             "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
           }
         },
         "content": {
@@ -253,6 +269,9 @@
           },
           "Pragma": {
             "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
           }
         },
         "content": {
@@ -271,6 +290,9 @@
           },
           "Pragma": {
             "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
           }
         },
         "content": {
@@ -289,6 +311,9 @@
           },
           "Pragma": {
             "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
           }
         },
         "content": {
@@ -307,6 +332,9 @@
           },
           "Pragma": {
             "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
           }
         },
         "content": {
@@ -325,6 +353,9 @@
           },
           "Pragma": {
             "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
           }
         },
         "content": {
