@@ -8,7 +8,6 @@ on:
       - ".github/workflows/admin-monitoring-alert-api-a4.yml"
       - "app/Services/AdminMonitoringService.php"
       - "app/Services/Monitoring/**"
-      - "app/Console/Commands/RunDueMonitoringChecks.php"
       - "app/Http/Controllers/Admin/MonitoringOperationsController.php"
       - "database/migrations/2026_12_12_000001_create_tenant_monitoring_and_delivery_tables.php"
       - "database/migrations/2026_12_12_000002_add_monitoring_execution_leases.php"
@@ -93,7 +92,6 @@ jobs:
           php -l app/Services/AdminMonitoringService.php
           php -l app/Services/Monitoring/DatabaseConnectivityProbe.php
           php -l app/Services/Monitoring/MonitoringExecutor.php
-          php -l app/Console/Commands/RunDueMonitoringChecks.php
           php -l app/Http/Controllers/Admin/MonitoringOperationsController.php
           php -l database/migrations/2026_12_12_000001_create_tenant_monitoring_and_delivery_tables.php
           php -l database/migrations/2026_12_12_000002_add_monitoring_execution_leases.php
