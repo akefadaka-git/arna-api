@@ -50,6 +50,7 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
         $windowSeconds = $cooldownMinutes * 60;
         $window = Carbon::createFromTimestamp(intdiv(now()->timestamp, $windowSeconds) * $windowSeconds);
 
+        $deliveryException = null;
         foreach (array_unique($recipients) as $recipient) {
             if (!is_string($recipient) || filter_var($recipient, FILTER_VALIDATE_EMAIL) === false) {
                 continue;
@@ -151,8 +152,12 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
                         'last_error_code' => 'mail_transport_error',
                         'updated_at' => now(),
                     ]);
-                throw $exception;
+                $deliveryException ??= $exception;
+                continue;
             }
+        }
+        if ($deliveryException !== null) {
+            throw $deliveryException;
         }
     }
 
@@ -161,6 +166,7 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
         DB::table('platform_integration_health_notification_deliveries')
             ->where('alert_id', $this->alertId)
             ->whereIn('status', ['queued', 'sending', 'retrying'])
+            ->where('attempt_count', '>', 0)
             ->update([
                 'status' => 'failed',
                 'last_error_code' => 'retry_limit_exceeded',
