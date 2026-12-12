@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 final class MarkStaleProviderHealthChecks extends Command
@@ -22,9 +23,12 @@ final class MarkStaleProviderHealthChecks extends Command
             DB::transaction(function () use ($candidate, &$count): void {
                 $row = DB::table('platform_integrations')->where('id', $candidate->id)->lockForUpdate()->first();
                 if (!$row || !(bool) $row->monitoring_enabled || $row->health_state === 'stale'
-                    || !$row->last_health_check_at || !$row->next_health_check_at) return;
-                $threshold = max(30, min(2880, (int) $row->monitoring_interval_minutes * 2));
-                if (now()->lt(\Illuminate\Support\Carbon::parse($row->last_health_check_at)->addMinutes($threshold))) return;
+                    || !$row->next_health_check_at) return;
+                $interval = max(15, min(1440, (int) $row->monitoring_interval_minutes));
+                $staleAt = $row->last_health_check_at
+                    ? Carbon::parse($row->last_health_check_at)->addMinutes($interval * 2)
+                    : Carbon::parse($row->next_health_check_at)->addMinutes($interval);
+                if (now()->lt($staleAt)) return;
                 $at = now(); $from = (string) $row->health_state;
                 DB::table('platform_integrations')->where('id', $row->id)->update(['health_state' => 'stale', 'updated_at' => $at]);
                 DB::table('platform_integration_health_state_history')->insert([
