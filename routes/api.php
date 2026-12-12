@@ -1115,7 +1115,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
     ->prefix('tenant/integrations/connections')
     ->name('api.tenant.integrations.connections.')
     ->group(static function (): void {
-        $controller = \\App\\Http\\Controllers\\Admin\\TenantIntegrationConnectionController::class;
+        $controller = \App\Http\Controllers\Admin\TenantIntegrationConnectionController::class;
         Route::get('/', [$controller, 'index'])->middleware('auth.permission:integration.connection.view')->name('index');
         Route::post('/', [$controller, 'store'])->middleware('auth.permission:integration.connection.manage')->name('store');
         Route::get('/{id}', [$controller, 'show'])->whereNumber('id')
