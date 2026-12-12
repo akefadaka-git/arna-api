@@ -150,27 +150,27 @@ jobs:
               echo "Keeping the newer exact-SHA MySQL Integration Center workflow already in #305." | tee -a "$GITHUB_STEP_SUMMARY"
               if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
             elif [[ "$unmerged_paths" == *"routes/api.php"* ]] && git diff --cc -- routes/api.php | grep -Fq "health-alerts.index"; then
-              python3 - <<'PY'
-          import subprocess
-          from pathlib import Path
-          path = Path("routes/api.php")
-          target = subprocess.check_output(["git", "show", "HEAD:routes/api.php"], text=True)
-          needle = "            ->name('integrations.registry.health-checks.index');"
-          block = """            ->name('integrations.registry.health-checks.index');
+              node <<'NODE'
+          const fs = require('fs');
+          const { execFileSync } = require('child_process');
+          const file = 'routes/api.php';
+          let target = execFileSync('git', ['show', 'HEAD:routes/api.php'], { encoding: 'utf8' });
+          const needle = "            ->name('integrations.registry.health-checks.index');";
+          const block = String.raw`            ->name('integrations.registry.health-checks.index');
 
-        Route::put('/integrations/registry/{id}/monitoring', [\\App\\Http\\Controllers\\Admin\\PlatformProviderAdapterController::class, 'updateMonitoring'])
+        Route::put('/integrations/registry/{id}/monitoring', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'updateMonitoring'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
             ->name('integrations.registry.monitoring.update');
 
-        Route::get('/integrations/registry/{id}/health-alerts', [\\App\\Http\\Controllers\\Admin\\PlatformProviderAdapterController::class, 'monitoringAlerts'])
+        Route::get('/integrations/registry/{id}/health-alerts', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'monitoringAlerts'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.read')
-            ->name('integrations.registry.health-alerts.index');"""
-          if "integrations.registry.monitoring.update" not in target:
-              if needle not in target:
-                  raise SystemExit("Provider health-check route insertion point missing")
-              target = target.replace(needle, block, 1)
-          path.write_text(target)
-          PY
+            ->name('integrations.registry.health-alerts.index');`;
+          if (!target.includes('integrations.registry.monitoring.update')) {
+            if (!target.includes(needle)) throw new Error('Provider health-check route insertion point missing');
+            target = target.replace(needle, block);
+          }
+          fs.writeFileSync(file, target);
+          NODE
               git add routes/api.php
               if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
             elif [[ "$unmerged_paths" == .github/workflows/*-a4.yml ]] &&
