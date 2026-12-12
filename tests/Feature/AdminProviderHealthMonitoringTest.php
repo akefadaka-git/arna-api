@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
@@ -79,6 +80,57 @@ final class AdminProviderHealthMonitoringTest extends TestCase
         $this->artisan('provider-health:mark-stale')->assertSuccessful();
         $this->assertDatabaseHas('platform_integrations', ['id' => $integration, 'health_state' => 'stale']);
         $this->assertDatabaseHas('platform_integration_health_state_history', ['integration_id' => $integration, 'to_state' => 'stale']);
+    }
+
+
+    public function test_health_alert_email_delivery_is_deduplicated_by_recipient_and_cooldown_window(): void
+    {
+        config([
+            'services.provider_health_alerts.recipients' => ['ops@example.com'],
+            'services.provider_health_alerts.cooldown_minutes' => 30,
+        ]);
+        $adapter = $this->adapter();
+        $integration = $this->integration($adapter, true);
+        $alertId = DB::table('platform_integration_health_alerts')->insertGetId([
+            'integration_id' => $integration, 'alert_key' => 'state:unhealthy', 'state' => 'unhealthy',
+            'severity' => 'critical', 'occurrence_count' => 1,
+            'first_seen_at' => now(), 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        Mail::shouldReceive('raw')->once();
+        $job = new \App\Jobs\DeliverProviderHealthAlertNotifications($alertId);
+        $job->handle();
+        $job->handle();
+
+        $this->assertDatabaseHas('platform_integration_health_notification_deliveries', [
+            'alert_id' => $alertId, 'channel' => 'email',
+            'recipient_address' => 'ops@example.com', 'status' => 'sent', 'attempt_count' => 1,
+        ]);
+    }
+
+    public function test_health_alert_email_failure_is_recorded_for_queue_retry(): void
+    {
+        config(['services.provider_health_alerts.recipients' => ['ops@example.com']]);
+        $adapter = $this->adapter();
+        $integration = $this->integration($adapter, true);
+        $alertId = DB::table('platform_integration_health_alerts')->insertGetId([
+            'integration_id' => $integration, 'alert_key' => 'state:degraded', 'state' => 'degraded',
+            'severity' => 'warning', 'occurrence_count' => 1,
+            'first_seen_at' => now(), 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        Mail::shouldReceive('raw')->once()->andThrow(new \RuntimeException('transport unavailable'));
+        try {
+            (new \App\Jobs\DeliverProviderHealthAlertNotifications($alertId))->handle();
+            $this->fail('Expected the mail transport exception to be rethrown for queue retry.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('transport unavailable', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('platform_integration_health_notification_deliveries', [
+            'alert_id' => $alertId, 'recipient_address' => 'ops@example.com',
+            'status' => 'retrying', 'attempt_count' => 1, 'last_error_code' => 'mail_transport_error',
+        ]);
     }
 
     private function adapter(): int
