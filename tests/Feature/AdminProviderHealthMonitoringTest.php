@@ -31,6 +31,23 @@ final class AdminProviderHealthMonitoringTest extends TestCase
         ])->assertUnprocessable();
     }
 
+
+    public function test_admin_can_read_persisted_provider_health_state_history(): void
+    {
+        $user = $this->userWith('platform.integrations.read');
+        $adapter = $this->adapter();
+        $integration = $this->integration($adapter);
+        DB::table('platform_integration_health_state_history')->insert([
+            'integration_id' => $integration, 'from_state' => 'unknown', 'to_state' => 'healthy',
+            'source' => 'scheduled', 'health_check_id' => null, 'occurred_at' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson("/api/admin/platform/integrations/registry/{$integration}/health-state-history")
+            ->assertOk()->assertJsonPath('data.0.to_state', 'healthy');
+    }
+
     public function test_due_dispatch_is_queue_backed_and_disabled_integrations_are_ignored(): void
     {
         Queue::fake();
