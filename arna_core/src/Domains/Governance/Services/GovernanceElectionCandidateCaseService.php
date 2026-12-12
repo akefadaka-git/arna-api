@@ -184,15 +184,23 @@ final class GovernanceElectionCandidateCaseService
     {
         $this->authorize($actor, $tenantId, 'governance.election.view');
         $this->assertElection($tenantId, $electionId);
-        return DB::table('governance_election_candidate_cases as c')
+        $cases = DB::table('governance_election_candidate_cases as c')
             ->join('governance_election_candidates as candidate', function ($join): void {
                 $join->on('candidate.id', '=', 'c.candidate_id')
                     ->on('candidate.tenant_id', '=', 'c.tenant_id')
                     ->on('candidate.election_id', '=', 'c.election_id');
             })
             ->where('c.tenant_id', $tenantId)->where('c.election_id', $electionId)
-            ->orderByDesc('c.filed_at')->get(['c.*', 'candidate.person_id as candidate_person_id', 'candidate.status as candidate_status'])
-            ->all();
+            ->orderByDesc('c.filed_at')->get(['c.*', 'candidate.person_id as candidate_person_id', 'candidate.status as candidate_status']);
+        return $cases->map(function (object $case) use ($tenantId, $electionId): object {
+            $case->evidence = DB::table('governance_election_candidate_case_evidence')
+                ->where('tenant_id', $tenantId)->where('election_id', $electionId)->where('case_id', $case->id)
+                ->orderBy('id')->get()->all();
+            $case->decisions = DB::table('governance_election_candidate_case_decisions')
+                ->where('tenant_id', $tenantId)->where('election_id', $electionId)->where('case_id', $case->id)
+                ->orderBy('aggregate_version')->get()->all();
+            return $case;
+        })->all();
     }
 
     public function fileCase(int $tenantId, int $electionId, int $candidateId, string $caseType, User $actor, string $idempotencyKey, string $grounds, array $evidenceFileIds): object
