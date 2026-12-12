@@ -6,6 +6,11 @@ namespace Tests\Unit\Dashboard;
 
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use DateTimeImmutable;
+use InvalidArgumentException;
+use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderContext;
+use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderResult;
+use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderStatus;
 
 final class DashboardRuntimeContractSchemaTest extends TestCase
 {
@@ -116,7 +121,7 @@ final class DashboardRuntimeContractSchemaTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
         new DashboardWidgetProviderResult(
-            \\MaaleArna\\Arna\\Core\\Dashboard\\Contracts\\DashboardWidgetProviderStatus::Available,
+            DashboardWidgetProviderStatus::Available,
             ['total' => 1],
             null,
         );
