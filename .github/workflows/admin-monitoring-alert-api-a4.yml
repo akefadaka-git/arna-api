@@ -7,11 +7,15 @@ on:
     paths:
       - ".github/workflows/admin-monitoring-alert-api-a4.yml"
       - "app/Services/AdminMonitoringService.php"
+      - "app/Services/Monitoring/**"
+      - "app/Console/Commands/RunDueMonitoringChecks.php"
       - "app/Http/Controllers/Admin/MonitoringOperationsController.php"
       - "database/migrations/2026_12_12_000001_create_tenant_monitoring_and_delivery_tables.php"
+      - "database/migrations/2026_12_12_000002_add_monitoring_execution_leases.php"
       - "database/seeders/Data/PermissionCatalogue.php"
       - "routes/api.php"
       - "tests/Feature/AdminMonitoringApiContractTest.php"
+      - "tests/Feature/AdminMonitoringExecutorTest.php"
 
 permissions:
   contents: read
@@ -85,17 +89,22 @@ jobs:
       - name: Lint changed PHP sources
         run: |
           php -l app/Services/AdminMonitoringService.php
+          php -l app/Services/Monitoring/DatabaseConnectivityProbe.php
+          php -l app/Services/Monitoring/MonitoringExecutor.php
+          php -l app/Console/Commands/RunDueMonitoringChecks.php
           php -l app/Http/Controllers/Admin/MonitoringOperationsController.php
           php -l database/migrations/2026_12_12_000001_create_tenant_monitoring_and_delivery_tables.php
+          php -l database/migrations/2026_12_12_000002_add_monitoring_execution_leases.php
           php -l database/seeders/Data/PermissionCatalogue.php
           php -l routes/api.php
           php -l tests/Feature/AdminMonitoringApiContractTest.php
+          php -l tests/Feature/AdminMonitoringExecutorTest.php
 
       - name: Run clean MySQL migrations
         run: php artisan migrate:fresh --force
 
       - name: Run monitoring API authorization and tenant-isolation tests on MySQL
-        run: php artisan test --stop-on-failure --display-errors tests/Feature/AdminMonitoringApiContractTest.php
+        run: php artisan test --stop-on-failure --display-errors tests/Feature/AdminMonitoringApiContractTest.php tests/Feature/AdminMonitoringExecutorTest.php
 
       - name: Run full PHPUnit regression on isolated SQLite
         env:
