@@ -146,9 +146,9 @@ final class AdminProviderHealthMonitoringTest extends TestCase
         $this->travelTo(now()->startOfHour()->addMinutes(29)->addSeconds(50));
         Mail::shouldReceive('raw')->once();
 
-        (new \\App\\Jobs\\DeliverProviderHealthAlertNotifications($alertId))->handle();
+        (new \App\Jobs\DeliverProviderHealthAlertNotifications($alertId))->handle();
         $this->travel(15)->seconds();
-        (new \\App\\Jobs\\DeliverProviderHealthAlertNotifications($alertId))->handle();
+        (new \App\Jobs\DeliverProviderHealthAlertNotifications($alertId))->handle();
 
         $this->assertDatabaseHas('platform_integration_health_notification_deliveries', [
             'alert_id' => $alertId, 'status' => 'sent',
