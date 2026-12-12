@@ -44,11 +44,51 @@ jobs:
         continue-on-error: true
         run: |
           set +e
-          git rebase --rebase-merges origin/main
-          result=$?
-          if [ "$result" -ne 0 ]; then
+          while true; do
+            git rebase --rebase-merges origin/main
+            result=$?
+            if [ "$result" -eq 0 ]; then
+              break
+            fi
+
+            # A commit may conflict only because its exact route additions
+            # already exist on main. Skip it only when it changes no other
+            # file and every added route line is already present verbatim.
+            commit=$(git rev-parse REBASE_HEAD)
+            python3 - "$commit" <<'PY'
+          import subprocess
+          import sys
+          commit = sys.argv[1]
+          files = subprocess.check_output(
+              ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", commit],
+              text=True,
+          ).splitlines()
+          patch = subprocess.check_output(
+              ["git", "show", "--format=", "--unified=0", commit, "--", "routes/api.php"],
+              text=True,
+          )
+          added = [
+              line[1:] for line in patch.splitlines()
+              if line.startswith("+") and not line.startswith("+++")
+          ]
+          try:
+              current = open("routes/api.php", encoding="utf-8").read()
+          except FileNotFoundError:
+              current = ""
+          if files == ["routes/api.php"] and added and all(line in current for line in added):
+              print("SAFE_DUPLICATE_ROUTE_COMMIT")
+              sys.exit(0)
+          print("CONFLICT_REQUIRES_MANUAL_RESOLUTION")
+          sys.exit(1)
+          PY
+            if [ "$?" -eq 0 ]; then
+              git rebase --skip
+              continue
+            fi
+
             {
               echo "Rebase stopped; no branch update was pushed."
+              echo "Conflicting commit: $commit"
               echo
               git status --short
               echo
@@ -60,7 +100,7 @@ jobs:
             } > rebase-conflicts.txt
             git rebase --abort || true
             exit "$result"
-          fi
+          done
           echo "rebased=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Upload conflict evidence
