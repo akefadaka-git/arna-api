@@ -169,9 +169,10 @@ final class AdminMonitoringExecutorTest extends TestCase
             // Create committed fixtures through worker two so both independent
             // connections can observe them despite RefreshDatabase's test transaction.
             config(['database.default' => $workerName]);
-            $tenant = Tenant::factory()->create(['is_active' => true]);
-            $first = $this->configuration($tenant, ['next_check_at' => now()->subMinutes(2)]);
-            $second = $this->configuration($tenant, ['next_check_at' => now()->subMinute()]);
+            $firstTenant = Tenant::factory()->create(['is_active' => true]);
+            $secondTenant = Tenant::factory()->create(['is_active' => true]);
+            $first = $this->configuration($firstTenant, ['next_check_at' => now()->subMinutes(2)]);
+            $second = $this->configuration($secondTenant, ['next_check_at' => now()->subMinute()]);
 
             config(['database.default' => $primaryName]);
             $primary = DB::connection($primaryName);
