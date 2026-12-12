@@ -792,6 +792,39 @@ final class CorporateSitePublishingTest extends TestCase
             ->assertJsonPath('data.sections.0.id', 'community-responsibility');
     }
 
+    public function test_owner_supplied_governance_roster_is_seeded_as_a_private_draft(): void
+    {
+        app(CorporateSiteBaselineSeeder::class)->run();
+
+        $page = CorporateSitePage::query()->where('page_key', 'governance-roster')->firstOrFail();
+        self::assertSame('draft', $page->status);
+        self::assertNull($page->published_at);
+        self::assertSame('Leadership and Committees', $page->translations['en']['title']);
+
+        $sections = collect($page->sections);
+        self::assertCount(5, $sections);
+
+        $board = $sections->first(fn (array $section): bool => ($section['content']['en']['title'] ?? null) === 'Board of Directors · Term 1');
+        self::assertCount(7, $board['content']['en']['items'] ?? []);
+        self::assertSame('Yohannes Giche', $board['content']['en']['items'][0]['title'] ?? null);
+        self::assertSame('Board Member and CFO', $board['content']['en']['items'][5]['body'] ?? null);
+        self::assertStringContainsString('Hidar 12, 2016 E.C.', $board['content']['en']['body'] ?? '');
+
+        $election = $sections->first(fn (array $section): bool => ($section['content']['en']['title'] ?? null) === 'Election Committee · Term 1');
+        self::assertCount(5, $election['content']['en']['items'] ?? []);
+        self::assertStringContainsString('Nehase 01, 2018 E.C.', $election['content']['en']['body'] ?? '');
+
+        $ceo = $sections->first(fn (array $section): bool => ($section['content']['en']['title'] ?? null) === 'Chief Executive Officer');
+        self::assertStringContainsString('Akefa Ayele', $ceo['content']['en']['body'] ?? '');
+
+        $procurement = $sections->first(fn (array $section): bool => ($section['content']['en']['title'] ?? null) === 'Procurement and Sales Committee');
+        self::assertCount(4, $procurement['content']['en']['items'] ?? []);
+        $control = $sections->first(fn (array $section): bool => ($section['content']['en']['title'] ?? null) === 'Control Committee');
+        self::assertCount(2, $control['content']['en']['items'] ?? []);
+
+        $this->getJson('/api/public/site/pages/en/leadership-and-committees')->assertNotFound();
+    }
+
     public function test_corporate_site_baseline_seeder_inserts_bilingual_drafts_without_overwriting_existing_pages(): void
     {
         $existing = CorporateSitePage::query()->create([
