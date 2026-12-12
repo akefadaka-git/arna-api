@@ -760,6 +760,7 @@ final class GovernanceElectionCandidateService
             $candidate = $candidateRows->get($electionId);
             $window = $openWindows->get($electionId);
             $result[] = [
+                'person_id' => $personId,
                 'election' => $election,
                 'nomination_window' => $window,
                 'candidacy' => $candidate,
