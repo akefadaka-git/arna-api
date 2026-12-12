@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: a3-3-1-safe-rebase-main
@@ -112,6 +113,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           git push --force-with-lease=refs/heads/feat/admin-platform-readonly-foundation-2026-12-12:${{ steps.refs.outputs.before }} origin HEAD:refs/heads/feat/admin-platform-readonly-foundation-2026-12-12
+
+      - name: Dispatch five exact-head MySQL A4 gates
+        if: steps.rebase.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run admin-domain-inventory-a4.yml --ref feat/admin-platform-readonly-foundation-2026-12-12
+          gh workflow run admin-integration-center-a4.yml --ref feat/admin-platform-readonly-foundation-2026-12-12
+          gh workflow run admin-integration-lifecycle-a4.yml --ref feat/admin-platform-readonly-foundation-2026-12-12
+          gh workflow run admin-integration-webhooks-deliveries-a4.yml --ref feat/admin-platform-readonly-foundation-2026-12-12
+          gh workflow run admin-provider-adapters-health-a4.yml --ref feat/admin-platform-readonly-foundation-2026-12-12
 
       - name: Record final evidence
         if: always()
