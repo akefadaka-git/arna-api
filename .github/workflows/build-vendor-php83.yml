@@ -155,7 +155,7 @@ jobs:
 
           package="arna-api-plesk-$SOURCE_SHA.zip"
           (cd release && zip -qr "../dist/$package" .)
-          sha256sum "dist/$package" > "dist/$package.sha256"
+          (cd dist && sha256sum "$package" > "$package.sha256")
           unzip -Z1 "dist/$package" | sed 's#^\./##' > dist/archive-files.txt
 
           # Fail closed on secret environment files, repository metadata, or missing runtime files.
