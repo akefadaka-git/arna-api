@@ -48,6 +48,54 @@ jobs:
           result=$?
           while [ "$result" -ne 0 ]; do
             commit=$(git rev-parse REBASE_HEAD)
+            subject=$(git show -s --format=%s "$commit")
+            if [[ "$subject" == "ci(api): run foundation A4 gate on PR #305 candidate branch" ]]; then
+              python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+
+          paths = subprocess.check_output(
+              ["git", "diff", "--name-only", "--diff-filter=U"], text=True
+          ).splitlines()
+          if not paths or any(not p.startswith(".github/workflows/") for p in paths):
+              raise SystemExit("Unexpected conflict outside A4 workflow trigger files")
+          branch = "feat/admin-platform-readonly-foundation-2026-12-12"
+          for name in paths:
+              path = Path(name)
+              text = path.read_text()
+              if "\\non:\\n" not in text:
+                  raise SystemExit(f"Missing workflow on: block in {name}")
+              if "\\n  workflow_dispatch:\\n" not in text:
+                  text = text.replace("\\non:\\n", "\\non:\\n  workflow_dispatch:\\n", 1)
+              if branch not in text:
+                  lines = text.splitlines(keepends=True)
+                  out = []
+                  in_push = False
+                  in_branches = False
+                  inserted = False
+                  for line in lines:
+                      stripped = line.strip()
+                      if line == "  push:\\n" and in_push is False:
+                          in_push = True
+                      elif in_push and line.startswith("  ") and not line.startswith("    ") and stripped != "branches:":
+                          in_push = False
+                          in_branches = False
+                      if in_push and stripped == "branches:":
+                          in_branches = True
+                      out.append(line)
+                      if in_push and in_branches and line.startswith("      - ") and not inserted:
+                          out.append(f"      - {branch}\\n")
+                          inserted = True
+                  if not inserted:
+                      raise SystemExit(f"Could not locate push.branches list in {name}")
+                  text = "".join(out)
+              path.write_text(text)
+          PY
+              git add $(git diff --name-only --diff-filter=U)
+              GIT_EDITOR=true git -c core.editor=true rebase --continue
+              result=$?
+              continue
+            fi
             # These two commits add only route/permission lines already
             # present on the fetched main SHA; their complete patches were
             # inspected before allowing the skip.
