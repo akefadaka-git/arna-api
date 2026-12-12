@@ -1119,7 +1119,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
     ->prefix('tenant/integrations')
     ->name('api.tenant.integrations.')
     ->group(static function (): void {
-        $controller = \\App\\Http\\Controllers\\Admin\\TenantIntegrationOperationsController::class;
+        $controller = \App\Http\Controllers\Admin\TenantIntegrationOperationsController::class;
         Route::get('/webhooks', [$controller, 'webhooks'])->middleware('auth.permission:integration.webhook.view')->name('webhooks.index');
         Route::post('/webhooks', [$controller, 'createWebhook'])->middleware('auth.permission:integration.webhook.manage')->name('webhooks.store');
         Route::get('/webhooks/{id}', [$controller, 'webhook'])->whereNumber('id')->middleware('auth.permission:integration.webhook.view')->name('webhooks.show');
