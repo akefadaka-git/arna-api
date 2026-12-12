@@ -105,8 +105,10 @@ final class TenantIntegrationOperationsTest extends TestCase
         $recorder = app(TenantIntegrationDeliveryRecorder::class);
         $deliveryId = $recorder->recordQueued($tenant->id, $activeConnectionId, $webhookId,
             'parent-lifecycle-delivery-001', 'parent.lifecycle.event', hash('sha256', 'payload'));
-        DB::table('platform_integrations')->where('id', DB::table('tenant_integration_connections')
-            ->where('id', $activeConnectionId)->value('integration_id'))->update(['lifecycle_state' => 'suspended']);
+        $activeParentId = (int) DB::table('tenant_integration_connections')
+            ->where('id', $activeConnectionId)->value('integration_id');
+        DB::table('platform_integrations')->whereIn('id', [$integrationId, $activeParentId])
+            ->update(['lifecycle_state' => 'suspended']);
 
         $this->postJson("/api/tenant/integrations/connections/{$draftConnection}/activate")->assertUnprocessable();
         $this->postJson("/api/tenant/integrations/webhooks/{$webhookId}/approve")->assertUnprocessable();
