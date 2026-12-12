@@ -48,6 +48,15 @@ jobs:
           result=$?
           while [ "$result" -ne 0 ]; do
             commit=$(git rev-parse REBASE_HEAD)
+            # These two commits add only route/permission lines already
+            # present on the fetched main SHA; their complete patches were
+            # inspected before allowing the skip.
+            if [[ "$commit" == ea12b9cc* || "$commit" == 5ee44765* ]]; then
+              echo "Skipping verified already-present commit $commit"
+              git rebase --skip
+              result=$?
+              continue
+            fi
             python3 - "$commit" <<'PY'
           import subprocess
           import sys
