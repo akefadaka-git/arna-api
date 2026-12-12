@@ -75,18 +75,28 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
             $delivery = DB::table('platform_integration_health_notification_deliveries')
                 ->where($key)->first();
 
-            if (!$delivery || $delivery->status === 'sent') {
+            if (!$delivery || !in_array($delivery->status, ['queued', 'retrying'], true)) {
+                continue;
+            }
+            if ($delivery->available_at !== null && Carbon::parse($delivery->available_at)->isFuture()) {
                 continue;
             }
 
-            DB::table('platform_integration_health_notification_deliveries')
+            $claimed = DB::table('platform_integration_health_notification_deliveries')
                 ->where('id', $delivery->id)
+                ->whereIn('status', ['queued', 'retrying'])
+                ->where(function ($query): void {
+                    $query->whereNull('available_at')->orWhere('available_at', '<=', now());
+                })
                 ->update([
                     'status' => 'sending',
-                    'attempt_count' => (int) $delivery->attempt_count + 1,
+                    'attempt_count' => DB::raw('attempt_count + 1'),
                     'last_error_code' => null,
                     'updated_at' => now(),
                 ]);
+            if ($claimed !== 1) {
+                continue;
+            }
 
             $subject = sprintf('[ARNA] Provider health %s: %s', $alert->severity, $alert->integration_key);
             $body = implode("\n", [
@@ -115,7 +125,7 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
                     ->where('id', $delivery->id)
                     ->update([
                         'status' => 'retrying',
-                        'available_at' => now()->addMinutes(5),
+                        'available_at' => now()->addSeconds(60),
                         'last_error_code' => 'mail_transport_error',
                         'updated_at' => now(),
                     ]);
