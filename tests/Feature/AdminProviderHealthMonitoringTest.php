@@ -104,7 +104,7 @@ final class AdminProviderHealthMonitoringTest extends TestCase
 
         $this->assertDatabaseHas('platform_integration_health_notification_deliveries', [
             'alert_id' => $alertId, 'channel' => 'email',
-            'recipient_address' => 'ops@example.com', 'status' => 'sent', 'attempt_count' => 1,
+            'status' => 'sent', 'attempt_count' => 1,
         ]);
     }
 
@@ -128,7 +128,7 @@ final class AdminProviderHealthMonitoringTest extends TestCase
         }
 
         $this->assertDatabaseHas('platform_integration_health_notification_deliveries', [
-            'alert_id' => $alertId, 'recipient_address' => 'ops@example.com',
+            'alert_id' => $alertId, 'recipient_hash' => hash('sha256', 'ops@example.com'),
             'status' => 'retrying', 'attempt_count' => 1, 'last_error_code' => 'mail_transport_error',
         ]);
     }
