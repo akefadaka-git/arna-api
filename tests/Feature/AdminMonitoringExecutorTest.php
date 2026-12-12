@@ -36,7 +36,7 @@ final class AdminMonitoringExecutorTest extends TestCase
         return DB::table('tenant_monitoring_configurations')->where('id', $id)->first();
     }
 
-    private function result(string $status): array
+    private function probeResult(string $status): array
     {
         return [
             'status' => $status,
@@ -76,7 +76,7 @@ final class AdminMonitoringExecutorTest extends TestCase
         $probe->shouldReceive('run')->once()->andReturnUsing(function () use ($config) {
             DB::table('tenant_monitoring_configurations')->where('id', $config->id)
                 ->update(['config_version' => 2]);
-            return $this->result('healthy');
+            return $this->probeResult('healthy');
         });
         app()->instance(DatabaseConnectivityProbe::class, $probe);
 
@@ -92,7 +92,7 @@ final class AdminMonitoringExecutorTest extends TestCase
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $config = $this->configuration($tenant);
         $probe = \Mockery::mock(DatabaseConnectivityProbe::class);
-        $probe->shouldReceive('run')->twice()->andReturn($this->result('unhealthy'), $this->result('healthy'));
+        $probe->shouldReceive('run')->twice()->andReturn($this->probeResult('unhealthy'), $this->probeResult('healthy'));
         app()->instance(DatabaseConnectivityProbe::class, $probe);
 
         app(MonitoringExecutor::class)->runDue();
@@ -116,7 +116,7 @@ final class AdminMonitoringExecutorTest extends TestCase
         $config = $this->configuration($tenant);
         $probe = \Mockery::mock(DatabaseConnectivityProbe::class);
         $probe->shouldReceive('run')->times(3)->andReturn(
-            $this->result('unhealthy'), $this->result('healthy'), $this->result('unhealthy')
+            $this->probeResult('unhealthy'), $this->probeResult('healthy'), $this->probeResult('unhealthy')
         );
         app()->instance(DatabaseConnectivityProbe::class, $probe);
         $executor = app(MonitoringExecutor::class);
@@ -139,7 +139,7 @@ final class AdminMonitoringExecutorTest extends TestCase
         $older = $this->configuration($tenantA, ['next_check_at' => now()->subMinutes(3)]);
         $newer = $this->configuration($tenantB, ['next_check_at' => now()->subMinute()]);
         $probe = \\Mockery::mock(DatabaseConnectivityProbe::class);
-        $probe->shouldReceive('run')->twice()->andReturn($this->result('healthy'), $this->result('healthy'));
+        $probe->shouldReceive('run')->twice()->andReturn($this->probeResult('healthy'), $this->probeResult('healthy'));
         app()->instance(DatabaseConnectivityProbe::class, $probe);
 
         $executor = app(MonitoringExecutor::class);
