@@ -165,6 +165,34 @@ final class FileSecurityTest extends TestCase
         });
     }
 
+    #[Test]
+    public function multipart_upload_normalizes_public_visibility_to_a_boolean(): void
+    {
+        ['user' => $user, 'tenant' => $tenant] = $this->createUserWithPermissions(['file.upload']);
+        $this->actingAs($user, 'sanctum');
+        $headers = ['X-Tenant-ID' => (string) $tenant->id];
+
+        $public = $this->post('/api/files/upload', [
+            'file' => UploadedFile::fake()->create('public-visibility.pdf', 10, 'application/pdf'),
+            'name' => 'Public visibility',
+            'is_public' => '1',
+        ], $headers);
+        $public->assertCreated()->assertJsonPath('data.is_public', true);
+
+        $private = $this->post('/api/files/upload', [
+            'file' => UploadedFile::fake()->create('private-visibility.pdf', 10, 'application/pdf'),
+            'name' => 'Private visibility',
+            'is_public' => '0',
+        ], $headers);
+        $private->assertCreated()->assertJsonPath('data.is_public', false);
+
+        $defaultPrivate = $this->post('/api/files/upload', [
+            'file' => UploadedFile::fake()->create('default-private.pdf', 10, 'application/pdf'),
+            'name' => 'Default private',
+        ], $headers);
+        $defaultPrivate->assertCreated()->assertJsonPath('data.is_public', false);
+    }
+
     // ------------------------------------------------------------------
     // Delete Tests
     // ------------------------------------------------------------------
