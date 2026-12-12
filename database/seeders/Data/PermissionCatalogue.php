@@ -106,5 +106,7 @@ final class PermissionCatalogue
         ['slug' => 'monitoring-alert.view', 'name_am' => 'የክትትል ማንቂያዎችን ማየት', 'name_en' => 'View Monitoring Alerts', 'category' => 'monitoring', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'monitoring-alert.manage', 'name_am' => 'የክትትል ማንቂያዎችን ማስተዳደር', 'name_en' => 'Manage Monitoring Alerts', 'category' => 'monitoring', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'notification.delivery.view', 'name_am' => 'የማሳወቂያ ማድረሻ መዝገቦችን ማየት', 'name_en' => 'View Notification Delivery History', 'category' => 'monitoring', 'scope' => 'tenant', 'is_system' => false],
+
+            ['slug' => 'platform.integrations.read', 'name_am' => 'የመድረክ ውህደቶችን ማየት', 'name_en' => 'View Platform Integrations', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
 ];
 }
