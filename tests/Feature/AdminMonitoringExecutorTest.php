@@ -152,4 +152,53 @@ final class AdminMonitoringExecutorTest extends TestCase
         $this->assertSame(1, DB::table('monitoring_checks')->where('configuration_id', $older->id)->count());
         $this->assertSame(1, DB::table('monitoring_checks')->where('configuration_id', $newer->id)->count());
     }
+
+
+    public function test_two_mysql_workers_skip_a_row_locked_by_the_other_worker(): void
+    {
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('Independent worker locking is verified on MySQL only.');
+        }
+
+        $primaryName = config('database.default');
+        $workerName = 'monitoring_worker_two';
+        config(["database.connections.{$workerName}" => config("database.connections.{$primaryName}")]);
+        DB::purge($workerName);
+
+        try {
+            // Create committed fixtures through worker two so both independent
+            // connections can observe them despite RefreshDatabase's test transaction.
+            config(['database.default' => $workerName]);
+            $tenant = Tenant::factory()->create(['is_active' => true]);
+            $first = $this->configuration($tenant, ['next_check_at' => now()->subMinutes(2)]);
+            $second = $this->configuration($tenant, ['next_check_at' => now()->subMinute()]);
+
+            config(['database.default' => $primaryName]);
+            $primary = DB::connection($primaryName);
+            $primary->beginTransaction();
+            $primary->table('tenant_monitoring_configurations')
+                ->where('id', $first->id)->lockForUpdate()->first();
+
+            config(['database.default' => $workerName]);
+            $probe = \Mockery::mock(DatabaseConnectivityProbe::class);
+            $probe->shouldReceive('run')->once()->andReturn($this->probeResult('healthy'));
+            app()->instance(DatabaseConnectivityProbe::class, $probe);
+
+            $result = app(MonitoringExecutor::class)->runDue(1);
+
+            $this->assertSame(1, $result['claimed']);
+            $this->assertSame(1, $result['completed']);
+            $this->assertSame(0, DB::table('monitoring_checks')
+                ->where('configuration_id', $first->id)->count());
+            $this->assertSame(1, DB::table('monitoring_checks')
+                ->where('configuration_id', $second->id)->count());
+        } finally {
+            config(['database.default' => $primaryName]);
+            if (isset($primary) && $primary->transactionLevel() > 0) {
+                $primary->rollBack();
+            }
+            DB::purge($workerName);
+        }
+    }
+
 }
