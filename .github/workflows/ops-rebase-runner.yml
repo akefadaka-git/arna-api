@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ops-safe-rebase-runner
+  group: ops-safe-rebase-runner-v2
   cancel-in-progress: false
 jobs:
   rebase:
@@ -46,6 +46,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config core.editor true
           git switch -C "$SOURCE_BRANCH" "origin/$SOURCE_BRANCH"
           if git rebase --rebase-merges "origin/$TARGET_BRANCH"; then
             rebase_status=0
