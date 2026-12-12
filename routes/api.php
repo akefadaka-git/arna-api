@@ -1071,6 +1071,9 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         // Webhook catalogue and lifecycle. Signing secret references are never serialized.
         Route::get('/integrations/webhooks', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'webhooks'])
             ->middleware('auth.permission:platform.integrations.read')->name('integrations.webhooks.index');
+        Route::get('/integrations/webhooks/{id}', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'webhook'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.read')->name('integrations.webhooks.show');
+
         Route::post('/integrations/webhooks', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'createWebhook'])
             ->middleware('auth.permission:platform.integrations.webhooks.manage')->name('integrations.webhooks.store');
         Route::post('/integrations/webhooks/{id}/approve', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'approveWebhook'])
