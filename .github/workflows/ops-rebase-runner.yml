@@ -74,6 +74,31 @@ jobs:
               else
                 rebase_status=$?
               fi
+            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] && git diff --cc -- routes/api.php | grep -Fq "PlatformDomainInventoryController" && grep -Fq "domains.index" routes/api.php; then
+              python3 - <<'PY'
+          import os, subprocess
+          from pathlib import Path
+          source = subprocess.check_output(["git", "show", f"origin/{os.environ['SOURCE_BRANCH']}:routes/api.php"], text=True)
+          path = Path("routes/api.php")
+          target = path.read_text()
+          source_line = next((line for line in source.splitlines() if "Route::get('/domains'" in line), None)
+          if source_line is None:
+              raise SystemExit("Corrected platform domains route missing from source branch")
+          lines = target.splitlines()
+          for index, line in enumerate(lines):
+              if "Route::get('/domains'" in line:
+                  lines[index] = source_line
+                  break
+          else:
+              raise SystemExit("Target platform domains route missing for namespace correction")
+          path.write_text("\n".join(lines) + "\n")
+          PY
+              git add routes/api.php
+              if git rebase --continue; then
+                rebase_status=0
+              else
+                rebase_status=$?
+              fi
             elif [[ "$unmerged_paths" == *"routes/api.php"* ]] && git diff --cc -- routes/api.php | grep -Fq "domains.index"; then
               python3 - "$conflict_commit" "$SOURCE_SHA" <<'PY'
           import re, subprocess, sys
@@ -117,6 +142,13 @@ jobs:
           PY
               git add database/seeders/Data/PermissionCatalogue.php
               if git rebase --continue; then
+                rebase_status=0
+              else
+                rebase_status=$?
+              fi
+            elif [[ "$unmerged_paths" == *"admin-domain-inventory-a4.yml"* ]] && grep -Fq "workflow_dispatch:" .github/workflows/admin-domain-inventory-a4.yml && grep -Fq "Run clean MySQL migrations" .github/workflows/admin-domain-inventory-a4.yml; then
+              echo "Verified #305 already contains the stronger exact-SHA MySQL domain inventory workflow; skipping older duplicate workflow commit." | tee -a "$GITHUB_STEP_SUMMARY"
+              if git rebase --skip; then
                 rebase_status=0
               else
                 rebase_status=$?
