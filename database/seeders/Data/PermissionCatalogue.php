@@ -108,5 +108,10 @@ final class PermissionCatalogue
             ['slug' => 'platform.integrations.webhooks.manage', 'name_am' => 'የውህደት ዌብሁኮችን ማስተዳደር', 'name_en' => 'Manage Platform Integration Webhooks', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
             ['slug' => 'platform.integrations.deliveries.read', 'name_am' => 'የውህደት ማድረሻ ታሪክን ማየት', 'name_en' => 'View Platform Integration Delivery History', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
             ['slug' => 'platform.integrations.deliveries.retry', 'name_am' => 'ያልተሳኩ ውህደቶችን እንደገና ማስኬድ', 'name_en' => 'Queue Platform Integration Delivery Retries', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
-];
-}
+            ['slug' => 'integration.connection.view', 'name_am' => 'የቴናንት ውህደት ግንኙነቶችን ማየት', 'name_en' => 'View Tenant Integration Connections', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
+            ['slug' => 'integration.connection.manage', 'name_am' => 'የቴናንት ውህደት ግንኙነቶችን ማስተዳደር', 'name_en' => 'Manage Tenant Integration Connections', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
+            ['slug' => 'integration.webhook.view', 'name_am' => 'የቴናንት ዌብሁኮችን ማየት', 'name_en' => 'View Tenant Integration Webhooks', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
+            ['slug' => 'integration.webhook.manage', 'name_am' => 'የቴናንት ዌብሁኮችን ማስተዳደር', 'name_en' => 'Manage Tenant Integration Webhooks', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
+            ['slug' => 'integration.delivery.view', 'name_am' => 'የቴናንት ውህደት ማድረሻ ታሪክን ማየት', 'name_en' => 'View Tenant Integration Delivery History', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
+            ['slug' => 'integration.delivery.retry', 'name_am' => 'የቴናንት ውህደት ማድረሻን እንደገና መጠየቅ', 'name_en' => 'Queue Tenant Integration Delivery Retries', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
+];\n}
