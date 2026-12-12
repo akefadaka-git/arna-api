@@ -213,9 +213,13 @@ final class AdminProviderHealthMonitoringTest extends TestCase
             'first_seen_at' => now(), 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
         $this->travelTo(now()->startOfHour()->addMinutes(29)->addSeconds(50));
-        Mail::shouldReceive('raw')->twice()
-            ->andThrow(new \RuntimeException('temporary failure'))
-            ->andReturn(null);
+        $attempts = 0;
+        Mail::shouldReceive('raw')->twice()->andReturnUsing(function () use (&$attempts): void {
+            $attempts++;
+            if ($attempts === 1) {
+                throw new \RuntimeException('temporary failure');
+            }
+        });
         $job = new \App\Jobs\DeliverProviderHealthAlertNotifications($alertId, now()->toIso8601String());
 
         try {
