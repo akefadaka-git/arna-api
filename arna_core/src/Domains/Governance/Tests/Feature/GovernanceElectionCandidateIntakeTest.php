@@ -205,6 +205,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $response->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.person_id', (int) $candidatePerson->id)
             ->assertJsonPath('data.0.election.id', $this->electionId)
             ->assertJsonPath('data.0.candidacy.id', (int) $ownSubmission->candidate_id)
             ->assertJsonPath('data.0.candidacy.person_id', (int) $candidatePerson->id)
