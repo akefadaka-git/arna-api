@@ -590,3 +590,6 @@ Artisan::command('arna:monitoring:run-due {--limit=25 : Maximum tenant configura
 
     return self::SUCCESS;
 })->purpose('Run due tenant monitoring checks using the registered probe allowlist');
+// Provider health monitoring is opt-in per integration; queue workers execute probes.
+Schedule::command('provider-health:dispatch-due')->everyMinute()->withoutOverlapping();
+Schedule::command('provider-health:mark-stale')->everyMinute()->withoutOverlapping();
