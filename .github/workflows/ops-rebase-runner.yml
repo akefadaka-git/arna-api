@@ -99,7 +99,31 @@ jobs:
               else
                 rebase_status=$?
               fi
-            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] && git diff --cc -- routes/api.php | grep -Fq "domains.index"; then
+            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] && git diff --cc -- routes/api.php | grep -Fq "PlatformDomainInventoryController" && grep -Fq "domains.index" routes/api.php; then
+              python3 - <<'PY'
+          import os, subprocess
+          from pathlib import Path
+          source = subprocess.check_output(["git", "show", f"origin/{os.environ['SOURCE_BRANCH']}:routes/api.php"], text=True)
+          path = Path("routes/api.php")
+          target = path.read_text()
+          source_line = next((line for line in source.splitlines() if "Route::get('/domains'" in line), None)
+          if source_line is None:
+              raise SystemExit("Corrected platform domains route missing from source branch")
+          lines = target.splitlines()
+          for index, line in enumerate(lines):
+              if "Route::get('/domains'" in line:
+                  lines[index] = source_line
+                  break
+          else:
+              raise SystemExit("Target platform domains route missing for namespace correction")
+          path.write_text("\n".join(lines) + "\n")
+          PY
+              git add routes/api.php
+              if git rebase --continue; then
+                rebase_status=0
+              else
+                rebase_status=$?
+              fi
               python3 - "$conflict_commit" "$SOURCE_SHA" <<'PY'
           import re, subprocess, sys
           from pathlib import Path
@@ -124,10 +148,10 @@ jobs:
                 rebase_status=$?
               fi
             elif [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]] && git diff --cc -- database/seeders/Data/PermissionCatalogue.php | grep -Fq "platform.domains.read"; then
-              python3 - "$SOURCE_SHA" <<'PY'
-          import re, subprocess, sys
+              python3 - <<'PY'
+          import os, re, subprocess
           from pathlib import Path
-          source = subprocess.check_output(["git", "show", f"{sys.argv[1]}:database/seeders/Data/PermissionCatalogue.php"], text=True)
+          source = subprocess.check_output(["git", "show", f"origin/{os.environ['SOURCE_BRANCH']}:database/seeders/Data/PermissionCatalogue.php"], text=True)
           path = Path("database/seeders/Data/PermissionCatalogue.php")
           target = path.read_text()
           match = re.search(r"(?m)^\s*\['slug' => 'platform\.domains\.read'.*$", source)
