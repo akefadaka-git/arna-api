@@ -101,6 +101,23 @@ final class AdminPlatformIntegrationOperationsTest extends TestCase
         $this->assertDatabaseCount('platform_integration_delivery_retries', 1);
     }
 
+    public function test_dead_letter_retry_extends_the_attempt_budget_once(): void
+    {
+        $manager = $this->userWith('platform.integrations.manage', 'platform.integrations.deliveries.retry');
+        $integrationId = $this->activeIntegration($manager);
+        $recorder = app(PlatformIntegrationDeliveryRecorder::class);
+        $id = $recorder->recordQueued($integrationId, null, 'evt-deadletter-0001', 'billing.invoice.created', hash('sha256', 'payload'));
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $recorder->recordAttempt($id, 'failed', 503, 40, 'UPSTREAM_UNAVAILABLE');
+        }
+        $this->assertDatabaseHas('platform_integration_deliveries', ['id' => $id, 'status' => 'dead_letter', 'max_attempts' => 5]);
+
+        $this->actingAs($manager, 'sanctum')
+            ->postJson("/api/admin/platform/integrations/deliveries/{$id}/retry", [], ['Idempotency-Key' => 'retry-deadletter-001'])
+            ->assertAccepted()->assertJsonPath('data.retry_request.state', 'queued');
+        $this->assertDatabaseHas('platform_integration_deliveries', ['id' => $id, 'status' => 'retry_queued', 'max_attempts' => 6]);
+    }
+
     public function test_delivery_retry_permission_is_separate_from_delivery_read_permission(): void
     {
         $reader = $this->userWith('platform.integrations.deliveries.read');
