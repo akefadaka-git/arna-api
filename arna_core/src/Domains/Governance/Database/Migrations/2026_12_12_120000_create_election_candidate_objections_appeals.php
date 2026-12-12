@@ -30,6 +30,7 @@ return new class extends Migration
             $table->unsignedInteger('version')->default(1);
             $table->timestamps();
             $table->unique(['tenant_id', 'election_id', 'case_type'], 'gov_candidate_case_window_uq');
+            $table->unique(['tenant_id', 'election_id', 'id'], 'gov_candidate_case_window_tenant_id_uq');
             $table->foreign(['tenant_id', 'election_id'], 'gov_candidate_case_window_election_fk')
                 ->references(['tenant_id', 'id'])->on('governance_elections')->restrictOnDelete();
             $table->foreign('created_by', 'gov_candidate_case_window_creator_fk')->references('id')->on('users')->restrictOnDelete();
