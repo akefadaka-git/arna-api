@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
-use MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
+use MaaleArna\Arna\Core\Domains\FileManagement\Models\File;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -24,7 +24,6 @@ final class GovernanceElectionCandidateCaseService
 {
     public function __construct(
         private readonly AuthorizationService $authorization,
-        private readonly FileService $files,
     ) {}
 
     public function configureWindow(
@@ -299,9 +298,10 @@ final class GovernanceElectionCandidateCaseService
                 'filed_at' => now('UTC'), 'version' => 1, 'created_at' => now('UTC'), 'updated_at' => now('UTC'),
             ]);
             foreach (array_values(array_unique(array_map('intval', $evidenceFileIds))) as $fileId) {
-                $file = $this->files->find($fileId);
-                if (!$file || (int) $file->tenant_id !== $tenantId || $file->status !== 'published' || $file->deleted_at !== null) {
-                    throw ValidationException::withMessages(['evidence_file_ids' => 'Every evidence file must be published, active and owned by this tenant.']);
+                $file = File::query()->where('tenant_id', $tenantId)->whereKey($fileId)
+                    ->where('status', 'published')->whereNull('deleted_at')->first();
+                if (!$file || ((int) $file->user_id !== $actorId && !$file->is_public)) {
+                    throw ValidationException::withMessages(['evidence_file_ids' => 'Every evidence file must be published, active, tenant-owned and uploaded by the filer or explicitly public.']);
                 }
                 $metadataDigest = hash('sha256', json_encode([
                     'file_id' => $fileId, 'tenant_id' => $tenantId, 'name' => $file->original_name,
