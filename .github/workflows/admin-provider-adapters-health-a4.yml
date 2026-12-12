@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/admin-provider-adapters-health-2026-12-12
+      - feat/provider-health-scheduler-2026-12-12
     paths:
       - ".github/workflows/admin-provider-adapters-health-a4.yml"
       - "app/Http/Controllers/Admin/PlatformProviderAdapterController.php"
@@ -95,7 +96,7 @@ jobs:
       - name: Run clean MySQL migrations
         run: php artisan migrate:fresh --force
       - name: Run provider adapter, health evidence and registry tests on MySQL
-        run: php artisan test --stop-on-failure --display-errors tests/Feature/AdminPlatformProviderAdapterTest.php tests/Feature/AdminPlatformIntegrationRegistryTest.php tests/Feature/AdminPlatformIntegrationInventoryTest.php
+        run: php artisan test --stop-on-failure --display-errors tests/Feature/AdminPlatformProviderAdapterTest.php tests/Feature/AdminPlatformIntegrationRegistryTest.php tests/Feature/AdminPlatformIntegrationInventoryTest.php tests/Feature/AdminProviderHealthMonitoringTest.php
       - name: Run full PHPUnit regression suite on isolated SQLite
         env:
           DB_CONNECTION: sqlite
