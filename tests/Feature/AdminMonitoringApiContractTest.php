@@ -95,7 +95,7 @@ final class AdminMonitoringApiContractTest extends TestCase
         $service->transition($alertId, 'resolved', (int) $actor->id, 'Recovered');
 
         $this->assertSame(['acknowledged', 'resolved'], \Illuminate\Support\Facades\DB::table('monitoring_alert_events')
-            ->where('alert_id', $alertId)->orderBy('occurred_at')->pluck('to_status')->all());
+            ->where('alert_id', $alertId)->orderBy('sequence_number')->pluck('to_status')->all());
         $this->assertSame('resolved', $service->alert($alertId)->status);
     }
 

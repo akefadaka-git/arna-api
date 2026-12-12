@@ -175,10 +175,13 @@ final class AdminMonitoringService
             if ($target === 'acknowledged') $updates += ['acknowledged_at' => $now, 'acknowledged_by' => $actorId];
             if ($target === 'resolved') $updates += ['resolved_at' => $now, 'resolved_by' => $actorId];
             DB::table('monitoring_alerts')->where('id', $id)->update($updates);
+            $sequence = ((int) DB::table('monitoring_alert_events')
+                ->where('tenant_id', $tenantId)->where('alert_id', $id)->max('sequence_number')) + 1;
             DB::table('monitoring_alert_events')->insert([
                 'id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'alert_id' => $id,
-                'actor_id' => $actorId, 'event_type' => $target, 'from_status' => $alert->status,
-                'to_status' => $target, 'reason' => $reason, 'occurred_at' => $now,
+                'sequence_number' => $sequence, 'actor_id' => $actorId, 'event_type' => $target,
+                'from_status' => $alert->status, 'to_status' => $target,
+                'reason' => $reason, 'occurred_at' => $now,
             ]);
             return DB::table('monitoring_alerts')->where('tenant_id', $tenantId)->where('id', $id)->first();
         });

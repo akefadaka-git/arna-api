@@ -69,11 +69,13 @@ return new class extends Migration
             $table->uuid('alert_id');
             $table->foreign('alert_id')->references('id')->on('monitoring_alerts')->cascadeOnDelete();
             $table->foreignId('actor_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->unsignedInteger('sequence_number');
             $table->string('event_type', 32);
             $table->string('from_status', 20)->nullable();
             $table->string('to_status', 20);
             $table->string('reason', 500)->nullable();
             $table->timestamp('occurred_at');
+            $table->unique(['alert_id', 'sequence_number'], 'monitoring_alert_event_sequence_unique');
             $table->index(['tenant_id', 'alert_id', 'occurred_at'], 'monitoring_alert_events_idx');
         });
 
