@@ -18,18 +18,18 @@ return new class extends Migration {
         });
         Schema::create('platform_integration_health_state_history', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('integration_id')->constrained('platform_integrations')->cascadeOnDelete();
+            $table->foreignId('integration_id')->constrained('platform_integrations', 'id', 'pihsh_integration_fk')->cascadeOnDelete();
             $table->string('from_state', 24)->nullable();
             $table->string('to_state', 24);
             $table->string('source', 24);
-            $table->foreignId('health_check_id')->nullable()->constrained('platform_integration_health_checks')->nullOnDelete();
+            $table->foreignId('health_check_id')->nullable()->constrained('platform_integration_health_checks', 'id', 'pihsh_check_fk')->nullOnDelete();
             $table->timestamp('occurred_at')->index();
             $table->timestamps();
             $table->index(['integration_id', 'occurred_at'], 'pihsh_integration_time_idx');
         });
         Schema::create('platform_integration_health_alerts', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('integration_id')->constrained('platform_integrations')->cascadeOnDelete();
+            $table->foreignId('integration_id')->constrained('platform_integrations', 'id', 'pih_alert_integration_fk')->cascadeOnDelete();
             $table->string('alert_key', 160);
             $table->string('state', 24);
             $table->string('severity', 16)->default('warning');
