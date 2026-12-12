@@ -67,10 +67,12 @@ final class RunProviderHealthCheck implements ShouldQueue
     private function record(object $integration, object $adapter, string $state, ?int $status, ?int $latency, ?string $error): void
     {
         $alertId = null;
-        DB::transaction(function () use ($integration, $adapter, $state, $status, $latency, $error, &$alertId): void {
+        $notificationEventAt = null;
+        DB::transaction(function () use ($integration, $adapter, $state, $status, $latency, $error, &$alertId, &$notificationEventAt): void {
             $row = DB::table('platform_integrations')->where('id', $this->integrationId)->lockForUpdate()->first();
             if (!$row || !(bool) $row->monitoring_enabled || $row->lifecycle_state !== 'active' || (int) $row->adapter_id !== (int) $adapter->id) return;
             $checked = now();
+            $notificationEventAt = $checked;
             $evidence = ['integration_id' => $this->integrationId, 'adapter_id' => (int) $adapter->id, 'outcome' => $state, 'http_status' => $status, 'latency_ms' => $latency, 'checked_at' => $checked->toIso8601String()];
             $hash = hash('sha256', json_encode($evidence, JSON_THROW_ON_ERROR));
             $checkId = DB::table('platform_integration_health_checks')->insertGetId([
@@ -114,7 +116,7 @@ final class RunProviderHealthCheck implements ShouldQueue
             }
         });
         if ($alertId !== null) {
-            DeliverProviderHealthAlertNotifications::dispatch($alertId, $checked->toIso8601String())->afterCommit();
+            DeliverProviderHealthAlertNotifications::dispatch($alertId, ($notificationEventAt ?? now())->toIso8601String())->afterCommit();
         }
     }
 }
