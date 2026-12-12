@@ -12,6 +12,7 @@ on:
       - "app/Http/Controllers/Admin/MonitoringOperationsController.php"
       - "database/migrations/2026_12_12_000001_create_tenant_monitoring_and_delivery_tables.php"
       - "database/migrations/2026_12_12_000002_add_monitoring_execution_leases.php"
+      - "database/migrations/2026_12_12_000003_enforce_monitoring_check_history_immutability.php"
       - "database/seeders/Data/PermissionCatalogue.php"
       - "routes/api.php"
       - "routes/console.php"
@@ -96,6 +97,7 @@ jobs:
           php -l app/Http/Controllers/Admin/MonitoringOperationsController.php
           php -l database/migrations/2026_12_12_000001_create_tenant_monitoring_and_delivery_tables.php
           php -l database/migrations/2026_12_12_000002_add_monitoring_execution_leases.php
+          php -l database/migrations/2026_12_12_000003_enforce_monitoring_check_history_immutability.php
           php -l database/seeders/Data/PermissionCatalogue.php
           php -l routes/api.php
           php -l routes/console.php
