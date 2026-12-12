@@ -41,6 +41,11 @@ final class PlatformIntegrationOperationsController extends Controller
         return $this->ok($page);
     }
 
+    public function webhook(int $id): JsonResponse
+    {
+        return $this->webhookShowResponse($id);
+    }
+
     public function createWebhook(Request $request, AuditService $audit): JsonResponse
     {
         $data = $request->validate([
