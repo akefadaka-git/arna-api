@@ -177,6 +177,47 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         }
     }
 
+    public function test_candidate_portal_lists_only_the_authenticated_persons_own_candidacy(): void
+    {
+        $nominator = $this->makeUser('portal-nominator');
+        $nominatorPerson = $this->makePerson($nominator);
+        $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+
+        $candidateAccount = $this->makeUser('portal-candidate');
+        $candidatePerson = $this->makePerson($candidateAccount);
+        $otherCandidatePerson = $this->makePerson($this->makeUser('portal-other-candidate'));
+
+        Auth::login($nominator);
+        $service = app(GovernanceElectionCandidateService::class);
+        $ownSubmission = $service->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $nominator,
+            (int) $candidatePerson->id, 'portal-own-candidacy-001', 'Own candidacy portal test.',
+        );
+        $service->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $nominator,
+            (int) $otherCandidatePerson->id, 'portal-other-candidacy-001', 'Another candidate must remain private.',
+        );
+
+        $response = $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)
+            ->actingAs($candidateAccount, 'sanctum')
+            ->getJson('/api/governance/elections/my/candidacies');
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.election.id', $this->electionId)
+            ->assertJsonPath('data.0.candidacy.id', (int) $ownSubmission->candidate_id)
+            ->assertJsonPath('data.0.candidacy.person_id', (int) $candidatePerson->id)
+            ->assertJsonPath('data.0.can_self_nominate', false)
+            ->assertJsonMissing(['person_id' => (int) $otherCandidatePerson->id]);
+
+        $unrelated = $this->makeUser('portal-unrelated');
+        $emptyResponse = $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)
+            ->actingAs($unrelated, 'sanctum')
+            ->getJson('/api/governance/elections/my/candidacies');
+        $emptyResponse->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public function test_mysql_unique_indexes_reject_duplicate_nomination_receipts(): void
     {
         $nominator = $this->makeUser('unique-index-nominator');
