@@ -1012,7 +1012,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->middleware('auth.permission:platform.applications.read')
             ->name('applications.index');
 
-        Route::get('/domains', [\\App\\Http\\Controllers\\Admin\\PlatformDomainInventoryController::class, 'index'])
+        Route::get('/domains', [\App\Http\Controllers\Admin\PlatformDomainInventoryController::class, 'index'])
             ->middleware('auth.permission:platform.domains.read')
             ->name('domains.index');
     });
