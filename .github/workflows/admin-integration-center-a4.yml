@@ -1,6 +1,7 @@
 name: ARNA Admin Integration Center exact-SHA verification
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feat/admin-integration-center-api-2026-12-12
