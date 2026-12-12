@@ -161,6 +161,25 @@ final class GovernanceElectionCandidateCaseService
             ->orderBy('case_type')->get()->all();
     }
 
+    public function listWindowsForActor(int $tenantId, int $electionId, User $actor): array
+    {
+        $personId = $this->resolvePerson($tenantId, $actor);
+        $hasCandidate = DB::table('governance_election_candidates')->where('tenant_id', $tenantId)
+            ->where('election_id', $electionId)->where('person_id', $personId)->exists();
+        $hasShareholder = DB::table('shareholders')->where('tenant_id', $tenantId)
+            ->where('shareholder_type', 'individual')->where('person_id', $personId)
+            ->where('user_id', (int) $actor->getAuthIdentifier())->where('is_active', true)
+            ->whereNull('deleted_at')->exists();
+        if (!$hasCandidate && !$hasShareholder) {
+            throw new AuthorizationException('Only a candidate or active individual shareholder may inspect candidate case filing periods.');
+        }
+        $this->assertElection($tenantId, $electionId);
+        return DB::table('governance_election_candidate_case_windows')
+            ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+            ->where('status', 'open')->where('opens_at', '<=', now('UTC'))->where('closes_at', '>', now('UTC'))
+            ->orderBy('case_type')->get()->all();
+    }
+
     public function listForElection(int $tenantId, int $electionId, User $actor): array
     {
         $this->authorize($actor, $tenantId, 'governance.election.view');
