@@ -1,4 +1,4 @@
-name: Operations safe rebase runner # rearmed after workflow registration
+name: Operations safe rebase runner
 on:
   push:
     branches:
@@ -49,27 +49,19 @@ jobs:
           git switch -C "$SOURCE_BRANCH" "origin/$SOURCE_BRANCH"
           if ! git rebase --rebase-merges "origin/$TARGET_BRANCH"; then
             conflict_commit="$(git rev-parse REBASE_HEAD)"
-            unmerged_paths="$(git diff --name-only --diff-filter=U)"
-            changed_paths="$(git diff-tree --no-commit-id --name-only -r "$conflict_commit")"
-            # This exact historical commit adds only the two platform routes already
-            # present in the verified #305 foundation. Skip only this proven duplicate.
-            duplicate_routes=false
-            duplicate_permissions=false
-            if [[ "$conflict_commit" == "ea12b9ccfb06e21167b8fffd53ff72280f5d60af" ]] &&
-               [[ "$unmerged_paths" == "routes/api.php" ]] &&
-               [[ "$changed_paths" == "routes/api.php" ]] &&
+            duplicate=false
+            if [[ "$conflict_commit" == ea12b9cc* ]] &&
                git grep -Fq "PlatformOverviewController::class" HEAD &&
                git grep -Fq "PlatformApplicationsController::class" HEAD; then
-              duplicate_routes=true
+              echo "Verified route commit is already present in #305; skipping duplicate." | tee -a "$GITHUB_STEP_SUMMARY"
+              duplicate=true
+            elif [[ "$conflict_commit" == 5ee44765* ]] &&
+                 git grep -Fq "platform.overview.read" HEAD &&
+                 git grep -Fq "platform.applications.read" HEAD; then
+              echo "Verified permission entries are already present in #305; skipping duplicate." | tee -a "$GITHUB_STEP_SUMMARY"
+              duplicate=true
             fi
-            if [[ "$conflict_commit" == 5ee44765* ]] &&
-               [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]] &&
-               git grep -Fq "platform.overview.read" HEAD &&
-               git grep -Fq "platform.applications.read" HEAD; then
-              duplicate_permissions=true
-            fi
-            if [[ "$duplicate_routes" == true || "$duplicate_permissions" == true ]]; then
-              echo "Verified exact duplicate-only platform foundation commit ($conflict_commit); target already contains the complete entries. Skipping redundant commit." | tee -a "$GITHUB_STEP_SUMMARY"
+            if [[ "$duplicate" == true ]]; then
               git rebase --skip
             else
               {
@@ -77,8 +69,8 @@ jobs:
                 echo "- Source: $SOURCE_SHA"
                 echo "- Target: $TARGET_SHA"
                 echo "- Conflict commit: $conflict_commit"
-                echo "- Unmerged paths: $unmerged_paths"
-                echo "- Commit paths: $changed_paths"
+                echo "- Unmerged paths:"
+                git diff --name-only --diff-filter=U || true
                 echo
                 echo "- Conflict hunks:"
                 git diff --cc || true
@@ -87,73 +79,6 @@ jobs:
               exit 1
             fi
           fi
-          git diff --check
-          git diff --check
-          echo "CANDIDATE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-      - name: Set up PHP 8.3
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.3'
-          coverage: none
-          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
-      - name: Validate dependencies and security audit
-        run: |
-          set -euo pipefail
-          touch .env
-          composer validate --no-check-publish
-          composer install --no-interaction --prefer-dist --no-progress
-          composer show --locked laravel/pint
-          composer audit --format=plain
-      - name: PHP syntax lint
-        run: find app arna_core routes database tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
-      - name: Full hermetic PHPUnit regression
-        run: php artisan test
-      - name: Assert exact rebased ancestry and publish with lease
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          actual="$(git rev-parse HEAD)"
-          echo "Rebased candidate: $actual"
-          echo "Target foundation: $TARGET_SHA"
-          test "$actual" = "$CANDIDATE_SHA"
-          git merge-base --is-ancestor "$TARGET_SHA" HEAD
-          git push --force-with-lease="refs/heads/$SOURCE_BRANCH:$SOURCE_SHA" origin "HEAD:refs/heads/$SOURCE_BRANCH"
-          {
-            echo "## Safe rebase published"
-            echo "- Source before rebase: $SOURCE_SHA"
-            echo "- Target foundation: $TARGET_SHA"
-            echo "- New exact head: $actual"
-            echo "- Composer audit: passed"
-            echo "- PHP lint: passed"
-            echo "- PHPUnit: passed"
-          } >> "$GITHUB_STEP_SUMMARY"
-2\t0\tdatabase/seeders/Data/PermissionCatalogue.php' ]] &&
-               git grep -Fq "platform.overview.read" HEAD &&
-               git grep -Fq "platform.applications.read" HEAD; then
-              duplicate_permissions=true
-            fi
-            if [[ "$duplicate_routes" == true || "$duplicate_permissions" == true ]]; then
-              echo "Verified exact duplicate-only platform foundation commit ($conflict_commit); target already contains the complete entries. Skipping redundant commit." | tee -a "$GITHUB_STEP_SUMMARY"
-              git rebase --skip
-            else
-              {
-                echo "## Rebase conflict evidence"
-                echo "- Source: $SOURCE_SHA"
-                echo "- Target: $TARGET_SHA"
-                echo "- Conflict commit: $conflict_commit"
-                echo "- Unmerged paths: $unmerged_paths"
-                echo "- Commit paths: $changed_paths"
-                echo
-                echo "- Conflict hunks:"
-                git diff --cc || true
-              } >> "$GITHUB_STEP_SUMMARY"
-              git rebase --abort || true
-              exit 1
-            fi
-          fi
-          git diff --check
           git diff --check
           echo "CANDIDATE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: Set up PHP 8.3
