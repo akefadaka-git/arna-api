@@ -51,6 +51,9 @@ final class AdminMonitoringService
                 'config_version' => (int) ($row->config_version ?? 0) + 1,
                 'updated_by' => $actorId,
                 'next_check_at' => $input['enabled'] ? now()->addSeconds($input['interval_seconds']) : null,
+                // A new config version invalidates any in-flight worker lease.
+                'lease_token' => null,
+                'lease_expires_at' => null,
                 'updated_at' => now(),
             ];
 
