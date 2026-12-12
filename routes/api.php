@@ -1107,6 +1107,27 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.deliveries.retry')->name('integrations.deliveries.retry');
     });
 
+
+// Tenant Integration Center — tenant-owned connection metadata and lifecycle.
+// Platform provider registrations remain global; each tenant connection is
+// separately persisted, authorized and audited against the resolved tenant.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access', 'tenant.membership'])
+    ->prefix('tenant/integrations/connections')
+    ->name('api.tenant.integrations.connections.')
+    ->group(static function (): void {
+        $controller = \\App\\Http\\Controllers\\Admin\\TenantIntegrationConnectionController::class;
+        Route::get('/', [$controller, 'index'])->middleware('auth.permission:integration.connection.view')->name('index');
+        Route::post('/', [$controller, 'store'])->middleware('auth.permission:integration.connection.manage')->name('store');
+        Route::get('/{id}', [$controller, 'show'])->whereNumber('id')
+            ->middleware('auth.permission:integration.connection.view')->name('show');
+        Route::patch('/{id}', [$controller, 'update'])->whereNumber('id')
+            ->middleware('auth.permission:integration.connection.manage')->name('update');
+        Route::post('/{id}/activate', [$controller, 'activate'])->whereNumber('id')
+            ->middleware('auth.permission:integration.connection.manage')->name('activate');
+        Route::post('/{id}/suspend', [$controller, 'suspend'])->whereNumber('id')
+            ->middleware('auth.permission:integration.connection.manage')->name('suspend');
+    });
+
 Route::fallback(static function (): never {
     throw new NotFoundHttpException('The requested endpoint does not exist.');
 })->name('api.fallback');
