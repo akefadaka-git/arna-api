@@ -105,5 +105,8 @@ final class PermissionCatalogue
             ['slug' => 'platform.integrations.manage', 'name_am' => 'የመድረክ ውህደቶችን ማስተዳደር', 'name_en' => 'Manage Platform Integration Registrations', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
             ['slug' => 'platform.integrations.approve', 'name_am' => 'የመድረክ ውህደቶችን ማጽደቅ', 'name_en' => 'Approve Platform Integration Registrations', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
             ['slug' => 'platform.integrations.health_check', 'name_am' => 'የውህደት ጤና ሁኔታን መፈተሽ', 'name_en' => 'Run Platform Integration Health Checks', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
+            ['slug' => 'platform.integrations.webhooks.manage', 'name_am' => 'የውህደት ዌብሁኮችን ማስተዳደር', 'name_en' => 'Manage Platform Integration Webhooks', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
+            ['slug' => 'platform.integrations.deliveries.read', 'name_am' => 'የውህደት ማድረሻ ታሪክን ማየት', 'name_en' => 'View Platform Integration Delivery History', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
+            ['slug' => 'platform.integrations.deliveries.retry', 'name_am' => 'ያልተሳኩ ውህደቶችን እንደገና ማስኬድ', 'name_en' => 'Queue Platform Integration Delivery Retries', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
 ];
 }
