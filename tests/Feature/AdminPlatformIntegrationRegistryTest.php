@@ -123,7 +123,7 @@ final class AdminPlatformIntegrationRegistryTest extends TestCase
     private function userWith(string ...$slugs): User
     {
         $user = User::factory()->create(['is_active' => true]);
-        foreach ($slugs as $slug) {
+        foreach (array_unique(['app.admin.access', ...$slugs]) as $slug) {
             $permission = Permission::factory()->create([
                 'slug' => $slug,
                 'scope' => 'global',
