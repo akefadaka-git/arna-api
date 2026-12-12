@@ -53,7 +53,7 @@ final class GovernanceElectionApiContractTest extends TestCase
         $expected = [
             'api.governance.elections.my-candidate-cases.index' => ['GET', 'api/governance/elections/my/candidate-cases', null],
             'api.governance.elections.candidate-case-windows.mine' => ['GET', 'api/governance/elections/{election}/candidate-case-windows', null],
-            'api.governance.elections.candidate-cases.index' => ['GET', 'api/governance/elections/{election}/candidate-cases', 'auth.permission:governance.election.view'],
+            'api.governance.elections.candidate-cases.index' => ['GET', 'api/governance/elections/{election}/candidate-cases', 'auth.permission:governance.election.committee.decide'],
             'api.governance.elections.candidate-case-windows.configure' => ['POST', 'api/governance/elections/{election}/candidate-case-windows', 'auth.permission:governance.election.manage'],
             'api.governance.elections.candidates.objections.store' => ['POST', 'api/governance/elections/{election}/candidates/{candidate}/objections', null],
             'api.governance.elections.candidates.appeals.store' => ['POST', 'api/governance/elections/{election}/candidates/{candidate}/appeals', null],
