@@ -54,11 +54,11 @@ jobs:
 
           commit = sys.argv[1]
           files = subprocess.check_output(
-              ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", commit],
+              ["git", "diff", "--name-only", f"{commit}^1", commit],
               text=True,
           ).splitlines()
           patch = subprocess.check_output(
-              ["git", "show", "--format=", "--unified=0", commit],
+              ["git", "diff", "--no-ext-diff", "--unified=0", f"{commit}^1", commit],
               text=True,
           )
           additions = {}
