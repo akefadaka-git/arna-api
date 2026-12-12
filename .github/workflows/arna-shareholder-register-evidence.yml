@@ -1,0 +1,90 @@
+name: ARNA Shareholder register evidence verification (MySQL)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "arna_core/src/Domains/Shareholder/Database/Migrations/2026_12_01_000001_create_shareholder_register_evidence_tables.php"
+      - "arna_core/src/Domains/Shareholder/Models/ShareholderRegisterEvidence.php"
+      - "arna_core/src/Domains/Shareholder/Models/ShareholderRegisterEvidenceDecision.php"
+      - "arna_core/src/Domains/Shareholder/Services/ShareholderRegisterEvidencePolicy.php"
+      - "arna_core/src/Domains/Shareholder/Services/ShareholderRegisterEvidenceService.php"
+      - "arna_core/src/Domains/Shareholder/Providers/ShareholderServiceProvider.php"
+      - "database/seeders/Data/PermissionCatalogue.php"
+      - "tests/Feature/ShareholderRegisterEvidencePersistenceTest.php"
+      - "composer.json"
+      - "composer.lock"
+  push:
+    branches: [main]
+    paths:
+      - "arna_core/src/Domains/Shareholder/Database/Migrations/2026_12_01_000001_create_shareholder_register_evidence_tables.php"
+      - "arna_core/src/Domains/Shareholder/Models/ShareholderRegisterEvidence.php"
+      - "arna_core/src/Domains/Shareholder/Models/ShareholderRegisterEvidenceDecision.php"
+      - "arna_core/src/Domains/Shareholder/Services/ShareholderRegisterEvidencePolicy.php"
+      - "arna_core/src/Domains/Shareholder/Services/ShareholderRegisterEvidenceService.php"
+      - "arna_core/src/Domains/Shareholder/Providers/ShareholderServiceProvider.php"
+      - "database/seeders/Data/PermissionCatalogue.php"
+      - "tests/Feature/ShareholderRegisterEvidencePersistenceTest.php"
+      - "composer.json"
+      - "composer.lock"
+
+permissions:
+  contents: read
+
+jobs:
+  register-evidence:
+    name: Shareholder register evidence persistence (MySQL 8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_shareholder_register_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Verify exact checked-out source SHA
+        run: |
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          echo "Verified source SHA: $(git rev-parse HEAD)"
+      - name: Create runner-local environment file
+        run: touch .env
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, mbstring, pdo_mysql, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Validate Composer manifest and lock
+        run: composer validate --no-check-publish
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Lint register evidence source and migration
+        run: |
+          php -l arna_core/src/Domains/Shareholder/Database/Migrations/2026_12_01_000001_create_shareholder_register_evidence_tables.php
+          php -l arna_core/src/Domains/Shareholder/Models/ShareholderRegisterEvidence.php
+          php -l arna_core/src/Domains/Shareholder/Models/ShareholderRegisterEvidenceDecision.php
+          php -l arna_core/src/Domains/Shareholder/Services/ShareholderRegisterEvidencePolicy.php
+          php -l arna_core/src/Domains/Shareholder/Services/ShareholderRegisterEvidenceService.php
+          php -l arna_core/src/Domains/Shareholder/Providers/ShareholderServiceProvider.php
+          php -l database/seeders/Data/PermissionCatalogue.php
+          php -l tests/Feature/ShareholderRegisterEvidencePersistenceTest.php
+      - name: Run register evidence persistence tests on MySQL
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: arna_shareholder_register_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: php artisan test --compact tests/Feature/ShareholderRegisterEvidencePersistenceTest.php

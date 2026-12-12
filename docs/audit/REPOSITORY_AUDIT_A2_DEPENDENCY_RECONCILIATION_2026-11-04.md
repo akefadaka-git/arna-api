@@ -8,23 +8,23 @@ Working branch: audit/arna-repository-consolidation-2026-11-04
 
 The active provider registry is bootstrap/providers.php. It registers AppServiceProvider, CoreServiceProvider, AuthServiceProvider, and domain providers. It does not register:
 - app/Providers/EventServiceProvider.php
-- mases_core/src/Providers/MasesCoreServiceProvider.php
-- mases_core/src/Providers/LocalizationServiceProvider.php
+- ArnaCoreServiceProvider (inactive Core provider)
+- LocalizationServiceProvider (inactive localization provider)
 
 CoreServiceProvider explicitly registers the active login/logout audit listeners, authorization listeners and canonical localization services. AuthenticationService dispatches the platform FailedLogin event consumed by CoreServiceProvider.
 
 ## Legacy localization dependency cluster
 
 The following files form an internally connected but inactive implementation:
-- mases_core/src/Providers/LocalizationServiceProvider.php
-- mases_core/src/Localization/EthiopianFormatter.php
-- mases_core/src/Localization/LocaleManager.php
-- mases_core/src/Localization/LocalizationManager.php
-- mases_core/src/Localization/LocalizationFacade.php
-- mases_core/src/Localization/EthiopianDateTime.php
-- mases_core/src/Localization/EthiopianCalendar.php
-- mases_core/src/Localization/TimeZoneManager.php
-- mases_core/src/Middleware/LocaleMiddleware.php
+- arna_core/src/Providers/LocalizationServiceProvider.php
+- arna_core/src/Localization/EthiopianFormatter.php
+- arna_core/src/Localization/LocaleManager.php
+- arna_core/src/Localization/LocalizationManager.php
+- arna_core/src/Localization/LocalizationFacade.php
+- arna_core/src/Localization/EthiopianDateTime.php
+- arna_core/src/Localization/EthiopianCalendar.php
+- arna_core/src/Localization/TimeZoneManager.php
+- arna_core/src/Middleware/LocaleMiddleware.php
 
 Reference analysis:
 - LocalizationServiceProvider is not registered.
@@ -34,14 +34,14 @@ Reference analysis:
 - TimeZoneManager has no in-repository consumer.
 - EthiopianDateTime is used only by the inactive formatter/manager cluster.
 - The legacy EthiopianCalendar is distinct from the active canonical class at Localization/Calendar/EthiopianCalendar.php.
-- The old provider refers to config/localization.php and mases_core/config paths that are not present in the current tree.
+- The old provider refers to config/localization.php and former Core configuration paths that are not present in the current tree.
 - The active LocalizationService uses Localization/Calendar/EthiopianCalendar and is consumed by Shareholder and Governance resources; it is retained.
 
 Disposition: retire the inactive provider, middleware, facade and legacy localization implementation as one bounded deletion. Preserve the canonical LocalizationService, LocalizationMiddleware, Calendar/EthiopianCalendar, EthiopianDate and all active resource integrations.
 
 ## Legacy provider duplication
 
-- MasesCoreServiceProvider is not registered and points to obsolete migration/config directories.
+- The inactive ArnaCoreServiceProvider is not registered and points to obsolete migration/config directories.
 - EventServiceProvider is not registered. Its Login/Logout listener registrations duplicate CoreServiceProvider's active registrations. Its Laravel Failed event mapping is superseded by AuthenticationService's platform FailedLogin event and CoreServiceProvider listener.
 - Removing these unregistered providers does not alter the current provider registry. Keep current CoreServiceProvider and AppServiceProvider.
 
@@ -54,7 +54,7 @@ The API route table registers GET /api/launcher inside the tenant-scoped authent
 - Root index.html is the stock Plesk "Domain Default page", not ARNA application code. routes/web.php serves resources/views/welcome.blade.php through Laravel, and public/index.php is the Laravel front controller.
 - The root index.html is a deployment-path candidate, but it is not deleted in this audit because the exact Plesk document-root mapping is not present in repository evidence. If the API vhost document root is public/, the root file is outside the served document root; if the repo root is served, it can mask Laravel routing. Confirm Plesk document-root configuration before retiring it.
 - resources/views/welcome.blade.php is actively referenced by routes/web.php and is retained.
-- mases_core/src/Migrations/.gitkeep is retained because CoreServiceProvider loads that directory; it is not dead merely because domain migrations live in subdirectories.
+- arna_core/src/Migrations/.gitkeep is retained because CoreServiceProvider loads that directory; it is not dead merely because domain migrations live in subdirectories.
 
 ## Admin PR scope/security discrepancy
 

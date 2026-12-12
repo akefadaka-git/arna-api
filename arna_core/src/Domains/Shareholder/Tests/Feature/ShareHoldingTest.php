@@ -222,6 +222,42 @@ final class ShareHoldingTest extends TestCase
         ]);
     }
 
+    public function test_index_can_include_ledger_entries_when_requested(): void
+    {
+        $holding = $this->makeHolding('0.0000');
+        ShareHoldingEntry::create([
+            'share_holding_id' => $holding->id,
+            'entry_type' => 'subscription',
+            'quantity' => '100.0000',
+            'balance_before' => '0.0000',
+            'balance_after' => '100.0000',
+            'occurred_at' => now(),
+            'created_at' => now(),
+        ]);
+        $holding->update(['current_quantity' => '100.0000']);
+
+        Sanctum::actingAs($this->admin, ['*']);
+        $response = $this->withHeaders([
+            'X-Tenant-ID' => (string) $this->tenant->id,
+        ])->getJson(route('api.shareholders.holdings.index', [
+            'shareholder_id' => $this->shareholder->id,
+            'include_entries' => true,
+        ]));
+
+        $response->assertStatus(200);
+        $response->assertJsonPath('success', true);
+        $response->assertJsonStructure([
+            'data' => [
+                '*' => [
+                    'id',
+                    'entries' => [
+                        '*' => ['id', 'entry_type', 'quantity', 'balance_before', 'balance_after'],
+                    ],
+                ],
+            ],
+        ]);
+    }
+
     public function test_index_returns_404_for_cross_tenant_shareholder(): void
     {
         $foreign = Shareholder::create([

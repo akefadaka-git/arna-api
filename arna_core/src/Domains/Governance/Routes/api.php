@@ -658,4 +658,9 @@ Route::name('api.governance.')->group(static function (): void {
         ->whereNumber('meeting')->whereNumber('authorization')
         ->middleware('auth.permission:governance.proxy.approve')->name('meetings.proxy-authorizations.assign');
 
+
+    // Shareholder attendance history in the governance domain.
+    Route::get('/shareholders/{shareholder}/meeting-attendance', [GovernanceMeetingAttendanceController::class, 'shareholderAttendance'])
+        ->whereNumber('shareholder')->middleware('auth.permission:governance.meeting.view')->name('shareholders.meeting-attendance.index');
+
 });

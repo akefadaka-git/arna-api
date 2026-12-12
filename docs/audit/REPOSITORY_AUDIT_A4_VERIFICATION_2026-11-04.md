@@ -30,7 +30,7 @@ All steps: PASS. No step was skipped in the verification job.
 
 ## Cleanup disposition
 
-- Retired the inactive legacy `MasesCoreServiceProvider` implementation and obsolete localization provider/event registration.
+- Retired the inactive `ArnaCoreServiceProvider` implementation and obsolete localization provider/event registration.
 - Removed the confirmed unregistered legacy localization facade/calendar/date-time/middleware cluster after verifying the canonical localization service path.
 - Preserved canonical `CoreServiceProvider`, canonical Auth User model, domain providers, active migrations, and domain code.
 - Preserved unrelated branches and open PRs. Closed superseded PR #78 only after verifying successor #79 was merged; the historical branch and documents remain preserved.

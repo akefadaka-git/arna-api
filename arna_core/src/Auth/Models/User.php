@@ -251,7 +251,7 @@ class User extends Authenticatable
             'tenant_id'
         )
             ->withPivot('status')
-            ->wherePivot('status', TenantMembership::STATUS_ACTIVE)
+            ->wherePivot('status', '=', TenantMembership::STATUS_ACTIVE)
             ->withTimestamps();
     }
 
