@@ -561,6 +561,25 @@ Route::name('api.governance.')->group(static function (): void {
     Route::post('/elections/{election}/candidates/{candidate}/eligibility-decision', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'decide'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidates.eligibility-decision');
 
+    // A3.2 — authority-backed candidate objections and appeals.
+    Route::get('/elections/my/candidate-cases', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'mine'])
+        ->name('elections.my-candidate-cases.index');
+    Route::get('/elections/{election}/candidate-cases', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'index'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.view')->name('elections.candidate-cases.index');
+    Route::post('/elections/{election}/candidate-case-windows', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'configureWindow'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.candidate-case-windows.configure');
+    Route::post('/elections/{election}/candidate-case-windows/{caseType}/{action}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'transitionWindow'])
+        ->whereNumber('election')->whereIn('caseType', ['objection', 'appeal'])->whereIn('action', ['open', 'close'])
+        ->middleware('auth.permission:governance.election.manage')->name('elections.candidate-case-windows.transition');
+    Route::post('/elections/{election}/candidates/{candidate}/objections', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'object'])
+        ->whereNumber('election')->whereNumber('candidate')->name('elections.candidates.objections.store');
+    Route::post('/elections/{election}/candidates/{candidate}/appeals', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'appeal'])
+        ->whereNumber('election')->whereNumber('candidate')->name('elections.candidates.appeals.store');
+    Route::post('/elections/{election}/candidate-cases/{case}/review', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'review'])
+        ->whereNumber('election')->whereNumber('case')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidate-cases.review');
+    Route::post('/elections/{election}/candidate-cases/{case}/decision', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'decide'])
+        ->whereNumber('election')->whereNumber('case')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidate-cases.decision');
+
 
     // Physical stock/custody only; no voter issue or ballot-choice endpoint.
     Route::get('/elections/{election}/manual-ballots', [GovernanceElectionManualBallotController::class, 'index'])
