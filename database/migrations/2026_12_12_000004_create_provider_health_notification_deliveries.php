@@ -14,7 +14,7 @@ return new class extends Migration {
             $table->foreignId('alert_id')->constrained('platform_integration_health_alerts', 'id', 'pihnd_alert_fk')->cascadeOnDelete();
             $table->string('channel', 24)->default('email');
             $table->char('recipient_hash', 64);
-            $table->string('recipient_address', 254);
+            $table->text('recipient_address');
             $table->timestamp('cooldown_window');
             $table->string('status', 24)->default('queued');
             $table->unsignedSmallInteger('attempt_count')->default(0);
