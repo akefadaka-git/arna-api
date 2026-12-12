@@ -1034,6 +1034,32 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->name('domains.index');
     });
 
+// Tenant-scoped Administration monitoring and notification delivery operations.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
+    ->prefix('admin/monitoring')
+    ->name('api.admin.monitoring.')
+    ->group(static function (): void {
+        $controller = \\App\\Http\\Controllers\\Admin\\MonitoringOperationsController::class;
+        Route::get('/', [$controller, 'overview'])->middleware('auth.permission:monitoring.view')->name('overview');
+        Route::get('/configurations', [$controller, 'configurations'])->middleware('auth.permission:monitoring.view')->name('configurations.index');
+        Route::put('/configurations/{monitorKey}', [$controller, 'updateConfiguration'])
+            ->where('monitorKey', '[a-z0-9_]+')->middleware('auth.permission:monitoring.manage')->name('configurations.update');
+        Route::get('/checks', [$controller, 'checks'])->middleware('auth.permission:monitoring.view')->name('checks.index');
+        Route::get('/alerts', [$controller, 'alerts'])->middleware('auth.permission:monitoring-alert.view')->name('alerts.index');
+        Route::get('/alerts/{alertId}', [$controller, 'showAlert'])->whereUuid('alertId')->middleware('auth.permission:monitoring-alert.view')->name('alerts.show');
+        Route::get('/alerts/{alertId}/events', [$controller, 'alertEvents'])->whereUuid('alertId')->middleware('auth.permission:monitoring-alert.view')->name('alerts.events');
+        Route::post('/alerts/{alertId}/acknowledge', [$controller, 'acknowledge'])->whereUuid('alertId')->middleware('auth.permission:monitoring-alert.manage')->name('alerts.acknowledge');
+        Route::post('/alerts/{alertId}/resolve', [$controller, 'resolve'])->whereUuid('alertId')->middleware('auth.permission:monitoring-alert.manage')->name('alerts.resolve');
+    });
+
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
+    ->prefix('admin/monitoring/notification-deliveries')
+    ->name('api.admin.monitoring.notification-deliveries.')
+    ->group(static function (): void {
+        Route::get('/', [\\App\\Http\\Controllers\\Admin\\MonitoringOperationsController::class, 'deliveries'])
+            ->middleware('auth.permission:notification.delivery.view')->name('index');
+    });
+
 Route::fallback(static function (): never {
     throw new NotFoundHttpException('The requested endpoint does not exist.');
 })->name('api.fallback');
