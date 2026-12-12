@@ -1037,23 +1037,23 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->middleware('auth.permission:platform.integrations.read')
             ->name('integrations.index');
 
-        Route::get('/integrations/registry', [\\App\\Http\\Controllers\\Admin\\PlatformIntegrationRegistryController::class, 'index'])
+        Route::get('/integrations/registry', [\App\Http\Controllers\Admin\\PlatformIntegrationRegistryController::class, 'index'])
             ->middleware('auth.permission:platform.integrations.read')
             ->name('integrations.registry.index');
 
-        Route::post('/integrations/registry', [\\App\\Http\\Controllers\\Admin\\PlatformIntegrationRegistryController::class, 'store'])
+        Route::post('/integrations/registry', [\App\Http\Controllers\Admin\\PlatformIntegrationRegistryController::class, 'store'])
             ->middleware('auth.permission:platform.integrations.manage')
             ->name('integrations.registry.store');
 
-        Route::patch('/integrations/registry/{id}', [\\App\\Http\\Controllers\\Admin\\PlatformIntegrationRegistryController::class, 'update'])
+        Route::patch('/integrations/registry/{id}', [\App\Http\Controllers\Admin\\PlatformIntegrationRegistryController::class, 'update'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
             ->name('integrations.registry.update');
 
-        Route::post('/integrations/registry/{id}/approve', [\\App\\Http\\Controllers\\Admin\\PlatformIntegrationRegistryController::class, 'approve'])
+        Route::post('/integrations/registry/{id}/approve', [\App\Http\Controllers\Admin\\PlatformIntegrationRegistryController::class, 'approve'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.approve')
             ->name('integrations.registry.approve');
 
-        Route::post('/integrations/registry/{id}/suspend', [\\App\\Http\\Controllers\\Admin\\PlatformIntegrationRegistryController::class, 'suspend'])
+        Route::post('/integrations/registry/{id}/suspend', [\App\Http\Controllers\Admin\\PlatformIntegrationRegistryController::class, 'suspend'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
             ->name('integrations.registry.suspend');
     });
