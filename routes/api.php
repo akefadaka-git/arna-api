@@ -1032,6 +1032,10 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::get('/domains', [\App\Http\Controllers\Admin\PlatformDomainInventoryController::class, 'index'])
             ->middleware('auth.permission:platform.domains.read')
             ->name('domains.index');
+
+        Route::get('/integrations', [\App\Http\Controllers\Admin\PlatformIntegrationInventoryController::class, 'index'])
+            ->middleware('auth.permission:platform.integrations.read')
+            ->name('integrations.index');
     });
 
 // Tenant-scoped Administration monitoring and notification delivery operations.
