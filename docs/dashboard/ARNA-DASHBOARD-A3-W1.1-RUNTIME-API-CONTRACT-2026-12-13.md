@@ -12,13 +12,14 @@
 | GET | `/api/dashboard/v1/families` | Discover families visible to the current principal |
 | GET | `/api/dashboard/v1/families/{familyId}/composition` | Compose one authorized family |
 
-No public endpoint is defined. Both endpoints are read-only, authenticated and rate-limited. Contract source of truth is `arna_core/src/Dashboard/Contracts/dashboard-family-runtime-v1.openapi.json`, with separate discovery and composition response-data schemas.
+No public endpoint is defined. Both endpoints are read-only, authenticated and rate-limited to 60 requests per minute per principal. Contract source of truth is `arna_core/src/Dashboard/Contracts/dashboard-family-runtime-v1.openapi.json`, with separate discovery and composition response-data schemas.
 
 ## Authentication, authorization and scope
 
 - Use the existing authenticated ARNA Sanctum principal and current middleware pipeline.
+- These endpoints are authenticated but are not unconditionally nested under tenant-membership middleware: the family scope policy decides whether trusted tenant membership is required or platform authorization applies.
 - Family audience is evaluated server-side on every request.
-- Each widget's manifest permission is re-evaluated server-side on every request using the central authorization service and current trusted tenant context; do not rely on stale frontend state or client-side authorization.
+- Each widget's manifest permission is re-evaluated server-side on every request using the central authorization service and current trusted tenant context; grant and revocation mutations must invalidate the authorization cache before the next request is evaluated. Do not rely on stale frontend state or client-side authorization.
 - Tenant membership is verified for tenant-scoped families. Platform-scoped families require their own platform authorization.
 - Tenant, legal-entity and currency context are derived from trusted server context and applicable domain policy. The client cannot choose or override tenant, legal entity, currency, audience, provider, permission or data source.
 - Widget permissions that are not granted are omitted. Do not return a `forbidden` widget placeholder or its provider, source, lineage or values.
@@ -37,7 +38,7 @@ Every successful response uses the existing ARNA envelope:
 Discovery data:
 - `contract_version`: `1.0.0`
 - `generated_at`: RFC 3339 timestamp
-- `families`: stable ascending `family_id` list containing only visible families and `available_widget_count` for visible widgets. An empty list is valid.
+- `families`: stable ascending `family_id` list containing only visible families and `visible_widget_count` for visible widgets. An empty list is valid.
 
 Composition data:
 - `contract_version`: `1.0.0`
@@ -57,7 +58,7 @@ Every widget result carries `freshness` (`max_age_seconds`, nullable `observed_a
 
 Family status:
 - `complete`: all widget results are `available`, `empty` or `not_applicable`.
-- `partial`: at least one widget is usable and at least one widget is `stale`, `unavailable` or `error`.
+- `partial`: at least one widget is usable (`available`, `empty`, `not_applicable` or `stale`) and at least one widget is degraded (`stale`, `unavailable` or `error`).
 - `unavailable`: all visible widget results are `unavailable` or `error`.
 
 ## Error envelope
