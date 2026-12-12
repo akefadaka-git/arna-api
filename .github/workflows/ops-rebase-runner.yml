@@ -57,7 +57,10 @@ jobs:
           while [[ "$rebase_status" -ne 0 ]]; do
             conflict_commit="$(git rev-parse REBASE_HEAD)"
             unmerged_paths="$(git diff --name-only --diff-filter=U)"
-            if [[ "$unmerged_paths" == *"routes/api.php"* ]] &&
+            if [[ -z "$unmerged_paths" ]] && [[ -z "$(git status --porcelain)" ]]; then
+              echo "Skipping empty already-upstream commit $conflict_commit." | tee -a "$GITHUB_STEP_SUMMARY"
+              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] &&
                git diff --cc -- routes/api.php | grep -Fq "PlatformOverviewController" &&
                git grep -Fq "PlatformOverviewController::class" HEAD &&
                git grep -Fq "PlatformApplicationsController::class" HEAD; then
