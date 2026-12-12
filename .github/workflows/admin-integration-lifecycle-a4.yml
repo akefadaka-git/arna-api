@@ -1,6 +1,7 @@
 name: ARNA Admin Integration Lifecycle exact-SHA verification
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feat/admin-integration-lifecycle-2026-12-12
