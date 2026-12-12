@@ -158,6 +158,46 @@ final class AdminProviderHealthMonitoringTest extends TestCase
         ]);
     }
 
+
+    public function test_notification_failure_for_one_recipient_does_not_skip_other_recipients(): void
+    {
+        config([
+            'services.provider_health_alerts.recipients' => ['first@example.com', 'second@example.com'],
+            'services.provider_health_alerts.cooldown_minutes' => 30,
+        ]);
+        $adapter = $this->adapter();
+        $integration = $this->integration($adapter, true);
+        $alertId = DB::table('platform_integration_health_alerts')->insertGetId([
+            'integration_id' => $integration, 'alert_key' => 'state:unhealthy', 'state' => 'unhealthy',
+            'severity' => 'critical', 'occurrence_count' => 1,
+            'first_seen_at' => now(), 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $calls = 0;
+        Mail::shouldReceive('raw')->twice()->andReturnUsing(function () use (&$calls): void {
+            $calls++;
+            if ($calls === 1) {
+                throw new \\RuntimeException('first recipient transport unavailable');
+            }
+        });
+
+        try {
+            (new \\App\\Jobs\\DeliverProviderHealthAlertNotifications($alertId))->handle();
+            $this->fail('Expected a retryable transport exception.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertSame('first recipient transport unavailable', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('platform_integration_health_notification_deliveries', [
+            'alert_id' => $alertId, 'recipient_hash' => hash('sha256', 'first@example.com'),
+            'status' => 'retrying', 'attempt_count' => 1,
+        ]);
+        $this->assertDatabaseHas('platform_integration_health_notification_deliveries', [
+            'alert_id' => $alertId, 'recipient_hash' => hash('sha256', 'second@example.com'),
+            'status' => 'sent', 'attempt_count' => 1,
+        ]);
+    }
+
     public function test_health_alert_email_failure_is_recorded_for_queue_retry(): void
     {
         config(['services.provider_health_alerts.recipients' => ['ops@example.com']]);
