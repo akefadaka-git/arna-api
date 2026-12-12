@@ -48,19 +48,35 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C "$SOURCE_BRANCH" "origin/$SOURCE_BRANCH"
           if ! git rebase --rebase-merges "origin/$TARGET_BRANCH"; then
-            {
-              echo "## Rebase conflict evidence"
-              echo "- Source: $SOURCE_SHA"
-              echo "- Target: $TARGET_SHA"
-              echo "- Unmerged paths:"
-              git diff --name-only --diff-filter=U || true
-              echo
-              echo "- Conflict hunks:"
-              git diff --cc || true
-            } >> "$GITHUB_STEP_SUMMARY"
-            git rebase --abort || true
-            exit 1
+            conflict_commit="$(git rev-parse REBASE_HEAD)"
+            unmerged_paths="$(git diff --name-only --diff-filter=U)"
+            changed_paths="$(git diff-tree --no-commit-id --name-only -r "$conflict_commit")"
+            # This exact historical commit adds only the two platform routes already
+            # present in the verified #305 foundation. Skip only this proven duplicate.
+            if [[ "$conflict_commit" == "ea12b9ccfb06e21167b8fffd53ff72280f5d60af" ]] &&
+               [[ "$unmerged_paths" == "routes/api.php" ]] &&
+               [[ "$changed_paths" == "routes/api.php" ]] &&
+               git grep -Fq "Route::get('/overview', \\App\\Http\\Controllers\\Admin\\PlatformOverviewController::class)" HEAD &&
+               git grep -Fq "Route::get('/applications', [\\App\\Http\\Controllers\\Admin\\PlatformApplicationsController::class, 'index'])" HEAD; then
+              echo "Verified duplicate route-registration commit; target foundation already contains both routes. Skipping redundant commit." | tee -a "$GITHUB_STEP_SUMMARY"
+              git rebase --skip
+            else
+              {
+                echo "## Rebase conflict evidence"
+                echo "- Source: $SOURCE_SHA"
+                echo "- Target: $TARGET_SHA"
+                echo "- Conflict commit: $conflict_commit"
+                echo "- Unmerged paths: $unmerged_paths"
+                echo "- Commit paths: $changed_paths"
+                echo
+                echo "- Conflict hunks:"
+                git diff --cc || true
+              } >> "$GITHUB_STEP_SUMMARY"
+              git rebase --abort || true
+              exit 1
+            fi
           fi
+          git diff --check
           git diff --check
           echo "CANDIDATE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: Set up PHP 8.3
