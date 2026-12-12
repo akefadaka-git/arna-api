@@ -11,12 +11,12 @@ return new class extends Migration
     /**
      * Run the migrations.
      *
-     * Creates the foundational `tenants` table – the root of the MASES
+     * Creates the foundational `tenants` table – the root of the ARNA
      * multi‑tenancy architecture. Tenant display names are stored in both
      * Amharic and English to support the Amharic‑first design with locale
      * switching.
      *
-     * ይህ ማይግሬሽን የMASES ባለብዙ‑ተከራይ ሥነ‑ሕንጻ መሠረት የሆነውን `tenants` ሠንጠረዥ ይፈጥራል።
+     * ይህ ማይግሬሽን የARNA ባለብዙ‑ተከራይ ሥነ‑ሕንጻ መሠረት የሆነውን `tenants` ሠንጠረዥ ይፈጥራል።
      *
      * @return void
      */
