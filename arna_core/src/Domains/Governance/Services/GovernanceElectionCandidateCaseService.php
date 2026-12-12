@@ -59,6 +59,7 @@ final class GovernanceElectionCandidateCaseService
                 throw new NotFoundHttpException('Election not found in this tenant.');
             }
             if (!in_array($election->status, ['authorized', 'scheduled'], true)
+                || empty($election->authority_evidence_id) || empty($election->authority_verified_by) || empty($election->authority_verified_at)
                 || !hash_equals((string) $election->rule_set_version, $ruleSetVersion)
                 || !hash_equals(strtolower((string) $election->rule_set_digest), strtolower($ruleSetDigest))
                 || !hash_equals((string) $election->authority_reference, trim($authorityReference))) {
@@ -126,6 +127,7 @@ final class GovernanceElectionCandidateCaseService
                 $election = DB::table('governance_elections')->where('tenant_id', $tenantId)
                     ->where('id', $electionId)->lockForUpdate()->first();
                 if (!$election || !in_array($election->status, ['authorized', 'scheduled'], true)
+                    || empty($election->authority_evidence_id) || empty($election->authority_verified_by) || empty($election->authority_verified_at)
                     || !hash_equals((string) $election->rule_set_version, (string) $window->rule_set_version)
                     || !hash_equals(strtolower((string) $election->rule_set_digest), strtolower((string) $window->rule_set_digest))
                     || !hash_equals((string) $election->authority_reference, (string) $window->authority_reference)) {
@@ -231,6 +233,10 @@ final class GovernanceElectionCandidateCaseService
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
 
         return DB::transaction(function () use ($tenantId, $electionId, $candidateId, $caseType, $actor, $actorId, $personId, $idempotencyKey, $grounds, $evidenceFileIds, $payloadDigest): object {
+            $currentPersonId = $this->resolvePerson($tenantId, $actor);
+            if ($currentPersonId !== $personId) {
+                throw new AuthorizationException('The authenticated Person-to-user tenant identity changed during case filing.');
+            }
             $existing = DB::table('governance_election_candidate_cases')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)
                 ->where('case_type', $caseType)->where('filed_by_user_id', $actorId)
@@ -240,10 +246,6 @@ final class GovernanceElectionCandidateCaseService
                     throw new ConflictHttpException('The idempotency key was already used for a different candidate case payload.');
                 }
                 return $existing;
-            }
-            $currentPersonId = $this->resolvePerson($tenantId, $actor);
-            if ($currentPersonId !== $personId) {
-                throw new AuthorizationException('The authenticated Person-to-user tenant identity changed during case filing.');
             }
             $candidate = DB::table('governance_election_candidates')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)->where('id', $candidateId)
@@ -393,6 +395,21 @@ final class GovernanceElectionCandidateCaseService
         }
         $candidatePersonId = (int) DB::table('governance_election_candidates')->where('tenant_id', $tenantId)
             ->where('election_id', $electionId)->where('id', $case->candidate_id)->value('person_id');
+        $activePersonAccess = DB::table('person_tenant_accesses')
+            ->where('tenant_id', $tenantId)->where('person_id', (int) $member->person_id)
+            ->where('status', 'active')->exists();
+        if (!$activePersonAccess) {
+            throw new AuthorizationException('The appointed committee Person no longer has active access to this tenant.');
+        }
+        $election = DB::table('governance_elections')->where('tenant_id', $tenantId)
+            ->where('id', $electionId)->first();
+        if (!$election || !in_array($election->status, ['authorized', 'scheduled'], true)
+            || empty($election->authority_evidence_id) || empty($election->authority_verified_by) || empty($election->authority_verified_at)
+            || !hash_equals((string) $election->rule_set_version, (string) $case->rule_set_version)
+            || !hash_equals(strtolower((string) $election->rule_set_digest), strtolower((string) $case->rule_set_digest))
+            || !hash_equals((string) $election->authority_reference, (string) $case->authority_reference)) {
+            throw new AuthorizationException('The case authority or approved rule-set snapshot is no longer current.');
+        }
         $scope = (string) ($member->recusal_scope ?? 'all');
         $recusedForCase = $member->recused_at !== null
             && ($scope === 'all' || $scope === 'candidate:' . $candidatePersonId);
