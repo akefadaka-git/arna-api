@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Audit\Traits\LogsAudit;
@@ -133,7 +134,7 @@ final class FileController extends Controller
     /**
      * Download a file (streamed response).
      */
-    public function download(Request $request, int|string $id): StreamedResponse|JsonResponse
+    public function download(Request $request, int|string $id): StreamedResponse|JsonResponse|Response
     {
         $user = $request->user();
         $file = $this->fileService->find($id);
