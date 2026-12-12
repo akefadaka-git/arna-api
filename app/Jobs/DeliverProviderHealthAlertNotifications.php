@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Jobs;
+
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Throwable;
+
+final class DeliverProviderHealthAlertNotifications implements ShouldQueue
+{
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $tries = 4;
+    public int $timeout = 30;
+
+    public function __construct(public readonly int $alertId) {}
+
+    public function backoff(): array
+    {
+        return [60, 300, 900];
+    }
+
+    public function handle(): void
+    {
+        $alert = DB::table('platform_integration_health_alerts as a')
+            ->join('platform_integrations as i', 'i.id', '=', 'a.integration_id')
+            ->where('a.id', $this->alertId)
+            ->select('a.*', 'i.integration_key', 'i.name as integration_name')
+            ->first();
+
+        if (!$alert || $alert->resolved_at !== null) {
+            return;
+        }
+
+        $recipients = config('services.provider_health_alerts.recipients', []);
+        if (!is_array($recipients)) {
+            return;
+        }
+
+        $cooldownMinutes = max(1, min(1440, (int) config('services.provider_health_alerts.cooldown_minutes', 30)));
+        $windowSeconds = $cooldownMinutes * 60;
+        $window = Carbon::createFromTimestamp(intdiv(now()->timestamp, $windowSeconds) * $windowSeconds);
+
+        foreach (array_unique($recipients) as $recipient) {
+            if (!is_string($recipient) || filter_var($recipient, FILTER_VALIDATE_EMAIL) === false) {
+                continue;
+            }
+
+            $recipientHash = hash('sha256', strtolower(trim($recipient)));
+            $key = [
+                'alert_id' => $this->alertId,
+                'channel' => 'email',
+                'recipient_hash' => $recipientHash,
+                'cooldown_window' => $window,
+            ];
+
+            DB::table('platform_integration_health_notification_deliveries')->insertOrIgnore([
+                ...$key,
+                'recipient_address' => $recipient,
+                'status' => 'queued',
+                'attempt_count' => 0,
+                'available_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $delivery = DB::table('platform_integration_health_notification_deliveries')
+                ->where($key)->first();
+
+            if (!$delivery || $delivery->status === 'sent') {
+                continue;
+            }
+
+            DB::table('platform_integration_health_notification_deliveries')
+                ->where('id', $delivery->id)
+                ->update([
+                    'status' => 'sending',
+                    'attempt_count' => (int) $delivery->attempt_count + 1,
+                    'last_error_code' => null,
+                    'updated_at' => now(),
+                ]);
+
+            $subject = sprintf('[ARNA] Provider health %s: %s', $alert->severity, $alert->integration_key);
+            $body = implode("\n", [
+                'Maale Arna Smart System — Provider Health Alert',
+                '',
+                'Integration: ' . $alert->integration_name,
+                'Integration key: ' . $alert->integration_key,
+                'Health state: ' . $alert->state,
+                'Severity: ' . $alert->severity,
+                'Occurrences: ' . (int) $alert->occurrence_count,
+                'First seen: ' . $alert->first_seen_at,
+                'Last seen: ' . $alert->last_seen_at,
+                '',
+                'This message contains operational metadata only. No credentials, provider response bodies or response headers are included.',
+            ]);
+
+            try {
+                Mail::raw($body, static function ($message) use ($recipient, $subject): void {
+                    $message->to($recipient)->subject($subject);
+                });
+                DB::table('platform_integration_health_notification_deliveries')
+                    ->where('id', $delivery->id)
+                    ->update(['status' => 'sent', 'sent_at' => now(), 'available_at' => null, 'updated_at' => now()]);
+            } catch (Throwable $exception) {
+                DB::table('platform_integration_health_notification_deliveries')
+                    ->where('id', $delivery->id)
+                    ->update([
+                        'status' => 'retrying',
+                        'available_at' => now()->addMinutes(5),
+                        'last_error_code' => 'mail_transport_error',
+                        'updated_at' => now(),
+                    ]);
+                throw $exception;
+            }
+        }
+    }
+
+    public function failed(Throwable $exception): void
+    {
+        DB::table('platform_integration_health_notification_deliveries')
+            ->where('alert_id', $this->alertId)
+            ->whereIn('status', ['queued', 'sending', 'retrying'])
+            ->update([
+                'status' => 'failed',
+                'last_error_code' => 'retry_limit_exceeded',
+                'updated_at' => now(),
+            ]);
+    }
+}
