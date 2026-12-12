@@ -22,7 +22,7 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
     public int $tries = 4;
     public int $timeout = 30;
 
-    public function __construct(public readonly int $alertId) {}
+    public function __construct(public readonly int $alertId, public readonly ?string $eventAt = null) {}
 
     public function backoff(): array
     {
@@ -48,7 +48,8 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
 
         $cooldownMinutes = max(1, min(1440, (int) config('services.provider_health_alerts.cooldown_minutes', 30)));
         $windowSeconds = $cooldownMinutes * 60;
-        $window = Carbon::createFromTimestamp(intdiv(now()->timestamp, $windowSeconds) * $windowSeconds);
+        $eventTime = $this->eventAt !== null ? Carbon::parse($this->eventAt) : now();
+        $window = Carbon::createFromTimestamp(intdiv($eventTime->timestamp, $windowSeconds) * $windowSeconds);
 
         $deliveryException = null;
         foreach (array_unique($recipients) as $recipient) {
