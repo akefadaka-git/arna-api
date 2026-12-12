@@ -36,6 +36,23 @@ return new class extends Migration
             $table->index(['tenant_id', 'case_type', 'status', 'opens_at', 'closes_at'], 'gov_candidate_case_window_status_idx');
         });
 
+        Schema::create('governance_election_candidate_case_window_events', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('tenant_id');
+            $table->unsignedBigInteger('election_id');
+            $table->unsignedBigInteger('window_id');
+            $table->unsignedInteger('sequence');
+            $table->string('event_type', 32);
+            $table->unsignedBigInteger('actor_user_id');
+            $table->json('payload')->nullable();
+            $table->dateTime('occurred_at');
+            $table->timestamps();
+            $table->unique(['tenant_id', 'election_id', 'window_id', 'sequence'], 'gov_candidate_case_window_event_seq_uq');
+            $table->foreign(['tenant_id', 'election_id'], 'gov_candidate_case_window_event_election_fk')
+                ->references(['tenant_id', 'election_id'])->on('governance_election_candidate_case_windows')->restrictOnDelete();
+            $table->foreign('actor_user_id', 'gov_candidate_case_window_event_actor_fk')->references('id')->on('users')->restrictOnDelete();
+        });
+
         Schema::create('governance_election_candidate_cases', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('tenant_id');
@@ -122,6 +139,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('governance_election_candidate_case_events');
+        Schema::dropIfExists('governance_election_candidate_case_window_events');
         Schema::dropIfExists('governance_election_candidate_case_decisions');
         Schema::dropIfExists('governance_election_candidate_case_evidence');
         Schema::dropIfExists('governance_election_candidate_cases');
