@@ -117,6 +117,20 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertSame('GA-RESOLUTION-CANDIDATE', $window->authority_reference);
     }
 
+    public function test_authenticated_api_viewer_can_reload_nomination_window_over_http(): void
+    {
+        $response = $this->actingAs($this->manager, 'sanctum')
+            ->getJson('/api/governance/elections/' . $this->electionId . '/nomination-window');
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.status', 'open')
+            ->assertJsonPath('data.version', 2)
+            ->assertJsonPath('data.rule_set_version', 'NOM-1.0')
+            ->assertJsonPath('data.rule_set_digest', $this->ruleDigest)
+            ->assertJsonPath('data.authority_reference', 'GA-RESOLUTION-CANDIDATE');
+    }
+
     public function test_active_shareholder_can_nominate_a_non_shareholder_person_and_idempotency_is_immutable(): void
     {
         $nominator = $this->makeUser('nominator');
