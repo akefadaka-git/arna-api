@@ -55,13 +55,14 @@ jobs:
           fi
           while [[ "$rebase_status" -ne 0 ]]; do
             conflict_commit="$(git rev-parse REBASE_HEAD)"
+            unmerged_paths="$(git diff --name-only --diff-filter=U)"
             duplicate=false
-            if [[ "$conflict_commit" == ea12b9cc* ]] &&
+            if [[ "$unmerged_paths" == *"routes/api.php"* ]] && [[ "$conflict_commit" == ea12b9cc* ]] &&
                git grep -Fq "PlatformOverviewController::class" HEAD &&
                git grep -Fq "PlatformApplicationsController::class" HEAD; then
               echo "Verified route commit already exists in #305; skipping duplicate $conflict_commit." | tee -a "$GITHUB_STEP_SUMMARY"
               duplicate=true
-            elif [[ "$conflict_commit" == 5ee44765* ]] &&
+            elif [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]] && [[ "$conflict_commit" == 5ee44765* ]] &&
                  git grep -Fq "platform.overview.read" HEAD &&
                  git grep -Fq "platform.applications.read" HEAD; then
               echo "Verified permission entries already exist in #305; skipping duplicate $conflict_commit." | tee -a "$GITHUB_STEP_SUMMARY"
@@ -73,7 +74,7 @@ jobs:
               else
                 rebase_status=$?
               fi
-            elif git show "$conflict_commit:routes/api.php" 2>/dev/null | grep -Fq "name('domains.index')"; then
+            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] && git show "$conflict_commit:routes/api.php" 2>/dev/null | grep -Fq "name('domains.index')"; then
               python3 - "$conflict_commit" <<'PY'
           import re, subprocess, sys
           from pathlib import Path
