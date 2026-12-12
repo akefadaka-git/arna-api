@@ -50,48 +50,41 @@ jobs:
             commit=$(git rev-parse REBASE_HEAD)
             subject=$(git show -s --format=%s "$commit")
             if [[ "$subject" == "ci(api): run foundation A4 gate on PR #305 candidate branch" ]]; then
-              python3 - <<'PY'
+              mapfile -t paths < <(git diff --name-only --diff-filter=U)
+              if [ "${#paths[@]}" -eq 0 ]; then
+                echo "Expected A4 workflow conflict files were not found."
+                exit 1
+              fi
+              for path in "${paths[@]}"; do
+                case "$path" in .github/workflows/*-a4.yml) ;; *) echo "Unexpected conflict: $path"; exit 1 ;; esac
+                git checkout --ours -- "$path"
+              done
+              python3 - "${paths[@]}" <<'PY'
           from pathlib import Path
-          import subprocess
+          import sys
 
-          paths = subprocess.check_output(
-              ["git", "diff", "--name-only", "--diff-filter=U"], text=True
-          ).splitlines()
-          if not paths or any(not p.startswith(".github/workflows/") for p in paths):
-              raise SystemExit("Unexpected conflict outside A4 workflow trigger files")
           branch = "feat/admin-platform-readonly-foundation-2026-12-12"
-          for name in paths:
+          for name in sys.argv[1:]:
               path = Path(name)
-              text = path.read_text()
-              if "\\non:\\n" not in text:
-                  raise SystemExit(f"Missing workflow on: block in {name}")
-              if "\\n  workflow_dispatch:\\n" not in text:
-                  text = text.replace("\\non:\\n", "\\non:\\n  workflow_dispatch:\\n", 1)
-              if branch not in text:
-                  lines = text.splitlines(keepends=True)
-                  out = []
-                  in_push = False
-                  in_branches = False
-                  inserted = False
-                  for line in lines:
-                      stripped = line.strip()
-                      if line == "  push:\\n" and in_push is False:
-                          in_push = True
-                      elif in_push and line.startswith("  ") and not line.startswith("    ") and stripped != "branches:":
-                          in_push = False
-                          in_branches = False
-                      if in_push and stripped == "branches:":
-                          in_branches = True
-                      out.append(line)
-                      if in_push and in_branches and line.startswith("      - ") and not inserted:
-                          out.append(f"      - {branch}\\n")
-                          inserted = True
-                  if not inserted:
-                      raise SystemExit(f"Could not locate push.branches list in {name}")
-                  text = "".join(out)
-              path.write_text(text)
+              lines = path.read_text().splitlines()
+              if not any(line.strip() == "on:" for line in lines):
+                  raise SystemExit(f"Missing on block in {name}")
+              if not any(line.strip() == "workflow_dispatch:" for line in lines):
+                  index = next(i for i, line in enumerate(lines) if line.strip() == "on:")
+                  lines.insert(index + 1, "  workflow_dispatch:")
+              if branch not in lines:
+                  index = next(
+                      (i for i, line in enumerate(lines)
+                       if line.strip() == "branches:" and i > 0
+                       and any(x.strip() == "push:" for x in lines[:i])),
+                      None,
+                  )
+                  if index is None:
+                      raise SystemExit(f"Missing push branches in {name}")
+                  lines.insert(index + 1, "      - " + branch)
+              path.write_text("\n".join(lines) + "\n")
           PY
-              git add $(git diff --name-only --diff-filter=U)
+              git add "${paths[@]}"
               GIT_EDITOR=true git -c core.editor=true rebase --continue
               result=$?
               continue
@@ -172,6 +165,11 @@ jobs:
             git rebase --abort || true
             exit 1
           done
+          if git grep -n -E '^(<<<<<<< |=======|>>>>>>> )' -- . ':!*.lock'; then
+            echo "::error::Conflict markers remain after rebase."
+            exit 1
+          fi
+          git diff --check
           echo "rebased=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Upload conflict evidence
@@ -208,7 +206,7 @@ jobs:
 
       - name: Run full hermetic regression suite
         if: steps.rebase.outcome == 'success'
-        run: php artisan test --no-interaction
+        run: php artisan test
 
       - name: Verify exact rebased SHA
         if: steps.rebase.outcome == 'success'
