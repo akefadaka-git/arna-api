@@ -32,7 +32,7 @@ final class PlatformProviderAdapterController extends Controller
             'adapter_key' => ['required', 'string', 'max:120', 'regex:/^[a-z0-9][a-z0-9._-]+$/', 'unique:platform_provider_adapters,adapter_key'],
             'name' => ['required', 'string', 'max:180'],
             'version' => ['required', 'string', 'max:40'],
-            'health_check_path' => ['required', 'string', 'max:255', 'regex:/^\\/[A-Za-z0-9._~!$&\\'()*+,;=:@%\\/-]*$/'],
+            'health_check_path' => ['required', 'string', 'max:255', 'regex:/^\/[A-Za-z0-9._~\/-]*$/'],
             'allowed_hosts' => ['required', 'array', 'min:1', 'max:20'],
             'allowed_hosts.*' => ['required', 'string', 'max:253', 'regex:/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/i'],
         ]);
