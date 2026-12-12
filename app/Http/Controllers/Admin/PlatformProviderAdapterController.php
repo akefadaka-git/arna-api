@@ -262,8 +262,20 @@ final class PlatformProviderAdapterController extends Controller
     public function monitoringAlerts(int $id): JsonResponse
     {
         abort_unless(DB::table('platform_integrations')->whereNull('deleted_at')->where('id', $id)->exists(), 404);
-        $alerts = DB::table('platform_integration_health_alerts')->where('integration_id', $id)
-            ->orderByDesc('last_seen_at')->limit(50)->get();
+        $deliverySummary = DB::table('platform_integration_health_notification_deliveries')
+            ->select('alert_id')
+            ->selectRaw("SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) as email_sent_count")
+            ->selectRaw("SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as email_failed_count")
+            ->selectRaw("SUM(CASE WHEN status IN ('queued', 'sending', 'retrying') THEN 1 ELSE 0 END) as email_pending_count")
+            ->groupBy('alert_id');
+        $alerts = DB::table('platform_integration_health_alerts as a')
+            ->leftJoinSub($deliverySummary, 'd', static fn ($join) => $join->on('d.alert_id', '=', 'a.id'))
+            ->where('a.integration_id', $id)->orderByDesc('a.last_seen_at')->limit(50)
+            ->get(['a.*',
+                DB::raw('COALESCE(d.email_sent_count, 0) as email_sent_count'),
+                DB::raw('COALESCE(d.email_failed_count, 0) as email_failed_count'),
+                DB::raw('COALESCE(d.email_pending_count, 0) as email_pending_count'),
+            ]);
         return response()->json(['success' => true, 'data' => $alerts])
             ->header('Cache-Control', 'private, no-store');
     }
