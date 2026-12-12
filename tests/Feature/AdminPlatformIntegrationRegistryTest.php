@@ -134,14 +134,17 @@ final class AdminPlatformIntegrationRegistryTest extends TestCase
     {
         $user = User::factory()->create(['is_active' => true]);
         foreach (array_unique(['app.admin.access', ...$slugs]) as $slug) {
-            $permission = Permission::factory()->create([
-                'slug' => $slug,
-                'scope' => 'global',
-                'tenant_id' => null,
-                'application_id' => null,
-                'is_active' => true,
-                'is_system' => false,
-            ]);
+            $permission = Permission::query()->where('slug', $slug)->first();
+            if ($permission === null) {
+                $permission = Permission::factory()->create([
+                    'slug' => $slug,
+                    'scope' => 'global',
+                    'tenant_id' => null,
+                    'application_id' => null,
+                    'is_active' => true,
+                    'is_system' => false,
+                ]);
+            }
             $user->permissions()->attach($permission->id, [
                 'assigned_at' => now(),
                 'assigned_by' => $user->id,
