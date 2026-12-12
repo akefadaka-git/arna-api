@@ -6,25 +6,10 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/build-vendor-php83.yml"
-      - "app/**"
-      - "arna_core/**"
-      - "bootstrap/**"
-      - "config/**"
-      - "database/**"
-      - "public/**"
-      - "resources/**"
-      - "routes/**"
-      - "scripts/**"
-      - "artisan"
       - "composer.json"
       - "composer.lock"
       - ".env.example"
-  pull_request:
-    branches: [main]
-    paths:
-      - ".github/workflows/build-vendor-php83.yml"
-      - "composer.json"
-      - "composer.lock"
+      - "artisan"
       - "app/**"
       - "arna_core/**"
       - "bootstrap/**"
@@ -35,7 +20,7 @@ on:
       - "resources/**"
       - "routes/**"
       - "scripts/**"
-  push:
+  pull_request:
     branches: [main]
     paths:
       - ".github/workflows/build-vendor-php83.yml"
