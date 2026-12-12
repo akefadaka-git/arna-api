@@ -11,6 +11,7 @@ on:
       - "database/migrations/2026_12_12_000002_create_platform_provider_adapters_and_health_checks.php"
       - "database/seeders/Data/PermissionCatalogue.php"
       - "routes/api.php"
+      - "routes/console.php"
       - "tests/Feature/AdminPlatformProviderAdapterTest.php"
       - "app/Http/Controllers/Admin/PlatformIntegrationRegistryController.php"
       - "database/migrations/2026_12_12_000001_create_platform_integrations_table.php"
@@ -96,6 +97,7 @@ jobs:
           php -l database/migrations/2026_12_12_000002_create_platform_provider_adapters_and_health_checks.php
           php -l database/seeders/Data/PermissionCatalogue.php
           php -l routes/api.php
+          php -l routes/console.php
           php -l tests/Feature/AdminPlatformProviderAdapterTest.php
           php -l tests/Feature/AdminPlatformIntegrationRegistryTest.php
           php -l app/Jobs/RunProviderHealthCheck.php
