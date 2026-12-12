@@ -1,0 +1,104 @@
+name: Operations safe rebase runner
+on:
+  push:
+    branches:
+      - ops/rebase-runner-2026-12-12
+    paths:
+      - .github/workflows/ops-rebase-runner.yml
+permissions:
+  contents: write
+concurrency:
+  group: ops-safe-rebase-runner
+  cancel-in-progress: false
+jobs:
+  rebase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SOURCE_BRANCH: feat/provider-health-scheduler-2026-12-12
+      TARGET_BRANCH: feat/admin-platform-readonly-foundation-2026-12-12
+      EXPECTED_SOURCE_SHA: e736e8d729a83b2a9071994177ba2d4e24f86c28
+      EXPECTED_TARGET_SHA: 443cdaed5bfbf0b48d61dea6480e499f214825d2
+    steps:
+      - name: Checkout runner branch with full history
+        uses: actions/checkout@v4
+        with:
+          ref: ops/rebase-runner-2026-12-12
+          fetch-depth: 0
+      - name: Fetch and assert exact source and target refs
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$SOURCE_BRANCH" "$TARGET_BRANCH"
+          source_sha="$(git rev-parse "origin/$SOURCE_BRANCH")"
+          target_sha="$(git rev-parse "origin/$TARGET_BRANCH")"
+          echo "Expected source: $EXPECTED_SOURCE_SHA"
+          echo "Actual source:   $source_sha"
+          echo "Expected target: $EXPECTED_TARGET_SHA"
+          echo "Actual target:   $target_sha"
+          test "$source_sha" = "$EXPECTED_SOURCE_SHA"
+          test "$target_sha" = "$EXPECTED_TARGET_SHA"
+          echo "SOURCE_SHA=$source_sha" >> "$GITHUB_ENV"
+          echo "TARGET_SHA=$target_sha" >> "$GITHUB_ENV"
+      - name: Configure Git identity and rebase
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$SOURCE_BRANCH" "origin/$SOURCE_BRANCH"
+          if ! git rebase --rebase-merges "origin/$TARGET_BRANCH"; then
+            {
+              echo "## Rebase conflict evidence"
+              echo "- Source: $SOURCE_SHA"
+              echo "- Target: $TARGET_SHA"
+              echo "- Unmerged paths:"
+              git diff --name-only --diff-filter=U || true
+              echo
+              echo "- Conflict hunks:"
+              git diff --cc || true
+            } >> "$GITHUB_STEP_SUMMARY"
+            git rebase --abort || true
+            exit 1
+          fi
+          git diff --check
+          echo "CANDIDATE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+      - name: Validate dependencies and security audit
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --no-interaction --prefer-dist --no-progress
+          composer show --locked laravel/pint
+          composer audit --format=plain
+      - name: PHP syntax lint
+        run: find app arna_core routes database tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Full hermetic PHPUnit regression
+        run: php artisan test
+      - name: Assert exact rebased ancestry and publish with lease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          echo "Rebased candidate: $actual"
+          echo "Target foundation: $TARGET_SHA"
+          test "$actual" = "$CANDIDATE_SHA"
+          git merge-base --is-ancestor "$TARGET_SHA" HEAD
+          git push --force-with-lease="refs/heads/$SOURCE_BRANCH:$SOURCE_SHA" origin "HEAD:refs/heads/$SOURCE_BRANCH"
+          {
+            echo "## Safe rebase published"
+            echo "- Source before rebase: $SOURCE_SHA"
+            echo "- Target foundation: $TARGET_SHA"
+            echo "- New exact head: $actual"
+            echo "- Composer audit: passed"
+            echo "- PHP lint: passed"
+            echo "- PHPUnit: passed"
+          } >> "$GITHUB_STEP_SUMMARY"
