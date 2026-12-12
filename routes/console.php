@@ -566,4 +566,8 @@ Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com
     $this->error('The password recovery request could not be completed (' . (string) $status . '). No password was changed.');
     return self::FAILURE;
 })->purpose('Send or explicitly display a single-use password recovery link for an active administrator account');
-\n// Provider health monitoring is opt-in per integration; these bounded commands\n// only enqueue due checks and reconcile stale state. Queue workers execute probes.\nSchedule::command('provider-health:dispatch-due')->everyMinute()->withoutOverlapping();\nSchedule::command('provider-health:mark-stale')->everyMinute()->withoutOverlapping();\n
+
+// Provider health monitoring is opt-in per integration; these bounded commands
+// only enqueue due checks and reconcile stale state. Queue workers execute probes.
+Schedule::command('provider-health:dispatch-due')->everyMinute()->withoutOverlapping();
+Schedule::command('provider-health:mark-stale')->everyMinute()->withoutOverlapping();
