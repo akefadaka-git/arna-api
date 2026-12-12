@@ -208,6 +208,7 @@ for domain in ("api/loans", "api/governance"):
         if domain == "api/governance" and path is not None and path.name == "GovernanceElectionCandidateController.php":
             service_source = read_text(ROOT / "arna_core/src/Domains/Governance/Services/GovernanceElectionCandidateService.php")
             service_method = {
+                "mine": "listMyCandidacies",
                 "submitNomination": "submitNomination",
                 "withdrawNomination": "withdrawNomination",
                 "correctNomination": "correctNomination",
@@ -215,7 +216,21 @@ for domain in ("api/loans", "api/governance"):
                 "declarations": "recordDeclarations",
             }.get(method)
             service_body = method_body(service_source, service_method) if service_method else ""
-            if method == "submitNomination":
+            if method == "mine":
+                # Authenticated shareholder self-service is authorized by a
+                # canonical Person-to-user link plus active tenant access.
+                # Verify the service scopes both the identity lookup and
+                # candidacy query to that resolved Person, rather than
+                # requiring a staff-election permission for private data.
+                module2_service_guard = (
+                    "where('person.user_id', (int) $actor->getAuthIdentifier())" in service_body
+                    and "where('access.tenant_id', '=', $tenantId)" in service_body
+                    and "where('access.status', '=', 'active')" in service_body
+                    and "where('person.status', 'active')" in service_body
+                    and "where('person_id', $personId)" in service_body
+                    and "count() !== 1" in service_body
+                )
+            elif method == "submitNomination":
                 module2_service_guard = (
                     "resolveNominator($tenantId, $actor)" in service_body
                     and "person_tenant_accesses" in service_body
