@@ -15,7 +15,7 @@ on:
       - "database/migrations/2026_12_12_000001_create_platform_integrations_table.php"
       - "tests/Feature/AdminPlatformIntegrationRegistryTest.php"
       - "app/Http/Controllers/Admin/PlatformIntegrationInventoryController.php"
-      - "tests/Feature/AdminPlatformIntegrationInventoryTest.php"
+      - "tests/Feature/AdminPlatformIntegrationInventoryTest.php"\n      - "app/Jobs/RunProviderHealthCheck.php"\n      - "app/Console/Commands/DispatchDueProviderHealthChecks.php"\n      - "app/Console/Commands/MarkStaleProviderHealthChecks.php"\n      - "database/migrations/2026_12_12_000003_add_scheduled_provider_health_monitoring.php"\n      - "tests/Feature/AdminProviderHealthMonitoringTest.php"
 
 permissions:
   contents: read
