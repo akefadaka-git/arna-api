@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 final class TenantIntegrationOperationsTest extends TestCase
@@ -74,6 +75,60 @@ final class TenantIntegrationOperationsTest extends TestCase
             'resource_type' => 'tenant_integration_operations',
             'resource_id' => (string) $deliveryId,
         ]);
+    }
+
+    public function test_parent_platform_suspension_blocks_connection_activation_webhook_approval_and_delivery_work(): void
+    {
+        [$user, $tenant] = array_slice($this->userWithPermissions(), 0, 2);
+        $integrationId = (int) DB::table('platform_integrations')->insertGetId([
+            'integration_key' => 'parent-lifecycle.provider.' . uniqid(),
+            'provider_key' => 'parent-lifecycle.provider', 'name' => 'Parent Lifecycle Provider',
+            'category' => 'external_provider', 'environment' => 'production',
+            'lifecycle_state' => 'active', 'health_state' => 'not_observed',
+            'evidence_state' => 'registration_only', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->actingAs($user, 'sanctum')->withHeader('X-Tenant-ID', (string) $tenant->id);
+        $draftConnection = $this->postJson('/api/tenant/integrations/connections', [
+            'integration_id' => $integrationId, 'connection_key' => 'parent.lifecycle.draft',
+            'display_name' => 'Parent Lifecycle Draft', 'credential_reference' => 'vault://tenant/lifecycle',
+        ])->assertCreated()->json('data.id');
+
+        $activeConnectionId = $this->activeConnection($user, $tenant);
+        $webhookId = (int) $this->postJson('/api/tenant/integrations/webhooks', [
+            'connection_id' => $activeConnectionId, 'webhook_key' => 'parent.lifecycle.hook',
+            'event_type' => 'parent.lifecycle.event', 'endpoint_path' => '/hooks/parent-lifecycle',
+            'signing_secret_reference' => 'vault://tenant/lifecycle/webhook',
+        ])->assertCreated()->json('data.id');
+        $this->postJson("/api/tenant/integrations/webhooks/{$webhookId}/approve")->assertOk();
+
+        $recorder = app(TenantIntegrationDeliveryRecorder::class);
+        $deliveryId = $recorder->recordQueued($tenant->id, $activeConnectionId, $webhookId,
+            'parent-lifecycle-delivery-001', 'parent.lifecycle.event', hash('sha256', 'payload'));
+        $activeParentId = (int) DB::table('tenant_integration_connections')
+            ->where('id', $activeConnectionId)->value('integration_id');
+        DB::table('platform_integrations')->whereIn('id', [$integrationId, $activeParentId])
+            ->update(['lifecycle_state' => 'suspended']);
+
+        $this->postJson("/api/tenant/integrations/connections/{$draftConnection}/activate")->assertUnprocessable();
+        $this->postJson("/api/tenant/integrations/webhooks/{$webhookId}/approve")->assertUnprocessable();
+        $this->postJson("/api/tenant/integrations/deliveries/{$deliveryId}/retry", [],
+            ['Idempotency-Key' => 'parent-lifecycle-retry-001'])->assertUnprocessable();
+
+        try {
+            $recorder->recordQueued($tenant->id, $activeConnectionId, $webhookId,
+                'parent-lifecycle-delivery-002', 'parent.lifecycle.event', hash('sha256', 'payload-2'));
+            $this->fail('Queueing must fail when the parent platform integration is suspended.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+
+        try {
+            $recorder->recordAttempt($tenant->id, $deliveryId, 'failed', 503, 50, 'PARENT_SUSPENDED');
+            $this->fail('Attempt recording must fail when the parent platform integration is suspended.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
     }
 
     public function test_tenant_webhook_and_delivery_permissions_are_separate_and_explicit(): void
