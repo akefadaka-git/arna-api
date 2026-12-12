@@ -162,7 +162,7 @@ final class AdminMonitoringService
     {
         $this->alert($id);
         return DB::table('monitoring_alert_events')->where('tenant_id', $this->tenantId())
-            ->where('alert_id', $id)->orderBy('occurred_at')->get()->all();
+            ->where('alert_id', $id)->orderBy('sequence_number')->get()->all();
     }
 
     public function transition(string $id, string $target, int $actorId, ?string $reason): object
