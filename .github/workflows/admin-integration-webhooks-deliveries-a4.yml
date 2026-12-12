@@ -14,6 +14,10 @@ on:
       - "tests/Feature/AdminPlatformIntegrationOperationsTest.php"
       - "tests/Feature/TenantIntegrationConnectionTest.php"
       - "app/Http/Controllers/Admin/TenantIntegrationConnectionController.php"
+      - "app/Http/Controllers/Admin/TenantIntegrationOperationsController.php"
+      - "app/Services/Admin/TenantIntegrationDeliveryRecorder.php"
+      - "database/migrations/2026_12_12_000005_create_tenant_integration_webhooks_and_deliveries.php"
+      - "tests/Feature/TenantIntegrationOperationsTest.php"
       - "database/migrations/2026_12_12_000004_create_tenant_integration_connections.php"
       - "app/Http/Controllers/Admin/PlatformIntegrationRegistryController.php"
       - "app/Http/Controllers/Admin/PlatformProviderAdapterController.php"
@@ -90,6 +94,10 @@ jobs:
         run: |
           php -l app/Http/Controllers/Admin/PlatformIntegrationOperationsController.php
           php -l app/Http/Controllers/Admin/TenantIntegrationConnectionController.php
+          php -l app/Http/Controllers/Admin/TenantIntegrationOperationsController.php
+          php -l app/Services/Admin/TenantIntegrationDeliveryRecorder.php
+          php -l database/migrations/2026_12_12_000005_create_tenant_integration_webhooks_and_deliveries.php
+          php -l tests/Feature/TenantIntegrationOperationsTest.php
           php -l database/migrations/2026_12_12_000004_create_tenant_integration_connections.php
           php -l tests/Feature/TenantIntegrationConnectionTest.php
           php -l app/Services/Admin/PlatformIntegrationDeliveryRecorder.php
@@ -100,7 +108,7 @@ jobs:
       - name: Run clean MySQL migrations
         run: php artisan migrate:fresh --force
       - name: Run Integration Center MySQL feature tests
-        run: php artisan test --stop-on-failure --display-errors tests/Feature/TenantIntegrationConnectionTest.php tests/Feature/AdminPlatformIntegrationOperationsTest.php tests/Feature/AdminPlatformIntegrationRegistryTest.php tests/Feature/AdminPlatformIntegrationInventoryTest.php tests/Feature/AdminPlatformProviderAdapterTest.php
+        run: php artisan test --stop-on-failure --display-errors tests/Feature/TenantIntegrationConnectionTest.php tests/Feature/TenantIntegrationOperationsTest.php tests/Feature/AdminPlatformIntegrationOperationsTest.php tests/Feature/AdminPlatformIntegrationRegistryTest.php tests/Feature/AdminPlatformIntegrationInventoryTest.php tests/Feature/AdminPlatformProviderAdapterTest.php
       - name: Run full PHPUnit regression suite on isolated SQLite
         env:
           DB_CONNECTION: sqlite
