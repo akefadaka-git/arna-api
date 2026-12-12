@@ -43,7 +43,7 @@ return new class extends Migration
             $table->char('evidence_sha256', 64)->nullable();
             $table->timestamp('checked_at')->index();
             $table->timestamps();
-            $table->index(['integration_id', 'checked_at']);
+            $table->index(['integration_id', 'checked_at'], 'pihc_integration_checked_idx');
         });
     }
 
