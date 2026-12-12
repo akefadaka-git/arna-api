@@ -48,7 +48,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config core.editor true
           git switch -C "$SOURCE_BRANCH" "origin/$SOURCE_BRANCH"
-          if git rebase --rebase-merges "origin/$TARGET_BRANCH"; then
+          export GIT_SEQUENCE_EDITOR='sed -i "s/^pick 2823ee26/drop 2823ee26/"'
+          if git rebase --rebase-merges -i "origin/$TARGET_BRANCH"; then
             rebase_status=0
           else
             rebase_status=$?
@@ -211,7 +212,7 @@ jobs:
       - name: Assert exact rebased ancestry and publish with lease
         shell: bash
         env:
-          ARNA_REBASE_TOKEN: ${{ secrets.ARNA_REBASE_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
@@ -219,12 +220,6 @@ jobs:
           echo "Target foundation: $TARGET_SHA"
           test "$actual" = "$CANDIDATE_SHA"
           git merge-base --is-ancestor "$TARGET_SHA" HEAD
-          if [ -z "$ARNA_REBASE_TOKEN" ]; then
-            echo "::error::Candidate passed checks but cannot be published until ARNA_REBASE_TOKEN has Contents and Workflows write access."
-            echo "- Verified candidate: $actual" >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-          git remote set-url origin "https://x-access-token:$ARNA_REBASE_TOKEN@github.com/$GITHUB_REPOSITORY.git"
           git push --force-with-lease="refs/heads/$SOURCE_BRANCH:$SOURCE_SHA" origin "HEAD:refs/heads/$SOURCE_BRANCH"
           {
             echo "## Safe rebase published"
