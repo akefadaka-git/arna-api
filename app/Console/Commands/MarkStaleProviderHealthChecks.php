@@ -20,7 +20,8 @@ final class MarkStaleProviderHealthChecks extends Command
             ->where('health_state', '<>', 'stale')->orderBy('id')->limit(200)->get();
         $count = 0;
         foreach ($rows as $candidate) {
-            DB::transaction(function () use ($candidate, &$count): void {
+            $alertId = null;
+            DB::transaction(function () use ($candidate, &$count, &$alertId): void {
                 $row = DB::table('platform_integrations')->where('id', $candidate->id)->lockForUpdate()->first();
                 if (!$row || !(bool) $row->monitoring_enabled || $row->health_state === 'stale'
                     || !$row->next_health_check_at) return;
@@ -38,12 +39,23 @@ final class MarkStaleProviderHealthChecks extends Command
                 ]);
                 $key = 'state:stale';
                 $alert = DB::table('platform_integration_health_alerts')->where('integration_id', $row->id)->where('alert_key', $key)->first();
-                if (!$alert) DB::table('platform_integration_health_alerts')->insert([
-                    'integration_id' => $row->id, 'alert_key' => $key, 'state' => 'stale', 'severity' => 'warning',
-                    'occurrence_count' => 1, 'first_seen_at' => $at, 'last_seen_at' => $at, 'created_at' => $at, 'updated_at' => $at,
-                ]);
+                if (!$alert) {
+                    $alertId = DB::table('platform_integration_health_alerts')->insertGetId([
+                        'integration_id' => $row->id, 'alert_key' => $key, 'state' => 'stale', 'severity' => 'warning',
+                        'occurrence_count' => 1, 'first_seen_at' => $at, 'last_seen_at' => $at, 'created_at' => $at, 'updated_at' => $at,
+                    ]);
+                } else {
+                    $alertId = (int) $alert->id;
+                    DB::table('platform_integration_health_alerts')->where('id', $alert->id)->update([
+                        'occurrence_count' => (int) $alert->occurrence_count + 1,
+                        'last_seen_at' => $at, 'resolved_at' => null, 'updated_at' => $at,
+                    ]);
+                }
                 $count++;
             });
+            if ($alertId !== null) {
+                DeliverProviderHealthAlertNotifications::dispatch($alertId)->afterCommit();
+            }
         }
         $this->info("Marked {$count} provider integration(s) stale.");
         return self::SUCCESS;
