@@ -121,6 +121,11 @@ final class TenantIntegrationConnectionController extends Controller
             if ($row->lifecycle_state !== 'draft') {
                 throw ValidationException::withMessages(['lifecycle_state' => 'Only draft connections can be activated.']);
             }
+            $integration = DB::table('platform_integrations')->where('id', $row->integration_id)
+                ->where('lifecycle_state', 'active')->whereNull('deleted_at')->lockForUpdate()->first();
+            if ($integration === null) {
+                throw ValidationException::withMessages(['integration_id' => 'The parent platform integration must remain active before a tenant connection can be activated.']);
+            }
             if ($row->credential_reference === null) {
                 throw ValidationException::withMessages(['credential_reference' => 'A secret-manager reference is required before activation.']);
             }
