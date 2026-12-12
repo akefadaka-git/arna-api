@@ -99,6 +99,9 @@ final class PlatformIntegrationOperationsController extends Controller
             if ($webhook->lifecycle_state !== 'draft' || $integration === null || $integration->lifecycle_state !== 'active') {
                 throw ValidationException::withMessages(['lifecycle_state' => 'Only draft webhooks attached to active integrations can be approved.']);
             }
+            if ($webhook->signing_secret_reference === null) {
+                throw ValidationException::withMessages(['signing_secret_reference' => 'A secret-manager reference is required before webhook activation.']);
+            }
             DB::table('platform_integration_webhooks')->where('id', $id)->update([
                 'lifecycle_state' => 'active', 'approved_by' => $request->user()->id,
                 'approved_at' => now(), 'updated_at' => now(),
@@ -192,11 +195,17 @@ final class PlatformIntegrationOperationsController extends Controller
                 'requested_by' => $request->user()->id, 'state' => 'queued',
                 'requested_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
+            if ($delivery->status === 'dead_letter' && (int) $delivery->max_attempts >= 20) {
+                throw ValidationException::withMessages(['max_attempts' => 'The maximum manual retry allowance has been reached.']);
+            }
+            $newMaxAttempts = (int) $delivery->max_attempts + ($delivery->status === 'dead_letter' ? 1 : 0);
             DB::table('platform_integration_deliveries')->where('id', $id)->update([
-                'status' => 'retry_queued', 'next_attempt_at' => now(), 'updated_at' => now(),
+                'status' => 'retry_queued', 'next_attempt_at' => now(),
+                'max_attempts' => $newMaxAttempts, 'updated_at' => now(),
             ]);
             $this->audit($audit, $request, 'platform.integration_delivery.retry_queued', $id,
-                ['status' => $delivery->status], ['status' => 'retry_queued', 'retry_request_id' => $retryId, 'idempotency_key_sha256' => hash('sha256', $key)]);
+                ['status' => $delivery->status, 'max_attempts' => (int) $delivery->max_attempts],
+                ['status' => 'retry_queued', 'max_attempts' => $newMaxAttempts, 'retry_request_id' => $retryId, 'idempotency_key_sha256' => hash('sha256', $key)]);
             return ['id' => $retryId, 'state' => 'queued', 'duplicate' => false];
         });
 
