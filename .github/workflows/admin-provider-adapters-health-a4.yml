@@ -98,6 +98,11 @@ jobs:
           php -l routes/api.php
           php -l tests/Feature/AdminPlatformProviderAdapterTest.php
           php -l tests/Feature/AdminPlatformIntegrationRegistryTest.php
+          php -l app/Jobs/RunProviderHealthCheck.php
+          php -l app/Console/Commands/DispatchDueProviderHealthChecks.php
+          php -l app/Console/Commands/MarkStaleProviderHealthChecks.php
+          php -l database/migrations/2026_12_12_000003_add_scheduled_provider_health_monitoring.php
+          php -l tests/Feature/AdminProviderHealthMonitoringTest.php
       - name: Run clean MySQL migrations
         run: php artisan migrate:fresh --force
       - name: Run provider adapter, health evidence and registry tests on MySQL
