@@ -1061,7 +1061,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->name('integrations.registry.adapter.attach');
 
         Route::post('/integrations/registry/{id}/health-checks', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'runHealthCheck'])
-            ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.health_check')
             ->name('integrations.registry.health-checks.run');
 
         Route::get('/integrations/registry/{id}/health-checks', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'checks'])
