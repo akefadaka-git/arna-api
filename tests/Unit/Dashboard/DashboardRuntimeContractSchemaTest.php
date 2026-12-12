@@ -11,7 +11,7 @@ final class DashboardRuntimeContractSchemaTest extends TestCase
 {
     private function contract(string $file): array
     {
-        $path = base_path('arna_core/src/Dashboard/Contracts/'.$file);
+        $path = dirname(__DIR__, 3).'/arna_core/src/Dashboard/Contracts/'.$file;
         self::assertFileExists($path);
         $decoded = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
         self::assertIsArray($decoded);
