@@ -55,7 +55,7 @@ final class MarkStaleProviderHealthChecks extends Command
                 $count++;
             });
             if ($alertId !== null) {
-                DeliverProviderHealthAlertNotifications::dispatch($alertId)->afterCommit();
+                DeliverProviderHealthAlertNotifications::dispatch($alertId, $at->toIso8601String())->afterCommit();
             }
         }
         $this->info("Marked {$count} provider integration(s) stale.");
