@@ -1,0 +1,115 @@
+name: ARNA Admin Integration Center exact-SHA verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/admin-integration-center-api-2026-12-12
+      - feat/admin-platform-readonly-foundation-2026-12-12
+    paths:
+      - ".github/workflows/admin-integration-center-a4.yml"
+      - "app/Http/Controllers/Admin/PlatformIntegrationInventoryController.php"
+      - "config/admin_integrations.php"
+      - "database/seeders/Data/PermissionCatalogue.php"
+      - "routes/api.php"
+      - "tests/Feature/AdminPlatformIntegrationInventoryTest.php"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-admin-integration-center-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify exact commit with PHP 8.3 and MySQL 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_integration_center_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_integration_center_test
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      TARGET_SHA: ${{ github.sha }}
+    steps:
+      - name: Check out exact target SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Assert exact SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          echo "Verified exact SHA: $actual" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pdo_mysql, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate and install locked dependencies
+        run: |
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+
+      - name: Lint changed PHP sources
+        run: |
+          php -l app/Http/Controllers/Admin/PlatformIntegrationInventoryController.php
+          php -l config/admin_integrations.php
+          php -l database/seeders/Data/PermissionCatalogue.php
+          php -l routes/api.php
+          php -l tests/Feature/AdminPlatformIntegrationInventoryTest.php
+
+      - name: Run clean MySQL migrations
+        run: php artisan migrate:fresh --force
+
+      - name: Run integration inventory authorization and projection tests on MySQL
+        run: php artisan test --stop-on-failure --display-errors tests/Feature/AdminPlatformIntegrationInventoryTest.php
+
+      - name: Run full PHPUnit regression suite on isolated SQLite
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ":memory:"
+        run: php artisan test --configuration=phpunit.xml --stop-on-failure --display-errors --exclude-group=isolated-shareholder-migration --exclude-group=isolated-finance-mysql
+
+      - name: Record exact-SHA verification
+        if: always()
+        run: |
+          {
+            echo "## ARNA Admin Integration Center exact-SHA verification"
+            echo "- Requested SHA: $TARGET_SHA"
+            echo "- Checked out SHA: $(git rev-parse HEAD 2>/dev/null || echo unavailable)"
+            echo "- PHP: $(php -v | head -n 1 2>/dev/null || echo unavailable)"
+          } >> "$GITHUB_STEP_SUMMARY"
