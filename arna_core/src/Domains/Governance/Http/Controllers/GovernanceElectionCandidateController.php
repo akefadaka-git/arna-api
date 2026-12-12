@@ -12,6 +12,12 @@ use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCandidateS
 
 final class GovernanceElectionCandidateController extends Controller
 {
+    public function showWindow(Request $request, int $election, GovernanceElectionCandidateService $service): JsonResponse
+    {
+        $window = $service->getNominationWindow($this->tenantId(), $election, $this->actor($request));
+        return response()->json(['success' => true, 'data' => $window]);
+    }
+
     public function configureWindow(Request $request, int $election, GovernanceElectionCandidateService $service): JsonResponse
     {
         $data = $request->validate([

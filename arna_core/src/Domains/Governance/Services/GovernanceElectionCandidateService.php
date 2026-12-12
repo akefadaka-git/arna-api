@@ -176,6 +176,17 @@ final class GovernanceElectionCandidateService
         });
     }
 
+    public function getNominationWindow(int $tenantId, int $electionId, User $actor): ?GovernanceElectionNominationWindow
+    {
+        $this->authorize($actor, $tenantId, 'governance.election.view');
+        GovernanceElection::query()->forTenant($tenantId)->whereKey($electionId)->firstOrFail();
+
+        return GovernanceElectionNominationWindow::query()
+            ->where('tenant_id', $tenantId)
+            ->where('election_id', $electionId)
+            ->first();
+    }
+
     public function submitNomination(
         int $tenantId,
         int $electionId,
