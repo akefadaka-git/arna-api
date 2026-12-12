@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/admin-integration-webhooks-deliveries-2026-12-12
+      - fix/tenant-integration-parent-lifecycle-2026-12-12
     paths:
       - ".github/workflows/admin-integration-webhooks-deliveries-a4.yml"
       - "app/Http/Controllers/Admin/PlatformIntegrationOperationsController.php"
