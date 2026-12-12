@@ -55,7 +55,7 @@ jobs:
           EVENT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          target="\${PR_HEAD_SHA:-$EVENT_SHA}"
+          target="${PR_HEAD_SHA:-$EVENT_SHA}"
           [[ "$target" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid source SHA"; exit 1; }
           echo "sha=$target" >> "$GITHUB_OUTPUT"
 
