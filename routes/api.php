@@ -1043,6 +1043,30 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::post('/integrations/registry/{id}/retire', [\App\Http\Controllers\Admin\PlatformIntegrationRegistryController::class, 'retire'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
             ->name('integrations.registry.retire');
+
+        Route::get('/integrations/adapters', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'index'])
+            ->middleware('auth.permission:platform.integrations.read')
+            ->name('integrations.adapters.index');
+
+        Route::post('/integrations/adapters', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'store'])
+            ->middleware('auth.permission:platform.integrations.manage')
+            ->name('integrations.adapters.store');
+
+        Route::post('/integrations/adapters/{id}/approve', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'approve'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.approve')
+            ->name('integrations.adapters.approve');
+
+        Route::post('/integrations/registry/{id}/adapter', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'attach'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
+            ->name('integrations.registry.adapter.attach');
+
+        Route::post('/integrations/registry/{id}/health-checks', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'runHealthCheck'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
+            ->name('integrations.registry.health-checks.run');
+
+        Route::get('/integrations/registry/{id}/health-checks', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'checks'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.read')
+            ->name('integrations.registry.health-checks.index');
     });
 
 Route::fallback(static function (): never {
