@@ -62,9 +62,10 @@ jobs:
                git grep -Fq "PlatformApplicationsController::class" HEAD; then
               duplicate_routes=true
             fi
-            if [[ "$conflict_commit" == "5ee44765" || "$conflict_commit" == "5ee44765"* ]] &&
-               [[ "$unmerged_paths" == "database/seeders/Data/PermissionCatalogue.php" ]] &&
+            permission_numstat="$(git diff-tree --no-commit-id --numstat -r "$conflict_commit")"
+            if [[ "$unmerged_paths" == "database/seeders/Data/PermissionCatalogue.php" ]] &&
                [[ "$changed_paths" == "database/seeders/Data/PermissionCatalogue.php" ]] &&
+               [[ "$permission_numstat" == $'2\t0\tdatabase/seeders/Data/PermissionCatalogue.php' ]] &&
                git grep -Fq "platform.overview.read" HEAD &&
                git grep -Fq "platform.applications.read" HEAD; then
               duplicate_permissions=true
