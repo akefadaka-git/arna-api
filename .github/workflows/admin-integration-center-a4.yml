@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/admin-integration-center-api-2026-12-12
+      - feat/admin-platform-readonly-foundation-2026-12-12
     paths:
       - ".github/workflows/admin-integration-center-a4.yml"
       - "app/Http/Controllers/Admin/PlatformIntegrationInventoryController.php"
