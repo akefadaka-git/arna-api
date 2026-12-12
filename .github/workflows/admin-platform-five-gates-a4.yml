@@ -1,0 +1,168 @@
+name: ARNA Admin five-gate exact-SHA verification
+
+on:
+  push:
+    branches:
+      - feat/admin-platform-readonly-foundation-2026-12-12
+    paths:
+      - ".github/workflows/admin-platform-five-gates-a4.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-admin-five-gates-${ github.sha }
+  cancel-in-progress: false
+
+jobs:
+  admin-a4:
+    name: "${ matrix.gate } — PHP 8.3 / MySQL 8"
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - gate: domain-inventory
+            database: arna_domain_inventory_test
+            tests: tests/Feature/AdminPlatformDomainInventoryTest.php
+          - gate: integration-center
+            database: arna_integration_center_test
+            tests: tests/Feature/AdminPlatformIntegrationInventoryTest.php
+          - gate: integration-lifecycle
+            database: arna_integration_lifecycle_test
+            tests: tests/Feature/AdminPlatformIntegrationRegistryTest.php tests/Feature/AdminPlatformIntegrationInventoryTest.php
+          - gate: webhooks-deliveries
+            database: arna_integration_deliveries_test
+            tests: tests/Feature/AdminPlatformIntegrationOperationsTest.php tests/Feature/TenantIntegrationConnectionTest.php tests/Feature/TenantIntegrationOperationsTest.php
+          - gate: provider-adapters-health
+            database: arna_provider_adapters_test
+            tests: tests/Feature/AdminPlatformProviderAdapterTest.php tests/Feature/AdminPlatformIntegrationRegistryTest.php tests/Feature/AdminPlatformIntegrationInventoryTest.php
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: ${ matrix.database }
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: ${ matrix.database }
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      TARGET_SHA: ${ github.sha }
+      TEST_FILES: ${ matrix.tests }
+    steps:
+      - name: Check out exact target SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${ env.TARGET_SHA }
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact SHA
+        run: |
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          echo "Verified exact SHA: $TARGET_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pdo_mysql, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install dependencies
+        run: |
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+      - name: Run clean MySQL migrations
+        run: php artisan migrate:fresh --force
+      - name: Run gate-specific MySQL tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          config=".phpunit.admin-a4.mysql.xml"
+          trap 'rm -f "$config"' EXIT
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("phpunit.xml").read_text()
+          replacements = {
+              '<env name="DB_CONNECTION"          value="sqlite" force="true"/>':
+              '<env name="DB_CONNECTION"          value="mysql" force="true"/>',
+              '<env name="DB_DATABASE"            value=":memory:" force="true"/>':
+              '<env name="DB_DATABASE"            value="${ matrix.database }" force="true"/>',
+          }
+          for old, new in replacements.items():
+              if source.count(old) != 1:
+                  raise SystemExit(f"Expected one phpunit.xml entry: {old}")
+              source = source.replace(old, new, 1)
+          Path(".phpunit.admin-a4.mysql.xml").write_text(source)
+          PY
+          read -r -a files <<< "$TEST_FILES"
+          php artisan test --configuration="$config" --stop-on-failure --display-errors "${files[@]}"
+      - name: Record gate evidence
+        if: always()
+        run: |
+          echo "Gate: ${ matrix.gate }" >> "$GITHUB_STEP_SUMMARY"
+          echo "Requested SHA: $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Checked out SHA: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+  full-regression:
+    name: Full hermetic PHPUnit regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      TARGET_SHA: ${ github.sha }
+    steps:
+      - name: Check out exact target SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${ env.TARGET_SHA }
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact SHA
+        run: |
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          echo "Verified exact SHA: $TARGET_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install Composer dependencies
+        run: |
+          touch .env
+          composer install --no-interaction --prefer-dist --no-progress
+      - name: Run full PHPUnit regression
+        run: php artisan test
+      - name: Record regression evidence
+        if: always()
+        run: |
+          echo "Requested SHA: $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Checked out SHA: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
