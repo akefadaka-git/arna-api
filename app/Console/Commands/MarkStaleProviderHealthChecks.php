@@ -22,7 +22,8 @@ final class MarkStaleProviderHealthChecks extends Command
         $count = 0;
         foreach ($rows as $candidate) {
             $alertId = null;
-            DB::transaction(function () use ($candidate, &$count, &$alertId): void {
+            $notificationEventAt = null;
+            DB::transaction(function () use ($candidate, &$count, &$alertId, &$notificationEventAt): void {
                 $row = DB::table('platform_integrations')->where('id', $candidate->id)->lockForUpdate()->first();
                 if (!$row || !(bool) $row->monitoring_enabled || $row->health_state === 'stale'
                     || !$row->next_health_check_at) return;
@@ -31,7 +32,7 @@ final class MarkStaleProviderHealthChecks extends Command
                     ? Carbon::parse($row->last_health_check_at)->addMinutes($interval * 2)
                     : Carbon::parse($row->next_health_check_at)->addMinutes($interval);
                 if (now()->lt($staleAt)) return;
-                $at = now(); $from = (string) $row->health_state;
+                $at = now(); $notificationEventAt = $at; $from = (string) $row->health_state;
                 DB::table('platform_integrations')->where('id', $row->id)->update(['health_state' => 'stale', 'updated_at' => $at]);
                 DB::table('platform_integration_health_state_history')->insert([
                     'integration_id' => $row->id, 'from_state' => $from, 'to_state' => 'stale',
@@ -55,7 +56,7 @@ final class MarkStaleProviderHealthChecks extends Command
                 $count++;
             });
             if ($alertId !== null) {
-                DeliverProviderHealthAlertNotifications::dispatch($alertId, $at->toIso8601String())->afterCommit();
+                DeliverProviderHealthAlertNotifications::dispatch($alertId, ($notificationEventAt ?? now())->toIso8601String())->afterCommit();
             }
         }
         $this->info("Marked {$count} provider integration(s) stale.");
