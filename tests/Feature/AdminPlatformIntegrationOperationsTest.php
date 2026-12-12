@@ -18,7 +18,7 @@ final class AdminPlatformIntegrationOperationsTest extends TestCase
 
     public function test_webhook_registry_is_persistent_permission_gated_and_secret_redacted(): void
     {
-        $manager = $this->userWith('platform.integrations.manage', 'platform.integrations.webhooks.manage');
+        $manager = $this->userWith('platform.integrations.read', 'platform.integrations.manage', 'platform.integrations.webhooks.manage');
         $approver = $this->userWith('platform.integrations.approve');
         $integrationId = $this->activeIntegration($manager);
 
