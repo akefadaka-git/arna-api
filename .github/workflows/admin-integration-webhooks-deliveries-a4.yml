@@ -1,6 +1,7 @@
 name: ARNA Integration Webhooks and Delivery exact-SHA verification
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feat/admin-integration-webhooks-deliveries-2026-12-12
