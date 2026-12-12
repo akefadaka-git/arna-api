@@ -11,7 +11,7 @@ on:
       - "database/migrations/2026_12_12_000003_create_platform_integration_webhooks_and_deliveries.php"
       - "database/seeders/Data/PermissionCatalogue.php"
       - "routes/api.php"
-      - "tests/Feature/AdminPlatformIntegrationOperationsTest.php"
+      - "tests/Feature/AdminPlatformIntegrationOperationsTest.php"\n      - "tests/Feature/TenantIntegrationConnectionTest.php"\n      - "app/Http/Controllers/Admin/TenantIntegrationConnectionController.php"\n      - "database/migrations/2026_12_12_000004_create_tenant_integration_connections.php"
       - "app/Http/Controllers/Admin/PlatformIntegrationRegistryController.php"
       - "app/Http/Controllers/Admin/PlatformProviderAdapterController.php"
       - "database/migrations/2026_12_12_000001_create_platform_integrations_table.php"
@@ -85,7 +85,7 @@ jobs:
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
       - name: Lint Integration Center API sources
         run: |
-          php -l app/Http/Controllers/Admin/PlatformIntegrationOperationsController.php
+          php -l app/Http/Controllers/Admin/PlatformIntegrationOperationsController.php\n          php -l app/Http/Controllers/Admin/TenantIntegrationConnectionController.php\n          php -l database/migrations/2026_12_12_000004_create_tenant_integration_connections.php\n          php -l tests/Feature/TenantIntegrationConnectionTest.php
           php -l app/Services/Admin/PlatformIntegrationDeliveryRecorder.php
           php -l database/migrations/2026_12_12_000003_create_platform_integration_webhooks_and_deliveries.php
           php -l database/seeders/Data/PermissionCatalogue.php
@@ -94,7 +94,7 @@ jobs:
       - name: Run clean MySQL migrations
         run: php artisan migrate:fresh --force
       - name: Run Integration Center MySQL feature tests
-        run: php artisan test --stop-on-failure --display-errors tests/Feature/AdminPlatformIntegrationOperationsTest.php tests/Feature/AdminPlatformIntegrationRegistryTest.php tests/Feature/AdminPlatformIntegrationInventoryTest.php tests/Feature/AdminPlatformProviderAdapterTest.php
+        run: php artisan test --stop-on-failure --display-errors tests/Feature/TenantIntegrationConnectionTest.php tests/Feature/AdminPlatformIntegrationOperationsTest.php tests/Feature/AdminPlatformIntegrationRegistryTest.php tests/Feature/AdminPlatformIntegrationInventoryTest.php tests/Feature/AdminPlatformProviderAdapterTest.php
       - name: Run full PHPUnit regression suite on isolated SQLite
         env:
           DB_CONNECTION: sqlite
