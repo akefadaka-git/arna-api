@@ -434,7 +434,7 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
             'is_posting_allowed' => true,
             'status' => 'active',
         ]);
-        $sourceId = (int) DB::table('shareholders')->insertGetId([
+        $shareholderId = (int) DB::table('shareholders')->insertGetId([
             'tenant_id' => $tenant->id,
             'shareholder_type' => 'individual',
             'first_name_en' => 'Opening Balance Source',
@@ -442,6 +442,33 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        $shareClassId = (int) DB::table('share_classes')->insertGetId([
+            'code' => 'OB-SOURCE-CLASS',
+            'name_en' => 'Opening balance source class',
+            'par_value' => '1.0000',
+            'currency' => 'ETB',
+            'is_active' => true,
+            'is_treasury_eligible' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $holdingId = (int) DB::table('share_holdings')->insertGetId([
+            'shareholder_id' => $shareholderId,
+            'share_class_id' => $shareClassId,
+            'current_quantity' => '1.0000',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $entryId = (int) DB::table('share_holding_entries')->insertGetId([
+            'share_holding_id' => $holdingId,
+            'entry_type' => 'subscription',
+            'quantity' => '1.0000',
+            'balance_before' => '0.0000',
+            'balance_after' => '1.0000',
+            'occurred_at' => now(),
+            'created_at' => now(),
+        ]);
+        $sourceId = 'share_holding_entry:' . $entryId;
         $mapping = JournalSourceEntityMapping::query()->create([
             'tenant_id' => $tenant->id,
             'legal_entity_id' => $entity->id,
@@ -550,7 +577,7 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
         ];
     }
 
-    private function provenance(int $sourceId, ?int $fileId = null): array
+    private function provenance(string $sourceId, ?int $fileId = null): array
     {
         return [
             'source_record_type' => 'shareholder',
