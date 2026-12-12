@@ -177,14 +177,14 @@ final class AdminProviderHealthMonitoringTest extends TestCase
         Mail::shouldReceive('raw')->twice()->andReturnUsing(function () use (&$calls): void {
             $calls++;
             if ($calls === 1) {
-                throw new \\RuntimeException('first recipient transport unavailable');
+                throw new \RuntimeException('first recipient transport unavailable');
             }
         });
 
         try {
-            (new \\App\\Jobs\\DeliverProviderHealthAlertNotifications($alertId))->handle();
+            (new \App\Jobs\DeliverProviderHealthAlertNotifications($alertId))->handle();
             $this->fail('Expected a retryable transport exception.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertSame('first recipient transport unavailable', $exception->getMessage());
         }
 
@@ -214,14 +214,14 @@ final class AdminProviderHealthMonitoringTest extends TestCase
         ]);
         $this->travelTo(now()->startOfHour()->addMinutes(29)->addSeconds(50));
         Mail::shouldReceive('raw')->twice()
-            ->andThrow(new \\RuntimeException('temporary failure'))
+            ->andThrow(new \RuntimeException('temporary failure'))
             ->andReturn(null);
-        $job = new \\App\\Jobs\\DeliverProviderHealthAlertNotifications($alertId, now()->toIso8601String());
+        $job = new \App\Jobs\DeliverProviderHealthAlertNotifications($alertId, now()->toIso8601String());
 
         try {
             $job->handle();
             $this->fail('Expected the first delivery attempt to be retryable.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertSame('temporary failure', $exception->getMessage());
         }
         $this->travel(61)->seconds();
