@@ -533,7 +533,7 @@ Route::name('api.governance.')->group(static function (): void {
 
     // Module 2 — candidate intake, nomination, consent and human eligibility decisions.
     // Identity-scoped candidate portal read; auth + tenant membership are supplied by the domain middleware.
-    Route::get('/elections/my/candidacies', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceElectionCandidateController::class, 'mine'])
+    Route::get('/elections/my/candidacies', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'mine'])
         ->name('elections.my-candidacies.index');
 
     Route::get('/elections/{election}/nomination-window', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'showWindow'])
