@@ -47,22 +47,31 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C "$SOURCE_BRANCH" "origin/$SOURCE_BRANCH"
-          if ! git rebase --rebase-merges "origin/$TARGET_BRANCH"; then
+          if git rebase --rebase-merges "origin/$TARGET_BRANCH"; then
+            rebase_status=0
+          else
+            rebase_status=$?
+          fi
+          while [[ "$rebase_status" -ne 0 ]]; do
             conflict_commit="$(git rev-parse REBASE_HEAD)"
             duplicate=false
             if [[ "$conflict_commit" == ea12b9cc* ]] &&
                git grep -Fq "PlatformOverviewController::class" HEAD &&
                git grep -Fq "PlatformApplicationsController::class" HEAD; then
-              echo "Verified route commit is already present in #305; skipping duplicate." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "Verified route commit already exists in #305; skipping duplicate $conflict_commit." | tee -a "$GITHUB_STEP_SUMMARY"
               duplicate=true
             elif [[ "$conflict_commit" == 5ee44765* ]] &&
                  git grep -Fq "platform.overview.read" HEAD &&
                  git grep -Fq "platform.applications.read" HEAD; then
-              echo "Verified permission entries are already present in #305; skipping duplicate." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "Verified permission entries already exist in #305; skipping duplicate $conflict_commit." | tee -a "$GITHUB_STEP_SUMMARY"
               duplicate=true
             fi
             if [[ "$duplicate" == true ]]; then
-              git rebase --skip
+              if git rebase --skip; then
+                rebase_status=0
+              else
+                rebase_status=$?
+              fi
             else
               {
                 echo "## Rebase conflict evidence"
@@ -78,7 +87,7 @@ jobs:
               git rebase --abort || true
               exit 1
             fi
-          fi
+          done
           git diff --check
           echo "CANDIDATE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: Set up PHP 8.3
