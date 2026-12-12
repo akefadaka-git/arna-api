@@ -41,6 +41,7 @@ final class MonitoringExecutor
             $now = now();
             $query = DB::table('tenant_monitoring_configurations')
                 ->where('enabled', true)
+                ->where('monitor_key', 'database_connectivity')
                 ->where(function ($q) use ($now): void {
                     $q->where(function ($due) use ($now): void {
                         $due->where('next_check_at', '<=', $now)
