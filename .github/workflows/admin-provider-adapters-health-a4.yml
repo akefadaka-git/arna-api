@@ -5,6 +5,7 @@ on:
     branches:
       - feat/admin-provider-adapters-health-2026-12-12
       - feat/provider-health-scheduler-2026-12-12
+      - feat/provider-health-notification-delivery-2026-12-12
     paths:
       - ".github/workflows/admin-provider-adapters-health-a4.yml"
       - "app/Http/Controllers/Admin/PlatformProviderAdapterController.php"
@@ -23,6 +24,9 @@ on:
       - "app/Console/Commands/MarkStaleProviderHealthChecks.php"
       - "database/migrations/2026_12_12_000003_add_scheduled_provider_health_monitoring.php"
       - "tests/Feature/AdminProviderHealthMonitoringTest.php"
+      - "database/migrations/2026_12_12_000004_create_provider_health_notification_deliveries.php"
+      - "app/Jobs/DeliverProviderHealthAlertNotifications.php"
+      - "config/services.php"
 
 permissions:
   contents: read
@@ -105,6 +109,9 @@ jobs:
           php -l app/Console/Commands/MarkStaleProviderHealthChecks.php
           php -l database/migrations/2026_12_12_000003_add_scheduled_provider_health_monitoring.php
           php -l tests/Feature/AdminProviderHealthMonitoringTest.php
+          php -l database/migrations/2026_12_12_000004_create_provider_health_notification_deliveries.php
+          php -l app/Jobs/DeliverProviderHealthAlertNotifications.php
+          php -l config/services.php
       - name: Run clean MySQL migrations
         run: php artisan migrate:fresh --force
       - name: Run provider adapter, health evidence and registry tests on MySQL

@@ -1072,6 +1072,10 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
             ->name('integrations.registry.monitoring.update');
 
+        Route::get('/integrations/registry/{id}/health-state-history', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'monitoringHistory'])
+            ->whereNumber('id')->middleware('auth.permission:platform.integrations.read')
+            ->name('integrations.registry.health-state-history.index');
+
         Route::get('/integrations/registry/{id}/health-alerts', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'monitoringAlerts'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.read')
             ->name('integrations.registry.health-alerts.index');
