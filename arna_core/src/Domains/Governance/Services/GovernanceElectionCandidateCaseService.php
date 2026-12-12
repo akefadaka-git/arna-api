@@ -236,6 +236,13 @@ final class GovernanceElectionCandidateCaseService
             if (!$candidate) {
                 throw new NotFoundHttpException('Candidate not found in this tenant and election.');
             }
+            $candidateIdentityActive = DB::table('people as p')
+                ->join('person_tenant_accesses as a', function ($join) use ($tenantId): void {
+                    $join->on('a.person_id', '=', 'p.id')->where('a.tenant_id', '=', $tenantId)->where('a.status', '=', 'active');
+                })->where('p.id', (int) $candidate->person_id)->where('p.status', 'active')->whereNull('p.deleted_at')->exists();
+            if (!$candidateIdentityActive) {
+                throw new ConflictHttpException('The candidate no longer has active canonical Person access in this tenant.');
+            }
             $window = DB::table('governance_election_candidate_case_windows')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)->where('case_type', $caseType)
                 ->where('status', 'open')->lockForUpdate()->first();
@@ -366,21 +373,23 @@ final class GovernanceElectionCandidateCaseService
         $member = DB::table('governance_election_committee_members')->where('tenant_id', $tenantId)
             ->where('election_id', $electionId)->where('user_id', (int) $actor->getAuthIdentifier())
             ->where('status', 'active')->first();
-        if (!$member || $member->recused_at !== null) {
-            throw new AuthorizationException('An active, unrecused election committee appointment is required.');
+        if (!$member) {
+            throw new AuthorizationException('An active election committee appointment is required.');
         }
         $candidatePersonId = (int) DB::table('governance_election_candidates')->where('tenant_id', $tenantId)
             ->where('election_id', $electionId)->where('id', $case->candidate_id)->value('person_id');
-        $scope = (string) ($member->recusal_scope ?? '');
-        if ($scope === 'all' || $scope === 'candidate:' . $candidatePersonId
-            || (int) $member->person_id === (int) $case->filer_person_id
-            || (int) $member->person_id === $candidatePersonId
-            || DB::table('governance_election_nomination_submissions')->where('tenant_id', $tenantId)
-                ->where('election_id', $electionId)->where('candidate_id', $case->candidate_id)
-                ->where('nominated_by_shareholder_id', function ($query) use ($tenantId, $member): void {
-                    $query->select('id')->from('shareholders')->where('tenant_id', $tenantId)
-                        ->where('person_id', $member->person_id)->limit(1);
-                })->exists()) {
+        $scope = (string) ($member->recusal_scope ?? 'all');
+        $recusedForCase = $member->recused_at !== null
+            && ($scope === 'all' || $scope === 'candidate:' . $candidatePersonId);
+        $isNominator = DB::table('governance_election_nomination_submissions as n')
+            ->join('shareholders as s', function ($join) use ($tenantId, $member): void {
+                $join->on('s.id', '=', 'n.nominated_by_shareholder_id')
+                    ->where('s.tenant_id', '=', $tenantId)
+                    ->where('s.person_id', '=', (int) $member->person_id);
+            })->where('n.tenant_id', $tenantId)->where('n.election_id', $electionId)
+            ->where('n.candidate_id', $case->candidate_id)->exists();
+        if ($recusedForCase || (int) $member->person_id === (int) $case->filer_person_id
+            || (int) $member->person_id === $candidatePersonId || $isNominator) {
             throw new AuthorizationException('A candidate, filer, nominator or recused committee member cannot review this case.');
         }
     }
