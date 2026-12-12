@@ -107,3 +107,31 @@ A feature slice is accepted only when:
 ## 7. Scope boundary
 
 This document is a contract baseline. It does not authorize production migrations, seeding, deployment, election activation, statutory voter-register approval, production voting, count or certification.
+
+
+## Mandatory A3 functional-delivery gate — no mockups or placeholders
+
+This is a binding implementation requirement, not an aspirational design note.
+
+A screen or workflow MUST NOT be marked implemented, complete, integrated, or ready for acceptance merely because a route, component, static layout, seeded example, hard-coded list, disabled button, or visual demonstration exists.
+
+For each user-visible screen and each action, the implementation PR must provide:
+
+1. **Real data contract:** exact production API method/path, request and response DTO/schema, pagination/filter semantics, and documented error envelope. No guessed endpoints, hard-coded response data, browser-local fake persistence, or test-only API dependencies.
+2. **Complete workflow behavior:** all actions advertised by the screen must execute against the API, validate input, submit the correct payload, handle authorization and validation failures, and refresh/reconcile the persisted server state after success. If the workflow is intentionally read-only, label it read-only and do not imply that it completes adjacent write workflows.
+3. **Backend enforcement:** tenant isolation, server-side permission/policy checks, lifecycle guards, concurrency/version checks, idempotency where duplicate submissions are possible, audit events, and evidence requirements must be enforced by the API. Hiding a control in Vue is not authorization.
+4. **Real persistence:** create/update/decision/transition operations must persist through the domain service and database transaction, with migrations only where necessary. Tests must assert persisted state and rollback/duplicate/concurrency behavior where applicable.
+5. **Operational UI states:** initial/loading, empty, populated, validation errors, permission denied, stale/conflict, server/network failure, retry, and success confirmation. No inert controls or decorative actions.
+6. **Security and privacy:** no secrets or sensitive ballot choices in logs; no identity-to-choice linkage in secret voting; scoped document access; safe uploads; append-only evidence/audit where required.
+7. **Automated evidence:** component/route contract tests plus API feature/domain tests for success, validation, unauthorized/forbidden, tenant isolation, persistence, and negative paths. Browser end-to-end tests must exercise the actual user workflow against the real API contract or a faithful isolated test database, not a visual snapshot alone.
+8. **Exact-SHA CI:** all relevant App and API jobs must pass on the exact PR head SHA. Record both repository SHAs and run IDs. A green unrelated workflow or an earlier SHA does not satisfy this gate.
+9. **Honest status:** use LIVE-READ only for a working API-backed read flow; use LIVE-WRITE only when a persisted write flow passes all gates above; use PARTIAL/API-READY/BLOCKED/MISSING otherwise. Never use "complete" for a read-only slice of a larger workflow.
+10. **Release gate:** no production deployment until independent review of governance authority, electorate validity, ballot secrecy, counting, certification, access control, recovery and auditability is complete. Synthetic voting remains test-only.
+
+### Definition of done per screen
+
+A screen is done only when a user with the correct role can enter it, load actual authorized records, complete every advertised action, see the server-persisted result, recover from expected failures, and the exact-SHA test suite proves both allowed and denied paths. If any advertised action has no verified backend endpoint, either implement and test that backend capability first or omit/disable the action with an explicit unavailable status; never simulate it.
+
+### Current A3.1 boundary
+
+The candidate register increment is a narrow **read-only** list screen. It is not the candidate nomination, candidate detail, consent/declarations, evidence upload, eligibility review, appeal, or candidate-management workflow. Those remain incomplete until each action is wired to verified, authorized, persisted API operations and tested end-to-end.
