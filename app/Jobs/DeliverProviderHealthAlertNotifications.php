@@ -11,6 +11,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
@@ -64,7 +65,7 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
 
             DB::table('platform_integration_health_notification_deliveries')->insertOrIgnore([
                 ...$key,
-                'recipient_address' => $recipient,
+                'recipient_address' => Crypt::encryptString($recipient),
                 'status' => 'queued',
                 'attempt_count' => 0,
                 'available_at' => now(),
@@ -134,8 +135,9 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
             ]);
 
             try {
-                Mail::raw($body, static function ($message) use ($recipient, $subject): void {
-                    $message->to($recipient)->subject($subject);
+                $recipientAddress = Crypt::decryptString((string) $delivery->recipient_address);
+                Mail::raw($body, static function ($message) use ($recipientAddress, $subject): void {
+                    $message->to($recipientAddress)->subject($subject);
                 });
                 DB::table('platform_integration_health_notification_deliveries')
                     ->where('id', $delivery->id)
