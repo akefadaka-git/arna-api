@@ -108,6 +108,9 @@ jobs:
       - name: Run monitoring API authorization and tenant-isolation tests on MySQL
         run: php artisan test --stop-on-failure --display-errors tests/Feature/AdminMonitoringApiContractTest.php tests/Feature/AdminMonitoringExecutorTest.php
 
+      - name: Verify independent MySQL monitoring worker claims
+        run: php artisan test --stop-on-failure --display-errors --filter=two_mysql_workers_skip_a_row_locked_by_the_other_worker tests/Feature/AdminMonitoringExecutorTest.php
+
       - name: Run full PHPUnit regression on isolated SQLite
         env:
           DB_CONNECTION: sqlite
