@@ -1,8 +1,8 @@
 <?php
 
-declare(strict_types=1);
-
 namespace Tests\Feature;
+
+declare(strict_types=1);
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
