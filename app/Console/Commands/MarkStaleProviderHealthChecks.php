@@ -15,8 +15,7 @@ final class MarkStaleProviderHealthChecks extends Command
     public function handle(): int
     {
         $rows = DB::table('platform_integrations')->where('monitoring_enabled', true)
-            ->where('lifecycle_state', 'active')->whereNotNull('last_health_check_at')
-            ->whereNotNull('next_health_check_at')->where('next_health_check_at', '<=', now())
+            ->where('lifecycle_state', 'active')->whereNotNull('next_health_check_at')->where('next_health_check_at', '<=', now())
             ->where('health_state', '<>', 'stale')->orderBy('id')->limit(200)->get();
         $count = 0;
         foreach ($rows as $candidate) {

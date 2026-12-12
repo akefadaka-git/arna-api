@@ -67,6 +67,20 @@ final class AdminProviderHealthMonitoringTest extends TestCase
         $this->assertDatabaseHas('platform_integration_health_alerts', ['integration_id' => $integration, 'state' => 'stale']);
     }
 
+
+    public function test_monitoring_without_a_successful_first_probe_becomes_stale_after_a_missed_interval(): void
+    {
+        $adapter = $this->adapter();
+        $integration = $this->integration($adapter, true);
+        DB::table('platform_integrations')->where('id', $integration)->update([
+            'health_state' => 'unknown', 'last_health_check_at' => null,
+            'next_health_check_at' => now()->subMinutes(16),
+        ]);
+        $this->artisan('provider-health:mark-stale')->assertSuccessful();
+        $this->assertDatabaseHas('platform_integrations', ['id' => $integration, 'health_state' => 'stale']);
+        $this->assertDatabaseHas('platform_integration_health_state_history', ['integration_id' => $integration, 'to_state' => 'stale']);
+    }
+
     private function adapter(): int
     {
         return DB::table('platform_provider_adapters')->insertGetId([
