@@ -125,6 +125,35 @@ final class AdminProviderHealthMonitoringTest extends TestCase
         ]);
     }
 
+
+    public function test_notification_cooldown_is_rolling_across_window_boundaries(): void
+    {
+        config([
+            'services.provider_health_alerts.recipients' => ['ops@example.com'],
+            'services.provider_health_alerts.cooldown_minutes' => 30,
+        ]);
+        $adapter = $this->adapter();
+        $integration = $this->integration($adapter, true);
+        $alertId = DB::table('platform_integration_health_alerts')->insertGetId([
+            'integration_id' => $integration, 'alert_key' => 'state:unhealthy', 'state' => 'unhealthy',
+            'severity' => 'critical', 'occurrence_count' => 1,
+            'first_seen_at' => now(), 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->travelTo(now()->startOfHour()->addMinutes(29)->addSeconds(50));
+        Mail::shouldReceive('raw')->once();
+
+        (new \\App\\Jobs\\DeliverProviderHealthAlertNotifications($alertId))->handle();
+        $this->travel(15)->seconds();
+        (new \\App\\Jobs\\DeliverProviderHealthAlertNotifications($alertId))->handle();
+
+        $this->assertDatabaseHas('platform_integration_health_notification_deliveries', [
+            'alert_id' => $alertId, 'status' => 'sent',
+        ]);
+        $this->assertDatabaseHas('platform_integration_health_notification_deliveries', [
+            'alert_id' => $alertId, 'status' => 'suppressed',
+        ]);
+    }
+
     public function test_health_alert_email_failure_is_recorded_for_queue_retry(): void
     {
         config(['services.provider_health_alerts.recipients' => ['ops@example.com']]);
