@@ -101,5 +101,10 @@ final class PermissionCatalogue
             ['slug' => 'platform.overview.read', 'name_am' => 'የመድረክ አጠቃላይ እይታ ማየት', 'name_en' => 'View Platform Overview', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
             ['slug' => 'platform.applications.read', 'name_am' => 'የመድረክ መተግበሪያዎችን ማየት', 'name_en' => 'View Platform Applications', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
             ['slug' => 'platform.domains.read', 'name_am' => 'የመድረክ ዶሜይኖችን ማየት', 'name_en' => 'View Platform Domains', 'category' => 'platform', 'scope' => 'global', 'is_system' => false],
+        ['slug' => 'monitoring.view', 'name_am' => 'የክትትል ሁኔታን ማየት', 'name_en' => 'View Monitoring', 'category' => 'monitoring', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'monitoring.manage', 'name_am' => 'የክትትል ቅንብሮችን ማስተዳደር', 'name_en' => 'Manage Monitoring Configuration', 'category' => 'monitoring', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'monitoring-alert.view', 'name_am' => 'የክትትል ማንቂያዎችን ማየት', 'name_en' => 'View Monitoring Alerts', 'category' => 'monitoring', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'monitoring-alert.manage', 'name_am' => 'የክትትል ማንቂያዎችን ማስተዳደር', 'name_en' => 'Manage Monitoring Alerts', 'category' => 'monitoring', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'notification.delivery.view', 'name_am' => 'የማሳወቂያ ማድረሻ መዝገቦችን ማየት', 'name_en' => 'View Notification Delivery History', 'category' => 'monitoring', 'scope' => 'tenant', 'is_system' => false],
 ];
 }
