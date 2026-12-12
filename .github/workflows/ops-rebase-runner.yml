@@ -1,4 +1,4 @@
-name: Operations safe rebase runner
+name: Operations safe rebase runner # rearmed after workflow registration
 on:
   push:
     branches:
