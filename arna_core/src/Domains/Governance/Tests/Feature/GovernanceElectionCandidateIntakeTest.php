@@ -119,7 +119,8 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
 
     public function test_authenticated_api_viewer_can_reload_nomination_window_over_http(): void
     {
-        $response = $this->actingAs($this->manager, 'sanctum')
+        $response = $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)
+            ->actingAs($this->manager, 'sanctum')
             ->getJson('/api/governance/elections/' . $this->electionId . '/nomination-window');
 
         $response->assertOk()
