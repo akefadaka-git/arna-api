@@ -139,7 +139,7 @@ final class AdminMonitoringExecutorTest extends TestCase
         $tenantB = Tenant::factory()->create(['is_active' => true]);
         $older = $this->configuration($tenantA, ['next_check_at' => now()->subMinutes(3)]);
         $newer = $this->configuration($tenantB, ['next_check_at' => now()->subMinute()]);
-        $probe = \\Mockery::mock(DatabaseConnectivityProbe::class);
+        $probe = \Mockery::mock(DatabaseConnectivityProbe::class);
         $probe->shouldReceive('run')->twice()->andReturn($this->probeResult('healthy'), $this->probeResult('healthy'));
         app()->instance(DatabaseConnectivityProbe::class, $probe);
 
