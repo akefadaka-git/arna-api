@@ -1,6 +1,6 @@
 # ARNA Dashboard A3-W0/W1 Implementation Freeze — API
 
-**Status:** A3-W0 implementation in progress / A3-W1 not started  
+**Status:** A3-W0 contract/validator implemented / exact-SHA verification passed with residual skipped coverage recorded / A3-W1 not started  
 **Lifecycle:** A2 closed for repository/source audit. A3-W0/W1 are prepared only.  
 **Base:** `main` at `57e8e16192fd1fa925ed94c3f0add1ac18b442fc`  
 **Branch:** `feat/dashboard-a3-w0-w1-api-2026-12-13-r2`  
@@ -80,15 +80,27 @@ A gate is accepted only when the run conclusion is success, every required job i
 - A2 source audit: `docs/dashboard/ARNA-DASHBOARD-A1-A2-REPOSITORY-AUDIT-2026-12-12.md`.
 - Dashboard implementation plan: `docs/dashboard/ARNA-DASHBOARD-MASTER-IMPLEMENTATION-PLAN-001-v1.0.0.md`.
 - API A2 documentation head before this branch: `367f7f63c7ce9af049cc546f4901dacb74c46a2c`.
-- API current-main base used for this isolated branch: `e8e4c4a68b3e67c9f4bf2dfb4bfdde214cc39f2f`.
+- API current-main base used for the replacement isolated branch: `57e8e16192fd1fa925ed94c3f0add1ac18b442fc`. The earlier `e8e4c4a...` base belongs to the superseded PR #324.
 - CI reference on the A2 documentation head: runs `49016327731`, `49016327678`, `49016327705`, `49016327718` all succeeded. These runs validate the baseline, not future A3 code.
 
 
-## 7. W0 implementation checkpoint
+## 7. W0 implementation and acceptance evidence
 - JSON Schema: `arna_core/src/Dashboard/Contracts/dashboard-family-manifest-v1.schema.json`.
 - Pure PHP validator: `arna_core/src/Dashboard/Contracts/DashboardFamilyManifestValidator.php`.
 - Focused tests: `tests/Unit/Dashboard/DashboardFamilyManifestValidatorTest.php`.
-- Candidate head: `13659d4662b1b0797c33fd4dad0d2590ad86b2bb`.
+- Accepted API W0 candidate SHA: `4b6e8595ea2c118a8cf3bd7fbc1f70eaa9d4178d`.
 - Draft PR: https://github.com/akefadaka-git/arna-api/pull/325.
 - The earlier branch/PR #324 is superseded because API main advanced to `57e8e16192fd1fa925ed94c3f0add1ac18b442fc`; no merge is requested.
-- Exact-SHA CI is running against the current-main candidate. W0 is not accepted until those checks and the focused test suite are inspected.
+- Full PHPUnit exact-SHA run: https://github.com/akefadaka-git/arna-api/actions/runs/49037288015 — passed; checked out the accepted candidate SHA; 2,418 tests, 10,214 assertions, zero failures.
+- Focused `DashboardFamilyManifestValidatorTest`: all 8 cases passed, 8 assertions, zero skips.
+- Other successful exact-candidate gates: MySQL/SQLite `49037288026`; Executive Overview security `49037288030`; Phase 0 route/authorization `49037288044`; shareholder seed regression `49037288053`; G-01 tenant isolation `49037288022`; brand identity guard `49037288024`; Plesk package build `49037288012`.
+- Paired App browser SSO acceptance: https://github.com/akefadaka-git/arna-app/actions/runs/49040918296 checked out this API SHA together with App `8da519128a6fa045f217a12b8c9cabdb697f6b51`; exact-SHA assertions passed and Playwright reported 2 passed.
+- **Residual PHPUnit skips — 38 total; not failures, but retained as coverage debt:**
+  - 27 MySQL concurrency/locking tests (sessions, calendar reservations, dividends, documents, governance, loans, organization hierarchy, person identity, tenant membership, Finance ledger and shareholding).
+  - 8 MySQL-specific schema/trigger/constraint tests (document numbering 3; FileSecurity guard 1; PersonIdentity generated unique keys 1; Finance ledger trigger/AI immutability 2; opening-balance provenance guard 1).
+  - 2 seeder/bootstrap prerequisite tests.
+  - 1 tenant subdomain resolution test.
+- The MySQL/SQLite workflow covers selected migration, concurrency and seeder paths only; it does not convert the 27 skipped PHPUnit concurrency cases into passed tests. Keep all 38 skips visible in downstream acceptance and release reports.
+- JUnit artifact: https://github.com/akefadaka-git/arna-api/actions/runs/49037288015/artifacts/16644365060; SHA-256 `88a2411293947eeb01ccf4d93c04c8f2fc6e1f86af72da288bfc23e409f7ac07`.
+- **W0 API contract/validator acceptance: PASS with the 38 documented skips as explicit residual coverage debt.** W1 remains unstarted.
+- No merge, production deployment, production migration/seeding or permission grant is authorized by this evidence record.
