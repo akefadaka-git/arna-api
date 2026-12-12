@@ -77,4 +77,26 @@ final class AdminMonitoringApiContractTest extends TestCase
         $this->expectException(\Symfony\Component\HttpKernel\Exception\NotFoundHttpException::class);
         app(AdminMonitoringService::class)->alert($alertId);
     }
+    public function test_alert_acknowledgement_and_resolution_append_immutable_events(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $actor = User::factory()->create(['is_active' => true]);
+        $alertId = (string) \\Illuminate\\Support\\Str::uuid();
+        \\Illuminate\\Support\\Facades\\DB::table('monitoring_alerts')->insert([
+            'id' => $alertId, 'tenant_id' => $tenant->id, 'fingerprint' => 'database_connectivity',
+            'monitor_key' => 'database_connectivity', 'status' => 'open', 'severity' => 'critical',
+            'title_code' => 'monitor.database.unavailable', 'opened_at' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        app(TenantContextService::class)->setTenantById($tenant->id);
+        $service = app(AdminMonitoringService::class);
+        $service->transition($alertId, 'acknowledged', (int) $actor->id, 'Investigating');
+        $service->transition($alertId, 'resolved', (int) $actor->id, 'Recovered');
+
+        $this->assertSame(['acknowledged', 'resolved'], \\Illuminate\\Support\\Facades\\DB::table('monitoring_alert_events')
+            ->where('alert_id', $alertId)->orderBy('occurred_at')->pluck('to_status')->all());
+        $this->assertSame('resolved', $service->alert($alertId)->status);
+    }
+
 }

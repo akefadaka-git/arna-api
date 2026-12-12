@@ -114,12 +114,28 @@ final class AdminMonitoringService
 
     public function checks(array $filters): LengthAwarePaginator
     {
-        return DB::table('monitoring_checks')->where('tenant_id', $this->tenantId())
+        $page = DB::table('monitoring_checks')->where('tenant_id', $this->tenantId())
             ->when($filters['monitor_key'] ?? null, fn ($q, $v) => $q->where('monitor_key', $v))
             ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
             ->when($filters['from'] ?? null, fn ($q, $v) => $q->where('checked_at', '>=', $v))
             ->when($filters['to'] ?? null, fn ($q, $v) => $q->where('checked_at', '<=', $v))
             ->orderByDesc('checked_at')->paginate($filters['per_page'] ?? 25);
+
+        // Only expose explicitly approved diagnostic fields; never serialize
+        // raw exception text, SQL, credentials or provider payloads.
+        $page->getCollection()->transform(static function (object $row): array {
+            $details = is_string($row->details ?? null) ? json_decode($row->details, true) : ($row->details ?? []);
+            $details = is_array($details) ? array_intersect_key($details, array_flip(['probe', 'latency_ms', 'reason_code'])) : [];
+
+            return [
+                'id' => $row->id, 'monitor_key' => $row->monitor_key, 'status' => $row->status,
+                'checked_at' => $row->checked_at, 'duration_ms' => $row->duration_ms,
+                'summary_code' => $row->summary_code, 'details' => $details,
+                'config_version' => (int) $row->config_version, 'correlation_id' => $row->correlation_id,
+            ];
+        });
+
+        return $page;
     }
 
     public function alerts(array $filters): LengthAwarePaginator
