@@ -26,7 +26,9 @@ jobs:
           legacy_amharic_enterprise="$(printf '\u12e8\u12f5\u122d\u1305\u1275\u0020\u1235\u121b\u122d\u1275\u0020\u1232\u1235\u1270\u121d')"
           legacy_english_enterprise="$(printf '\101\122\116\101\040\105\156\164\145\162\160\162\151\163\145\040\123\155\141\162\164\040\123\171\163\164\145\155')"
           set +e
-          git grep -n -I -i -e "$legacy_ascii" -e "$legacy_amharic" -e "$legacy_amharic_product" -e "$legacy_amharic_enterprise" -e "$legacy_expansion" -e "$legacy_ecosystem" -e "$legacy_directory_label" -e "$legacy_english_enterprise" -- .
+          # Historical audit records and immutable migration history may describe retired labels;
+          # enforce the current identity on active source, tests, and project metadata.
+          git grep -n -I -i -e "$legacy_ascii" -e "$legacy_amharic" -e "$legacy_amharic_product" -e "$legacy_amharic_enterprise" -e "$legacy_expansion" -e "$legacy_ecosystem" -e "$legacy_directory_label" -e "$legacy_english_enterprise" -- . ':(exclude)docs/**' ':(exclude)database/migrations/**' ':(exclude)arna_core/src/**/Database/Migrations/**' ':(exclude)arna_core/src/Migrations/**' ':(exclude)**/.gitkeep'
           result=$?
           set -e
           if [ "$result" -eq 0 ]; then
