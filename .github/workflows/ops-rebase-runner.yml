@@ -72,6 +72,30 @@ jobs:
               else
                 rebase_status=$?
               fi
+            elif git show "$conflict_commit:routes/api.php" 2>/dev/null | grep -Fq "name('domains.index')"; then
+              python3 - "$conflict_commit" <<'PY'
+          import re, subprocess, sys
+          from pathlib import Path
+          commit = sys.argv[1]
+          source = subprocess.check_output(["git", "show", f"{commit}:routes/api.php"], text=True)
+          target_path = Path("routes/api.php")
+          target = target_path.read_text()
+          match = re.search(r"(?ms)^        Route::get\('/domains'.*?^            ->name\('domains.index'\);", source)
+          if not match:
+              raise SystemExit("Expected domains route block missing from conflict commit")
+          if "->name('domains.index')" not in target:
+              needle = "            ->name('applications.index');"
+              if needle not in target:
+                  raise SystemExit("Cannot locate platform applications route insertion point")
+              target = target.replace(needle, needle + "\n\n" + match.group(0), 1)
+              target_path.write_text(target)
+          PY
+              git add routes/api.php
+              if git rebase --continue; then
+                rebase_status=0
+              else
+                rebase_status=$?
+              fi
             else
               {
                 echo "## Rebase conflict evidence"
