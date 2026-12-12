@@ -74,12 +74,12 @@ jobs:
               else
                 rebase_status=$?
               fi
-            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] && git show "$conflict_commit:routes/api.php" 2>/dev/null | grep -Fq "name('domains.index')"; then
-              python3 - "$conflict_commit" <<'PY'
+            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] && git diff --cc -- routes/api.php | grep -Fq "domains.index"; then
+              python3 - "$conflict_commit" "$SOURCE_SHA" <<'PY'
           import re, subprocess, sys
           from pathlib import Path
           commit = sys.argv[1]
-          source = subprocess.check_output(["git", "show", f"{commit}:routes/api.php"], text=True)
+          source = subprocess.check_output(["git", "show", f"{sys.argv[2]}:routes/api.php"], text=True)
           target_path = Path("routes/api.php")
           target = target_path.read_text()
           match = re.search(r"(?ms)^        Route::get\('/domains'.*?^            ->name\('domains.index'\);", source)
