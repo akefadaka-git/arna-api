@@ -61,7 +61,7 @@ final class FileController extends Controller
             uploadedFile: $uploadedFile,
             fileName: $validated['name'] ?? $validated['file_name'] ?? '',
             directory: $validated['directory'] ?? null,
-            isPublic: $validated['is_public'] ?? false,
+            isPublic: $request->boolean('is_public'),
             metadata: $validated['metadata'] ?? [],
             user: $user,
             tenantId: arna_tenant_id(),
