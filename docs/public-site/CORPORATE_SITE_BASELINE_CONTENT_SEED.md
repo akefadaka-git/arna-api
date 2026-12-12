@@ -21,15 +21,16 @@
 2. About — company identity and bylaw-stated corporate purpose.
 3. Vision, Mission and Values — Owner-provided corporate statements, explicitly not represented as bylaw quotations.
 4. Business Areas — categories listed in the bylaws, with a clear notice that these do not prove current operations.
-5. Governance and Leadership — general Board oversight description; no unverified director names or biographies.
-6. Community Responsibility — permanent institutional priorities; no fabricated active projects, partners, budgets or outcomes.
-7. Public Disclosures — evidence rules for registration, licences, permits, financial statements and government-body relationships; no endorsement claim.
-8. Contact — verified head-office address and the existing website inquiry form; no invented phone number or email address.
+5. Governance and Leadership — general Board oversight description.
+6. Leadership and Committees — owner-supplied Board, Election Committee, CEO, Procurement and Sales Committee, and Control Committee roster. Inserted as a separate CMS draft; not approved or published.
+7. Community Responsibility — permanent institutional priorities; no fabricated active projects, partners, budgets or outcomes.
+8. Public Disclosures — evidence rules for registration, licences, permits, financial statements and government-body relationships; no endorsement claim.
+9. Contact — verified head-office address and the existing website inquiry form; no invented phone number or email address.
 
 ## Deliberately withheld pending authoritative evidence
 
 - Exact incorporation/registration number and date.
-- Named current directors, biographies, board terms and committee appointments.
+- Independent verification of named current directors, biographies, board terms and committee appointments. An owner-supplied roster is captured in `docs/governance/OWNER-SUPPLIED-CURRENT-ROSTER.md`; its CMS page remains draft until evidence review and explicit publication approval.
 - Government-body names or relationships where a current official record has not been verified.
 - Licences, permits, certificates, government endorsements and procurement/contract claims.
 - Audited financial statements, revenue, profitability, growth and other financial metrics.

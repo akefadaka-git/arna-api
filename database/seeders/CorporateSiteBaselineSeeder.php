@@ -209,6 +209,88 @@ final class CorporateSiteBaselineSeeder extends Seeder
                 'seo' => ['am' => ['title' => 'አስተዳደር | ማሌ ዓርና', 'description' => $governanceAm], 'en' => ['title' => 'Governance | Maale Arna', 'description' => $governanceEn]],
             ],
             [
+                'page_key' => 'governance-roster', 'slug_am' => 'አመራርና-ኮሚቴዎች', 'slug_en' => 'leadership-and-committees',
+                'translations' => [
+                    'am' => [
+                        'title' => 'የማኅበሩ አመራርና ኮሚቴዎች',
+                        'summary' => 'በማኅበሩ ባለቤት የቀረበ የቦርድ፣ የምርጫ፣ የግዥና ሽያጭ፣ የቁጥጥር አመራር መዝገብ።',
+                        'body' => 'ይህ የአመራር መረጃ በማኅበሩ ባለቤት የቀረበ የመጀመሪያ መዝገብ ነው። የሹመት ውሳኔዎች፣ የሥራ ዘመን ማስረጃዎችና የሕጋዊ ሥልጣን ሰነዶች ከተረጋገጡና ይፋ እንዲደረጉ ከተፈቀደ በኋላ ብቻ ይታተማሉ።',
+                    ],
+                    'en' => [
+                        'title' => 'Leadership and Committees',
+                        'summary' => 'Owner-supplied register of the Board, Election Committee, Procurement and Sales Committee, and Control Committee.',
+                        'body' => 'This is an initial roster supplied by the Share Company owner. Appointment resolutions, term evidence and legal authority documents must be verified, and public disclosure approved, before this information is published.',
+                    ],
+                ],
+                'sections' => [
+                    $section('feature_grid', 'የዳይሬክተሮች ቦርድ · 1ኛ ዘመን', 'የተጀመረበት ቀን፦ ህዳር 12/2016 ዓ.ም · እስካሁን ያለ መሆኑ በባለቤቱ ተገልጿል።', 'Board of Directors · Term 1', 'Start date: Hidar 12, 2016 E.C. · Reported by the owner as ongoing.', [
+                        'am' => ['items' => [
+                            ['title' => 'Yohannes Giche', 'body' => 'ፕሬዝዳንት'],
+                            ['title' => 'Konta Koda', 'body' => 'ምክትል ፕሬዝዳንት'],
+                            ['title' => 'Amanuel Salfa', 'body' => 'የቦርድ ጸሐፊ'],
+                            ['title' => 'Maale K/H', 'body' => 'የቦርድ አባል'],
+                            ['title' => 'Aschalew Kebede', 'body' => 'የቦርድ አባል'],
+                            ['title' => 'Gelebo Gelefa', 'body' => 'የቦርድ አባል · CFO'],
+                            ['title' => 'Amare Dekiro', 'body' => 'የቦርድ አባል · ገንዘብ ያዥ'],
+                        ]],
+                        'en' => ['items' => [
+                            ['title' => 'Yohannes Giche', 'body' => 'President'],
+                            ['title' => 'Konta Koda', 'body' => 'Vice President'],
+                            ['title' => 'Amanuel Salfa', 'body' => 'Board Secretary'],
+                            ['title' => 'Maale K/H', 'body' => 'Board Member'],
+                            ['title' => 'Aschalew Kebede', 'body' => 'Board Member'],
+                            ['title' => 'Gelebo Gelefa', 'body' => 'Board Member and CFO'],
+                            ['title' => 'Amare Dekiro', 'body' => 'Board Member and Cashier'],
+                        ]],
+                    ]),
+                    $section('feature_grid', 'የምርጫ ኮሚቴ · 1ኛ ዘመን', 'የተጀመረበት ቀን፦ ነሐሴ 01/2018 ዓ.ም · እስካሁን ያለ መሆኑ በባለቤቱ ተገልጿል።', 'Election Committee · Term 1', 'Start date: Nehase 01, 2018 E.C. · Reported by the owner as ongoing.', [
+                        'am' => ['items' => [
+                            ['title' => 'Tomiyas Shisha', 'body' => 'ሰብሳቢ'],
+                            ['title' => 'Akefa Ayele', 'body' => 'ጸሐፊ'],
+                            ['title' => 'Asrat Milkiyas', 'body' => 'አባል'],
+                            ['title' => 'Dergebe Dekiro', 'body' => 'አባል'],
+                            ['title' => 'Wogene Tsalka', 'body' => 'አባል'],
+                        ]],
+                        'en' => ['items' => [
+                            ['title' => 'Tomiyas Shisha', 'body' => 'Chairman'],
+                            ['title' => 'Akefa Ayele', 'body' => 'Secretary'],
+                            ['title' => 'Asrat Milkiyas', 'body' => 'Member'],
+                            ['title' => 'Dergebe Dekiro', 'body' => 'Member'],
+                            ['title' => 'Wogene Tsalka', 'body' => 'Member'],
+                        ]],
+                    ]),
+                    $section('text', 'ዋና ሥራ አስፈጻሚ', 'Akefa Ayele · ከህዳር 12/2016 ዓ.ም ጀምሮ · እስካሁን ያለ መሆኑ በባለቤቱ ተገልጿል።', 'Chief Executive Officer', 'Akefa Ayele · Since Hidar 12, 2016 E.C. · Reported by the owner as ongoing.'),
+                    $section('feature_grid', 'የግዥና ሽያጭ ኮሚቴ', 'የሥራ ዘመንና የተጀመረበት ቀን አልተገለጸም።', 'Procurement and Sales Committee', 'Term and commencement date were not supplied.', [
+                        'am' => ['items' => [
+                            ['title' => 'Tomiyas Shisha', 'body' => 'ሰብሳቢ'],
+                            ['title' => 'Taktiku Sage', 'body' => 'ጸሐፊ'],
+                            ['title' => 'Aletu Walaka', 'body' => 'አባል'],
+                            ['title' => 'Hailemaryam Garda', 'body' => 'አባል'],
+                        ]],
+                        'en' => ['items' => [
+                            ['title' => 'Tomiyas Shisha', 'body' => 'Chairman'],
+                            ['title' => 'Taktiku Sage', 'body' => 'Secretary'],
+                            ['title' => 'Aletu Walaka', 'body' => 'Member'],
+                            ['title' => 'Hailemaryam Garda', 'body' => 'Member'],
+                        ]],
+                    ]),
+                    $section('feature_grid', 'የቁጥጥር ኮሚቴ', 'የሥራ ዘመንና የተጀመረበት ቀን አልተገለጸም።', 'Control Committee', 'Term and commencement date were not supplied.', [
+                        'am' => ['items' => [
+                            ['title' => 'Salile Salfa', 'body' => 'አባል'],
+                            ['title' => 'Zinaye Zima', 'body' => 'አባል'],
+                        ]],
+                        'en' => ['items' => [
+                            ['title' => 'Salile Salfa', 'body' => 'Member'],
+                            ['title' => 'Zinaye Zima', 'body' => 'Member'],
+                        ]],
+                    ]),
+                ],
+                'seo' => [
+                    'am' => ['title' => 'አመራርና ኮሚቴዎች | ማሌ ዓርና', 'description' => 'የማኅበሩ ባለቤት ያቀረበው የአመራርና ኮሚቴ መዝገብ።'],
+                    'en' => ['title' => 'Leadership and Committees | Maale Arna', 'description' => 'Owner-supplied leadership and committee roster for Maale Arna Share Company.'],
+                ],
+            ],
+            [
                 'page_key' => 'community-responsibility', 'slug_am' => 'ማኅበረሰባዊ-ኃላፊነት', 'slug_en' => 'community-responsibility',
                 'translations' => [
                     'am' => ['title' => 'ማኅበረሰባዊ ኃላፊነት', 'summary' => 'የማኅበሩ ቋሚ ማኅበረሰባዊ ቅድሚያዎች።', 'body' => $communityAm],
