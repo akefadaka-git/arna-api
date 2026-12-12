@@ -273,3 +273,21 @@ The following readiness labels are carried forward from the last complete techni
 | D30 Enterprise Investment Asset Portfolio | MISSING | No investment-asset portfolio dashboard/provider |
 
 **Organization & Structure exception:** Organization unit/assignment/audit technical records exist, but the former D08 Organization assignment is superseded by the Owner's D08 Task & Work Management disposition. Organization remains unassigned, its canonical permission catalogue/grant disposition is unresolved, and it must remain outside active dashboard registration until a separate Owner-approved domain assignment and authorization contract exist.
+
+
+## 12. A2 closure and sequential A3 preparation
+
+A2 repository architecture/source reconciliation is CLOSED on December 12, 2026. The D01-D30 source evidence matrix is in ARNA-DASHBOARD-A1-A2-REPOSITORY-AUDIT-2026-12-12.md; App ownership crosswalk is in the App integration plan. This is source-level closure only; effective production RBAC grants and runtime route registration remain pre-production gates.
+
+| Wave | Scope | Exit gate |
+|---|---|---|
+| A3-W0 | Versioned dashboard family/manifest schema, provider contract, widget permission/scope metadata, registry/composition API, freshness/lineage/error states, private cache and deterministic empty/unavailable states. | Contract/schema review; no fabricated domain metrics. |
+| A3-W1 | Shared Dashboard Runtime: registry/composition engine and read-only provider adapter interface, isolated branches from exact current API/App main. Add /dashboards only after API contract is stable. | Exact-SHA tenant/entity/currency isolation, widget authorization, no-store, stale-cache revocation, missing-provider/unknown-family API tests; App route/browser tests. |
+| A3-W2 | DB02 Executive completion; preserve frozen audience and widget-level permission; add freshness/lineage. | API/App contract and browser checks; no audience widening or implicit consolidation. |
+| A3-W3 | DB08 Platform Admin integration: register platform overview, applications and domains as authorized widgets; preserve platform-scoped no-store semantics. | Admin-only tests; no accidental tenant-membership requirement. |
+| A3-W4 | First domain pilot: D08 Task or D11 Finance, subject to owner priority and KPI/data-scope approval. | Domain owner, KPI definitions, grain, scope and tests approved before provider code. |
+| A3-W5 | Remaining DB03-DB30 in dependency order; DB01 Global only after certified compatible scope-safe metrics exist. | Domain-owner signoff, KPI lineage, permission tests and exact-SHA A4 evidence. |
+
+Dependency blockers: API PR #305 is 105 commits ahead and 1 behind current API main (diverged comparison), with integration migrations/controllers/permission/route changes requiring separate schema/security review. App PR #191 adds a duplicate /admin/platforms route and must be reconciled before reuse. Neither is implicitly merged into dashboard work.
+
+A3 boundary: preparation only. No A3 code, PR merge, production migration, permission grant or deployment is authorized by A2 closure.
