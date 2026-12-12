@@ -132,4 +132,25 @@ final class AdminMonitoringExecutorTest extends TestCase
         $this->assertSame(['opened', 'recovered', 'reopened'], DB::table('monitoring_alert_events')
             ->where('alert_id', $alert->id)->orderBy('sequence_number')->pluck('event_type')->all());
     }
-}
+}    public function test_due_claims_are_deterministic_and_oldest_due_configuration_runs_first(): void
+    {
+        $tenantA = Tenant::factory()->create(['is_active' => true]);
+        $tenantB = Tenant::factory()->create(['is_active' => true]);
+        $older = $this->configuration($tenantA, ['next_check_at' => now()->subMinutes(3)]);
+        $newer = $this->configuration($tenantB, ['next_check_at' => now()->subMinute()]);
+        $probe = \\Mockery::mock(DatabaseConnectivityProbe::class);
+        $probe->shouldReceive('run')->twice()->andReturn($this->result('healthy'), $this->result('healthy'));
+        app()->instance(DatabaseConnectivityProbe::class, $probe);
+
+        $executor = app(MonitoringExecutor::class);
+        $executor->runDue(1);
+        $executor->runDue(1);
+
+        $this->assertSame(
+            [(int) $older->id, (int) $newer->id],
+            DB::table('monitoring_checks')->orderBy('checked_at')
+                ->pluck('configuration_id')->map(fn ($id) => (int) $id)->all()
+        );
+    }
+
+
