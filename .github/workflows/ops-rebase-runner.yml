@@ -62,10 +62,73 @@ jobs:
                git grep -Fq "PlatformApplicationsController::class" HEAD; then
               duplicate_routes=true
             fi
-            permission_numstat="$(git diff-tree --no-commit-id --numstat -r "$conflict_commit")"
+            permission_numstat="$(git show --format= --numstat "$conflict_commit" | tail -n 1)"
             if [[ "$unmerged_paths" == "database/seeders/Data/PermissionCatalogue.php" ]] &&
-               [[ "$changed_paths" == "database/seeders/Data/PermissionCatalogue.php" ]] &&
-               [[ "$permission_numstat" == $'2\t0\tdatabase/seeders/Data/PermissionCatalogue.php' ]] &&
+               [[ "$permission_numstat" == 
+              duplicate_permissions=true
+            fi
+            if [[ "$duplicate_routes" == true || "$duplicate_permissions" == true ]]; then
+              echo "Verified exact duplicate-only platform foundation commit ($conflict_commit); target already contains the complete entries. Skipping redundant commit." | tee -a "$GITHUB_STEP_SUMMARY"
+              git rebase --skip
+            else
+              {
+                echo "## Rebase conflict evidence"
+                echo "- Source: $SOURCE_SHA"
+                echo "- Target: $TARGET_SHA"
+                echo "- Conflict commit: $conflict_commit"
+                echo "- Unmerged paths: $unmerged_paths"
+                echo "- Commit paths: $changed_paths"
+                echo
+                echo "- Conflict hunks:"
+                git diff --cc || true
+              } >> "$GITHUB_STEP_SUMMARY"
+              git rebase --abort || true
+              exit 1
+            fi
+          fi
+          git diff --check
+          git diff --check
+          echo "CANDIDATE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+      - name: Validate dependencies and security audit
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --no-interaction --prefer-dist --no-progress
+          composer show --locked laravel/pint
+          composer audit --format=plain
+      - name: PHP syntax lint
+        run: find app arna_core routes database tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Full hermetic PHPUnit regression
+        run: php artisan test
+      - name: Assert exact rebased ancestry and publish with lease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          echo "Rebased candidate: $actual"
+          echo "Target foundation: $TARGET_SHA"
+          test "$actual" = "$CANDIDATE_SHA"
+          git merge-base --is-ancestor "$TARGET_SHA" HEAD
+          git push --force-with-lease="refs/heads/$SOURCE_BRANCH:$SOURCE_SHA" origin "HEAD:refs/heads/$SOURCE_BRANCH"
+          {
+            echo "## Safe rebase published"
+            echo "- Source before rebase: $SOURCE_SHA"
+            echo "- Target foundation: $TARGET_SHA"
+            echo "- New exact head: $actual"
+            echo "- Composer audit: passed"
+            echo "- PHP lint: passed"
+            echo "- PHPUnit: passed"
+          } >> "$GITHUB_STEP_SUMMARY"
+2\t0\tdatabase/seeders/Data/PermissionCatalogue.php' ]] &&
                git grep -Fq "platform.overview.read" HEAD &&
                git grep -Fq "platform.applications.read" HEAD; then
               duplicate_permissions=true
