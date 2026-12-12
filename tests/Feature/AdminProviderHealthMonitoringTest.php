@@ -198,6 +198,41 @@ final class AdminProviderHealthMonitoringTest extends TestCase
         ]);
     }
 
+
+    public function test_notification_retry_keeps_the_original_cooldown_window_after_boundary(): void
+    {
+        config([
+            'services.provider_health_alerts.recipients' => ['ops@example.com'],
+            'services.provider_health_alerts.cooldown_minutes' => 30,
+        ]);
+        $adapter = $this->adapter();
+        $integration = $this->integration($adapter, true);
+        $alertId = DB::table('platform_integration_health_alerts')->insertGetId([
+            'integration_id' => $integration, 'alert_key' => 'state:unhealthy', 'state' => 'unhealthy',
+            'severity' => 'critical', 'occurrence_count' => 1,
+            'first_seen_at' => now(), 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->travelTo(now()->startOfHour()->addMinutes(29)->addSeconds(50));
+        Mail::shouldReceive('raw')->twice()
+            ->andThrow(new \\RuntimeException('temporary failure'))
+            ->andReturn(null);
+        $job = new \\App\\Jobs\\DeliverProviderHealthAlertNotifications($alertId, now()->toIso8601String());
+
+        try {
+            $job->handle();
+            $this->fail('Expected the first delivery attempt to be retryable.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertSame('temporary failure', $exception->getMessage());
+        }
+        $this->travel(61)->seconds();
+        $job->handle();
+
+        $this->assertSame(1, DB::table('platform_integration_health_notification_deliveries')->where('alert_id', $alertId)->count());
+        $this->assertDatabaseHas('platform_integration_health_notification_deliveries', [
+            'alert_id' => $alertId, 'status' => 'sent', 'attempt_count' => 2,
+        ]);
+    }
+
     public function test_health_alert_email_failure_is_recorded_for_queue_retry(): void
     {
         config(['services.provider_health_alerts.recipients' => ['ops@example.com']]);
