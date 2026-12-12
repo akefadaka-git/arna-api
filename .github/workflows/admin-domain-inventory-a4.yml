@@ -98,32 +98,24 @@ jobs:
           trap 'rm -f "$config"' EXIT
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           source = Path("phpunit.xml").read_text()
-          source, connection_count = re.subn(
-              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
-              r'\\1mysql\\2',
-              source,
-              count=1,
-          )
-          source, database_count = re.subn(
-              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
-              r'\\1arna_domain_inventory_test\\2',
-              source,
-              count=1,
-          )
-          if connection_count != 1 or database_count != 1:
-              raise SystemExit(f"Expected one forced DB connection and database entry; got {connection_count} and {database_count}")
+          replacements = {
+              '<env name="DB_CONNECTION"          value="sqlite" force="true"/>':
+              '<env name="DB_CONNECTION"          value="mysql" force="true"/>',
+              '<env name="DB_DATABASE"            value=":memory:" force="true"/>':
+              '<env name="DB_DATABASE"            value="arna_domain_inventory_test" force="true"/>',
+          }
+          for old, new in replacements.items():
+              if source.count(old) != 1:
+                  raise SystemExit(f"Expected one phpunit.xml entry: {old}")
+              source = source.replace(old, new, 1)
           Path(config).write_text(source)
           PY
           php artisan test --configuration="$config" --stop-on-failure --display-errors tests/Feature/AdminPlatformDomainInventoryTest.php
 
       - name: Run full PHPUnit regression suite
-        run: |
-          php artisan test --stop-on-failure --display-errors \\
-            --exclude-group=isolated-shareholder-migration \\
-            --exclude-group=isolated-finance-mysql
+        run: php artisan test --stop-on-failure --display-errors --exclude-group=isolated-shareholder-migration --exclude-group=isolated-finance-mysql
 
       - name: Record exact-SHA verification
         if: always()
