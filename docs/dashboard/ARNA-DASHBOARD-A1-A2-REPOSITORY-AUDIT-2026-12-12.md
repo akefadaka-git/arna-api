@@ -221,3 +221,21 @@ A2 is **not globally closed**. The following remain required before implementati
 - App PR #198: https://github.com/akefadaka-git/arna-app/pull/198
 - App PR #202: https://github.com/akefadaka-git/arna-app/pull/202
 - App PR #203: https://github.com/akefadaka-git/arna-app/pull/203
+
+
+## 9. Current-main recursive manifest refresh (December 12)
+
+A complete recursive Git tree was fetched directly from each recorded current-main commit. Both GitHub tree responses report `truncated=false`.
+
+| Repository | Source commit | Git tree SHA | Entries | Blob objects | Truncated |
+|---|---|---|---:|---:|---|
+| API | `e8e4c4a68b3e67c9f4bf2dfb4bfdde214cc39f2f` | `e8e4c4a68b3e67c9f4bf2dfb4bfdde214cc39f2f` | 1,582 | 1,282 | false |
+| App | `229e397e8a82814d8198c9226108b90e66b159ab` | `229e397e8a82814d8198c9226108b90e66b159ab` | 803 | 630 | false |
+
+Machine-readable path/object-SHA manifests are committed alongside this audit:
+- `manifests/arna-api-main-e8e4c4a68b3e67c9f4bf2dfb4bfdde214cc39f2f.tsv`
+- App companion: `arna-app/docs/dashboard/manifests/arna-app-main-229e397e8a82814d8198c9226108b90e66b159ab.tsv`
+
+The API tree contains 58 files under `database/migrations/` (distinct from the previously cited historical migration inventory). The domain source is organized under `arna_core/src/Domains/`, not Laravel's default `app/Models/` directory. Confirmed domain model families include Documents, Finance, Governance, Loan, Organization, People, Shareholder, Task and Wallet; root/shared models include authorization, calendar and audit. Domain migrations, permission catalogues and route providers also exist under `arna_core/src/Domains/*` and must be included in the source crosswalk.
+
+This closes the recursive path-manifest refresh requirement only. It does **not** close D01–D30 source ownership, route, model/table, migration, effective-permission or App-page reconciliation. A2 remains OPEN/PARTIAL.
