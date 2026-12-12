@@ -566,3 +566,27 @@ Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com
     $this->error('The password recovery request could not be completed (' . (string) $status . '). No password was changed.');
     return self::FAILURE;
 })->purpose('Send or explicitly display a single-use password recovery link for an active administrator account');
+
+
+/*
+ * Monitoring executor is deliberately manually invocable in this release.
+ * No schedule entry is registered until the production cadence/operations
+ * gate is explicitly approved.
+ */
+Artisan::command('arna:monitoring:run-due {--limit=25 : Maximum tenant configurations to claim}', function (\App\Services\Monitoring\MonitoringExecutor $executor): int {
+    $limit = filter_var($this->option('limit'), FILTER_VALIDATE_INT);
+    if ($limit === false || $limit < 1 || $limit > 100) {
+        $this->error('Limit must be between 1 and 100. No checks were claimed.');
+        return self::INVALID;
+    }
+
+    $result = $executor->runDue($limit);
+    $this->info(sprintf(
+        'Monitoring executor: %d claimed, %d completed, %d stale results discarded.',
+        $result['claimed'],
+        $result['completed'],
+        $result['discarded_stale'],
+    ));
+
+    return self::SUCCESS;
+})->purpose('Run due tenant monitoring checks using the registered probe allowlist');
