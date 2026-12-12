@@ -114,7 +114,7 @@ final class RunProviderHealthCheck implements ShouldQueue
             }
         });
         if ($alertId !== null) {
-            DeliverProviderHealthAlertNotifications::dispatch($alertId)->afterCommit();
+            DeliverProviderHealthAlertNotifications::dispatch($alertId, $checked->toIso8601String())->afterCommit();
         }
     }
 }
