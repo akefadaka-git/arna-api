@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\\Console\\Commands;
+namespace App\Console\Commands;
 
-use App\\Jobs\\RunProviderHealthCheck;
-use Illuminate\\Console\\Command;
-use Illuminate\\Support\\Facades\\DB;
+use App\Jobs\RunProviderHealthCheck;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 final class DispatchDueProviderHealthChecks extends Command
 {

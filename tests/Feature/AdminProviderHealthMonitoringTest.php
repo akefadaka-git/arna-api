@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Http;
-use Illuminate\\Support\\Facades\\Queue;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use Tests\TestCase;
 
 final class AdminProviderHealthMonitoringTest extends TestCase
 {
@@ -37,8 +37,8 @@ final class AdminProviderHealthMonitoringTest extends TestCase
         $enabled = $this->integration($adapter, true);
         $disabled = $this->integration($adapter, false);
         $this->artisan('provider-health:dispatch-due')->assertSuccessful();
-        Queue::assertPushed(\\App\\Jobs\\RunProviderHealthCheck::class, fn ($job) => $job->integrationId === $enabled);
-        Queue::assertNotPushed(\\App\\Jobs\\RunProviderHealthCheck::class, fn ($job) => $job->integrationId === $disabled);
+        Queue::assertPushed(\App\Jobs\RunProviderHealthCheck::class, fn ($job) => $job->integrationId === $enabled);
+        Queue::assertNotPushed(\App\Jobs\RunProviderHealthCheck::class, fn ($job) => $job->integrationId === $disabled);
     }
 
     public function test_scheduled_probe_records_transition_and_deduplicated_alert_without_response_body(): void
@@ -46,7 +46,7 @@ final class AdminProviderHealthMonitoringTest extends TestCase
         Http::fake(['https://provider.example/health' => Http::response(['token' => 'never-store'], 503)]);
         $adapter = $this->adapter();
         $integration = $this->integration($adapter, true);
-        (new \\App\\Jobs\\RunProviderHealthCheck($integration))->handle();
+        (new \App\Jobs\RunProviderHealthCheck($integration))->handle();
         $this->assertDatabaseHas('platform_integrations', ['id' => $integration, 'health_state' => 'unhealthy']);
         $this->assertDatabaseHas('platform_integration_health_state_history', ['integration_id' => $integration, 'to_state' => 'unhealthy', 'source' => 'scheduled']);
         $this->assertDatabaseHas('platform_integration_health_alerts', ['integration_id' => $integration, 'state' => 'unhealthy']);
