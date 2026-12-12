@@ -75,18 +75,38 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
             $delivery = DB::table('platform_integration_health_notification_deliveries')
                 ->where($key)->first();
 
-            if (!$delivery || !in_array($delivery->status, ['queued', 'retrying'], true)) {
+            if (!$delivery || !in_array($delivery->status, ['queued', 'retrying', 'sending'], true)) {
+                continue;
+            }
+            if ($delivery->status === 'sending' && Carbon::parse($delivery->updated_at)->gt(now()->subSeconds(45))) {
                 continue;
             }
             if ($delivery->available_at !== null && Carbon::parse($delivery->available_at)->isFuture()) {
                 continue;
             }
+            $recentlySent = DB::table('platform_integration_health_notification_deliveries')
+                ->where('alert_id', $this->alertId)->where('channel', 'email')
+                ->where('recipient_hash', $recipientHash)->where('status', 'sent')
+                ->where('sent_at', '>=', now()->subMinutes($cooldownMinutes))
+                ->where('id', '<>', $delivery->id)->exists();
+            if ($recentlySent) {
+                DB::table('platform_integration_health_notification_deliveries')
+                    ->where('id', $delivery->id)->whereIn('status', ['queued', 'retrying'])
+                    ->update(['status' => 'suppressed', 'updated_at' => now()]);
+                continue;
+            }
 
             $claimed = DB::table('platform_integration_health_notification_deliveries')
                 ->where('id', $delivery->id)
-                ->whereIn('status', ['queued', 'retrying'])
+                ->whereIn('status', ['queued', 'retrying', 'sending'])
                 ->where(function ($query): void {
                     $query->whereNull('available_at')->orWhere('available_at', '<=', now());
+                })
+                ->where(function ($query): void {
+                    $query->whereIn('status', ['queued', 'retrying'])
+                        ->orWhere(function ($stale): void {
+                            $stale->where('status', 'sending')->where('updated_at', '<=', now()->subSeconds(45));
+                        });
                 })
                 ->update([
                     'status' => 'sending',
