@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ops-safe-rebase-runner-v2
+  group: ops-safe-rebase-runner-v3
   cancel-in-progress: false
 jobs:
   rebase:
