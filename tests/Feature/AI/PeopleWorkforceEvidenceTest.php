@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Feature\\AI;
+namespace Tests\Feature\AI;
 
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\DB;
-use MaaleArna\\Arna\\Core\\AI\\Services\\PermissionAwareRetrievalService;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantContextService;
-use PHPUnit\\Framework\\Attributes\\Test;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\AI\Services\PermissionAwareRetrievalService;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
 
 final class PeopleWorkforceEvidenceTest extends TestCase
 {
@@ -79,7 +79,7 @@ final class PeopleWorkforceEvidenceTest extends TestCase
         $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
         $actor->tenants()->attach($tenant->id);
         app(TenantContextService::class)->setTenantById($tenant->id);
-        $this->actingAs($actor, 'sanctum);
+        $this->actingAs($actor, 'sanctum');
 
         $service = app(PermissionAwareRetrievalService::class);
 
