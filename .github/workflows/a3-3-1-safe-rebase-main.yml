@@ -403,11 +403,11 @@ jobs:
           candidate="$(git rev-parse HEAD)"
           base="${{ steps.refs.outputs.base }}"
           branch="feat/admin-platform-readonly-foundation-2026-12-12"
-          # Count the 110 preserved non-merge commits; merge commits remain in the bundle/topology.
+          # Require the 110-commit minimum while preserving the complete source graph.
           commit_count="$(git rev-list --count --no-merges "$base..$candidate")"
           source_count="$(git rev-list --count --no-merges "${{ steps.refs.outputs.before }}" --not "$base")"
-          if [ "$commit_count" -ne 110 ] || [ "$commit_count" -gt "$source_count" ]; then
-            echo "::error::Expected exactly 110 preserved non-merge commits: candidate=$commit_count source=$source_count"
+          if [ "$commit_count" -lt 110 ] || [ "$commit_count" -ne "$source_count" ]; then
+            echo "::error::Candidate must preserve at least 110 non-merge commits and equal the source graph: candidate=$commit_count source=$source_count"
             exit 1
           fi
           echo "Preserved commit history: candidate=$commit_count source=$source_count"
@@ -434,6 +434,8 @@ jobs:
           base_sha=$base
           candidate_sha=$candidate
           commit_count=$commit_count
+          minimum_non_merge_commits=110
+          source_commit_count=$source_count
           workflow_path=.github/workflows/a3-3-1-safe-rebase-main.yml
           workflow_summary_sha_source=git rev-parse HEAD
           bundle=arna-api-candidate.bundle
@@ -446,6 +448,8 @@ jobs:
           grep -Fxq "base_sha=$base" arna-publication-manifest.txt
           grep -Fxq "candidate_sha=$candidate" arna-publication-manifest.txt
           grep -Fxq "commit_count=$commit_count" arna-publication-manifest.txt
+          grep -Fxq "minimum_non_merge_commits=110" arna-publication-manifest.txt
+          grep -Fxq "source_commit_count=$source_count" arna-publication-manifest.txt
           grep -Fxq "bundle=arna-api-candidate.bundle" arna-publication-manifest.txt
           grep -Fxq "patch=arna-rebase-candidate.patch" arna-publication-manifest.txt
           {
