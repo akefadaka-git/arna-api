@@ -387,9 +387,12 @@ jobs:
         run: php artisan test
 
       - name: Verify exact rebased SHA
+        id: verify
         if: steps.rebase.outcome == 'success'
         run: |
-          echo "Verified candidate SHA: $(git rev-parse HEAD)"
+          candidate="$(git rev-parse HEAD)"
+          echo "Verified candidate SHA: $candidate"
+          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
           echo "Rebased onto main SHA: ${{ steps.refs.outputs.base }}"
           echo "Original feature SHA: ${{ steps.refs.outputs.before }}"
 
@@ -452,7 +455,7 @@ jobs:
         if: steps.rebase.outcome == 'success'
         env:
           EXPECTED_BRANCH_HEAD: ${{ steps.refs.outputs.before }}
-          CANDIDATE_SHA: ${{ steps.rebase.outputs.rebased }}
+          CANDIDATE_SHA: ${{ steps.verify.outputs.candidate }}
         run: |
           set -euo pipefail
           branch="feat/admin-platform-readonly-foundation-2026-12-12"
