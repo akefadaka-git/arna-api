@@ -3,7 +3,7 @@ name: ARNA AI A3.3 exact-SHA MySQL and regression verification
 on:
   push:
     branches:
-      - feat/arna-ai-a3-3-conversation-api
+      - feat/arna-ai-a3-3-people-evidence
     paths:
       - ".github/workflows/arna-ai-a3-3-verification.yml"
       - "arna_core/src/AI/**"
