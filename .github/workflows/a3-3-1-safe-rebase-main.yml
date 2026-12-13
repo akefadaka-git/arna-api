@@ -420,7 +420,7 @@ jobs:
             echo "- Original feature SHA: ${{ steps.refs.outputs.before }}"
             echo "- Main SHA fetched: ${{ steps.refs.outputs.base }}"
             if [ "${{ steps.rebase.outcome }}" = "success" ]; then
-              echo "- Rebased candidate SHA: ${{ steps.rebase.outputs.rebased }}"
+              echo "- Rebased candidate SHA: $(git rev-parse HEAD)"
               echo "- Regression: passed before push"
             else
               echo "- Rebase outcome: ${{ steps.rebase.outcome }}"
