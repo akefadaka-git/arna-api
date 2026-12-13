@@ -33,10 +33,7 @@ final class AccountSummaryController extends Controller
             : (App::getLocale() === 'am' ? 'am' : 'en');
 
         $emailVerified = $user->email_verified_at !== null;
-        $phoneVerified = $user->phone_verified_at !== null
-            && is_string($user->phone)
-            && is_string($user->phone_verified_phone_hash)
-            && hash_equals($user->phone_verified_phone_hash, hash('sha256', $user->phone));
+        $phoneVerified = $user->hasVerifiedPhone();
 
         return response()->json([
             'success' => true,
