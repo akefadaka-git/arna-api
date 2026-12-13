@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ops-api-rebase-313-v6
+  group: ops-api-rebase-313-v7
   cancel-in-progress: false
 jobs:
   rebase:
@@ -40,7 +40,7 @@ jobs:
           test "$target_sha" = "$EXPECTED_TARGET_SHA"
           echo "SOURCE_SHA=$source_sha" >> "$GITHUB_ENV"
           echo "TARGET_SHA=$target_sha" >> "$GITHUB_ENV"
-      - name: Rebase with narrowly scoped conflict reconciliation
+      - name: Rebase with exact route and permission reconciliation
         shell: bash
         run: |
           set -euo pipefail
@@ -59,9 +59,7 @@ jobs:
             if [[ -z "$unmerged_paths" ]] && [[ -z "$(git status --porcelain)" ]]; then
               echo "Skipping empty already-upstream commit $conflict_commit." | tee -a "$GITHUB_STEP_SUMMARY"
               if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] &&
-                 git show "origin/$SOURCE_BRANCH:routes/api.php" | grep -Fq "integrations.registry.monitoring.update" &&
-                 git show "origin/$SOURCE_BRANCH:routes/api.php" | grep -Fq "integrations.registry.health-alerts.index"; then
+            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] && [[ "$conflict_commit" == 2823ee26* ]]; then
               python3 - <<'PY'
           import subprocess
           from pathlib import Path
@@ -79,36 +77,81 @@ jobs:
                       ->name('integrations.registry.health-alerts.index');"""
           if "integrations.registry.monitoring.update" not in target:
               if anchor not in target:
-                  raise SystemExit("Cannot find provider health-check route insertion point in target")
+                  raise SystemExit("Cannot find provider health-check route insertion point in foundation")
               target = target.replace(anchor, routes, 1)
           path.write_text(target)
           PY
               git add routes/api.php
-              echo "Merged monitoring endpoints into existing Integration Center route group." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "Added the two missing permission-gated monitoring endpoints to the existing registry group." | tee -a "$GITHUB_STEP_SUMMARY"
               if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]] &&
-                 git show "origin/$SOURCE_BRANCH:database/seeders/Data/PermissionCatalogue.php" | grep -Fq "'platform.domains.read'"; then
+            elif [[ "$unmerged_paths" == *"routes/api.php"* ]]; then
               python3 - <<'PY'
-          import os, subprocess
+          import re, subprocess
+          from pathlib import Path
+          path = Path("routes/api.php")
+          target = subprocess.check_output(["git", "show", "HEAD:routes/api.php"], text=True)
+          diff = subprocess.check_output(["git", "diff", "REBASE_HEAD^", "REBASE_HEAD", "--", "routes/api.php"], text=True)
+          names = re.findall(r"^\+\s*->name\('([^']+)'", diff, re.M)
+          if not names:
+              raise SystemExit("Route conflict has no safely identifiable added route names")
+          missing = [name for name in names if f"->name('{name}')" not in target]
+          if missing:
+              raise SystemExit("Route additions are not all present in foundation: " + ", ".join(missing))
+          path.write_text(target)
+          print("All route names added by this commit already exist in the foundation: " + ", ".join(names))
+          PY
+              git add routes/api.php
+              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]]; then
+              python3 - <<'PY'
+          import re, subprocess
           from pathlib import Path
           path = Path("database/seeders/Data/PermissionCatalogue.php")
           target = subprocess.check_output(["git", "show", "HEAD:database/seeders/Data/PermissionCatalogue.php"], text=True)
-          source = subprocess.check_output(["git", "show", f"origin/{os.environ['SOURCE_BRANCH']}:database/seeders/Data/PermissionCatalogue.php"], text=True)
-          if "'platform.domains.read'" not in target:
-              row = next((line for line in source.splitlines() if "'platform.domains.read'" in line), None)
-              anchor = next((line for line in target.splitlines() if "'platform.applications.read'" in line), None)
-              if row is None or anchor is None:
-                  raise SystemExit("Cannot reconcile platform domains permission row")
-              target = target.replace(anchor, anchor + "\n" + row, 1)
+          diff = subprocess.check_output(["git", "diff", "REBASE_HEAD^", "REBASE_HEAD", "--", str(path)], text=True)
+          source = subprocess.check_output(["git", "show", f"origin/{__import__('os').environ['SOURCE_BRANCH']}:database/seeders/Data/PermissionCatalogue.php"], text=True)
+          rows = re.findall(r"^\+\s*(\['slug' => '[^']+'.*)$", diff, re.M)
+          for row in rows:
+              match = re.search(r"'slug' => '([^']+)'", row)
+              if not match:
+                  continue
+              slug = match.group(1)
+              if f"'slug' => '{slug}'" in target:
+                  continue
+              source_row = next((line for line in source.splitlines() if f"'slug' => '{slug}'" in line), None)
+              if source_row is None:
+                  raise SystemExit("Missing source permission row for " + slug)
+              anchor = next((line for line in target.splitlines() if "'slug' => 'platform.applications.read'" in line), None)
+              if anchor is None:
+                  raise SystemExit("Cannot locate platform permission insertion point")
+              target = target.replace(anchor, anchor + "\n" + source_row, 1)
           path.write_text(target)
           PY
               git add database/seeders/Data/PermissionCatalogue.php
               if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"routes/console.php"* ]]; then
+              python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          path = Path("routes/console.php")
+          target = subprocess.check_output(["git", "show", "HEAD:routes/console.php"], text=True)
+          additions = [
+              "// Provider health monitoring is opt-in per integration; queue workers execute probes.",
+              "Schedule::command('provider-health:dispatch-due')->everyMinute()->withoutOverlapping();",
+              "Schedule::command('provider-health:mark-stale')->everyMinute()->withoutOverlapping();",
+          ]
+          for line in additions:
+              if line not in target:
+                  target = target.rstrip() + "\n" + line + "\n"
+          path.write_text(target)
+          PY
+              git add routes/console.php
+              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
             elif [[ "$unmerged_paths" == .github/workflows/*-a4.yml ]]; then
-              echo "Preserving the foundation's already-registered exact-SHA A4 workflow: $unmerged_paths" | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "Preserving the foundation's registered exact-SHA A4 workflow: $unmerged_paths" | tee -a "$GITHUB_STEP_SUMMARY"
               git checkout --ours -- "$unmerged_paths"
               git add "$unmerged_paths"
-              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
+              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
             else
               {
                 echo "## Rebase conflict evidence"
