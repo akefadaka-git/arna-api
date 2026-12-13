@@ -49,8 +49,11 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
         // Assert the records created by this test as deltas, not as absolute global totals.
         $baseline = [
             'users' => User::query()->count(),
+            'active_users' => User::query()->where('is_active', true)->count(),
             'tenants' => Tenant::query()->count(),
+            'active_tenants' => Tenant::query()->where('is_active', true)->count(),
             'applications' => PlatformApplication::query()->count(),
+            'active_applications' => PlatformApplication::query()->where('is_active', true)->count(),
             'active_memberships' => TenantMembership::query()
                 ->where('status', TenantMembership::STATUS_ACTIVE)
                 ->count(),
@@ -82,11 +85,11 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
         $response->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.counts.users', $baseline['users'] + 1)
-            ->assertJsonPath('data.counts.active_users', $baseline['users'] + 1)
+            ->assertJsonPath('data.counts.active_users', $baseline['active_users'] + 1)
             ->assertJsonPath('data.counts.tenants', $baseline['tenants'] + 1)
-            ->assertJsonPath('data.counts.active_tenants', $baseline['tenants'] + 1)
+            ->assertJsonPath('data.counts.active_tenants', $baseline['active_tenants'] + 1)
             ->assertJsonPath('data.counts.applications', $baseline['applications'] + 1)
-            ->assertJsonPath('data.counts.active_applications', $baseline['applications'] + 1)
+            ->assertJsonPath('data.counts.active_applications', $baseline['active_applications'] + 1)
             ->assertJsonPath('data.counts.active_memberships', $baseline['active_memberships'] + 1)
             ->assertJsonPath('data.counts.permissions', $baseline['permissions'] + 2);
 
