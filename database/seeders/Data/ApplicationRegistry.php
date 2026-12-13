@@ -36,7 +36,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Config\FinanceApplicationCatalogue;
 final class ApplicationRegistry
 {
     /**
-     * The seven registered applications, keyed by slug.
+     * The eight registered applications, keyed by slug.
      *
      * The keys duplicate the 'slug' value inside each row so that the
      * seeder can address a row by slug without scanning. The two are
