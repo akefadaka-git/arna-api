@@ -36,6 +36,6 @@ final class DashboardFamilyRegistryTest extends TestCase {
             'audiences' => ['ceo'], 'scope' => ['tenant' => 'required', 'legal_entity' => 'not_applicable', 'currency' => 'not_applicable'],
             'freshness' => ['max_age_seconds' => 300], 'cache' => ['mode' => 'private_no_store'], 'empty_state' => 'unavailable',
             'lineage' => ['domain' => 'executive', 'source_key' => 'overview', 'calculation_version' => 'v1'],
-        ]];
+        ]]];
     }
 }
