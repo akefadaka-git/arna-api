@@ -80,6 +80,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\FirstLoginPasswordController;
 use App\Http\Controllers\Auth\AccountPasswordController;
 use App\Http\Controllers\Account\AccountProfileController;
+use App\Http\Controllers\Account\AccountSummaryController;
 use App\Http\Controllers\Account\AccountAvatarController;
 use App\Http\Controllers\Account\AccountContactVerificationController;
 use App\Http\Controllers\Account\AccountPreferencesController;
@@ -317,6 +318,10 @@ Route::get('/public/file-shares/{token}/download', [\App\Http\Controllers\FileWo
 // =============================================================================
 
 Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static function (): void {
+
+    Route::get('/account/summary', [AccountSummaryController::class, 'show'])
+        ->middleware('throttle:60,1')
+        ->name('api.account.summary');
 
     Route::post('/auth/password/change', [FirstLoginPasswordController::class, 'change'])
         ->middleware('throttle:5,1')
