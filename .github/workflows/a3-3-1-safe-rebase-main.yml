@@ -170,10 +170,14 @@ jobs:
               ["git", "show", "--format=", "--no-ext-diff", "--unified=0", commit, "--", filename],
               text=True,
           )
-          deleted = [line for line in patch.splitlines() if line.startswith("-") and not line.startswith("---")]
+          deleted = [
+              line[1:].strip() for line in patch.splitlines()
+              if line.startswith("-") and not line.startswith("---")
+              and line[1:].strip() not in {"];","}"}
+          ]
           added = [line[1:] for line in patch.splitlines() if line.startswith("+") and not line.startswith("+++")]
           if deleted:
-              raise SystemExit("Permission catalogue commit contains deletions; refusing automatic resolution.")
+              raise SystemExit("Permission catalogue commit contains non-structural deletions; refusing automatic resolution.")
           rows = [line for line in added if re.search(r"\['slug'\s*=>\s*'[^']+'\]", line)]
           if not rows:
               raise SystemExit("Permission catalogue patch contains no permission rows; refusing automatic resolution.")
@@ -239,6 +243,21 @@ jobs:
           PY
               git add "$path"
               GIT_EDITOR=true git -c core.editor=true rebase --continue
+              result=$?
+              continue
+            fi
+            # A whitespace-only EOF repair is already represented by main's
+            # valid PHP file ending; do not replay its literal escape sequence.
+            if [[ "$commit" == 34327373* ]]; then
+              git rebase --skip
+              result=$?
+              continue
+            fi
+            # The earlier Pint-lock commit is superseded by the fresh Composer
+            # update performed above. Skip only when the locked package is >= 1.32.3.
+            if [[ "$commit" == 54225c51* ]]; then
+              php -r '$l=json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($l["packages"] as $p) { if ($p["name"] === "laravel/pint") { if (version_compare(ltrim($p["version"], "v"), "1.32.3", ">=")) { exit(0); } exit(1); } } exit(1);' || { echo "Current Composer lock does not contain patched Laravel Pint >= 1.32.3."; exit 1; }
+              git rebase --skip
               result=$?
               continue
             fi
