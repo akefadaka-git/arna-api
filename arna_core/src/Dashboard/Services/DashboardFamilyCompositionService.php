@@ -18,6 +18,9 @@ final class DashboardFamilyCompositionService {
         private readonly DashboardFamilyRegistry $families,
         private readonly DashboardWidgetProviderRegistry $providers,
         private readonly DashboardFamilyAccessPolicy $access,
+        private readonly DashboardWidgetProviderExecutor $executor,
+        private readonly int $perProviderBudgetMs = 1200,
+        private readonly int $familyBudgetMs = 2000,
     ) {}
     public function discover(User $user): array {
         $visible = [];
@@ -34,6 +37,7 @@ final class DashboardFamilyCompositionService {
         if ($visible === []) throw new DashboardFamilyNotFoundException();
         $asOf = new DateTimeImmutable('now');
         $widgets = [];
+        $deadline = hrtime(true) + ($this->familyBudgetMs * 1_000_000);
         foreach ($visible as $entry) {
             $definition = $entry['definition'];
             $maxAge = $definition['freshness']['max_age_seconds'];
@@ -45,7 +49,12 @@ final class DashboardFamilyCompositionService {
             }
             try {
                 $context = new DashboardWidgetProviderContext($entry['tenant_id'], null, null, $asOf);
-                $result = $provider->provide($context);
+                $remainingMs = (int) floor(($deadline - hrtime(true)) / 1_000_000);
+                $budgetMs = min($this->perProviderBudgetMs, $remainingMs);
+                if ($budgetMs < 1) {
+                    throw new DashboardWidgetProviderFailure(\\MaaleArna\\Arna\\Core\\Dashboard\\Contracts\\DashboardWidgetProviderFailureCode::Timeout);
+                }
+                $result = $this->executor->execute($provider, $context, $budgetMs);
                 $widgets[] = $this->serializeResult($definition['id'], $maxAge, $lineage, $result, $asOf);
             } catch (DashboardWidgetProviderFailure $failure) {
                 $widgets[] = $this->errorWidget($definition['id'], $maxAge, $lineage, $failure->failureCode->value);
