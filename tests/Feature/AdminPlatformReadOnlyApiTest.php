@@ -76,7 +76,9 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
             ->assertJsonPath('data.counts.applications', 1)
             ->assertJsonPath('data.counts.active_applications', 1)
             ->assertJsonPath('data.counts.active_memberships', 1)
-            ->assertJsonPath('data.counts.permissions', 2);
+            ->assertJsonPath('data.counts.permissions', 3); // Includes the A3.2 ai.conversation.use catalogue permission.
+
+        $this->assertDatabaseHas('permissions', ['slug' => 'ai.conversation.use']);
 
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
     }
