@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Support;
 
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 
 /**
  * Refresh the schema for each test without rolling back irreversible history
@@ -22,5 +23,6 @@ trait DatabaseMigrationsWithoutRollback
         $this->beforeRefreshingDatabase();
         $this->refreshTestDatabase();
         $this->afterRefreshingDatabase();
+        RefreshDatabaseState::$migrated = false;
     }
 }
