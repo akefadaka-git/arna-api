@@ -173,13 +173,15 @@ jobs:
           PY
           php artisan test --configuration="$config" --compact \
             tests/Feature/FirstPartySsoCookieTest.php \
-            tests/Feature/ApplicationAccessRouteBoundaryTest.php \
+            tests/Feature/FirstPartySpaOriginTest.php \
+            tests/Feature/TenantRequiredRouteTest.php \
             tests/Feature/C09/TenantResolutionTest.php \
             tests/Feature/TotpMfaTest.php \
             tests/Feature/AndroidDeviceSessionTest.php \
             tests/Feature/CorporateSiteLayoutTest.php \
             tests/Feature/CorporateSitePublishingTest.php \
-            tests/Unit/FinancePolicyApprovalGateTest.php \
+            tests/Feature/FinanceJournalDimensionIntegrationTest.php \
+            tests/Unit/FinancePhase01DomainIntegrationContractTest.php \
             tests/Feature/ArnaBaselineSeederTest.php \
             tests/Feature/ShareholderSeedNumberInitializationTest.php \
             tests/Unit/SeederRegistryTest.php 2>&1 | tee "$RUNNER_TEMP/phpunit-focused-mysql.log"
