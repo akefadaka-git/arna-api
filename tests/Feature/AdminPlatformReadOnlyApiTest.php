@@ -45,6 +45,19 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
 
     public function test_overview_returns_global_aggregates_without_a_tenant_header(): void
     {
+        // The overview is intentionally global. Capture the database baseline before
+        // creating this test's fixtures so unrelated seeded records remain included.
+        $baseline = [
+            'users' => User::query()->count(),
+            'active_users' => User::query()->where('is_active', true)->count(),
+            'tenants' => Tenant::query()->count(),
+            'active_tenants' => Tenant::query()->where('is_active', true)->count(),
+            'applications' => PlatformApplication::query()->count(),
+            'active_applications' => PlatformApplication::query()->where('is_active', true)->count(),
+            'active_memberships' => TenantMembership::query()->where('status', TenantMembership::STATUS_ACTIVE)->count(),
+            'permissions' => Permission::query()->count(),
+        ];
+
         $user = User::factory()->create(['is_active' => true]);
         $this->grant($user, 'app.admin.access');
         $this->grant($user, 'platform.overview.read');
@@ -69,14 +82,14 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.counts.users', 1)
-            ->assertJsonPath('data.counts.active_users', 1)
-            ->assertJsonPath('data.counts.tenants', 1)
-            ->assertJsonPath('data.counts.active_tenants', 1)
-            ->assertJsonPath('data.counts.applications', 1)
-            ->assertJsonPath('data.counts.active_applications', 1)
-            ->assertJsonPath('data.counts.active_memberships', 1)
-            ->assertJsonPath('data.counts.permissions', 2);
+            ->assertJsonPath('data.counts.users', $baseline['users'] + 1)
+            ->assertJsonPath('data.counts.active_users', $baseline['active_users'] + 1)
+            ->assertJsonPath('data.counts.tenants', $baseline['tenants'] + 1)
+            ->assertJsonPath('data.counts.active_tenants', $baseline['active_tenants'] + 1)
+            ->assertJsonPath('data.counts.applications', $baseline['applications'] + 1)
+            ->assertJsonPath('data.counts.active_applications', $baseline['active_applications'] + 1)
+            ->assertJsonPath('data.counts.active_memberships', $baseline['active_memberships'] + 1)
+            ->assertJsonPath('data.counts.permissions', $baseline['permissions'] + 2);
 
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
     }
