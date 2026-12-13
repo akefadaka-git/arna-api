@@ -694,14 +694,16 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     // Central notification inbox: active tenant membership is enforced by
     // this enclosing group; the service additionally scopes every record
     // to the authenticated recipient and resolved tenant.
-    Route::prefix('/notifications')->name('api.notifications.')->group(static function (): void {
-        Route::get('/', [NotificationController::class, 'index'])->name('index');
-        Route::get('/unread-count', [NotificationController::class, 'unreadCount'])->name('unread-count');
-        Route::post('/{id}/read', [NotificationController::class, 'markRead'])
-            ->whereUuid('id')
-            ->name('read');
-        Route::post('/read-all', [NotificationController::class, 'markAllRead'])->name('read-all');
-    });
+    Route::prefix('/notifications')->name('api.notifications.')
+        ->middleware('auth.permission:notifications.view')
+        ->group(static function (): void {
+            Route::get('/', [NotificationController::class, 'index'])->name('index');
+            Route::get('/unread-count', [NotificationController::class, 'unreadCount'])->name('unread-count');
+            Route::post('/{id}/read', [NotificationController::class, 'markRead'])
+                ->whereUuid('id')
+                ->name('read');
+            Route::post('/read-all', [NotificationController::class, 'markAllRead'])->name('read-all');
+        });
 
     // Official announcements remain tenant-scoped. The controller applies
     // distinct manage, approve and publish permissions and prevents self-approval.

@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
 use InvalidArgumentException;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Notifications\Models\PlatformNotification;
 use MaaleArna\Arna\Core\Notifications\Services\NotificationService;
 use MaaleArna\Arna\Core\Tenancy\Middleware\TenantMembershipMiddleware;
@@ -29,6 +30,26 @@ final class CentralNotificationsTest extends TestCase
         $this->app['router']->aliasMiddleware('tenant.membership', TenantMembershipMiddleware::class);
     }
 
+    private function grantNotificationView(User $user, Tenant $tenant): void
+    {
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'notifications.view'],
+            [
+                'name_am' => 'ማሳወቂያዎችን ማየት',
+                'name_en' => 'View Personal Notifications',
+                'category' => 'notifications',
+                'scope' => 'tenant',
+                'tenant_id' => $tenant->id,
+                'is_active' => true,
+                'is_system' => false,
+            ],
+        );
+
+        $user->permissions()->syncWithoutDetaching([
+            $permission->id => ['assigned_at' => now()],
+        ]);
+    }
+
     public function test_inbox_is_scoped_to_authenticated_user_and_active_tenant(): void
     {
         $tenant = Tenant::factory()->create();
@@ -39,6 +60,7 @@ final class CentralNotificationsTest extends TestCase
         $recipient->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
         $otherUser->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
         $otherUser->tenants()->attach($otherTenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+        $this->grantNotificationView($recipient, $tenant);
 
         app(NotificationService::class)->publish($tenant, [$recipient, $otherUser], [
             'event_key' => 'test.event',
@@ -54,7 +76,21 @@ final class CentralNotificationsTest extends TestCase
         $response->assertOk()
             ->assertJsonPath('data.pagination.total', 1)
             ->assertJsonPath('data.unread_count', 1)
-            ->assertJsonPath('data.items.0.title.en', 'Test');
+            ->assertJsonPath('data.items.0.title.en', 'Test')
+            ->assertJsonPath('data.items.0.event_key', 'test.event');
+    }
+
+    public function test_notification_routes_require_the_canonical_view_permission(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $user = User::factory()->create();
+        $user->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+
+        $this->actingAs($user, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/notifications')
+            ->assertForbidden()
+            ->assertJsonPath('error.code', 'AUTH_PERMISSION_DENIED');
     }
 
     public function test_user_cannot_mark_another_users_notification_as_read(): void
@@ -65,6 +101,7 @@ final class CentralNotificationsTest extends TestCase
 
         $owner->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
         $intruder->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+        $this->grantNotificationView($intruder, $tenant);
 
         $notification = app(NotificationService::class)->publish($tenant, [$owner], [
             'event_key' => 'test.private',
@@ -113,6 +150,7 @@ final class CentralNotificationsTest extends TestCase
         $otherUser = User::factory()->create();
         $owner->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
         $otherUser->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+        $this->grantNotificationView($owner, $tenant);
 
         app(NotificationService::class)->publish($tenant, [$owner], [
             'event_key' => 'test.owner',
@@ -143,6 +181,7 @@ final class CentralNotificationsTest extends TestCase
         $intruder = User::factory()->create();
         $owner->tenants()->attach($tenantA->id, ['status' => TenantMembership::STATUS_ACTIVE]);
         $intruder->tenants()->attach($tenantB->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+        $this->grantNotificationView($intruder, $tenantB);
 
         $notification = app(NotificationService::class)->publish($tenantA, [$owner], [
             'event_key' => 'test.cross-tenant',

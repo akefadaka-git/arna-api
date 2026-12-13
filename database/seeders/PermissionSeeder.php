@@ -19,8 +19,9 @@ final class PermissionSeeder extends Seeder
      * Upsert the platform permission catalogue and return the map of persisted
      * models, keyed by slug.
      *
-     * Idempotent: running repeatedly against a database that already
-     * has the 60 permissions updates the existing rows in place.
+     * Idempotent: running repeatedly updates the existing catalogue
+     * rows in place and adds newly registered permissions without
+     * changing existing permission identifiers.
      *
      * @param array<string, PlatformApplication> $applications
      *        the persisted application models, keyed by slug, as

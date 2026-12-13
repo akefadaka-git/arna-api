@@ -93,6 +93,8 @@ final class PermissionCatalogue
         ['slug' => 'task.update', 'name_am' => 'የተመደቡ ተግባሮችን ማዘመን', 'name_en' => 'Update Own and Assigned Tasks', 'category' => 'task', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'task.assign', 'name_am' => 'ተግባሮችን መመደብ', 'name_en' => 'Assign and Manage Corporate Tasks', 'category' => 'task', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'public-content.review', 'name_am' => 'ይፋዊ ይዘት መገምገምና ማተም', 'name_en' => 'Review and publish public content', 'category' => 'public_content', 'scope' => 'global', 'is_system' => false],
+            ['slug' => 'notifications.view', 'name_am' => 'ማሳወቂያዎችን ማየት', 'name_en' => 'View Personal Notifications', 'category' => 'notifications', 'scope' => 'tenant', 'is_system' => false],
+            ['slug' => 'notifications.manage', 'name_am' => 'የማሳወቂያ አስተዳደር', 'name_en' => 'Manage Tenant Notifications', 'category' => 'notifications', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'announcement.view', 'name_am' => 'ማስታወቂያዎችን ማየት', 'name_en' => 'View Announcements', 'category' => 'announcement', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'announcement.manage', 'name_am' => 'ማስታወቂያ ማዘጋጀትና ለማጽደቅ ማስገባት', 'name_en' => 'Create and Submit Announcements', 'category' => 'announcement', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'announcement.approve', 'name_am' => 'ማስታወቂያ ማጽደቅ', 'name_en' => 'Approve Announcements', 'category' => 'announcement', 'scope' => 'tenant', 'is_system' => false],
