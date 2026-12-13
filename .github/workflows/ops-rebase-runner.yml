@@ -8,17 +8,17 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ops-api-rebase-313-v8
+  group: ops-api-rebase-315-v9
   cancel-in-progress: false
 jobs:
   rebase:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      SOURCE_BRANCH: feat/provider-health-scheduler-2026-12-12
-      TARGET_BRANCH: main
-      EXPECTED_SOURCE_SHA: 30c640bde3e8ea677a1b0ea427899a4013d78330
-      EXPECTED_TARGET_SHA: 539f8fd32c33399cb0b846bb9dfec55bd0b580fe
+      SOURCE_BRANCH: feat/provider-health-notification-delivery-2026-12-12
+      TARGET_BRANCH: feat/provider-health-scheduler-2026-12-12
+      EXPECTED_SOURCE_SHA: 8e6927285422bd70826254c3f579c6376568d9f3
+      EXPECTED_TARGET_SHA: 4ea14a0a1b4f72f933922bcacc36aa985a4ff091
     steps:
       - name: Checkout runner branch with full history
         uses: actions/checkout@v4
@@ -84,6 +84,27 @@ jobs:
               git add routes/api.php
               echo "Added the two missing permission-gated monitoring endpoints to the existing registry group." | tee -a "$GITHUB_STEP_SUMMARY"
               if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] &&
+                 git show "origin/$SOURCE_BRANCH:routes/api.php" | grep -Fq "integrations.registry.health-state-history.index"; then
+              python3 - <<'PY'
+          import re, subprocess
+          from pathlib import Path
+          path = Path("routes/api.php")
+          target = subprocess.check_output(["git", "show", "HEAD:routes/api.php"], text=True)
+          source = subprocess.check_output(["git", "show", f"origin/{__import__('os').environ['SOURCE_BRANCH']}:routes/api.php"], text=True)
+          match = re.search(r"(?ms)^        Route::get\\('/integrations/registry/\\{id\\}/health-state-history'.*?->name\\('integrations\\.registry\\.health-state-history\\.index'\\);", source)
+          if not match:
+              raise SystemExit("Pinned source health-state-history route block is missing")
+          block = match.group(0)
+          if "integrations.registry.health-state-history.index" not in target:
+              anchor = "            ->name('integrations.registry.health-alerts.index');"
+              if anchor not in target:
+                  raise SystemExit("Cannot find health-alerts route insertion point")
+              target = target.replace(anchor, anchor + "\\n\\n" + block, 1)
+          path.write_text(target)
+          PY
+              git add routes/api.php
+              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
             elif [[ "$unmerged_paths" == *"routes/api.php"* ]]; then
               python3 - <<'PY'
           import re, subprocess
@@ -102,6 +123,58 @@ jobs:
           PY
               git add routes/api.php
               if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"PlatformProviderAdapterController.php"* ]]; then
+              node <<'NODE'
+          const fs = require('fs');
+          const { execFileSync } = require('child_process');
+          const file = 'app/Http/Controllers/Admin/PlatformProviderAdapterController.php';
+          const source = execFileSync('git', ['show', 'origin/' + process.env.SOURCE_BRANCH + ':' + file], { encoding: 'utf8' });
+          for (const marker of ['updateMonitoring', 'monitoringAlerts', 'monitoringHistory', 'email_sent_count', 'email_failed_count', 'health_state_history']) {
+            if (!source.includes(marker)) throw new Error('Notification delivery controller is missing ' + marker);
+          }
+          fs.writeFileSync(file, source);
+          NODE
+              git add app/Http/Controllers/Admin/PlatformProviderAdapterController.php
+              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"PlatformIntegrationRegistryController.php"* ]]; then
+              node <<'NODE'
+          const fs = require('fs');
+          const { execFileSync } = require('child_process');
+          const file = 'app/Http/Controllers/Admin/PlatformIntegrationRegistryController.php';
+          const source = execFileSync('git', ['show', 'origin/' + process.env.SOURCE_BRANCH + ':' + file], { encoding: 'utf8' });
+          for (const marker of ['monitoring_enabled', 'monitoring_interval_minutes', 'next_health_check_at']) {
+            if (!source.includes(marker)) throw new Error('Registry monitoring fields are missing ' + marker);
+          }
+          fs.writeFileSync(file, source);
+          NODE
+              git add app/Http/Controllers/Admin/PlatformIntegrationRegistryController.php
+              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"RunProviderHealthCheck.php"* ]]; then
+              node <<'NODE'
+          const fs = require('fs');
+          const { execFileSync } = require('child_process');
+          const file = 'app/Jobs/RunProviderHealthCheck.php';
+          const source = execFileSync('git', ['show', 'origin/' + process.env.SOURCE_BRANCH + ':' + file], { encoding: 'utf8' });
+          if (!source.includes('DeliverProviderHealthAlertNotifications::dispatch') || !source.includes('notificationEventAt')) {
+            throw new Error('Pinned health-check job is missing notification dispatch and stable event time');
+          }
+          fs.writeFileSync(file, source);
+          NODE
+              git add app/Jobs/RunProviderHealthCheck.php
+              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$unmerged_paths" == *"config/services.php"* ]]; then
+              node <<'NODE'
+          const fs = require('fs');
+          const { execFileSync } = require('child_process');
+          const file = 'config/services.php';
+          const source = execFileSync('git', ['show', 'origin/' + process.env.SOURCE_BRANCH + ':' + file], { encoding: 'utf8' });
+          for (const marker of ['provider_health_alerts', 'PROVIDER_HEALTH_ALERT_EMAILS', 'PROVIDER_HEALTH_ALERT_COOLDOWN_MINUTES']) {
+            if (!source.includes(marker)) throw new Error('Provider alert service config is missing ' + marker);
+          }
+          fs.writeFileSync(file, source);
+          NODE
+              git add config/services.php
+              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
             elif [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]]; then
               python3 - <<'PY'
           import re, subprocess
