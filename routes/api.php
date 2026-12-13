@@ -657,6 +657,20 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
 
 Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])->group(static function (): void {
 
+    // ARNA AI conversations: persistence only; provider execution remains disabled.
+    Route::prefix('/ai/conversations')->name('api.ai.conversations.')
+        ->middleware('auth.permission:ai.conversation.use')
+        ->group(static function (): void {
+            $controller = \App\Http\Controllers\AI\ConversationController::class;
+            Route::get('/', [$controller, 'index'])->middleware('throttle:30,1')->name('index');
+            Route::post('/', [$controller, 'store'])->middleware('throttle:10,1')->name('store');
+            Route::get('/{conversation}', [$controller, 'show'])->whereUuid('conversation')->middleware('throttle:60,1')->name('show');
+            Route::post('/{conversation}/messages', [$controller, 'storeMessage'])->whereUuid('conversation')->middleware('throttle:20,1')->name('messages.store');
+            Route::post('/{conversation}/archive', [$controller, 'archive'])->whereUuid('conversation')->middleware('throttle:10,1')->name('archive');
+        });
+
+
+
     // Read-only Executive Overview; the controller enforces the frozen role audience
     // and independently authorizes each Finance widget against the current tenant.
     Route::get('/dashboard/v1/overview', [\App\Http\Controllers\ExecutiveOverviewController::class, 'show'])
