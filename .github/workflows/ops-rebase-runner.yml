@@ -1,4 +1,4 @@
-name: ARNA dashboard API exact-SHA rebase and acceptance
+name: ARNA API exact-SHA provider notification acceptance runner
 on:
   push:
     branches:
@@ -9,84 +9,62 @@ permissions:
   actions: write
   contents: write
 concurrency:
-  group: arna-dashboard-api-rebase-325
+  group: arna-api-provider-notification-a4
   cancel-in-progress: false
 jobs:
-  rebase-and-test:
+  verify-and-dispatch:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      SOURCE_BRANCH: feat/dashboard-a3-w0-w1-api-2026-12-13-r2
-      TARGET_BRANCH: main
-      EXPECTED_SOURCE_SHA: c942021e9ebf45d05d3ec0f13b34bf0c00573162
-      EXPECTED_TARGET_SHA: 539f8fd32c33399cb0b846bb9dfec55bd0b580fe
+      SOURCE_BRANCH: feat/provider-health-notification-delivery-2026-12-12
+      TARGET_BRANCH: feat/provider-health-scheduler-2026-12-12
+      EXPECTED_SOURCE_SHA: bf520645c9006503f3a1171b51eb9b2a360703b0
+      EXPECTED_TARGET_SHA: 4ea14a0a1b4f72f933922bcacc36aa985a4ff091
     steps:
-      - name: Checkout runner with full Git history
+      - name: Checkout runner with full history
         uses: actions/checkout@v4
         with:
           ref: ops/rebase-runner-2026-12-12
           fetch-depth: 0
           persist-credentials: true
 
-      - name: Assert exact source and target heads
+      - name: Assert exact feature and foundation refs
         shell: bash
         run: |
           set -euo pipefail
           git fetch --no-tags origin "$SOURCE_BRANCH" "$TARGET_BRANCH"
           source_sha="$(git rev-parse "origin/$SOURCE_BRANCH")"
           target_sha="$(git rev-parse "origin/$TARGET_BRANCH")"
-          printf 'Expected source: %s\nActual source:   %s\n' "$EXPECTED_SOURCE_SHA" "$source_sha"
-          printf 'Expected target: %s\nActual target:   %s\n' "$EXPECTED_TARGET_SHA" "$target_sha"
+          printf 'Expected source: %s\\nActual source:   %s\\n' "$EXPECTED_SOURCE_SHA" "$source_sha"
+          printf 'Expected target: %s\\nActual target:   %s\\n' "$EXPECTED_TARGET_SHA" "$target_sha"
           test "$source_sha" = "$EXPECTED_SOURCE_SHA"
           test "$target_sha" = "$EXPECTED_TARGET_SHA"
           echo "SOURCE_SHA=$source_sha" >> "$GITHUB_ENV"
           echo "TARGET_SHA=$target_sha" >> "$GITHUB_ENV"
 
-      - name: Rebase without speculative conflict resolution
-        id: rebase
+      - name: Reconcile exact ancestry
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C "$SOURCE_BRANCH" "origin/$SOURCE_BRANCH"
-          if ! git rebase --rebase-merges "origin/$TARGET_BRANCH"; then
-            mkdir -p rebase-conflict
-            {
-              echo "source=$SOURCE_SHA"
-              echo "target=$TARGET_SHA"
-              echo "rebase_head=$(git rev-parse REBASE_HEAD 2>/dev/null || true)"
-              echo
-              echo "=== unmerged paths ==="
-              git diff --name-only --diff-filter=U || true
-              echo
-              echo "=== conflict hunks ==="
-              git diff --cc || true
-              echo
-              echo "=== status ==="
-              git status --short || true
-            } > rebase-conflict/evidence.txt
-            git diff --cc > rebase-conflict/conflict.diff || true
-            git diff --name-only --diff-filter=U > rebase-conflict/unmerged-paths.txt || true
-            cat rebase-conflict/evidence.txt >> "$GITHUB_STEP_SUMMARY"
-            git rebase --abort || true
-            exit 1
-          fi
+          git rebase --rebase-merges "origin/$TARGET_BRANCH"
           git diff --check
           candidate="$(git rev-parse HEAD)"
           git merge-base --is-ancestor "$TARGET_SHA" "$candidate"
           echo "CANDIDATE_SHA=$candidate" >> "$GITHUB_ENV"
-          echo "Rebased candidate: $candidate" >> "$GITHUB_STEP_SUMMARY"
+          echo "Exact candidate: $candidate" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
           coverage: none
-          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, pdo_mysql, tokenizer, xml, zip
           tools: composer:v2
 
-      - name: Validate dependencies and security advisories
+      - name: Validate dependencies and audit
         shell: bash
         run: |
           set -euo pipefail
@@ -95,26 +73,19 @@ jobs:
           composer install --no-interaction --prefer-dist --no-progress
           composer audit --format=plain
 
-      - name: Enforce exact candidate PHP syntax
+      - name: PHP syntax lint
         shell: bash
-        run: |
-          set -euo pipefail
-          find app arna_core routes database tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+        run: find app arna_core routes database tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
 
-      - name: Run focused dashboard authorization and provider regressions
+      - name: Run focused provider notification regression
         shell: bash
-        run: |
-          set -euo pipefail
-          php artisan test --compact tests/Unit/Dashboard/DashboardFamilyAccessPolicyTest.php
-          php artisan test --compact tests/Unit/Dashboard/AuthorizationServiceDashboardPermissionGateTest.php
-          php artisan test --compact tests/Unit/Dashboard/DashboardWidgetProviderExecutorTest.php
+        run: php artisan test --compact tests/Feature/AdminProviderHealthMonitoringTest.php
 
-      - name: Run full hermetic PHPUnit suite on rebased candidate
+      - name: Run complete hermetic PHPUnit regression
         shell: bash
         run: php artisan test
 
-      - name: Publish only after tests, using expected-head lease
-        id: publish
+      - name: Publish exact candidate with expected-head lease
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -125,23 +96,10 @@ jobs:
           git merge-base --is-ancestor "$TARGET_SHA" "$actual"
           git push --force-with-lease="refs/heads/$SOURCE_BRANCH:$SOURCE_SHA" origin "HEAD:refs/heads/$SOURCE_BRANCH"
           echo "Published exact API candidate: $actual" >> "$GITHUB_STEP_SUMMARY"
-          echo "candidate_sha=$actual" >> "$GITHUB_OUTPUT"
-          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/full-phpunit.yml/dispatches" -f ref=main -f "inputs[target_sha]=$actual"
           gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/arna-api-exact-sha-verification.yml/dispatches" -f ref=main -f "inputs[target_sha]=$actual"
-          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/executive-overview-a4-api.yml/dispatches" -f ref=main -f "inputs[target_sha]=$actual"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/full-phpunit.yml/dispatches" -f ref=main -f "inputs[target_sha]=$actual"
           {
             echo
-            echo "Dispatched exact-SHA acceptance workflows:"
-            echo "- full-phpunit.yml"
-            echo "- arna-api-exact-sha-verification.yml"
-            echo "- executive-overview-a4-api.yml"
+            echo "Dispatched exact-SHA MySQL verification and full PHPUnit workflows."
+            echo "- Exact target: $actual"
           } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Preserve rebase conflict evidence
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: arna-dashboard-api-rebase-conflict-evidence
-          path: rebase-conflict/
-          if-no-files-found: ignore
-          retention-days: 14
