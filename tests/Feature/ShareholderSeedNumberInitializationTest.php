@@ -14,6 +14,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderNumberReconciler
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
+#[\PHPUnit\Framework\Attributes\Group('isolated-shareholder-migration')]
 final class ShareholderSeedNumberInitializationTest extends TestCase
 {
     use RefreshDatabase {
