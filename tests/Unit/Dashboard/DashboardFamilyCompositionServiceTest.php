@@ -39,7 +39,7 @@ final class DashboardFamilyCompositionServiceTest extends TestCase {
     }
     #[Test] public function provider_failure_exposes_only_allowlisted_code(): void {
         $p = new class implements DashboardWidgetProvider {
-            public function key(): string { return 'executive.overview'; }
+            public function key(): string { return 'people.workforce.active'; }
             public function provide(DashboardWidgetProviderContext $context): DashboardWidgetProviderResult {
                 throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::Timeout, new \RuntimeException('secret SQL must not leak'));
             }
