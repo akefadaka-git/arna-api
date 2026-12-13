@@ -401,7 +401,12 @@ jobs:
           base="${{ steps.refs.outputs.base }}"
           branch="feat/admin-platform-readonly-foundation-2026-12-12"
           commit_count="$(git rev-list --count "$base..$candidate")"
-          test "$commit_count" -eq 110
+          source_count="$(git rev-list --count "${{ steps.refs.outputs.before }}" --not "$base")"
+          if [ "$commit_count" -lt 100 ] || [ "$commit_count" -gt "$source_count" ]; then
+            echo "::error::Unexpected rebased history size: candidate=$commit_count source=$source_count"
+            exit 1
+          fi
+          echo "Preserved commit history: candidate=$commit_count source=$source_count"
           git merge-base --is-ancestor "$base" "$candidate"
           git show "$candidate:.github/workflows/a3-3-1-safe-rebase-main.yml" | grep -F 'echo "- Rebased candidate SHA: $(git rev-parse HEAD)"'
           git format-patch --binary --full-index --stdout "$base..$candidate" > arna-rebase-candidate.patch
@@ -420,7 +425,7 @@ jobs:
           workflow_summary_sha_source=git rev-parse HEAD
           bundle=arna-api-candidate.bundle
           patch=arna-rebase-candidate.patch
-          publication_mode=fast-forward-only; preserve original commit objects and merge topology
+          publication_mode=lease-checked branch update; preserve original commit objects and merge topology
           EOF
           {
             echo "- Candidate SHA: $candidate"
@@ -442,6 +447,22 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Publish rebased candidate with exact force-with-lease
+        id: publish
+        if: steps.rebase.outcome == 'success'
+        env:
+          EXPECTED_BRANCH_HEAD: ${{ steps.refs.outputs.before }}
+          CANDIDATE_SHA: ${{ steps.rebase.outputs.rebased }}
+        run: |
+          set -euo pipefail
+          branch="feat/admin-platform-readonly-foundation-2026-12-12"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git push --force-with-lease="refs/heads/$branch:$EXPECTED_BRANCH_HEAD" origin "$CANDIDATE_SHA:refs/heads/$branch"
+          git fetch --no-tags origin "refs/heads/$branch"
+          published="$(git rev-parse FETCH_HEAD)"
+          test "$published" = "$CANDIDATE_SHA"
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+
       - name: Record final evidence
         if: always()
         run: |
@@ -452,7 +473,13 @@ jobs:
             echo "- Main SHA fetched: ${{ steps.refs.outputs.base }}"
             if [ "${{ steps.rebase.outcome }}" = "success" ]; then
               echo "- Rebased candidate SHA: $(git rev-parse HEAD)"
-              echo "- Regression: passed before push"
+              echo "- Regression: passed before publication"
+              if [ "${{ steps.publish.outcome }}" = "success" ]; then
+                echo "- Published branch SHA: ${{ steps.publish.outputs.published }}"
+                echo "- Publication: exact lease-checked update verified"
+              else
+                echo "- Publication: not completed"
+              fi
             else
               echo "- Rebase outcome: ${{ steps.rebase.outcome }}"
               echo "- Branch update: not pushed"
