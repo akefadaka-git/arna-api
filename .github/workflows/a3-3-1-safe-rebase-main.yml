@@ -151,11 +151,13 @@ jobs:
             # Permission catalogue conflicts are additive when the replayed commit
             # only introduces new permission rows. Keep main's current catalogue,
             # then append each new slug exactly once; reject edits/removals.
+            mapfile -t paths < <(git diff --name-only --diff-filter=U)
             if [[ "${paths[0]}" == "database/seeders/Data/PermissionCatalogue.php" ]]; then
               if [ "${#paths[@]}" -ne 1 ]; then
                 echo "Unexpected mixed conflict while resolving permission catalogue."
                 exit 1
               fi
+              path="${paths[0]}"
               git checkout --ours -- "$path"
               python3 - "$commit" "$path" <<'PY'
           from pathlib import Path
