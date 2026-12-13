@@ -77,8 +77,9 @@ final class DashboardFamilyManifestValidatorTest extends TestCase
     private function manifest(): array
     {
         return [
-            'schema_version' => '1.0.0',
+            'schema_version' => '1.1.0',
             'family_id' => 'db02.executive',
+            'entry_permission' => 'dashboard.executive.view',
             'audiences' => ['ceo', 'president'],
             'widgets' => [[
                 'id' => 'finance.trial_balance',
