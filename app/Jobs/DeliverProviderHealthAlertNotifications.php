@@ -22,7 +22,15 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
     public int $tries = 4;
     public int $timeout = 30;
 
-    public function __construct(public readonly int $alertId, public readonly ?string $eventAt = null) {}
+    public readonly int $alertId;
+
+    public readonly string $eventAt;
+
+    public function __construct(int $alertId, ?string $eventAt = null)
+    {
+        $this->alertId = $alertId;
+        $this->eventAt = $eventAt ?? now()->toIso8601String();
+    }
 
     public function backoff(): array
     {
@@ -47,9 +55,7 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
         }
 
         $cooldownMinutes = max(1, min(1440, (int) config('services.provider_health_alerts.cooldown_minutes', 30)));
-        $windowSeconds = $cooldownMinutes * 60;
-        $eventTime = $this->eventAt !== null ? Carbon::parse($this->eventAt) : now();
-        $window = Carbon::createFromTimestamp(intdiv($eventTime->timestamp, $windowSeconds) * $windowSeconds);
+        $window = $this->cooldownWindow($cooldownMinutes);
 
         $deliveryException = null;
         foreach (array_unique($recipients) as $recipient) {
@@ -166,6 +172,7 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
     {
         DB::table('platform_integration_health_notification_deliveries')
             ->where('alert_id', $this->alertId)
+            ->where('cooldown_window', $this->cooldownWindow())
             ->whereIn('status', ['queued', 'sending', 'retrying'])
             ->where('attempt_count', '>', 0)
             ->update([
@@ -173,5 +180,14 @@ final class DeliverProviderHealthAlertNotifications implements ShouldQueue
                 'last_error_code' => 'retry_limit_exceeded',
                 'updated_at' => now(),
             ]);
+    }
+
+    private function cooldownWindow(?int $cooldownMinutes = null): Carbon
+    {
+        $minutes = $cooldownMinutes ?? max(1, min(1440, (int) config('services.provider_health_alerts.cooldown_minutes', 30)));
+        $windowSeconds = $minutes * 60;
+        $eventTime = Carbon::parse($this->eventAt);
+
+        return Carbon::createFromTimestamp(intdiv($eventTime->timestamp, $windowSeconds) * $windowSeconds);
     }
 }
