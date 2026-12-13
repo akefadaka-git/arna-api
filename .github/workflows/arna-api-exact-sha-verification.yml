@@ -12,11 +12,17 @@ on:
     branches:
       - feat/unified-platform-a1-a5
       - feat/account-summary-a3-2-*
+      - feat/account-mfa-sessions-a3-3-*
     paths:
       - .github/workflows/arna-api-exact-sha-verification.yml
       - app/Http/Controllers/Account/**
+      - app/Http/Controllers/Auth/AuthController.php
+      - arna_core/src/Auth/Services/TotpMfaService.php
+      - arna_core/src/Auth/Services/DeviceSessionService.php
       - routes/api.php
       - tests/Feature/AccountSummaryTest.php
+      - tests/Feature/TotpMfaTest.php
+      - tests/Feature/AndroidDeviceSessionTest.php
 
 permissions:
   contents: read
