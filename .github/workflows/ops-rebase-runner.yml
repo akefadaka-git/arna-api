@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ops-api-rebase-315-v9
+  group: ops-api-rebase-315-v10
   cancel-in-progress: false
 jobs:
   rebase:
@@ -85,22 +85,24 @@ jobs:
               echo "Added the two missing permission-gated monitoring endpoints to the existing registry group." | tee -a "$GITHUB_STEP_SUMMARY"
               if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
             elif [[ "$unmerged_paths" == *"routes/api.php"* ]] &&
-                 git show "origin/$SOURCE_BRANCH:routes/api.php" | grep -Fq "integrations.registry.health-state-history.index"; then
+                 git diff REBASE_HEAD^ REBASE_HEAD -- routes/api.php | grep -Fq "integrations.registry.health-state-history.index"; then
               python3 - <<'PY'
-          import re, subprocess
+          import os, subprocess
           from pathlib import Path
           path = Path("routes/api.php")
           target = subprocess.check_output(["git", "show", "HEAD:routes/api.php"], text=True)
-          source = subprocess.check_output(["git", "show", f"origin/{__import__('os').environ['SOURCE_BRANCH']}:routes/api.php"], text=True)
-          match = re.search(r"(?ms)^        Route::get\\('/integrations/registry/\\{id\\}/health-state-history'.*?->name\\('integrations\\.registry\\.health-state-history\\.index'\\);", source)
-          if not match:
+          source = subprocess.check_output(["git", "show", "origin/" + os.environ["SOURCE_BRANCH"] + ":routes/api.php"], text=True)
+          lines = source.splitlines()
+          start = next((i for i, line in enumerate(lines) if "Route::get('/integrations/registry/{id}/health-state-history'" in line), None)
+          end = next((i for i in range(start, len(lines)) if "->name('integrations.registry.health-state-history.index');" in lines[i]), None) if start is not None else None
+          if start is None or end is None:
               raise SystemExit("Pinned source health-state-history route block is missing")
-          block = match.group(0)
+          block = "\n".join(lines[start:end + 1])
           if "integrations.registry.health-state-history.index" not in target:
               anchor = "            ->name('integrations.registry.health-alerts.index');"
               if anchor not in target:
                   raise SystemExit("Cannot find health-alerts route insertion point")
-              target = target.replace(anchor, anchor + "\\n\\n" + block, 1)
+              target = target.replace(anchor, anchor + "\n\n" + block, 1)
           path.write_text(target)
           PY
               git add routes/api.php
