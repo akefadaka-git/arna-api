@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\AI\\Services;
+namespace MaaleArna\Arna\Core\AI\Services;
 
-use MaaleArna\\Arna\\Core\\AI\\Contracts\\ToolPermissionContract;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantContextService;
+use MaaleArna\Arna\Core\AI\Contracts\ToolPermissionContract;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 
 final class PeopleWorkforceToolPermission implements ToolPermissionContract
 {
