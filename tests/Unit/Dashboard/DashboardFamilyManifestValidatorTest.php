@@ -27,6 +27,24 @@ final class DashboardFamilyManifestValidatorTest extends TestCase
     }
 
     #[Test]
+    public function requires_a_valid_family_entry_permission(): void
+    {
+        $missing = $this->manifest();
+        unset($missing['entry_permission']);
+        try {
+            (new DashboardFamilyManifestValidator())->validate($missing);
+            self::fail('A family entry permission is mandatory.');
+        } catch (InvalidArgumentException) {
+            self::assertTrue(true);
+        }
+
+        $invalid = $this->manifest();
+        $invalid['entry_permission'] = 'not a permission';
+        $this->expectException(InvalidArgumentException::class);
+        (new DashboardFamilyManifestValidator())->validate($invalid);
+    }
+
+    #[Test]
     public function rejects_unknown_fields(): void
     {
         $manifest = $this->manifest(); $manifest['is_public'] = true;
