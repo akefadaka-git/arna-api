@@ -362,7 +362,7 @@ final class TotpMfaService
 
             try {
                 $secret = Crypt::decryptString((string) $locked->totp_secret);
-            } catch (\\Throwable) {
+            } catch (\Throwable) {
                 return false;
             }
 
