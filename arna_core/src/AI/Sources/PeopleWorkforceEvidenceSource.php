@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\AI\\Sources;
+namespace MaaleArna\Arna\Core\AI\Sources;
 
-use MaaleArna\\Arna\\Core\\AI\\Contracts\\DomainEvidenceSourceContract;
-use MaaleArna\\Arna\\Core\\Domains\\People\\Services\\WorkforceAggregateProvider;
+use MaaleArna\Arna\Core\AI\Contracts\DomainEvidenceSourceContract;
+use MaaleArna\Arna\Core\Domains\People\Services\WorkforceAggregateProvider;
 
 final class PeopleWorkforceEvidenceSource implements DomainEvidenceSourceContract
 {
