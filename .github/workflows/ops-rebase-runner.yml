@@ -1,4 +1,4 @@
-name: Operations exact-SHA API rebase runner
+name: ARNA dashboard API exact-SHA rebase and acceptance
 on:
   push:
     branches:
@@ -6,311 +6,142 @@ on:
     paths:
       - .github/workflows/ops-rebase-runner.yml
 permissions:
+  actions: write
   contents: write
 concurrency:
-  group: ops-api-rebase-315-v11
+  group: arna-dashboard-api-rebase-325
   cancel-in-progress: false
 jobs:
-  rebase:
+  rebase-and-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 360
     env:
-      SOURCE_BRANCH: feat/provider-health-notification-delivery-2026-12-12
-      TARGET_BRANCH: feat/provider-health-scheduler-2026-12-12
-      EXPECTED_SOURCE_SHA: 4e86998e272dea69f4567cd36ed55e10e065a072
-      EXPECTED_TARGET_SHA: 4ea14a0a1b4f72f933922bcacc36aa985a4ff091
+      SOURCE_BRANCH: feat/dashboard-a3-w0-w1-api-2026-12-13-r2
+      TARGET_BRANCH: main
+      EXPECTED_SOURCE_SHA: c942021e9ebf45d05d3ec0f13b34bf0c00573162
+      EXPECTED_TARGET_SHA: 539f8fd32c33399cb0b846bb9dfec55bd0b580fe
     steps:
-      - name: Checkout runner branch with full history
+      - name: Checkout runner with full Git history
         uses: actions/checkout@v4
         with:
           ref: ops/rebase-runner-2026-12-12
           fetch-depth: 0
-      - name: Assert exact source and target refs
+          persist-credentials: true
+
+      - name: Assert exact source and target heads
         shell: bash
         run: |
           set -euo pipefail
           git fetch --no-tags origin "$SOURCE_BRANCH" "$TARGET_BRANCH"
           source_sha="$(git rev-parse "origin/$SOURCE_BRANCH")"
           target_sha="$(git rev-parse "origin/$TARGET_BRANCH")"
-          echo "Expected source: $EXPECTED_SOURCE_SHA"
-          echo "Actual source:   $source_sha"
-          echo "Expected target: $EXPECTED_TARGET_SHA"
-          echo "Actual target:   $target_sha"
+          printf 'Expected source: %s\nActual source:   %s\n' "$EXPECTED_SOURCE_SHA" "$source_sha"
+          printf 'Expected target: %s\nActual target:   %s\n' "$EXPECTED_TARGET_SHA" "$target_sha"
           test "$source_sha" = "$EXPECTED_SOURCE_SHA"
           test "$target_sha" = "$EXPECTED_TARGET_SHA"
           echo "SOURCE_SHA=$source_sha" >> "$GITHUB_ENV"
           echo "TARGET_SHA=$target_sha" >> "$GITHUB_ENV"
-      - name: Rebase with exact route and permission reconciliation
+
+      - name: Rebase without speculative conflict resolution
+        id: rebase
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git config core.editor true
           git switch -C "$SOURCE_BRANCH" "origin/$SOURCE_BRANCH"
-          if git rebase --rebase-merges "origin/$TARGET_BRANCH"; then
-            rebase_status=0
-          else
-            rebase_status=$?
-          fi
-          while [[ "$rebase_status" -ne 0 ]]; do
-            conflict_commit="$(git rev-parse REBASE_HEAD)"
-            unmerged_paths="$(git diff --name-only --diff-filter=U)"
-            if [[ -z "$unmerged_paths" ]] && [[ -z "$(git status --porcelain)" ]]; then
-              echo "Skipping empty already-upstream commit $conflict_commit." | tee -a "$GITHUB_STEP_SUMMARY"
-              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] && [[ "$conflict_commit" == 2823ee26* ]]; then
-              python3 - <<'PY'
-          import subprocess
-          from pathlib import Path
-          path = Path("routes/api.php")
-          target = subprocess.check_output(["git", "show", "HEAD:routes/api.php"], text=True)
-          anchor = "            ->name('integrations.registry.health-checks.index');"
-          routes = r"""            ->name('integrations.registry.health-checks.index');
-
-                  Route::put('/integrations/registry/{id}/monitoring', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'updateMonitoring'])
-                      ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
-                      ->name('integrations.registry.monitoring.update');
-
-                  Route::get('/integrations/registry/{id}/health-alerts', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'monitoringAlerts'])
-                      ->whereNumber('id')->middleware('auth.permission:platform.integrations.read')
-                      ->name('integrations.registry.health-alerts.index');"""
-          if "integrations.registry.monitoring.update" not in target:
-              if anchor not in target:
-                  raise SystemExit("Cannot find provider health-check route insertion point in foundation")
-              target = target.replace(anchor, routes, 1)
-          path.write_text(target)
-          PY
-              git add routes/api.php
-              echo "Added the two missing permission-gated monitoring endpoints to the existing registry group." | tee -a "$GITHUB_STEP_SUMMARY"
-              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] &&
-                 git diff REBASE_HEAD^ REBASE_HEAD -- routes/api.php | grep -Fq "integrations.registry.health-state-history.index"; then
-              python3 - <<'PY'
-          import os, subprocess
-          from pathlib import Path
-          path = Path("routes/api.php")
-          target = subprocess.check_output(["git", "show", "HEAD:routes/api.php"], text=True)
-          source = subprocess.check_output(["git", "show", "origin/" + os.environ["SOURCE_BRANCH"] + ":routes/api.php"], text=True)
-          lines = source.splitlines()
-          start = next((i for i, line in enumerate(lines) if "Route::get('/integrations/registry/{id}/health-state-history'" in line), None)
-          end = next((i for i in range(start, len(lines)) if "->name('integrations.registry.health-state-history.index');" in lines[i]), None) if start is not None else None
-          if start is None or end is None:
-              raise SystemExit("Pinned source health-state-history route block is missing")
-          block = "\n".join(lines[start:end + 1])
-          if "integrations.registry.health-state-history.index" not in target:
-              anchor = "            ->name('integrations.registry.health-alerts.index');"
-              if anchor not in target:
-                  raise SystemExit("Cannot find health-alerts route insertion point")
-              target = target.replace(anchor, anchor + "\n\n" + block, 1)
-          path.write_text(target)
-          PY
-              git add routes/api.php
-              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"routes/api.php"* ]]; then
-              python3 - <<'PY'
-          import re, subprocess
-          from pathlib import Path
-          path = Path("routes/api.php")
-          target = subprocess.check_output(["git", "show", "HEAD:routes/api.php"], text=True)
-          diff = subprocess.check_output(["git", "diff", "REBASE_HEAD^", "REBASE_HEAD", "--", "routes/api.php"], text=True)
-          names = re.findall(r"^\+\s*->name\('([^']+)'", diff, re.M)
-          if not names:
-              raise SystemExit("Route conflict has no safely identifiable added route names")
-          missing = [name for name in names if f"->name('{name}')" not in target]
-          if missing:
-              raise SystemExit("Route additions are not all present in foundation: " + ", ".join(missing))
-          path.write_text(target)
-          print("All route names added by this commit already exist in the foundation: " + ", ".join(names))
-          PY
-              git add routes/api.php
-              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"PlatformProviderAdapterController.php"* ]]; then
-              node <<'NODE'
-          const fs = require('fs');
-          const { execFileSync } = require('child_process');
-          const file = 'app/Http/Controllers/Admin/PlatformProviderAdapterController.php';
-          const source = execFileSync('git', ['show', 'origin/' + process.env.SOURCE_BRANCH + ':' + file], { encoding: 'utf8' });
-          for (const marker of ['updateMonitoring', 'monitoringAlerts', 'monitoringHistory', 'email_sent_count', 'email_failed_count', 'health_state_history']) {
-            if (!source.includes(marker)) throw new Error('Notification delivery controller is missing ' + marker);
-          }
-          fs.writeFileSync(file, source);
-          NODE
-              git add app/Http/Controllers/Admin/PlatformProviderAdapterController.php
-              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"PlatformIntegrationRegistryController.php"* ]]; then
-              node <<'NODE'
-          const fs = require('fs');
-          const { execFileSync } = require('child_process');
-          const file = 'app/Http/Controllers/Admin/PlatformIntegrationRegistryController.php';
-          const source = execFileSync('git', ['show', 'origin/' + process.env.SOURCE_BRANCH + ':' + file], { encoding: 'utf8' });
-          for (const marker of ['monitoring_enabled', 'monitoring_interval_minutes', 'next_health_check_at']) {
-            if (!source.includes(marker)) throw new Error('Registry monitoring fields are missing ' + marker);
-          }
-          fs.writeFileSync(file, source);
-          NODE
-              git add app/Http/Controllers/Admin/PlatformIntegrationRegistryController.php
-              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"RunProviderHealthCheck.php"* ]]; then
-              node <<'NODE'
-          const fs = require('fs');
-          const { execFileSync } = require('child_process');
-          const file = 'app/Jobs/RunProviderHealthCheck.php';
-          const source = execFileSync('git', ['show', 'origin/' + process.env.SOURCE_BRANCH + ':' + file], { encoding: 'utf8' });
-          if (!source.includes('DeliverProviderHealthAlertNotifications::dispatch') || !source.includes('notificationEventAt')) {
-            throw new Error('Pinned health-check job is missing notification dispatch and stable event time');
-          }
-          fs.writeFileSync(file, source);
-          NODE
-              git add app/Jobs/RunProviderHealthCheck.php
-              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"config/services.php"* ]]; then
-              node <<'NODE'
-          const fs = require('fs');
-          const { execFileSync } = require('child_process');
-          const file = 'config/services.php';
-          const source = execFileSync('git', ['show', 'origin/' + process.env.SOURCE_BRANCH + ':' + file], { encoding: 'utf8' });
-          for (const marker of ['provider_health_alerts', 'PROVIDER_HEALTH_ALERT_EMAILS', 'PROVIDER_HEALTH_ALERT_COOLDOWN_MINUTES']) {
-            if (!source.includes(marker)) throw new Error('Provider alert service config is missing ' + marker);
-          }
-          fs.writeFileSync(file, source);
-          NODE
-              git add config/services.php
-              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]]; then
-              python3 - <<'PY'
-          import re, subprocess
-          from pathlib import Path
-          path = Path("database/seeders/Data/PermissionCatalogue.php")
-          target = subprocess.check_output(["git", "show", "HEAD:database/seeders/Data/PermissionCatalogue.php"], text=True)
-          diff = subprocess.check_output(["git", "diff", "REBASE_HEAD^", "REBASE_HEAD", "--", str(path)], text=True)
-          source = subprocess.check_output(["git", "show", f"origin/{__import__('os').environ['SOURCE_BRANCH']}:database/seeders/Data/PermissionCatalogue.php"], text=True)
-          rows = re.findall(r"^\+\s*(\['slug' => '[^']+'.*)$", diff, re.M)
-          for row in rows:
-              match = re.search(r"'slug' => '([^']+)'", row)
-              if not match:
-                  continue
-              slug = match.group(1)
-              if f"'slug' => '{slug}'" in target:
-                  continue
-              source_row = next((line for line in source.splitlines() if f"'slug' => '{slug}'" in line), None)
-              if source_row is None:
-                  raise SystemExit("Missing source permission row for " + slug)
-              anchor = next((line for line in target.splitlines() if "'slug' => 'platform.applications.read'" in line), None)
-              if anchor is None:
-                  raise SystemExit("Cannot locate platform permission insertion point")
-              target = target.replace(anchor, anchor + "\n" + source_row, 1)
-          path.write_text(target)
-          PY
-              git add database/seeders/Data/PermissionCatalogue.php
-              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$conflict_commit" == d1b474d2* ]]; then
-              echo "Resolving duplicate #313 scheduled-monitoring commit already contained in the exact #313 target." | tee -a "$GITHUB_STEP_SUMMARY"
-              while IFS= read -r path; do
-                [[ -z "$path" ]] && continue
-                git checkout --ours -- "$path"
-                git add "$path"
-              done <<< "$unmerged_paths"
-              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"routes/console.php"* ]]; then
-              python3 - <<'PY'
-          import subprocess
-          from pathlib import Path
-          path = Path("routes/console.php")
-          target = subprocess.check_output(["git", "show", "HEAD:routes/console.php"], text=True)
-          additions = [
-              "// Provider health monitoring is opt-in per integration; queue workers execute probes.",
-              "Schedule::command('provider-health:dispatch-due')->everyMinute()->withoutOverlapping();",
-              "Schedule::command('provider-health:mark-stale')->everyMinute()->withoutOverlapping();",
-          ]
-          for line in additions:
-              if line not in target:
-                  target = target.rstrip() + "\n" + line + "\n"
-          path.write_text(target)
-          PY
-              git add routes/console.php
-              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == .github/workflows/*-a4.yml ]]; then
-              echo "Preserving the foundation's registered exact-SHA A4 workflow: $unmerged_paths" | tee -a "$GITHUB_STEP_SUMMARY"
-              git checkout --ours -- "$unmerged_paths"
-              git add "$unmerged_paths"
-              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
-            else
-              {
-                echo "## Rebase conflict evidence"
-                echo "- Source: $SOURCE_SHA"
-                echo "- Target: $TARGET_SHA"
-                echo "- Commit: $conflict_commit"
-                echo "- Unmerged paths: $unmerged_paths"
-                git diff --cc || true
-              } >> "$GITHUB_STEP_SUMMARY"
-              git rebase --abort || true
-              exit 1
-            fi
-          done
-          git diff --check
-          echo "CANDIDATE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-      - name: Enforce ARNA brand identity on the exact candidate
-        shell: bash
-        run: |
-          set -euo pipefail
-          legacy_ascii="$(printf '\115\101\123\105\123')"
-          legacy_amharic="$(printf '\u121b\u1234\u1235')"
-          legacy_amharic_product="$(printf '\u12d3\u122d\u1293\u0020\u12a2\u1295\u1270\u122d\u1355\u122b\u12ed\u12dd\u0020\u1235\u121b\u122d\u1275\u0020\u1232\u1235\u1270\u121d')"
-          legacy_expansion="$(printf '\115\141\141\154\145\040\101\162\156\141\040\123\155\141\162\164\040\105\156\164\145\162\160\162\151\163\145\040\123\171\163\164\145\155')"
-          legacy_ecosystem="$(printf '\115\141\141\154\145\040\101\162\156\141\040\123\155\141\162\164\040\105\156\164\145\162\160\162\151\163\145\040\105\143\157\163\171\163\164\145\155')"
-          legacy_directory_label="$(printf '\101\122\116\101\040\105\116\124\105\122\120\122\111\123\105\040\123\131\123\124\105\115')"
-          legacy_amharic_enterprise="$(printf '\u12e8\u12f5\u122d\u1305\u1275\u0020\u1235\u121b\u122d\u1275\u0020\u1232\u1235\u1270\u121d')"
-          legacy_english_enterprise="$(printf '\101\122\116\101\040\105\156\164\145\162\160\162\151\163\145\040\123\155\141\162\164\040\123\171\163\164\145\155')"
-          set +e
-          # Historical audit records and immutable migration history may describe retired labels;
-          # enforce the current identity on active source, tests, and project metadata.
-          git grep -n -I -i -e "$legacy_ascii" -e "$legacy_amharic" -e "$legacy_amharic_product" -e "$legacy_amharic_enterprise" -e "$legacy_expansion" -e "$legacy_ecosystem" -e "$legacy_directory_label" -e "$legacy_english_enterprise" -- . ':(exclude)docs/**' ':(exclude)database/migrations/**' ':(exclude)arna_core/src/**/Database/Migrations/**' ':(exclude)arna_core/src/Migrations/**' ':(exclude)**/.gitkeep'
-          result=$?
-          set -e
-          if [ "$result" -eq 0 ]; then
-            echo "::error::A retired identity reference remains in tracked repository content."
+          if ! git rebase --rebase-merges "origin/$TARGET_BRANCH"; then
+            mkdir -p rebase-conflict
+            {
+              echo "source=$SOURCE_SHA"
+              echo "target=$TARGET_SHA"
+              echo "rebase_head=$(git rev-parse REBASE_HEAD 2>/dev/null || true)"
+              echo
+              echo "=== unmerged paths ==="
+              git diff --name-only --diff-filter=U || true
+              echo
+              echo "=== conflict hunks ==="
+              git diff --cc || true
+              echo
+              echo "=== status ==="
+              git status --short || true
+            } > rebase-conflict/evidence.txt
+            git diff --cc > rebase-conflict/conflict.diff || true
+            git diff --name-only --diff-filter=U > rebase-conflict/unmerged-paths.txt || true
+            cat rebase-conflict/evidence.txt >> "$GITHUB_STEP_SUMMARY"
+            git rebase --abort || true
             exit 1
-          elif [ "$result" -ne 1 ]; then
-            exit "$result"
           fi
-          echo "Tracked repository content passed the brand identity guard."
+          git diff --check
+          candidate="$(git rev-parse HEAD)"
+          git merge-base --is-ancestor "$TARGET_SHA" "$candidate"
+          echo "CANDIDATE_SHA=$candidate" >> "$GITHUB_ENV"
+          echo "Rebased candidate: $candidate" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: "8.3"
           coverage: none
           extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
-      - name: Validate dependencies and security audit
+          tools: composer:v2
+
+      - name: Validate dependencies and security advisories
+        shell: bash
         run: |
           set -euo pipefail
           touch .env
           composer validate --no-check-publish
           composer install --no-interaction --prefer-dist --no-progress
-          composer show --locked laravel/pint
           composer audit --format=plain
-      - name: PHP syntax lint
-        run: find app arna_core routes database tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
-      - name: Full hermetic PHPUnit regression
+
+      - name: Enforce exact candidate PHP syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          find app arna_core routes database tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Run focused dashboard authorization and provider regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan test --compact tests/Unit/Dashboard/DashboardFamilyAccessPolicyTest.php
+          php artisan test --compact tests/Unit/Dashboard/AuthorizationServiceDashboardPermissionGateTest.php
+          php artisan test --compact tests/Unit/Dashboard/DashboardWidgetProviderExecutorTest.php
+
+      - name: Run full hermetic PHPUnit suite on rebased candidate
+        shell: bash
         run: php artisan test
-      - name: Assert exact ancestry and publish with expected-head lease
+
+      - name: Publish only after tests, using expected-head lease
+        id: publish
         shell: bash
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
-          echo "Rebased candidate: $actual"
-          echo "Exact target: $TARGET_SHA"
           test "$actual" = "$CANDIDATE_SHA"
-          git merge-base --is-ancestor "$TARGET_SHA" HEAD
+          git merge-base --is-ancestor "$TARGET_SHA" "$actual"
           git push --force-with-lease="refs/heads/$SOURCE_BRANCH:$SOURCE_SHA" origin "HEAD:refs/heads/$SOURCE_BRANCH"
+          echo "Published exact API candidate: $actual" >> "$GITHUB_STEP_SUMMARY"
+          echo "candidate_sha=$actual" >> "$GITHUB_OUTPUT"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/full-phpunit.yml/dispatches" -f ref=main -f "inputs[target_sha]=$actual"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/arna-api-exact-sha-verification.yml/dispatches" -f ref=main -f "inputs[target_sha]=$actual"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/executive-overview-a4-api.yml/dispatches" -f ref=main -f "inputs[target_sha]=$actual"
           {
-            echo "## Exact-SHA rebase published"
-            echo "- Source before rebase: $SOURCE_SHA"
-            echo "- Target foundation: $TARGET_SHA"
-            echo "- New exact head: $actual"
-            echo "- Composer validation and audit: passed"
-            echo "- PHP lint: passed"
-            echo "- Full PHPUnit regression: passed"
+            echo
+            echo "Dispatched exact-SHA acceptance workflows:"
+            echo "- full-phpunit.yml"
+            echo "- arna-api-exact-sha-verification.yml"
+            echo "- executive-overview-a4-api.yml"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Preserve rebase conflict evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-dashboard-api-rebase-conflict-evidence
+          path: rebase-conflict/
+          if-no-files-found: ignore
+          retention-days: 14
