@@ -254,6 +254,66 @@ final class CalendarAppointmentBookingTest extends TestCase
     }
 
     #[Test]
+    public function selected_resource_and_reminder_offsets_are_persisted_and_dispatched(): void
+    {
+        $tenant = $this->tenant();
+        $requester = $this->member($tenant);
+        $host = $this->member($tenant);
+        $calendarId = $this->calendar($tenant, $requester);
+        $this->grant($host, $tenant, 'calendar.view', 'calendar.update');
+
+        Sanctum::actingAs($requester);
+        $resourceId = $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson('/api/calendar/resources', [
+                'name' => 'APT-03 acceptance room',
+                'resource_type' => 'room',
+                'capacity' => 6,
+            ])->assertCreated()->json('data.id');
+
+        $payload = $this->bookingPayload($calendarId, $host, [
+            'resource_ids' => [$resourceId],
+            'reminders' => [15, 60, 1440],
+        ]);
+
+        $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson('/api/calendar/appointments/availability', $payload)
+            ->assertOk()
+            ->assertJsonPath('data.available', true)
+            ->assertJsonPath('data.resource_conflict_count', 0);
+
+        $created = $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson('/api/calendar/appointments', $payload)
+            ->assertCreated();
+        $appointmentId = $created->json('data.id');
+        $eventId = $created->json('data.event_id');
+
+        $this->assertDatabaseHas('calendar_reservations', [
+            'tenant_id' => $tenant->id,
+            'event_id' => $eventId,
+            'resource_id' => $resourceId,
+        ]);
+
+        Sanctum::actingAs($host);
+        $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson('/api/calendar/appointments/'.$appointmentId.'/confirm')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'confirmed');
+
+        app(CalendarReminderDispatcher::class)->dispatch(100);
+
+        foreach ([15, 60, 1440] as $offset) {
+            $this->assertDatabaseHas('calendar_reminder_outbox', [
+                'tenant_id' => $tenant->id,
+                'event_id' => $eventId,
+                'recipient_user_id' => $host->id,
+                'reminder_type' => 'event_start_'.$offset.'m',
+                'idempotency_key' => $eventId.':'.$host->id.':event_start_'.$offset.'m',
+                'status' => 'pending',
+            ]);
+        }
+    }
+
+    #[Test]
     public function resource_overlap_is_checked_across_personal_and_corporate_bookings(): void
     {
         $tenant = $this->tenant();
