@@ -25,6 +25,16 @@ final class DashboardRuntimeContractSchemaTest extends TestCase
     }
 
     #[Test]
+    public function manifest_schema_requires_a_distinct_family_entry_permission_version(): void
+    {
+        $manifest = $this->contract('dashboard-family-manifest-v1.schema.json');
+
+        self::assertSame('1.1.0', $manifest['properties']['schema_version']['const']);
+        self::assertContains('entry_permission', $manifest['required']);
+        self::assertFalse($manifest['additionalProperties']);
+    }
+
+    #[Test]
     public function publishes_versioned_discovery_and_composition_schemas(): void
     {
         $discovery = $this->contract('dashboard-family-discovery-v1.schema.json');
