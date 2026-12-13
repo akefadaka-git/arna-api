@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Database\Seeders\ArnaCoreSeeder;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -16,9 +16,25 @@ use Tests\TestCase;
 
 final class ShareholderSeedNumberInitializationTest extends TestCase
 {
-    // MySQL AUTO_INCREMENT values survive transaction rollbacks. Each test needs
-    // a genuinely fresh schema so unrelated tests cannot shift the seeded IDs.
-    use DatabaseMigrations;
+    use RefreshDatabase {
+        refreshDatabase as protected refreshDatabaseWithTransactions;
+    }
+
+    /**
+     * MySQL AUTO_INCREMENT values survive transaction rollbacks. Recreate the
+     * disposable MySQL schema per test; retain RefreshDatabase transactions on
+     * SQLite, whose migration rollback path cannot drop named foreign keys.
+     */
+    public function refreshDatabase()
+    {
+        if (DB::connection()->getDriverName() === 'mysql') {
+            Artisan::call('migrate:fresh', ['--force' => true]);
+
+            return;
+        }
+
+        $this->refreshDatabaseWithTransactions();
+    }
 
     #[Test]
     public function fresh_migration_then_seed_assigns_numbers_reservations_aliases_and_next_sequence(): void
