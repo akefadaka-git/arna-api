@@ -14,6 +14,8 @@ use MaaleArna\Arna\Core\AI\Services\DenyAllToolPermission;
 use MaaleArna\Arna\Core\AI\Services\DisabledModelGateway;
 use MaaleArna\Arna\Core\AI\Services\ModelExecutionPolicy;
 use MaaleArna\Arna\Core\AI\Services\PermissionAwareRetrievalService;
+use MaaleArna\Arna\Core\AI\Services\PeopleWorkforceToolPermission;
+use MaaleArna\Arna\Core\AI\Sources\PeopleWorkforceEvidenceSource;
 use MaaleArna\Arna\Core\AI\Services\UnavailableDomainEvidenceSource;
 
 final class AIServiceProvider extends ServiceProvider
@@ -25,8 +27,8 @@ final class AIServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(self::CONFIG_PATH, 'arna_ai');
 
         $this->app->singleton(ModelGatewayContract::class, DisabledModelGateway::class);
-        $this->app->singleton(ToolPermissionContract::class, DenyAllToolPermission::class);
-        $this->app->singleton(DomainEvidenceSourceContract::class, UnavailableDomainEvidenceSource::class);
+        $this->app->singleton(ToolPermissionContract::class, PeopleWorkforceToolPermission::class);
+        $this->app->singleton(DomainEvidenceSourceContract::class, PeopleWorkforceEvidenceSource::class);
         $this->app->singleton(ModelExecutionPolicy::class);
         $this->app->singleton(PermissionAwareRetrievalService::class);
         $this->app->singleton(AgentRegistry::class, static fn (): AgentRegistry => new AgentRegistry([
