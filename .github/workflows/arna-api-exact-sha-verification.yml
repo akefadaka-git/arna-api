@@ -24,6 +24,7 @@ on:
       - tests/Feature/AccountSummaryTest.php
       - tests/Feature/TotpMfaTest.php
       - tests/Feature/AndroidDeviceSessionTest.php
+      - tests/Feature/AdminPlatformDomainInventoryTest.php
       - docs/account/ARNA_NEXUS_ACCOUNT_A3_3_MFA_SESSION_CONTRACT_2026-12-13.md
 
 permissions:

@@ -45,7 +45,7 @@ final class AdminPlatformDomainInventoryTest extends TestCase
             'slug' => 'finance',
             'name_am' => 'ፋይናንስ',
             'name_en' => 'Finance',
-            'domain' => 'FINANCE.example.test.',
+            'domain' => 'finance.inventory-fixture.example.test.',
             'is_active' => true,
             'is_frontend_ready' => false,
             'display_order' => 1,
@@ -54,17 +54,17 @@ final class AdminPlatformDomainInventoryTest extends TestCase
             'slug' => 'maale',
             'name_am' => 'ማሌ',
             'name_en' => 'Maale',
-            'domain' => 'tenant.example.test',
+            'domain' => 'tenant.inventory-fixture.example.test',
             'is_active' => true,
         ]);
 
         $response = $this->actingAs($user, 'sanctum')
-            ->getJson('/api/admin/platform/domains?per_page=10');
+            ->getJson('/api/admin/platform/domains?search=inventory-fixture.example.test&per_page=10');
 
         $response->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.pagination.total', 2)
-            ->assertJsonPath('data.items.0.fqdn', 'finance.example.test')
+            ->assertJsonPath('data.items.0.fqdn', 'finance.inventory-fixture.example.test')
             ->assertJsonPath('data.items.0.frontend_ready', false)
             ->assertJsonPath('data.items.0.ownership_state', 'not_verified')
             ->assertJsonPath('data.items.0.dns_state', 'not_observed')
@@ -93,7 +93,7 @@ final class AdminPlatformDomainInventoryTest extends TestCase
         Tenant::factory()->create([
             'slug' => 'tenant-one',
             'name_en' => 'Tenant One',
-            'domain' => 'tenant.example.test',
+            'domain' => 'tenant.inventory-fixture.example.test',
             'is_active' => true,
         ]);
 
