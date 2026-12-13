@@ -577,6 +577,16 @@ jobs:
           echo "Foreign-key constraints: ${foreign_keys}"
           test "${foreign_keys}" -gt 0
 
+      - name: Run appointment booking, resource reservation and reminder acceptance tests on MySQL
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: arna_migration_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: php artisan test --compact tests/Feature/CalendarAppointmentBookingTest.php
+
       - name: Run Calendar tenant isolation, authorization, lifecycle, recurrence and concurrency regressions on migrated MySQL
         env:
           ARNA_RUN_MYSQL_CONCURRENCY: "1"
