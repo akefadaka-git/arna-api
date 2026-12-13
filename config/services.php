@@ -39,6 +39,11 @@ return [
         'public_key' => env('CORPORATE_MEDIA_SCANNER_PUBLIC_KEY'),
     ],
 
+    'provider_health_alerts' => [
+        'recipients' => array_values(array_filter(array_map('trim', explode(',', (string) env('PROVIDER_HEALTH_ALERT_EMAILS', ''))))),
+        'cooldown_minutes' => (int) env('PROVIDER_HEALTH_ALERT_COOLDOWN_MINUTES', 30),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
