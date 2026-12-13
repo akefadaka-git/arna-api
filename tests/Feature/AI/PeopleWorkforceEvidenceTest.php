@@ -10,6 +10,7 @@ use MaaleArna\Arna\Core\AI\Services\PermissionAwareRetrievalService;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -110,4 +111,34 @@ final class PeopleWorkforceEvidenceTest extends TestCase
             }
         }
     }
+    #[Test]
+    public function suspended_tenant_membership_denies_workforce_evidence_even_with_permission(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+        $actor->tenants()->attach($tenant->id);
+        $permission = Permission::factory()->create([
+            'slug' => 'people.workforce.view',
+            'scope' => 'tenant',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $actor->permissions()->attach($permission->id);
+        DB::table('tenant_memberships')
+            ->where('tenant_id', $tenant->id)
+            ->where('user_id', $actor->id)
+            ->update(['status' => TenantMembership::STATUS_SUSPENDED]);
+
+        app(TenantContextService::class)->setTenantById($tenant->id);
+        $this->actingAs($actor, 'sanctum');
+
+        $this->expectException(AccessDeniedHttpException::class);
+        app(PermissionAwareRetrievalService::class)->retrieve(
+            'people.workforce.active.read',
+            ['tenant_id' => $tenant->id, 'actor_id' => $actor->id],
+            ['domain' => 'people', 'metric' => 'active_workforce']
+        );
+    }
+
 }
