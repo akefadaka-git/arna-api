@@ -18,18 +18,23 @@ final class AuthorizationServiceDashboardPermissionGate implements DashboardPerm
 
     public function hasFamilyEntryPermission(string $permission, array $audiences, User $user, int $tenantId): bool
     {
-        if ($permission === 'dashboard.executive.view') {
-            // Preserve the frozen CEO/President/Finance Manager audience policy.
-            return $this->executiveOverview->allows($user, $tenantId);
-        }
-
+        // The manifest may further restrict the frozen audience; never widen it.
         $audience = $user->roles()
             ->where('roles.is_active', true)
             ->where('roles.tenant_id', $tenantId)
             ->whereIn('roles.slug', $audiences)
             ->exists();
 
-        return $audience && $this->authorization->hasTenantScopedPermission($permission, $user, $tenantId);
+        if (!$audience) {
+            return false;
+        }
+
+        if ($permission === 'dashboard.executive.view') {
+            // Preserve the frozen CEO/President/Finance Manager audience policy.
+            return $this->executiveOverview->allows($user, $tenantId);
+        }
+
+        return $this->authorization->hasTenantScopedPermission($permission, $user, $tenantId);
     }
 
     public function hasTenantWidgetPermission(string $permission, array $audiences, User $user, int $tenantId): bool
