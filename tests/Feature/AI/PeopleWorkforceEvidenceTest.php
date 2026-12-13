@@ -83,28 +83,30 @@ final class PeopleWorkforceEvidenceTest extends TestCase
 
         $service = app(PermissionAwareRetrievalService::class);
 
-        self::assertSame([], $service->retrieve(
-            'people.workforce.active.read',
-            ['tenant_id' => $tenant->id, 'actor_id' => $actor->id],
-            ['domain' => 'people', 'metric' => 'active_workforce']
-        ));
-
-        self::assertSame([], $service->retrieve(
-            'people.workforce.active.read',
-            ['tenant_id' => $tenant->id, 'actor_id' => $actor->id + 1000],
-            ['domain' => 'people', 'metric' => 'active_workforce']
-        ));
-
-        self::assertSame([], $service->retrieve(
-            'people.workforce.active.read',
-            ['tenant_id' => $otherTenant->id, 'actor_id' => $actor->id],
-            ['domain' => 'people', 'metric' => 'active_workforce']
-        ));
-
-        self::assertSame([], $service->retrieve(
-            'unregistered.tool',
-            ['tenant_id' => $tenant->id, 'actor_id' => $actor->id],
-            ['domain' => 'people', 'metric' => 'active_workforce']
-        ));
+        foreach ([
+            [
+                'people.workforce.active.read',
+                ['tenant_id' => $tenant->id, 'actor_id' => $actor->id],
+            ],
+            [
+                'people.workforce.active.read',
+                ['tenant_id' => $tenant->id, 'actor_id' => $actor->id + 1000],
+            ],
+            [
+                'people.workforce.active.read',
+                ['tenant_id' => $otherTenant->id, 'actor_id' => $actor->id],
+            ],
+            [
+                'unregistered.tool',
+                ['tenant_id' => $tenant->id, 'actor_id' => $actor->id],
+            ],
+        ] as [$tool, $scope]) {
+            try {
+                $service->retrieve($tool, $scope, ['domain' => 'people', 'metric' => 'active_workforce']);
+                self::fail('Unauthorized or unregistered AI retrieval must throw an access-denied exception.');
+            } catch (\\Symfony\\Component\\HttpKernel\\Exception\\AccessDeniedHttpException) {
+                self::assertTrue(true);
+            }
+        }
     }
 }
