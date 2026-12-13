@@ -29,7 +29,7 @@ final class AuthorizationServiceDashboardPermissionGate implements DashboardPerm
             ->whereIn('roles.slug', $audiences)
             ->exists();
 
-        return $audience && $this->authorization->hasPermission($permission, $user, $tenantId);
+        return $audience && $this->authorization->hasTenantScopedPermission($permission, $user, $tenantId);
     }
 
     public function hasTenantWidgetPermission(string $permission, array $audiences, User $user, int $tenantId): bool
@@ -40,7 +40,7 @@ final class AuthorizationServiceDashboardPermissionGate implements DashboardPerm
             ->whereIn('roles.slug', $audiences)
             ->exists();
 
-        return $audience && $this->authorization->hasPermission($permission, $user, $tenantId);
+        return $audience && $this->authorization->hasTenantScopedPermission($permission, $user, $tenantId);
     }
 
     public function hasPlatformWidgetPermission(string $permission, array $audiences, User $user): bool
