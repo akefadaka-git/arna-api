@@ -754,6 +754,57 @@ final class AuthController extends Controller
     }
 
     /**
+     * Return MFA state without exposing active or pending authenticator secrets.
+     */
+    public function totpStatus(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user instanceof CoreUser) {
+            return response()->json(['success' => false, 'error' => ['code' => 'AUTH_UNAUTHENTICATED', 'message' => 'Authentication required.']], 401);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'mfa_enabled' => $this->totpMfaService->isEnabled($user),
+                'enabled_at' => $user->totp_enabled_at?->toIso8601String(),
+                'pending_enrollment' => is_string($user->totp_pending_secret) && $user->totp_pending_secret !== '',
+                'recovery_codes_remaining' => $this->totpMfaService->recoveryCodesRemaining($user),
+            ],
+        ])->header('Cache-Control', 'no-store, max-age=0, private');
+    }
+
+    /**
+     * Rotate recovery codes after a valid current TOTP or unused recovery code.
+     * New plaintext codes are returned once and are never logged.
+     */
+    public function regenerateTotpRecoveryCodes(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'min:6', 'max:64', 'regex:/^[A-Za-z0-9]{6,64}$/'],
+        ]);
+        $user = $request->user();
+        if (! $user instanceof CoreUser) {
+            return response()->json(['success' => false, 'error' => ['code' => 'AUTH_UNAUTHENTICATED', 'message' => 'Authentication required.']], 401);
+        }
+
+        $codes = $this->totpMfaService->regenerateRecoveryCodes($user, $validated['code']);
+        if ($codes === null) {
+            return response()->json(['success' => false, 'error' => ['code' => 'AUTH_MFA_INVALID', 'message' => 'A valid current authenticator or unused recovery code is required.']], 422);
+        }
+
+        Log::warning('TOTP recovery codes rotated', ['user_id' => $user->id, 'count' => count($codes)]);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'recovery_codes' => $codes,
+                'recovery_codes_notice' => 'Store these codes securely. They are shown only once.',
+            ],
+        ])->header('Cache-Control', 'no-store, max-age=0, private');
+    }
+
+    /**
      * Disable TOTP only after validating a current authenticator code.
      */
     public function disableTotp(Request $request): JsonResponse
