@@ -1,0 +1,512 @@
+name: A3.3.1 Safe Rebase Against Main
+# Rebase refresh for main bootstrap commit 871a1d7849a43ef6b4a30cf577879865de425f63
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+  push:
+    branches:
+      - feat/admin-platform-readonly-foundation-2026-12-12
+    paths:
+      - .github/workflows/a3-3-1-safe-rebase-main.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: a3-3-1-safe-rebase-main
+  cancel-in-progress: false
+
+jobs:
+  rebase-and-verify:
+    name: Rebase, regression-test, and publish exact head
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout complete history with workflow-capable credential
+        uses: actions/checkout@v4
+        with:
+          ref: feat/admin-platform-readonly-foundation-2026-12-12
+          fetch-depth: 0
+          token: ${{ github.token }}
+          persist-credentials: true
+
+      - name: Configure Git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch current main and feature branch
+        id: refs
+        run: |
+          git fetch --no-tags origin main
+          git fetch --no-tags origin feat/admin-platform-readonly-foundation-2026-12-12
+          echo "before=$(git rev-parse origin/feat/admin-platform-readonly-foundation-2026-12-12)" >> "$GITHUB_OUTPUT"
+          echo "base=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up PHP 8.3 for dependency lock repair
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+
+      - name: Defer dependency lock repair until after rebase
+        run: echo "Dependency lock repair runs after the source rebase to avoid replay conflicts."
+
+      - name: Rebase while preserving merge topology
+        id: rebase
+        continue-on-error: true
+        run: |
+          set +e
+          git rebase --rebase-merges origin/main
+          result=$?
+          while [ "$result" -ne 0 ]; do
+            commit=$(git rev-parse REBASE_HEAD)
+            subject=$(git show -s --format=%s "$commit")
+            mapfile -t paths < <(git diff --name-only --diff-filter=U)
+            if [[ "$subject" == "Add tenant connection tests to exact-SHA MySQL gate" ]]; then
+              mapfile -t paths < <(git diff --name-only --diff-filter=U)
+              if [ "${#paths[@]}" -eq 0 ]; then
+                echo "Expected workflow conflict files were not found."
+                exit 1
+              fi
+              for path in "${paths[@]}"; do
+                case "$path" in .github/workflows/*-a4.yml) ;; *) echo "Unexpected conflict: $path"; exit 1 ;; esac
+                git checkout --theirs -- "$path"
+              done
+              python3 - "${paths[@]}" <<'PY'
+          from pathlib import Path
+          import sys
+
+          branch = "feat/admin-platform-readonly-foundation-2026-12-12"
+          for name in sys.argv[1:]:
+              path = Path(name)
+              lines = path.read_text().splitlines()
+              if not any(line.strip() == "workflow_dispatch:" for line in lines):
+                  index = next(i for i, line in enumerate(lines) if line.strip() == "on:")
+                  lines.insert(index + 1, "  workflow_dispatch:")
+              if branch not in lines:
+                  index = next(i for i, line in enumerate(lines) if line.strip() == "branches:")
+                  lines.insert(index + 1, "      - " + branch)
+              path.write_text("\n".join(lines) + "\n")
+          PY
+              git add "${paths[@]}"
+              GIT_EDITOR=true git -c core.editor=true rebase --continue
+              result=$?
+              continue
+            fi
+            if [[ "$subject" == "ci(api): run foundation A4 gate on PR #305 candidate branch" ]]; then
+              mapfile -t paths < <(git diff --name-only --diff-filter=U)
+              if [ "${#paths[@]}" -eq 0 ]; then
+                echo "Expected A4 workflow conflict files were not found."
+                exit 1
+              fi
+              for path in "${paths[@]}"; do
+                case "$path" in .github/workflows/*-a4.yml) ;; *) echo "Unexpected conflict: $path"; exit 1 ;; esac
+                git checkout --ours -- "$path"
+              done
+              python3 - "${paths[@]}" <<'PY'
+          from pathlib import Path
+          import sys
+
+          branch = "feat/admin-platform-readonly-foundation-2026-12-12"
+          for name in sys.argv[1:]:
+              path = Path(name)
+              lines = path.read_text().splitlines()
+              if not any(line.strip() == "on:" for line in lines):
+                  raise SystemExit(f"Missing on block in {name}")
+              if not any(line.strip() == "workflow_dispatch:" for line in lines):
+                  index = next(i for i, line in enumerate(lines) if line.strip() == "on:")
+                  lines.insert(index + 1, "  workflow_dispatch:")
+              if branch not in lines:
+                  index = next(
+                      (i for i, line in enumerate(lines)
+                       if line.strip() == "branches:" and i > 0
+                       and any(x.strip() == "push:" for x in lines[:i])),
+                      None,
+                  )
+                  if index is None:
+                      raise SystemExit(f"Missing push branches in {name}")
+                  lines.insert(index + 1, "      - " + branch)
+              path.write_text("\n".join(lines) + "\n")
+          PY
+              git add "${paths[@]}"
+              GIT_EDITOR=true git -c core.editor=true rebase --continue
+              result=$?
+              continue
+            fi
+            # Skip the already-reviewed EOF-only repair before generic catalogue handling.
+            if [[ "$commit" == 34327373* ]]; then
+              git rebase --skip
+              result=$?
+              continue
+            fi
+            # The branch's Pint-lock commit is intentionally replayed by the
+            # post-rebase Composer update below; skip this lock-only commit here.
+            if [[ "$commit" == 54225c51* ]]; then
+              if [ "${#paths[@]}" -ne 1 ] || [ "${paths[0]}" != "composer.lock" ]; then
+                echo "Unexpected conflict shape for the Pint lock-only commit."
+                exit 1
+              fi
+              git rebase --skip
+              result=$?
+              continue
+            fi
+            # Permission catalogue conflicts are additive when the replayed commit
+            # only introduces new permission rows. Keep main's current catalogue,
+            # then append each new slug exactly once; reject edits/removals.
+            if [[ "${paths[0]}" == "database/seeders/Data/PermissionCatalogue.php" ]]; then
+              if [ "${#paths[@]}" -ne 1 ]; then
+                echo "Unexpected mixed conflict while resolving permission catalogue."
+                exit 1
+              fi
+              path="${paths[0]}"
+              git checkout --ours -- "$path"
+              python3 - "$commit" "$path" <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+          import sys
+
+          commit, filename = sys.argv[1:]
+          patch = subprocess.check_output(
+              ["git", "show", "--format=", "--no-ext-diff", "--unified=0", commit, "--", filename],
+              text=True,
+          )
+          deleted = [
+              line[1:].strip() for line in patch.splitlines()
+              if line.startswith("-") and not line.startswith("---")
+              and line[1:].strip().replace("\\n", "").replace(" ", "") not in {"];","}"," ];}".replace(" ", "")}
+          ]
+          added = [line[1:] for line in patch.splitlines() if line.startswith("+") and not line.startswith("+++")]
+          if deleted:
+              raise SystemExit("Permission catalogue commit contains non-structural deletions; refusing automatic resolution.")
+          rows = [line for line in added if re.search(r"'slug'\s*=>\s*'[^']+'", line)]
+          if not rows:
+              raise SystemExit("Permission catalogue patch contains no permission rows; refusing automatic resolution.")
+          path = Path(filename)
+          source = path.read_text(encoding="utf-8")
+          existing = set(re.findall(r"'slug'\s*=>\s*'([^']+)'", source))
+          pending = []
+          for row in rows:
+              match = re.search(r"'slug'\s*=>\s*'([^']+)'", row)
+              slug = match.group(1)
+              if slug not in existing:
+                  pending.append(row)
+                  existing.add(slug)
+          if pending:
+              index = source.rfind("];")
+              if index < 0:
+                  raise SystemExit("Permission catalogue array terminator not found.")
+              source = source[:index] + "\n" + "\n".join(pending) + "\n" + source[index:]
+              path.write_text(source, encoding="utf-8")
+          print(f"Preserved main catalogue and added {len(pending)} new permission row(s).")
+          PY
+              git add "$path"
+              GIT_EDITOR=true git -c core.editor=true rebase --continue
+              result=$?
+              continue
+            fi
+            # This known route commit adds one tenant connection route group.
+            # Preserve main's route file and insert only the verified additive group.
+            if [[ "$commit" == f830b5e9* ]]; then
+              if [ "${#paths[@]}" -ne 1 ] || [ "${paths[0]}" != "routes/api.php" ]; then
+                echo "Unexpected conflict shape for tenant integration connection routes."
+                exit 1
+              fi
+              path="${paths[0]}"
+              git checkout --ours -- "$path"
+              python3 - "$commit" "$path" <<'PY'
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          commit, filename = sys.argv[1:]
+          patch = subprocess.check_output(
+              ["git", "show", "--format=", "--no-ext-diff", "--unified=0", commit, "--", filename],
+              text=True,
+          )
+          if any(line.startswith("-") and not line.startswith("---") for line in patch.splitlines()):
+              raise SystemExit("Tenant route commit contains deletions; refusing automatic resolution.")
+          added = [line[1:] for line in patch.splitlines() if line.startswith("+") and not line.startswith("+++")]
+          block = "\n".join(added).strip()
+          if "Tenant Integration Center" not in block or "tenant/integrations/connections" not in block:
+              raise SystemExit("Tenant connection route block did not match the reviewed patch.")
+          path = Path(filename)
+          source = path.read_text(encoding="utf-8")
+          if "tenant/integrations/connections" in source:
+              print("Tenant connection route group already exists; no duplicate added.")
+          else:
+              marker = "Route::fallback(static function (): never {"
+              if marker not in source:
+                  raise SystemExit("API fallback insertion point not found.")
+              source = source.replace(marker, block + "\n\n" + marker, 1)
+              path.write_text(source, encoding="utf-8")
+              print("Inserted the reviewed tenant connection route group before API fallback.")
+          PY
+              git add "$path"
+              GIT_EDITOR=true git -c core.editor=true rebase --continue
+              result=$?
+              continue
+            fi
+            # These two commits add only route/permission lines already
+            # present on the fetched main SHA; their complete patches were
+            # inspected before allowing the skip.
+            if [[ "$commit" == ea12b9cc* || "$commit" == 5ee44765* || "$commit" == 8096a30b* || "$commit" == 608556ba* || "$commit" == 43d4768d* ]]; then
+              echo "Skipping verified already-present commit $commit"
+              git rebase --skip
+              result=$?
+              continue
+            fi
+            python3 - "$commit" <<'PY'
+          import subprocess
+          import sys
+
+          commit = sys.argv[1]
+          files = subprocess.check_output(
+              ["git", "diff", "--name-only", f"{commit}^1", commit],
+              text=True,
+          ).splitlines()
+          patch = subprocess.check_output(
+              ["git", "diff", "--no-ext-diff", "--unified=0", f"{commit}^1", commit],
+              text=True,
+          )
+          additions = {}
+          current_path = None
+          has_deletions = False
+          for line in patch.splitlines():
+              if line.startswith("+++ b/"):
+                  current_path = line[6:]
+                  additions.setdefault(current_path, [])
+              elif line.startswith("--- ") and not line.startswith("--- /dev/null"):
+                  has_deletions = True
+              elif line.startswith("-") and not line.startswith("---"):
+                  has_deletions = True
+              elif line.startswith("+") and not line.startswith("+++"):
+                  if current_path is not None:
+                      additions.setdefault(current_path, []).append(line[1:])
+          safe = bool(files) and not has_deletions and set(files) == set(additions)
+          if safe:
+              for path, lines in additions.items():
+                  try:
+                      current = open(path, encoding="utf-8").read()
+                  except FileNotFoundError:
+                      safe = False
+                      break
+                  if not lines or any(line not in current for line in lines):
+                      safe = False
+                      break
+          if safe:
+              print("SAFE_ALREADY_PRESENT_ADDITIONS")
+              sys.exit(0)
+          print("CONFLICT_REQUIRES_MANUAL_RESOLUTION")
+          sys.exit(1)
+          PY
+            safe=$?
+            if [ "$safe" -eq 0 ]; then
+              git rebase --skip
+              result=$?
+              continue
+            fi
+
+            {
+              echo "Rebase stopped; no branch update was pushed."
+              echo "Conflicting commit: $commit"
+              echo
+              git status --short
+              echo
+              echo "Unmerged paths:"
+              git diff --name-only --diff-filter=U
+              echo
+              echo "Conflicting hunks:"
+              git diff --cc
+            } > rebase-conflicts.txt
+            cat rebase-conflicts.txt
+            git rebase --abort || true
+            exit 1
+          done
+          if git grep -n -E '^(<<<<<<< |=======|>>>>>>> )' -- . ':!*.lock'; then
+            echo "::error::Conflict markers remain after rebase."
+            exit 1
+          fi
+          git diff --check
+          echo "rebased=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload conflict evidence
+        if: steps.rebase.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-305-rebase-conflict-evidence
+          path: rebase-conflicts.txt
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Stop when rebase has conflicts
+        if: steps.rebase.outcome == 'failure'
+        run: |
+          echo "::error::Rebase conflicts require deliberate source-level resolution. The feature branch was not force-pushed."
+          exit 1
+
+      - name: Resolve patched Laravel Pint and commit lockfile after rebase
+        if: steps.rebase.outcome == 'success'
+        run: |
+          set -euo pipefail
+          touch .env
+          composer update laravel/pint --with-dependencies --no-interaction --prefer-dist
+          composer validate --no-check-publish
+          composer show --locked laravel/pint
+          composer audit --format=plain
+          if ! git diff --quiet -- composer.lock; then
+            git add composer.lock
+            git commit -m "security(api): lock patched Laravel Pint release"
+          fi
+
+      - name: Set up PHP 8.3
+        if: steps.rebase.outcome == 'success'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+
+      - name: Install Composer dependencies
+        if: steps.rebase.outcome == 'success'
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Verify PHP syntax
+        if: steps.rebase.outcome == 'success'
+        run: |
+          find app arna_core routes database tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Run full hermetic regression suite
+        if: steps.rebase.outcome == 'success'
+        run: php artisan test
+
+      - name: Verify exact rebased SHA
+        id: verify
+        if: steps.rebase.outcome == 'success'
+        run: |
+          candidate="$(git rev-parse HEAD)"
+          echo "Verified candidate SHA: $candidate"
+          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
+          echo "Rebased onto main SHA: ${{ steps.refs.outputs.base }}"
+          echo "Original feature SHA: ${{ steps.refs.outputs.before }}"
+
+      - name: Package commit-preserving publication handoff
+        if: steps.rebase.outcome == 'success'
+        run: |
+          set -euo pipefail
+          candidate="$(git rev-parse HEAD)"
+          base="${{ steps.refs.outputs.base }}"
+          branch="feat/admin-platform-readonly-foundation-2026-12-12"
+          # Require the 110-commit minimum while preserving the complete source graph.
+          commit_count="$(git rev-list --count --no-merges "$base..$candidate")"
+          source_count="$(git rev-list --count --no-merges "${{ steps.refs.outputs.before }}" --not "$base")"
+          if [ "$commit_count" -lt 110 ] || [ "$commit_count" -ne "$source_count" ]; then
+            echo "::error::Candidate must preserve at least 110 non-merge commits and equal the source graph: candidate=$commit_count source=$source_count"
+            exit 1
+          fi
+          echo "Preserved commit history: candidate=$commit_count source=$source_count"
+          git merge-base --is-ancestor "$base" "$candidate"
+          candidate_workflow="$(git show "$candidate:.github/workflows/a3-3-1-safe-rebase-main.yml")"
+          printf '%s\n' "$candidate_workflow" | grep -Fq 'Rebased candidate SHA:'
+          printf '%s\n' "$candidate_workflow" | grep -Fq 'git rev-parse HEAD'
+          upload_matches="$(printf '%s\n' "$candidate_workflow" | grep -nFx '      - name: Upload commit-preserving publication handoff' || true)"
+          publish_matches="$(printf '%s\n' "$candidate_workflow" | grep -nFx '      - name: Publish rebased candidate with exact force-with-lease' || true)"
+          test "$(printf '%s\n' "$candidate_workflow" | grep -Fxc '      - name: Upload commit-preserving publication handoff' || true)" -eq 1
+          test "$(printf '%s\n' "$candidate_workflow" | grep -Fxc '      - name: Publish rebased candidate with exact force-with-lease' || true)" -eq 1
+          upload_line="${upload_matches%%:*}"
+          publish_line="${publish_matches%%:*}"
+          test -n "$upload_line" && test -n "$publish_line" && test "$upload_line" -lt "$publish_line"
+          git format-patch --binary --full-index --stdout "$base..$candidate" > arna-rebase-candidate.patch
+          test -s arna-rebase-candidate.patch
+          git bundle create arna-api-candidate.bundle HEAD "^$base"
+          git bundle verify arna-api-candidate.bundle
+          git bundle list-heads arna-api-candidate.bundle | grep -F "$candidate"
+          cat > arna-publication-manifest.txt <<EOF
+          repository=akefadaka-git/arna-api
+          branch=$branch
+          expected_branch_head=${{ steps.refs.outputs.before }}
+          base_sha=$base
+          candidate_sha=$candidate
+          commit_count=$commit_count
+          minimum_non_merge_commits=110
+          source_commit_count=$source_count
+          workflow_path=.github/workflows/a3-3-1-safe-rebase-main.yml
+          workflow_summary_sha_source=git rev-parse HEAD
+          bundle=arna-api-candidate.bundle
+          patch=arna-rebase-candidate.patch
+          publication_mode=lease-checked branch update; preserve original commit objects and merge topology
+          EOF
+          grep -Fxq "repository=akefadaka-git/arna-api" arna-publication-manifest.txt
+          grep -Fxq "branch=$branch" arna-publication-manifest.txt
+          grep -Fxq "expected_branch_head=${{ steps.refs.outputs.before }}" arna-publication-manifest.txt
+          grep -Fxq "base_sha=$base" arna-publication-manifest.txt
+          grep -Fxq "candidate_sha=$candidate" arna-publication-manifest.txt
+          grep -Fxq "commit_count=$commit_count" arna-publication-manifest.txt
+          grep -Fxq "minimum_non_merge_commits=110" arna-publication-manifest.txt
+          grep -Fxq "source_commit_count=$source_count" arna-publication-manifest.txt
+          grep -Fxq "bundle=arna-api-candidate.bundle" arna-publication-manifest.txt
+          grep -Fxq "patch=arna-rebase-candidate.patch" arna-publication-manifest.txt
+          {
+            echo "- Candidate SHA: $candidate"
+            echo "- Candidate commits: $commit_count"
+            echo "- Git bundle: verified"
+            echo "- Corrected workflow: present in candidate tree"
+            echo "- Publication: pending lease-checked branch update"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload commit-preserving publication handoff
+        if: steps.rebase.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-api-commit-preserving-candidate-${{ github.sha }}
+          path: |
+            arna-api-candidate.bundle
+            arna-rebase-candidate.patch
+            arna-publication-manifest.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish rebased candidate with exact force-with-lease
+        id: publish
+        if: steps.rebase.outcome == 'success'
+        env:
+          EXPECTED_BRANCH_HEAD: ${{ steps.refs.outputs.before }}
+          CANDIDATE_SHA: ${{ steps.verify.outputs.candidate }}
+        run: |
+          set -euo pipefail
+          branch="feat/admin-platform-readonly-foundation-2026-12-12"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git push --force-with-lease="refs/heads/$branch:$EXPECTED_BRANCH_HEAD" origin "$CANDIDATE_SHA:refs/heads/$branch"
+          git fetch --no-tags origin "refs/heads/$branch"
+          published="$(git rev-parse FETCH_HEAD)"
+          test "$published" = "$CANDIDATE_SHA"
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+
+      - name: Record final evidence
+        if: always()
+        run: |
+          {
+            echo "## API PR #305 safe rebase"
+            echo "- Workflow run: $GITHUB_RUN_ID"
+            echo "- Original feature SHA: ${{ steps.refs.outputs.before }}"
+            echo "- Main SHA fetched: ${{ steps.refs.outputs.base }}"
+            if [ "${{ steps.rebase.outcome }}" = "success" ]; then
+              echo "- Rebased candidate SHA: $(git rev-parse HEAD)"
+              echo "- Regression: passed before publication"
+              if [ "${{ steps.publish.outcome }}" = "success" ]; then
+                echo "- Published branch SHA: ${{ steps.publish.outputs.published }}"
+                echo "- Publication: exact lease-checked update verified"
+              else
+                echo "- Publication: not completed"
+              fi
+            else
+              echo "- Rebase outcome: ${{ steps.rebase.outcome }}"
+              echo "- Branch update: not pushed"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

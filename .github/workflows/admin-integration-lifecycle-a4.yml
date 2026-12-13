@@ -117,3 +117,4 @@ jobs:
             echo "- Checked out SHA: $(git rev-parse HEAD 2>/dev/null || echo unavailable)"
             echo "- PHP: $(php -v | head -n 1 2>/dev/null || echo unavailable)"
           } >> "$GITHUB_STEP_SUMMARY"
+# Exact-SHA A4 rerun after aggregate workflow expression repair: 54225c51336f9f0e9bf6fcfa50c84600a80048ab

@@ -1,0 +1,1 @@
+Trigger Composer lock regeneration for the patched Laravel Pint release.
