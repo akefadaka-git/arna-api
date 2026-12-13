@@ -55,6 +55,21 @@ final class ArnaAiFoundationTest extends TestCase
         ]);
     }
 
+    public function test_provider_neutral_gateway_cannot_egress_when_egress_gate_is_off(): void
+    {
+        config()->set('arna_ai.execution.enabled', true);
+        config()->set('arna_ai.provider.enabled', true);
+        config()->set('arna_ai.provider.egress_enabled', false);
+        $transport = $this->createMock(ModelTransportContract::class);
+        $transport->expects(self::never())->method('complete');
+
+        $this->expectException(DomainException::class);
+
+        (new ProviderNeutralModelGateway(new ModelExecutionPolicy(), $transport))->generate([
+            ['role' => 'user', 'content' => 'hello'],
+        ]);
+    }
+
     public function test_zero_approved_budget_cannot_be_overridden_by_environment_budget(): void
     {
         config()->set('arna_ai.execution.enabled', true);
