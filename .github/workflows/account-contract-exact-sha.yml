@@ -1,6 +1,8 @@
 name: ARNA API account focused exact-SHA gate
 
 on:
+  push:
+    branches: ["feat/account-nexus-a3-api-*"]
   workflow_dispatch:
     inputs:
       target_sha:
@@ -16,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      TARGET_SHA: ${{ inputs.target_sha }}
+      TARGET_SHA: ${{ inputs.target_sha || github.sha }}
     steps:
       - name: Validate requested SHA
         shell: bash
