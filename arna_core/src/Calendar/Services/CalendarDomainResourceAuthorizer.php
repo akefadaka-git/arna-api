@@ -15,6 +15,7 @@ use MaaleArna\Arna\Core\Domains\Organization\Policies\OrganizationAssignmentPoli
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceAppointment;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceBody;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceMembership;
+use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceMeeting;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernancePosition;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceTerm;
 use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationUnit;
@@ -52,6 +53,7 @@ final class CalendarDomainResourceAuthorizer
         'governance:appointment' => GovernanceAppointment::class,
         'governance:body' => GovernanceBody::class,
         'governance:membership' => GovernanceMembership::class,
+        'governance:meeting' => GovernanceMeeting::class,
         'governance:position' => GovernancePosition::class,
         'governance:term' => GovernanceTerm::class,
         'people:person' => Person::class,
@@ -110,6 +112,13 @@ final class CalendarDomainResourceAuthorizer
         } elseif ($resource instanceof OrganizationUnit) {
             if (!app(OrganizationUnitPolicy::class)->view($actor, $resource)) {
                 throw new AuthorizationException('The linked organization unit is not visible to this user.');
+            }
+        } elseif ($resource instanceof GovernanceMeeting) {
+            // Governance owns meeting visibility. Calendar links must use the
+            // same tenant-scoped permission as the Governance meeting index;
+            // a Calendar event never grants access to a private meeting.
+            if (!$actor->hasPermission('governance.meeting.view', (int) $tenantId)) {
+                throw new AuthorizationException('The linked governance meeting is not visible to this user.');
             }
         } else {
             if (Gate::getPolicyFor($resource) === null) {
