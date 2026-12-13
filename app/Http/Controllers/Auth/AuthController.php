@@ -1543,7 +1543,7 @@ final class AuthController extends Controller
                 'phone'             => $user->phone,
                 'phone_verified_at' => $user->hasVerifiedPhone() ? $user->phone_verified_at?->toIso8601String() : null,
                 'phone_is_verified' => $user->hasVerifiedPhone(),
-                'avatar_url'        => \\App\\Http\\Controllers\\Account\\AccountAvatarController::signedUrl($user),
+                'avatar_url'        => \App\Http\Controllers\Account\AccountAvatarController::signedUrl($user),
                 'email'             => $user->email,
                 'locale'            => $user->locale,
                 'default_tenant_id' => $user->default_tenant_id,
