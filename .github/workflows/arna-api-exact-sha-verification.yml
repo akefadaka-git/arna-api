@@ -118,6 +118,7 @@ jobs:
             --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
 
       - name: Run focused SSO, application-boundary and Finance acceptance on MySQL
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
