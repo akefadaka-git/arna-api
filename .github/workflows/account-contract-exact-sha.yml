@@ -1,0 +1,85 @@
+name: ARNA API account focused exact-SHA gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: "Exact API commit SHA to verify"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  account-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TARGET_SHA: ${{ inputs.target_sha }}
+    steps:
+      - name: Validate requested SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "target_sha must be a full 40-character lowercase commit SHA" >&2; exit 1; }
+          echo "Requested API SHA: $TARGET_SHA"
+
+      - name: Checkout exact API SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Assert exact checked-out SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          echo "Requested SHA: $TARGET_SHA"
+          echo "Checked-out SHA: $ACTUAL_SHA"
+          test "$ACTUAL_SHA" = "$TARGET_SHA"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+          coverage: none
+
+      - name: Prepare isolated test environment
+        run: cp .env.example .env
+
+      - name: Install locked Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Run focused account profile, preferences and password security tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          vendor/bin/phpunit --colors=never --log-junit artifacts/account-profile-preferences-security-junit.xml tests/Feature/AccountProfilePreferencesSecurityTest.php 2>&1 | tee artifacts/account-profile-preferences-security.log
+
+      - name: Record exact-SHA gate manifest
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          {
+            echo "repository=akefadaka-git/arna-api"
+            echo "requested_sha=$TARGET_SHA"
+            echo "checked_out_sha=$(git rev-parse HEAD)"
+            echo "workflow_run_id=$GITHUB_RUN_ID"
+            echo "workflow_run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "event=$GITHUB_EVENT_NAME"
+          } > artifacts/exact-sha-manifest.txt
+
+      - name: Upload focused account evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-api-account-focused-${{ env.TARGET_SHA }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
