@@ -112,14 +112,14 @@ jobs:
 
           source = Path("phpunit.xml").read_text()
           source, connection_count = re.subn(
-              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
-              r'\\1mysql\\2',
+              r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1mysql\2',
               source,
               count=1,
           )
           source, database_count = re.subn(
-              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
-              r'\\1arna_account_security_ci\\2',
+              r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1arna_account_security_ci\2',
               source,
               count=1,
           )
@@ -127,10 +127,10 @@ jobs:
               raise SystemExit(f"Expected one forced DB connection/database setting; got {connection_count}/{database_count}")
           Path(".phpunit.mysql.account-security.xml").write_text(source)
           PY
-          ARNA_RUN_MYSQL_CONCURRENCY=1 php artisan test --configuration="$config" --compact \\
-            --log-junit="$RUNNER_TEMP/account-mfa-session-mysql-junit.xml" \\
-            tests/Feature/TotpMfaTest.php \\
-            tests/Feature/AndroidDeviceSessionTest.php \\
+          ARNA_RUN_MYSQL_CONCURRENCY=1 php artisan test --configuration="$config" --compact \
+            --log-junit="$RUNNER_TEMP/account-mfa-session-mysql-junit.xml" \
+            tests/Feature/TotpMfaTest.php \
+            tests/Feature/AndroidDeviceSessionTest.php \
             tests/Feature/AndroidDeviceSessionMySqlConcurrencyTest.php 2>&1 | tee "$RUNNER_TEMP/account-mfa-session-mysql.log"
 
       - name: Record exact-SHA MySQL evidence
