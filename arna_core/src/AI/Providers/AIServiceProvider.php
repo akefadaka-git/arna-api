@@ -10,13 +10,11 @@ use MaaleArna\Arna\Core\AI\Contracts\ModelGatewayContract;
 use MaaleArna\Arna\Core\AI\Contracts\ToolPermissionContract;
 use MaaleArna\Arna\Core\AI\Registry\AgentDefinition;
 use MaaleArna\Arna\Core\AI\Registry\AgentRegistry;
-use MaaleArna\Arna\Core\AI\Services\DenyAllToolPermission;
 use MaaleArna\Arna\Core\AI\Services\DisabledModelGateway;
 use MaaleArna\Arna\Core\AI\Services\ModelExecutionPolicy;
 use MaaleArna\Arna\Core\AI\Services\PermissionAwareRetrievalService;
 use MaaleArna\Arna\Core\AI\Services\PeopleWorkforceToolPermission;
 use MaaleArna\Arna\Core\AI\Sources\PeopleWorkforceEvidenceSource;
-use MaaleArna\Arna\Core\AI\Services\UnavailableDomainEvidenceSource;
 
 final class AIServiceProvider extends ServiceProvider
 {
