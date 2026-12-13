@@ -27,8 +27,8 @@ final class DashboardFamilyAccessPolicyTest extends TestCase
     public function family_entry_permission_is_required_before_widget_permission(): void
     {
         [$policy, $user, $gate] = $this->policy();
-        $gate->shouldReceive('hasTenantPermission')
-            ->once()->with('dashboard.executive.view', $user, 7)->andReturn(false);
+        $gate->shouldReceive('hasFamilyEntryPermission')
+            ->once()->with('dashboard.executive.view', ['ceo'], $user, 7)->andReturn(false);
         $gate->shouldNotReceive('hasPlatformPermission');
 
         self::assertSame([], $policy->visibleWidgets($user, $this->manifest()));
@@ -39,9 +39,9 @@ final class DashboardFamilyAccessPolicyTest extends TestCase
     {
         [$policy, $user, $gate] = $this->policy();
         $gate->shouldReceive('hasTenantPermission')
-            ->once()->with('dashboard.executive.view', $user, 7)->andReturn(true);
+            ->once()->with('dashboard.executive.view', ['ceo'], $user, 7)->andReturn(true);
         $gate->shouldReceive('hasTenantPermission')
-            ->once()->with('people.workforce.view', $user, 7)->andReturn(false);
+            ->once()->with('people.workforce.view', ['ceo'], $user, 7)->andReturn(false);
 
         self::assertSame([], $policy->visibleWidgets($user, $this->manifest()));
     }
@@ -53,7 +53,7 @@ final class DashboardFamilyAccessPolicyTest extends TestCase
         $gate->shouldReceive('hasTenantPermission')
             ->once()->with('dashboard.executive.view', $user, 7)->andReturn(true);
         $gate->shouldReceive('hasTenantPermission')
-            ->once()->with('people.workforce.view', $user, 7)->andReturn(true);
+            ->once()->with('people.workforce.view', ['ceo'], $user, 7)->andReturn(true);
 
         $visible = $policy->visibleWidgets($user, $this->manifest());
         self::assertCount(1, $visible);
@@ -68,8 +68,8 @@ final class DashboardFamilyAccessPolicyTest extends TestCase
         $gate->shouldReceive('hasTenantPermission')
             ->once()->with('dashboard.executive.view', $user, 7)->andReturn(true);
         $gate->shouldReceive('hasPlatformPermission')
-            ->once()->with('platform.metrics.view', $user)->andReturn(false);
-        $gate->shouldNotReceive('hasTenantPermission')->with('platform.metrics.view', Mockery::any(), Mockery::any());
+            ->once()->with('platform.metrics.view', ['ceo'], $user)->andReturn(false);
+        $gate->shouldNotReceive('hasTenantWidgetPermission')->with('platform.metrics.view', Mockery::any(), Mockery::any(), Mockery::any());
 
         $manifest = $this->manifest();
         $manifest['widgets'][0]['scope']['tenant'] = 'platform';
@@ -83,9 +83,9 @@ final class DashboardFamilyAccessPolicyTest extends TestCase
     {
         [$policy, $user, $gate, $context] = $this->policy(8);
         $gate->shouldReceive('hasTenantPermission')
-            ->once()->with('dashboard.executive.view', $user, 8)->andReturn(true);
+            ->once()->with('dashboard.executive.view', ['ceo'], $user, 8)->andReturn(true);
         $gate->shouldReceive('hasTenantPermission')
-            ->once()->with('people.workforce.view', $user, 8)->andReturn(true);
+            ->once()->with('people.workforce.view', ['ceo'], $user, 8)->andReturn(true);
 
         $visible = $policy->visibleWidgets($user, $this->manifest());
         self::assertSame(8, $visible[0]['tenant_id']);
