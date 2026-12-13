@@ -17,6 +17,11 @@ use MaaleArna\Arna\Core\Authorization\Events\RolePermissionsChanged;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Events\AuthorizationFailureEvent;
 use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardFamilyManifestValidator;
+use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardPermissionGate;
+use MaaleArna\Arna\Core\Dashboard\Security\AuthorizationServiceDashboardPermissionGate;
+use MaaleArna\Arna\Core\Dashboard\Services\DashboardWidgetProviderExecutor;
+use MaaleArna\Arna\Core\Dashboard\Providers\PeopleWorkforceActiveDashboardProvider;
+use MaaleArna\Arna\Core\Domains\People\Services\WorkforceAggregateProvider;
 use MaaleArna\Arna\Core\Dashboard\Registry\DashboardFamilyRegistry;
 use MaaleArna\Arna\Core\Dashboard\Registry\DashboardWidgetProviderRegistry;
 use MaaleArna\Arna\Core\Dashboard\Security\DashboardFamilyAccessPolicy;
@@ -144,8 +149,24 @@ final class CoreServiceProvider extends ServiceProvider
         $this->app->singleton(DashboardWidgetProviderRegistry::class, static fn ($app): DashboardWidgetProviderRegistry =>
             new DashboardWidgetProviderRegistry($app->tagged('dashboard.widget.providers'))
         );
+        $this->app->singleton(DashboardPermissionGate::class, static fn ($app): DashboardPermissionGate =>
+            new AuthorizationServiceDashboardPermissionGate($app->make(AuthorizationService::class))
+        );
+        $this->app->singleton(DashboardWidgetProviderExecutor::class);
+        $this->app->singleton(WorkforceAggregateProvider::class);
+        $this->app->singleton(PeopleWorkforceActiveDashboardProvider::class);
+        $this->app->tag([PeopleWorkforceActiveDashboardProvider::class], 'dashboard.widget.providers');
         $this->app->singleton(DashboardFamilyAccessPolicy::class);
-        $this->app->singleton(DashboardFamilyCompositionService::class);
+        $this->app->singleton(DashboardFamilyCompositionService::class, static fn ($app): DashboardFamilyCompositionService =>
+            new DashboardFamilyCompositionService(
+                $app->make(DashboardFamilyRegistry::class),
+                $app->make(DashboardWidgetProviderRegistry::class),
+                $app->make(DashboardFamilyAccessPolicy::class),
+                $app->make(DashboardWidgetProviderExecutor::class),
+                (int) config('dashboard.provider_budgets.per_provider_ms', 1200),
+                (int) config('dashboard.provider_budgets.family_total_ms', 2000),
+            )
+        );
 
         // --- Security --------------------------------------------------------
 
