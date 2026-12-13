@@ -94,6 +94,8 @@ final class AccountAvatarIdentityTest extends TestCase
             'phone_verified_phone_hash' => hash('sha256', '+251900000000'),
         ]);
 
+        $this->assertArrayNotHasKey('avatar_path', $user->toArray());
+
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/profile')
             ->assertOk()
