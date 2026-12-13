@@ -184,7 +184,7 @@ final class AdminMonitoringExecutorTest extends TestCase
                 ->where('id', $first->id)->lockForUpdate()->first();
 
             config(['database.default' => $workerName]);
-            $probe = \\Mockery::mock(DatabaseConnectivityProbe::class);
+            $probe = \Mockery::mock(DatabaseConnectivityProbe::class);
             $probe->shouldReceive('run')->once()->andReturn($this->probeResult('healthy'));
             app()->instance(DatabaseConnectivityProbe::class, $probe);
 
