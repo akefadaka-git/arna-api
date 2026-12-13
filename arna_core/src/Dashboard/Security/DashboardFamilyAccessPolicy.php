@@ -25,27 +25,23 @@ final class DashboardFamilyAccessPolicy
             return [];
         }
 
-        // Gate 1: active membership, approved family audience and family entry permission.
+        // Membership is a prerequisite for the tenant-bound family entry gate.
         if (!$user->activeTenants()->where('tenants.id', $tenantId)->exists()) {
             if ($strictTenant) throw TenantException::accessDenied();
             return [];
         }
 
-        $familyAudience = $user->roles()
-            ->where('roles.is_active', true)
-            ->where('roles.tenant_id', $tenantId)
-            ->whereIn('roles.slug', $manifest['audiences'])
-            ->exists();
-
-        if (!$familyAudience || !$this->permissions->hasTenantPermission(
+        // Gate 1: the family entry permission and approved family audience.
+        if (!$this->permissions->hasFamilyEntryPermission(
             $manifest['entry_permission'],
+            $manifest['audiences'],
             $user,
             $tenantId,
         )) {
             return [];
         }
 
-        // Gate 2: each widget's own audience, scope and domain permission.
+        // Gate 2: each widget's own source-domain permission and scope.
         $visible = [];
         foreach ($manifest['widgets'] as $widget) {
             $scope = $widget['scope'];
@@ -54,39 +50,27 @@ final class DashboardFamilyAccessPolicy
                 continue;
             }
 
-            $widgetTenantId = null;
             if ($scope['tenant'] === 'required') {
-                $widgetTenantId = $tenantId;
-                $audience = $user->roles()
-                    ->where('roles.is_active', true)
-                    ->where('roles.tenant_id', $tenantId)
-                    ->whereIn('roles.slug', $widget['audiences'])
-                    ->exists();
-                $allowed = $audience && $this->permissions->hasTenantPermission(
+                $allowed = $this->permissions->hasTenantWidgetPermission(
                     $widget['permission'],
+                    $widget['audiences'],
                     $user,
                     $tenantId,
                 );
+                $widgetTenantId = $tenantId;
             } else {
-                $audience = $user->roles()
-                    ->where('roles.is_active', true)
-                    ->whereNull('roles.tenant_id')
-                    ->whereIn('roles.slug', $widget['audiences'])
-                    ->exists();
-                $allowed = $audience && $this->permissions->hasPlatformPermission(
+                // Global permission evaluation cannot fall back to the active tenant.
+                $allowed = $this->permissions->hasPlatformWidgetPermission(
                     $widget['permission'],
+                    $widget['audiences'],
                     $user,
                 );
+                $widgetTenantId = null;
             }
 
             if ($allowed) {
                 $visible[] = ['definition' => $widget, 'tenant_id' => $widgetTenantId];
             }
-        }
-
-        if ($strictTenant && $visible === []) {
-            // Do not disclose whether the family exists or which widgets are private.
-            throw TenantException::accessDenied();
         }
 
         return $visible;
