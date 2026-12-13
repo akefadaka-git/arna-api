@@ -79,6 +79,29 @@ final class DashboardFamilyAccessPolicyTest extends TestCase
     }
 
     #[Test]
+    public function inactive_membership_denies_before_either_permission_gate(): void
+    {
+        [$policy, $user, $gate] = $this->policy(7, false);
+        $gate->shouldNotReceive('hasFamilyEntryPermission');
+        $gate->shouldNotReceive('hasTenantWidgetPermission');
+
+        self::assertSame([], $policy->visibleWidgets($user, $this->manifest()));
+    }
+
+    #[Test]
+    public function permission_revocation_is_rechecked_on_the_next_request(): void
+    {
+        [$policy, $user, $gate] = $this->policy();
+        $gate->shouldReceive('hasFamilyEntryPermission')
+            ->twice()->with('dashboard.executive.view', ['ceo'], $user, 7)->andReturn(true, true);
+        $gate->shouldReceive('hasTenantWidgetPermission')
+            ->twice()->with('people.workforce.view', ['ceo'], $user, 7)->andReturn(true, false);
+
+        self::assertCount(1, $policy->visibleWidgets($user, $this->manifest()));
+        self::assertSame([], $policy->visibleWidgets($user, $this->manifest()));
+    }
+
+    #[Test]
     public function tenant_switch_rechecks_both_permissions_against_the_new_trusted_tenant(): void
     {
         [$policy, $user, $gate, $context] = $this->policy(8);
@@ -91,7 +114,7 @@ final class DashboardFamilyAccessPolicyTest extends TestCase
         self::assertSame(8, $visible[0]['tenant_id']);
     }
 
-    private function policy(int $tenantId = 7): array
+    private function policy(int $tenantId = 7, bool $membershipActive = true): array
     {
         $context = new TenantContextService();
         $tenant = new Tenant();
@@ -102,7 +125,7 @@ final class DashboardFamilyAccessPolicyTest extends TestCase
 
         $membership = Mockery::mock(BelongsToMany::class);
         $membership->shouldReceive('where')->with('tenants.id', $tenantId)->andReturnSelf();
-        $membership->shouldReceive('exists')->andReturn(true);
+        $membership->shouldReceive('exists')->andReturn($membershipActive);
 
         $roles = Mockery::mock(BelongsToMany::class);
         $roles->shouldReceive('where')->andReturnSelf();
