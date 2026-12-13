@@ -661,7 +661,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     Route::prefix('/ai/conversations')->name('api.ai.conversations.')
         ->middleware('auth.permission:ai.conversation.use')
         ->group(static function (): void {
-            $controller = \\App\\Http\\Controllers\\AI\\ConversationController::class;
+            $controller = \App\Http\Controllers\AI\ConversationController::class;
             Route::get('/', [$controller, 'index'])->middleware('throttle:30,1')->name('index');
             Route::post('/', [$controller, 'store'])->middleware('throttle:10,1')->name('store');
             Route::get('/{conversation}', [$controller, 'show'])->whereUuid('conversation')->middleware('throttle:60,1')->name('show');
