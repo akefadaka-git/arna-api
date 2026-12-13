@@ -227,7 +227,7 @@ final class TotpMfaTest extends TestCase
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/mfa/totp/status')
             ->assertOk()
-            ->assertHeader('Cache-Control', 'no-store, max-age=0, private')
+            ->assertHeader('Cache-Control', 'max-age=0, no-store, private')
             ->assertJsonPath('data.mfa_enabled', true)
             ->assertJsonPath('data.pending_enrollment', false)
             ->assertJsonPath('data.recovery_codes_remaining', 10)
@@ -251,7 +251,7 @@ final class TotpMfaTest extends TestCase
         $token = $this->mfa->createLoginChallenge($user, (int) $tenant->id, false);
 
         $this->actingAs($user, 'sanctum')
-            ->postJson('/api/mfa/totp/recovery-codes/rotate', ['code' => 'not-valid'])
+            ->postJson('/api/mfa/totp/recovery-codes/rotate', ['code' => 'ABCDEF'])
             ->assertUnprocessable()
             ->assertJsonPath('error.code', 'AUTH_MFA_INVALID');
 
