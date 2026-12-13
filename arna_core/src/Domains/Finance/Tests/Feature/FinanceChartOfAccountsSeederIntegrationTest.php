@@ -19,6 +19,7 @@ use Tests\TestCase;
  * This verifies the complete orchestration boundary: multi-entity preflight,
  * atomic writes, system-account ownership and repeat-run idempotency.
  */
+#[\PHPUnit\Framework\Attributes\Group('isolated-finance-mysql')]
 final class FinanceChartOfAccountsSeederIntegrationTest extends TestCase
 {
     use FreshDatabaseMigrations;
