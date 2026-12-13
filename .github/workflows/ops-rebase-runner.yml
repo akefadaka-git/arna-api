@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ops-api-rebase-313-v7
+  group: ops-api-rebase-313-v8
   cancel-in-progress: false
 jobs:
   rebase:
@@ -16,9 +16,9 @@ jobs:
     timeout-minutes: 60
     env:
       SOURCE_BRANCH: feat/provider-health-scheduler-2026-12-12
-      TARGET_BRANCH: feat/admin-platform-readonly-foundation-2026-12-12
-      EXPECTED_SOURCE_SHA: e736e8d729a83b2a9071994177ba2d4e24f86c28
-      EXPECTED_TARGET_SHA: 605392b1017a03ada8bc5f1bfbd85bd89a84d307
+      TARGET_BRANCH: main
+      EXPECTED_SOURCE_SHA: 30c640bde3e8ea677a1b0ea427899a4013d78330
+      EXPECTED_TARGET_SHA: 539f8fd32c33399cb0b846bb9dfec55bd0b580fe
     steps:
       - name: Checkout runner branch with full history
         uses: actions/checkout@v4
