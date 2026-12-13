@@ -167,6 +167,8 @@ jobs:
             tests/Feature/FirstPartySsoCookieTest.php \
             tests/Feature/ApplicationAccessRouteBoundaryTest.php \
             tests/Feature/C09/TenantResolutionTest.php \
+            tests/Feature/TotpMfaTest.php \
+            tests/Feature/AndroidDeviceSessionTest.php \
             tests/Feature/CorporateSiteLayoutTest.php \
             tests/Feature/CorporateSitePublishingTest.php \
             tests/Unit/FinancePolicyApprovalGateTest.php \
