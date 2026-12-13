@@ -411,7 +411,7 @@ jobs:
           git show "$candidate:.github/workflows/a3-3-1-safe-rebase-main.yml" | grep -F 'echo "- Rebased candidate SHA: $(git rev-parse HEAD)"'
           git format-patch --binary --full-index --stdout "$base..$candidate" > arna-rebase-candidate.patch
           test -s arna-rebase-candidate.patch
-          git bundle create arna-api-candidate.bundle "$candidate" "^$base"
+          git bundle create arna-api-candidate.bundle HEAD "^$base"
           git bundle verify arna-api-candidate.bundle
           git bundle list-heads arna-api-candidate.bundle | grep -F "$candidate"
           cat > arna-publication-manifest.txt <<EOF
