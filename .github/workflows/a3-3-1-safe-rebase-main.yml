@@ -54,18 +54,8 @@ jobs:
           coverage: none
           extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
 
-      - name: Resolve patched Laravel Pint and commit lockfile
-        run: |
-          set -euo pipefail
-          touch .env
-          composer update laravel/pint --with-dependencies --no-interaction --prefer-dist
-          composer validate --no-check-publish
-          composer show --locked laravel/pint
-          composer audit --format=plain
-          if ! git diff --quiet -- composer.lock; then
-            git add composer.lock
-            git commit -m "security(api): lock patched Laravel Pint release"
-          fi
+      - name: Defer dependency lock repair until after rebase
+        run: echo "Dependency lock repair runs after the source rebase to avoid replay conflicts."
 
       - name: Rebase while preserving merge topology
         id: rebase
@@ -77,6 +67,7 @@ jobs:
           while [ "$result" -ne 0 ]; do
             commit=$(git rev-parse REBASE_HEAD)
             subject=$(git show -s --format=%s "$commit")
+            mapfile -t paths < <(git diff --name-only --diff-filter=U)
             if [[ "$subject" == "Add tenant connection tests to exact-SHA MySQL gate" ]]; then
               mapfile -t paths < <(git diff --name-only --diff-filter=U)
               if [ "${#paths[@]}" -eq 0 ]; then
@@ -154,24 +145,9 @@ jobs:
               result=$?
               continue
             fi
-            # The Pint security lock commit is superseded by the Composer update
-            # earlier in this job. Restore ours, then validate the locked version.
-            if [[ "$commit" == 54225c51* ]]; then
-              if [ "${#paths[@]}" -ne 1 ] || [ "${paths[0]}" != "composer.lock" ]; then
-                echo "Unexpected conflict shape for the patched Pint lock commit."
-                exit 1
-              fi
-              git checkout --ours -- composer.lock
-              php -r '$l=json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($l["packages"] as $p) { if ($p["name"] === "laravel/pint") { if (version_compare(ltrim($p["version"], "v"), "1.32.3", ">=")) { exit(0); } exit(1); } } exit(1);' || { echo "Current Composer lock does not contain patched Laravel Pint >= 1.32.3."; exit 1; }
-              git add composer.lock
-              git rebase --skip
-              result=$?
-              continue
-            fi
             # Permission catalogue conflicts are additive when the replayed commit
             # only introduces new permission rows. Keep main's current catalogue,
             # then append each new slug exactly once; reject edits/removals.
-            mapfile -t paths < <(git diff --name-only --diff-filter=U)
             if [[ "${paths[0]}" == "database/seeders/Data/PermissionCatalogue.php" ]]; then
               if [ "${#paths[@]}" -ne 1 ]; then
                 echo "Unexpected mixed conflict while resolving permission catalogue."
@@ -193,20 +169,20 @@ jobs:
           deleted = [
               line[1:].strip() for line in patch.splitlines()
               if line.startswith("-") and not line.startswith("---")
-              and line[1:].strip().replace("\\n", "").strip() not in {"];","}"}
+              and line[1:].strip().replace("\\n", "").replace(" ", "") not in {"];","}"," ];}".replace(" ", "")}
           ]
           added = [line[1:] for line in patch.splitlines() if line.startswith("+") and not line.startswith("+++")]
           if deleted:
               raise SystemExit("Permission catalogue commit contains non-structural deletions; refusing automatic resolution.")
-          rows = [line for line in added if re.search(r"\['slug'\s*=>\s*'[^']+'\]", line)]
+          rows = [line for line in added if re.search(r"'slug'\s*=>\s*'[^']+'", line)]
           if not rows:
               raise SystemExit("Permission catalogue patch contains no permission rows; refusing automatic resolution.")
           path = Path(filename)
           source = path.read_text(encoding="utf-8")
-          existing = set(re.findall(r"\['slug'\s*=>\s*'([^']+)'\]", source))
+          existing = set(re.findall(r"'slug'\s*=>\s*'([^']+)'", source))
           pending = []
           for row in rows:
-              match = re.search(r"\['slug'\s*=>\s*'([^']+)'\]", row)
+              match = re.search(r"'slug'\s*=>\s*'([^']+)'", row)
               slug = match.group(1)
               if slug not in existing:
                   pending.append(row)
@@ -363,6 +339,20 @@ jobs:
         run: |
           echo "::error::Rebase conflicts require deliberate source-level resolution. The feature branch was not force-pushed."
           exit 1
+
+      - name: Resolve patched Laravel Pint and commit lockfile after rebase
+        if: steps.rebase.outcome == 'success'
+        run: |
+          set -euo pipefail
+          touch .env
+          composer update laravel/pint --with-dependencies --no-interaction --prefer-dist
+          composer validate --no-check-publish
+          composer show --locked laravel/pint
+          composer audit --format=plain
+          if ! git diff --quiet -- composer.lock; then
+            git add composer.lock
+            git commit -m "security(api): lock patched Laravel Pint release"
+          fi
 
       - name: Set up PHP 8.3
         if: steps.rebase.outcome == 'success'
