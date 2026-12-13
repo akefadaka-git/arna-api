@@ -41,7 +41,7 @@ final class PeopleWorkforceToolPermission implements ToolPermissionContract
             || $requestedTenantId < 1
             || $tenantId === null
             || (string) $tenantId !== (string) $requestedTenantId
-            || !$user->tenants()->whereKey($requestedTenantId)->exists()) {
+            || !$user->activeTenants()->whereKey($requestedTenantId)->exists()) {
             return false;
         }
 
