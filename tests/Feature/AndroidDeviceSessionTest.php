@@ -133,6 +133,31 @@ final class AndroidDeviceSessionTest extends TestCase
     }
 
     #[Test]
+    public function a_device_session_cannot_revoke_itself_and_revoked_sessions_are_not_listed(): void
+    {
+        [$user, $tenant] = $this->userWithTenant();
+        $current = $this->androidLogin($user, $tenant, 'installation-identifier-current-device');
+        $other = $this->androidLogin($user, $tenant, 'installation-identifier-other-device');
+
+        $this->withToken($current['token'])
+            ->deleteJson('/api/auth/sessions/'.$current['session_id'])
+            ->assertForbidden();
+
+        app('auth')->forgetGuards();
+        $this->withToken($current['token'])
+            ->deleteJson('/api/auth/sessions/'.$other['session_id'])
+            ->assertOk()
+            ->assertJsonPath('data.revoked', true);
+
+        app('auth')->forgetGuards();
+        $list = $this->withToken($current['token'])->getJson('/api/auth/sessions')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.sessions');
+        $this->assertSame($current['session_id'], $list->json('data.sessions.0.session_id'));
+        $this->assertTrue($list->json('data.sessions.0.is_current'));
+    }
+
+    #[Test]
     public function expired_device_session_is_rejected_even_if_the_token_row_exists(): void
     {
         [$user, $tenant] = $this->userWithTenant();
