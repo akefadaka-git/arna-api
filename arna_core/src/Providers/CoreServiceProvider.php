@@ -14,6 +14,7 @@ use MaaleArna\Arna\Core\Audit\Listeners\LogSuccessfulLogin;
 use MaaleArna\Arna\Core\Audit\Services\AuditService;
 use MaaleArna\Arna\Core\Auth\Events\FailedLogin;
 use MaaleArna\Arna\Core\Authorization\Events\RolePermissionsChanged;
+use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Events\AuthorizationFailureEvent;
 use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardFamilyManifestValidator;
@@ -150,7 +151,10 @@ final class CoreServiceProvider extends ServiceProvider
             new DashboardWidgetProviderRegistry($app->tagged('dashboard.widget.providers'))
         );
         $this->app->singleton(DashboardPermissionGate::class, static fn ($app): DashboardPermissionGate =>
-            new AuthorizationServiceDashboardPermissionGate($app->make(AuthorizationService::class))
+            new AuthorizationServiceDashboardPermissionGate(
+                $app->make(AuthorizationService::class),
+                $app->make(ExecutiveOverviewAccessPolicy::class),
+            )
         );
         $this->app->singleton(DashboardWidgetProviderExecutor::class);
         $this->app->singleton(WorkforceAggregateProvider::class);
