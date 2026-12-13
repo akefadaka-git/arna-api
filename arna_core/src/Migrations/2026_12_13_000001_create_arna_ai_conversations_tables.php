@@ -61,7 +61,8 @@ return new class extends Migration
 
     public function down(): void
     {
-        DB::table('permissions')->where('slug', 'ai.conversation.use')->delete();
+        // Keep the RBAC catalogue entry on rollback: it may predate this migration
+        // or already be referenced by governance-managed role assignments.
         Schema::dropIfExists('arna_ai_messages');
         Schema::dropIfExists('arna_ai_conversations');
     }
