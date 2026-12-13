@@ -145,6 +145,17 @@ jobs:
               result=$?
               continue
             fi
+            # The branch's Pint-lock commit is intentionally replayed by the
+            # post-rebase Composer update below; skip this lock-only commit here.
+            if [[ "$commit" == 54225c51* ]]; then
+              if [ "${#paths[@]}" -ne 1 ] || [ "${paths[0]}" != "composer.lock" ]; then
+                echo "Unexpected conflict shape for the Pint lock-only commit."
+                exit 1
+              fi
+              git rebase --skip
+              result=$?
+              continue
+            fi
             # Permission catalogue conflicts are additive when the replayed commit
             # only introduces new permission rows. Keep main's current catalogue,
             # then append each new slug exactly once; reject edits/removals.
