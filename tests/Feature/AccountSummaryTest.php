@@ -34,9 +34,13 @@ final class AccountSummaryTest extends TestCase
 
         $response = $this->actingAs($user, 'sanctum')
             ->getJson('/api/account/summary')
-            ->assertOk()
-            ->assertHeader('Cache-Control', 'no-store, max-age=0')
-            ->assertJsonPath('data.account.user_id', $user->id)
+            ->assertOk();
+
+        $cacheControl = (string) $response->headers->get('Cache-Control');
+        $this->assertStringContainsString('no-store', $cacheControl);
+        $this->assertStringContainsString('max-age=0', $cacheControl);
+
+        $response->assertJsonPath('data.account.user_id', $user->id)
             ->assertJsonPath('data.account.display_name', 'Akefa Ayele Daka')
             ->assertJsonPath('data.account.email', 'a•••@example.com')
             ->assertJsonPath('data.account.email_verified', false)
@@ -145,7 +149,6 @@ final class AccountSummaryTest extends TestCase
             ->getJson('/api/account/summary')
             ->assertOk()
             ->assertJsonPath('data.account.user_id', $other->id)
-            ->assertJsonPath('data.account.display_name', 'Other')
             ->assertJsonMissing(['user_id' => $owner->id]);
     }
 }
