@@ -15,6 +15,13 @@ on:
       - "routes/api.php"
       - "arna_core/src/Domains/Finance/Providers/FinanceServiceProvider.php"
       - ".github/workflows/arna-clean-install-mysql.yml"
+      - ".github/workflows/exact-sha-verification.yml"
+      - ".github/workflows/full-phpunit.yml"
+      - "arna_core/src/Dashboard/**"
+      - "tests/Unit/Dashboard/**"
+      - "arna_core/src/Authorization/Services/AuthorizationService.php"
+      - "arna_core/src/Providers/CoreServiceProvider.php"
+      - "arna_core/src/Config/dashboard.php"
       - "docs/dashboard/ARNA-EXECUTIVE-OVERVIEW-A4-SECURITY-VERIFICATION.md"
   workflow_dispatch:
     inputs:
@@ -98,3 +105,15 @@ jobs:
         run: php artisan test --compact tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
       - name: Run Finance permission catalogue tests
         run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Unit/FinancePermissionCatalogueTest.php
+      - name: Lint Dashboard authorization and provider runtime sources
+        run: |
+          php -l arna_core/src/Dashboard/Contracts/DashboardFamilyManifestValidator.php
+          php -l arna_core/src/Dashboard/Security/DashboardFamilyAccessPolicy.php
+          php -l arna_core/src/Dashboard/Security/AuthorizationServiceDashboardPermissionGate.php
+          php -l arna_core/src/Dashboard/Services/DashboardFamilyCompositionService.php
+          php -l arna_core/src/Dashboard/Services/DashboardWidgetProviderExecutor.php
+          php -l arna_core/src/Dashboard/Providers/PeopleWorkforceActiveDashboardProvider.php
+          php -l arna_core/src/Providers/CoreServiceProvider.php
+          php -l arna_core/src/Authorization/Services/AuthorizationService.php
+      - name: Run Dashboard policy, contract, composition and executor tests
+        run: php artisan test --compact tests/Unit/Dashboard
