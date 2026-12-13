@@ -119,3 +119,5 @@ jobs:
           php -l arna_core/src/Authorization/Services/AuthorizationService.php
       - name: Run Dashboard policy, contract, composition and executor tests
         run: php artisan test --compact tests/Unit/Dashboard
+      - name: Verify native MySQL provider timeout budget and session restoration
+        run: php artisan test --compact tests/Integration/MySql/DashboardWidgetProviderExecutorMySqlTest.php
