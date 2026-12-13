@@ -58,6 +58,7 @@ final class AdminPlatformDomainInventoryTest extends TestCase
             'is_active' => true,
         ]);
 
+        // Scope this assertion to the two fixture rows; clean MySQL installs also contain baseline domains.
         $response = $this->actingAs($user, 'sanctum')
             ->getJson('/api/admin/platform/domains?search=inventory-fixture.example.test&per_page=10');
 
