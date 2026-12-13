@@ -2,7 +2,7 @@
 
 **Status:** Planning-only work package; no domain provider is enabled by this document.  
 **Repository:** `akefadaka-git/arna-api`  
-**Branch:** `feat/dashboard-a3-w1.3-provider-adapters-2026-12-13`  
+**Branch:** `feat/dashboard-a3-w1.4-provider-adapters-2026-12-13`  
 **Planning base SHA:** `f77e60290d0a9254bad0ab7e15c2ef07cd9d1163`  
 **Accepted API runtime candidate:** `1cc05caea37ec38fae76002905c0bfa9e73c6fe1`  
 **Accepted App consumer candidate:** `2f5a87c2b416ce380fcf7330ea72bdccb46a44fb`  
