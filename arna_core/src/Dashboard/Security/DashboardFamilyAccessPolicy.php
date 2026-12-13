@@ -9,7 +9,7 @@ use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardPermissionGate;
 use MaaleArna\Arna\Core\Exceptions\TenantException;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 
-final class DashboardFamilyAccessPolicy
+class DashboardFamilyAccessPolicy
 {
     public function __construct(
         private readonly DashboardPermissionGate $permissions,
