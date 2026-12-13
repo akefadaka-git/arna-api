@@ -1136,6 +1136,8 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 // Tenant Integration Center — tenant-owned connection metadata and lifecycle.
 // Platform provider registrations remain global; each tenant connection is
 // separately persisted, authorized and audited against the resolved tenant.
+// Exact-SHA A4 contract: route tests cover tenant membership, section read/manage
+// permissions, retry idempotency, and server-resolved tenant isolation.
 Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access', 'tenant.membership'])
     ->prefix('tenant/integrations/connections')
     ->name('api.tenant.integrations.connections.')
