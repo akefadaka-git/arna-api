@@ -24,6 +24,7 @@ final class DashboardWidgetProviderExecutor
             throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::Timeout);
         }
 
+        $started = hrtime(true);
         $connection = null;
         $previousMysqlLimit = null;
         if ($this->enforceDatabaseTimeouts) {
@@ -37,8 +38,10 @@ final class DashboardWidgetProviderExecutor
             $connection->statement('SET SESSION max_execution_time = '.(int) $budgetMilliseconds);
         }
 
-        $started = hrtime(true);
         try {
+            if ((hrtime(true) - $started) > ($budgetMilliseconds * 1_000_000)) {
+                throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::Timeout);
+            }
             $result = $provider->provide($context);
             if ((hrtime(true) - $started) > ($budgetMilliseconds * 1_000_000)) {
                 throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::Timeout);
