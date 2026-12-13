@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-a4-1-regression-3f2c8c99d442a1075dacec77b62ae1415ad5b1d3
+  group: arna-a4-1-regression-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -44,7 +44,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      TARGET_SHA: 3f2c8c99d442a1075dacec77b62ae1415ad5b1d3
+      TARGET_SHA: ${{ github.sha }}
     steps:
       - name: Check out the exact candidate SHA
         uses: actions/checkout@v4
@@ -74,7 +74,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
           tools: composer:v2
           coverage: none
 
@@ -87,39 +87,24 @@ jobs:
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
           php artisan key:generate --force
 
-      - name: Run complete PHPUnit regression suite
+      - name: Prepare explicit MySQL PHPUnit configuration
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP"
-          php artisan migrate:fresh --force
-          php artisan test --display-errors --testdox \
-            --exclude-group=isolated-shareholder-migration \
-            --exclude-group=isolated-finance-mysql \
-            --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
-
-      - name: Run shareholder seed-numbering acceptance on MySQL 8
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          php artisan migrate:fresh --force
-          config=".phpunit.mysql.a4-1.xml"
-          trap 'rm -f "$config"' EXIT
           python3 - <<'PY'
           from pathlib import Path
           import re
 
           source = Path("phpunit.xml").read_text()
           source, connection_count = re.subn(
-              r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
-              r'\1mysql\2',
+              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              r'\\1mysql\\2',
               source,
               count=1,
           )
           source, database_count = re.subn(
-              r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
-              r'\1arna_a4_1_ci\2',
+              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              r'\\1arna_a4_1_ci\\2',
               source,
               count=1,
           )
@@ -130,9 +115,79 @@ jobs:
               )
           Path(".phpunit.mysql.a4-1.xml").write_text(source)
           PY
-          vendor/bin/phpunit --configuration="$config" --colors=never \
-            tests/Feature/ShareholderSeedNumberInitializationTest.php \
+
+      - name: Run complete MySQL PHPUnit regression suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP"
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --display-errors --testdox \\
+            --exclude-group=isolated-shareholder-migration \\
+            --exclude-group=isolated-finance-mysql \\
+            --exclude-group=isolated-mysql-concurrency \\
+            --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
+
+      - name: Report every skipped PHPUnit test
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          report = Path("$RUNNER_TEMP/phpunit-full.xml")
+          output = Path("$RUNNER_TEMP/phpunit-skipped-tests.txt")
+          if not report.exists():
+              output.write_text("JUnit report was not produced.\\n")
+              raise SystemExit(0)
+          root = ET.parse(report).getroot()
+          skipped = []
+          for case in root.iter("testcase"):
+              for item in case.findall("skipped"):
+                  skipped.append(
+                      f"{case.attrib.get('classname', '?')}::{case.attrib.get('name', '?')} "
+                      f"— {item.attrib.get('message') or (item.text or '').strip() or 'No skip message emitted'}"
+                  )
+          output.write_text("\\n".join(skipped) + ("\\n" if skipped else "No skipped tests.\\n"))
+          print(output.read_text())
+          PY
+
+      - name: Run shareholder seed-numbering acceptance on MySQL 8
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \\
+            tests/Feature/ShareholderSeedNumberInitializationTest.php \\
             2>&1 | tee "$RUNNER_TEMP/shareholder-seed-mysql.log"
+
+      - name: Run isolated Finance chart-of-accounts acceptance on MySQL 8
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \\
+            arna_core/src/Domains/Finance/Tests/Feature/FinanceChartOfAccountsSeederIntegrationTest.php \\
+            2>&1 | tee "$RUNNER_TEMP/finance-coa-mysql.log"
+
+      - name: Run isolated governance concurrency fixture suites
+        if: always()
+        shell: bash
+        env:
+          ARNA_RUN_MYSQL_CONCURRENCY: "1"
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \\
+            arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionNominationConcurrencyTest.php \\
+            2>&1 | tee "$RUNNER_TEMP/governance-nomination-mysql.log"
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \\
+            arna_core/src/Domains/Governance/Tests/Feature/GovernanceOnlineVotingConcurrencyTest.php \\
+            2>&1 | tee "$RUNNER_TEMP/governance-online-voting-mysql.log"
 
       - name: Record and upload exact-SHA evidence
         if: always()
@@ -143,7 +198,7 @@ jobs:
             echo "- Requested SHA: $TARGET_SHA"
             echo "- Checked-out SHA: $(git rev-parse HEAD 2>/dev/null || echo unavailable)"
             echo "- Full PHPUnit log: $RUNNER_TEMP/phpunit-full.log"
-            echo "- MySQL shareholder log: $RUNNER_TEMP/shareholder-seed-mysql.log"
+            echo "- MySQL shareholder log: $RUNNER_TEMP/shareholder-seed-mysql.log"\n            echo "- MySQL Finance CoA log: $RUNNER_TEMP/finance-coa-mysql.log"\n            echo "- Governance nomination log: $RUNNER_TEMP/governance-nomination-mysql.log"\n            echo "- Governance online-voting log: $RUNNER_TEMP/governance-online-voting-mysql.log"\n            echo "- Skipped-test inventory: $RUNNER_TEMP/phpunit-skipped-tests.txt"
           } | tee -a "$GITHUB_STEP_SUMMARY"
           {
             echo "requested_sha=$TARGET_SHA"
