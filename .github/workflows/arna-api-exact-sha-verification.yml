@@ -178,6 +178,7 @@ jobs:
             tests/Feature/C09/TenantResolutionTest.php \
             tests/Feature/TotpMfaTest.php \
             tests/Feature/AndroidDeviceSessionTest.php \
+            tests/Feature/AccountPreferencesTest.php \
             tests/Feature/CorporateSiteLayoutTest.php \
             tests/Feature/CorporateSitePublishingTest.php \
             tests/Feature/FinanceJournalDimensionIntegrationTest.php \
