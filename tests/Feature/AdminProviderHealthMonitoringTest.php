@@ -260,11 +260,11 @@ final class AdminProviderHealthMonitoringTest extends TestCase
             ]);
         }
 
-        $job = new \\App\\Jobs\\DeliverProviderHealthAlertNotifications(
+        $job = new \App\Jobs\\DeliverProviderHealthAlertNotifications(
             $alertId,
             $firstWindow->copy()->addMinute()->toIso8601String(),
         );
-        $job->failed(new \\RuntimeException('retry limit exhausted'));
+        $job->failed(new \RuntimeException('retry limit exhausted'));
 
         $this->assertDatabaseHas('platform_integration_health_notification_deliveries', [
             'alert_id' => $alertId, 'recipient_hash' => $recipientHash,
