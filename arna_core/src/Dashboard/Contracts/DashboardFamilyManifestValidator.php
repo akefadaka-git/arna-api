@@ -6,23 +6,22 @@ namespace MaaleArna\Arna\Core\Dashboard\Contracts;
 
 use InvalidArgumentException;
 
-/**
- * Pure metadata validator. A valid manifest never grants access or executes a provider.
- */
+/** Pure metadata validator. A valid manifest never grants access or executes a provider. */
 final class DashboardFamilyManifestValidator
 {
-    public const SCHEMA_VERSION = '1.0.0';
+    public const SCHEMA_VERSION = '1.1.0';
 
     /** @param array<string,mixed> $manifest
      *  @return array<string,mixed>
      */
     public function validate(array $manifest): array
     {
-        $this->keys($manifest, ['schema_version','family_id','audiences','widgets'], 'manifest');
+        $this->keys($manifest, ['schema_version','family_id','entry_permission','audiences','widgets'], 'manifest');
         if (($manifest['schema_version'] ?? null) !== self::SCHEMA_VERSION) {
             $this->fail('manifest.schema_version', 'unsupported version');
         }
         $this->pattern($manifest['family_id'] ?? null, '/^db[0-9]{2}\.[a-z][a-z0-9-]*$/D', 'manifest.family_id');
+        $this->pattern($manifest['entry_permission'] ?? null, '/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/D', 'manifest.entry_permission');
         $familyAudiences = $this->list($manifest['audiences'] ?? null, 'manifest.audiences', '/^[a-z][a-z0-9_-]*$/D');
         if (!is_array($manifest['widgets'] ?? null) || !array_is_list($manifest['widgets']) || $manifest['widgets'] === []) {
             $this->fail('manifest.widgets', 'must be a non-empty list');
