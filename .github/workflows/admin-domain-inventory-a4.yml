@@ -136,3 +136,5 @@ jobs:
 # Exact-SHA A4 rerun after aggregate workflow expression repair: 54225c51336f9f0e9bf6fcfa50c84600a80048ab
 
 # Re-run this exact-SHA MySQL gate after platform inventory fixture isolation.
+
+# Verify domain inventory fixtures against the same final exact-SHA candidate.

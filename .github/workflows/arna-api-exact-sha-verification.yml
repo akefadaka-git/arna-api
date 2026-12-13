@@ -26,6 +26,7 @@ on:
       - tests/Feature/AndroidDeviceSessionTest.php
       - tests/Feature/AdminPlatformDomainInventoryTest.php
       - tests/Feature/AdminPlatformReadOnlyApiTest.php
+      - tests/Feature/ArnaBaselineSeederTest.php
       - docs/account/ARNA_NEXUS_ACCOUNT_A3_3_MFA_SESSION_CONTRACT_2026-12-13.md
 
 permissions:
@@ -213,3 +214,5 @@ jobs:
           retention-days: 14
 
 # Include platform inventory MySQL fixture regressions in exact-SHA acceptance.
+
+# Include baseline seeder MySQL cardinality regression in exact-SHA acceptance.
