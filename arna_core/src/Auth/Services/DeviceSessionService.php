@@ -150,7 +150,7 @@ final class DeviceSessionService
 
     public function revoke(User $user, string $publicId, int|string|null $currentTokenId = null): void
     {
-        DB::transaction(function () use ($user, $publicId): void {
+        DB::transaction(function () use ($user, $publicId, $currentTokenId): void {
             $session = DeviceSession::query()
                 ->where('public_id', $publicId)
                 ->where('user_type', $user->getMorphClass())
