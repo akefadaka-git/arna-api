@@ -41,11 +41,13 @@ final class AdminPlatformDomainInventoryTest extends TestCase
         $this->grant($user, 'app.admin.access');
         $this->grant($user, 'platform.domains.read');
 
+        $inventoryToken = 'domain-inventory-' . bin2hex(random_bytes(6));
+
         PlatformApplication::query()->create([
             'slug' => 'finance',
             'name_am' => 'ፋይናንስ',
             'name_en' => 'Finance',
-            'domain' => 'FINANCE.example.test.',
+            'domain' => 'FINANCE-' . $inventoryToken . '.example.test.',
             'is_active' => true,
             'is_frontend_ready' => false,
             'display_order' => 1,
@@ -54,17 +56,17 @@ final class AdminPlatformDomainInventoryTest extends TestCase
             'slug' => 'maale',
             'name_am' => 'ማሌ',
             'name_en' => 'Maale',
-            'domain' => 'tenant.example.test',
+            'domain' => 'tenant-' . $inventoryToken . '.example.test',
             'is_active' => true,
         ]);
 
         $response = $this->actingAs($user, 'sanctum')
-            ->getJson('/api/admin/platform/domains?per_page=10');
+            ->getJson('/api/admin/platform/domains?search=' . $inventoryToken . '&per_page=10');
 
         $response->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.pagination.total', 2)
-            ->assertJsonPath('data.items.0.fqdn', 'finance.example.test')
+            ->assertJsonPath('data.items.0.fqdn', strtolower('finance-' . $inventoryToken . '.example.test'))
             ->assertJsonPath('data.items.0.frontend_ready', false)
             ->assertJsonPath('data.items.0.ownership_state', 'not_verified')
             ->assertJsonPath('data.items.0.dns_state', 'not_observed')
