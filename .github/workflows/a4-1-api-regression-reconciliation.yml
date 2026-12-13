@@ -99,6 +99,7 @@ jobs:
             --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
 
       - name: Run shareholder seed-numbering acceptance on MySQL 8
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
