@@ -15,6 +15,7 @@ on:
       - feat/account-mfa-sessions-a3-3-*
     paths:
       - .github/workflows/arna-api-exact-sha-verification.yml
+      - .github/workflows/account-mfa-session-mysql-exact-sha.yml
       - app/Http/Controllers/Account/**
       - app/Http/Controllers/Auth/AuthController.php
       - arna_core/src/Auth/Services/TotpMfaService.php
