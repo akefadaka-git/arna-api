@@ -127,7 +127,7 @@ jobs:
               raise SystemExit(f"Expected one forced DB connection/database setting; got {connection_count}/{database_count}")
           Path(".phpunit.mysql.account-security.xml").write_text(source)
           PY
-          ARNA_RUN_MYSQL_CONCURRENCY=1 php artisan test --configuration="$config" --compact \
+          ARNA_RUN_MYSQL_CONCURRENCY=1 vendor/bin/phpunit --configuration="$config" --colors=never --testdox \
             --log-junit="$RUNNER_TEMP/account-mfa-session-mysql-junit.xml" \
             tests/Feature/TotpMfaTest.php \
             tests/Feature/AndroidDeviceSessionTest.php \
