@@ -1,4 +1,5 @@
 name: ARNA AI A3.4 exact-SHA MySQL and regression verification
+# Keep the workflow path-sensitive to every AI implementation, test, and evidence change.
 
 on:
   push:
