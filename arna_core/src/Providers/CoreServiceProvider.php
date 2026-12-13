@@ -16,6 +16,11 @@ use MaaleArna\Arna\Core\Auth\Events\FailedLogin;
 use MaaleArna\Arna\Core\Authorization\Events\RolePermissionsChanged;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Events\AuthorizationFailureEvent;
+use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardFamilyManifestValidator;
+use MaaleArna\Arna\Core\Dashboard\Registry\DashboardFamilyRegistry;
+use MaaleArna\Arna\Core\Dashboard\Registry\DashboardWidgetProviderRegistry;
+use MaaleArna\Arna\Core\Dashboard\Security\DashboardFamilyAccessPolicy;
+use MaaleArna\Arna\Core\Dashboard\Services\DashboardFamilyCompositionService;
 use MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceReferenceResolverRegistry;
 use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceEntityMappingResolver;
@@ -67,6 +72,7 @@ final class CoreServiceProvider extends ServiceProvider
             $this->getConfigPath('arna.php'),
             'arna'
         );
+        $this->mergeConfigFrom($this->getConfigPath('dashboard.php'), 'dashboard');
 
         $this->registerCoreBindings();
     }
@@ -86,6 +92,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishes([
             $this->getConfigPath('arna.php') => config_path('arna.php'),
         ], self::CONFIG_PUBLISH_TAG);
+        $this->publishes([$this->getConfigPath('dashboard.php') => config_path('dashboard.php')], 'dashboard-config');
 
         $this->registerEventListeners();
     }
@@ -128,6 +135,17 @@ final class CoreServiceProvider extends ServiceProvider
 
         // Alias for convenience in deeply nested DI chains.
         $this->app->alias(AuthorizationService::class, 'arna.authorization');
+
+        // --- Dashboard runtime -----------------------------------------------
+        $this->app->singleton(DashboardFamilyManifestValidator::class);
+        $this->app->singleton(DashboardFamilyRegistry::class, static fn ($app): DashboardFamilyRegistry =>
+            new DashboardFamilyRegistry((array) config('dashboard.families', []), $app->make(DashboardFamilyManifestValidator::class))
+        );
+        $this->app->singleton(DashboardWidgetProviderRegistry::class, static fn ($app): DashboardWidgetProviderRegistry =>
+            new DashboardWidgetProviderRegistry($app->tagged('dashboard.widget.providers'))
+        );
+        $this->app->singleton(DashboardFamilyAccessPolicy::class);
+        $this->app->singleton(DashboardFamilyCompositionService::class);
 
         // --- Security --------------------------------------------------------
 
