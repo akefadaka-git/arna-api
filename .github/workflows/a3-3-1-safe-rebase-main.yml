@@ -415,8 +415,12 @@ jobs:
           candidate_workflow="$(git show "$candidate:.github/workflows/a3-3-1-safe-rebase-main.yml")"
           printf '%s\n' "$candidate_workflow" | grep -Fq 'Rebased candidate SHA:'
           printf '%s\n' "$candidate_workflow" | grep -Fq 'git rev-parse HEAD'
-          upload_line="$(printf '%s\n' "$candidate_workflow" | grep -nF '      - name: Upload commit-preserving publication handoff' | cut -d: -f1)"
-          publish_line="$(printf '%s\n' "$candidate_workflow" | grep -nF '      - name: Publish rebased candidate with exact force-with-lease' | cut -d: -f1)"
+          upload_matches="$(printf '%s\n' "$candidate_workflow" | grep -nFx '      - name: Upload commit-preserving publication handoff' || true)"
+          publish_matches="$(printf '%s\n' "$candidate_workflow" | grep -nFx '      - name: Publish rebased candidate with exact force-with-lease' || true)"
+          test "$(printf '%s\n' "$candidate_workflow" | grep -Fxc '      - name: Upload commit-preserving publication handoff' || true)" -eq 1
+          test "$(printf '%s\n' "$candidate_workflow" | grep -Fxc '      - name: Publish rebased candidate with exact force-with-lease' || true)" -eq 1
+          upload_line="${upload_matches%%:*}"
+          publish_line="${publish_matches%%:*}"
           test -n "$upload_line" && test -n "$publish_line" && test "$upload_line" -lt "$publish_line"
           git format-patch --binary --full-index --stdout "$base..$candidate" > arna-rebase-candidate.patch
           test -s arna-rebase-candidate.patch
