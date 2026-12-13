@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Concerns;
 
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 
 /**
  * DatabaseMigrations with safe teardown for intentionally irreversible migrations.
@@ -25,5 +26,9 @@ trait LoanDatabaseMigrations
     public function runDatabaseMigrations(): void
     {
         $this->artisan('migrate:fresh');
+        $this->app[\Illuminate\Contracts\Console\Kernel::class]->setArtisan(null);
+
+        // A fresh schema invalidates RefreshDatabase's process-wide migrated flag.
+        RefreshDatabaseState::$migrated = false;
     }
 }
