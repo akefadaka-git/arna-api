@@ -29,7 +29,7 @@ final class DashboardFamilyAccessPolicyTest extends TestCase
         [$policy, $user, $gate] = $this->policy();
         $gate->shouldReceive('hasFamilyEntryPermission')
             ->once()->with('dashboard.executive.view', ['ceo'], $user, 7)->andReturn(false);
-        $gate->shouldNotReceive('hasPlatformPermission');
+        $gate->shouldNotReceive('hasPlatformWidgetPermission');
 
         self::assertSame([], $policy->visibleWidgets($user, $this->manifest()));
     }
@@ -38,9 +38,9 @@ final class DashboardFamilyAccessPolicyTest extends TestCase
     public function widget_domain_permission_is_a_separate_required_gate(): void
     {
         [$policy, $user, $gate] = $this->policy();
-        $gate->shouldReceive('hasTenantPermission')
+        $gate->shouldReceive('hasFamilyEntryPermission')
             ->once()->with('dashboard.executive.view', ['ceo'], $user, 7)->andReturn(true);
-        $gate->shouldReceive('hasTenantPermission')
+        $gate->shouldReceive('hasTenantWidgetPermission')
             ->once()->with('people.workforce.view', ['ceo'], $user, 7)->andReturn(false);
 
         self::assertSame([], $policy->visibleWidgets($user, $this->manifest()));
@@ -50,9 +50,9 @@ final class DashboardFamilyAccessPolicyTest extends TestCase
     public function widget_is_visible_only_when_both_gates_and_membership_pass(): void
     {
         [$policy, $user, $gate] = $this->policy();
-        $gate->shouldReceive('hasTenantPermission')
+        $gate->shouldReceive('hasFamilyEntryPermission')
             ->once()->with('dashboard.executive.view', $user, 7)->andReturn(true);
-        $gate->shouldReceive('hasTenantPermission')
+        $gate->shouldReceive('hasTenantWidgetPermission')
             ->once()->with('people.workforce.view', ['ceo'], $user, 7)->andReturn(true);
 
         $visible = $policy->visibleWidgets($user, $this->manifest());
@@ -65,7 +65,7 @@ final class DashboardFamilyAccessPolicyTest extends TestCase
     public function platform_widget_uses_global_permission_check_not_active_tenant_fallback(): void
     {
         [$policy, $user, $gate] = $this->policy();
-        $gate->shouldReceive('hasTenantPermission')
+        $gate->shouldReceive('hasFamilyEntryPermission')
             ->once()->with('dashboard.executive.view', $user, 7)->andReturn(true);
         $gate->shouldReceive('hasPlatformPermission')
             ->once()->with('platform.metrics.view', ['ceo'], $user)->andReturn(false);
@@ -82,9 +82,9 @@ final class DashboardFamilyAccessPolicyTest extends TestCase
     public function tenant_switch_rechecks_both_permissions_against_the_new_trusted_tenant(): void
     {
         [$policy, $user, $gate, $context] = $this->policy(8);
-        $gate->shouldReceive('hasTenantPermission')
+        $gate->shouldReceive('hasFamilyEntryPermission')
             ->once()->with('dashboard.executive.view', ['ceo'], $user, 8)->andReturn(true);
-        $gate->shouldReceive('hasTenantPermission')
+        $gate->shouldReceive('hasTenantWidgetPermission')
             ->once()->with('people.workforce.view', ['ceo'], $user, 8)->andReturn(true);
 
         $visible = $policy->visibleWidgets($user, $this->manifest());
