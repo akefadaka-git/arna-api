@@ -1,4 +1,4 @@
-name: Operations safe rebase runner
+name: Operations exact-SHA API rebase runner
 on:
   push:
     branches:
@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ops-safe-rebase-runner-v5
+  group: ops-api-rebase-313-v6
   cancel-in-progress: false
 jobs:
   rebase:
@@ -18,14 +18,14 @@ jobs:
       SOURCE_BRANCH: feat/provider-health-scheduler-2026-12-12
       TARGET_BRANCH: feat/admin-platform-readonly-foundation-2026-12-12
       EXPECTED_SOURCE_SHA: e736e8d729a83b2a9071994177ba2d4e24f86c28
-      EXPECTED_TARGET_SHA: d354f5396487e96a37fb66775fb68cf7a58171b5
+      EXPECTED_TARGET_SHA: 605392b1017a03ada8bc5f1bfbd85bd89a84d307
     steps:
       - name: Checkout runner branch with full history
         uses: actions/checkout@v4
         with:
           ref: ops/rebase-runner-2026-12-12
           fetch-depth: 0
-      - name: Fetch and assert exact source and target refs
+      - name: Assert exact source and target refs
         shell: bash
         run: |
           set -euo pipefail
@@ -40,7 +40,7 @@ jobs:
           test "$target_sha" = "$EXPECTED_TARGET_SHA"
           echo "SOURCE_SHA=$source_sha" >> "$GITHUB_ENV"
           echo "TARGET_SHA=$target_sha" >> "$GITHUB_ENV"
-      - name: Configure Git identity and rebase
+      - name: Rebase with narrowly scoped conflict reconciliation
         shell: bash
         run: |
           set -euo pipefail
@@ -48,8 +48,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config core.editor true
           git switch -C "$SOURCE_BRANCH" "origin/$SOURCE_BRANCH"
-          export GIT_SEQUENCE_EDITOR='sed -i "s/^pick 2823ee26/drop 2823ee26/"'
-          if git rebase --rebase-merges -i "origin/$TARGET_BRANCH"; then
+          if git rebase --rebase-merges "origin/$TARGET_BRANCH"; then
             rebase_status=0
           else
             rebase_status=$?
@@ -61,131 +60,62 @@ jobs:
               echo "Skipping empty already-upstream commit $conflict_commit." | tee -a "$GITHUB_STEP_SUMMARY"
               if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
             elif [[ "$unmerged_paths" == *"routes/api.php"* ]] &&
-               git diff --cc -- routes/api.php | grep -Fq "PlatformOverviewController" &&
-               git grep -Fq "PlatformOverviewController::class" HEAD &&
-               git grep -Fq "PlatformApplicationsController::class" HEAD; then
-              echo "Verified duplicate platform overview/application route commit; skipping." | tee -a "$GITHUB_STEP_SUMMARY"
-              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]] &&
-                 git diff --cc -- database/seeders/Data/PermissionCatalogue.php | grep -Fq "platform.applications.read" &&
-                 ! git diff --cc -- database/seeders/Data/PermissionCatalogue.php | grep -Fq "platform.domains.read" &&
-                 git grep -Fq "platform.overview.read" HEAD &&
-                 git grep -Fq "platform.applications.read" HEAD; then
-              echo "Verified duplicate platform overview/application permission commit; skipping." | tee -a "$GITHUB_STEP_SUMMARY"
-              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] &&
-                 git diff --cc -- routes/api.php | grep -Fq "domains.index" &&
-                 ! grep -Fq "domains.index" routes/api.php; then
+                 git show "origin/$SOURCE_BRANCH:routes/api.php" | grep -Fq "integrations.registry.monitoring.update" &&
+                 git show "origin/$SOURCE_BRANCH:routes/api.php" | grep -Fq "integrations.registry.health-alerts.index"; then
               python3 - <<'PY'
-          import os, re, subprocess
+          import subprocess
           from pathlib import Path
-          source = subprocess.check_output(["git", "show", f"origin/{os.environ['SOURCE_BRANCH']}:routes/api.php"], text=True)
           path = Path("routes/api.php")
           target = subprocess.check_output(["git", "show", "HEAD:routes/api.php"], text=True)
-          match = re.search(r"(?ms)^        Route::get\('/domains'.*?^            ->name\('domains.index'\);", source)
-          if not match:
-              raise SystemExit("Platform domains route missing from pinned source branch")
-          needle = "            ->name('applications.index');"
-          if needle not in target:
-              raise SystemExit("Cannot locate platform applications route insertion point")
-          path.write_text(target.replace(needle, needle + "\n\n" + match.group(0), 1))
+          anchor = "            ->name('integrations.registry.health-checks.index');"
+          routes = r"""            ->name('integrations.registry.health-checks.index');
+
+                  Route::put('/integrations/registry/{id}/monitoring', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'updateMonitoring'])
+                      ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
+                      ->name('integrations.registry.monitoring.update');
+
+                  Route::get('/integrations/registry/{id}/health-alerts', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'monitoringAlerts'])
+                      ->whereNumber('id')->middleware('auth.permission:platform.integrations.read')
+                      ->name('integrations.registry.health-alerts.index');"""
+          if "integrations.registry.monitoring.update" not in target:
+              if anchor not in target:
+                  raise SystemExit("Cannot find provider health-check route insertion point in target")
+              target = target.replace(anchor, routes, 1)
+          path.write_text(target)
           PY
               git add routes/api.php
+              echo "Merged monitoring endpoints into existing Integration Center route group." | tee -a "$GITHUB_STEP_SUMMARY"
               if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] &&
-                 git diff --cc -- routes/api.php | grep -Fq "PlatformDomainInventoryController" &&
-                 grep -Fq "domains.index" routes/api.php; then
+            elif [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]] &&
+                 git show "origin/$SOURCE_BRANCH:database/seeders/Data/PermissionCatalogue.php" | grep -Fq "'platform.domains.read'"; then
               python3 - <<'PY'
           import os, subprocess
           from pathlib import Path
-          source = subprocess.check_output(["git", "show", f"origin/{os.environ['SOURCE_BRANCH']}:routes/api.php"], text=True)
-          path = Path("routes/api.php")
-          lines = subprocess.check_output(["git", "show", "HEAD:routes/api.php"], text=True).splitlines()
-          source_line = next((line for line in source.splitlines() if "Route::get('/domains'" in line), None)
-          if source_line is None:
-              raise SystemExit("Corrected domain route missing from pinned source branch")
-          for index, line in enumerate(lines):
-              if "Route::get('/domains'" in line:
-                  lines[index] = source_line
-                  break
-          else:
-              raise SystemExit("Domain route missing while applying namespace correction")
-          path.write_text("\n".join(lines) + "\n")
-          PY
-              git add routes/api.php
-              if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"PermissionCatalogue.php"* ]] &&
-                 git diff --cc -- database/seeders/Data/PermissionCatalogue.php | grep -Fq "platform.domains.read" &&
-                 ! grep -Fq "'platform.domains.read'" database/seeders/Data/PermissionCatalogue.php; then
-              python3 - <<'PY'
-          import os, re, subprocess
-          from pathlib import Path
-          source = subprocess.check_output(["git", "show", f"origin/{os.environ['SOURCE_BRANCH']}:database/seeders/Data/PermissionCatalogue.php"], text=True)
           path = Path("database/seeders/Data/PermissionCatalogue.php")
           target = subprocess.check_output(["git", "show", "HEAD:database/seeders/Data/PermissionCatalogue.php"], text=True)
-          match = re.search(r"(?m)^\s*\['slug' => 'platform\.domains\.read'.*$", source)
-          if not match:
-              raise SystemExit("Platform domains permission missing from pinned source branch")
-          needle = next((line for line in target.splitlines() if "'platform.applications.read'" in line), None)
-          if needle is None:
-              raise SystemExit("Cannot locate platform applications permission insertion point")
-          path.write_text(target.replace(needle, needle + "\n" + match.group(0), 1))
+          source = subprocess.check_output(["git", "show", f"origin/{os.environ['SOURCE_BRANCH']}:database/seeders/Data/PermissionCatalogue.php"], text=True)
+          if "'platform.domains.read'" not in target:
+              row = next((line for line in source.splitlines() if "'platform.domains.read'" in line), None)
+              anchor = next((line for line in target.splitlines() if "'platform.applications.read'" in line), None)
+              if row is None or anchor is None:
+                  raise SystemExit("Cannot reconcile platform domains permission row")
+              target = target.replace(anchor, anchor + "\n" + row, 1)
+          path.write_text(target)
           PY
               git add database/seeders/Data/PermissionCatalogue.php
               if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"admin-domain-inventory-a4.yml"* ]] &&
-                 grep -Fq "workflow_dispatch:" .github/workflows/admin-domain-inventory-a4.yml &&
-                 grep -Fq "Run clean MySQL migrations" .github/workflows/admin-domain-inventory-a4.yml; then
-              echo "Keeping the newer exact-SHA MySQL domain inventory workflow already in #305." | tee -a "$GITHUB_STEP_SUMMARY"
-              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"admin-integration-center-a4.yml"* ]] &&
-                 grep -Fq "workflow_dispatch:" .github/workflows/admin-integration-center-a4.yml &&
-                 grep -Fq "Run clean MySQL migrations" .github/workflows/admin-integration-center-a4.yml; then
-              echo "Keeping the newer exact-SHA MySQL Integration Center workflow already in #305." | tee -a "$GITHUB_STEP_SUMMARY"
-              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == *"routes/api.php"* ]] && git diff --cc -- routes/api.php | grep -Fq "health-alerts.index"; then
-              node <<'NODE'
-          const fs = require('fs');
-          const { execFileSync } = require('child_process');
-          const file = 'routes/api.php';
-          let target = execFileSync('git', ['show', 'HEAD:routes/api.php'], { encoding: 'utf8' });
-          const needle = "            ->name('integrations.registry.health-checks.index');";
-          const block = String.raw`            ->name('integrations.registry.health-checks.index');
-
-        Route::put('/integrations/registry/{id}/monitoring', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'updateMonitoring'])
-            ->whereNumber('id')->middleware('auth.permission:platform.integrations.manage')
-            ->name('integrations.registry.monitoring.update');
-
-        Route::get('/integrations/registry/{id}/health-alerts', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'monitoringAlerts'])
-            ->whereNumber('id')->middleware('auth.permission:platform.integrations.read')
-            ->name('integrations.registry.health-alerts.index');`;
-          if (!target.includes('integrations.registry.monitoring.update')) {
-            if (!target.includes(needle)) throw new Error('Provider health-check route insertion point missing');
-            target = target.replace(needle, block);
-          }
-          fs.writeFileSync(file, target);
-          NODE
-              git add routes/api.php
+            elif [[ "$unmerged_paths" == .github/workflows/*-a4.yml ]]; then
+              echo "Preserving the foundation's already-registered exact-SHA A4 workflow: $unmerged_paths" | tee -a "$GITHUB_STEP_SUMMARY"
+              git checkout --ours -- "$unmerged_paths"
+              git add "$unmerged_paths"
               if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == .github/workflows/*-a4.yml ]] &&
-                 grep -Fq "workflow_dispatch:" "$unmerged_paths" &&
-                 grep -Fq "Run clean MySQL migrations" "$unmerged_paths"; then
-              echo "Keeping the existing exact-SHA MySQL A4 workflow in #305: $unmerged_paths" | tee -a "$GITHUB_STEP_SUMMARY"
-              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
-            elif [[ "$unmerged_paths" == .github/workflows/*-a4.yml ]] &&
-                 grep -Fq "workflow_dispatch:" "$unmerged_paths" &&
-                 grep -Fq "Run clean MySQL migrations" "$unmerged_paths"; then
-              echo "Keeping existing exact-SHA MySQL A4 workflow in #305: $unmerged_paths" | tee -a "$GITHUB_STEP_SUMMARY"
-              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
             else
               {
                 echo "## Rebase conflict evidence"
                 echo "- Source: $SOURCE_SHA"
                 echo "- Target: $TARGET_SHA"
-                echo "- Conflict commit: $conflict_commit"
+                echo "- Commit: $conflict_commit"
                 echo "- Unmerged paths: $unmerged_paths"
-                echo
-                echo "- Conflict hunks:"
                 git diff --cc || true
               } >> "$GITHUB_STEP_SUMMARY"
               git rebase --abort || true
@@ -212,24 +142,24 @@ jobs:
         run: find app arna_core routes database tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Full hermetic PHPUnit regression
         run: php artisan test
-      - name: Assert exact rebased ancestry and publish with lease
+      - name: Assert exact ancestry and publish with expected-head lease
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: \${{ github.token }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
           echo "Rebased candidate: $actual"
-          echo "Target foundation: $TARGET_SHA"
+          echo "Exact target: $TARGET_SHA"
           test "$actual" = "$CANDIDATE_SHA"
           git merge-base --is-ancestor "$TARGET_SHA" HEAD
           git push --force-with-lease="refs/heads/$SOURCE_BRANCH:$SOURCE_SHA" origin "HEAD:refs/heads/$SOURCE_BRANCH"
           {
-            echo "## Safe rebase published"
+            echo "## Exact-SHA rebase published"
             echo "- Source before rebase: $SOURCE_SHA"
             echo "- Target foundation: $TARGET_SHA"
             echo "- New exact head: $actual"
-            echo "- Composer audit: passed"
+            echo "- Composer validation and audit: passed"
             echo "- PHP lint: passed"
-            echo "- PHPUnit: passed"
+            echo "- Full PHPUnit regression: passed"
           } >> "$GITHUB_STEP_SUMMARY"
