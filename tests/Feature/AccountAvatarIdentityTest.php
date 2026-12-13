@@ -100,7 +100,20 @@ final class AccountAvatarIdentityTest extends TestCase
             ->assertJsonPath('data.phone', '+251911000000')
             ->assertJsonPath('data.phone_is_verified', false)
             ->assertJsonPath('data.phone_verified_at', null)
-            ->assertJsonMissingPath('data.phone_verified_phone_hash');
+            ->assertJsonMissingPath('data.phone_verified_phone_hash')
+            ->assertJsonMissingPath('data.avatar_path');
+    }
+
+
+    public function test_profile_update_cannot_assign_the_private_avatar_storage_path(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user, 'sanctum')
+            ->patchJson('/api/profile', ['avatar_path' => 'account-avatars/other-user/secret.jpg'])
+            ->assertUnprocessable();
+
+        $this->assertNull($user->fresh()->avatar_path);
     }
 
     public function test_authenticated_user_can_resend_only_their_own_email_verification_notification(): void
