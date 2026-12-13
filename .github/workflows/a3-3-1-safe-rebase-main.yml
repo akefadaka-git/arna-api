@@ -415,7 +415,8 @@ jobs:
           candidate_workflow="$(git show "$candidate:.github/workflows/a3-3-1-safe-rebase-main.yml")"
           printf '%s\n' "$candidate_workflow" | grep -Fq 'Rebased candidate SHA:'
           printf '%s\n' "$candidate_workflow" | grep -Fq 'git rev-parse HEAD'
-          upload_line="$(printf '%s\n' "$candidate_workflow" | grep -nE '^      - name: Upload commit-preserving publication handoff
+          upload_line="$(printf '%s\n' "$candidate_workflow" | grep -nF '      - name: Upload commit-preserving publication handoff' | cut -d: -f1)"
+          publish_line="$(printf '%s\n' "$candidate_workflow" | grep -nF '      - name: Publish rebased candidate with exact force-with-lease' | cut -d: -f1)"
           test -n "$upload_line" && test -n "$publish_line" && test "$upload_line" -lt "$publish_line"
           git format-patch --binary --full-index --stdout "$base..$candidate" > arna-rebase-candidate.patch
           test -s arna-rebase-candidate.patch
