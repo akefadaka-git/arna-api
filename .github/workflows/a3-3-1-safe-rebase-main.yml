@@ -393,21 +393,52 @@ jobs:
           echo "Rebased onto main SHA: ${{ steps.refs.outputs.base }}"
           echo "Original feature SHA: ${{ steps.refs.outputs.before }}"
 
-      - name: Package verified candidate for App-authorized publication
+      - name: Package commit-preserving publication handoff
         if: steps.rebase.outcome == 'success'
         run: |
           set -euo pipefail
-          git format-patch --binary --full-index --stdout origin/main..HEAD > arna-rebase-candidate.patch
+          candidate="$(git rev-parse HEAD)"
+          base="${{ steps.refs.outputs.base }}"
+          branch="feat/admin-platform-readonly-foundation-2026-12-12"
+          commit_count="$(git rev-list --count "$base..$candidate")"
+          test "$commit_count" -eq 110
+          git merge-base --is-ancestor "$base" "$candidate"
+          git show "$candidate:.github/workflows/a3-3-1-safe-rebase-main.yml" | grep -F 'echo "- Rebased candidate SHA: $(git rev-parse HEAD)"'
+          git format-patch --binary --full-index --stdout "$base..$candidate" > arna-rebase-candidate.patch
           test -s arna-rebase-candidate.patch
-          echo "Candidate SHA: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
-          echo "Publication is intentionally separated from Actions: GITHUB_TOKEN cannot grant workflow-file write permission." >> "$GITHUB_STEP_SUMMARY"
+          git bundle create arna-api-candidate.bundle "$candidate" "^$base"
+          git bundle verify arna-api-candidate.bundle
+          git bundle list-heads arna-api-candidate.bundle | grep -F "$candidate"
+          cat > arna-publication-manifest.txt <<EOF
+          repository=akefadaka-git/arna-api
+          branch=$branch
+          expected_branch_head=${{ steps.refs.outputs.before }}
+          base_sha=$base
+          candidate_sha=$candidate
+          commit_count=$commit_count
+          workflow_path=.github/workflows/a3-3-1-safe-rebase-main.yml
+          workflow_summary_sha_source=git rev-parse HEAD
+          bundle=arna-api-candidate.bundle
+          patch=arna-rebase-candidate.patch
+          publication_mode=fast-forward-only; preserve original commit objects and merge topology
+          EOF
+          {
+            echo "- Candidate SHA: $candidate"
+            echo "- Candidate commits: $commit_count"
+            echo "- Git bundle: verified"
+            echo "- Corrected workflow: present in candidate tree"
+            echo "- Publication: pending lease-checked branch update"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload verified rebase candidate
+      - name: Upload commit-preserving publication handoff
         if: steps.rebase.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: arna-api-rebase-candidate-${{ github.sha }}
-          path: arna-rebase-candidate.patch
+          name: arna-api-commit-preserving-candidate-${{ github.sha }}
+          path: |
+            arna-api-candidate.bundle
+            arna-rebase-candidate.patch
+            arna-publication-manifest.txt
           if-no-files-found: error
           retention-days: 14
 
