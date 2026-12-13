@@ -114,7 +114,7 @@ final class AccountAvatarIdentityTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.verification_email_sent', true);
 
-        Notification::assertSentTo($user, VerifyEmail::class);
+        Notification::assertSentTo($user, \\MaaleArna\\Arna\\Core\\Auth\\Models\\CustomVerifyEmailNotification::class);
     }
 
     public function test_verified_email_cannot_request_another_verification_notification(): void
