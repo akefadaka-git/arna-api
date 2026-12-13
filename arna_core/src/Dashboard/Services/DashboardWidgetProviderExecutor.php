@@ -28,11 +28,13 @@ final class DashboardWidgetProviderExecutor
         $previousMysqlLimit = null;
         if ($this->enforceDatabaseTimeouts) {
             $connection = DB::connection();
-            if ($connection->getDriverName() === 'mysql') {
-                $row = $connection->selectOne('SELECT @@SESSION.max_execution_time AS value');
-                $previousMysqlLimit = (int) ($row->value ?? 0);
-                $connection->statement('SET SESSION max_execution_time = '.(int) $budgetMilliseconds);
+            if ($connection->getDriverName() !== 'mysql') {
+                // Do not run a blocking provider where the configured driver has no enforced native query timeout.
+                throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::Failed);
             }
+            $row = $connection->selectOne('SELECT @@SESSION.max_execution_time AS value');
+            $previousMysqlLimit = (int) ($row->value ?? 0);
+            $connection->statement('SET SESSION max_execution_time = '.(int) $budgetMilliseconds);
         }
 
         $started = hrtime(true);
