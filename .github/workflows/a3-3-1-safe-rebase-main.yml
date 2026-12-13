@@ -148,6 +148,26 @@ jobs:
               result=$?
               continue
             fi
+            # Skip the already-reviewed EOF-only repair before generic catalogue handling.
+            if [[ "$commit" == 34327373* ]]; then
+              git rebase --skip
+              result=$?
+              continue
+            fi
+            # The Pint security lock commit is superseded by the Composer update
+            # earlier in this job. Restore ours, then validate the locked version.
+            if [[ "$commit" == 54225c51* ]]; then
+              if [ "${#paths[@]}" -ne 1 ] || [ "${paths[0]}" != "composer.lock" ]; then
+                echo "Unexpected conflict shape for the patched Pint lock commit."
+                exit 1
+              fi
+              git checkout --ours -- composer.lock
+              php -r '$l=json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($l["packages"] as $p) { if ($p["name"] === "laravel/pint") { if (version_compare(ltrim($p["version"], "v"), "1.32.3", ">=")) { exit(0); } exit(1); } } exit(1);' || { echo "Current Composer lock does not contain patched Laravel Pint >= 1.32.3."; exit 1; }
+              git add composer.lock
+              git rebase --skip
+              result=$?
+              continue
+            fi
             # Permission catalogue conflicts are additive when the replayed commit
             # only introduces new permission rows. Keep main's current catalogue,
             # then append each new slug exactly once; reject edits/removals.
@@ -173,7 +193,7 @@ jobs:
           deleted = [
               line[1:].strip() for line in patch.splitlines()
               if line.startswith("-") and not line.startswith("---")
-              and line[1:].strip() not in {"];","}"}
+              and line[1:].strip().replace("\\n", "").strip() not in {"];","}"}
           ]
           added = [line[1:] for line in patch.splitlines() if line.startswith("+") and not line.startswith("+++")]
           if deleted:
@@ -243,21 +263,6 @@ jobs:
           PY
               git add "$path"
               GIT_EDITOR=true git -c core.editor=true rebase --continue
-              result=$?
-              continue
-            fi
-            # A whitespace-only EOF repair is already represented by main's
-            # valid PHP file ending; do not replay its literal escape sequence.
-            if [[ "$commit" == 34327373* ]]; then
-              git rebase --skip
-              result=$?
-              continue
-            fi
-            # The earlier Pint-lock commit is superseded by the fresh Composer
-            # update performed above. Skip only when the locked package is >= 1.32.3.
-            if [[ "$commit" == 54225c51* ]]; then
-              php -r '$l=json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach ($l["packages"] as $p) { if ($p["name"] === "laravel/pint") { if (version_compare(ltrim($p["version"], "v"), "1.32.3", ">=")) { exit(0); } exit(1); } } exit(1);' || { echo "Current Composer lock does not contain patched Laravel Pint >= 1.32.3."; exit 1; }
-              git rebase --skip
               result=$?
               continue
             fi
