@@ -48,7 +48,7 @@ final class AccountSummaryController extends Controller
                     'email_verified' => $emailVerified,
                     'phone' => $this->maskPhone($user->phone),
                     'phone_verified' => $phoneVerified,
-                    'active_tenant' => $this->activeTenant($user),
+                    'active_tenant' => $this->activeTenant($user, $locale),
                     'account_status' => $user->is_active ? 'active' : 'locked',
                     'locale' => $locale,
                 ],
@@ -102,7 +102,7 @@ final class AccountSummaryController extends Controller
      *
      * @return array{id:int,name:string,slug:string}|null
      */
-    private function activeTenant(CoreUser $user): ?array
+    private function activeTenant(CoreUser $user, string $locale): ?array
     {
         try {
             $tenantId = function_exists('arna_tenant_id') ? arna_tenant_id() : null;
@@ -126,7 +126,9 @@ final class AccountSummaryController extends Controller
 
         return [
             'id' => (int) $tenant->getKey(),
-            'name' => $tenant->display_name,
+            'name' => ($locale === 'am' ? $tenant->name_am : $tenant->name_en)
+                ?: ($locale === 'am' ? $tenant->name_en : $tenant->name_am)
+                ?: (string) $tenant->slug,
             'slug' => (string) $tenant->slug,
         ];
     }
