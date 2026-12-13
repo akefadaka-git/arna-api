@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Log;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderContext;
 use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderFailure;
+use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderFailureCode;
 use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderResult;
 use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderStatus;
 use MaaleArna\Arna\Core\Dashboard\Exceptions\DashboardFamilyNotFoundException;
@@ -52,7 +53,7 @@ final class DashboardFamilyCompositionService {
                 $remainingMs = (int) floor(($deadline - hrtime(true)) / 1_000_000);
                 $budgetMs = min($this->perProviderBudgetMs, $remainingMs);
                 if ($budgetMs < 1) {
-                    throw new DashboardWidgetProviderFailure(\\MaaleArna\\Arna\\Core\\Dashboard\\Contracts\\DashboardWidgetProviderFailureCode::Timeout);
+                    throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::Timeout);
                 }
                 $result = $this->executor->execute($provider, $context, $budgetMs);
                 $widgets[] = $this->serializeResult($definition['id'], $maxAge, $lineage, $result, $asOf);
