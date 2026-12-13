@@ -1,0 +1,30 @@
+name: ARNA API dispatch exact-SHA Admin domain inventory isolation
+on:
+  push:
+    branches:
+      - ops/rebase-runner-2026-12-12
+    paths:
+      - .github/workflows/ops-dispatch-domain-inventory.yml
+permissions:
+  actions: write
+  contents: read
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch Admin domain inventory A4 against exact dashboard candidate ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_REF: feat/dashboard-a3-w0-w1-api-2026-12-13-r2
+          TARGET_SHA: f6557f9f386b2bdf175dffb11c365a99ffa9386d
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(gh api "repos/$GITHUB_REPOSITORY/branches/$TARGET_REF" --jq .commit.sha)"
+          test "$actual" = "$TARGET_SHA"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/admin-domain-inventory-a4.yml/dispatches" -f "ref=$TARGET_REF"
+          {
+            echo "Dispatched Admin Domain Inventory A4 workflow."
+            echo "Target ref: $TARGET_REF"
+            echo "Expected checked-out SHA: $TARGET_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
