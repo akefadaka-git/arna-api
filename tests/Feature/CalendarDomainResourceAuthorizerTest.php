@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarDomainResourceAuthorizer;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceBody;
+use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceMeeting;
 use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Domains\People\Models\PersonTenantAccess;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
@@ -103,6 +106,67 @@ final class CalendarDomainResourceAuthorizerTest extends TestCase
         $this->expectException(NotFoundHttpException::class);
         app(CalendarDomainResourceAuthorizer::class)->resolveAndAuthorize(
             $actor, $tenant->getKey(), 'finance', 'legal_entity', '1',
+        );
+    }
+
+    public function test_governance_meeting_link_requires_governance_view_permission_and_is_tenant_scoped(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $actor = User::factory()->create(['is_active' => true]);
+        app(TenantContextService::class)->setTenantById($tenant->getKey());
+        $this->grantTenantMembership($tenant, $actor);
+
+        $body = GovernanceBody::query()->create([
+            'tenant_id' => $tenant->getKey(),
+            'code' => 'BOARD',
+            'body_type' => 'board',
+            'name_en' => 'Board of Directors',
+            'is_active' => true,
+        ]);
+        $meeting = GovernanceMeeting::query()->create([
+            'tenant_id' => $tenant->getKey(),
+            'governance_body_id' => $body->getKey(),
+            'meeting_code' => 'BOARD-2026-001',
+            'meeting_kind' => 'board',
+            'title_en' => 'Board meeting',
+            'starts_at' => now(),
+            'created_by' => $actor->getKey(),
+        ]);
+
+        try {
+            app(CalendarDomainResourceAuthorizer::class)->resolveAndAuthorize(
+                $actor, $tenant->getKey(), 'governance', 'meeting', (string) $meeting->getKey(),
+            );
+            $this->fail('A Calendar link must not expose a Governance meeting without governance.meeting.view.');
+        } catch (AuthorizationException) {
+            $this->assertTrue(true);
+        }
+
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'governance.meeting.view'],
+            [
+                'name_am' => 'ስብሰባዎችን ማየት',
+                'name_en' => 'View Governance Meetings',
+                'category' => 'governance',
+                'scope' => 'tenant',
+                'tenant_id' => $tenant->getKey(),
+                'is_active' => true,
+                'is_system' => false,
+            ],
+        );
+        $actor->permissions()->syncWithoutDetaching([
+            $permission->getKey() => ['assigned_at' => now()],
+        ]);
+
+        $resolved = app(CalendarDomainResourceAuthorizer::class)->resolveAndAuthorize(
+            $actor, $tenant->getKey(), 'governance', 'meeting', (string) $meeting->getKey(),
+        );
+        $this->assertSame($meeting->getKey(), $resolved->getKey());
+
+        $otherTenant = Tenant::factory()->create(['is_active' => true]);
+        $this->expectException(NotFoundHttpException::class);
+        app(CalendarDomainResourceAuthorizer::class)->resolveAndAuthorize(
+            $actor, $otherTenant->getKey(), 'governance', 'meeting', (string) $meeting->getKey(),
         );
     }
 
