@@ -5,20 +5,52 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Dashboard\Security;
 
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardPermissionGate;
 
 final class AuthorizationServiceDashboardPermissionGate implements DashboardPermissionGate
 {
-    public function __construct(private readonly AuthorizationService $authorization) {}
+    public function __construct(
+        private readonly AuthorizationService $authorization,
+        private readonly ExecutiveOverviewAccessPolicy $executiveOverview,
+    ) {}
 
-    public function hasTenantPermission(string $permission, User $user, int $tenantId): bool
+    public function hasFamilyEntryPermission(string $permission, array $audiences, User $user, int $tenantId): bool
     {
-        return $this->authorization->hasPermission($permission, $user, $tenantId);
+        if ($permission === 'dashboard.executive.view') {
+            // Preserve the frozen CEO/President/Finance Manager audience policy.
+            return $this->executiveOverview->allows($user, $tenantId);
+        }
+
+        $audience = $user->roles()
+            ->where('roles.is_active', true)
+            ->where('roles.tenant_id', $tenantId)
+            ->whereIn('roles.slug', $audiences)
+            ->exists();
+
+        return $audience && $this->authorization->hasPermission($permission, $user, $tenantId);
     }
 
-    public function hasPlatformPermission(string $permission, User $user): bool
+    public function hasTenantWidgetPermission(string $permission, array $audiences, User $user, int $tenantId): bool
     {
-        return $this->authorization->hasPlatformPermission($permission, $user);
+        $audience = $user->roles()
+            ->where('roles.is_active', true)
+            ->where('roles.tenant_id', $tenantId)
+            ->whereIn('roles.slug', $audiences)
+            ->exists();
+
+        return $audience && $this->authorization->hasPermission($permission, $user, $tenantId);
+    }
+
+    public function hasPlatformWidgetPermission(string $permission, array $audiences, User $user): bool
+    {
+        $audience = $user->roles()
+            ->where('roles.is_active', true)
+            ->whereNull('roles.tenant_id')
+            ->whereIn('roles.slug', $audiences)
+            ->exists();
+
+        return $audience && $this->authorization->hasPlatformPermission($permission, $user);
     }
 }
