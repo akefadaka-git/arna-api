@@ -2,6 +2,11 @@ name: A3.3.1 Safe Rebase Against Main
 # Rebase refresh for main bootstrap commit 871a1d7849a43ef6b4a30cf577879865de425f63
 
 on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
   push:
     branches:
       - feat/admin-platform-readonly-foundation-2026-12-12
@@ -21,21 +26,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Validate workflow-capable publishing credential
-        env:
-          ARNA_REBASE_TOKEN: ${{ secrets.ARNA_REBASE_TOKEN }}
-        run: |
-          if [ -z "$ARNA_REBASE_TOKEN" ]; then
-            echo "::error::Repository secret ARNA_REBASE_TOKEN is required. It must authorize contents writes and workflow-file updates."
-            exit 1
-          fi
-
       - name: Checkout complete history with workflow-capable credential
         uses: actions/checkout@v4
         with:
           ref: feat/admin-platform-readonly-foundation-2026-12-12
           fetch-depth: 0
-          token: ${{ secrets.ARNA_REBASE_TOKEN }}
+          token: ${{ github.token }}
           persist-credentials: true
 
       - name: Configure Git identity
@@ -278,10 +274,23 @@ jobs:
           echo "Rebased onto main SHA: ${{ steps.refs.outputs.base }}"
           echo "Original feature SHA: ${{ steps.refs.outputs.before }}"
 
-      - name: Publish rebased branch with lease protection
+      - name: Package verified candidate for App-authorized publication
         if: steps.rebase.outcome == 'success'
         run: |
-          git push --force-with-lease=refs/heads/feat/admin-platform-readonly-foundation-2026-12-12:${{ steps.refs.outputs.before }} origin HEAD:refs/heads/feat/admin-platform-readonly-foundation-2026-12-12
+          set -euo pipefail
+          git format-patch --binary --full-index --stdout origin/main..HEAD > arna-rebase-candidate.patch
+          test -s arna-rebase-candidate.patch
+          echo "Candidate SHA: $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Publication is intentionally separated from Actions: GITHUB_TOKEN cannot grant workflow-file write permission." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload verified rebase candidate
+        if: steps.rebase.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-api-rebase-candidate-${{ github.sha }}
+          path: arna-rebase-candidate.patch
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Record final evidence
         if: always()
