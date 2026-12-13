@@ -80,6 +80,8 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\FirstLoginPasswordController;
 use App\Http\Controllers\Auth\AccountPasswordController;
 use App\Http\Controllers\Account\AccountProfileController;
+use App\Http\Controllers\Account\AccountAvatarController;
+use App\Http\Controllers\Account\AccountContactVerificationController;
 use App\Http\Controllers\Account\AccountPreferencesController;
 use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Controllers\Auth\PhoneVerificationController;
