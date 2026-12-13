@@ -14,6 +14,7 @@ use MaaleArna\Arna\Core\Dashboard\Registry\DashboardFamilyRegistry;
 use MaaleArna\Arna\Core\Dashboard\Registry\DashboardWidgetProviderRegistry;
 use MaaleArna\Arna\Core\Dashboard\Security\DashboardFamilyAccessPolicy;
 use MaaleArna\Arna\Core\Dashboard\Services\DashboardFamilyCompositionService;
+use MaaleArna\Arna\Core\Dashboard\Services\DashboardWidgetProviderExecutor;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 final class DashboardFamilyCompositionServiceTest extends TestCase {
@@ -25,7 +26,7 @@ final class DashboardFamilyCompositionServiceTest extends TestCase {
     }
     #[Test] public function stale_data_keeps_value_and_marks_freshness(): void {
         $p = new class implements DashboardWidgetProvider {
-            public function key(): string { return 'executive.overview'; }
+            public function key(): string { return 'people.workforce.active'; }
             public function provide(DashboardWidgetProviderContext $context): DashboardWidgetProviderResult {
                 return DashboardWidgetProviderResult::available(['revenue' => 125], new DateTimeImmutable('-2 hours'));
             }
@@ -59,12 +60,12 @@ final class DashboardFamilyCompositionServiceTest extends TestCase {
                 return array_map(static fn ($w) => ['definition' => $w, 'tenant_id' => 7], $manifest['widgets']);
             }
         };
-        $manifest = ['schema_version' => '1.0.0', 'family_id' => 'db02.executive', 'audiences' => ['ceo'], 'widgets' => [[
-            'id' => 'executive.overview', 'provider' => 'executive.overview', 'permission' => 'dashboard.executive.view',
+        $manifest = ['schema_version' => '1.1.0', 'family_id' => 'db02.executive', 'entry_permission' => 'dashboard.executive.view', 'audiences' => ['ceo'], 'widgets' => [[
+            'id' => 'people.workforce.active', 'provider' => 'people.workforce.active', 'permission' => 'people.workforce.view',
             'audiences' => ['ceo'], 'scope' => ['tenant' => 'required', 'legal_entity' => 'not_applicable', 'currency' => 'not_applicable'],
             'freshness' => ['max_age_seconds' => 60], 'cache' => ['mode' => 'private_no_store'], 'empty_state' => 'unavailable',
-            'lineage' => ['domain' => 'executive', 'source_key' => 'overview', 'calculation_version' => 'v1'],
+            'lineage' => ['domain' => 'people', 'source_key' => 'workforce.active_employee_count', 'calculation_version' => 'v1'],
         ]]];
-        return new DashboardFamilyCompositionService(new DashboardFamilyRegistry([$manifest], new DashboardFamilyManifestValidator()), $providers, $policy);
+        return new DashboardFamilyCompositionService(new DashboardFamilyRegistry([$manifest], new DashboardFamilyManifestValidator()), $providers, $policy, new DashboardWidgetProviderExecutor(false));
     }
 }
