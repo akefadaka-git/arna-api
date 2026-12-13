@@ -93,6 +93,7 @@ class User extends Authenticatable
         'email',
         'phone',
         'address',
+        'avatar_path',
 
         // Authentication.
         'password',
