@@ -237,6 +237,47 @@ final class AdminProviderHealthMonitoringTest extends TestCase
         ]);
     }
 
+    public function test_retry_exhaustion_only_fails_deliveries_in_the_original_cooldown_window(): void
+    {
+        config(['services.provider_health_alerts.cooldown_minutes' => 30]);
+        $adapter = $this->adapter();
+        $integration = $this->integration($adapter, true);
+        $alertId = DB::table('platform_integration_health_alerts')->insertGetId([
+            'integration_id' => $integration, 'alert_key' => 'state:unhealthy', 'state' => 'unhealthy',
+            'severity' => 'critical', 'occurrence_count' => 2,
+            'first_seen_at' => now(), 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $firstWindow = now()->startOfHour();
+        $secondWindow = $firstWindow->copy()->addMinutes(30);
+        $recipientHash = hash('sha256', 'ops@example.com');
+
+        foreach ([$firstWindow, $secondWindow] as $window) {
+            DB::table('platform_integration_health_notification_deliveries')->insert([
+                'alert_id' => $alertId, 'channel' => 'email', 'recipient_hash' => $recipientHash,
+                'recipient_address' => Crypt::encryptString('ops@example.com'),
+                'cooldown_window' => $window, 'status' => 'retrying', 'attempt_count' => 4,
+                'available_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        $job = new \\App\\Jobs\\DeliverProviderHealthAlertNotifications(
+            $alertId,
+            $firstWindow->copy()->addMinute()->toIso8601String(),
+        );
+        $job->failed(new \\RuntimeException('retry limit exhausted'));
+
+        $this->assertDatabaseHas('platform_integration_health_notification_deliveries', [
+            'alert_id' => $alertId, 'recipient_hash' => $recipientHash,
+            'cooldown_window' => $firstWindow, 'status' => 'failed',
+            'last_error_code' => 'retry_limit_exceeded',
+        ]);
+        $this->assertDatabaseHas('platform_integration_health_notification_deliveries', [
+            'alert_id' => $alertId, 'recipient_hash' => $recipientHash,
+            'cooldown_window' => $secondWindow, 'status' => 'retrying',
+            'attempt_count' => 4,
+        ]);
+    }
+
     public function test_health_alert_email_failure_is_recorded_for_queue_retry(): void
     {
         config(['services.provider_health_alerts.recipients' => ['ops@example.com']]);
