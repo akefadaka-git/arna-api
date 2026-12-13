@@ -24,6 +24,7 @@ on:
       - main
       - feat/finance-phase01-foundation
       - feat/files-management-api-a3.2
+      - feat/dashboard-a3-w1.4-provider-adapters-code-2026-12-13
     paths:
       - ".github/workflows/full-phpunit.yml"
       - "arna_core/**"
