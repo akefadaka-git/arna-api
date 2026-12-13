@@ -121,8 +121,12 @@ jobs:
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
           php artisan key:generate --force
 
-      - name: Run complete PHPUnit suite
+      - name: Run complete PHPUnit suite on isolated SQLite
         shell: bash
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ":memory:"
+          DB_FOREIGN_KEYS: "true"
         run: |
           set -euo pipefail
           php artisan migrate:fresh --force
