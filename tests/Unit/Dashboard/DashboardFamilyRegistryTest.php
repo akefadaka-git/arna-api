@@ -31,7 +31,7 @@ final class DashboardFamilyRegistryTest extends TestCase {
         new DashboardWidgetProviderRegistry([$p, $p]);
     }
     private function manifest(string $id): array {
-        return ['schema_version' => '1.0.0', 'family_id' => $id, 'audiences' => ['ceo'], 'widgets' => [[
+        return ['schema_version' => '1.1.0', 'family_id' => $id, 'entry_permission' => 'dashboard.executive.view', 'audiences' => ['ceo'], 'widgets' => [[
             'id' => 'executive.overview', 'provider' => 'executive.overview', 'permission' => 'dashboard.executive.view',
             'audiences' => ['ceo'], 'scope' => ['tenant' => 'required', 'legal_entity' => 'not_applicable', 'currency' => 'not_applicable'],
             'freshness' => ['max_age_seconds' => 300], 'cache' => ['mode' => 'private_no_store'], 'empty_state' => 'unavailable',
