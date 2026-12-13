@@ -2,7 +2,7 @@ name: ARNA API account focused exact-SHA gate
 
 on:
   push:
-    branches: ["feat/account-nexus-a3-api-*"]
+    branches: ["feat/account-*-a3-*"]
   workflow_dispatch:
     inputs:
       target_sha:
@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          vendor/bin/phpunit --colors=never --log-junit artifacts/account-profile-preferences-security-junit.xml tests/Feature/AccountProfilePreferencesSecurityTest.php 2>&1 | tee artifacts/account-profile-preferences-security.log
+          vendor/bin/phpunit --colors=never --log-junit artifacts/account-identity-avatar-junit.xml tests/Feature/AccountProfilePreferencesSecurityTest.php tests/Feature/AccountAvatarIdentityTest.php 2>&1 | tee artifacts/account-identity-avatar.log
       - name: Record exact-SHA gate manifest
         if: always()
         shell: bash
