@@ -148,6 +148,56 @@ jobs:
               result=$?
               continue
             fi
+            # Permission catalogue conflicts are additive when the replayed commit
+            # only introduces new permission rows. Keep main's current catalogue,
+            # then append each new slug exactly once; reject edits/removals.
+            if [[ "$path" == "database/seeders/Data/PermissionCatalogue.php" ]]; then
+              if [ "${#paths[@]}" -ne 1 ]; then
+                echo "Unexpected mixed conflict while resolving permission catalogue."
+                exit 1
+              fi
+              git checkout --ours -- "$path"
+              python3 - "$commit" "$path" <<'PY'
+          from pathlib import Path
+          import re
+          import subprocess
+          import sys
+
+          commit, filename = sys.argv[1:]
+          patch = subprocess.check_output(
+              ["git", "show", "--format=", "--no-ext-diff", "--unified=0", commit, "--", filename],
+              text=True,
+          )
+          deleted = [line for line in patch.splitlines() if line.startswith("-") and not line.startswith("---")]
+          added = [line[1:] for line in patch.splitlines() if line.startswith("+") and not line.startswith("+++")]
+          if deleted:
+              raise SystemExit("Permission catalogue commit contains deletions; refusing automatic resolution.")
+          rows = [line for line in added if re.search(r"\\['slug'\\s*=>\\s*'[^']+'\\]", line)]
+          if not rows or len(rows) != len(added):
+              raise SystemExit("Permission catalogue patch is not rows-only; refusing automatic resolution.")
+          path = Path(filename)
+          source = path.read_text(encoding="utf-8")
+          existing = set(re.findall(r"\\['slug'\\s*=>\\s*'([^']+)'\\]", source))
+          pending = []
+          for row in rows:
+              match = re.search(r"\\['slug'\\s*=>\\s*'([^']+)'\\]", row)
+              slug = match.group(1)
+              if slug not in existing:
+                  pending.append(row)
+                  existing.add(slug)
+          if pending:
+              marker = "\\n];"
+              if marker not in source:
+                  raise SystemExit("Permission catalogue array terminator not found.")
+              source = source.replace(marker, "\\n" + "\\n".join(pending) + marker, 1)
+              path.write_text(source, encoding="utf-8")
+          print(f"Preserved main catalogue and added {len(pending)} new permission row(s).")
+          PY
+              git add "$path"
+              GIT_EDITOR=true git -c core.editor=true rebase --continue
+              result=$?
+              continue
+            fi
             # These two commits add only route/permission lines already
             # present on the fetched main SHA; their complete patches were
             # inspected before allowing the skip.
