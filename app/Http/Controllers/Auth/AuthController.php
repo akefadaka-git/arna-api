@@ -437,7 +437,9 @@ final class AuthController extends Controller
         $user = $request->user();
         abort_unless($user instanceof CoreUser, 401);
         abort_unless((bool) preg_match('/^[0-9a-f-]{36}$/i', $sessionId), 404);
-        app(DeviceSessionService::class)->revoke($user, $sessionId);
+        $currentToken = $user->currentAccessToken();
+        $currentTokenId = $currentToken instanceof PersonalAccessToken ? $currentToken->getKey() : null;
+        app(DeviceSessionService::class)->revoke($user, $sessionId, $currentTokenId);
 
         return response()->json(['success' => true, 'data' => ['revoked' => true]]);
     }
