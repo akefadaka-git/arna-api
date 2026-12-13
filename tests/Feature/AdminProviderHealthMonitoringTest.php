@@ -260,7 +260,7 @@ final class AdminProviderHealthMonitoringTest extends TestCase
             ]);
         }
 
-        $job = new \App\Jobs\\DeliverProviderHealthAlertNotifications(
+        $job = new \App\Jobs\DeliverProviderHealthAlertNotifications(
             $alertId,
             $firstWindow->copy()->addMinute()->toIso8601String(),
         );
