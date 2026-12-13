@@ -14,6 +14,9 @@ on:
       - feat/account-summary-a3-2-*
     paths:
       - .github/workflows/arna-api-exact-sha-verification.yml
+      - app/Http/Controllers/Account/**
+      - routes/api.php
+      - tests/Feature/AccountSummaryTest.php
 
 permissions:
   contents: read
