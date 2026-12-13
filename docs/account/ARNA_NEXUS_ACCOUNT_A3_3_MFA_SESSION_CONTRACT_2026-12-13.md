@@ -50,7 +50,7 @@ The shared Account Center Security tab in Workspace, Shareholders Portal, Admini
 ## Acceptance gates
 
 1. API focused tests: `TotpMfaTest.php`, `AndroidDeviceSessionTest.php`, plus existing account profile/avatar/summary tests.
-2. API exact-SHA full PHPUnit suite and designated MySQL acceptance.
+2. API exact-SHA full PHPUnit suite, designated MySQL migration/concurrency acceptance, and isolated exact-SHA MySQL TOTP/device-session acceptance.
 3. App account-center contract tests, five independent builds and frontend verification.
 4. Paired App/API workflow pins both full commit SHAs and checks out those exact commits.
 5. Inspect full logs, test summaries, skipped tests/steps and pair artifact before declaring A4 passed.
