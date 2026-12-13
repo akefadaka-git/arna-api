@@ -18,6 +18,7 @@ final class AccountPreferencesController extends Controller
         'notifications' => [
             'email' => true,
             'push' => true,
+            'in_app_unread_only' => false,
         ],
         'dashboard' => [
             'default_view' => 'overview',
@@ -39,9 +40,10 @@ final class AccountPreferencesController extends Controller
         $validated = $request->validate([
             'preferences' => ['required', 'array:density,notifications,dashboard'],
             'preferences.density' => ['sometimes', 'string', 'in:comfortable,compact'],
-            'preferences.notifications' => ['sometimes', 'array:email,push'],
+            'preferences.notifications' => ['sometimes', 'array:email,push,in_app_unread_only'],
             'preferences.notifications.email' => ['sometimes', 'boolean'],
             'preferences.notifications.push' => ['sometimes', 'boolean'],
+            'preferences.notifications.in_app_unread_only' => ['sometimes', 'boolean'],
             'preferences.dashboard' => ['sometimes', 'array:default_view'],
             'preferences.dashboard.default_view' => ['sometimes', 'string', 'in:overview,calendar'],
         ]);
