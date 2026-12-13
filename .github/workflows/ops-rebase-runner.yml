@@ -17,7 +17,7 @@ jobs:
     env:
       SOURCE_BRANCH: feat/provider-health-notification-delivery-2026-12-12
       TARGET_BRANCH: feat/provider-health-scheduler-2026-12-12
-      EXPECTED_SOURCE_SHA: 8e6927285422bd70826254c3f579c6376568d9f3
+      EXPECTED_SOURCE_SHA: 4e86998e272dea69f4567cd36ed55e10e065a072
       EXPECTED_TARGET_SHA: 4ea14a0a1b4f72f933922bcacc36aa985a4ff091
     steps:
       - name: Checkout runner branch with full history
@@ -250,6 +250,29 @@ jobs:
           done
           git diff --check
           echo "CANDIDATE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Enforce ARNA brand identity on the exact candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          legacy_ascii="$(printf '\\115\\101\\123\\105\\123')"
+          legacy_amharic="$(printf '\\u121b\\u1234\\u1235')"
+          legacy_amharic_product="$(printf '\\u12d3\\u122d\\1293\\u0020\\u12a2\\u1295\\u1270\\122d\\1355\\u122b\\12ed\\12dd\\u0020\\u1235\\u121b\\122d\\1275\\u0020\\u1232\\u1235\\1270\\u121d')"
+          legacy_expansion="$(printf '\\115\\141\\141\\154\\145\\040\\101\\162\\156\\141\\040\\123\\155\\141\\162\\164\\040\\105\\156\\164\\145\\162\\160\\162\\151\\163\\145\\040\\123\\171\\163\\164\\145\\155')"
+          legacy_ecosystem="$(printf '\\115\\141\\141\\154\\145\\040\\101\\162\\156\\141\\040\\123\\155\\141\\162\\164\\040\\105\\156\\164\\145\\162\\160\\162\\151\\163\\145\\040\\105\\143\\157\\163\\171\\163\\164\\145\\155')"
+          legacy_directory_label="$(printf '\\101\\122\\116\\101\\040\\105\\116\\124\\105\\122\\120\\122\\111\\123\\105\\040\\123\\131\\123\\124\\105\\115')"
+          legacy_amharic_enterprise="$(printf '\\u12e8\\u12f5\\u122d\\u1305\\u1275\\u0020\\u1235\\u121b\\u122d\\u1275\\u0020\\u1232\\u1235\\u1270\\u121d')"
+          legacy_english_enterprise="$(printf '\\101\\122\\116\\101\\040\\105\\156\\164\\145\\162\\160\\162\\151\\163\\145\\040\\123\\155\\141\\162\\164\\040\\123\\171\\163\\164\\145\\155')"
+          set +e
+          git grep -n -I -i -e "$legacy_ascii" -e "$legacy_amharic" -e "$legacy_amharic_product" -e "$legacy_amharic_enterprise" -e "$legacy_expansion" -e "$legacy_ecosystem" -e "$legacy_directory_label" -e "$legacy_english_enterprise" -- . ':(exclude)docs/**' ':(exclude)database/migrations/**' ':(exclude)arna_core/src/**/Database/Migrations/**' ':(exclude)arna_core/src/Migrations/**' ':(exclude)**/.gitkeep'
+          result=$?
+          set -e
+          if [ "$result" -eq 0 ]; then
+            echo "::error::A retired identity reference remains in tracked repository content."
+            exit 1
+          elif [ "$result" -ne 1 ]; then
+            exit "$result"
+          fi
+          echo "Tracked repository content passed the brand identity guard."
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
