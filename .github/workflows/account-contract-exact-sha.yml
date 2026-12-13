@@ -50,12 +50,12 @@ jobs:
         run: cp .env.example .env
       - name: Install locked Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
-      - name: Run focused account profile, preferences and password security tests
+      - name: Run focused account summary, profile, avatar, preferences and password security tests
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          vendor/bin/phpunit --colors=never --log-junit artifacts/account-identity-avatar-junit.xml tests/Feature/AccountProfilePreferencesSecurityTest.php tests/Feature/AccountAvatarIdentityTest.php 2>&1 | tee artifacts/account-identity-avatar.log
+          vendor/bin/phpunit --colors=never --log-junit artifacts/account-identity-avatar-junit.xml tests/Feature/AccountProfilePreferencesSecurityTest.php tests/Feature/AccountAvatarIdentityTest.php tests/Feature/AccountSummaryTest.php 2>&1 | tee artifacts/account-identity-avatar.log
       - name: Record exact-SHA gate manifest
         if: always()
         shell: bash
