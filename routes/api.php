@@ -697,13 +697,13 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     Route::prefix('/notifications')->name('api.notifications.')
         ->middleware('auth.permission:notifications.view')
         ->group(static function (): void {
-        Route::get('/', [NotificationController::class, 'index'])->name('index');
-        Route::get('/unread-count', [NotificationController::class, 'unreadCount'])->name('unread-count');
-        Route::post('/{id}/read', [NotificationController::class, 'markRead'])
-            ->whereUuid('id')
-            ->name('read');
-        Route::post('/read-all', [NotificationController::class, 'markAllRead'])->name('read-all');
-    });
+            Route::get('/', [NotificationController::class, 'index'])->name('index');
+            Route::get('/unread-count', [NotificationController::class, 'unreadCount'])->name('unread-count');
+            Route::post('/{id}/read', [NotificationController::class, 'markRead'])
+                ->whereUuid('id')
+                ->name('read');
+            Route::post('/read-all', [NotificationController::class, 'markAllRead'])->name('read-all');
+        });
 
     // Official announcements remain tenant-scoped. The controller applies
     // distinct manage, approve and publish permissions and prevents self-approval.
