@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Database\Seeders\ArnaCoreSeeder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -16,7 +16,9 @@ use Tests\TestCase;
 
 final class ShareholderSeedNumberInitializationTest extends TestCase
 {
-    use RefreshDatabase;
+    // MySQL AUTO_INCREMENT values survive transaction rollbacks. Each test needs
+    // a genuinely fresh schema so unrelated tests cannot shift the seeded IDs.
+    use DatabaseMigrations;
 
     #[Test]
     public function fresh_migration_then_seed_assigns_numbers_reservations_aliases_and_next_sequence(): void
