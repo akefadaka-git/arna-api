@@ -103,6 +103,7 @@ jobs:
         run: |
           set -euo pipefail
           touch .env
+          grep -q '^APP_KEY=' .env || echo 'APP_KEY=' >> .env
           composer validate --no-check-publish
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
           php artisan key:generate --force
@@ -154,9 +155,9 @@ jobs:
           if config.parent.resolve() != Path.cwd().resolve():
               raise SystemExit("Temporary PHPUnit config is not at repository root")
           PY
-          php artisan test --configuration="$config" --compact \
+          vendor/bin/phpunit --configuration="$config" --compact \
             tests/Feature/FirstPartySsoCookieTest.php \
-            tests/Feature/ApplicationAccessRouteBoundaryTest.php \
+            tests/Feature/AdminPlatformReadOnlyApiTest.php \
             tests/Feature/C09/TenantResolutionTest.php \
             tests/Feature/CorporateSiteLayoutTest.php \
             tests/Feature/CorporateSitePublishingTest.php \
