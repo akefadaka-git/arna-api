@@ -108,7 +108,9 @@ jobs:
       - name: Lint Dashboard authorization and provider runtime sources
         run: |
           php -l arna_core/src/Dashboard/Contracts/DashboardFamilyManifestValidator.php
+          php -l arna_core/src/Dashboard/Contracts/DashboardPermissionGate.php
           php -l arna_core/src/Dashboard/Security/DashboardFamilyAccessPolicy.php
+          php -l arna_core/src/Dashboard/Security/AuthorizationServiceDashboardPermissionGate.php
           php -l arna_core/src/Dashboard/Security/AuthorizationServiceDashboardPermissionGate.php
           php -l arna_core/src/Dashboard/Services/DashboardFamilyCompositionService.php
           php -l arna_core/src/Dashboard/Services/DashboardWidgetProviderExecutor.php
