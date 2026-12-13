@@ -285,6 +285,37 @@ final class AuthorizationService
      *
      * @return bool
      */
+    /**
+     * Check a platform-scoped permission using global grants only.
+     * Unlike hasPermission(), this method never resolves the active tenant.
+     */
+    public function hasPlatformPermission(string $permissionSlug, ?User $user = null): bool
+    {
+        $user = $this->resolveUser($user);
+        if (!$user) {
+            return false;
+        }
+
+        $direct = $user->permissions()
+            ->where('slug', $permissionSlug)
+            ->where('is_active', true)
+            ->whereNull('tenant_id')
+            ->exists();
+
+        if ($direct) {
+            return true;
+        }
+
+        return $user->roles()
+            ->where('is_active', true)
+            ->whereNull('tenant_id')
+            ->whereHas('permissions', static fn ($query) => $query
+                ->where('slug', $permissionSlug)
+                ->where('is_active', true)
+                ->whereNull('tenant_id'))
+            ->exists();
+    }
+
     public function hasRole(
         string $roleSlug,
         ?User $user = null,
