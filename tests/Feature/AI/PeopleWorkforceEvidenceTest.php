@@ -12,6 +12,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Tests\TestCase;
 
 final class PeopleWorkforceEvidenceTest extends TestCase
@@ -104,7 +105,7 @@ final class PeopleWorkforceEvidenceTest extends TestCase
             try {
                 $service->retrieve($tool, $scope, ['domain' => 'people', 'metric' => 'active_workforce']);
                 self::fail('Unauthorized or unregistered AI retrieval must throw an access-denied exception.');
-            } catch (\\Symfony\\Component\\HttpKernel\\Exception\\AccessDeniedHttpException) {
+            } catch (AccessDeniedHttpException) {
                 self::assertTrue(true);
             }
         }
