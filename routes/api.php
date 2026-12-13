@@ -402,6 +402,13 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static 
     // Multi-factor Authentication
     // -------------------------------------------------------------------------
 
+    Route::get('/mfa/totp/status', [AuthController::class, 'totpStatus'])
+        ->name('api.auth.mfa.totp.status');
+
+    Route::post('/mfa/totp/recovery-codes/rotate', [AuthController::class, 'regenerateTotpRecoveryCodes'])
+        ->middleware('throttle:3,1')
+        ->name('api.auth.mfa.totp.recovery-codes.rotate');
+
     Route::post('/mfa/totp/enroll', [AuthController::class, 'beginTotpEnrollment'])
         ->middleware('throttle:3,1')
         ->name('api.auth.mfa.totp.enroll');
