@@ -13,6 +13,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Domains\Shareholder\Repositories\ShareholderRepository;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use Tests\Concerns\FreshDatabaseMigrations;
 use Tests\TestCase;
 
 /**
@@ -84,6 +85,7 @@ use Tests\TestCase;
  */
 final class ShareholderServiceTest extends TestCase
 {
+    use FreshDatabaseMigrations;
 
     private ShareholderService $service;
     private Tenant $tenant;
@@ -93,10 +95,6 @@ final class ShareholderServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-
-        // Rebuild the isolated test database without rolling back identifier history.
-        $this->artisan('migrate:fresh');
-        $this->app[\Illuminate\Contracts\Console\Kernel::class]->setArtisan(null);
 
         $this->service = new ShareholderService(new ShareholderRepository());
 
