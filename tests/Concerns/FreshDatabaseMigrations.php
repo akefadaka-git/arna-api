@@ -6,7 +6,6 @@ namespace Tests\Concerns;
 
 use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
-use Illuminate\Foundation\Testing\RefreshDatabaseState;
 
 /**
  * Fresh schema per test without running migration down() methods.
@@ -25,11 +24,6 @@ trait FreshDatabaseMigrations
     {
         $this->artisan('migrate:fresh');
         $this->app[\Illuminate\Contracts\Console\Kernel::class]->setArtisan(null);
-        RefreshDatabaseState::$migrated = false;
-        $this->app[\Illuminate\Contracts\Console\Kernel::class]->setArtisan(null);
-
-        // A fresh schema invalidates RefreshDatabase's process-wide migrated flag.
-        // Reset it so the next transactional test cannot reuse committed fixtures.
         RefreshDatabaseState::$migrated = false;
     }
 }
