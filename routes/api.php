@@ -284,6 +284,10 @@ Route::post('/verify-email/resend', [AuthController::class, 'resendVerificationE
     ->middleware('throttle:3,1')
     ->name('api.auth.verify-email.resend');
 
+// Account avatar bytes remain private; a short-lived signed URL grants read-only access.
+Route::get('/account/avatar/{user}', [AccountAvatarController::class, 'asset'])
+    ->whereNumber('user')->middleware(['signed', 'throttle:60,1'])->name('api.account.avatar.asset');
+
 // Secure file shares are bearer-token capabilities; raw tokens are never stored.
 Route::get('/public/file-shares/{token}', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShare'])
     ->middleware('throttle:20,1')->name('api.public.file-shares.show');
@@ -323,6 +327,18 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static 
     Route::patch('/profile', [AccountProfileController::class, 'update'])
         ->middleware('throttle:10,1')
         ->name('api.auth.profile.update');
+
+    Route::post('/account/avatar', [AccountAvatarController::class, 'store'])
+        ->middleware('throttle:5,1')
+        ->name('api.account.avatar.store');
+
+    Route::delete('/account/avatar', [AccountAvatarController::class, 'destroy'])
+        ->middleware('throttle:5,1')
+        ->name('api.account.avatar.destroy');
+
+    Route::post('/auth/email/verification/resend', [AccountContactVerificationController::class, 'resendEmail'])
+        ->middleware('throttle:3,10')
+        ->name('api.auth.email.verification.resend');
 
     Route::get('/preferences', [AccountPreferencesController::class, 'show'])
         ->name('api.preferences.show');
