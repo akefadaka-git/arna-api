@@ -72,7 +72,7 @@ final class DashboardRuntimeContractSchemaTest extends TestCase
         self::assertArrayHasKey('/dashboard/v1/families', $openapi['paths']);
         self::assertArrayHasKey('/dashboard/v1/families/{familyId}/composition', $openapi['paths']);
         self::assertArrayHasKey('sanctumBearer', $openapi['components']['securitySchemes']);
-        self::assertSame(['sanctumBearer' => []], $openapi['security']);
+        self::assertSame([['sanctumBearer' => []]], $openapi['security']);
         self::assertArrayHasKey('404', $openapi['paths']['/dashboard/v1/families/{familyId}/composition']['get']['responses']);
     }
 
