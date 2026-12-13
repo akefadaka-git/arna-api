@@ -4,7 +4,7 @@ Date: 2026-12-13
 Status: API contract baseline frozen; no runtime routes, migrations or controllers added by this document.
 Repository: ake fadaka-git/arna-api.
 Branch: feat/account-nexus-a3-api-2026-12-13-r2.
-Companion App branch: feat/account-nexus-a3-2026-12-13-r2.
+Companion App branch: feat/account-nexus-a3-2026-12-13-r3.
 
 ## 1. Compatibility and authority
 
