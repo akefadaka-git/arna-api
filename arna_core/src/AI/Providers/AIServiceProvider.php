@@ -40,7 +40,7 @@ final class AIServiceProvider extends ServiceProvider
             new AgentDefinition('governance_intelligence', 'Governance Intelligence', 'Governance evidence analysis.', [], ['governance', 'documents']),
             new AgentDefinition('people_intelligence', 'People Intelligence', 'Permission-scoped workforce insights.', [], ['people']),
             new AgentDefinition('document_intelligence', 'Document Intelligence', 'Source-traceable document understanding.', [], ['documents', 'files']),
-            new AgentDefinition('communication_intelligence', 'Communication drafting and summarization.', 'Communication drafting and summarization.', [], ['communication']),
+            new AgentDefinition('communication_intelligence', 'Communication Intelligence', 'Communication drafting and summarization.', [], ['communication']),
             new AgentDefinition('operations_intelligence', 'Operations Intelligence', 'Operational analysis and exceptions.', [], ['operations']),
             new AgentDefinition('analytics_intelligence', 'Analytics Intelligence', 'Analysis of authorized domain evidence.', [], ['analytics']),
             new AgentDefinition('calendar_planning_intelligence', 'Calendar and Planning Intelligence', 'Calendar-aware planning.', [], ['calendar', 'tasks']),
