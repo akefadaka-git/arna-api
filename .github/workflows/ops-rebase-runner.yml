@@ -8,7 +8,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: ops-api-rebase-315-v10
+  group: ops-api-rebase-315-v11
   cancel-in-progress: false
 jobs:
   rebase:
@@ -204,6 +204,14 @@ jobs:
           PY
               git add database/seeders/Data/PermissionCatalogue.php
               if git rebase --continue; then rebase_status=0; else rebase_status=$?; fi
+            elif [[ "$conflict_commit" == d1b474d2* ]]; then
+              echo "Resolving duplicate #313 scheduled-monitoring commit already contained in the exact #313 target." | tee -a "$GITHUB_STEP_SUMMARY"
+              while IFS= read -r path; do
+                [[ -z "$path" ]] && continue
+                git checkout --ours -- "$path"
+                git add "$path"
+              done <<< "$unmerged_paths"
+              if git rebase --skip; then rebase_status=0; else rebase_status=$?; fi
             elif [[ "$unmerged_paths" == *"routes/console.php"* ]]; then
               python3 - <<'PY'
           import subprocess
