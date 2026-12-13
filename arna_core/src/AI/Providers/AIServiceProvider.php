@@ -7,13 +7,15 @@ namespace MaaleArna\Arna\Core\AI\Providers;
 use Illuminate\Support\ServiceProvider;
 use MaaleArna\Arna\Core\AI\Contracts\DomainEvidenceSourceContract;
 use MaaleArna\Arna\Core\AI\Contracts\ModelGatewayContract;
+use MaaleArna\Arna\Core\AI\Contracts\ModelTransportContract;
 use MaaleArna\Arna\Core\AI\Contracts\ToolPermissionContract;
 use MaaleArna\Arna\Core\AI\Registry\AgentDefinition;
 use MaaleArna\Arna\Core\AI\Registry\AgentRegistry;
-use MaaleArna\Arna\Core\AI\Services\DisabledModelGateway;
 use MaaleArna\Arna\Core\AI\Services\ModelExecutionPolicy;
 use MaaleArna\Arna\Core\AI\Services\PermissionAwareRetrievalService;
 use MaaleArna\Arna\Core\AI\Services\PeopleWorkforceToolPermission;
+use MaaleArna\Arna\Core\AI\Services\ProviderNeutralModelGateway;
+use MaaleArna\Arna\Core\AI\Services\UnavailableModelTransport;
 use MaaleArna\Arna\Core\AI\Sources\PeopleWorkforceEvidenceSource;
 
 final class AIServiceProvider extends ServiceProvider
@@ -24,7 +26,10 @@ final class AIServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(self::CONFIG_PATH, 'arna_ai');
 
-        $this->app->singleton(ModelGatewayContract::class, DisabledModelGateway::class);
+        // A provider-neutral orchestration boundary is available, but its
+        // transport remains an unavailable stub: no provider is selected.
+        $this->app->singleton(ModelTransportContract::class, UnavailableModelTransport::class);
+        $this->app->singleton(ModelGatewayContract::class, ProviderNeutralModelGateway::class);
         $this->app->singleton(ToolPermissionContract::class, PeopleWorkforceToolPermission::class);
         $this->app->singleton(DomainEvidenceSourceContract::class, PeopleWorkforceEvidenceSource::class);
         $this->app->singleton(ModelExecutionPolicy::class);
@@ -35,7 +40,7 @@ final class AIServiceProvider extends ServiceProvider
             new AgentDefinition('governance_intelligence', 'Governance Intelligence', 'Governance evidence analysis.', [], ['governance', 'documents']),
             new AgentDefinition('people_intelligence', 'People Intelligence', 'Permission-scoped workforce insights.', [], ['people']),
             new AgentDefinition('document_intelligence', 'Document Intelligence', 'Source-traceable document understanding.', [], ['documents', 'files']),
-            new AgentDefinition('communication_intelligence', 'Communication Intelligence', 'Communication drafting and summarization.', [], ['communication']),
+            new AgentDefinition('communication_intelligence', 'Communication drafting and summarization.', 'Communication drafting and summarization.', [], ['communication']),
             new AgentDefinition('operations_intelligence', 'Operations Intelligence', 'Operational analysis and exceptions.', [], ['operations']),
             new AgentDefinition('analytics_intelligence', 'Analytics Intelligence', 'Analysis of authorized domain evidence.', [], ['analytics']),
             new AgentDefinition('calendar_planning_intelligence', 'Calendar and Planning Intelligence', 'Calendar-aware planning.', [], ['calendar', 'tasks']),
