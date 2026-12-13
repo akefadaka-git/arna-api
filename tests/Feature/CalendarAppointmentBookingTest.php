@@ -253,6 +253,33 @@ final class CalendarAppointmentBookingTest extends TestCase
             ->assertJsonPath('data.participant_conflict_count', 1);
     }
 
+
+    #[Test]
+    public function appointment_reminder_offsets_enforce_distinct_seven_day_bounds_and_ten_item_limit(): void
+    {
+        $tenant = $this->tenant();
+        $requester = $this->member($tenant);
+        $host = $this->member($tenant);
+        $calendarId = $this->calendar($tenant, $requester);
+
+        Sanctum::actingAs($requester);
+        $base = $this->bookingPayload($calendarId, $host);
+
+        foreach ([[0], [10081], [15, 15], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]] as $invalidOffsets) {
+            $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+                ->postJson('/api/calendar/appointments', array_merge($base, [
+                    'reminders' => $invalidOffsets,
+                ]))
+                ->assertUnprocessable();
+        }
+
+        $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson('/api/calendar/appointments', array_merge($base, [
+                'reminders' => [1, 10080],
+            ]))
+            ->assertCreated();
+    }
+
     #[Test]
     public function selected_resource_and_reminder_offsets_are_persisted_and_dispatched(): void
     {
