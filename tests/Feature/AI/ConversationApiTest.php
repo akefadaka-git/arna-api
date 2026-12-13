@@ -92,4 +92,56 @@ final class ConversationApiTest extends TestCase
         $this->actingAs($user, 'sanctum')->withHeader('X-Tenant-ID', (string) $tenant->id)
             ->getJson('/api/ai/conversations')->assertForbidden();
     }
+
+    #[Test]
+    public function client_supplied_tenant_and_actor_ids_do_not_change_server_resolved_ownership(): void
+    {
+        $tenantA = Tenant::factory()->create(['is_active' => true]);
+        $tenantB = Tenant::factory()->create(['is_active' => true]);
+        $actor = $this->actorWithPermission($tenantA);
+
+        $response = $this->actingAs($actor, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenantA->id)
+            ->postJson('/api/ai/conversations', [
+                'agent_key' => 'executive_intelligence',
+                'tenant_id' => $tenantB->id,
+                'actor_id' => 999999,
+                'user_id' => 999999,
+            ])->assertCreated();
+
+        $id = $response->json('data.conversation.id');
+        $this->assertDatabaseHas('arna_ai_conversations', [
+            'id' => $id,
+            'tenant_id' => $tenantA->id,
+            'user_id' => $actor->id,
+        ]);
+        $this->assertDatabaseMissing('arna_ai_conversations', [
+            'id' => $id,
+            'tenant_id' => $tenantB->id,
+        ]);
+    }
+
+    #[Test]
+    public function archived_conversations_reject_new_messages(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $actor = $this->actorWithPermission($tenant);
+        $headers = ['X-Tenant-ID' => (string) $tenant->id];
+
+        $created = $this->actingAs($actor, 'sanctum')->withHeaders($headers)
+            ->postJson('/api/ai/conversations', ['agent_key' => 'executive_intelligence'])
+            ->assertCreated();
+        $id = $created->json('data.conversation.id');
+
+        $this->withHeaders($headers)->postJson("/api/ai/conversations/{$id}/archive")
+            ->assertOk()
+            ->assertJsonPath('data.conversation.status', 'archived');
+
+        $this->withHeaders($headers)->postJson("/api/ai/conversations/{$id}/messages", [
+            'content' => 'This must not be stored.',
+        ])->assertStatus(422);
+
+        $this->assertDatabaseCount('arna_ai_messages', 0);
+    }
+
 }
