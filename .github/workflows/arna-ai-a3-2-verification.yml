@@ -10,7 +10,7 @@ on:
       - "arna_core/src/Migrations/**"
       - "app/Http/Controllers/AI/**"
       - "routes/api.php"
-      - "tests/Feature/AI/**"
+      - "tests/Feature/**"
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
