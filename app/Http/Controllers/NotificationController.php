@@ -92,6 +92,7 @@ final class NotificationController
     {
         return [
             'id' => (string) $notification->id,
+            'event_key' => $notification->event_key,
             'title' => $notification->title,
             'body' => $notification->body,
             'category' => $notification->category,
