@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Domains\Finance\Tests\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\FreshDatabaseMigrations;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceChartOfAccountsSeeder;
@@ -21,7 +21,7 @@ use Tests\TestCase;
  */
 final class FinanceChartOfAccountsSeederIntegrationTest extends TestCase
 {
-    use RefreshDatabase;
+    use FreshDatabaseMigrations;
 
     #[Test]
     public function it_seeds_every_active_entity_and_is_idempotent_without_opening_balances(): void
