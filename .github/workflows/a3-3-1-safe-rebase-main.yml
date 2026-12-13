@@ -175,7 +175,8 @@ jobs:
           if deleted:
               raise SystemExit("Permission catalogue commit contains deletions; refusing automatic resolution.")
           rows = [line for line in added if re.search(r"\['slug'\s*=>\s*'[^']+'\]", line)]
-          if not rows or len(rows) != len(added):
+          nonempty_added = [line for line in added if line.strip()]
+          if not rows or len(rows) != len(nonempty_added):
               raise SystemExit("Permission catalogue patch is not rows-only; refusing automatic resolution.")
           path = Path(filename)
           source = path.read_text(encoding="utf-8")
