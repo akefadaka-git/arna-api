@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\AI\\Localization;
+namespace MaaleArna\Arna\Core\AI\Localization;
 
 /**
  * Deterministic language metadata and capability availability for ARNA AI.
