@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use Database\\Seeders\\Data\\RolePermissionGrants;
-use PHPUnit\\Framework\\Attributes\\Test;
-use PHPUnit\\Framework\\TestCase;
+use Database\Seeders\Data\RolePermissionGrants;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
 
 final class ApplicationAccessRoleMatrixTest extends TestCase
 {
@@ -25,6 +25,7 @@ final class ApplicationAccessRoleMatrixTest extends TestCase
     #[Test]
     public function ceo_keeps_existing_finance_and_administration_application_access(): void
     {
+        self::assertContains('app.finance.access', RolePermissionGrants::MAP['ceo']);
         self::assertContains('app.admin.access', RolePermissionGrants::MAP['ceo']);
         self::assertContains('app.portal.access', RolePermissionGrants::MAP['ceo']);
         self::assertNotContains('app.admin.access', RolePermissionGrants::MAP['board']);
