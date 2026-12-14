@@ -56,19 +56,14 @@ final class CalendarReminderDispatcherTest extends TestCase
     public function test_dashboard_projects_only_the_actor_calendar_notifications_and_pending_reminders(): void
     {
         [$tenant, $recipient, $event] = $this->createDueReminder();
-        DB::table('calendar_reminder_outbox')->insert([
-            'id' => (string) \Illuminate\Support\Str::uuid(),
-            'tenant_id' => $tenant->id,
-            'event_id' => $event->id,
-            'recipient_user_id' => $recipient->id,
-            'reminder_type' => 'event_start_15m',
-            'deliver_at' => now()->addMinutes(5),
-            'status' => 'pending',
-            'attempts' => 0,
-            'idempotency_key' => 'calendar-dashboard-test:'.$event->id.':'.$recipient->id,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        // CalendarService already materializes the event's default 15-minute reminder.
+        // Assert against that authoritative outbox row instead of inserting a duplicate.
+        $this->assertSame(1, DB::table('calendar_reminder_outbox')
+            ->where('tenant_id', $tenant->id)
+            ->where('event_id', $event->id)
+            ->where('recipient_user_id', $recipient->id)
+            ->where('status', 'pending')
+            ->count());
 
         app(NotificationService::class)->publish($tenant, [$recipient], [
             'event_key' => 'calendar.event.reminder',
