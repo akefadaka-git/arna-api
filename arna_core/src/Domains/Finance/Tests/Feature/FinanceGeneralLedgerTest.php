@@ -1010,6 +1010,21 @@ final class FinanceGeneralLedgerTest extends TestCase
             ['account_id' => $equity->id, 'debit_amount' => '0', 'credit_amount' => '25.0000'],
         ]);
 
+        // The draft-created event is the earlier outbox record. Deliver it
+        // first so this assertion exercises the posted event rather than
+        // assuming a newly appended message is globally the oldest.
+        $dispatcher = app(FinanceOutboxDispatcher::class);
+        $draftMessage = FinanceOutboxMessage::query()
+            ->where('tenant_id', (int) $tenant->id)
+            ->where('subject_type', 'journal_entry')
+            ->where('subject_id', (int) $draft->id)
+            ->where('event_type', 'finance.journal.draft_created')
+            ->firstOrFail();
+        $draftClaim = $dispatcher->claimNext();
+        $this->assertNotNull($draftClaim);
+        $this->assertSame($draftMessage->id, $draftClaim->id);
+        $dispatcher->acknowledge((int) $draftClaim->id, (string) $draftClaim->claim_token);
+
         $journals->post((int) $tenant->id, (int) $user->id, (int) $draft->id);
         $eventKey = 'finance.journal.posted:'.$tenant->id.':'.$draft->id;
         $message = FinanceOutboxMessage::query()->where('event_key', $eventKey)->firstOrFail();
@@ -1018,7 +1033,6 @@ final class FinanceGeneralLedgerTest extends TestCase
         $this->assertSame('finance.journal.posted', $message->event_type);
         $this->assertSame('25.0000', $message->payload['lines'][0]['debit_amount']);
 
-        $dispatcher = app(FinanceOutboxDispatcher::class);
         $claimed = $dispatcher->claimNext();
         $this->assertNotNull($claimed);
         $this->assertSame($message->id, $claimed->id);
