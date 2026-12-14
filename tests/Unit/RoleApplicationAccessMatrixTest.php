@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use Database\\Seeders\\Data\\RolePermissionGrants;
-use PHPUnit\\Framework\\Attributes\\Test;
-use Tests\\TestCase;
+use Database\Seeders\Data\RolePermissionGrants;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
 
 final class RoleApplicationAccessMatrixTest extends TestCase
 {
@@ -21,7 +21,6 @@ final class RoleApplicationAccessMatrixTest extends TestCase
             'hr_manager',
             'shareholder',
             'board',
-            'president',
             'secretary',
             'cashier',
             'ceo',
