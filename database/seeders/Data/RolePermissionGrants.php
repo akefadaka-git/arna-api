@@ -67,19 +67,19 @@ final class RolePermissionGrants
         'super_admin'     => ['*'],
         'platform_admin'  => [
             'scope:global', 'scope:tenant',
-            'app.admin.access', 'app.app.access', 'app.launcher.access',
+            'app.admin.access', 'app.app.access', 'app.launcher.access', 'app.calendar.access',
             // Platform administrators are the authorized owners of the corporate public-content lifecycle.
             'public-content.review',
         ],
         'tenant_admin'    => [
             'scope:tenant',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['tenant_admin'], 'app.hr.access',
+            'app.portal.access', 'app.calendar.access', ...FinanceRolePermissionGrants::MAP['tenant_admin'], 'app.hr.access',
             'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
             'app.admin.access', 'app.arna.access', 'app.app.access', 'app.launcher.access',
         ],
         'manager'         => [
             ...DocumentsRolePermissionGrants::MAP['manager'],
-            'calendar.view', 'calendar.create', 'calendar.update',
+            'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update',
             'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
             'user.profile.view', 'user.list',
             'file.list', 'file.view', 'file.download', 'file.folder.view', 'file.tag.view', 'file.tag.assign', 'file.favorite', 'announcement.view',
@@ -94,20 +94,20 @@ final class RolePermissionGrants
             'user.profile.view',
         ],
         'shareholder'     => [
-            'calendar.view', 'task.view', 'task.create', 'task.update',
+            'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', 'user.profile.view',
             'file.view', 'file.list', 'file.download',
         ],
         'board'           => [
             ...DocumentsRolePermissionGrants::MAP['board'],
-            'calendar.view', 'task.view', 'task.create', 'task.update',
+            'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', ...FinanceRolePermissionGrants::MAP['board'],
             'user.profile.view',
             'file.view', 'file.list', 'file.download',
         ],
         'president'       => [
             ...DocumentsRolePermissionGrants::MAP['president'],
-            'calendar.view', 'task.view', 'task.create', 'task.update',
+            'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', ...FinanceRolePermissionGrants::MAP['president'], 'app.admin.access',
             'user.profile.view', 'user.list',
             'file.view', 'file.list', 'file.download', 'announcement.view', 'announcement.approve', 'announcement.publish',
@@ -115,7 +115,7 @@ final class RolePermissionGrants
         ],
         'secretary'       => [
             ...DocumentsRolePermissionGrants::MAP['secretary'],
-            'calendar.view', 'calendar.create', 'calendar.update',
+            'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update',
             'task.view', 'task.create', 'task.update',
             'app.portal.access', 'user.profile.view', 'announcement.view', 'announcement.manage',
             'file.view', 'file.list', 'file.download', 'file.upload', 'file.update', 'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
@@ -123,7 +123,7 @@ final class RolePermissionGrants
         'cashier'         => [...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
         'ceo'             => [
             ...DocumentsRolePermissionGrants::MAP['ceo'],
-            'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
+            'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
             'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
             'app.portal.access', ...FinanceRolePermissionGrants::MAP['ceo'], 'app.hr.access', 'app.admin.access',
             'user.profile.view', 'user.list', 'user.create', 'user.update',

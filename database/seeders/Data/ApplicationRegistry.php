@@ -9,7 +9,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Config\FinanceApplicationCatalogue;
 /**
  * ApplicationRegistry
  *
- * The platform's seven registered applications — Shareholder Portal,
+ * The platform's eight registered applications — Shareholder Portal,
  * Finance, Human Resources, Administration, ARNA AI Assistant, the
  * ARNA Workspace, and the Application Launcher itself. This is the
  * data the seeder writes into `platform_applications`.
@@ -36,7 +36,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Config\FinanceApplicationCatalogue;
 final class ApplicationRegistry
 {
     /**
-     * The seven registered applications, keyed by slug.
+     * The eight registered applications, keyed by slug.
      *
      * The keys duplicate the 'slug' value inside each row so that the
      * seeder can address a row by slug without scanning. The two are
@@ -53,6 +53,13 @@ final class ApplicationRegistry
             'is_frontend_ready' => true, 'icon_key' => 'users', 'category' => 'shareholder', 'display_order' => 10,
         ],
         ...FinanceApplicationCatalogue::ROWS,
+        'calendar' => [
+            'slug' => 'calendar', 'name_am' => 'የቀን መቁጠሪያ', 'name_en' => 'Calendar',
+            'description_am' => 'የግል፣ የቡድንና የድርጅት የጊዜ ሰሌዳዎች፣ ቀጠሮዎችና ክስተቶች',
+            'description_en' => 'Personal, team and company schedules, appointments and events.',
+            'domain' => 'app.maalearna.com.et/calendar', 'is_active' => true,
+            'is_frontend_ready' => true, 'icon_key' => 'calendar-days', 'category' => 'productivity', 'display_order' => 25,
+        ],
         'hr' => [
             'slug' => 'hr', 'name_am' => 'የሰው ሀብት አስተዳደር', 'name_en' => 'Human Resources',
             'description_am' => 'የሰው ሀብት አስተዳደር፣ የደመወዝ አስተዳደርና የሰራተኛ መረጃ', 'description_en' => 'HR management, payroll, and personnel.',
