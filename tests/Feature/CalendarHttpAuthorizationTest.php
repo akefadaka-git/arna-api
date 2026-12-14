@@ -416,6 +416,14 @@ final class CalendarHttpAuthorizationTest extends TestCase
             'starts_at' => $start->toIso8601String(),
             'ends_at' => $start->copy()->addMinutes(30)->toIso8601String(),
         ]);
+        $today = now('Africa/Addis_Ababa')->toDateString();
+        $allDayEvent = $this->service($tenant)->createEvent($actor, [
+            'calendar_id' => $calendar->id,
+            'title' => 'Dashboard all-day acceptance event',
+            'all_day' => true,
+            'starts_on' => $today,
+            'ends_on' => $today,
+        ]);
         Sanctum::actingAs($actor);
 
         $from = now('Africa/Addis_Ababa')->startOfDay()->toIso8601String();
@@ -449,9 +457,9 @@ final class CalendarHttpAuthorizationTest extends TestCase
                 ],
             ]);
 
-        $this->assertTrue(
-            collect($response->json('data.today'))->contains(fn (array $row): bool => $row['id'] === $event->id)
-        );
+        $todayIds = collect($response->json('data.today'))->pluck('id');
+        $this->assertTrue($todayIds->contains($event->id));
+        $this->assertTrue($todayIds->contains($allDayEvent->id), 'All-day events must use the requested local civil-date window.');
     }
 
 }
