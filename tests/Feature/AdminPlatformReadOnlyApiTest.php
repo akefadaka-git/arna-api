@@ -35,7 +35,7 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
         foreach ([$overview, $applications] as $route) {
             $middleware = $route->gatherMiddleware();
             $this->assertContains('auth:sanctum', $middleware);
-            $this->assertContains('auth.permission:app.admin.access', $middleware);
+            $this->assertNotContains('auth.permission:app.admin.access', $middleware);
             $this->assertNotContains('tenant.membership', $middleware);
         }
 
@@ -46,7 +46,6 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
     public function test_overview_returns_global_aggregates_without_a_tenant_header(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $this->grant($user, 'app.admin.access');
         $this->grant($user, 'platform.overview.read');
 
         $tenant = Tenant::factory()->create(['is_active' => true]);
@@ -84,7 +83,6 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
     public function test_application_registry_is_searchable_filterable_and_does_not_claim_host_health(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $this->grant($user, 'app.admin.access');
         $this->grant($user, 'platform.applications.read');
 
         PlatformApplication::query()->create([
@@ -124,7 +122,6 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
     public function test_platform_endpoint_denies_users_without_the_specific_platform_permission(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $this->grant($user, 'app.admin.access');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/admin/platform/overview')
