@@ -181,6 +181,7 @@ Route::name('api.shareholders.')->group(static function (): void {
         ->name('me');
 
     Route::get('/me/dividends', [MyDividendStatementsController::class, 'index'])
+        ->middleware('auth.application:portal')
         ->name('me.dividends.index');
 
     // Administrative shareholder detail: tenant-scoped dividend history.
