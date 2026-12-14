@@ -1442,9 +1442,11 @@ final class CalendarService
         })->values();
 
         $localStart = static function (CalendarEvent $event) use ($zone, $utc): ?\\DateTimeImmutable {
-            $value = $event->starts_at ?: ($event->starts_on ? $event->starts_on.' 00:00:00' : null);
-            if (!$value) return null;
-            return (new \\DateTimeImmutable((string) $value, $utc))->setTimezone($zone);
+            if ($event->starts_on) {
+                return new \\DateTimeImmutable((string) $event->starts_on.' 00:00:00', $zone);
+            }
+            if (!$event->starts_at) return null;
+            return (new \\DateTimeImmutable((string) $event->starts_at, $utc))->setTimezone($zone);
         };
 
         $todayEvents = $events->filter(function (CalendarEvent $event) use ($localStart, $today): bool {
