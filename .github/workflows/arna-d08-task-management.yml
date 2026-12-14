@@ -18,6 +18,7 @@ on:
       - "tests/Feature/CalendarTaskLinkTest.php"
       - "tests/Feature/CalendarAppointmentBookingTest.php"
       - "tests/Feature/CalendarHttpAuthorizationTest.php"
+      - "tests/Feature/CalendarReservationConcurrencyTest.php"
   pull_request:
     branches: [main]
     paths:
@@ -93,4 +94,5 @@ jobs:
           DB_PORT: "3306"
           DB_USERNAME: root
           DB_PASSWORD: root
-        run: php artisan test --compact tests/Feature/D08TaskManagementTest.php tests/Feature/CalendarTaskLinkTest.php tests/Feature/CalendarAppointmentBookingTest.php
+          ARNA_RUN_MYSQL_CONCURRENCY: "1"
+        run: php artisan test --compact tests/Feature/D08TaskManagementTest.php tests/Feature/CalendarTaskLinkTest.php tests/Feature/CalendarAppointmentBookingTest.php tests/Feature/CalendarHttpAuthorizationTest.php tests/Feature/CalendarReservationConcurrencyTest.php
