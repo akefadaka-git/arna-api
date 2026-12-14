@@ -256,7 +256,7 @@ final class CorporateSiteLayoutController extends Controller
         abort_unless(is_bool($header['sticky'] ?? null) && is_bool($header['show_brand'] ?? null), 422, 'Header flags must be boolean.');
         abort_unless(is_bool($header['show_locale_switcher'] ?? null) && is_bool($header['show_search'] ?? null), 422, 'Header flags must be boolean.');
         if (($header['show_search'] ?? false) === true) {
-            throw \\Illuminate\\Validation\\ValidationException::withMessages([
+            throw \Illuminate\Validation\ValidationException::withMessages([
                 'config.header.show_search' => 'Public header search is not supported until a public search service is available.',
             ]);
         }
