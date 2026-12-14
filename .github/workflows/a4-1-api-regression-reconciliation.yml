@@ -326,11 +326,7 @@ jobs:
           status=0
           php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql-migrate.log" || status=$?
           if [ "$status" -eq 0 ]; then
-            vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --display-errors --testdox \\
-              --exclude-group=isolated-shareholder-migration \\
-              --exclude-group=isolated-finance-mysql \\
-              --exclude-group=isolated-mysql-concurrency \\
-              --log-junit="$RUNNER_TEMP/a4-1-full-mysql.xml" 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql.log" || status=$?
+            vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --display-errors --testdox --exclude-group=isolated-shareholder-migration --exclude-group=isolated-finance-mysql --exclude-group=isolated-mysql-concurrency --log-junit="$RUNNER_TEMP/a4-1-full-mysql.xml" 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql.log" || status=$?
           fi
           if [ "$status" -ne 0 ]; then
             echo "Full MySQL regression failed (exit=$status); collecting database diagnostics."
