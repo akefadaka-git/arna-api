@@ -19,6 +19,7 @@ final class ApplicationAccessRoleMatrixTest extends TestCase
     {
         foreach (['ceo', 'board'] as $role) {
             self::assertContains('app.app.access', RolePermissionGrants::MAP[$role]);
+            self::assertContains('app.launcher.access', RolePermissionGrants::MAP[$role]);
             self::assertContains('app.portal.access', RolePermissionGrants::MAP[$role]);
         }
 
