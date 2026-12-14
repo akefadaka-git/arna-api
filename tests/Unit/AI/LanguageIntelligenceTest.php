@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Unit\\AI;
+namespace Tests\Unit\AI;
 
 use InvalidArgumentException;
 use LengthException;
-use MaaleArna\\Arna\\Core\\AI\\Localization\\LanguageCatalog;
-use MaaleArna\\Arna\\Core\\AI\\Localization\\UnicodeTextPolicy;
-use PHPUnit\\Framework\\TestCase;
+use MaaleArna\Arna\Core\AI\Localization\LanguageCatalog;
+use MaaleArna\Arna\Core\AI\Localization\UnicodeTextPolicy;
+use PHPUnit\Framework\TestCase;
 
 final class LanguageIntelligenceTest extends TestCase
 {
