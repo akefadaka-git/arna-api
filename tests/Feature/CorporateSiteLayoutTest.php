@@ -184,7 +184,7 @@ final class CorporateSiteLayoutTest extends TestCase
             'expected_version' => 0,
             'config' => $unsupported,
         ])->assertUnprocessable()
-            ->assertJsonValidationErrors([]);
+            ->assertJsonPath('message', 'Public header search is not supported until a public search service is available.');
 
         $this->assertDatabaseMissing('corporate_site_layouts', ['site_key' => 'public']);
     }
