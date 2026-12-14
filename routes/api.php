@@ -1161,7 +1161,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 
 // Tenant-owned webhook catalogue and delivery history. Every handler resolves
 // tenant context server-side and scopes parent/child lookups to that tenant.
-Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access', 'tenant.membership'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])
     ->prefix('tenant/integrations')
     ->name('api.tenant.integrations.')
     ->group(static function (): void {
