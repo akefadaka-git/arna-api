@@ -29,6 +29,7 @@ final class CalendarService
         private readonly CalendarDomainResourceAuthorizer $domainResourceAuthorizer,
         private readonly ?CalendarTaskDeadlineAdapter $taskDeadlineAdapter = null,
         private readonly ?CalendarNotificationReminderAdapter $notificationReminderAdapter = null,
+        private readonly ?CalendarOrganizationActivityAdapter $organizationActivityAdapter = null,
     ) {
     }
 
@@ -1525,6 +1526,16 @@ final class CalendarService
             'notifications' => collect(),
             'reminders' => collect(),
         ];
+        $organizationProjection = $this->organizationActivityAdapter?->project(
+            $actor,
+            (string) $filters['from'],
+            (string) $filters['to'],
+        ) ?? [
+            'available' => false,
+            'reason' => 'organization_activity_adapter_not_registered',
+            'team_activity' => collect(),
+            'department_activity' => collect(),
+        ];
 
         return [
             'timezone' => $timezone,
@@ -1537,8 +1548,8 @@ final class CalendarService
             'invitations' => $invitations,
             'notifications' => $notificationProjection['notifications'],
             'pending_approvals' => [],
-            'team_activity' => [],
-            'department_activity' => [],
+            'team_activity' => $organizationProjection['team_activity'],
+            'department_activity' => $organizationProjection['department_activity'],
             'project_milestones' => [],
             'plan_checkpoints' => [],
             'performance_checkpoints' => [],
@@ -1554,8 +1565,8 @@ final class CalendarService
                 'deadlines' => ['available' => $taskProjection['available'], ...($taskProjection['available'] ? [] : ['reason' => $taskProjection['reason']])],
                 'overdue' => ['available' => $taskProjection['available'], ...($taskProjection['available'] ? [] : ['reason' => $taskProjection['reason']])],
                 'pending_approvals' => ['available' => false, 'reason' => 'approval_policy_not_connected'],
-                'team_activity' => ['available' => false, 'reason' => 'organization_adapter_not_connected'],
-                'department_activity' => ['available' => false, 'reason' => 'organization_adapter_not_connected'],
+                'team_activity' => ['available' => $organizationProjection['available'], ...($organizationProjection['available'] ? [] : ['reason' => $organizationProjection['reason']])],
+                'department_activity' => ['available' => $organizationProjection['available'], ...($organizationProjection['available'] ? [] : ['reason' => $organizationProjection['reason']])],
                 'project_milestones' => ['available' => false, 'reason' => 'project_adapter_not_connected'],
                 'plan_checkpoints' => ['available' => false, 'reason' => 'plan_adapter_not_connected'],
                 'performance_checkpoints' => ['available' => false, 'reason' => 'performance_adapter_not_connected'],
