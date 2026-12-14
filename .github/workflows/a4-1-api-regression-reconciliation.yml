@@ -172,23 +172,23 @@ jobs:
                 # shares the migrated MySQL schema. The worker test rolls back
                 # its executor writes and deletes fixtures before inventory runs.
                 vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never --order-by=default --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-combined.xml" tests/Feature/AdminMonitoringExecutorTest.php tests/Feature/AdminPlatformDomainInventoryTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-combined.log" || status=$?
-                python3 - <<'PY'
-                from pathlib import Path
-                import os, xml.etree.ElementTree as ET
-                temp = Path(os.environ["RUNNER_TEMP"])
-                source = temp / "a4-1-dashboard-admin-sequence-combined.xml"
-                if source.exists():
-                    root = ET.parse(source).getroot()
-                    for class_name, suffix in (
-                        ("Tests\\Feature\\AdminMonitoringExecutorTest", "monitoring"),
-                        ("Tests\\Feature\\AdminPlatformDomainInventoryTest", "inventory"),
-                    ):
-                        out = ET.Element("testsuites")
-                        suite = ET.SubElement(out, "testsuite", {"name": class_name})
-                        for case in root.iter("testcase"):
-                            if case.attrib.get("classname") == class_name:
-                                suite.append(case)
-                        ET.ElementTree(out).write(temp / f"a4-1-dashboard-admin-sequence-{suffix}.xml", encoding="utf-8", xml_declaration=True)
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, xml.etree.ElementTree as ET
+          temp = Path(os.environ["RUNNER_TEMP"])
+          source = temp / "a4-1-dashboard-admin-sequence-combined.xml"
+          if source.exists():
+              root = ET.parse(source).getroot()
+              for class_name, suffix in (
+                  ("Tests\\Feature\\AdminMonitoringExecutorTest", "monitoring"),
+                  ("Tests\\Feature\\AdminPlatformDomainInventoryTest", "inventory"),
+              ):
+                  out = ET.Element("testsuites")
+                  suite = ET.SubElement(out, "testsuite", {"name": class_name})
+                  for case in root.iter("testcase"):
+                      if case.attrib.get("classname") == class_name:
+                          suite.append(case)
+                  ET.ElementTree(out).write(temp / f"a4-1-dashboard-admin-sequence-{suffix}.xml", encoding="utf-8", xml_declaration=True)
           PY
                 if [ "$status" -eq 0 ]; then
                   vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
