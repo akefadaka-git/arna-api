@@ -1411,6 +1411,96 @@ final class CalendarService
         });
     }
 
+    /**
+     * Build a tenant- and actor-scoped dashboard from Calendar-owned records.
+     * Source-domain sections remain explicitly unavailable until their owning
+     * modules expose an authorized projection adapter.
+     */
+    public function dashboard(User $actor, array $filters): array
+    {
+        $tenantId = $this->tenantId();
+        $timezone = (string) ($filters['timezone'] ?? 'Africa/Addis_Ababa');
+        $zone = new \\DateTimeZone($timezone);
+        $utc = new \\DateTimeZone('UTC');
+        $now = new \\DateTimeImmutable('now', $zone);
+        $today = $now->format('Y-m-d');
+        $todayStart = $now->setTime(0, 0, 0);
+        $todayEnd = $todayStart->modify('+1 day');
+
+        $eventPage = $this->events($actor, [
+            'from' => $filters['from'],
+            'to' => $filters['to'],
+        ]);
+        $events = $eventPage->getCollection()->values();
+        $appointmentsPage = $this->appointments($actor);
+        $appointments = $appointmentsPage->getCollection()->filter(function (CalendarAppointment $appointment) use ($filters, $zone, $utc): bool {
+            $event = $appointment->event;
+            if (!$event || !$event->starts_at) return false;
+            $start = (new \\DateTimeImmutable((string) $event->starts_at, $utc))->setTimezone($zone);
+            return $start->format('Y-m-d H:i:s') >= (new \\DateTimeImmutable($filters['from'], $utc))->setTimezone($zone)->format('Y-m-d H:i:s')
+                && $start->format('Y-m-d H:i:s') <= (new \\DateTimeImmutable($filters['to'], $utc))->setTimezone($zone)->format('Y-m-d H:i:s');
+        })->values();
+
+        $localStart = static function (CalendarEvent $event) use ($zone, $utc): ?\\DateTimeImmutable {
+            $value = $event->starts_at ?: ($event->starts_on ? $event->starts_on.' 00:00:00' : null);
+            if (!$value) return null;
+            return (new \\DateTimeImmutable((string) $value, $utc))->setTimezone($zone);
+        };
+
+        $todayEvents = $events->filter(function (CalendarEvent $event) use ($localStart, $today): bool {
+            $start = $localStart($event);
+            return $start !== null && $start->format('Y-m-d') === $today;
+        })->values();
+        $upcoming = $events->filter(function (CalendarEvent $event) use ($localStart, $todayEnd): bool {
+            $start = $localStart($event);
+            return $start !== null && $start >= $todayEnd && $event->status === 'scheduled';
+        })->values();
+        $invitations = $events->filter(fn (CalendarEvent $event): bool =>
+            $event->attendees->contains(fn (CalendarAttendee $attendee): bool =>
+                (string) $attendee->user_id === (string) $actor->getKey() && $attendee->response === 'pending'
+            )
+        )->values();
+
+        $statusCounts = $events->groupBy(fn (CalendarEvent $event): string => (string) $event->status)
+            ->map(fn ($items): int => $items->count())->all();
+
+        return [
+            'timezone' => $timezone,
+            'window' => ['from' => $filters['from'], 'to' => $filters['to']],
+            'today' => $todayEvents,
+            'upcoming' => $upcoming,
+            'overdue' => [],
+            'appointments' => $appointments,
+            'deadlines' => [],
+            'invitations' => $invitations,
+            'pending_approvals' => [],
+            'team_activity' => [],
+            'department_activity' => [],
+            'project_milestones' => [],
+            'plan_checkpoints' => [],
+            'performance_checkpoints' => [],
+            'reminders' => [],
+            'counts' => [
+                'by_category' => [],
+                'by_status' => $statusCounts,
+            ],
+            'sources' => [
+                'calendar' => ['available' => true],
+                'appointments' => ['available' => true],
+                'invitations' => ['available' => true],
+                'deadlines' => ['available' => false, 'reason' => 'task_adapter_not_connected'],
+                'overdue' => ['available' => false, 'reason' => 'task_adapter_not_connected'],
+                'pending_approvals' => ['available' => false, 'reason' => 'approval_policy_not_connected'],
+                'team_activity' => ['available' => false, 'reason' => 'organization_adapter_not_connected'],
+                'department_activity' => ['available' => false, 'reason' => 'organization_adapter_not_connected'],
+                'project_milestones' => ['available' => false, 'reason' => 'project_adapter_not_connected'],
+                'plan_checkpoints' => ['available' => false, 'reason' => 'plan_adapter_not_connected'],
+                'performance_checkpoints' => ['available' => false, 'reason' => 'performance_adapter_not_connected'],
+                'reminders' => ['available' => false, 'reason' => 'reminder_projection_not_connected'],
+            ],
+        ];
+    }
+
     private function tenantId(): int|string
     {
         $id = $this->tenantContext->getTenantId();
