@@ -2,7 +2,7 @@ name: ARNA API exact-SHA verification
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/calendar-dashboard-a3-1-api]
   pull_request:
     branches: [main]
   workflow_dispatch:
