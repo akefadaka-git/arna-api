@@ -54,13 +54,13 @@ final class ApplicationAccessRoleMatrixTest extends TestCase
     #[Test]
     public function shareholder_role_has_the_complete_self_service_portal_permission_set(): void
     {
-        $shareholderPermissions = (new \\ReflectionClass(ShareholderRolesSeeder::class))
+        $shareholderPermissions = (new \ReflectionClass(ShareholderRolesSeeder::class))
             ->getReflectionConstant('ROLE_PERMISSIONS')->getValue()['shareholder'];
-        $loanPermissions = (new \\ReflectionClass(LoanRolesSeeder::class))
+        $loanPermissions = (new \ReflectionClass(LoanRolesSeeder::class))
             ->getReflectionConstant('ROLE_MATRIX')->getValue()['shareholder'];
-        $walletPermissions = (new \\ReflectionClass(WalletRolesSeeder::class))
+        $walletPermissions = (new \ReflectionClass(WalletRolesSeeder::class))
             ->getReflectionConstant('ROLE_PERMISSIONS')->getValue()['shareholder'];
-        $proxyPermissions = (new \\ReflectionClass(ProxyRolePermissionsSeeder::class))
+        $proxyPermissions = (new \ReflectionClass(ProxyRolePermissionsSeeder::class))
             ->getReflectionConstant('PERMISSIONS')->getValue();
 
         foreach (['shareholder.view_own', 'share_holding.view_own', 'certificate.view_own'] as $permission) {
