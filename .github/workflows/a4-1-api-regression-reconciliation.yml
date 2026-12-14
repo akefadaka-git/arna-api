@@ -164,22 +164,22 @@ jobs:
                 # Order is intentional: the independent worker test commits fixtures
                 # outside RefreshDatabase's primary transaction. Inventory must run
                 # immediately afterward against the same MySQL schema to prove cleanup.
-                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \\
-                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-monitoring.xml" \\
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-monitoring.xml" \
                   tests/Feature/AdminMonitoringExecutorTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-monitoring.log" || status=$?
                 if [ "$status" -eq 0 ]; then
-                  vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \\
-                    --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-inventory.xml" \\
+                  vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                    --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-inventory.xml" \
                     tests/Feature/AdminPlatformDomainInventoryTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-inventory.log" || status=$?
                 fi
                 if [ "$status" -eq 0 ]; then
-                  vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \\
-                    --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-dashboard-routes.xml" \\
+                  vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                    --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-dashboard-routes.xml" \
                     tests/Feature/DashboardFamilyRuntimeRouteTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-dashboard-routes.log" || status=$?
                 fi
                 if [ "$status" -eq 0 ]; then
-                  vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \\
-                    --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-dashboard-mysql.xml" \\
+                  vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                    --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-dashboard-mysql.xml" \
                     tests/Integration/MySql/DashboardWidgetProviderExecutorMySqlTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-dashboard-mysql.log" || status=$?
                 fi
                 ;;
