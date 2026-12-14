@@ -1186,15 +1186,17 @@ final class CorporateSitePublishingTest extends TestCase
 
     public function test_baseline_corporate_pages_are_insert_only_and_remain_drafts(): void
     {
-        CorporateSitePage::query()->create([
+        $existingPage = CorporateSitePage::query()->create([
             'page_key' => 'about',
             'slug_am' => 'custom-about',
             'slug_en' => 'custom-about',
             'translations' => ['am' => ['title' => 'Admin-owned'], 'en' => ['title' => 'Admin-owned']],
             'sections' => [],
-            'status' => 'published',
-            'published_at' => now(),
         ]);
+        // Use a direct persisted fixture: the model intentionally forces new pages to draft.
+        \\Illuminate\\Support\\Facades\\DB::table('corporate_site_pages')
+            ->where('id', $existingPage->id)
+            ->update(['status' => 'published', 'published_at' => now()]);
 
         $seeder = new CorporateSiteBaselineSeeder();
         $seeder->run();
