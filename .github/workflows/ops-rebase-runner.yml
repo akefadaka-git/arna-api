@@ -1,4 +1,4 @@
-name: ARNA API exact-SHA provider notification acceptance runner
+name: ARNA API Calendar A3.1 exact-SHA safe rebase runner
 on:
   push:
     branches:
@@ -9,17 +9,17 @@ permissions:
   actions: write
   contents: write
 concurrency:
-  group: arna-api-provider-notification-a4
+  group: arna-api-calendar-a3-1-rebase
   cancel-in-progress: false
 jobs:
   verify-and-dispatch:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      SOURCE_BRANCH: feat/provider-health-notification-delivery-2026-12-12
-      TARGET_BRANCH: feat/provider-health-scheduler-2026-12-12
-      EXPECTED_SOURCE_SHA: 30774404574062beaaea61094c388bb2eb81e99b
-      EXPECTED_TARGET_SHA: 4ea14a0a1b4f72f933922bcacc36aa985a4ff091
+      SOURCE_BRANCH: feat/calendar-dashboard-a3-1-api
+      TARGET_BRANCH: main
+      EXPECTED_SOURCE_SHA: 286285c73606b7834c054c70488311c07b79a4ad
+      EXPECTED_TARGET_SHA: dfed6d4e7c97e1913f6b374bdec39d0f56fd8681
     steps:
       - name: Checkout runner with full history
         uses: actions/checkout@v4
@@ -76,10 +76,6 @@ jobs:
       - name: PHP syntax lint
         shell: bash
         run: find app arna_core routes database tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
-
-      - name: Run focused provider notification regression
-        shell: bash
-        run: php artisan test --compact tests/Feature/AdminProviderHealthMonitoringTest.php
 
       - name: Run complete hermetic PHPUnit regression
         shell: bash
