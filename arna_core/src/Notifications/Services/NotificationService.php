@@ -122,7 +122,7 @@ final class NotificationService
             ->paginate(min(max($perPage, 1), 50));
     }
 
-    public function recentForCategory(User $user, string $category, int $limit = 10): \\Illuminate\\Database\\Eloquent\\Collection
+    public function recentForCategory(User $user, string $category, int $limit = 10): \Illuminate\Database\Eloquent\Collection
     {
         return PlatformNotification::query()
             ->where('tenant_id', $this->requiredTenantId())
