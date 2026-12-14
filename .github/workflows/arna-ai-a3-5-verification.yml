@@ -4,7 +4,7 @@ name: ARNA AI A3.5 exact-SHA MySQL and regression verification
 on:
   push:
     branches:
-      - feat/arna-ai-a3-5-provider-neutral-gateway
+      - feat/arna-ai-a3-5-language-intelligence-api
     paths:
       - ".github/workflows/arna-ai-a3-5-verification.yml"
       - "arna_core/src/AI/**"
