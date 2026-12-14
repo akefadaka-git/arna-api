@@ -82,7 +82,7 @@ final class CalendarReminderDispatcherTest extends TestCase
         ]);
 
         $projection = app(CalendarNotificationReminderAdapter::class)
-            ->project($recipient, '2026-11-02T23:59:59+00:00');
+            ->project($recipient, now()->addDay()->toIso8601String());
 
         $this->assertTrue($projection['available']);
         $this->assertCount(1, $projection['notifications']);
