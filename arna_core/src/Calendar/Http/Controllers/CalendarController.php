@@ -26,13 +26,13 @@ final class CalendarController
         ]);
 
         $timezone = $data['timezone'] ?? 'Africa/Addis_Ababa';
-        $zone = new \\DateTimeZone($timezone);
-        $now = new \\DateTimeImmutable('now', $zone);
+        $zone = new \DateTimeZone($timezone);
+        $now = new \DateTimeImmutable('now', $zone);
         $from = isset($data['from'])
-            ? new \\DateTimeImmutable($data['from'], $zone)
+            ? new \DateTimeImmutable($data['from'], $zone)
             : $now->setTime(0, 0, 0);
         $to = isset($data['to'])
-            ? new \\DateTimeImmutable($data['to'], $zone)
+            ? new \DateTimeImmutable($data['to'], $zone)
             : $from->modify('+30 days')->setTime(23, 59, 59);
 
         if ($to < $from) {
@@ -40,8 +40,8 @@ final class CalendarController
         }
 
         $filters = [
-            'from' => $from->setTimezone(new \\DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
-            'to' => $to->setTimezone(new \\DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+            'from' => $from->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+            'to' => $to->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
             'timezone' => $timezone,
         ];
 
