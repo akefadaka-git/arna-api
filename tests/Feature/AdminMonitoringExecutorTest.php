@@ -215,7 +215,10 @@ final class AdminMonitoringExecutorTest extends TestCase
                         ->whereIn('alert_id', $alertIds)->delete();
                     $worker->table('monitoring_alerts')->whereIn('id', $alertIds)->delete();
                 }
-                $worker->table('monitoring_checks')->whereIn('tenant_id', $fixtureTenantIds)->delete();
+                // monitoring_checks is intentionally append-only. Deleting each
+                // tenant's configuration cascades its check history at the FK
+                // layer without issuing a forbidden direct DELETE against the
+                // immutable history table.
                 $worker->table('tenant_monitoring_configurations')->whereIn('tenant_id', $fixtureTenantIds)->delete();
                 $worker->table('tenants')->whereIn('id', $fixtureTenantIds)->delete();
             }
