@@ -69,12 +69,48 @@ final class ArnaBaselineSeederTest extends TestCase
 
         $tenant = Tenant::query()->firstOrFail();
 
+        // Seed a stale Core permission to prove the Core role matrix is
+        // authoritative, while non-Core domain permissions remain owned
+        // by their respective composite-sync seeders.
+        $shareholderRole = Role::query()->where('slug', 'shareholder')->firstOrFail();
+        $fileUploadPermissionId = DB::table('permissions')->where('slug', 'file.upload')->value('id');
+        $this->assertNotNull($fileUploadPermissionId);
+        DB::table('role_has_permissions')->insert([
+            'role_id' => $shareholderRole->id,
+            'permission_id' => $fileUploadPermissionId,
+            'assigned_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         // Re-run the broad platform role grant seeder after proxy permissions
         // exist. The super-admin wildcard must not silently acquire any
         // proxy identity, verification, review, approval, rejection or audit
         // authority; those require explicit role-spec entries.
         $superAdminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
         $this->runSeeder(RolePermissionSeeder::class);
+        $this->assertDatabaseMissing('role_has_permissions', [
+            'role_id' => $shareholderRole->id,
+            'permission_id' => $fileUploadPermissionId,
+        ], 'The Core role matrix must remove stale Core grants outside the shareholder specification.');
+
+        foreach ([
+            'shareholder.view_own',
+            'wallet.view_own',
+            'wallet.statement.view_own',
+            'loan.view_own',
+            'loan.statement.view_own',
+            'governance.body.view',
+            'app.governance.access',
+        ] as $domainPermissionSlug) {
+            $permissionId = DB::table('permissions')->where('slug', $domainPermissionSlug)->value('id');
+            $this->assertNotNull($permissionId, "Expected domain permission {$domainPermissionSlug} to be seeded.");
+            $this->assertDatabaseHas('role_has_permissions', [
+                'role_id' => $shareholderRole->id,
+                'permission_id' => $permissionId,
+            ], "The Core role seeder must preserve {$domainPermissionSlug}.");
+        }
+
         $proxyPermissionIds = DB::table('permissions')
             ->where('slug', 'like', 'governance.proxy.%')
             ->pluck('id');
