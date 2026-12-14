@@ -63,6 +63,10 @@ final class WalletRolesSeeder extends Seeder
      *                     `_view_own` slugs; holds none of the write
      *                     or administrative slugs.
      *
+     *   shareholder     — read-only, own-records-only. Holds the two
+     *                     `_view_own` slugs; holds none of the write
+     *                     or administrative slugs.
+     *
      * @var array<string, array<int, string>>
      */
     private const ROLE_PERMISSIONS = [
