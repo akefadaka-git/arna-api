@@ -52,6 +52,7 @@ on:
       - "tests/Concerns/LoanDatabaseMigrations.php"
       - "tests/Feature/PersonIdentityContractTest.php"
       - "tests/Feature/WebsiteAuthenticationParityTest.php"
+      - "tests/Feature/LoginIdentifierResolverTest.php"
       - "tests/Feature/PersonApiIntegrationTest.php"
       - "tests/Feature/PersonIdentityMySqlConcurrencyTest.php"
       - "tests/Feature/GovernanceInvariantsMySqlConcurrencyTest.php"
