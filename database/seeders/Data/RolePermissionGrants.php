@@ -95,7 +95,8 @@ final class RolePermissionGrants
         ],
         'shareholder'     => [
             'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', 'user.profile.view',
+            'app.portal.access', 'app.app.access', 'app.launcher.access',
+            'user.profile.view',
             'file.view', 'file.list', 'file.download',
         ],
         'board'           => [
