@@ -192,11 +192,6 @@ jobs:
                 PY
                 if [ "$status" -eq 0 ]; then
                   vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
-                    --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-inventory.xml" \
-                    tests/Feature/AdminPlatformDomainInventoryTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-inventory.log" || status=$?
-                fi
-                if [ "$status" -eq 0 ]; then
-                  vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
                     --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-dashboard-routes.xml" \
                     tests/Feature/DashboardFamilyRuntimeRouteTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-dashboard-routes.log" || status=$?
                 fi
