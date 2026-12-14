@@ -71,7 +71,20 @@ final class CalendarNotificationReminderAdapter
                 'event.starts_at',
                 'event.starts_on',
                 'event.timezone',
-            ]);
+            ])
+            ->map(static fn ($reminder): array => [
+                'id' => (string) $reminder->id,
+                'event_id' => (string) $reminder->event_id,
+                'reminder_type' => (string) $reminder->reminder_type,
+                'deliver_at' => Carbon::parse($reminder->deliver_at)->utc()->toIso8601String(),
+                'status' => (string) $reminder->status,
+                'title' => (string) $reminder->title,
+                'all_day' => (bool) $reminder->all_day,
+                'starts_at' => $reminder->starts_at,
+                'starts_on' => $reminder->starts_on,
+                'timezone' => $reminder->timezone,
+            ])
+            ->values();
 
         return [
             'available' => true,
