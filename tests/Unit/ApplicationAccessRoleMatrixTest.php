@@ -6,6 +6,9 @@ namespace Tests\Unit;
 
 use Database\Seeders\Data\RolePermissionGrants;
 use MaaleArna\Arna\Core\Domains\Wallet\Database\Seeders\WalletRolesSeeder;
+use MaaleArna\Arna\Core\Domains\Shareholder\Database\Seeders\ShareholderRolesSeeder;
+use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanRolesSeeder;
+use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyRolePermissionsSeeder;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -46,6 +49,35 @@ final class ApplicationAccessRoleMatrixTest extends TestCase
         self::assertNotContains('wallet.open', $rolePermissions['shareholder']);
         self::assertNotContains('wallet.adjust', $rolePermissions['shareholder']);
         self::assertNotContains('wallet.payment.record', $rolePermissions['shareholder']);
+    }
+
+    #[Test]
+    public function shareholder_role_has_the_complete_self_service_portal_permission_set(): void
+    {
+        $shareholderPermissions = (new \\ReflectionClass(ShareholderRolesSeeder::class))
+            ->getReflectionConstant('ROLE_PERMISSIONS')->getValue()['shareholder'];
+        $loanPermissions = (new \\ReflectionClass(LoanRolesSeeder::class))
+            ->getReflectionConstant('ROLE_MATRIX')->getValue()['shareholder'];
+        $walletPermissions = (new \\ReflectionClass(WalletRolesSeeder::class))
+            ->getReflectionConstant('ROLE_PERMISSIONS')->getValue()['shareholder'];
+        $proxyPermissions = (new \\ReflectionClass(ProxyRolePermissionsSeeder::class))
+            ->getReflectionConstant('PERMISSIONS')->getValue();
+
+        foreach (['shareholder.view_own', 'share_holding.view_own', 'certificate.view_own'] as $permission) {
+            self::assertContains($permission, $shareholderPermissions);
+        }
+
+        foreach (['loan.view_own', 'loan.apply', 'loan.schedule.view', 'loan.statement.view_own'] as $permission) {
+            self::assertContains($permission, $loanPermissions);
+        }
+
+        foreach (['wallet.view_own', 'wallet.statement.view_own'] as $permission) {
+            self::assertContains($permission, $walletPermissions);
+        }
+
+        foreach (['governance.proxy.view_own', 'governance.proxy.create_own', 'governance.proxy.update_own', 'governance.proxy.submit'] as $permission) {
+            self::assertContains($permission, $proxyPermissions);
+        }
     }
 
     #[Test]
