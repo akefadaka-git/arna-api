@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Calendar\\Services\\CalendarTaskDeadlineAdapter;
-use MaaleArna\\Arna\\Core\\Domains\\Task\\Services\\TaskService;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantContextService;
-use PHPUnit\\Framework\\TestCase;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Calendar\Services\CalendarTaskDeadlineAdapter;
+use MaaleArna\Arna\Core\Domains\Task\Services\TaskService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use PHPUnit\Framework\TestCase;
 
 final class CalendarTaskDeadlineAdapterTest extends TestCase
 {
