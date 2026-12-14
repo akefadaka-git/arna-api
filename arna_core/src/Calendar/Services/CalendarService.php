@@ -1473,7 +1473,7 @@ final class CalendarService
 
         $localStart = static function (CalendarEvent $event) use ($zone, $utc): ?\DateTimeImmutable {
             if ($event->starts_on) {
-                return new \DateTimeImmutable((string) $event->starts_on.' 00:00:00', $zone);
+                return new \DateTimeImmutable(substr((string) $event->starts_on, 0, 10).' 00:00:00', $zone);
             }
             if (!$event->starts_at) return null;
             return (new \DateTimeImmutable((string) $event->starts_at, $utc))->setTimezone($zone);
