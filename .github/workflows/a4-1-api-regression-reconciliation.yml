@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - test/dashboard-admin-mysql-candidate-2026-12-14
+      - test/dashboard-admin-mysql-candidate-2026-12-15
 
 permissions:
   contents: read
