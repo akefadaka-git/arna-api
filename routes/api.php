@@ -962,6 +962,8 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     Route::prefix('/calendar')->name('api.calendar.')->group(static function (): void {
         $controller = \MaaleArna\Arna\Core\Calendar\Http\Controllers\CalendarController::class;
 
+        Route::get('/dashboard', [$controller, 'dashboard'])
+            ->middleware('auth.permission:calendar.view')->name('dashboard');
         Route::get('/calendars', [$controller, 'calendars'])
             ->middleware('auth.permission:calendar.view')->name('calendars.index');
         Route::post('/calendars', [$controller, 'storeCalendar'])
