@@ -21,6 +21,7 @@ final class RoleApplicationAccessMatrixTest extends TestCase
             'hr_manager',
             'shareholder',
             'board',
+            'president',
             'secretary',
             'cashier',
             'ceo',
@@ -73,6 +74,7 @@ final class RoleApplicationAccessMatrixTest extends TestCase
             'hr_manager',
             'shareholder',
             'board',
+            'president',
             'secretary',
             'cashier',
             'ceo',
@@ -80,7 +82,18 @@ final class RoleApplicationAccessMatrixTest extends TestCase
             $grants = RolePermissionGrants::MAP[$role];
             self::assertContains('notifications.view', $grants, $role);
             self::assertContains('announcement.view', $grants, $role);
-            self::assertNotContains('announcement.publish', $grants, $role);
+            if ($role !== 'president') {
+                self::assertNotContains('announcement.publish', $grants, $role);
+            }
         }
     }
+    #[Test]
+    public function platform_and_tenant_administrators_keep_their_explicit_scope_based_matrix(): void
+    {
+        self::assertContains('scope:global', RolePermissionGrants::MAP['platform_admin']);
+        self::assertContains('scope:tenant', RolePermissionGrants::MAP['platform_admin']);
+        self::assertContains('scope:tenant', RolePermissionGrants::MAP['tenant_admin']);
+        self::assertSame(['*'], RolePermissionGrants::MAP['super_admin']);
+    }
+
 }
