@@ -24,6 +24,7 @@ on:
       - main
       - feat/finance-phase01-foundation
       - feat/files-management-api-a3.2
+      - feat/dashboard-a3-w1.4-provider-adapters-code-2026-12-13
     paths:
       - ".github/workflows/full-phpunit.yml"
       - "arna_core/**"
@@ -110,6 +111,11 @@ jobs:
             "arna_core/src/Tenancy/Services/TenantContextService.php"
             "arna_core/src/Tenancy/Middleware/TenantContextMiddleware.php"
             "tests/Unit/TenantContextServiceTest.php"
+            "tests/Unit/Dashboard/DashboardFamilyAccessPolicyTest.php"
+            "tests/Unit/Dashboard/DashboardFamilyManifestValidatorTest.php"
+            "tests/Unit/Dashboard/DashboardFamilyCompositionServiceTest.php"
+            "tests/Unit/Dashboard/DashboardWidgetProviderExecutorTest.php"
+            "tests/Unit/Dashboard/DashboardRuntimeContractSchemaTest.php"
           )
           for php_file in "${php_files[@]}"; do
             test -f "$php_file"

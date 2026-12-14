@@ -285,6 +285,77 @@ final class AuthorizationService
      *
      * @return bool
      */
+    /**
+     * Check a tenant-scoped dashboard permission against the trusted active tenant.
+     * This bypasses the general permission cache so revocations are reflected
+     * immediately and a platform-scoped grant cannot satisfy a tenant widget.
+     */
+    public function hasTenantScopedPermission(string $permissionSlug, User $user, int $tenantId): bool
+    {
+        if (!$this->explicitTenantMatchesTrustedContext($tenantId)) {
+            return false;
+        }
+
+        $direct = $user->permissions()
+            ->where('slug', $permissionSlug)
+            ->where('is_active', true)
+            ->where('scope', 'tenant')
+            ->where(function ($query) use ($tenantId): void {
+                $query->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
+            })
+            ->exists();
+
+        if ($direct) {
+            return true;
+        }
+
+        return $user->roles()
+            ->where('is_active', true)
+            ->where('tenant_id', $tenantId)
+            ->whereHas('permissions', static function ($query) use ($permissionSlug, $tenantId): void {
+                $query->where('slug', $permissionSlug)
+                    ->where('is_active', true)
+                    ->where('scope', 'tenant')
+                    ->where(function ($tenantScope) use ($tenantId): void {
+                        $tenantScope->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
+                    });
+            })
+            ->exists();
+    }
+
+    /**
+     * Check a platform-scoped permission using global grants only.
+     * Unlike hasPermission(), this method never resolves the active tenant.
+     */
+    public function hasPlatformPermission(string $permissionSlug, ?User $user = null): bool
+    {
+        $user = $this->resolveUser($user);
+        if (!$user) {
+            return false;
+        }
+
+        $direct = $user->permissions()
+            ->where('slug', $permissionSlug)
+            ->where('is_active', true)
+            ->where('scope', 'platform')
+            ->whereNull('tenant_id')
+            ->exists();
+
+        if ($direct) {
+            return true;
+        }
+
+        return $user->roles()
+            ->where('is_active', true)
+            ->whereNull('tenant_id')
+            ->whereHas('permissions', static fn ($query) => $query
+                ->where('slug', $permissionSlug)
+                ->where('is_active', true)
+                ->where('scope', 'platform')
+                ->whereNull('tenant_id'))
+            ->exists();
+    }
+
     public function hasRole(
         string $roleSlug,
         ?User $user = null,
