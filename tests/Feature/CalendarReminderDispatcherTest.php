@@ -88,8 +88,10 @@ final class CalendarReminderDispatcherTest extends TestCase
         $this->assertCount(1, $projection['notifications']);
         $this->assertSame('calendar.event.reminder', $projection['notifications'][0]['event_key']);
         $this->assertCount(1, $projection['reminders']);
-        $this->assertSame((string) $event->id, (string) $projection['reminders'][0]->event_id);
-        $this->assertSame('pending', $projection['reminders'][0]->status);
+        $this->assertSame((string) $event->id, $projection['reminders'][0]['event_id']);
+        $this->assertIsBool($projection['reminders'][0]['all_day']);
+        $this->assertStringContainsString('T', $projection['reminders'][0]['deliver_at']);
+        $this->assertSame('pending', $projection['reminders'][0]['status']);
     }
 
     public function test_due_reminder_is_delivered_once_and_outbox_is_acknowledged_atomically(): void
