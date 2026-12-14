@@ -129,6 +129,7 @@ jobs:
           test_files=(
             "tests/Unit/TenantContextServiceTest.php"
             "tests/Feature/CalendarAppointmentBookingTest.php"
+            "tests/Feature/CalendarHttpAuthorizationTest.php"
             "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
             "tests/Feature/DocumentsWorkflowAuthorizationCatalogueTest.php"
             "arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php"
