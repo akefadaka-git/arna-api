@@ -1220,7 +1220,7 @@ final class CorporateSitePublishingTest extends TestCase
         try {
             app(CorporateMediaScanner::class)->scan('quarantine/test.bin', 'media-reference');
             $this->fail('The media scanner must fail closed when trusted configuration is missing.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('trusted HTTPS media scanner', $exception->getMessage());
         }
     }
