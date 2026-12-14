@@ -28,6 +28,7 @@ final class CalendarService
         private readonly TenantContextService $tenantContext,
         private readonly CalendarDomainResourceAuthorizer $domainResourceAuthorizer,
         private readonly ?CalendarTaskDeadlineAdapter $taskDeadlineAdapter = null,
+        private readonly ?CalendarNotificationReminderAdapter $notificationReminderAdapter = null,
     ) {
     }
 
@@ -1515,6 +1516,16 @@ final class CalendarService
             'overdue' => collect(),
         ];
 
+        $notificationProjection = $this->notificationReminderAdapter?->project(
+            $actor,
+            (string) $filters['to'],
+        ) ?? [
+            'available' => false,
+            'reason' => 'notification_reminder_adapter_not_registered',
+            'notifications' => collect(),
+            'reminders' => collect(),
+        ];
+
         return [
             'timezone' => $timezone,
             'window' => ['from' => $filters['from'], 'to' => $filters['to']],
@@ -1524,13 +1535,14 @@ final class CalendarService
             'appointments' => $appointments,
             'deadlines' => $taskProjection['deadlines'],
             'invitations' => $invitations,
+            'notifications' => $notificationProjection['notifications'],
             'pending_approvals' => [],
             'team_activity' => [],
             'department_activity' => [],
             'project_milestones' => [],
             'plan_checkpoints' => [],
             'performance_checkpoints' => [],
-            'reminders' => [],
+            'reminders' => $notificationProjection['reminders'],
             'counts' => [
                 'by_category' => [],
                 'by_status' => $statusCounts,
@@ -1547,7 +1559,8 @@ final class CalendarService
                 'project_milestones' => ['available' => false, 'reason' => 'project_adapter_not_connected'],
                 'plan_checkpoints' => ['available' => false, 'reason' => 'plan_adapter_not_connected'],
                 'performance_checkpoints' => ['available' => false, 'reason' => 'performance_adapter_not_connected'],
-                'reminders' => ['available' => false, 'reason' => 'reminder_projection_not_connected'],
+                'reminders' => ['available' => $notificationProjection['available'], ...($notificationProjection['available'] ? [] : ['reason' => $notificationProjection['reason']])],
+                'notifications' => ['available' => $notificationProjection['available'], ...($notificationProjection['available'] ? [] : ['reason' => $notificationProjection['reason']])],
             ],
         ];
     }
