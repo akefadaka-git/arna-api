@@ -2,7 +2,7 @@ name: ARNA D08 and Calendar scheduling verification
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/calendar-dashboard-a3-1-api]
     paths:
       - ".github/workflows/arna-d08-task-management.yml"
       - "docs/calendar/**"
@@ -17,6 +17,7 @@ on:
       - "tests/Feature/D08TaskManagementTest.php"
       - "tests/Feature/CalendarTaskLinkTest.php"
       - "tests/Feature/CalendarAppointmentBookingTest.php"
+      - "tests/Feature/CalendarHttpAuthorizationTest.php"
   pull_request:
     branches: [main]
     paths:
