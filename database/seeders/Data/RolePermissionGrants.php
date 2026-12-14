@@ -102,7 +102,7 @@ final class RolePermissionGrants
         'board'           => [
             ...DocumentsRolePermissionGrants::MAP['board'],
             'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', 'app.app.access', ...FinanceRolePermissionGrants::MAP['board'],
+            'app.portal.access', 'app.app.access', 'app.launcher.access', ...FinanceRolePermissionGrants::MAP['board'],
             'user.profile.view',
             'file.view', 'file.list', 'file.download',
         ],
@@ -126,7 +126,7 @@ final class RolePermissionGrants
             ...DocumentsRolePermissionGrants::MAP['ceo'],
             'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
             'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
-            'app.portal.access', 'app.app.access', ...FinanceRolePermissionGrants::MAP['ceo'], 'app.hr.access', 'app.admin.access',
+            'app.portal.access', 'app.app.access', 'app.launcher.access', ...FinanceRolePermissionGrants::MAP['ceo'], 'app.hr.access', 'app.admin.access',
             'user.profile.view', 'user.list', 'user.create', 'user.update',
             'role.list', 'permission.list', 'dashboard.executive.view',
             'file.view', 'file.list', 'file.download', 'file.upload', 'file.update',
