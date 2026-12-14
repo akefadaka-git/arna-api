@@ -27,6 +27,8 @@ jobs:
             database: arna_a4_1_finance_ci
           - stage: governance-concurrency
             database: arna_a4_1_governance_ci
+          - stage: shareholder-reconciliation
+            database: arna_a4_1_shareholder_reconciliation_ci
     services:
       mysql:
         image: mysql:8.0
@@ -144,6 +146,21 @@ jobs:
                 vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
                   --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE.xml" \
                   arna_core/src/Domains/Finance/Tests/Feature/FinanceChartOfAccountsSeederIntegrationTest.php 2>&1 | tee "$log" || status=$?
+                ;;
+              shareholder-reconciliation)
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                  --filter=approved_existing_ids_are_numbered_and_legacy_aliases_are_preserved \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-approved.xml" \
+                  tests/Feature/ShareholderNumberReconciliationTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-approved.log" || status=$?
+                if [ "$status" -eq 0 ]; then
+                  php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-second-migrate.log" || status=$?
+                fi
+                if [ "$status" -eq 0 ]; then
+                  vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                    --filter=reconciliation_aborts_instead_of_guessing_for_unmapped_ids_above_100 \
+                    --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-unmapped.xml" \
+                    tests/Feature/ShareholderNumberReconciliationTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-unmapped.log" || status=$?
+                fi
                 ;;
               governance-concurrency)
                 vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
