@@ -78,7 +78,14 @@ final class RolePermissionSeeder extends Seeder
                 ));
             }
 
-            $roles[$roleSlug]->permissions()->syncWithoutDetaching($permissionIds);
+            $currentPermissionIds = $roles[$roleSlug]->permissions()
+                ->pluck('permissions.id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            $roles[$roleSlug]->syncPermissions(array_values(array_unique(
+                array_merge($currentPermissionIds, $permissionIds)
+            )));
         }
     }
 
