@@ -75,7 +75,7 @@ final class ArnaBaselineSeederTest extends TestCase
         $shareholderRole = Role::query()->where('slug', 'shareholder')->firstOrFail();
         $fileUploadPermissionId = DB::table('permissions')->where('slug', 'file.upload')->value('id');
         $this->assertNotNull($fileUploadPermissionId);
-        DB::table('role_has_permissions')->insert([
+        DB::table('role_has_permissions')->insertOrIgnore([
             'role_id' => $shareholderRole->id,
             'permission_id' => $fileUploadPermissionId,
             'assigned_at' => now(),
@@ -89,10 +89,14 @@ final class ArnaBaselineSeederTest extends TestCase
         // authority; those require explicit role-spec entries.
         $superAdminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
         $this->runSeeder(RolePermissionSeeder::class);
-        $this->assertDatabaseMissing('role_has_permissions', [
-            'role_id' => $shareholderRole->id,
-            'permission_id' => $fileUploadPermissionId,
-        ], 'The Core role matrix must remove stale Core grants outside the shareholder specification.');
+        $this->assertSame(
+            0,
+            DB::table('role_has_permissions')
+                ->where('role_id', $shareholderRole->id)
+                ->where('permission_id', $fileUploadPermissionId)
+                ->count(),
+            'The Core role matrix must remove stale Core grants outside the shareholder specification.',
+        );
 
         foreach ([
             'shareholder.view_own',
@@ -105,10 +109,14 @@ final class ArnaBaselineSeederTest extends TestCase
         ] as $domainPermissionSlug) {
             $permissionId = DB::table('permissions')->where('slug', $domainPermissionSlug)->value('id');
             $this->assertNotNull($permissionId, "Expected domain permission {$domainPermissionSlug} to be seeded.");
-            $this->assertDatabaseHas('role_has_permissions', [
-                'role_id' => $shareholderRole->id,
-                'permission_id' => $permissionId,
-            ], "The Core role seeder must preserve {$domainPermissionSlug}.");
+            $this->assertSame(
+                1,
+                DB::table('role_has_permissions')
+                    ->where('role_id', $shareholderRole->id)
+                    ->where('permission_id', $permissionId)
+                    ->count(),
+                "The Core role seeder must preserve {$domainPermissionSlug}.",
+            );
         }
 
         $proxyPermissionIds = DB::table('permissions')
