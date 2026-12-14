@@ -73,7 +73,6 @@ final class RoleApplicationAccessMatrixTest extends TestCase
             'hr_manager',
             'shareholder',
             'board',
-            'president',
             'secretary',
             'cashier',
             'ceo',
