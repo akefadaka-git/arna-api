@@ -110,7 +110,7 @@ Add tenant-scoped permission slugs (stable API authorization identifiers):
 | `monitoring-alert.manage` | Acknowledge and resolve alerts |
 | `notification.delivery.view` | Read tenant delivery and attempt history |
 
-The route-level `app.admin.access` gate remains an additional guard. Each route also requires its dedicated permission. No platform-global permission bypasses tenant context. Tests must prove denial without each permission, 401/403 distinctions, and tenant A cannot read, update, acknowledge, resolve, or enumerate tenant B records by guessed IDs or query filters.
+Each route requires its dedicated monitoring permission; no route relies on `app.admin.access` as a blanket prerequisite. No platform-global permission bypasses tenant context. Tests must prove denial without each permission, 401/403 distinctions, and tenant A cannot read, update, acknowledge, resolve, or enumerate tenant B records by guessed IDs or query filters.
 
 ## 4. Persistence design
 
