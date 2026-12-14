@@ -168,14 +168,11 @@ final class AdminMonitoringExecutorTest extends TestCase
         $fixtureTenantIds = [];
 
         $worker = DB::connection($workerName);
-        $worker->beginTransaction();
 
         try {
-            // Keep all worker-two fixtures and writes inside an independent
-            // transaction. The primary connection still cannot see these rows,
-            // while the worker can exercise real row-lock contention. Rolling
-            // this transaction back removes fixtures without deleting from the
-            // append-only monitoring_checks history table.
+            // Commit worker fixtures before the primary connection takes its
+            // lock. Otherwise InnoDB waits on the worker's uncommitted insert
+            // instead of exercising SKIP LOCKED.
             config(['database.default' => $workerName]);
             $firstTenant = Tenant::factory()->create(['is_active' => true]);
             $secondTenant = Tenant::factory()->create(['is_active' => true]);
@@ -194,6 +191,8 @@ final class AdminMonitoringExecutorTest extends TestCase
             $probe->shouldReceive('run')->once()->andReturn($this->probeResult('healthy'));
             app()->instance(DatabaseConnectivityProbe::class, $probe);
 
+            // Roll back only executor writes; fixture rows are already committed.
+            $worker->beginTransaction();
             $result = app(MonitoringExecutor::class)->runDue(1);
 
             $this->assertSame(1, $result['claimed']);
@@ -208,13 +207,17 @@ final class AdminMonitoringExecutorTest extends TestCase
                 $primary->rollBack();
             }
 
-            // Roll back the independent worker transaction. This removes its
-            // tenant/configuration fixtures and any generated history rows
-            // atomically, preserving monitoring_checks append-only triggers.
+            // Roll back executor writes first; never DELETE append-only history.
             if ($worker->transactionLevel() > 0) {
                 $worker->rollBack();
             }
 
+            config(['database.default' => $workerName]);
+            if ($fixtureTenantIds !== []) {
+                DB::table('tenant_monitoring_configurations')->whereIn('tenant_id', $fixtureTenantIds)->delete();
+                DB::table('tenants')->whereIn('id', $fixtureTenantIds)->delete();
+            }
+            config(['database.default' => $primaryName]);
             DB::purge($workerName);
         }
     }
