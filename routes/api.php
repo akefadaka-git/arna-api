@@ -665,6 +665,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
             Route::get('/', [$controller, 'index'])->middleware('throttle:30,1')->name('index');
             Route::post('/', [$controller, 'store'])->middleware('throttle:10,1')->name('store');
             Route::get('/{conversation}', [$controller, 'show'])->whereUuid('conversation')->middleware('throttle:60,1')->name('show');
+            Route::get('/{conversation}/evidence', [$controller, 'evidence'])->whereUuid('conversation')->middleware('throttle:30,1')->name('evidence');
             Route::post('/{conversation}/messages', [$controller, 'storeMessage'])->whereUuid('conversation')->middleware('throttle:20,1')->name('messages.store');
             Route::post('/{conversation}/archive', [$controller, 'archive'])->whereUuid('conversation')->middleware('throttle:10,1')->name('archive');
         });

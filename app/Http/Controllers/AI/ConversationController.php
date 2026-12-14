@@ -10,12 +10,14 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use MaaleArna\Arna\Core\AI\Registry\AgentRegistry;
 use MaaleArna\Arna\Core\AI\Services\ConversationPersistenceService;
+use MaaleArna\Arna\Core\AI\Services\ConversationEvidenceService;
 
 final class ConversationController extends Controller
 {
     public function __construct(
         private readonly ConversationPersistenceService $conversations,
         private readonly AgentRegistry $agents,
+        private readonly ConversationEvidenceService $evidence,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -45,6 +47,21 @@ final class ConversationController extends Controller
     public function show(Request $request, string $conversation): JsonResponse
     {
         return $this->success($this->conversations->show($request->user(), $conversation));
+    }
+
+    public function evidence(Request $request, string $conversation): JsonResponse
+    {
+        $validated = $request->validate([
+            'domain' => ['required', 'string', Rule::in(['people'])],
+            'metric' => ['required', 'string', Rule::in(['active_workforce'])],
+        ]);
+
+        return $this->success($this->evidence->retrieveForConversation(
+            $request->user(),
+            $conversation,
+            $validated['domain'],
+            $validated['metric'],
+        ));
     }
 
     public function storeMessage(Request $request, string $conversation): JsonResponse
