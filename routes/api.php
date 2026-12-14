@@ -689,6 +689,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     // -------------------------------------------------------------------------
 
     Route::get('/launcher', [ApplicationController::class, 'index'])
+        ->middleware('auth.application:launcher')
         ->name('api.launcher');
 
     // Central notification inbox: active tenant membership is enforced by
