@@ -166,9 +166,9 @@ jobs:
           fi
           if [ "$status" -ne 0 ]; then
             echo "Acceptance failed (exit=$status); collecting MySQL diagnostics before job teardown."
-            mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW FULL PROCESSLIST" > "$RUNNER_TEMP/a4-1-full-mysql-processlist.txt" 2>&1 || true
+            mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW FULL PROCESSLIST" > "$RUNNER_TEMP/a4-1-$A4_STAGE-processlist.txt" 2>&1 || true
               > "$RUNNER_TEMP/a4-1-$A4_STAGE-processlist.txt" 2>&1 || true
-            mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" > "$RUNNER_TEMP/a4-1-full-mysql-innodb-status.txt" 2>&1 || true
+            mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" > "$RUNNER_TEMP/a4-1-$A4_STAGE-innodb-status.txt" 2>&1 || true
               > "$RUNNER_TEMP/a4-1-$A4_STAGE-innodb-status.txt" 2>&1 || true
             exit "$status"
           fi
