@@ -1127,7 +1127,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::post('/alerts/{alertId}/resolve', [$controller, 'resolve'])->whereUuid('alertId')->middleware('auth.permission:monitoring-alert.manage')->name('alerts.resolve');
     });
 
-Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])
     ->prefix('admin/monitoring/notification-deliveries')
     ->name('api.admin.monitoring.notification-deliveries.')
     ->group(static function (): void {
