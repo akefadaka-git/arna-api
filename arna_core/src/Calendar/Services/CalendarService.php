@@ -27,6 +27,7 @@ final class CalendarService
     public function __construct(
         private readonly TenantContextService $tenantContext,
         private readonly CalendarDomainResourceAuthorizer $domainResourceAuthorizer,
+        private readonly ?CalendarTaskDeadlineAdapter $taskDeadlineAdapter = null,
     ) {
     }
 
@@ -1502,15 +1503,26 @@ final class CalendarService
 
         $statusCounts = $events->groupBy(fn (CalendarEvent $event): string => (string) $event->status)
             ->map(fn ($items): int => $items->count())->all();
+        $taskProjection = $this->taskDeadlineAdapter?->project(
+            $actor,
+            substr((string) $filters['from'], 0, 10),
+            substr((string) $filters['to'], 0, 10),
+            $today,
+        ) ?? [
+            'available' => false,
+            'reason' => 'task_adapter_not_registered',
+            'deadlines' => collect(),
+            'overdue' => collect(),
+        ];
 
         return [
             'timezone' => $timezone,
             'window' => ['from' => $filters['from'], 'to' => $filters['to']],
             'today' => $todayEvents,
             'upcoming' => $upcoming,
-            'overdue' => [],
+            'overdue' => $taskProjection['overdue'],
             'appointments' => $appointments,
-            'deadlines' => [],
+            'deadlines' => $taskProjection['deadlines'],
             'invitations' => $invitations,
             'pending_approvals' => [],
             'team_activity' => [],
@@ -1527,8 +1539,8 @@ final class CalendarService
                 'calendar' => ['available' => true],
                 'appointments' => ['available' => true],
                 'invitations' => ['available' => true],
-                'deadlines' => ['available' => false, 'reason' => 'task_adapter_not_connected'],
-                'overdue' => ['available' => false, 'reason' => 'task_adapter_not_connected'],
+                'deadlines' => ['available' => $taskProjection['available'], ...($taskProjection['available'] ? [] : ['reason' => $taskProjection['reason']])],
+                'overdue' => ['available' => $taskProjection['available'], ...($taskProjection['available'] ? [] : ['reason' => $taskProjection['reason']])],
                 'pending_approvals' => ['available' => false, 'reason' => 'approval_policy_not_connected'],
                 'team_activity' => ['available' => false, 'reason' => 'organization_adapter_not_connected'],
                 'department_activity' => ['available' => false, 'reason' => 'organization_adapter_not_connected'],
