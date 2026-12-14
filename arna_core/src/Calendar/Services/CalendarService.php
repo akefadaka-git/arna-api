@@ -103,13 +103,28 @@ final class CalendarService
 
         $events = CalendarEvent::query()->where('tenant_id', $tenantId)
             ->where(fn ($q) => $q->whereIn('calendar_id', $visibleCalendarIds)->orWhereIn('id', $invitedEventIds))
-            ->when(isset($filters['from']), fn ($q) => $q->where(function ($w) use ($filters) {
-                $w->where('starts_at', '>=', $filters['from'])->orWhere('starts_on', '>=', $filters['from']);
+            ->when(isset($filters['from']) || isset($filters['from_on']), fn ($q) => $q->where(function ($w) use ($filters) {
+                $w->where(function ($timed) use ($filters) {
+                    $timed->whereNotNull('starts_at');
+                    if (isset($filters['from'])) $timed->where('starts_at', '>=', $filters['from']);
+                })->orWhere(function ($allDay) use ($filters) {
+                    $allDay->whereNotNull('starts_on');
+                    $fromDate = $filters['from_on'] ?? (isset($filters['from']) ? substr((string) $filters['from'], 0, 10) : null);
+                    if ($fromDate !== null) $allDay->where('starts_on', '>=', $fromDate);
+                });
             }))
-            ->when(isset($filters['to']), fn ($q) => $q->where(function ($w) use ($filters) {
-                $w->where('starts_at', '<=', $filters['to'])->orWhere('starts_on', '<=', $filters['to']);
+            ->when(isset($filters['to']) || isset($filters['to_on']), fn ($q) => $q->where(function ($w) use ($filters) {
+                $w->where(function ($timed) use ($filters) {
+                    $timed->whereNotNull('starts_at');
+                    if (isset($filters['to'])) $timed->where('starts_at', '<=', $filters['to']);
+                })->orWhere(function ($allDay) use ($filters) {
+                    $allDay->whereNotNull('starts_on');
+                    $toDate = $filters['to_on'] ?? (isset($filters['to']) ? substr((string) $filters['to'], 0, 10) : null);
+                    if ($toDate !== null) $allDay->where('starts_on', '<=', $toDate);
+                });
             }))
-            ->with(['attendees', 'links'])->orderByRaw('COALESCE(starts_at, starts_on)')->paginate(100);
+            ->with(['attendees', 'links'])->orderByRaw('COALESCE(starts_at, starts_on)')
+            ->paginate(min(500, max(1, (int) ($filters['per_page'] ?? 100))));
 
         $events->getCollection()->each(function (CalendarEvent $event) use ($actor, $tenantId): void {
             $visibleLinks = $event->links->filter(fn (CalendarEventLink $link): bool =>
@@ -446,7 +461,7 @@ final class CalendarService
         }, 3);
     }
 
-    public function appointments(User $actor): mixed
+    public function appointments(User $actor, array $filters = []): mixed
     {
         $tenantId = $this->tenantId();
 
@@ -457,9 +472,33 @@ final class CalendarService
                     ->orWhere('host_user_id', $actor->getKey())
                     ->orWhereHas('event.attendees', fn ($attendees) => $attendees->where('user_id', $actor->getKey()));
             })
+            ->when(isset($filters['from']) || isset($filters['from_on']), fn ($query) => $query->whereHas('event', function ($event) use ($filters): void {
+                $event->where(function ($window) use ($filters): void {
+                    $window->where(function ($timed) use ($filters): void {
+                        $timed->whereNotNull('starts_at');
+                        if (isset($filters['from'])) $timed->where('starts_at', '>=', $filters['from']);
+                    })->orWhere(function ($allDay) use ($filters): void {
+                        $allDay->whereNotNull('starts_on');
+                        $fromDate = $filters['from_on'] ?? (isset($filters['from']) ? substr((string) $filters['from'], 0, 10) : null);
+                        if ($fromDate !== null) $allDay->where('starts_on', '>=', $fromDate);
+                    });
+                });
+            }))
+            ->when(isset($filters['to']) || isset($filters['to_on']), fn ($query) => $query->whereHas('event', function ($event) use ($filters): void {
+                $event->where(function ($window) use ($filters): void {
+                    $window->where(function ($timed) use ($filters): void {
+                        $timed->whereNotNull('starts_at');
+                        if (isset($filters['to'])) $timed->where('starts_at', '<=', $filters['to']);
+                    })->orWhere(function ($allDay) use ($filters): void {
+                        $allDay->whereNotNull('starts_on');
+                        $toDate = $filters['to_on'] ?? (isset($filters['to']) ? substr((string) $filters['to'], 0, 10) : null);
+                        if ($toDate !== null) $allDay->where('starts_on', '<=', $toDate);
+                    });
+                });
+            }))
             ->with(['event.attendees', 'event.links'])
             ->orderByDesc('created_at')
-            ->paginate(50);
+            ->paginate(min(500, max(1, (int) ($filters['per_page'] ?? 50))));
     }
 
     public function confirmAppointment(User $actor, string $id): CalendarAppointment
@@ -1427,16 +1466,10 @@ final class CalendarService
         $todayStart = $now->setTime(0, 0, 0);
         $todayEnd = $todayStart->modify('+1 day');
 
-        $eventPage = $this->events($actor, []);
+        $eventPage = $this->events($actor, $filters);
         $events = $eventPage->getCollection()->values();
-        $appointmentsPage = $this->appointments($actor);
-        $appointments = $appointmentsPage->getCollection()->filter(function (CalendarAppointment $appointment) use ($filters, $zone, $utc): bool {
-            $event = $appointment->event;
-            if (!$event || !$event->starts_at) return false;
-            $start = (new \DateTimeImmutable((string) $event->starts_at, $utc))->setTimezone($zone);
-            return $start->format('Y-m-d H:i:s') >= (new \DateTimeImmutable($filters['from'], $utc))->setTimezone($zone)->format('Y-m-d H:i:s')
-                && $start->format('Y-m-d H:i:s') <= (new \DateTimeImmutable($filters['to'], $utc))->setTimezone($zone)->format('Y-m-d H:i:s');
-        })->values();
+        $appointmentsPage = $this->appointments($actor, $filters);
+        $appointments = $appointmentsPage->getCollection()->values();
 
         $localStart = static function (CalendarEvent $event) use ($zone, $utc): ?\DateTimeImmutable {
             if ($event->starts_on) {
