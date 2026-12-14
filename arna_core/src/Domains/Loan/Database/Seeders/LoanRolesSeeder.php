@@ -55,7 +55,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Role;
  * THE CROSS-DOMAIN HAZARD (F-2A43-1) — READ BEFORE MODIFYING
  * =============================================================================
  * A naïve implementation of this seeder would call
- * `$role->permissions()->sync($loanPermissionIds)`, intending to set the
+ * `$role->syncPermissions($composite)`, intending to set the
  * role's Loan-domain permissions. That call is DESTRUCTIVE:
  *
  *     `sync()` REPLACES the entire pivot set for the role. Any permission
