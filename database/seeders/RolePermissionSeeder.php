@@ -45,6 +45,12 @@ final class RolePermissionSeeder extends Seeder
          * slugs the preceding seeder used.
          */
         $grants = RolePermissionGrants::MAP;
+        // This seeder owns the complete PermissionSeeder catalogue (Core, Finance and Documents).
+        // Domain seeders own their separate catalogues and are preserved by the composite sync below.
+        $managedPermissionIds = array_values(array_map(
+            static fn (Permission $permission): int => (int) $permission->id,
+            array_values($permissions)
+        ));
 
         foreach ($grants as $roleSlug => $grantSpec) {
             /*
@@ -78,7 +84,18 @@ final class RolePermissionSeeder extends Seeder
                 ));
             }
 
-            $roles[$roleSlug]->permissions()->syncWithoutDetaching($permissionIds);
+            // Reconcile this seeder's catalogue exactly while preserving every permission
+            // owned by separate domain seeders (Governance, Shareholder, Wallet, Loan, etc.).
+            $preservedPermissionIds = $roles[$roleSlug]->permissions()
+                ->whereNotIn('permissions.id', $managedPermissionIds)
+                ->pluck('permissions.id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            $roles[$roleSlug]->permissions()->sync(array_values(array_unique([
+                ...$preservedPermissionIds,
+                ...$permissionIds,
+            ])));
         }
     }
 
