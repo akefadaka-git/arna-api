@@ -1194,7 +1194,7 @@ final class CorporateSitePublishingTest extends TestCase
             'sections' => [],
         ]);
         // Use a direct persisted fixture: the model intentionally forces new pages to draft.
-        \\Illuminate\\Support\\Facades\\DB::table('corporate_site_pages')
+        \Illuminate\Support\Facades\DB::table('corporate_site_pages')
             ->where('id', $existingPage->id)
             ->update(['status' => 'published', 'published_at' => now()]);
 
