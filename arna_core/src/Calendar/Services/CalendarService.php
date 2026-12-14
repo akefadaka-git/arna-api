@@ -1427,10 +1427,7 @@ final class CalendarService
         $todayStart = $now->setTime(0, 0, 0);
         $todayEnd = $todayStart->modify('+1 day');
 
-        $eventPage = $this->events($actor, [
-            'from' => $filters['from'],
-            'to' => $filters['to'],
-        ]);
+        $eventPage = $this->events($actor, []);
         $events = $eventPage->getCollection()->values();
         $appointmentsPage = $this->appointments($actor);
         $appointments = $appointmentsPage->getCollection()->filter(function (CalendarAppointment $appointment) use ($filters, $zone, $utc): bool {
@@ -1448,6 +1445,13 @@ final class CalendarService
             if (!$event->starts_at) return null;
             return (new \\DateTimeImmutable((string) $event->starts_at, $utc))->setTimezone($zone);
         };
+
+        $windowFrom = (new \\DateTimeImmutable($filters['from'], $utc))->setTimezone($zone);
+        $windowTo = (new \\DateTimeImmutable($filters['to'], $utc))->setTimezone($zone);
+        $events = $events->filter(function (CalendarEvent $event) use ($localStart, $windowFrom, $windowTo): bool {
+            $start = $localStart($event);
+            return $start !== null && $start >= $windowFrom && $start <= $windowTo;
+        })->values();
 
         $todayEvents = $events->filter(function (CalendarEvent $event) use ($localStart, $today): bool {
             $start = $localStart($event);
