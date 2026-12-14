@@ -110,8 +110,8 @@ final class RolePermissionSeeder extends Seeder
      * §"The grant-spec resolution" for their semantics.
      *
      * The wildcard form ('*') short-circuits — if present anywhere in
-     * the spec, the spec resolves to every permission id and the
-     * other entries are ignored. This matches the source method
+     * the spec, the spec resolves to every permission id in this seeder's managed
+     * catalogue and the other entries are ignored. This matches the source method
      * exactly.
      *
      * The remaining forms are unioned and deduplicated. The return
