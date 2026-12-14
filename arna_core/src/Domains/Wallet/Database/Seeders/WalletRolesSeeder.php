@@ -43,10 +43,10 @@ final class WalletRolesSeeder extends Seeder
      * pivots and remove surplus Wallet ones, while leaving every
      * non-Wallet pivot untouched.
      *
-     * The matrix is reproduced verbatim from Step 7 v1.1.0 §A.2. Each
-     * role's set is stated exhaustively rather than as a
-     * base-plus-diff so that a reader can audit a single role's
-     * permissions without cross-referencing another role's row.
+     * The administrative and Manager rows preserve Step 7 v1.1.0 §A.2.
+     * The Shareholder row is an explicit least-privilege extension: it
+     * grants only own-wallet and own-statement reads. Each role's set is
+     * stated exhaustively so it can be audited independently.
      *
      *   super_admin     — universal, including the privileged
      *                     `wallet.adjust`.
