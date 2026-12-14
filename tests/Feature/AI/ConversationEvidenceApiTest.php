@@ -34,13 +34,20 @@ final class ConversationEvidenceApiTest extends TestCase
         $permissionIds = [$conversationPermission->id];
 
         if ($withPeoplePermission) {
-            $peoplePermission = Permission::factory()->create([
-                'slug' => 'people.workforce.view',
-                'scope' => 'tenant',
-                'tenant_id' => null,
-                'application_id' => null,
-                'is_active' => true,
-            ]);
+            $peoplePermission = Permission::query()->firstOrCreate(
+                ['slug' => 'people.workforce.view'],
+                [
+                    'name_am' => 'የሠራተኛ ኃይል እይታ',
+                    'name_en' => 'View workforce',
+                    'description_am' => 'የሠራተኛ ኃይል ድምር መረጃን ይመልከቱ።',
+                    'description_en' => 'View aggregate workforce evidence.',
+                    'category' => 'people',
+                    'scope' => 'tenant',
+                    'tenant_id' => null,
+                    'application_id' => null,
+                    'is_active' => true,
+                ],
+            );
             $permissionIds[] = $peoplePermission->id;
         }
 
