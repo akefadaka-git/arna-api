@@ -5,6 +5,7 @@ on:
     branches: [main, feat/calendar-dashboard-a3-1-api]
     paths:
       - ".github/workflows/arna-d08-task-management.yml"
+      - ".github/workflows/full-phpunit.yml"
       - "docs/calendar/**"
       - "database/migrations/**"
       - "database/seeders/Data/PermissionCatalogue.php"
