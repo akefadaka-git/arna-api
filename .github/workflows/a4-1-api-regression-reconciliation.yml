@@ -189,7 +189,7 @@ jobs:
                             if case.attrib.get("classname") == class_name:
                                 suite.append(case)
                         ET.ElementTree(out).write(temp / f"a4-1-dashboard-admin-sequence-{suffix}.xml", encoding="utf-8", xml_declaration=True)
-                PY
+          PY
                 if [ "$status" -eq 0 ]; then
                   vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
                     --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-dashboard-routes.xml" \
