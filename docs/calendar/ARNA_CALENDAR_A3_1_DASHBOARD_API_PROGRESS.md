@@ -25,3 +25,16 @@ A3.0 application/access gate: verified on API SHA `a0b03d2b817a2eeee2c113feab74f
 ## Boundaries
 
 No production migrations, seeding, deployment, PR merge or changes to `main` are part of this increment. The A3.1 PR remains draft until exact-SHA evidence is complete.
+
+## Source adapters added after the initial dashboard increment
+
+- **D08 Task deadlines / overdue:** CalendarTaskDeadlineAdapter requires task.view and delegates visibility to the owning TaskService. The projection is read-only and applies the existing tenant plus creator/assignee visibility rules.
+- **Notifications / reminders:** CalendarNotificationReminderAdapter reads recent Calendar-category items from the canonical tenant/user-scoped NotificationService inbox and pending reminder rows from the Calendar reminder outbox. Delivery and retry behavior remain owned by CalendarReminderDispatcher.
+- **Organization activity:** CalendarOrganizationActivityAdapter requires organization.unit.view and projects append-only organization_audit_events for units in the active tenant, splitting exact team and department unit types. It omits before/after payloads and free-form audit reasons from the dashboard.
+- The dashboard now exposes notifications, reminders, team_activity and department_activity as source-backed collections with explicit per-source availability.
+- New tests cover Task adapter permission denial/success, Calendar reminder and notification projection, and Organization activity permission/type scoping.
+
+## Remaining source boundaries
+
+- **Pending approvals:** no generic approver policy has been established for a cross-domain dashboard. Keep unavailable until each owning workflow provides an authorized pending-approval projection; do not infer approver authority.
+- **Project milestones, plan checkpoints, performance checkpoints:** no verified owning-domain source tables/services were found in the current API repository. Keep unavailable rather than introducing duplicate records or synthetic data.
