@@ -167,9 +167,15 @@ final class AdminMonitoringExecutorTest extends TestCase
 
         $fixtureTenantIds = [];
 
+        $worker = DB::connection($workerName);
+        $worker->beginTransaction();
+
         try {
-            // Create committed fixtures through worker two so both independent
-            // connections can observe them despite RefreshDatabase's test transaction.
+            // Keep all worker-two fixtures and writes inside an independent
+            // transaction. The primary connection still cannot see these rows,
+            // while the worker can exercise real row-lock contention. Rolling
+            // this transaction back removes fixtures without deleting from the
+            // append-only monitoring_checks history table.
             config(['database.default' => $workerName]);
             $firstTenant = Tenant::factory()->create(['is_active' => true]);
             $secondTenant = Tenant::factory()->create(['is_active' => true]);
@@ -202,22 +208,11 @@ final class AdminMonitoringExecutorTest extends TestCase
                 $primary->rollBack();
             }
 
-            // Worker-two fixtures are committed outside RefreshDatabase's
-            // primary-connection transaction. Remove their dependent rows
-            // explicitly so this concurrency test cannot pollute later tests.
-            if ($fixtureTenantIds !== []) {
-                $worker = DB::connection($workerName);
-                $alertIds = $worker->table('monitoring_alerts')
-                    ->whereIn('tenant_id', $fixtureTenantIds)
-                    ->pluck('id');
-                if ($alertIds->isNotEmpty()) {
-                    $worker->table('monitoring_alert_events')
-                        ->whereIn('alert_id', $alertIds)->delete();
-                    $worker->table('monitoring_alerts')->whereIn('id', $alertIds)->delete();
-                }
-                $worker->table('monitoring_checks')->whereIn('tenant_id', $fixtureTenantIds)->delete();
-                $worker->table('tenant_monitoring_configurations')->whereIn('tenant_id', $fixtureTenantIds)->delete();
-                $worker->table('tenants')->whereIn('id', $fixtureTenantIds)->delete();
+            // Roll back the independent worker transaction. This removes its
+            // tenant/configuration fixtures and any generated history rows
+            // atomically, preserving monitoring_checks append-only triggers.
+            if ($worker->transactionLevel() > 0) {
+                $worker->rollBack();
             }
 
             DB::purge($workerName);
