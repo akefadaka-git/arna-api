@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use MaaleArna\\Arna\\Core\\Domains\\Wallet\\Database\\Seeders\\WalletRolesSeeder;
-use PHPUnit\\Framework\\Attributes\\Test;
-use Tests\\TestCase;
+use MaaleArna\Arna\Core\Domains\Wallet\Database\Seeders\WalletRolesSeeder;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
 
 final class WalletRoleAccessMatrixTest extends TestCase
 {
     #[Test]
     public function shareholders_receive_only_own_wallet_and_statement_permissions(): void
     {
-        $matrix = (new \\ReflectionClass(WalletRolesSeeder::class))->getConstant('ROLE_PERMISSIONS');
+        $matrix = (new \ReflectionClass(WalletRolesSeeder::class))->getConstant('ROLE_PERMISSIONS');
         $grants = $matrix['shareholder'];
 
         self::assertSame([
