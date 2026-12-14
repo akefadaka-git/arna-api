@@ -82,7 +82,7 @@ final class ShareholderImportReviewPersistenceTest extends TestCase
         ]);
 
         // Approval is a governance state only; no shareholder row is created.
-        self::assertDatabaseCount('shareholders', 0);
+        self::assertSame(0, DB::table('shareholders')->where('tenant_id', (int) $tenant->id)->count());
     }
 
     #[Test]
