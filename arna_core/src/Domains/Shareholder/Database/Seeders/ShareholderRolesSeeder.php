@@ -151,7 +151,7 @@ use RuntimeException;
  * =============================================================================
  * Before 1.1.0, the seeder called:
  *
- *     $role->permissions()->sync($shareholderIds);
+ *     $role->syncPermissions($composite);
  *
  * `sync()` REPLACES the role's entire permission set. Any permission
  * the role held from another domain (Wallet, Loan, Core, or any future
@@ -453,7 +453,7 @@ final class ShareholderRolesSeeder extends Seeder
         // ---------------------------------------------------------------------
         // 5. Sync the composite set.
         // ---------------------------------------------------------------------
-        $role->permissions()->sync($composite);
+        $role->syncPermissions($composite);
     }
 
     /**
