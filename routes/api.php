@@ -958,8 +958,8 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 });
 
 // Calendar — authenticated tenant members with explicit Calendar capabilities.
-Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])->group(static function (): void {
-    // Calendar — tenant membership plus explicit Calendar capability checks.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.application:calendar'])->group(static function (): void {
+    // Calendar — application access plus explicit Calendar capability checks.
     Route::prefix('/calendar')->name('api.calendar.')->group(static function (): void {
         $controller = \MaaleArna\Arna\Core\Calendar\Http\Controllers\CalendarController::class;
 
