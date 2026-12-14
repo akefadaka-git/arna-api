@@ -36,7 +36,7 @@ final class ApplicationAccessRoleMatrixTest extends TestCase
     #[Test]
     public function shareholder_wallet_permissions_are_limited_to_own_wallet_and_statement(): void
     {
-        $reflection = new \\ReflectionClass(WalletRolesSeeder::class);
+        $reflection = new \ReflectionClass(WalletRolesSeeder::class);
         $rolePermissions = $reflection->getReflectionConstant('ROLE_PERMISSIONS')->getValue();
 
         self::assertContains('wallet.view_own', $rolePermissions['shareholder']);
