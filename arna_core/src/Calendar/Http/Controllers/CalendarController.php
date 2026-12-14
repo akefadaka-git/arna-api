@@ -42,6 +42,9 @@ final class CalendarController
         $filters = [
             'from' => $from->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
             'to' => $to->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+            'from_on' => $from->format('Y-m-d'),
+            'to_on' => $to->format('Y-m-d'),
+            'per_page' => 500,
             'timezone' => $timezone,
         ];
 
