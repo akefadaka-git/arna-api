@@ -121,6 +121,12 @@ final class WalletRolesSeeder extends Seeder
             'wallet.view_own',
             'wallet.statement.view_own',
         ],
+
+        'shareholder' => [
+            // Shareholder Portal is strictly own-records-only.
+            'wallet.view_own',
+            'wallet.statement.view_own',
+        ],
     ];
 
     /**
