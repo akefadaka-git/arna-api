@@ -26,7 +26,7 @@ final class PermissionSeeder extends Seeder
      * @param array<string, PlatformApplication> $applications
      *        the persisted application models, keyed by slug, as
      *        returned by ApplicationSeeder::seed(). Used only to
-     *        resolve the seven application-scoped permissions'
+     *        resolve the eight application-scoped permissions'
      *        application_id foreign keys.
      *
      * @return array<string, Permission> the persisted permission
