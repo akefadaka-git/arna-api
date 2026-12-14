@@ -21,7 +21,7 @@ final class AdminPlatformIntegrationInventoryTest extends TestCase
         $this->assertNotNull($route);
         $middleware = $route->gatherMiddleware();
         $this->assertContains('auth:sanctum', $middleware);
-        $this->assertContains('auth.permission:app.admin.access', $middleware);
+        $this->assertNotContains('auth.permission:app.admin.access', $middleware);
         $this->assertContains('auth.permission:platform.integrations.read', $middleware);
         $this->assertNotContains('tenant.membership', $middleware);
     }
@@ -29,7 +29,6 @@ final class AdminPlatformIntegrationInventoryTest extends TestCase
     public function test_inventory_reports_catalogue_evidence_without_claiming_live_health_or_enabling_actions(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $this->grant($user, 'app.admin.access');
         $this->grant($user, 'platform.integrations.read');
 
         $this->actingAs($user, 'sanctum')
@@ -49,7 +48,6 @@ final class AdminPlatformIntegrationInventoryTest extends TestCase
     public function test_search_and_category_filters_apply_to_catalogue(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $this->grant($user, 'app.admin.access');
         $this->grant($user, 'platform.integrations.read');
 
         $this->actingAs($user, 'sanctum')
@@ -62,7 +60,6 @@ final class AdminPlatformIntegrationInventoryTest extends TestCase
     public function test_integration_inventory_denies_missing_specific_permission(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $this->grant($user, 'app.admin.access');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/admin/platform/integrations')
