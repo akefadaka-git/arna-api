@@ -166,12 +166,27 @@ final class CorporateSiteLayoutTest extends TestCase
 
         Sanctum::actingAs($author);
         $changed = $this->config();
-        $changed['header']['show_search'] = true;
+        $changed['footer']['copyright']['en'] = 'Updated corporate footer';
         $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 1, 'config' => $changed])
             ->assertOk()->assertJsonPath('data.version', 2)->assertJsonPath('data.status', 'draft');
 
         Sanctum::actingAs($reviewer);
         $this->postJson('/api/admin/corporate-site/layout/publish', ['expected_version' => 2])->assertUnprocessable();
+    }
+
+    public function test_layout_rejects_unsupported_public_header_search_configuration(): void
+    {
+        Sanctum::actingAs($this->reviewer());
+        $unsupported = $this->config();
+        $unsupported['header']['show_search'] = true;
+
+        $this->putJson('/api/admin/corporate-site/layout', [
+            'expected_version' => 0,
+            'config' => $unsupported,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors([]);
+
+        $this->assertDatabaseMissing('corporate_site_layouts', ['site_key' => 'public']);
     }
 
     public function test_layout_rejects_unsafe_links_and_unapproved_component_types(): void
@@ -219,7 +234,7 @@ final class CorporateSiteLayoutTest extends TestCase
 
         Sanctum::actingAs($author);
         $newDraft = $this->config();
-        $newDraft['header']['show_search'] = true;
+        $newDraft['footer']['copyright']['en'] = 'New unpublished footer';
         $this->putJson('/api/admin/corporate-site/layout', [
             'expected_version' => 1,
             'config' => $newDraft,
@@ -249,7 +264,7 @@ final class CorporateSiteLayoutTest extends TestCase
 
         Sanctum::actingAs($author);
         $second = $this->config();
-        $second['header']['show_search'] = true;
+        $second['footer']['copyright']['en'] = 'Second published footer';
         $this->putJson('/api/admin/corporate-site/layout', ['expected_version' => 1, 'config' => $second])->assertOk();
 
         Sanctum::actingAs($reviewer);
@@ -272,7 +287,7 @@ final class CorporateSiteLayoutTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.version', 2)
             ->assertJsonPath('data.config.header.sticky', false)
-            ->assertJsonPath('data.config.header.show_search', true);
+            ->assertJsonPath('data.config.header.show_search', false);
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'corporate_site_layout.revision_restored',
