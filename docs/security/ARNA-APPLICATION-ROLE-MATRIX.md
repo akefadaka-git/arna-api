@@ -50,6 +50,23 @@ There is no generic `employee` role in the current role catalogue. Employee acce
 - **HR and ARNA AI:** application-entry grants are role-scoped as shown, but their registry entries are not frontend-ready. No frontend route or API surface should be treated as deployed solely because the role has the application permission.
 - **Data layer:** API permissions and model policies remain authoritative. Tenant scoping, record ownership, publication state, audience, approval state and operation-specific permissions must be enforced server-side; frontend route guards are only a presentation layer.
 
+## Role-domain permission highlights
+
+| Role | Domain-level boundary beyond app entry |
+|---|---|
+| `shareholder` | Own shareholder/shareholding/certificate records; own wallet and wallet statement; own loan view/application/schedule/statement; personal files and recipient-scoped announcements/notifications; Governance overview/body structure only. No broad Finance, Admin, HR or ARNA AI permissions. |
+| `board` | Board-level Governance permissions and cross-application entry. Finance app entry does not itself grant Finance ledger/report permissions. Admin modules still require their specific page permissions. |
+| `president` | Board-President Governance and operational permissions plus cross-application entry. Finance data permissions remain separate. |
+| `ceo` | CEO operational and governance permissions plus cross-application entry. Finance data permissions remain separate from Finance app entry. |
+| `finance_manager` (CFO role) | Finance operational permission set; no blanket Administration, HR or ARNA AI entry. |
+| `cashier` | Finance app entry and settlement-execution capability only; no general ledger/report permission. |
+| `manager` | Workspace, HR, Portal, Calendar, Finance and Governance app entry, with page/feature grants from the Manager domain matrices. |
+| `hr_manager` | Workspace and HR app entry; HR feature permissions remain job-scoped. |
+| `secretary` | Workspace, Portal, Calendar and Governance entry; Governance permissions are operational rather than Board-wide. |
+| `tenant_admin` / `platform_admin` / `super_admin` | Existing tenant/global/system scopes remain governed by their dedicated core and domain seeders; the Core role seeder reconciles only its own Core/Finance/Documents catalogue and preserves domain-owned pivots. |
+
+The shareholder role's own-record grants are intentionally split across the Shareholder, Wallet and Loan seeders. The Core role seeder must preserve those domain grants when it reconciles its own catalogue. The current document/vault equivalent is the file/document permission set; no separate `vault.*` permission family is registered.
+
 ## Shareholder publication gates
 
 The shareholder role may use Workspace, Portal, Calendar and the safe Governance overview. The following broader content is intentionally not granted by this matrix until its server-side publication and audience contract exists:
