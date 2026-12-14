@@ -1,0 +1,175 @@
+name: ARNA AI A3.7 exact-SHA evidence contract verification
+
+on:
+  push:
+    branches:
+      - feat/arna-ai-a3-7-evidence-contract
+    paths:
+      - ".github/workflows/arna-ai-a3-7-verification.yml"
+      - "app/Http/Controllers/AI/**"
+      - "arna_core/src/AI/**"
+      - "routes/api.php"
+      - "docs/ai/**"
+      - "tests/Feature/AI/**"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact A3.7 commit SHA to verify
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-ai-a3-7-${{ github.event.inputs.target_sha || github.sha }}
+  cancel-in-progress: false
+
+env:
+  TARGET_SHA: ${{ github.event.inputs.target_sha || github.sha }}
+
+jobs:
+  mysql-evidence-contract:
+    name: MySQL 8 clean install and evidence authorization tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_ci
+          MYSQL_USER: arna_ci
+          MYSQL_PASSWORD: arna_ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - name: Check out exact target SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+      - name: Assert exact checkout
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          echo "Requested SHA: $TARGET_SHA"
+          echo "Checked-out SHA: $actual"
+          test "$actual" = "$TARGET_SHA"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pcntl, pdo_mysql, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Prepare isolated MySQL environment
+        env:
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+        run: |
+          set -euo pipefail
+          touch .env
+          {
+            echo "APP_ENV=testing"
+            echo "APP_KEY=$APP_KEY"
+            echo "DB_CONNECTION=mysql"
+            echo "DB_HOST=127.0.0.1"
+            echo "DB_PORT=3306"
+            echo "DB_DATABASE=arna_ci"
+            echo "DB_USERNAME=arna_ci"
+            echo "DB_PASSWORD=arna_ci_password"
+            echo "CACHE_STORE=array"
+            echo "SESSION_DRIVER=array"
+            echo "QUEUE_CONNECTION=sync"
+          } >> .env
+      - name: Validate Composer and install locked dependencies
+        run: |
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --no-scripts
+          php artisan package:discover --ansi
+      - name: Enable trigger creation on disposable MySQL only
+        run: mysql -h 127.0.0.1 -uroot -proot -e "SET GLOBAL log_bin_trust_function_creators = 1;"
+      - name: Run clean-install migrations
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          php artisan config:clear
+          php artisan migrate:fresh --force
+          php artisan migrate:status | tee artifacts/mysql-migration-status.txt
+      - name: Verify migration second-pass idempotency
+        run: php artisan migrate --force
+      - name: Run A3.7 evidence contract feature tests against MySQL
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_DATABASE: arna_ci
+          DB_USERNAME: arna_ci
+          DB_PASSWORD: arna_ci_password
+        run: |
+          set -euo pipefail
+          cp phpunit.xml phpunit.mysql.xml
+          sed -i \
+            -e 's#<env name="DB_CONNECTION"[^>]*/>#<env name="DB_CONNECTION" value="mysql" force="true"/>#' \
+            -e 's#<env name="DB_HOST"[^>]*/>#<env name="DB_HOST" value="127.0.0.1" force="true"/>#' \
+            -e 's#<env name="DB_PORT"[^>]*/>#<env name="DB_PORT" value="3306" force="true"/>#' \
+            -e 's#<env name="DB_DATABASE"[^>]*/>#<env name="DB_DATABASE" value="arna_ci" force="true"/>#' \
+            -e 's#<env name="DB_USERNAME"[^>]*/>#<env name="DB_USERNAME" value="arna_ci" force="true"/>#' \
+            -e 's#<env name="DB_PASSWORD"[^>]*/>#<env name="DB_PASSWORD" value="arna_ci_password" force="true"/>#' \
+            phpunit.mysql.xml
+          vendor/bin/phpunit --configuration phpunit.mysql.xml --colors=never --log-junit artifacts/a3-7-mysql-junit.xml tests/Feature/AI/ConversationEvidenceApiTest.php tests/Feature/AI/ConversationApiTest.php tests/Feature/AI/PeopleWorkforceEvidenceTest.php
+      - name: Upload MySQL evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-ai-a3-7-mysql-${{ env.TARGET_SHA }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+  full-regression:
+    name: Full PHPUnit regression (isolated SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check out exact target SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+      - name: Assert exact checkout
+        run: test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install locked dependencies
+        run: |
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --no-scripts
+          php artisan package:discover --ansi
+      - name: Run full PHPUnit suite
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          vendor/bin/phpunit --log-junit artifacts/phpunit-junit.xml
+      - name: Upload regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-ai-a3-7-phpunit-${{ env.TARGET_SHA }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
