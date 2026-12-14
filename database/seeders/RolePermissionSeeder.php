@@ -233,8 +233,8 @@ final class RolePermissionSeeder extends Seeder
         }
 
         /*
-         * Query the permissions and key them by slug. Same shape
-         * PermissionSeeder::seed() returns.
+         * Query only the permission slugs owned by this seeder's catalogue.
+         * Domain-owned permissions are intentionally excluded and preserved.
          */
         $managedSlugs = array_column(PermissionCatalogue::ROWS, 'slug');
         $permissions = Permission::query()
@@ -246,8 +246,7 @@ final class RolePermissionSeeder extends Seeder
         if ($permissions === []) {
             throw new RuntimeException(
                 'RolePermissionSeeder will not run against an empty '
-                . 'permission set: sync() would detach every '
-                . 'permission from every role. '
+                . 'owned permission catalogue: there is nothing safe to reconcile. '
                 . 'Run PermissionSeeder first, or invoke the seeder '
                 . 'through the ArnaCoreSeeder orchestrator, which '
                 . 'passes the permissions map explicitly.'
