@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\\Unit;
+
+use Database\\Seeders\\Data\\RolePermissionGrants;
+use PHPUnit\\Framework\\Attributes\\Test;
+use Tests\\TestCase;
+
+final class RoleApplicationAccessMatrixTest extends TestCase
+{
+    #[Test]
+    public function every_operational_role_can_enter_the_workspace_and_launcher(): void
+    {
+        foreach ([
+            'platform_admin',
+            'tenant_admin',
+            'manager',
+            'finance_manager',
+            'hr_manager',
+            'shareholder',
+            'board',
+            'president',
+            'secretary',
+            'cashier',
+            'ceo',
+        ] as $role) {
+            self::assertContains('app.app.access', RolePermissionGrants::MAP[$role], $role);
+            self::assertContains('app.launcher.access', RolePermissionGrants::MAP[$role], $role);
+        }
+    }
+
+    #[Test]
+    public function board_and_board_president_receive_cross_application_entry_without_super_admin_wildcard(): void
+    {
+        foreach (['board', 'president'] as $role) {
+            $grants = RolePermissionGrants::MAP[$role];
+            foreach ([
+                'app.app.access',
+                'app.launcher.access',
+                'app.portal.access',
+                'app.finance.access',
+                'app.calendar.access',
+                'app.admin.access',
+                'app.hr.access',
+                'app.arna.access',
+            ] as $applicationPermission) {
+                self::assertContains($applicationPermission, $grants, $role);
+            }
+            self::assertNotContains('*', $grants, $role);
+        }
+    }
+
+    #[Test]
+    public function finance_manager_and_cashier_are_workspace_and_finance_scoped(): void
+    {
+        foreach (['finance_manager', 'cashier'] as $role) {
+            $grants = RolePermissionGrants::MAP[$role];
+            self::assertContains('app.app.access', $grants);
+            self::assertContains('app.launcher.access', $grants);
+            self::assertContains('app.finance.access', $grants);
+            self::assertNotContains('app.admin.access', $grants);
+            self::assertNotContains('app.hr.access', $grants);
+        }
+    }
+
+    #[Test]
+    public function personal_notifications_and_published_announcements_are_readable_without_publish_authority(): void
+    {
+        foreach ([
+            'manager',
+            'finance_manager',
+            'hr_manager',
+            'shareholder',
+            'board',
+            'president',
+            'secretary',
+            'cashier',
+            'ceo',
+        ] as $role) {
+            $grants = RolePermissionGrants::MAP[$role];
+            self::assertContains('notifications.view', $grants, $role);
+            self::assertContains('announcement.view', $grants, $role);
+            self::assertNotContains('announcement.publish', $grants, $role);
+        }
+    }
+}
