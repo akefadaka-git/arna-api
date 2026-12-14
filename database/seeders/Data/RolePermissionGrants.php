@@ -97,7 +97,7 @@ final class RolePermissionGrants
             'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', 'app.app.access', 'app.launcher.access',
             'user.profile.view',
-            'file.view', 'file.list', 'file.download',
+            'file.view', 'file.list', 'file.download', 'file.upload',
         ],
         'board'           => [
             ...DocumentsRolePermissionGrants::MAP['board'],
