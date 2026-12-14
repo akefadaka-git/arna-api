@@ -19,6 +19,7 @@ on:
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
+      - ".github/workflows/arna-d08-task-management.yml"
   push:
     branches:
       - main
@@ -27,6 +28,7 @@ on:
       - feat/calendar-dashboard-a3-1-api
     paths:
       - ".github/workflows/full-phpunit.yml"
+      - ".github/workflows/arna-d08-task-management.yml"
       - "arna_core/**"
       - "app/**"
       - "tests/**"
