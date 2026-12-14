@@ -1019,7 +1019,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 // ARNA platform administration — read-only foundation.
 // These endpoints are platform-scoped: they intentionally do not require a
 // tenant membership header and expose only aggregate/registry metadata.
-Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class])
     ->prefix('admin/platform')
     ->name('api.admin.platform.')
     ->group(static function (): void {
