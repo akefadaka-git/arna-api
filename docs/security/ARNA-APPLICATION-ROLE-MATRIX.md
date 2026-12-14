@@ -67,6 +67,8 @@ There is no generic `employee` role in the current role catalogue. Employee acce
 
 The shareholder role's own-record grants are intentionally split across the Shareholder, Wallet and Loan seeders. The Core role seeder must preserve those domain grants when it reconciles its own catalogue. The current document/vault equivalent is the file/document permission set; no separate `vault.*` permission family is registered.
 
+Cashier's current Finance settlement-execution permission is not yet a safe end-to-end UI entitlement: the existing shared Governance settlement screen reads general meeting details and mixes mapping approval, payable approval and execution actions. Do not grant Cashier broad Governance meeting access or Finance account/report access to make that screen work. A dedicated settlement-only API response and UI, with operation-specific controls, is required before Cashier execution is production-ready.
+
 ## Shareholder publication gates
 
 The shareholder role may use Workspace, Portal, Calendar and the safe Governance overview. The following broader content is intentionally not granted by this matrix until its server-side publication and audience contract exists:
