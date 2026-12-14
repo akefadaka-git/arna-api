@@ -1177,4 +1177,52 @@ final class CorporateSitePublishingTest extends TestCase
             ->assertJsonPath('data.items.0.asset_mime', 'video/mp4');
     }
 
+
+    public function test_public_content_detail_route_accepts_blog_entries(): void
+    {
+        $route = app('router')->getRoutes()->match(Request::create('/api/public/site/content/blog/example-post', 'GET'));
+        $this->assertSame('api.public.site.content.show', $route->getName());
+    }
+
+    public function test_baseline_corporate_pages_are_insert_only_and_remain_drafts(): void
+    {
+        CorporateSitePage::query()->create([
+            'page_key' => 'about',
+            'slug_am' => 'custom-about',
+            'slug_en' => 'custom-about',
+            'translations' => ['am' => ['title' => 'Admin-owned'], 'en' => ['title' => 'Admin-owned']],
+            'sections' => [],
+            'status' => 'published',
+            'published_at' => now(),
+        ]);
+
+        $seeder = new CorporateSiteBaselineSeeder();
+        $seeder->run();
+        $seeder->run();
+
+        $this->assertSame(9, CorporateSitePage::query()->count());
+        $page = CorporateSitePage::query()->where('page_key', 'about')->firstOrFail();
+        $this->assertSame('Admin-owned', $page->translations['en']['title']);
+        $this->assertSame('published', $page->status);
+        $this->assertSame(8, CorporateSitePage::query()->where('status', 'draft')->count());
+    }
+
+    public function test_media_scanner_rejects_missing_trusted_configuration_without_scanning(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('quarantine/test.bin', 'test-content');
+        config([
+            'services.corporate_media_scanner.url' => null,
+            'services.corporate_media_scanner.token' => null,
+            'services.corporate_media_scanner.public_key' => null,
+        ]);
+
+        try {
+            app(CorporateMediaScanner::class)->scan('quarantine/test.bin', 'media-reference');
+            $this->fail('The media scanner must fail closed when trusted configuration is missing.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertStringContainsString('trusted HTTPS media scanner', $exception->getMessage());
+        }
+    }
+
 }
