@@ -12,14 +12,15 @@ use PHPUnit\Framework\TestCase;
 final class ApplicationAccessRoleMatrixTest extends TestCase
 {
     #[Test]
-    public function ceo_and_board_can_enter_workspace_without_expanding_shareholder_access(): void
+    public function ceo_board_and_shareholders_can_enter_their_authorized_application_shells(): void
     {
         foreach (['ceo', 'board'] as $role) {
             self::assertContains('app.app.access', RolePermissionGrants::MAP[$role]);
             self::assertContains('app.portal.access', RolePermissionGrants::MAP[$role]);
         }
 
-        self::assertNotContains('app.app.access', RolePermissionGrants::MAP['shareholder']);
+        self::assertContains('app.app.access', RolePermissionGrants::MAP['shareholder']);
+        self::assertContains('app.launcher.access', RolePermissionGrants::MAP['shareholder']);
         self::assertContains('app.portal.access', RolePermissionGrants::MAP['shareholder']);
     }
 
