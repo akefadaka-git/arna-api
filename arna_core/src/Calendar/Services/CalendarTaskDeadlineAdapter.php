@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Calendar\\Services;
+namespace MaaleArna\Arna\Core\Calendar\Services;
 
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Domains\\Task\\Services\\TaskService;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantContextService;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Domains\Task\Services\TaskService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 
 /**
  * Read-only bridge from the Task owning domain into Calendar dashboard cards.
