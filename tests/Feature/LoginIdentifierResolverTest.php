@@ -207,39 +207,15 @@ final class LoginIdentifierResolverTest extends TestCase
     #[Test]
     public function optional_domain_resolution_fails_closed_for_partial_schemas(): void
     {
-        Schema::dropIfExists('employees');
-        Schema::create('employees', function ($table): void {
-            $table->id();
-            $table->unsignedBigInteger('tenant_id');
-            $table->string('employee_number');
-            $table->unsignedBigInteger('user_id')->nullable();
-            $table->boolean('is_active')->default(true);
-        });
-
-        Schema::dropIfExists('wallets');
-        Schema::create('wallets', function ($table): void {
-            $table->id();
-            $table->unsignedBigInteger('tenant_id');
-            $table->string('wallet_number');
-            $table->unsignedBigInteger('shareholder_id');
-        });
+        // Simulate incomplete optional-domain schemas through the Schema
+        // facade. DDL here would implicitly commit MySQL's outer test
+        // transaction and leak fixtures into every following test.
+        Schema::shouldReceive('hasTable')->andReturn(true);
+        Schema::shouldReceive('hasColumns')->andReturn(false);
+        Schema::shouldReceive('hasColumn')->andReturn(false);
 
         $this->assertNull($this->resolver->resolve('EMP-000001', $this->tenant->id));
         $this->assertNull($this->resolver->resolve('WAL-000001', $this->tenant->id));
-
-        // Restore the migrated employee schema so later tests exercise the
-        // production-shaped table, not this deliberately incomplete fixture.
-        Schema::dropIfExists('employees');
-        Schema::create('employees', function ($table): void {
-            $table->id();
-            $table->unsignedBigInteger('tenant_id');
-            $table->string('employee_number', 64);
-            $table->unsignedBigInteger('user_id')->nullable();
-            $table->boolean('is_active')->default(true);
-            $table->timestamps();
-            $table->softDeletes();
-            $table->unique(['tenant_id', 'employee_number'], 'employees_tenant_number_unique');
-        });
     }
 
     #[Test]
