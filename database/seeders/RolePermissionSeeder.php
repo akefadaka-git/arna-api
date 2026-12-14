@@ -45,8 +45,11 @@ final class RolePermissionSeeder extends Seeder
          * slugs the preceding seeder used.
          */
         $grants = RolePermissionGrants::MAP;
-        // This seeder owns the complete PermissionSeeder catalogue (Core, Finance and Documents).
-        // Domain seeders own their separate catalogues and are preserved by the composite sync below.
+        // This seeder owns only PermissionCatalogue (Core, Finance and Documents).
+        // Filter defensively even when a caller passes every permission row in the database;
+        // Governance, Shareholder, Wallet and Loan permissions belong to their own seeders.
+        $managedSlugs = array_fill_keys(array_column(PermissionCatalogue::ROWS, 'slug'), true);
+        $permissions = array_intersect_key($permissions, $managedSlugs);
         $managedPermissionIds = array_values(array_map(
             static fn (Permission $permission): int => (int) $permission->id,
             array_values($permissions)
@@ -232,7 +235,9 @@ final class RolePermissionSeeder extends Seeder
          * Query the permissions and key them by slug. Same shape
          * PermissionSeeder::seed() returns.
          */
+        $managedSlugs = array_column(PermissionCatalogue::ROWS, 'slug');
         $permissions = Permission::query()
+            ->whereIn('slug', $managedSlugs)
             ->get()
             ->keyBy('slug')
             ->all();
