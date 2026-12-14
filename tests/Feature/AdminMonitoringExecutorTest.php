@@ -165,12 +165,15 @@ final class AdminMonitoringExecutorTest extends TestCase
         config(["database.connections.{$workerName}" => config("database.connections.{$primaryName}")]);
         DB::purge($workerName);
 
+        $fixtureTenantIds = [];
+
         try {
             // Create committed fixtures through worker two so both independent
             // connections can observe them despite RefreshDatabase's test transaction.
             config(['database.default' => $workerName]);
             $firstTenant = Tenant::factory()->create(['is_active' => true]);
             $secondTenant = Tenant::factory()->create(['is_active' => true]);
+            $fixtureTenantIds = [(int) $firstTenant->id, (int) $secondTenant->id];
             $first = $this->configuration($firstTenant, ['next_check_at' => now()->subMinutes(2)]);
             $second = $this->configuration($secondTenant, ['next_check_at' => now()->subMinute()]);
 
@@ -198,6 +201,25 @@ final class AdminMonitoringExecutorTest extends TestCase
             if (isset($primary) && $primary->transactionLevel() > 0) {
                 $primary->rollBack();
             }
+
+            // Worker-two fixtures are committed outside RefreshDatabase's
+            // primary-connection transaction. Remove their dependent rows
+            // explicitly so this concurrency test cannot pollute later tests.
+            if ($fixtureTenantIds !== []) {
+                $worker = DB::connection($workerName);
+                $alertIds = $worker->table('monitoring_alerts')
+                    ->whereIn('tenant_id', $fixtureTenantIds)
+                    ->pluck('id');
+                if ($alertIds->isNotEmpty()) {
+                    $worker->table('monitoring_alert_events')
+                        ->whereIn('alert_id', $alertIds)->delete();
+                    $worker->table('monitoring_alerts')->whereIn('id', $alertIds)->delete();
+                }
+                $worker->table('monitoring_checks')->whereIn('tenant_id', $fixtureTenantIds)->delete();
+                $worker->table('tenant_monitoring_configurations')->whereIn('tenant_id', $fixtureTenantIds)->delete();
+                $worker->table('tenants')->whereIn('id', $fixtureTenantIds)->delete();
+            }
+
             DB::purge($workerName);
         }
     }
