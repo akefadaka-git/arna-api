@@ -29,6 +29,8 @@ jobs:
             database: arna_a4_1_governance_ci
           - stage: shareholder-reconciliation
             database: arna_a4_1_shareholder_reconciliation_ci
+          - stage: default-seeder-prerequisite
+            database: arna_a4_1_default_seeder_ci
     services:
       mysql:
         image: mysql:8.0
@@ -146,6 +148,11 @@ jobs:
                 vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
                   --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE.xml" \
                   arna_core/src/Domains/Finance/Tests/Feature/FinanceChartOfAccountsSeederIntegrationTest.php 2>&1 | tee "$log" || status=$?
+                ;;
+              default-seeder-prerequisite)
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE.xml" \
+                  tests/Feature/DefaultSeederPrerequisiteTest.php 2>&1 | tee "$log" || status=$?
                 ;;
               shareholder-reconciliation)
                 vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
@@ -343,7 +350,7 @@ jobs:
           status=0
           php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql-migrate.log" || status=$?
           if [ "$status" -eq 0 ]; then
-            vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --display-errors --testdox --exclude-group=isolated-shareholder-migration --exclude-group=isolated-finance-mysql --exclude-group=isolated-mysql-concurrency --log-junit="$RUNNER_TEMP/a4-1-full-mysql.xml" 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql.log" || status=$?
+            vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --display-errors --testdox --exclude-group=isolated-shareholder-migration --exclude-group=isolated-default-seeder --exclude-group=isolated-finance-mysql --exclude-group=isolated-mysql-concurrency --log-junit="$RUNNER_TEMP/a4-1-full-mysql.xml" 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql.log" || status=$?
           fi
           if [ "$status" -ne 0 ]; then
             echo "Full MySQL regression failed (exit=$status); collecting database diagnostics."
