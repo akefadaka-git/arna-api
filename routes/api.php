@@ -1110,7 +1110,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class])
     });
 
 // Tenant-scoped Administration monitoring and notification delivery operations.
-Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])
     ->prefix('admin/monitoring')
     ->name('api.admin.monitoring.')
     ->group(static function (): void {
