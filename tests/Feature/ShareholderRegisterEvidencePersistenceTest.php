@@ -68,8 +68,15 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
             'resource_id' => (string) $evidence->id,
         ]);
         self::assertSame(0, DB::table('shareholders')->where('tenant_id', (int) $tenant->id)->count());
-        self::assertSame(0, DB::table('share_holdings')->where('tenant_id', (int) $tenant->id)->count());
-        self::assertSame(0, DB::table('share_holding_entries')->where('tenant_id', (int) $tenant->id)->count());
+        self::assertSame(0, DB::table('share_holdings')
+            ->join('shareholders', 'shareholders.id', '=', 'share_holdings.shareholder_id')
+            ->where('shareholders.tenant_id', (int) $tenant->id)
+            ->count());
+        self::assertSame(0, DB::table('share_holding_entries')
+            ->join('share_holdings', 'share_holdings.id', '=', 'share_holding_entries.share_holding_id')
+            ->join('shareholders', 'shareholders.id', '=', 'share_holdings.shareholder_id')
+            ->where('shareholders.tenant_id', (int) $tenant->id)
+            ->count());
     }
 
     #[Test]
