@@ -1420,9 +1420,9 @@ final class CalendarService
     {
         $tenantId = $this->tenantId();
         $timezone = (string) ($filters['timezone'] ?? 'Africa/Addis_Ababa');
-        $zone = new \\DateTimeZone($timezone);
-        $utc = new \\DateTimeZone('UTC');
-        $now = new \\DateTimeImmutable('now', $zone);
+        $zone = new \DateTimeZone($timezone);
+        $utc = new \DateTimeZone('UTC');
+        $now = new \DateTimeImmutable('now', $zone);
         $today = $now->format('Y-m-d');
         $todayStart = $now->setTime(0, 0, 0);
         $todayEnd = $todayStart->modify('+1 day');
@@ -1433,21 +1433,21 @@ final class CalendarService
         $appointments = $appointmentsPage->getCollection()->filter(function (CalendarAppointment $appointment) use ($filters, $zone, $utc): bool {
             $event = $appointment->event;
             if (!$event || !$event->starts_at) return false;
-            $start = (new \\DateTimeImmutable((string) $event->starts_at, $utc))->setTimezone($zone);
-            return $start->format('Y-m-d H:i:s') >= (new \\DateTimeImmutable($filters['from'], $utc))->setTimezone($zone)->format('Y-m-d H:i:s')
-                && $start->format('Y-m-d H:i:s') <= (new \\DateTimeImmutable($filters['to'], $utc))->setTimezone($zone)->format('Y-m-d H:i:s');
+            $start = (new \DateTimeImmutable((string) $event->starts_at, $utc))->setTimezone($zone);
+            return $start->format('Y-m-d H:i:s') >= (new \DateTimeImmutable($filters['from'], $utc))->setTimezone($zone)->format('Y-m-d H:i:s')
+                && $start->format('Y-m-d H:i:s') <= (new \DateTimeImmutable($filters['to'], $utc))->setTimezone($zone)->format('Y-m-d H:i:s');
         })->values();
 
-        $localStart = static function (CalendarEvent $event) use ($zone, $utc): ?\\DateTimeImmutable {
+        $localStart = static function (CalendarEvent $event) use ($zone, $utc): ?\DateTimeImmutable {
             if ($event->starts_on) {
-                return new \\DateTimeImmutable((string) $event->starts_on.' 00:00:00', $zone);
+                return new \DateTimeImmutable((string) $event->starts_on.' 00:00:00', $zone);
             }
             if (!$event->starts_at) return null;
-            return (new \\DateTimeImmutable((string) $event->starts_at, $utc))->setTimezone($zone);
+            return (new \DateTimeImmutable((string) $event->starts_at, $utc))->setTimezone($zone);
         };
 
-        $windowFrom = (new \\DateTimeImmutable($filters['from'], $utc))->setTimezone($zone);
-        $windowTo = (new \\DateTimeImmutable($filters['to'], $utc))->setTimezone($zone);
+        $windowFrom = (new \DateTimeImmutable($filters['from'], $utc))->setTimezone($zone);
+        $windowTo = (new \DateTimeImmutable($filters['to'], $utc))->setTimezone($zone);
         $events = $events->filter(function (CalendarEvent $event) use ($localStart, $windowFrom, $windowTo): bool {
             $start = $localStart($event);
             return $start !== null && $start >= $windowFrom && $start <= $windowTo;
