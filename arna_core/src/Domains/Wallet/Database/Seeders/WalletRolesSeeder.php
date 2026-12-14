@@ -116,6 +116,12 @@ final class WalletRolesSeeder extends Seeder
             'wallet.statement.view',
         ],
 
+        'shareholder' => [
+            // Read-only, own-records-only. No wallet administration or payment authority.
+            'wallet.view_own',
+            'wallet.statement.view_own',
+        ],
+
         'manager' => [
             // Read-only, own-records-only. Both `_view_own` slugs.
             'wallet.view_own',
