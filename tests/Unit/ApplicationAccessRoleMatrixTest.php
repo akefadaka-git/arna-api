@@ -25,6 +25,7 @@ final class ApplicationAccessRoleMatrixTest extends TestCase
         self::assertContains('app.app.access', RolePermissionGrants::MAP['shareholder']);
         self::assertContains('app.launcher.access', RolePermissionGrants::MAP['shareholder']);
         self::assertContains('app.portal.access', RolePermissionGrants::MAP['shareholder']);
+        self::assertContains('file.upload', RolePermissionGrants::MAP['shareholder']);
     }
 
     #[Test]
