@@ -65,6 +65,44 @@ final class TaskService
         return $query->orderBy('due_on')->orderBy('title')->limit(200)->get();
     }
 
+    /**
+     * Read-only task projection for the Calendar dashboard. The Task domain
+     * remains the owner of task visibility, status and deadline semantics.
+     *
+     * @return array{deadlines: Collection, overdue: Collection}
+     */
+    public function calendarDashboardProjection(User $actor, string $from, string $to, string $today): array
+    {
+        $tenantId = $this->tenantId();
+        $query = Task::query()->where('tenant_id', $tenantId)
+            ->whereNotNull('due_on')
+            ->whereNotIn('status', ['completed', 'cancelled'])
+            ->where(function (Builder $dates) use ($from, $to, $today): void {
+                $dates->whereBetween('due_on', [$from, $to])
+                    ->orWhere('due_on', '<', $today);
+            });
+
+        if (!$this->authorization->hasPermission('task.view_all', $actor, $tenantId)) {
+            $query->where(fn (Builder $visible): Builder => $visible
+                ->where('created_by', $actor->getKey())
+                ->orWhere('assigned_to_user_id', $actor->getKey()));
+        }
+
+        $tasks = $query->orderBy('due_on')->orderBy('title')->limit(500)->get();
+
+        return [
+            'deadlines' => $tasks->filter(fn (Task $task): bool =>
+                $task->due_on !== null
+                && $task->due_on->format('Y-m-d') >= $today
+                && $task->due_on->format('Y-m-d') >= $from
+                && $task->due_on->format('Y-m-d') <= $to
+            )->values(),
+            'overdue' => $tasks->filter(fn (Task $task): bool =>
+                $task->due_on !== null && $task->due_on->format('Y-m-d') < $today
+            )->values(),
+        ];
+    }
+
     public function find(User $actor, string $id): Task
     {
         $tenantId = $this->tenantId();
