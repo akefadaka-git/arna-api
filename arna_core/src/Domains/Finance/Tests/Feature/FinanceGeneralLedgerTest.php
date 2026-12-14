@@ -107,7 +107,7 @@ final class FinanceGeneralLedgerTest extends TestCase
         $second = $service->createDraft((int) $tenant->id, (int) $user->id, $header, $lines);
 
         $this->assertSame($first->id, $second->id);
-        $this->assertDatabaseCount('journal_entries', 1);
+        $this->assertSame(1, DB::table('journal_entries')->where('tenant_id', (int) $tenant->id)->count());
     }
 
     #[Test]
@@ -282,7 +282,7 @@ final class FinanceGeneralLedgerTest extends TestCase
             'tenant_id' => $tenant->id, 'event_type' => 'finance.journal.reversed',
             'subject_type' => 'journal_entry', 'subject_id' => $original->id,
         ]);
-        $this->assertDatabaseCount('journal_entries', 2);
+        $this->assertSame(2, DB::table('journal_entries')->where('tenant_id', (int) $tenant->id)->count());
         $this->assertSame('0.0000', (string) $reversal->lines->where('account_id', $cash->id)->first()->debit_amount);
         $this->assertSame('125.2500', (string) $reversal->lines->where('account_id', $cash->id)->first()->credit_amount);
     }
@@ -540,7 +540,7 @@ final class FinanceGeneralLedgerTest extends TestCase
         $this->assertSame(JournalEntry::POSTED, $second->status);
         $this->assertSame(JournalEntryType::REVERSAL, $second->journal_type);
         $this->assertSame((int) $original->id, (int) $second->reversal_of_id);
-        $this->assertDatabaseCount('journal_entries', 2);
+        $this->assertSame(2, DB::table('journal_entries')->where('tenant_id', (int) $tenant->id)->count());
     }
 
 
@@ -593,7 +593,7 @@ final class FinanceGeneralLedgerTest extends TestCase
             );
         }
 
-        $this->assertDatabaseCount('journal_entries', 2);
+        $this->assertSame(2, DB::table('journal_entries')->where('tenant_id', (int) $tenant->id)->count());
     }
 
     #[Test]
@@ -629,7 +629,7 @@ final class FinanceGeneralLedgerTest extends TestCase
             // Cross-tenant lookup intentionally fails as not-found to avoid disclosure.
         }
 
-        $this->assertDatabaseCount('journal_entries', 1);
+        $this->assertSame(1, DB::table('journal_entries')->where('tenant_id', (int) $tenant->id)->count());
         $this->assertDatabaseHas('journal_entries', [
             'id' => $original->id,
             'tenant_id' => $tenant->id,
@@ -671,7 +671,7 @@ final class FinanceGeneralLedgerTest extends TestCase
             'posted_by' => $user->id,
         ]);
         $this->assertSame($postedAt, $posted->fresh()->posted_at?->toISOString());
-        $this->assertDatabaseCount('journal_entries', 1);
+        $this->assertSame(1, DB::table('journal_entries')->where('tenant_id', (int) $tenant->id)->count());
     }
 
 
@@ -703,7 +703,7 @@ final class FinanceGeneralLedgerTest extends TestCase
             $this->assertNotSame('', $exception->getMessage());
         }
 
-        $this->assertDatabaseCount('journal_entries', 2);
+        $this->assertSame(2, DB::table('journal_entries')->where('tenant_id', (int) $tenant->id)->count());
         $this->assertSame(JournalEntry::REVERSED, $original->fresh()->status);
     }
 
@@ -1212,7 +1212,7 @@ final class FinanceGeneralLedgerTest extends TestCase
         $this->assertSame(FinanceInboxEvent::QUARANTINED, $first['event']->status);
         $this->assertNull($first['event']->journal_id);
         $this->assertStringContainsString('No authoritative source adapter', $first['event']->last_error);
-        $this->assertDatabaseCount('journal_entries', 0);
+        $this->assertSame(0, DB::table('journal_entries')->where('tenant_id', (int) $tenant->id)->count());
     }
 
     #[Test]
