@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use Database\Seeders\Data\RolePermissionGrants;
+use Database\Seeders\Data\PermissionCatalogue;
 use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
 use Illuminate\Database\Seeder;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
