@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarTaskDeadlineAdapter;
 use MaaleArna\Arna\Core\Domains\Task\Services\TaskService;
@@ -33,18 +34,16 @@ final class CalendarTaskDeadlineAdapterTest extends TestCase
 
     public function test_task_projection_requires_task_view_and_returns_task_owned_projection(): void
     {
-        [$tenant, $actor, $tenantContext] = $this->tenantMember();
-        $authorization = $this->createMock(AuthorizationService::class);
-        $authorization->method('hasPermission')->willReturnCallback(
-            static fn (string $permission): bool => match ($permission) {
-                'task.view' => true,
-                'task.view_all' => false,
-                default => false,
-            },
-        );
-        $this->app->instance(AuthorizationService::class, $authorization);
-
+        [, $actor, $tenantContext] = $this->tenantMember();
+        $permission = Permission::query()->create([
+            'slug' => 'task.view',
+            'scope' => 'global',
+            'is_active' => true,
+        ]);
+        $actor->permissions()->attach($permission->id, ['assigned_by' => $actor->id]);
+        $authorization = app(AuthorizationService::class);
         $tasks = app(TaskService::class);
+
         $tasks->create($actor, [
             'task_scope' => 'personal',
             'title' => 'Upcoming deadline',
@@ -69,10 +68,7 @@ final class CalendarTaskDeadlineAdapterTest extends TestCase
     public function test_task_projection_fails_closed_without_task_view_permission(): void
     {
         [$tenant, $actor, $tenantContext] = $this->tenantMember();
-        $authorization = $this->createMock(AuthorizationService::class);
-        $authorization->expects(self::once())->method('hasPermission')
-            ->with('task.view', $actor, $tenant->id)->willReturn(false);
-        $this->app->instance(AuthorizationService::class, $authorization);
+        $authorization = app(AuthorizationService::class);
         $tasks = app(TaskService::class);
 
         $result = (new CalendarTaskDeadlineAdapter($tasks, $authorization, $tenantContext))
@@ -86,11 +82,10 @@ final class CalendarTaskDeadlineAdapterTest extends TestCase
 
     public function test_task_projection_fails_closed_without_tenant_context(): void
     {
-        $actor = $this->createMock(User::class);
-        $authorization = $this->createMock(AuthorizationService::class);
-        $authorization->expects(self::never())->method('hasPermission');
-        $tenantContext = $this->createMock(TenantContextService::class);
-        $tenantContext->expects(self::once())->method('getTenantId')->willReturn(null);
+        $actor = User::factory()->create();
+        $authorization = app(AuthorizationService::class);
+        $tenantContext = app(TenantContextService::class);
+        $tenantContext->clearTenant();
 
         $result = (new CalendarTaskDeadlineAdapter(app(TaskService::class), $authorization, $tenantContext))
             ->project($actor, '2026-12-01', '2026-12-31', '2026-12-14');
