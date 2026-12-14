@@ -18,7 +18,7 @@ The current notification inbox is not a delivery engine. No durable channel-deli
 
 ## 2. API contract
 
-All routes below are authenticated with Sanctum, password-change enforcement, active tenant membership, and the `app.admin.access` gate. Tenant identity is taken exclusively from the established tenant context; clients cannot supply a tenant ID to widen scope. Every query and mutation must constrain `tenant_id` to that context.
+All routes below are authenticated with Sanctum, password-change enforcement, active tenant membership, and their route-specific monitoring permissions. The Admin application gate is intentionally not a parent API requirement: a caller granted a specific monitoring module permission may use that module without receiving `app.admin.access`. Tenant identity is taken exclusively from the established tenant context; clients cannot supply a tenant ID to widen scope. Every query and mutation must constrain `tenant_id` to that context.
 
 ### 2.1 Read monitoring overview
 
