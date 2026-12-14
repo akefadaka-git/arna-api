@@ -53,6 +53,21 @@ final class RoleApplicationAccessMatrixTest extends TestCase
     }
 
     #[Test]
+    public function shareholders_do_not_receive_whole_admin_finance_hr_or_ai_application_access(): void
+    {
+        $grants = RolePermissionGrants::MAP['shareholder'];
+
+        foreach ([
+            'app.admin.access',
+            'app.finance.access',
+            'app.hr.access',
+            'app.arna.access',
+        ] as $restrictedApplicationPermission) {
+            self::assertNotContains($restrictedApplicationPermission, $grants);
+        }
+    }
+
+    #[Test]
     public function finance_manager_and_cashier_are_workspace_and_finance_scoped(): void
     {
         foreach (['finance_manager', 'cashier'] as $role) {
