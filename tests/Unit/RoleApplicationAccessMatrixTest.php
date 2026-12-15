@@ -22,10 +22,15 @@ final class RoleApplicationAccessMatrixTest extends TestCase
             'shareholder',
             'board',
             'president',
+            'super_admin',
             'secretary',
             'cashier',
             'ceo',
         ] as $role) {
+            if ($role === 'super_admin') {
+                self::assertSame(['*'], RolePermissionGrants::MAP[$role]);
+                continue;
+            }
             self::assertContains('app.app.access', RolePermissionGrants::MAP[$role], $role);
             self::assertContains('app.launcher.access', RolePermissionGrants::MAP[$role], $role);
         }
@@ -34,7 +39,7 @@ final class RoleApplicationAccessMatrixTest extends TestCase
     #[Test]
     public function board_and_board_president_receive_cross_application_entry_without_super_admin_wildcard(): void
     {
-        foreach (['board', 'president'] as $role) {
+        foreach (['board', 'president', 'ceo', 'tenant_admin'] as $role) {
             $grants = RolePermissionGrants::MAP[$role];
             foreach ([
                 'app.app.access',
@@ -102,6 +107,7 @@ final class RoleApplicationAccessMatrixTest extends TestCase
             }
         }
     }
+
     #[Test]
     public function cfo_and_cashier_keep_only_their_defined_finance_permissions(): void
     {
