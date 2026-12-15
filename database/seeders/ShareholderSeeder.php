@@ -230,8 +230,12 @@ final class ShareholderSeeder extends Seeder
          * the same one AdminUserSeeder writes; see
          * Data\BootstrapUsers for the source.
          */
+        $superAdminEmail = (string) config(
+            'app.bootstrap_admin_emails.super_admin',
+            'superadmin@maalearna.com.et',
+        );
         $superAdmin = User::query()
-            ->where('email', 'superadmin@maalearna.com.et')
+            ->where('email', $superAdminEmail)
             ->first();
 
         if ($superAdmin === null) {

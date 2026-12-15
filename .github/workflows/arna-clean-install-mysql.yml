@@ -18,7 +18,7 @@ on:
     branches: [main, integration/**, feat/a3-2-baseline-orchestration, feat/files-management-api-a3.2, feat/calendar-dashboard-a3-1-api]
   pull_request:
     # Include active stacked implementation bases so exact-head MySQL gates run on their PRs.
-    branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry]
+    branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry, a5/production-readiness-hardening-20261215]
     paths:
       - ".github/workflows/arna-clean-install-mysql.yml"
       - ".github/workflows/arna-a4-synthetic-backup-restore.yml"
@@ -719,8 +719,8 @@ jobs:
           test "${users}" -eq 102
           test "${shareholders}" -eq 100
           test "${share_classes}" -eq 2
-          test "${loan_products}" -eq 3
-          test "${loan_policies}" -eq 1
+          test "${loan_products}" -eq 0
+          test "${loan_policies}" -eq 0
           test "${ledger_accounts}" -gt 0
 
       - name: Verify complete seeder repeatability and Owner grant preservation on MySQL

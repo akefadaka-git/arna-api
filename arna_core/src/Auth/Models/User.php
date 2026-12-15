@@ -598,8 +598,8 @@ class User extends Authenticatable
     public function sendPasswordResetNotification($token): void
     {
         try {
-            $frontendUrl = config('app.frontend_url', 'http://localhost:3000');
-            $url = $frontendUrl . '/password/reset?token=' . $token . '&email=' . urlencode($this->email);
+            $frontendUrl = rtrim((string) (config('app.frontend_url') ?: 'http://localhost:3000'), '/');
+            $url = $frontendUrl . '/reset-password/' . rawurlencode($token) . '?email=' . rawurlencode($this->email);
 
             $this->notify(new CustomResetPasswordNotification($url));
         } catch (\Throwable $e) {

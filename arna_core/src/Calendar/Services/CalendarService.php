@@ -317,8 +317,11 @@ final class CalendarService
             $start = CalendarInstant::fromString($data['starts_at'], $event->timezone)->utc();
             $end = CalendarInstant::fromString($data['ends_at'], $event->timezone)->utc();
             if ($end <= $start) throw new BadRequestHttpException('Reservation end must be after start.');
-            $eventStart = CalendarInstant::fromDateTime($event->starts_at, $event->timezone)->utc();
-            $eventEnd = CalendarInstant::fromDateTime($event->ends_at, $event->timezone)->utc();
+            // Datetime columns are stored as UTC-naive values. Eloquent casts them
+            // using the application timezone, so normalize the raw database values
+            // explicitly as UTC rather than reinterpreting the cast Carbon instances.
+            $eventStart = CalendarInstant::fromString($event->getRawOriginal('starts_at').'Z', $event->timezone)->utc();
+            $eventEnd = CalendarInstant::fromString($event->getRawOriginal('ends_at').'Z', $event->timezone)->utc();
             if ($start < $eventStart || $end > $eventEnd) {
                 throw new BadRequestHttpException('Reservation interval must be contained within a scheduled timed event.');
             }
@@ -823,8 +826,8 @@ final class CalendarService
             $resourceIds = $reservations->pluck('resource_id')->map(fn ($id): string => (string) $id)->unique()->values()->all();
             sort($resourceIds);
             $this->assertActiveAppointmentResources($tenantId, $resourceIds, true);
-            $oldStart = new \DateTimeImmutable($event->starts_at->format('Y-m-d H:i:s'), new \DateTimeZone('UTC'));
-            $oldEnd = new \DateTimeImmutable($event->ends_at->format('Y-m-d H:i:s'), new \DateTimeZone('UTC'));
+            $oldStart = new \DateTimeImmutable($event->getRawOriginal('starts_at').' UTC');
+            $oldEnd = new \DateTimeImmutable($event->getRawOriginal('ends_at').' UTC');
             $participantConflicts = $this->appointmentParticipantConflicts(
                 $tenantId, $participantIds, $newStart->format('Y-m-d H:i:s'), $newEnd->format('Y-m-d H:i:s'), (string) $event->id,
             );
@@ -1279,8 +1282,10 @@ final class CalendarService
             return $items;
         }
 
-        $start = \DateTimeImmutable::createFromInterface($event->starts_at)->setTimezone($zone);
-        $end = \DateTimeImmutable::createFromInterface($event->ends_at)->setTimezone($zone);
+        $start = new \DateTimeImmutable($event->getRawOriginal('starts_at').' UTC');
+        $start = $start->setTimezone($zone);
+        $end = new \DateTimeImmutable($event->getRawOriginal('ends_at').' UTC');
+        $end = $end->setTimezone($zone);
         $duration = $end->getTimestamp() - $start->getTimestamp();
         for ($index = 0; $index < $limit; $index++) {
             $cursor = $this->recurrenceOccurrenceAt($start, $frequency, $step, $index);
