@@ -25,6 +25,10 @@ final class ArnaBaselineSeederTest extends TestCase
         }
 
         // The production default entry point must create the canonical legal entity itself.
+        // Verify owner-controlled bootstrap mailboxes are honored on a fresh install.
+        config()->set('app.bootstrap_admin_emails.super_admin', 'a5-super-admin@example.test');
+        config()->set('app.bootstrap_admin_emails.platform_admin', 'a5-platform-admin@example.test');
+
         // Execute the exact Laravel default db:seed entry point.
         $defaultExitCode = Artisan::call('db:seed', ['--force' => true]);
         $this->assertSame(0, $defaultExitCode, Artisan::output());
@@ -37,6 +41,8 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertSame(0, DB::table('journal_entries')->count(), 'First-install bootstrap must not create opening balances or journals.');
         $this->assertSame(0, DB::table('journal_lines')->count(), 'First-install bootstrap must not create journal lines.');
         $this->assertSame(102, DB::table('users')->count());
+        $this->assertSame(1, DB::table('users')->where('email', 'a5-super-admin@example.test')->count());
+        $this->assertSame(1, DB::table('users')->where('email', 'a5-platform-admin@example.test')->count());
         $this->assertSame(100, DB::table('shareholders')->count());
         $this->assertGreaterThan(0, DB::table('corporate_site_pages')->where('status', 'draft')->count());
         $this->assertSame(0, DB::table('corporate_site_pages')->where('status', 'published')->count());
