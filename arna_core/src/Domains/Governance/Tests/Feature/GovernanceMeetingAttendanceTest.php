@@ -665,7 +665,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $reviewer = $this->createUser('meeting-reviewer');
         $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $reviewer->permissions()->attach($this->admin->permissions->pluck('id')->all());
+        $reviewer->permissions()->syncWithoutDetaching($this->admin->permissions->pluck('id')->all());
         $reviewer->load('permissions');
         Sanctum::actingAs($reviewer, ['*']);
         $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
@@ -718,7 +718,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $reviewer = $this->createUser('penalty-dispute-reviewer');
         $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $reviewer->permissions()->attach($this->admin->permissions->pluck('id')->all());
+        $reviewer->permissions()->syncWithoutDetaching($this->admin->permissions->pluck('id')->all());
         $reviewer->load('permissions');
         Sanctum::actingAs($reviewer, ['*']);
         $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
