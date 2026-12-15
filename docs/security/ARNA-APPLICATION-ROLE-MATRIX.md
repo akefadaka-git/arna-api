@@ -54,7 +54,7 @@ There is no generic `employee` role in the current role catalogue. Employee acce
 
 | Role | Domain-level boundary beyond app entry |
 |---|---|
-| `shareholder` | Own shareholder/shareholding/certificate records; own wallet and wallet statement; own loan view/application/schedule/statement; personal files and recipient-scoped announcements/notifications; Governance overview/body structure only. No broad Finance, Admin, HR or ARNA AI permissions. |
+| `shareholder` | Own shareholder/shareholding/certificate records; own wallet and wallet statement; own loan view/application/schedule/statement; recipient-scoped announcements/notifications; Governance overview/body structure only. No broad Finance, Admin, HR or ARNA AI permissions. |
 | `board` | Board-level Governance permissions and cross-application entry. Finance app entry does not itself grant Finance ledger/report permissions. Admin modules still require their specific page permissions. |
 | `president` | Board-President Governance and operational permissions plus cross-application entry. Finance data permissions remain separate. |
 | `ceo` | CEO operational and governance permissions plus cross-application entry. Finance data permissions remain separate from Finance app entry. |
@@ -68,6 +68,8 @@ There is no generic `employee` role in the current role catalogue. Employee acce
 The shareholder role's own-record grants are intentionally split across the Shareholder, Wallet and Loan seeders. The Core role seeder must preserve those domain grants when it reconciles its own catalogue. The current document/vault equivalent is the file/document permission set; no separate `vault.*` permission family is registered.
 
 Cashier's current Finance settlement-execution permission is not yet a safe end-to-end UI entitlement: the existing shared Governance settlement screen reads general meeting details and mixes mapping approval, payable approval and execution actions. Do not grant Cashier broad Governance meeting access or Finance account/report access to make that screen work. A dedicated settlement-only API response and UI, with operation-specific controls, is required before Cashier execution is production-ready.
+
+**File/document safety:** the current generic File API lists tenant files and does not apply a shareholder owner/recipient visibility filter. The Shareholder role therefore receives no generic `file.list`, `file.view` or `file.download` grants. Own/shared documents remain unavailable until a dedicated owner-or-recipient-scoped API and matching UI permissions are implemented; do not restore tenant-wide file grants as a workaround.
 
 ## Shareholder publication gates
 
