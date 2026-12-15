@@ -40,7 +40,7 @@ final class RoleApplicationAccessMatrixTest extends TestCase
     #[Test]
     public function every_registered_role_matches_the_frozen_application_entry_matrix(): void
     {
-        $governance = (new \\ReflectionClass(GovernanceRolesSeeder::class))->getConstant('ROLE_PERMISSIONS');
+        $governance = (new \ReflectionClass(GovernanceRolesSeeder::class))->getConstant('ROLE_PERMISSIONS');
         $expected = [
             'platform_admin' => ['app.admin.access', 'app.app.access', 'app.launcher.access', 'app.calendar.access', 'app.governance.access'],
             'tenant_admin' => ['app.portal.access', 'app.calendar.access', 'app.finance.access', 'app.hr.access', 'app.admin.access', 'app.arna.access', 'app.app.access', 'app.launcher.access', 'app.governance.access'],
