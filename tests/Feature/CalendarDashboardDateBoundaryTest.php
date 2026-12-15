@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Config;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
@@ -33,6 +34,15 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
 
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $actor = User::factory()->create(['is_active' => true]);
+        $calendarApplication = PlatformApplication::query()->firstOrCreate(
+            ['slug' => 'calendar'],
+            [
+                'name_am' => 'ቀን መቁጠሪያ',
+                'name_en' => 'Calendar',
+                'domain' => 'calendar.example.test',
+                'is_active' => true,
+            ],
+        );
         $actor->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
 
         foreach (['app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'organization.unit.view'] as $slug) {
@@ -48,6 +58,14 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
                     'is_system' => false,
                 ],
             );
+            if ($isApplicationPermission) {
+                $permission->forceFill([
+                    'category' => 'app_access',
+                    'scope' => 'application',
+                    'application_id' => $calendarApplication->id,
+                    'tenant_id' => null,
+                ])->save();
+            }
             $actor->permissions()->syncWithoutDetaching([
                 $permission->id => [
                     'assigned_at' => now(),
