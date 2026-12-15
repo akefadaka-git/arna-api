@@ -111,13 +111,5 @@ jobs:
         env:
           ARNA_RUN_MYSQL_CONCURRENCY: "1"
         run: |
-          php artisan test --compact \
-            arna_core/src/Domains/Finance/Tests/Feature/DividendModeTest.php \
-            arna_core/src/Domains/Finance/Tests/Feature/DividendCancellationTest.php \
-            arna_core/src/Domains/Finance/Tests/Feature/DividendDistributionAccountingTest.php \
-            arna_core/src/Domains/Finance/Tests/Feature/DividendPaymentServiceTest.php \
-            arna_core/src/Domains/Finance/Tests/Feature/DividendReinvestmentJournalTest.php \
-            arna_core/src/Domains/Finance/Tests/Feature/DividendShareClassWeightTest.php \
-            arna_core/src/Domains/Finance/Tests/Feature/DividendTaxComplianceTest.php \
-            arna_core/src/Domains/Finance/Tests/Feature/DividendTaxRemittanceServiceTest.php \
-            tests/Feature/DividendLifecycleMySqlRegressionTest.php
+          php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature
+          php artisan test --compact tests/Feature/DividendLifecycleMySqlRegressionTest.php
