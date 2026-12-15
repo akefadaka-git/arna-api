@@ -18,7 +18,7 @@ final class ApplicationAccessRouteBoundaryTest extends TestCase
 
     private function registerFinanceBoundaryRoute(): void
     {
-        Route::middleware(['auth:sanctum', 'auth.application:finance'])
+        Route::middleware('auth.application:finance')
             ->get('/__acceptance/application-boundary/finance', static fn () => response()->json([
                 'success' => true,
                 'application' => 'finance',
