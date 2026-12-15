@@ -199,7 +199,7 @@ final class GovernanceOnlineVotingTest extends TestCase
         foreach ($expectations as [$uri, $permission]) {
             $route = $routes->first(fn ($candidate) => str_ends_with($candidate->uri(), $uri));
             self::assertNotNull($route, "Expected online-voting route {$uri}.");
-            self::assertContains("auth.permission:{$permission}", $route->gatherMiddleware());
+            self::assertContains("auth.permission:permission,{$permission}", $route->gatherMiddleware());
             self::assertNotContains('auth.permission:permission,governance.election.ballot.inventory.view', $route->gatherMiddleware());
             self::assertNotContains('auth.permission:permission,governance.election.ballot.inventory.manage', $route->gatherMiddleware());
         }
