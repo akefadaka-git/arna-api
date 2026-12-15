@@ -659,7 +659,9 @@ final class ShareHoldingServiceTest extends TestCase
      */
     public function test_concurrent_entries_serialize_on_row_lock(): void
     {
-        if (\\Illuminate\\Support\\Facades\\DB::connection()->getDriverName() !== 'mysql') {\n            $this->markTestSkipped('The row-lock concurrency regression requires MySQL; it runs in the dedicated MySQL gate.');\n        }
+        if (\Illuminate\Support\Facades\DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('The row-lock concurrency regression requires MySQL; it runs in the dedicated MySQL gate.');
+        }
         $this->assertTrue(function_exists('pcntl_fork'), 'The MySQL row-lock regression requires pcntl.');
 
         $holding = $this->service->findOrCreateHolding($this->shareholder, $this->shareClass);
