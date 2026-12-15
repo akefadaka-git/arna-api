@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use MaaleArna\Arna\Core\Domains\Shareholder\Enums\HoldingDirection;
+use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareHoldingChanged;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareClassService;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareHoldingService;
@@ -14,11 +17,10 @@ $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 
 [$script, $holdingId, $actorId, $marker, $eventMarker] = $argv;
 try {
-    $connection = Illuminate\Support\Facades\DB::connection();
-    $connection->getPdo();
+    DB::connection()->getPdo();
     file_put_contents($marker, 'started');
 
-    Illuminate\\Support\\Facades\\Event::listen(\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Events\\ShareHoldingChanged::class, function ($event) use ($eventMarker): void {
+    Event::listen(ShareHoldingChanged::class, function (ShareHoldingChanged $event) use ($eventMarker): void {
         file_put_contents($eventMarker, json_encode([
             'entry_id' => $event->entry->id,
             'balance_before' => $event->balanceBefore,
