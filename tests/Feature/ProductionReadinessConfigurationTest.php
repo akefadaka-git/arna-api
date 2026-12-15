@@ -30,6 +30,11 @@ final class ProductionReadinessConfigurationTest extends TestCase
         $this->assertNotContains('www.maalearna.com.et', $statefulHosts);
     }
 
+    public function test_database_queue_waits_for_the_enclosing_transaction_to_commit(): void
+    {
+        $this->assertTrue(config('queue.connections.database.after_commit'));
+    }
+
     public function test_temporary_account_recovery_routes_are_not_registered_by_default(): void
     {
         $this->assertFalse(config('app.temporary_account_recovery_enabled'));
