@@ -4,17 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
+use Tests\Support\DatabaseMigrationsWithoutRollback;
 use Tests\TestCase;
 
 final class ShareholderNumberReconciliationTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseMigrationsWithoutRollback;
 
     #[Test]
     public function approved_existing_ids_are_numbered_and_legacy_aliases_are_preserved(): void

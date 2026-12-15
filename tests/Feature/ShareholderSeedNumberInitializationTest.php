@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Database\Seeders\ArnaCoreSeeder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderNumberReconciler;
 use PHPUnit\Framework\Attributes\Test;
+use Tests\Support\DatabaseMigrationsWithoutRollback;
 use Tests\TestCase;
 
 final class ShareholderSeedNumberInitializationTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseMigrationsWithoutRollback;
 
     #[Test]
     public function fresh_migration_then_seed_assigns_numbers_reservations_aliases_and_next_sequence(): void
