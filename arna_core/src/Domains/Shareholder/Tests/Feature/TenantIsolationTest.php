@@ -170,6 +170,7 @@ final class TenantIsolationTest extends TestCase
             ],
         );
         $this->admin->permissions()->attach($portalPermission->id, ['assigned_at' => now()]);
+        $this->grantApplicationAccess($this->admin, 'portal');
 
 
         // Reference data — shared by both tenants.
