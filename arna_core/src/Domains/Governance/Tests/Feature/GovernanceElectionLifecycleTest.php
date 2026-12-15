@@ -879,8 +879,13 @@ final class GovernanceElectionLifecycleTest extends TestCase
             'default_tenant_id' => $tenant->id,
         ]);
         $user->tenants()->attach($tenant->id, ['joined_at' => now()]);
+        $appAccess = Permission::query()->firstOrCreate(
+            ['slug' => 'app.governance.access'],
+            ['name_en' => 'Access Governance', 'category' => 'app_access', 'scope' => 'application', 'tenant_id' => null, 'application_id' => null, 'is_active' => true, 'is_system' => true],
+        );
+        $user->permissions()->attach($appAccess->id, ['assigned_at' => now()]);
+
         foreach ([
-            'app.governance.access',
             'governance.election.view',
             'governance.election.manage',
             'governance.election.authority.review',
