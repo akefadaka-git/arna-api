@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - integration/a4-1-mysql-isolation-finance-shareholder-2026-12-15
+      - fix/a4-1-full-mysql-fixture-lifecycle-2026-12-15
 
 permissions:
   contents: read
@@ -360,42 +361,117 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import os, xml.etree.ElementTree as ET
+          import os, re, xml.etree.ElementTree as ET
+
           temp = Path(os.environ["RUNNER_TEMP"])
           report = temp / "a4-1-full-mysql.xml"
           inventory = temp / "a4-1-full-mysql-skipped.txt"
           summary = temp / "a4-1-full-mysql-evidence.txt"
+          repository_root = Path.cwd().resolve()
+          unresolved = []
+
+          def skip_reason(case):
+              source_path = Path(case.attrib.get("file", ""))
+              try:
+                  source_path = source_path.resolve().relative_to(repository_root)
+              except (OSError, ValueError):
+                  return None
+
+              if not source_path.is_file():
+                  return None
+
+              source = source_path.read_text(encoding="utf-8", errors="replace")
+              method = case.attrib.get("name", "")
+
+              def messages(scope):
+                  found = re.findall(
+                      r"markTestSkipped\\s*\\(\\s*(['\\"])(.*?)\\1",
+                      scope,
+                      flags=re.DOTALL,
+                  )
+                  return list(dict.fromkeys(message.strip() for _, message in found if message.strip()))
+
+              method_match = re.search(r"\\bfunction\\s+" + re.escape(method) + r"\\s*\\(", source)
+              if method_match:
+                  next_method = re.search(
+                      r"\\n\\s*(?:public|protected|private)\\s+function\\s+",
+                      source[method_match.end():],
+                  )
+                  method_scope = source[method_match.start():method_match.end() + next_method.start()] if next_method else source[method_match.start():]
+                  reasons = messages(method_scope)
+                  if reasons:
+                      return "; ".join(reasons)
+
+              setup_match = re.search(r"\\bfunction\\s+setUp\\s*\\(", source)
+              if setup_match:
+                  next_method = re.search(
+                      r"\\n\\s*(?:public|protected|private)\\s+function\\s+",
+                      source[setup_match.end():],
+                  )
+                  setup_scope = source[setup_match.start():setup_match.end() + next_method.start()] if next_method else source[setup_match.start():]
+                  reasons = messages(setup_scope)
+                  if reasons:
+                      return "; ".join(reasons)
+
+              reasons = messages(source)
+              return "; ".join(reasons) if reasons else None
+
           lines = [
               f"requested_sha={os.environ['TARGET_SHA']}",
               f"database={os.environ['DB_DATABASE']}",
           ]
+
           if not report.exists():
               lines.append("junit_status=missing")
-              inventory.write_text("JUnit report was not produced.\n")
+              inventory.write_text("JUnit report was not produced.\\n")
           else:
               try:
                   root = ET.parse(report).getroot()
                   cases = list(root.iter("testcase"))
                   failures = sum(len(c.findall("failure")) for c in cases)
                   errors = sum(len(c.findall("error")) for c in cases)
-                  skipped = []
-                  for case in cases:
-                      for item in case.findall("skipped"):
-                          skipped.append(
-                              f"{case.attrib.get('classname','?')}::{case.attrib.get('name','?')} "
-                              f"— {item.attrib.get('message') or (item.text or '').strip() or 'No skip message emitted'}"
+                  skipped_cases = [
+                      (case, item)
+                      for case in cases
+                      for item in case.findall("skipped")
+                  ]
+                  skipped_lines = []
+                  for case, item in skipped_cases:
+                      reason = (item.attrib.get("message") or (item.text or "").strip() or "").strip()
+                      if not reason:
+                          reason = skip_reason(case) or ""
+                      source = Path(case.attrib.get("file", "?")).name
+                      line = case.attrib.get("line", "?")
+                      if not reason:
+                          unresolved.append(
+                              f"{case.attrib.get('classname','?')}::{case.attrib.get('name','?')} ({source}:{line})"
                           )
+                          reason = "UNRESOLVED — no explicit reason found in PHPUnit output or test source"
+                      skipped_lines.append(
+                          f"{case.attrib.get('classname','?')}::{case.attrib.get('name','?')} — {reason} [source: {source}:{line}]"
+                      )
+
                   lines.append(
                       f"junit_status=valid cases={len(cases)} failures={failures} "
-                      f"errors={errors} skipped={len(skipped)}"
+                      f"errors={errors} skipped={len(skipped_cases)}"
                   )
-                  inventory.write_text("\n".join(skipped) + ("\n" if skipped else "No skipped tests.\n"))
+                  lines.append(f"skip_reason_status={'incomplete' if unresolved else 'complete'}")
+                  inventory.write_text(
+                      "\\n".join(skipped_lines) + ("\\n" if skipped_lines else "No skipped tests.\\n")
+                  )
               except (ET.ParseError, OSError) as exc:
                   lines.append(f"junit_status=invalid error={type(exc).__name__}: {exc}")
-                  inventory.write_text(f"JUnit report invalid: {exc}\n")
-          summary.write_text("\n".join(lines) + "\n")
+                  inventory.write_text(f"JUnit report invalid: {exc}\\n")
+
+          summary.write_text("\\n".join(lines) + "\\n")
           print(summary.read_text())
           print(inventory.read_text())
+
+          if unresolved:
+              raise SystemExit(
+                  "Skipped tests lack explicit reasons; repair their skip guards or reporting source:\\n"
+                  + "\\n".join(unresolved)
+              )
           PY
 
       - name: Upload full-regression logs, JUnit and diagnostics
