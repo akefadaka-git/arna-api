@@ -1,6 +1,9 @@
 name: ARNA residual MySQL regression coverage (exact SHA)
 
 on:
+  push:
+    branches:
+      - "fix/authorization-matrix-20261215"
   pull_request:
     branches: [main]
     paths:
