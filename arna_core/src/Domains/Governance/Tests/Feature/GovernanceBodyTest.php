@@ -292,6 +292,7 @@ final class GovernanceBodyTest extends TestCase
             $managePermission->id,
         ]);
         $this->admin->load('permissions');
+        $this->grantGovernanceApplicationAccess($this->admin);
 
         // ---------------------------------------------------------------------
         // Plain user — member of tenantA, no governance permissions.
@@ -307,6 +308,7 @@ final class GovernanceBodyTest extends TestCase
         ]);
 
         $this->plainUser->tenants()->attach($this->tenantA->id, ['joined_at' => now()]);
+        $this->grantGovernanceApplicationAccess($this->plainUser);
 
         // ---------------------------------------------------------------------
         // Bodies — one in each tenant. The Amharic name on bodyB is
@@ -1020,6 +1022,25 @@ final class GovernanceBodyTest extends TestCase
      * @param  string $label
      * @return Permission
      */
+    private function grantGovernanceApplicationAccess(User $user): void
+    {
+        $permission = Permission::firstOrCreate(
+            ['slug' => 'app.governance.access'],
+            [
+                'name_en' => 'Access Governance',
+                'category' => 'app_access',
+                'scope' => 'application',
+                'tenant_id' => null,
+                'application_id' => null,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        if (! $user->permissions()->whereKey($permission->id)->exists()) {
+            $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        }
+    }
+
     private function createGovernancePermission(string $slug, string $label): Permission
     {
         return Permission::create([
