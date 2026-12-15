@@ -9,8 +9,6 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceChartOfAccountsSeeder;
-use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductRulesPolicySeeder;
-use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use Database\Seeders\RolePermissionSeeder;
@@ -47,8 +45,8 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertGreaterThan(0, DB::table('corporate_site_pages')->where('status', 'draft')->count());
         $this->assertSame(0, DB::table('corporate_site_pages')->where('status', 'published')->count());
         $this->assertSame(2, DB::table('share_classes')->count());
-        $this->assertSame(3, DB::table('loan_products')->count());
-        $this->assertSame(1, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
+        $this->assertSame(0, DB::table('loan_products')->count());
+        $this->assertSame(0, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
         $this->assertGreaterThan(0, DB::table('ledger_accounts')->count());
 
         // Re-run the core initializer independently to retain direct coverage
@@ -65,8 +63,8 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertGreaterThan(0, DB::table('roles')->count());
         $this->assertSame(2, DB::table('share_classes')->count());
         $this->assertGreaterThan(0, DB::table('ledger_accounts')->count());
-        $this->assertSame(3, DB::table('loan_products')->count());
-        $this->assertSame(1, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
+        $this->assertSame(0, DB::table('loan_products')->count());
+        $this->assertSame(0, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
 
         // Re-run the additive production initializer to prove idempotency
         // against the canonical user and shareholder source records.
@@ -139,33 +137,18 @@ final class ArnaBaselineSeederTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        // Verify each controlled financial seeder independently and twice.
+        // Verify the controlled Finance chart seeder independently and twice; loan catalogues remain disabled.
         $this->runSeeder(FinanceChartOfAccountsSeeder::class);
         $coaSnapshot = $this->tableSnapshot('ledger_accounts');
         $this->assertNotSame('', $coaSnapshot);
         $this->runSeeder(FinanceChartOfAccountsSeeder::class);
         $this->assertSame($coaSnapshot, $this->tableSnapshot('ledger_accounts'));
 
-        $this->runSeeder(LoanProductsSeeder::class);
-        $this->assertSame(3, DB::table('loan_products')->count());
+        // Loan products and financial terms are intentionally absent from the default production seed.
+        $this->assertSame(0, DB::table('loan_products')->count());
+        $this->assertSame(0, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
 
-        // The first policy-seeder run intentionally attaches the active
-        // policy version to products that do not yet have one. Capture the
-        // stable product baseline only after that expected initialization.
-        $this->runSeeder(LoanProductRulesPolicySeeder::class);
-        $this->assertSame(0, DB::table('loan_products')->whereNull('product_rules_policy_version_id')->count());
-        $productSnapshot = $this->tableSnapshot('loan_products');
-        $policySnapshot = $this->tableSnapshot('versioned_policies');
-        $this->assertSame(1, DB::table('versioned_policies')
-            ->where('policy_type', 'loan_product_rules')->count());
 
-        // Subsequent runs must be idempotent: neither seeder may mutate
-        // already-created products or the existing policy version.
-        $this->runSeeder(LoanProductsSeeder::class);
-        $this->runSeeder(LoanProductRulesPolicySeeder::class);
-        $this->assertSame($productSnapshot, $this->tableSnapshot('loan_products'));
-        $this->assertSame($policySnapshot, $this->tableSnapshot('versioned_policies'));
-        $this->assertSame(0, DB::table('loan_products')->whereNull('product_rules_policy_version_id')->count());
 
         $this->assertSame(102, DB::table('users')->count());
         $this->assertSame(100, DB::table('shareholders')->count());
@@ -206,7 +189,7 @@ final class ArnaBaselineSeederTest extends TestCase
     {
         $output = $this->runSeeder(\Database\Seeders\DatabaseSeeder::class);
         $this->assertStringContainsString(
-            'ARNA complete database initialization finished: all registered production seeders executed in dependency order; fixtures excluded.',
+            'ARNA production initialization finished: approved core, share-class and Finance references executed; demo fixtures and retired loan catalogue/policy seeders excluded.',
             $output,
         );
     }
