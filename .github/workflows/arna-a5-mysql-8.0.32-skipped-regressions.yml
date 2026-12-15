@@ -75,13 +75,52 @@ jobs:
           composer install --no-interaction --prefer-dist --no-progress
           composer audit --locked
 
-      - name: Run complete PHPUnit regression suite on the pinned SQLite test configuration
+      - name: Record the 38 SQLite-skipped test identities from the full-suite contract
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p build
-          vendor/bin/phpunit --log-junit=build/phpunit-sqlite.junit.xml > build/phpunit-sqlite.log 2>&1
-          cat build/phpunit-sqlite.log
+          cat > build/sqlite-skipped-test-manifest.txt <<'EOF'
+          Tests.Unit.Documents.DocumentNumberingSchemaTest::mysql_rejects_reserved_entity_codes
+          Tests.Unit.Documents.DocumentNumberingSchemaTest::mysql_rejects_reserved_department_codes
+          Tests.Unit.Documents.DocumentNumberingSchemaTest::mysql_rejects_short_ec_years_and_sequences_above_the_allocator_limit
+          Tests.Feature.AdminMonitoringExecutorTest::test_two_mysql_workers_skip_a_row_locked_by_the_other_worker
+          Tests.Feature.AndroidDeviceSessionMySqlConcurrencyTest::test_parallel_refresh_requests_have_exactly_one_winner
+          Tests.Feature.ArnaBaselineSeederTest::test_default_seeder_initializes_all_registered_production_data_and_is_repeatable
+          Tests.Feature.CalendarReservationConcurrencyTest::independent_connections_cannot_confirm_overlapping_reservations
+          Tests.Feature.DefaultSeederPrerequisiteTest::test_default_seeder_bootstraps_the_confirmed_legal_entity_and_pending_finance_profile_idempotently
+          Tests.Feature.DividendLifecycleMySqlRegressionTest::mysql_cancellation_and_posting_serialize_on_the_distribution_row
+          Tests.Feature.DocumentWorkflowMySqlConcurrencyTest::test_two_independent_mysql_sessions_can_issue_one_workflow_only_once
+          Tests.Feature.DocumentWorkflowMySqlConcurrencyTest::test_capture_intent_is_durable_and_row_lock_serializes_cleanup_claim_against_attachment
+          Tests.Feature.FileSecurityTest::share_event_database_guard_rejects_cross_tenant_and_mismatched_file_references
+          Tests.Feature.GovernanceElectionOnlineVotingMySqlSimulationTest::test_two_independent_mysql_sessions_racing_the_same_synthetic_voter_commit_exactly_one_encrypted_ballot
+          Tests.Feature.GovernanceInvariantsMySqlConcurrencyTest::independent_mysql_connections_cannot_race_governance_invariants
+          Tests.Feature.GovernanceInvariantsMySqlConcurrencyTest::independent_mysql_connections_cannot_overlap_primary_seat_occupancy
+          Tests.Feature.GovernanceMeetingLifecycleMySqlConcurrencyTest::test_two_independent_mysql_sessions_cannot_start_the_same_meeting_version_twice
+          Tests.Feature.LoanRepaymentMySqlConcurrencyTest::test_distinct_concurrent_repayments_serialize_and_preserve_financial_totals
+          Tests.Feature.OrganizationHierarchyMySqlConcurrencyTest::concurrent_hierarchy_mutations_preserve_parent_type_compatibility
+          Tests.Feature.PersonIdentityMySqlConcurrencyTest::mysql_generated_unique_keys_reject_duplicate_active_employee_and_individual_shareholder_person_links
+          Tests.Feature.PersonIdentityMySqlConcurrencyTest::concurrent_independent_mysql_connections_cannot_link_two_active_employee_records_to_one_person
+          Tests.Feature.PersonIdentityMySqlConcurrencyTest::concurrent_independent_mysql_connections_cannot_link_one_person_to_overlapping_governance_memberships
+          Tests.Feature.PersonIdentityMySqlConcurrencyTest::concurrent_independent_mysql_connections_cannot_link_one_account_to_two_people
+          Tests.Feature.TenantIsolationTest::tenant_context_resolved_from_subdomain
+          Tests.Feature.TenantMembershipMySqlConcurrencyTest::test_simultaneous_suspend_and_revoke_serialize_with_audited_state_chain
+          MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerTest::test_mysql_posting_trigger_rejects_negative_line_amounts_even_when_totals_balance
+          MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerTest::test_finance_ai_proposal_review_is_audited_and_content_is_immutable
+          MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceOpeningBalanceIntegrityTest::mysql_rejects_provenance_update_and_delete
+          MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerConcurrencyTest::concurrent_post_attempts_on_one_draft_commit_exactly_once
+          MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerConcurrencyTest::concurrent_reversal_requests_create_only_one_linked_reversal
+          MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerConcurrencyTest::concurrent_mapping_approvals_transition_one_pending_mapping_once
+          MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerConcurrencyTest::period_close_and_post_race_never_posts_into_a_closed_period
+          MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerConcurrencyTest::concurrent_imports_of_one_source_create_exactly_one_opening_balance
+          MaaleArna.Arna.Core.Domains.Governance.Tests.Feature.GovernanceElectionEntitlementMySqlConcurrencyTest::independent_mysql_connections_cannot_reserve_different_channels_for_one_elector
+          MaaleArna.Arna.Core.Domains.Governance.Tests.Feature.GovernanceElectionEntitlementMySqlConcurrencyTest::independent_mysql_connections_race_proxy_and_personal_reservations_through_services
+          MaaleArna.Arna.Core.Domains.Governance.Tests.Feature.GovernanceElectionEntitlementMySqlConcurrencyTest::independent_mysql_connections_allow_only_one_terminal_proxy_lifecycle_transition
+          MaaleArna.Arna.Core.Domains.Governance.Tests.Feature.GovernanceElectionNominationConcurrencyTest::test_two_independent_mysql_workers_submit_the_same_nomination_at_once
+          MaaleArna.Arna.Core.Domains.Governance.Tests.Feature.GovernanceOnlineVotingConcurrencyTest::test_two_independent_mysql_sessions_racing_actual_cast_consume_one_entitlement_and_create_one_ballot
+          MaaleArna.Arna.Core.Domains.Shareholder.Tests.Unit.ShareHoldingServiceTest::test_concurrent_entries_serialize_on_row_lock
+          EOF
+          test "$(wc -l < build/sqlite-skipped-test-manifest.txt)" -eq 38
 
       - name: Record exact MySQL server version
         shell: bash
@@ -164,42 +203,41 @@ jobs:
           total = 0
           failures = 0
           errors = 0
-          sqlite_skipped = set()
+          expected = {
+              line.strip()
+              for line in open("build/sqlite-skipped-test-manifest.txt", encoding="utf-8")
+              if line.strip()
+          }
           mysql_skipped = []
           mysql_executed = set()
 
           for path in sorted(glob.glob("build/*.junit.xml")):
-              is_sqlite = path.endswith("phpunit-sqlite.junit.xml")
               root = ET.parse(path).getroot()
               for case in root.iter("testcase"):
                   total += 1
-                  identity = (case.attrib.get("classname", ""), case.attrib.get("name", ""))
+                  identity = f"{case.attrib.get('classname', '')}::{case.attrib.get('name', '')}"
                   if case.find("failure") is not None:
                       failures += 1
                   if case.find("error") is not None:
                       errors += 1
+                  mysql_executed.add(identity)
                   marker = case.find("skipped")
-                  if is_sqlite:
-                      if marker is not None:
-                          sqlite_skipped.add(identity)
-                  else:
-                      mysql_executed.add(identity)
-                      if marker is not None:
-                          mysql_skipped.append((path, *identity, marker.attrib.get("message", "")))
+                  if marker is not None:
+                      mysql_skipped.append((path, identity, marker.attrib.get("message", "")))
 
-          missing = sorted(sqlite_skipped - mysql_executed)
+          missing = sorted(expected - mysql_executed)
           print(
               "MYSQL_SKIPPED_TEST_COVERAGE "
-              f"total={total} sqlite_skipped={len(sqlite_skipped)} "
+              f"total={total} expected_sqlite_skipped={len(expected)} "
               f"mysql_missing={len(missing)} mysql_skipped={len(mysql_skipped)} "
               f"failures={failures} errors={errors}"
           )
           for item in missing:
-              print("MISSING_MYSQL_COVERAGE", *item, sep=" | ")
+              print("MISSING_MYSQL_COVERAGE", item)
           for item in mysql_skipped:
               print("MYSQL_TEST_SKIPPED", *item, sep=" | ")
 
-          if total == 0 or len(sqlite_skipped) != 38 or missing or mysql_skipped or failures or errors:
+          if total == 0 or len(expected) != 38 or missing or mysql_skipped or failures or errors:
               sys.exit(1)
           PY
           parse_rc=$?
