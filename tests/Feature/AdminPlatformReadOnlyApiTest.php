@@ -49,6 +49,14 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
         $this->grant($user, 'app.admin.access');
         $this->grant($user, 'platform.overview.read');
 
+        // Other platform applications may be present in the shared test database
+        // from earlier integration fixtures. Assert this endpoint includes the
+        // application created by this test without assuming an empty registry.
+        $existingApplicationCount = PlatformApplication::query()->count();
+        $existingActiveApplicationCount = PlatformApplication::query()
+            ->where('is_active', true)
+            ->count();
+
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $user->tenants()->attach($tenant->id, [
             'joined_at' => now(),
@@ -73,8 +81,8 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
             ->assertJsonPath('data.counts.active_users', 1)
             ->assertJsonPath('data.counts.tenants', 1)
             ->assertJsonPath('data.counts.active_tenants', 1)
-            ->assertJsonPath('data.counts.applications', 1)
-            ->assertJsonPath('data.counts.active_applications', 1)
+            ->assertJsonPath('data.counts.applications', $existingApplicationCount + 1)
+            ->assertJsonPath('data.counts.active_applications', $existingActiveApplicationCount + 1)
             ->assertJsonPath('data.counts.active_memberships', 1)
             ->assertJsonPath('data.counts.permissions', 2);
 
