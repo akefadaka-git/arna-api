@@ -118,7 +118,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
     public function admin_password_recovery_command_can_explicitly_print_a_configured_one_time_reset_url_without_sending_email(): void
     {
         \Illuminate\Support\Facades\Notification::fake();
-        config(['app.url' => 'https://api.maalearna.com.et']);
+        config(['app.url' => 'https://api.maalearna.com.et', 'app.temporary_account_recovery_enabled' => true]);
         $user = User::factory()->create([
             'email' => 'admin@maalearna.com.et',
             'is_active' => true,
@@ -148,7 +148,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
     #[Test]
     public function temporary_recovery_link_requires_an_explicit_https_api_url_and_creates_no_token_when_missing(): void
     {
-        config(['app.url' => null]);
+        config(['app.url' => null, 'app.temporary_account_recovery_enabled' => true]);
         $user = User::factory()->create([
             'email' => 'admin@maalearna.com.et',
             'is_active' => true,
@@ -258,7 +258,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
     #[Test]
     public function renamed_platform_administrator_can_request_its_own_recovery_link_before_first_successful_login(): void
     {
-        config(['app.url' => 'https://api.maalearna.com.et']);
+        config(['app.url' => 'https://api.maalearna.com.et', 'app.temporary_account_recovery_enabled' => true]);
         $admin = User::factory()->create([
             'email' => 'adminarna@gmail.com',
             'is_active' => true,
@@ -305,7 +305,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
     #[Test]
     public function recovery_tokens_for_other_users_are_allowed_after_admin_signs_in_with_new_credentials(): void
     {
-        config(['app.url' => 'https://api.maalearna.com.et']);
+        config(['app.url' => 'https://api.maalearna.com.et', 'app.temporary_account_recovery_enabled' => true]);
         $admin = User::factory()->create([
             'email' => 'adminarna@gmail.com',
             'is_active' => true,
