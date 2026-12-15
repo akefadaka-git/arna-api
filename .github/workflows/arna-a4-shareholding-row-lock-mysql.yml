@@ -1,0 +1,133 @@
+name: ARNA A4 Shareholding Row-Lock MySQL Regression
+
+on:
+  push:
+    branches:
+      - a4/shareholding-row-lock-mysql-20261215
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-a4-shareholding-row-lock-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mysql-row-lock-regression:
+    name: Independent-connection MySQL row-lock regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: arna_ci_root
+          MYSQL_DATABASE: arna_a4_shareholding
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -parna_ci_root"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      TARGET_SHA: 231f6dfba3a2d74e8c16fc122dc0a5289e65c688
+    steps:
+      - name: Checkout verification commit
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Assert exact source ancestry and scoped diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          git merge-base --is-ancestor "$TARGET_SHA" HEAD
+          test "$(git rev-parse "$TARGET_SHA")" = "$TARGET_SHA"
+          git diff --check "$TARGET_SHA"...HEAD
+          printf '%s\n' "$TARGET_SHA" > artifacts-target-sha.txt
+          git diff --name-only "$TARGET_SHA"...HEAD | tee changed-files.txt
+          grep -Fx 'arna_core/src/Domains/Shareholder/Tests/Feature/ShareHoldingRowLockConcurrencyTest.php' changed-files.txt
+          grep -Fx '.github/workflows/arna-a4-shareholding-row-lock-mysql.yml' changed-files.txt
+          test "$(wc -l < changed-files.txt)" -eq 2
+
+      - name: Set up PHP 8.3 with required extensions
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: bcmath, ctype, curl, dom, fileinfo, mbstring, openssl, pcntl, pdo_mysql, tokenizer, xml
+          coverage: none
+          tools: composer:v2
+
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Configure PHPUnit for disposable MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp phpunit.xml phpunit.mysql.xml
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("phpunit.mysql.xml")
+          s = p.read_text()
+          s = s.replace('<env name="DB_CONNECTION"          value="sqlite" force="true"/>',
+                        '<env name="DB_CONNECTION"          value="mysql" force="true"/>')
+          s = s.replace('<env name="DB_DATABASE"            value=":memory:" force="true"/>',
+                        '<env name="DB_DATABASE"            value="arna_a4_shareholding" force="true"/>')
+          anchor = '<env name="DB_DATABASE"            value="arna_a4_shareholding" force="true"/>'
+          extra = '''
+                  <env name="DB_HOST"                value="127.0.0.1" force="true"/>
+                  <env name="DB_PORT"                value="3306" force="true"/>
+                  <env name="DB_USERNAME"            value="root" force="true"/>
+                  <env name="DB_PASSWORD"            value="arna_ci_root" force="true"/>'''
+          if anchor not in s:
+              raise SystemExit("Could not configure the MySQL PHPUnit database.")
+          s = s.replace(anchor, anchor + extra, 1)
+          p.write_text(s)
+          PY
+          mkdir -p artifacts
+          php -r '$x=simplexml_load_file("phpunit.mysql.xml"); if (!$x) { exit(1); }'
+
+      - name: Run migrations on disposable MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .env.example .env
+          APP_KEY='base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=arna_a4_shareholding DB_USERNAME=root DB_PASSWORD=arna_ci_root php artisan migrate --force 2>&1 | tee artifacts/migrations.log
+          mysql -h127.0.0.1 -uroot -parna_ci_root -D arna_a4_shareholding -e "SELECT COUNT(*) AS table_count FROM information_schema.tables WHERE table_schema = DATABASE();" | tee artifacts/mysql-table-inventory.txt
+
+      - name: Execute dedicated concurrency regression and publish JUnit
+        shell: bash
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit -c phpunit.mysql.xml \
+            --filter 'ShareHoldingRowLockConcurrencyTest' \
+            --log-junit artifacts/shareholding-row-lock.junit.xml \
+            2>&1 | tee artifacts/shareholding-row-lock.log
+
+      - name: Capture MySQL and runtime diagnostics
+        if: always()
+        shell: bash
+        run: |
+          {
+            php --version
+            php -m
+            mysql --version
+            mysql -h127.0.0.1 -uroot -parna_ci_root -D arna_a4_shareholding -e "SELECT VERSION() AS mysql_version; SELECT COUNT(*) AS table_count FROM information_schema.tables WHERE table_schema = DATABASE();"
+          } > artifacts/runtime-diagnostics.txt 2>&1 || true
+          git rev-parse HEAD > artifacts/checked-out-sha.txt
+          git status --short > artifacts/worktree-status.txt
+          git diff --check "$TARGET_SHA"...HEAD > artifacts/diff-check.txt 2>&1 || true
+          cp changed-files.txt artifacts/ 2>/dev/null || true
+          cp artifacts-target-sha.txt artifacts/ 2>/dev/null || true
+
+      - name: Upload complete verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-a4-shareholding-row-lock-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 90
