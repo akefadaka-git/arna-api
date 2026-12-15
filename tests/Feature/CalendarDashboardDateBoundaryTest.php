@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\Config;
-use Laravel\\Sanctum\\Sanctum;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantMembership;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\RequestTenantResolver;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Config;
+use Laravel\Sanctum\Sanctum;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
+use MaaleArna\Arna\Core\Tenancy\Services\RequestTenantResolver;
+use Tests\TestCase;
 
 final class CalendarDashboardDateBoundaryTest extends TestCase
 {
@@ -23,9 +23,9 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         Config::set('arna.tenant.isolation_enabled', true);
         Config::set('arna.tenant.context_resolver', RequestTenantResolver::class);
 
-        $zone = new \\DateTimeZone('Africa/Addis_Ababa');
-        $today = (new \\DateTimeImmutable('now', $zone))->format('Y-m-d');
-        $from = (new \\DateTimeImmutable('tomorrow 00:00:00', $zone));
+        $zone = new \DateTimeZone('Africa/Addis_Ababa');
+        $today = (new \DateTimeImmutable('now', $zone))->format('Y-m-d');
+        $from = (new \DateTimeImmutable('tomorrow 00:00:00', $zone));
         $to = $from->modify('+1 day')->setTime(23, 59, 59);
         $fromDate = $from->format('Y-m-d');
 
@@ -75,7 +75,7 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         ]);
 
         $response = $this->withHeader('X-Tenant-ID', (string) $tenant->id)
-            ->getJson('/api/calendar/dashboard?timezone=Africa%2FAddis_Ababa&from='.urlencode($from->format(\\DateTimeInterface::ATOM)).'&to='.urlencode($to->format(\\DateTimeInterface::ATOM)))
+            ->getJson('/api/calendar/dashboard?timezone=Africa%2FAddis_Ababa&from='.urlencode($from->format(\DateTimeInterface::ATOM)).'&to='.urlencode($to->format(\DateTimeInterface::ATOM)))
             ->assertOk();
 
         $this->assertTrue(
