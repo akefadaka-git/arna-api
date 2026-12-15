@@ -1,0 +1,18 @@
+name: ARNA GitHub-native workflow publication probe
+on:
+  push:
+    branches:
+      - ops/workflow-file-permission-probe-20261213
+    paths:
+      - .github/workflows/arna-workflow-file-permission-probe.yml
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm app-originated workflow trigger
+        run: |
+          echo "Workflow file was published by the connected GitHub App."
+          echo "Run ID: ${GITHUB_RUN_ID}"
+          echo "Commit: ${GITHUB_SHA}"
