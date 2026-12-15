@@ -117,7 +117,7 @@ jobs:
             --exclude-group=isolated-finance-mysql \
             --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
 
-      - name: Run focused SSO, application-boundary and Finance acceptance on MySQL
+      - name: Run focused SSO, application-boundary, Calendar date-window and Finance acceptance on MySQL
         shell: bash
         run: |
           set -euo pipefail
@@ -159,6 +159,8 @@ jobs:
             tests/Feature/C09/TenantResolutionTest.php \
             tests/Feature/CorporateSiteLayoutTest.php \
             tests/Feature/CorporateSitePublishingTest.php \
+            tests/Feature/CalendarDashboardDateBoundaryTest.php \
+            tests/Feature/CalendarReminderWindowBoundaryTest.php \
             tests/Unit/FinancePolicyApprovalGateTest.php \
             tests/Feature/ArnaBaselineSeederTest.php \
             tests/Feature/ShareholderSeedNumberInitializationTest.php \
