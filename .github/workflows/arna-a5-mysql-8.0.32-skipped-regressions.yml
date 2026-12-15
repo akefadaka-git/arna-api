@@ -1,0 +1,191 @@
+name: ARNA A5 MySQL 8.0.32 skipped-test coverage
+
+on:
+  push:
+    branches:
+      - a5/production-readiness-hardening-20261215
+
+permissions:
+  contents: read
+
+jobs:
+  mysql-skipped-regressions:
+    name: Execute SQLite-skipped regressions on MySQL 8.0.32
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_a5_mysql_skip_tests
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: false
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: arna_a5_mysql_skip_tests
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: stderr
+    steps:
+      - name: Check out exact pushed SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Assert exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf '%s\n' "$GITHUB_SHA" > target-sha.txt
+
+      - name: Set up PHP 8.3 and MySQL extensions
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          coverage: none
+          ini-file: production
+
+      - name: Validate and install locked Composer dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress
+          composer audit --locked
+
+      - name: Record exact MySQL server version
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -r '$pdo = new PDO("mysql:host=".getenv("DB_HOST").";port=".getenv("DB_PORT").";dbname=".getenv("DB_DATABASE"), getenv("DB_USERNAME"), getenv("DB_PASSWORD")); echo $pdo->query("SELECT VERSION()")->fetchColumn(), PHP_EOL;' | tee mysql-server-version.txt
+          grep -E '^8\.0\.32([-.+]|$)' mysql-server-version.txt
+
+      - name: Run each skipped MySQL-specific test class from a clean schema
+        shell: bash
+        run: |
+          set +e
+          mkdir -p build
+          status=0
+          classes=(
+            DocumentNumberingSchemaTest
+            AdminMonitoringExecutorTest
+            AndroidDeviceSessionMySqlConcurrencyTest
+            ArnaBaselineSeederTest
+            CalendarReservationConcurrencyTest
+            DefaultSeederPrerequisiteTest
+            DividendLifecycleMySqlRegressionTest
+            DocumentWorkflowMySqlConcurrencyTest
+            FileSecurityTest
+            GovernanceElectionOnlineVotingMySqlSimulationTest
+            GovernanceInvariantsMySqlConcurrencyTest
+            GovernanceMeetingLifecycleMySqlConcurrencyTest
+            LoanRepaymentMySqlConcurrencyTest
+            OrganizationHierarchyMySqlConcurrencyTest
+            PersonIdentityMySqlConcurrencyTest
+            TenantIsolationTest
+            TenantMembershipMySqlConcurrencyTest
+            FinanceGeneralLedgerConcurrencyTest
+            FinanceGeneralLedgerTest
+            FinanceOpeningBalanceIntegrityTest
+            GovernanceElectionEntitlementMySqlConcurrencyTest
+            GovernanceElectionNominationConcurrencyTest
+            GovernanceOnlineVotingConcurrencyTest
+            ShareHoldingServiceTest
+          )
+
+          for class in "${classes[@]}"; do
+            echo "::group::${class}"
+            if ! php artisan migrate:fresh --force > "build/${class}.migrate.log" 2>&1; then
+              cat "build/${class}.migrate.log"
+              echo "::error::Fresh MySQL migration failed before ${class}."
+              status=1
+              echo "::endgroup::"
+              continue
+            fi
+
+            vendor/bin/phpunit --filter="${class}" --log-junit="build/${class}.junit.xml" > "build/${class}.log" 2>&1
+            rc=$?
+            cat "build/${class}.log"
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::MySQL regression class ${class} failed with exit code $rc."
+              status=1
+            fi
+            echo "::endgroup::"
+          done
+
+          python3 - <<'PY'
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          total = 0
+          failures = 0
+          errors = 0
+          skipped = []
+          for path in sorted(glob.glob("build/*.junit.xml")):
+              root = ET.parse(path).getroot()
+              for case in root.iter("testcase"):
+                  total += 1
+                  if case.find("failure") is not None:
+                      failures += 1
+                  if case.find("error") is not None:
+                      errors += 1
+                  marker = case.find("skipped")
+                  if marker is not None:
+                      skipped.append((path, case.attrib.get("classname", ""), case.attrib.get("name", ""), marker.attrib.get("message", "")))
+          print(f"MYSQL_SKIPPED_TEST_COVERAGE total={total} failures={failures} errors={errors} skipped={len(skipped)}")
+          for item in skipped:
+              print("SKIPPED", *item, sep=" | ")
+          if total == 0 or failures or errors or skipped:
+              sys.exit(1)
+          PY
+          parse_rc=$?
+          if [ "$parse_rc" -ne 0 ]; then status=1; fi
+          exit "$status"
+
+      - name: Record migration status after final regression
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p build
+          php artisan migrate:status > build/migration-status.txt 2>&1 || true
+          cp target-sha.txt build/target-sha.txt 2>/dev/null || true
+          cp mysql-server-version.txt build/mysql-server-version.txt 2>/dev/null || true
+
+      - name: Assert post-test checkout SHA
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "Post-test checkout SHA verified: $GITHUB_SHA"
+
+      - name: Upload complete MySQL JUnit and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-a5-mysql-8.0.32-skipped-regressions-${{ github.sha }}
+          path: |
+            build/
+            target-sha.txt
+            mysql-server-version.txt
+          if-no-files-found: warn
+          retention-days: 14
