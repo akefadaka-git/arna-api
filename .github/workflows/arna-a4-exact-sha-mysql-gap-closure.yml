@@ -132,8 +132,8 @@ jobs:
               "DB_DATABASE": "arna_a4_gap_verification",
           }
           for name, value in replacements.items():
-              pattern = rf'(<env\\s+name="{name}"\\s+value=")[^"]+("[^>]*/?>)'
-              source, count = re.subn(pattern, rf'\\g<1>{value}\\g<2>', source, count=1)
+              pattern = rf'(<env\s+name="{name}"\s+value=")[^"]+("[^>]*/?>)'
+              source, count = re.subn(pattern, rf'\g<1>{value}\g<2>', source, count=1)
               if count != 1:
                   raise SystemExit(f"Expected one forced {name} entry, found {count}")
           output = Path(".phpunit.mysql.a4.xml")
