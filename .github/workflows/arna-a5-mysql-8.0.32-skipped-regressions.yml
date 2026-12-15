@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: arna-a5-mysql-skipped-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   mysql-skipped-regressions:
     name: Execute SQLite-skipped regressions on MySQL 8.0.32
@@ -70,6 +74,14 @@ jobs:
           composer validate --strict
           composer install --no-interaction --prefer-dist --no-progress
           composer audit --locked
+
+      - name: Run complete PHPUnit regression suite on the pinned SQLite test configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          vendor/bin/phpunit --log-junit=build/phpunit-sqlite.junit.xml > build/phpunit-sqlite.log 2>&1
+          cat build/phpunit-sqlite.log
 
       - name: Record exact MySQL server version
         shell: bash
