@@ -353,26 +353,28 @@ final class LoanApprovalServiceTest extends TestCase
         // check, depending on the exact code path.
         //
         // ------------------------------------------------------------------
-        // FK enforcement — read this before editing.
+        // FK enforcement — use the active database driver's session control.
         // ------------------------------------------------------------------
-        // `loans.loan_product_id` carries an FK to `loan_products.id`.
-        // SQLite rejects any INSERT/UPDATE that would create a dangling
-        // reference. To construct the defect this test exercises, the
-        // single UPDATE that points the loan at a non-existent product
-        // runs with `PRAGMA foreign_keys = OFF`; the pragma is restored
-        // to `ON` immediately after, so every other statement in this
-        // test (and every subsequent test) runs with the FK intact.
-        //
-        // See the class docblock §"Revision history (1.0.3)" item (b).
+        // The test deliberately constructs one dangling product reference so
+        // the service's missing-product guard is exercised. SQLite and MySQL
+        // expose different connection-scoped FK controls; restore enforcement
+        // in finally before the service assertion or any later test executes.
         // ------------------------------------------------------------------
         $loan = $this->makeLoanInState(LoanStatus::UnderReview);
 
-        DB::statement('PRAGMA foreign_keys = OFF');
+        $driver = DB::connection()->getDriverName();
+        [$disableForeignKeys, $enableForeignKeys] = match ($driver) {
+            'sqlite' => ['PRAGMA foreign_keys = OFF', 'PRAGMA foreign_keys = ON'],
+            'mysql' => ['SET FOREIGN_KEY_CHECKS=0', 'SET FOREIGN_KEY_CHECKS=1'],
+            default => throw new LogicException("Unsupported test database driver [{$driver}]."),
+        };
+
+        DB::statement($disableForeignKeys);
         try {
             $loan->loan_product_id = 999999;
             $loan->save();
         } finally {
-            DB::statement('PRAGMA foreign_keys = ON');
+            DB::statement($enableForeignKeys);
         }
 
         $this->expectException(LogicException::class);
