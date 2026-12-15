@@ -12,6 +12,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('finance_dividend_distributions', function (Blueprint $table): void {
+            $table->decimal('eligible_share_quantity', 20, 4)->nullable()->default(null)->change();
+            $table->decimal('withholding_total', 20, 4)->nullable()->default(null)->change();
+            $table->decimal('net_total', 20, 4)->nullable()->default(null)->change();
             // Nullable for pre-A3.1 distributions: null explicitly identifies
             // legacy pro-rata records without inferring a mode from is_historical.
             $table->string('dividend_mode', 32)->nullable();
@@ -42,9 +45,16 @@ return new class extends Migration
     public function down(): void
     {
         if (DB::table('finance_dividend_distribution_items')->whereNull('eligible_share_quantity')
-            ->orWhereNull('withholding_amount')->orWhereNull('net_amount')->exists()) {
-            throw new RuntimeException('Cannot roll back dividend-mode schema while manual historical items contain intentionally unknown values.');
+            ->orWhereNull('withholding_amount')->orWhereNull('net_amount')->exists()
+            || DB::table('finance_dividend_distributions')->whereNull('eligible_share_quantity')
+                ->orWhereNull('withholding_total')->orWhereNull('net_total')->exists()) {
+            throw new RuntimeException('Cannot roll back dividend-mode schema while manual historical records contain intentionally unknown values.');
         }
+        Schema::table('finance_dividend_distributions', function (Blueprint $table): void {
+            $table->decimal('eligible_share_quantity', 20, 4)->nullable(false)->default(0)->change();
+            $table->decimal('withholding_total', 20, 4)->nullable(false)->default(0)->change();
+            $table->decimal('net_total', 20, 4)->nullable(false)->default(0)->change();
+        });
 
         Schema::table('finance_dividend_distribution_items', function (Blueprint $table): void {
             $table->dropConstrainedForeignId('historical_entered_by');
