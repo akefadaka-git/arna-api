@@ -6,7 +6,7 @@ namespace MaaleArna\Arna\Core\Calendar\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Carbon\\CarbonImmutable;
+use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeZone;
 use MaaleArna\Arna\Core\Localization\Calendar\EthiopianCalendar;
@@ -54,7 +54,7 @@ final class CalendarEvent extends Model
             return null;
         }
 
-        return new DateTimeImmutable((string) $value, new DateTimeZone('UTC'));
+        return CarbonImmutable::parse((string) $value, 'UTC');
     }
 
     public function setEndsAtAttribute(mixed $value): void
