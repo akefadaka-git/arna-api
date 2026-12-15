@@ -139,8 +139,15 @@ final class SeederRegistryTest extends TestCase
 
         $this->assertSame('domain_reference', $definitions[ShareClassSeeder::class]['execution_mode']);
         $this->assertSame('controlled_reference', $definitions[ShareClassSeeder::class]['safety_classification']);
+        $this->assertSame('domain_reference', $definitions[LoanProductsSeeder::class]['execution_mode']);
+        $this->assertSame('controlled_reference', $definitions[LoanProductsSeeder::class]['safety_classification']);
+        $this->assertSame([], $definitions[LoanProductsSeeder::class]['tables_written']);
+        $this->assertSame([], $definitions[LoanProductsSeeder::class]['required_migrations']);
+
         $this->assertSame('domain_reference', $definitions[LoanProductRulesPolicySeeder::class]['execution_mode']);
         $this->assertSame('controlled_reference', $definitions[LoanProductRulesPolicySeeder::class]['safety_classification']);
+        $this->assertSame([], $definitions[LoanProductRulesPolicySeeder::class]['tables_written']);
+        $this->assertSame([], $definitions[LoanProductRulesPolicySeeder::class]['required_migrations']);
 
         $this->assertSame('authoritative_initialization', $definitions[\Database\Seeders\CorporateSiteBaselineSeeder::class]['execution_mode']);
         $this->assertSame('reference_only', $definitions[\Database\Seeders\CorporateSiteBaselineSeeder::class]['safety_classification']);
