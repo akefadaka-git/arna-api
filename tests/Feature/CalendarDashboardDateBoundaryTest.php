@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -21,17 +20,16 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected function tearDown(): void
-    {
-        Carbon::setTestNow();
-        parent::tearDown();
-    }
-
     public function test_task_deadlines_exclude_dates_before_the_addis_civil_start_date(): void
     {
-        Carbon::setTestNow('2026-12-14 10:00:00');
         Config::set('arna.tenant.isolation_enabled', true);
         Config::set('arna.tenant.context_resolver', RequestTenantResolver::class);
+
+        $zone = new \DateTimeZone('Africa/Addis_Ababa');
+        $today = (new \DateTimeImmutable('now', $zone))->format('Y-m-d');
+        $from = (new \DateTimeImmutable('tomorrow 00:00:00', $zone));
+        $to = $from->modify('+1 day')->setTime(23, 59, 59);
+        $fromDate = $from->format('Y-m-d');
 
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $actor = User::factory()->create(['is_active' => true]);
@@ -53,16 +51,16 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         app(TenantContextService::class)->setTenantById($tenant->id);
         $beforeWindow = app(TaskService::class)->create($actor, [
             'title' => 'Deadline before local window',
-            'due_on' => '2026-12-14',
+            'due_on' => $today,
         ]);
         $insideWindow = app(TaskService::class)->create($actor, [
             'title' => 'Deadline inside local window',
-            'due_on' => '2026-12-15',
+            'due_on' => $fromDate,
         ]);
 
         Sanctum::actingAs($actor);
         $response = $this->withHeader('X-Tenant-ID', (string) $tenant->id)
-            ->getJson('/api/calendar/dashboard?timezone=Africa%2FAddis_Ababa&from='.urlencode('2026-12-15T00:00:00+03:00').'&to='.urlencode('2026-12-16T23:59:59+03:00'))
+            ->getJson('/api/calendar/dashboard?timezone=Africa%2FAddis_Ababa&from='.urlencode($from->format(\DateTimeInterface::ATOM)).'&to='.urlencode($to->format(\DateTimeInterface::ATOM)))
             ->assertOk();
 
         $deadlineIds = collect($response->json('data.deadlines'))->pluck('id')->map('strval')->all();
