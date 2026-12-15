@@ -1,8 +1,8 @@
 # Election API–App Integration Contract
 
 **Status:** A3 contract baseline; verify against current API routes and tests before each implementation slice.  
-**API baseline:** `5b0b428db4d816fdd848cc3e08dfb33c6fb2abe3`  
-**App baseline:** `036aa684a19829ed9935ec0b9e87cdb4725a645e`  
+**API baseline:** `dfed6d4e7c97e1913f6b374bdec39d0f56fd8681`  
+**App baseline:** `de04b2836080d8385a8d67da431b6e0d1d2b7b20`  
 **Change class:** Documentation only.
 
 ## Architecture and ownership
@@ -68,3 +68,12 @@ Do not copy endpoint paths from PR #149 or #168 without re-verifying them agains
 ## Deployment boundary
 
 This contract and its documentation do not authorize production deployment, migrations, seed operations, production election activation or the use of synthetic voting functionality in production.
+
+
+## A3.1 current-main reconciliation
+
+The verified API/App baselines are API `dfed6d4e7c97e1913f6b374bdec39d0f56fd8681` and App `de04b2836080d8385a8d67da431b6e0d1d2b7b20`. App candidate administration #188, self-service #189 and objections/appeals #190 are merged, as are API #302–#304. The old statements that those workflows remain unimplemented are superseded by the current route/controller/service and App implementation matrix in `A3-UI-API-CONTRACT-MATRIX.md`.
+
+Authority evidence routes use `governance.election.manage` for recording, `governance.election.authority.review` for review, and `governance.election.authority.verify` for verification. Lifecycle transitions require route-level `governance.election.manage` plus the action-specific service permission. Permission definitions do not imply role grants.
+
+E3.1 App integration is limited to these verified contracts. No new permission slug or production voting route is introduced.
