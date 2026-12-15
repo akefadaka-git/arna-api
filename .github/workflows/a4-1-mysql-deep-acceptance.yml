@@ -58,7 +58,8 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           php -v
-          mysql -h127.0.0.1 -uroot -proot -N -e "SELECT VERSION(), @@global.innodb_redo_log_capacity;"
+          mysql -h127.0.0.1 -uroot -proot -e "SET GLOBAL innodb_redo_log_capacity=1073741824;"
+          mysql -h127.0.0.1 -uroot -proot -N -e "SELECT VERSION(), CONCAT('innodb_redo_log_capacity_bytes=',@@global.innodb_redo_log_capacity), CONCAT('innodb_flush_log_at_trx_commit=',@@global.innodb_flush_log_at_trx_commit), CONCAT('sync_binlog=',@@global.sync_binlog);"
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
@@ -147,6 +148,11 @@ jobs:
       MAIL_MAILER: array
       LOG_CHANNEL: stderr
       ARNA_RUN_MYSQL_CONCURRENCY: "1"
+      ARNA_MYSQL_HOST: 127.0.0.1
+      ARNA_MYSQL_PORT: "3306"
+      ARNA_MYSQL_DATABASE: arna_a4_1_concurrency_ci
+      ARNA_MYSQL_USERNAME: root
+      ARNA_MYSQL_PASSWORD: root
       TARGET_SHA: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
@@ -176,6 +182,8 @@ jobs:
           if (c,d)!=(1,1): raise SystemExit("Could not pin PHPUnit to disposable MySQL.")
           Path(".phpunit.mysql.a4-1.xml").write_text(source)
           PY
+          mysql --protocol=tcp -h127.0.0.1 -uroot -proot -e "SET GLOBAL innodb_redo_log_capacity=1073741824;"
+          mysql --protocol=tcp -h127.0.0.1 -uroot -proot -N -e "SELECT CONCAT('innodb_redo_log_capacity_bytes=',@@global.innodb_redo_log_capacity),CONCAT('innodb_flush_log_at_trx_commit=',@@global.innodb_flush_log_at_trx_commit),CONCAT('sync_binlog=',@@global.sync_binlog);"
           php artisan migrate:fresh --force
           php -r 'require "vendor/autoload.php"; $app=require "bootstrap/app.php"; $kernel=$app->make(Illuminate\Contracts\Console\Kernel::class); $kernel->bootstrap(); $driver=$app["db"]->connection()->getDriverName(); echo "default_database_driver=$driver\n"; if ($driver !== "mysql" || !function_exists("pcntl_fork")) exit(1);'
       - name: Execute all previously omitted MySQL concurrency classes
