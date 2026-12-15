@@ -1,4 +1,5 @@
 name: ARNA A4.1 MySQL concurrency and ShareHolding acceptance
+run-name: ARNA A4.1 remediation acceptance — ${{ github.sha }}
 
 on:
   push:
