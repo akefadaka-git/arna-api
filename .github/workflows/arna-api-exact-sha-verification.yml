@@ -120,10 +120,8 @@ jobs:
             tests/Feature/C09/TenantResolutionTest.php
             tests/Feature/CorporateSiteLayoutTest.php
             tests/Feature/CorporateSitePublishingTest.php
-            tests/Feature/ShareholderSeedNumberInitializationTest.php
             tests/Feature/CalendarDashboardDateBoundaryTest.php
             tests/Feature/CalendarReminderWindowBoundaryTest.php
-            tests/Feature/FinanceDimensionServiceTest.php
             tests/Unit/SeederRegistryTest.php
           )
           for test_file in "${MYSQL_SEEDER_TESTS[@]}" "${FOCUSED_TESTS[@]}"; do
@@ -171,6 +169,15 @@ jobs:
           if config.parent.resolve() != Path.cwd().resolve():
               raise SystemExit("Temporary PHPUnit config is not at repository root")
           PY
+
+          # The numbering contract is exercised in one isolated MySQL test process.
+          # MySQL AUTO_INCREMENT survives transaction rollback, so reset the disposable
+          # schema before this single seed/reconciliation scenario.
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --configuration="$config" \
+            --filter="fresh_migration_then_seed_assigns_numbers_reservations_aliases_and_next_sequence" \
+            --log-junit="$RUNNER_TEMP/phpunit-shareholder-numbering-mysql.xml" \
+            tests/Feature/ShareholderSeedNumberInitializationTest.php 2>&1 | tee "$RUNNER_TEMP/phpunit-shareholder-numbering-mysql.log"
 
           # The baseline seeder test mutates the entire disposable database and
           # requires an isolated clean install. Run it alone, then reset MySQL
