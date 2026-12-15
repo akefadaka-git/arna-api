@@ -10,7 +10,11 @@ on:
       - ".github/workflows/arna-dividend-lifecycle-mysql.yml"
       - "arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php"
       - "arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php"
+      - "arna_core/src/Domains/Finance/Http/Controllers/AnnualDividendDistributionController.php"
+      - "arna_core/src/Domains/Finance/Models/DividendDistribution*.php"
+      - "arna_core/src/Domains/Finance/Routes/api.php"
       - "arna_core/src/Domains/Finance/Database/Migrations/*dividend*"
+      - "arna_core/src/Domains/Finance/Tests/Feature/Dividend*Test.php"
       - "tests/Feature/DividendLifecycleMySqlRegressionTest.php"
       - "composer.json"
       - "composer.lock"
@@ -89,16 +93,31 @@ jobs:
       - name: Install exact locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
-      - name: Lint dividend services and regression tests
+      - name: Lint dividend modes, services, routes and regression tests
         run: |
           php -l arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php
           php -l arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php
+          php -l arna_core/src/Domains/Finance/Http/Controllers/AnnualDividendDistributionController.php
+          php -l arna_core/src/Domains/Finance/Models/DividendDistribution.php
+          php -l arna_core/src/Domains/Finance/Models/DividendDistributionItem.php
+          php -l arna_core/src/Domains/Finance/Routes/api.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/DividendModeTest.php
           php -l tests/Feature/DividendLifecycleMySqlRegressionTest.php
 
       - name: Run every migration on fresh disposable MySQL
         run: php artisan migrate --force -vvv
 
-      - name: Run cancellation, posting and MySQL lock-order regressions
+      - name: Run dividend mode, accounting, payment, tax and reinvestment regressions
         env:
           ARNA_RUN_MYSQL_CONCURRENCY: "1"
-        run: php artisan test --compact tests/Feature/DividendLifecycleMySqlRegressionTest.php
+        run: |
+          php artisan test --compact \
+            arna_core/src/Domains/Finance/Tests/Feature/DividendModeTest.php \
+            arna_core/src/Domains/Finance/Tests/Feature/DividendCancellationTest.php \
+            arna_core/src/Domains/Finance/Tests/Feature/DividendDistributionAccountingTest.php \
+            arna_core/src/Domains/Finance/Tests/Feature/DividendPaymentServiceTest.php \
+            arna_core/src/Domains/Finance/Tests/Feature/DividendReinvestmentJournalTest.php \
+            arna_core/src/Domains/Finance/Tests/Feature/DividendShareClassWeightTest.php \
+            arna_core/src/Domains/Finance/Tests/Feature/DividendTaxComplianceTest.php \
+            arna_core/src/Domains/Finance/Tests/Feature/DividendTaxRemittanceServiceTest.php \
+            tests/Feature/DividendLifecycleMySqlRegressionTest.php
