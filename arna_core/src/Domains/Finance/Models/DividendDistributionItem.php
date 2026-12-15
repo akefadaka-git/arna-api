@@ -25,6 +25,11 @@ final class DividendDistributionItem extends Model
         'payable_id' => 'integer',
         'tax_assessment_id' => 'integer',
         'tax_rate_bps' => 'integer',
+        'historical_original_gross_amount' => 'decimal:4',
+        'historical_dividend_per_share_rate' => 'decimal:4',
+        'historical_entered_by' => 'integer',
+        'historical_approved_by' => 'integer',
+        'historical_approved_at' => 'datetime',
     ];
 
     public function distribution(): BelongsTo
