@@ -94,6 +94,7 @@ final class DividendModeTest extends TestCase
             'eligibility_date_evidence_reference' => 'GA-ELIGIBILITY-DATE-2019',
         ]);
 
+        DB::table('shareholders')->where('id', $shareholders[0])->update(['is_active' => false]);
         $holdingId = (int) DB::table('share_holdings')->insertGetId([
             'shareholder_id' => $shareholders[0], 'share_class_id' => $classId,
             'current_quantity' => '100.0000', 'created_at' => now(), 'updated_at' => now(),
