@@ -53,8 +53,15 @@ final class AdminUserSeeder extends Seeder
          * as the `assignedBy` value for the platform administrator's
          * role attachment below.
          */
-        $superAdmin = $this->upsert(BootstrapUsers::SUPER_ADMIN, $tenant);
-        $admin      = $this->upsert(BootstrapUsers::PLATFORM_ADMIN, $tenant);
+        $superAdminDefinition = $this->configuredDefinition(BootstrapUsers::SUPER_ADMIN, 'super_admin');
+        $platformAdminDefinition = $this->configuredDefinition(BootstrapUsers::PLATFORM_ADMIN, 'platform_admin');
+
+        if (strcasecmp($superAdminDefinition['email'], $platformAdminDefinition['email']) === 0) {
+            throw new RuntimeException('ARNA bootstrap super-administrator and platform-administrator mailboxes must be different.');
+        }
+
+        $superAdmin = $this->upsert($superAdminDefinition, $tenant);
+        $admin = $this->upsert($platformAdminDefinition, $tenant);
 
         /*
          * Attach both admins to the tenant and to their roles. The
@@ -168,6 +175,27 @@ final class AdminUserSeeder extends Seeder
         }
 
         $this->seed($tenant, $roles);
+    }
+
+    /**
+     * Resolve and validate the owner-configured mailbox for a bootstrap account.
+     *
+     * @param array<string, mixed> $definition
+     * @return array<string, mixed>
+     */
+    private function configuredDefinition(array $definition, string $key): array
+    {
+        $email = trim((string) config("app.bootstrap_admin_emails.{$key}", $definition['email']));
+
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new RuntimeException(
+                "ARNA bootstrap {$key} email must be configured as a valid, monitored mailbox before first-install seeding."
+            );
+        }
+
+        $definition['email'] = $email;
+
+        return $definition;
     }
 
     /**
