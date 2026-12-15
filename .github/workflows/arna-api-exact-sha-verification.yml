@@ -122,6 +122,7 @@ jobs:
             test -f "$test_file" || { echo "::error::Required focused acceptance test missing: $test_file"; exit 1; }
             echo "present: $test_file"
           done
+          echo "focused_acceptance_inventory=verified" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run complete PHPUnit suite
         shell: bash
