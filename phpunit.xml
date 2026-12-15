@@ -292,7 +292,7 @@
             at stderr to reinstate the previous behaviour.
             ================================================================
         -->
-        <env name="LOG_CHANNEL"            value="null"/>
+        <env name="LOG_CHANNEL"            value="stderr"/>
 
     </php>
 
