@@ -880,6 +880,7 @@ final class GovernanceElectionLifecycleTest extends TestCase
         ]);
         $user->tenants()->attach($tenant->id, ['joined_at' => now()]);
         foreach ([
+            'app.governance.access',
             'governance.election.view',
             'governance.election.manage',
             'governance.election.authority.review',
