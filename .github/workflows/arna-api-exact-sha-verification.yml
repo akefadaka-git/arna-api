@@ -107,6 +107,22 @@ jobs:
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
           php artisan key:generate --force
 
+      - name: Verify focused acceptance test paths exist
+        shell: bash
+        run: |
+          set -euo pipefail
+          for test_file in \
+            tests/Feature/FirstPartySsoCookieTest.php \
+            tests/Feature/ApplicationAccessRouteBoundaryTest.php \
+            tests/Feature/C09/TenantResolutionTest.php \
+            tests/Feature/CorporateSiteLayoutTest.php \
+            tests/Feature/CorporateSitePublishingTest.php \
+            tests/Feature/CalendarDashboardDateBoundaryTest.php \
+            tests/Feature/CalendarReminderWindowBoundaryTest.php; do
+            test -f "$test_file" || { echo "::error::Required focused acceptance test missing: $test_file"; exit 1; }
+            echo "present: $test_file"
+          done
+
       - name: Run complete PHPUnit suite
         shell: bash
         run: |
