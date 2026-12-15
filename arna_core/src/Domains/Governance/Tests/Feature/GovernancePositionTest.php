@@ -327,6 +327,7 @@ final class GovernancePositionTest extends TestCase
             $managePermission->id,
         ]);
         $this->admin->load('permissions');
+        $this->grantGovernanceApplicationAccess($this->admin);
 
         // ---------------------------------------------------------------------
         // Plain user — member of tenantA, no governance permissions.
@@ -342,6 +343,7 @@ final class GovernancePositionTest extends TestCase
         ]);
 
         $this->plainUser->tenants()->attach($this->tenantA->id, ['joined_at' => now()]);
+        $this->grantGovernanceApplicationAccess($this->plainUser);
 
         // ---------------------------------------------------------------------
         // Bodies — two in tenantA, one in tenantB.
@@ -1073,6 +1075,11 @@ final class GovernancePositionTest extends TestCase
      * @param  string $label
      * @return Permission
      */
+    private function grantGovernanceApplicationAccess(User $user): void
+    {
+        $this->grantApplicationAccess($user, 'governance');
+    }
+
     private function createGovernancePermission(string $slug, string $label): Permission
     {
         return Permission::create([

@@ -20,12 +20,14 @@ on:
       - "composer.lock"
       - "phpunit.xml"
       - ".github/workflows/arna-d08-task-management.yml"
+      - ".github/workflows/arna-api-exact-sha-verification.yml"
   push:
     branches:
       - main
       - feat/finance-phase01-foundation
       - feat/files-management-api-a3.2
       - feat/calendar-dashboard-a3-1-api
+      - fix/authorization-matrix-release-*
     paths:
       - ".github/workflows/full-phpunit.yml"
       - ".github/workflows/arna-d08-task-management.yml"

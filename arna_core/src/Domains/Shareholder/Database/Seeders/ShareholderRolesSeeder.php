@@ -453,7 +453,7 @@ final class ShareholderRolesSeeder extends Seeder
         // ---------------------------------------------------------------------
         // 5. Sync the composite set.
         // ---------------------------------------------------------------------
-        $role->permissions()->sync($composite);
+        $role->syncPermissions($composite);
     }
 
     /**

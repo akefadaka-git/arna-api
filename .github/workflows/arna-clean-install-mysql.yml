@@ -15,12 +15,13 @@ name: ARNA clean-install MySQL verification
 
 on:
   push:
-    branches: [main, integration/**, feat/a3-2-baseline-orchestration, feat/files-management-api-a3.2, feat/calendar-dashboard-a3-1-api]
+    branches: [main, integration/**, feat/a3-2-baseline-orchestration, feat/files-management-api-a3.2, feat/calendar-dashboard-a3-1-api, fix/authorization-matrix-release-*]
   pull_request:
     # Include active stacked implementation bases so exact-head MySQL gates run on their PRs.
     branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry]
     paths:
       - ".github/workflows/arna-clean-install-mysql.yml"
+      - ".github/workflows/arna-api-exact-sha-verification.yml"
       - ".github/workflows/arna-a4-synthetic-backup-restore.yml"
       - "bootstrap/app.php"
       - "arna_core/src/Exceptions/ErrorCodeRegistry.php"

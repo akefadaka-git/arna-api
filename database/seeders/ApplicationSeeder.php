@@ -15,7 +15,7 @@ use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 final class ApplicationSeeder extends Seeder
 {
     /**
-     * Upsert the seven applications and return the map of persisted
+     * Upsert the eight applications and return the map of persisted
      * models, keyed by slug.
      *
      * Idempotent: running repeatedly against a database that already

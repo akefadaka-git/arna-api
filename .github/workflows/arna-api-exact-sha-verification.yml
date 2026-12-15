@@ -12,6 +12,7 @@ on:
     branches:
       - feat/unified-platform-a1-a5
       - feat/calendar-dashboard-a3-1-api
+      - fix/authorization-matrix-release-*
       - fix/calendar-a4-evidence-remediation
 
 permissions:
@@ -115,13 +116,15 @@ jobs:
           )
           FOCUSED_TESTS=(
             tests/Feature/FirstPartySsoCookieTest.php
-            tests/Feature/ApplicationAccessRouteBoundaryTest.php
+            tests/Feature/ApplicationAccessMatrixTest.php
             tests/Feature/C09/TenantResolutionTest.php
             tests/Feature/CorporateSiteLayoutTest.php
             tests/Feature/CorporateSitePublishingTest.php
+            tests/Feature/ShareholderSeedNumberInitializationTest.php
             tests/Feature/CalendarDashboardDateBoundaryTest.php
             tests/Feature/CalendarReminderWindowBoundaryTest.php
             tests/Feature/FinanceDimensionServiceTest.php
+            tests/Unit/FinancePolicyApprovalGateTest.php
             tests/Unit/SeederRegistryTest.php
           )
           for test_file in "${MYSQL_SEEDER_TESTS[@]}" "${FOCUSED_TESTS[@]}"; do

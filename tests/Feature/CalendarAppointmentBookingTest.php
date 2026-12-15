@@ -46,6 +46,7 @@ final class CalendarAppointmentBookingTest extends TestCase
     {
         $user = User::factory()->create(['is_active' => true]);
         $user->tenants()->attach($tenant->id, ['status' => 'active']);
+        $this->grantApplicationAccess($user, 'calendar');
 
         return $user;
     }
