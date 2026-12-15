@@ -3,6 +3,7 @@ name: ARNA exact-SHA MySQL 8.0.32 compatibility
 on:
   push:
     branches:
+      - main
       - verify/mysql-8-0-32-b319c27f
 
 permissions:
