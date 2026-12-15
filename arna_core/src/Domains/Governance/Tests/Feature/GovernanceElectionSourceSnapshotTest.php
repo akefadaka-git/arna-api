@@ -380,6 +380,10 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         self::assertSame($snapshot['source_digest'], $reconciled['register']['reconciled_source_digest']);
         self::assertDatabaseCount('governance_election_voter_register_events', 2);
 
+        $details = $service->get((int) $tenant->id, $electionId, (int) $register['id'], $approver);
+        self::assertTrue($details['event_chain_valid']);
+        self::assertCount(2, $details['events']);
+
         try {
             $service->assertApprovalBlocked((int) $tenant->id, $electionId, (int) $register['id'], $approver);
             self::fail('Approval must remain blocked until holder-level legal adjudication is implemented.');
