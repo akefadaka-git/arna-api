@@ -127,6 +127,7 @@ jobs:
           mkdir -p storage/logs
           test_files=(
             "tests/Unit/TenantContextServiceTest.php"
+            "tests/Feature/ProductionReadinessConfigurationTest.php"
             "tests/Feature/CalendarAppointmentBookingTest.php"
             "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
             "tests/Feature/DocumentsWorkflowAuthorizationCatalogueTest.php"
