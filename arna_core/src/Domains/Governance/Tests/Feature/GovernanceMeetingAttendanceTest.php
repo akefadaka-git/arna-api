@@ -1586,6 +1586,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         if (! $user->permissions()->whereKey($appPermission->id)->exists()) {
             $user->permissions()->attach($appPermission->id, ['assigned_at' => now()]);
         }
+        $this->grantApplicationAccess($user, 'governance');
 
         return $user;
     }
