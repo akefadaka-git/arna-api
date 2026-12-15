@@ -108,7 +108,7 @@ jobs:
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
           php artisan key:generate --force
 
-      - name: Verify focused acceptance test inventory
+      - name: Preflight and run focused SSO, application-boundary, Calendar date-window and Finance acceptance on MySQL
         shell: bash
         run: |
           set -euo pipefail
@@ -130,28 +130,11 @@ jobs:
             echo "present: $test_file"
           done
           printf 'focused_acceptance_test=' >> "$GITHUB_STEP_SUMMARY"
-          printf '%s\n' "${FOCUSED_TESTS[@]}" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\\n' "${FOCUSED_TESTS[@]}" >> "$GITHUB_STEP_SUMMARY"
           echo "focused_acceptance_inventory=verified" >> "$GITHUB_STEP_SUMMARY"
           echo "focused_acceptance_target_sha=$TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "independent_review_required=true" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Run focused SSO, application-boundary, Calendar date-window and Finance acceptance on MySQL
-        shell: bash
-        run: |
-          set -euo pipefail
-          FOCUSED_TESTS=(
-            tests/Feature/FirstPartySsoCookieTest.php
-            tests/Feature/ApplicationAccessRouteBoundaryTest.php
-            tests/Feature/C09/TenantResolutionTest.php
-            tests/Feature/CorporateSiteLayoutTest.php
-            tests/Feature/CorporateSitePublishingTest.php
-            tests/Feature/CalendarDashboardDateBoundaryTest.php
-            tests/Feature/CalendarReminderWindowBoundaryTest.php
-            tests/Feature/FinanceDimensionServiceTest.php
-            tests/Feature/ArnaBaselineSeederTest.php
-            tests/Feature/ShareholderSeedNumberInitializationTest.php
-            tests/Unit/SeederRegistryTest.php
-          )
+          php artisan migrate:fresh --force
           php artisan migrate:fresh --force
           config=".phpunit.mysql.ci.xml"
           trap 'rm -f "$config"' EXIT
@@ -185,6 +168,7 @@ jobs:
               raise SystemExit("Temporary PHPUnit config is not at repository root")
           PY
           php artisan test --configuration="$config" --compact "${FOCUSED_TESTS[@]}" 2>&1 | tee "$RUNNER_TEMP/phpunit-focused-mysql.log"
+
 
       - name: Run complete PHPUnit suite
         shell: bash
