@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - feat/unified-platform-a1-a5
+      - feat/calendar-dashboard-a3-1-api
     paths:
       - .github/workflows/arna-api-exact-sha-verification.yml
 
@@ -18,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-api-exact-sha-${{ inputs.target_sha || 'e4a48b79700b5a168eea0bdedabeaa0f2ff8166b' }}
+  group: arna-api-exact-sha-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -53,7 +54,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      TARGET_SHA: ${{ inputs.target_sha || 'e4a48b79700b5a168eea0bdedabeaa0f2ff8166b' }}
+      TARGET_SHA: ${{ inputs.target_sha || github.sha }}
     steps:
       - name: Validate target SHA before checkout
         shell: bash
