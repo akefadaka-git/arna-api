@@ -255,6 +255,11 @@ final class CorporateSiteLayoutController extends Controller
         $theme = $config['theme'];
         abort_unless(is_bool($header['sticky'] ?? null) && is_bool($header['show_brand'] ?? null), 422, 'Header flags must be boolean.');
         abort_unless(is_bool($header['show_locale_switcher'] ?? null) && is_bool($header['show_search'] ?? null), 422, 'Header flags must be boolean.');
+        if (($header['show_search'] ?? false) === true) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'config.header.show_search' => 'Public header search is not supported until a public search service is available.',
+            ]);
+        }
         abort_unless(is_array($header['navigation'] ?? null) && count($header['navigation']) <= 20, 422, 'Header navigation is invalid.');
         abort_unless(is_bool($sidebar['enabled'] ?? null), 422, 'Sidebar enabled must be boolean.');
         abort_unless(in_array($sidebar['position'] ?? null, ['start', 'end'], true), 422, 'Sidebar position is invalid.');
