@@ -5,6 +5,8 @@ namespace Tests;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Auth\Services\AdaptiveStepUpContext;
 
 abstract class TestCase extends BaseTestCase
@@ -25,6 +27,55 @@ abstract class TestCase extends BaseTestCase
     }
 
     private ?int $nextStepUpFixtureTenantId = null;
+
+    /**
+     * Give an API test actor the application-entry capability independently
+     * of the domain/page permissions under test. Register the application
+     * fixture too, because AuthorizationService rejects unregistered apps.
+     */
+    protected function grantApplicationAccess(User $user, string $applicationSlug): void
+    {
+        $application = PlatformApplication::query()->firstOrCreate(
+            ['slug' => $applicationSlug],
+            [
+                'name_am' => $applicationSlug,
+                'name_en' => ucfirst($applicationSlug),
+                'domain' => $applicationSlug . '.example.test',
+                'is_active' => true,
+                'is_frontend_ready' => true,
+                'display_order' => 100,
+            ],
+        );
+
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'app.' . $applicationSlug . '.access'],
+            [
+                'name_am' => 'Access ' . ucfirst($applicationSlug),
+                'name_en' => 'Access ' . ucfirst($applicationSlug),
+                'category' => 'app_access',
+                'scope' => 'application',
+                'tenant_id' => null,
+                'application_id' => $application->id,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+
+        if ($permission->application_id !== $application->id) {
+            $permission->forceFill([
+                'scope' => 'application',
+                'tenant_id' => null,
+                'application_id' => $application->id,
+            ])->save();
+        }
+
+        $user->permissions()->syncWithoutDetaching([
+            $permission->id => [
+                'assigned_at' => now(),
+                'assigned_by' => $user->id,
+            ],
+        ]);
+    }
 
     public function postJson($uri, array $data = [], array $headers = [], $options = 0)
     {

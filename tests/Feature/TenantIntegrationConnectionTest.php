@@ -62,7 +62,6 @@ final class TenantIntegrationConnectionTest extends TestCase
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true]);
         $user->tenants()->attach($tenant->id);
-        $this->grant($user, 'app.admin.access', 'application', null);
         $this->grant($user, 'integration.connection.view', 'tenant', $tenant->id);
         $integrationId = $this->activeIntegration();
 
@@ -97,7 +96,6 @@ final class TenantIntegrationConnectionTest extends TestCase
         $tenantB = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true]);
         $user->tenants()->attach([$tenantA->id, $tenantB->id]);
-        $this->grant($user, 'app.admin.access', 'application', null);
         foreach ([$tenantA, $tenantB] as $tenant) {
             $this->grant($user, 'integration.connection.view', 'tenant', $tenant->id);
             $this->grant($user, 'integration.connection.manage', 'tenant', $tenant->id);

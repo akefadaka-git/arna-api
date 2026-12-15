@@ -173,37 +173,37 @@ Route::name('api.governance.')->group(static function (): void {
 
     // P1.3-B3 — audited, position-scoped authority grants.
     Route::get('/authority-grants', [GovernanceAuthorityGrantController::class, 'index'])
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('authority-grants.index');
     Route::post('/authority-grants', [GovernanceAuthorityGrantController::class, 'store'])
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('authority-grants.store');
     Route::delete('/authority-grants/{governanceAuthorityGrant}', [GovernanceAuthorityGrantController::class, 'destroy'])
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->whereNumber('governanceAuthorityGrant')
         ->name('authority-grants.destroy');
 
     // P1.3-B1 — explicit seat occupancy and bounded acting assignments.
     Route::get('/seats', [GovernanceSeatController::class, 'index'])
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('seats.index');
     Route::post('/seats', [GovernanceSeatController::class, 'store'])
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('seats.store');
     Route::post('/seats/{governanceSeat}/occupancies', [GovernanceSeatController::class, 'occupy'])
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->whereNumber('governanceSeat')
         ->name('seats.occupancies.store');
     Route::patch('/occupancies/{governanceSeatOccupancy}/end', [GovernanceSeatController::class, 'endOccupancy'])
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->whereNumber('governanceSeatOccupancy')
         ->name('occupancies.end');
     Route::post('/seats/{governanceSeat}/acting-assignments', [GovernanceSeatController::class, 'assignActing'])
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->whereNumber('governanceSeat')
         ->name('seats.acting-assignments.store');
     Route::delete('/acting-assignments/{governanceActingAssignment}', [GovernanceSeatController::class, 'revokeActing'])
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->whereNumber('governanceActingAssignment')
         ->name('acting-assignments.destroy');
 
@@ -218,7 +218,7 @@ Route::name('api.governance.')->group(static function (): void {
     // =========================================================================
 
     Route::get('/ping', [GovernancePingController::class, 'show'])
-        ->middleware('auth.permission:governance.view')
+        ->middleware('auth.permission:permission,governance.view')
         ->name('ping');
 
     // =========================================================================
@@ -226,9 +226,11 @@ Route::name('api.governance.')->group(static function (): void {
     // =========================================================================
 
     Route::get('/bodies', [GovernanceBodyController::class, 'index'])
+        ->middleware('auth.permission:permission,governance.body.view')
         ->name('bodies.index');
 
     Route::post('/bodies', [GovernanceBodyController::class, 'store'])
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('bodies.store');
 
     Route::get('/bodies/{governanceBody}', [GovernanceBodyController::class, 'show'])
@@ -245,10 +247,12 @@ Route::name('api.governance.')->group(static function (): void {
 
     Route::get('/bodies/{governanceBody}/positions', [GovernancePositionController::class, 'index'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.view')
         ->name('positions.index');
 
     Route::post('/bodies/{governanceBody}/positions', [GovernancePositionController::class, 'store'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('positions.store');
 
     Route::get('/positions/{governancePosition}', [GovernancePositionController::class, 'show'])
@@ -265,10 +269,12 @@ Route::name('api.governance.')->group(static function (): void {
 
     Route::get('/bodies/{governanceBody}/terms', [GovernanceTermController::class, 'index'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.view')
         ->name('terms.index');
 
     Route::post('/bodies/{governanceBody}/terms', [GovernanceTermController::class, 'store'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('terms.store');
 
     Route::get('/terms/{governanceTerm}', [GovernanceTermController::class, 'show'])
@@ -305,10 +311,12 @@ Route::name('api.governance.')->group(static function (): void {
 
     Route::get('/bodies/{governanceBody}/appointments', [GovernanceAppointmentController::class, 'index'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.view')
         ->name('appointments.index');
 
     Route::post('/bodies/{governanceBody}/appointments', [GovernanceAppointmentController::class, 'store'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('appointments.store');
 
     Route::get('/appointments/{governanceAppointment}', [GovernanceAppointmentController::class, 'show'])
@@ -344,10 +352,12 @@ Route::name('api.governance.')->group(static function (): void {
 
     Route::get('/bodies/{governanceBody}/memberships', [GovernanceMembershipController::class, 'index'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.view')
         ->name('memberships.index');
 
     Route::post('/bodies/{governanceBody}/memberships', [GovernanceMembershipController::class, 'store'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('memberships.store');
 
     Route::get('/memberships/{governanceMembership}', [GovernanceMembershipController::class, 'show'])
@@ -362,171 +372,171 @@ Route::name('api.governance.')->group(static function (): void {
     // A3.1 — version-checked canonical meeting lifecycle transitions.
     Route::post('/meetings/{meeting}/start', [GovernanceMeetingLifecycleController::class, 'start'])
         ->whereNumber('meeting')
-        ->middleware('auth.permission:governance.meeting.manage')
+        ->middleware('auth.permission:permission,governance.meeting.manage')
         ->name('meetings.lifecycle.start');
     Route::post('/meetings/{meeting}/adjourn', [GovernanceMeetingLifecycleController::class, 'adjourn'])
         ->whereNumber('meeting')
-        ->middleware('auth.permission:governance.meeting.manage')
+        ->middleware('auth.permission:permission,governance.meeting.manage')
         ->name('meetings.lifecycle.adjourn');
     Route::post('/meetings/{meeting}/resume', [GovernanceMeetingLifecycleController::class, 'resume'])
         ->whereNumber('meeting')
-        ->middleware('auth.permission:governance.meeting.manage')
+        ->middleware('auth.permission:permission,governance.meeting.manage')
         ->name('meetings.lifecycle.resume');
     Route::post('/meetings/{meeting}/complete', [GovernanceMeetingLifecycleController::class, 'complete'])
         ->whereNumber('meeting')
-        ->middleware('auth.permission:governance.meeting.manage')
+        ->middleware('auth.permission:permission,governance.meeting.manage')
         ->name('meetings.lifecycle.complete');
     Route::post('/meetings/{meeting}/cancel', [GovernanceMeetingLifecycleController::class, 'cancel'])
         ->whereNumber('meeting')
-        ->middleware('auth.permission:governance.meeting.manage')
+        ->middleware('auth.permission:permission,governance.meeting.manage')
         ->name('meetings.lifecycle.cancel');
 
     // G5 A3 — meeting attendance, proxies, penalties and Finance settlement requests.
     Route::get('/meetings', [GovernanceMeetingAttendanceController::class, 'index'])
-        ->middleware('auth.permission:governance.meeting.view')
+        ->middleware('auth.permission:permission,governance.meeting.view')
         ->name('meetings.index');
     Route::post('/meetings', [GovernanceMeetingAttendanceController::class, 'store'])
-        ->middleware('auth.permission:governance.meeting.create')
+        ->middleware('auth.permission:permission,governance.meeting.create')
         ->name('meetings.store');
     Route::get('/meetings/{meeting}', [GovernanceMeetingAttendanceController::class, 'show'])
         ->whereNumber('meeting')
-        ->middleware('auth.permission:governance.meeting.view')
+        ->middleware('auth.permission:permission,governance.meeting.view')
         ->name('meetings.show');
     Route::post('/meetings/{meeting}/attendance', [GovernanceMeetingAttendanceController::class, 'recordAttendance'])
         ->whereNumber('meeting')
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('meetings.attendance.store');
     Route::post('/meetings/{meeting}/proxies', [GovernanceMeetingAttendanceController::class, 'submitProxy'])
         ->whereNumber('meeting')
-        ->middleware('auth.permission:governance.proxy.submit')
+        ->middleware('auth.permission:permission,governance.proxy.submit')
         ->name('meetings.proxies.store');
     Route::patch('/proxies/{proxy}/review', [GovernanceMeetingAttendanceController::class, 'reviewProxy'])
         ->whereNumber('proxy')
-        ->middleware('auth.permission:governance.proxy.review')
+        ->middleware('auth.permission:permission,governance.proxy.review')
         ->name('proxies.review');
     Route::post('/meetings/{meeting}/penalties', [GovernanceMeetingAttendanceController::class, 'assessPenalty'])
         ->whereNumber('meeting')
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('meetings.penalties.store');
     Route::post('/penalties/{penalty}/settlements', [GovernanceMeetingAttendanceController::class, 'recordSettlement'])
         ->whereNumber('penalty')
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('penalties.settlements.store');
 
     Route::post('/meetings/{meeting}/attendance/corrections', [GovernanceMeetingAttendanceController::class, 'requestAttendanceCorrection'])
         ->whereNumber('meeting')
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('meetings.attendance.corrections.store');
     Route::patch('/attendance-corrections/{correction}/review', [GovernanceMeetingAttendanceController::class, 'reviewAttendanceCorrection'])
         ->whereNumber('correction')
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('attendance-corrections.review');
     Route::post('/penalties/{penalty}/disputes', [GovernanceMeetingAttendanceController::class, 'submitPenaltyDispute'])
         ->whereNumber('penalty')
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('penalties.disputes.store');
     Route::patch('/penalty-disputes/{dispute}/review', [GovernanceMeetingAttendanceController::class, 'reviewPenaltyDispute'])
         ->whereNumber('dispute')
-        ->middleware('auth.permission:governance.body.manage')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('penalty-disputes.review');
 
     // Election committee security — election-scoped authority, conflict and audit controls.
     Route::post('/elections/{election}/committee/admins', [GovernanceElectionCommitteeSecurityController::class, 'grantAdministrator'])
         ->whereNumber('election')
-        ->middleware('auth.permission:governance.election.committee.administer')
+        ->middleware('auth.permission:permission,governance.election.committee.administer')
         ->name('elections.committee.admins.store');
 
     Route::patch('/elections/{election}/committee/admins/{userId}/revoke', [GovernanceElectionCommitteeSecurityController::class, 'revokeAdministrator'])
         ->whereNumber('election')
         ->whereNumber('userId')
-        ->middleware('auth.permission:governance.election.committee.administer')
+        ->middleware('auth.permission:permission,governance.election.committee.administer')
         ->name('elections.committee.admins.revoke');
 
     Route::post('/elections/{election}/committee/conflicts', [GovernanceElectionCommitteeSecurityController::class, 'declareConflict'])
         ->whereNumber('election')
-        ->middleware('auth.permission:governance.election.committee.conflict.declare')
+        ->middleware('auth.permission:permission,governance.election.committee.conflict.declare')
         ->name('elections.committee.conflicts.store');
 
     Route::get('/elections/{election}/committee/security-events', [GovernanceElectionCommitteeSecurityController::class, 'securityEvents'])
         ->whereNumber('election')
-        ->middleware('auth.permission:governance.election.committee.audit.view')
+        ->middleware('auth.permission:permission,governance.election.committee.audit.view')
         ->name('elections.committee.security-events.index');
 
 
     // Authority evidence workflow — record, review and verify before lifecycle authorization.
     Route::get('/elections/{election}/authority-evidence', [GovernanceElectionAuthorityController::class, 'index'])
         ->whereNumber('election')
-        ->middleware('auth.permission:governance.election.view')
+        ->middleware('auth.permission:permission,governance.election.view')
         ->name('elections.authority-evidence.index');
 
     Route::post('/elections/{election}/authority-evidence', [GovernanceElectionAuthorityController::class, 'store'])
         ->whereNumber('election')
-        ->middleware('auth.permission:governance.election.manage')
+        ->middleware('auth.permission:permission,governance.election.manage')
         ->name('elections.authority-evidence.store');
 
     Route::patch('/elections/{election}/authority-evidence/{evidence}/review', [GovernanceElectionAuthorityController::class, 'review'])
         ->whereNumber('election')
         ->whereNumber('evidence')
-        ->middleware('auth.permission:governance.election.authority.review')
+        ->middleware('auth.permission:permission,governance.election.authority.review')
         ->name('elections.authority-evidence.review');
 
     Route::post('/elections/{election}/authority-evidence/{evidence}/verify', [GovernanceElectionAuthorityController::class, 'verify'])
         ->whereNumber('election')
         ->whereNumber('evidence')
-        ->middleware('auth.permission:governance.election.authority.verify')
+        ->middleware('auth.permission:permission,governance.election.authority.verify')
         ->name('elections.authority-evidence.verify');
 
     // Committee appointments — require verified election authority and reviewed evidence.
     Route::get('/elections/{election}/committee/members', [GovernanceElectionCommitteeAppointmentController::class, 'index'])
         ->whereNumber('election')
-        ->middleware('auth.permission:governance.election.committee.view')
+        ->middleware('auth.permission:permission,governance.election.committee.view')
         ->name('elections.committee.members.index');
 
     Route::post('/elections/{election}/committee/members', [GovernanceElectionCommitteeAppointmentController::class, 'store'])
         ->whereNumber('election')
-        ->middleware('auth.permission:governance.election.committee.appoint')
+        ->middleware('auth.permission:permission,governance.election.committee.appoint')
         ->name('elections.committee.members.store');
 
     Route::patch('/elections/{election}/committee/members/{member}/revoke', [GovernanceElectionCommitteeAppointmentController::class, 'revoke'])
         ->whereNumber('election')
         ->whereNumber('member')
-        ->middleware('auth.permission:governance.election.committee.revoke')
+        ->middleware('auth.permission:permission,governance.election.committee.revoke')
         ->name('elections.committee.members.revoke');
 
     // Module 1 — tenant-scoped election foundation and lifecycle.
     Route::get('/elections', [GovernanceElectionController::class, 'index'])
-        ->middleware('auth.permission:governance.election.view')
+        ->middleware('auth.permission:permission,governance.election.view')
         ->name('elections.index');
     Route::post('/elections', [GovernanceElectionController::class, 'store'])
-        ->middleware('auth.permission:governance.election.manage')
+        ->middleware('auth.permission:permission,governance.election.manage')
         ->name('elections.store');
     Route::get('/elections/{election}', [GovernanceElectionController::class, 'show'])
         ->whereNumber('election')
-        ->middleware('auth.permission:governance.election.view')
+        ->middleware('auth.permission:permission,governance.election.view')
         ->name('elections.show');
     Route::post('/elections/{election}/transitions', [GovernanceElectionController::class, 'transition'])
         ->whereNumber('election')
-        ->middleware('auth.permission:governance.election.manage')
+        ->middleware('auth.permission:permission,governance.election.manage')
         ->name('elections.transitions.store');
 
 
     Route::get('/elections/{election}/shareholder-source-snapshots', [GovernanceElectionSourceSnapshotController::class, 'index'])
         ->whereNumber('election')
-        ->middleware('auth.permission:governance.election.register.view')
+        ->middleware('auth.permission:permission,governance.election.register.view')
         ->name('elections.shareholder-source-snapshots.index');
     Route::post('/elections/{election}/shareholder-source-snapshots', [GovernanceElectionSourceSnapshotController::class, 'store'])
         ->whereNumber('election')
-        ->middleware('auth.permission:governance.election.register.prepare')
+        ->middleware('auth.permission:permission,governance.election.register.prepare')
         ->name('elections.shareholder-source-snapshots.store');
     Route::get('/elections/{election}/shareholder-source-snapshots/{snapshot}', [GovernanceElectionSourceSnapshotController::class, 'show'])
         ->whereNumber('election')
         ->whereNumber('snapshot')
-        ->middleware('auth.permission:governance.election.register.view')
+        ->middleware('auth.permission:permission,governance.election.register.view')
         ->name('elections.shareholder-source-snapshots.show');
     Route::post('/elections/{election}/shareholder-source-snapshots/{snapshot}/reconcile', [GovernanceElectionSourceSnapshotController::class, 'reconcile'])
         ->whereNumber('election')
         ->whereNumber('snapshot')
-        ->middleware('auth.permission:governance.election.register.reconcile')
+        ->middleware('auth.permission:permission,governance.election.register.reconcile')
         ->name('elections.shareholder-source-snapshots.reconcile');
 
 
@@ -537,13 +547,13 @@ Route::name('api.governance.')->group(static function (): void {
         ->name('elections.my-candidacies.index');
 
     Route::get('/elections/{election}/nomination-window', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'showWindow'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.view')->name('elections.nomination-window.show');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.view')->name('elections.nomination-window.show');
     Route::post('/elections/{election}/nomination-window', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'configureWindow'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.nomination-window.configure');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.manage')->name('elections.nomination-window.configure');
     Route::post('/elections/{election}/nomination-window/open', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'openWindow'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.nomination-window.open');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.manage')->name('elections.nomination-window.open');
     Route::post('/elections/{election}/nomination-window/close', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'closeWindow'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.nomination-window.close');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.manage')->name('elections.nomination-window.close');
     Route::post('/elections/{election}/nominations', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'submitNomination'])
         ->whereNumber('election')->name('elections.nominations.store');
     Route::match(['patch', 'put'], '/elections/{election}/nominations/{submission}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'correctNomination'])
@@ -551,116 +561,116 @@ Route::name('api.governance.')->group(static function (): void {
     Route::post('/elections/{election}/nominations/{submission}/withdraw', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'withdrawNomination'])
         ->whereNumber('election')->whereNumber('submission')->name('elections.nominations.withdraw');
     Route::get('/elections/{election}/candidates', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'index'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.view')->name('elections.candidates.index');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.view')->name('elections.candidates.index');
     Route::post('/elections/{election}/candidates/{candidate}/consent', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'consent'])
         ->whereNumber('election')->whereNumber('candidate')->name('elections.candidates.consent');
     Route::post('/elections/{election}/candidates/{candidate}/declarations', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'declarations'])
         ->whereNumber('election')->whereNumber('candidate')->name('elections.candidates.declarations');
     Route::post('/elections/{election}/candidates/{candidate}/evidence', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'evidence'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.candidates.evidence');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.manage')->name('elections.candidates.evidence');
     Route::post('/elections/{election}/candidates/{candidate}/eligibility-decision', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'decide'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidates.eligibility-decision');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.committee.decide')->name('elections.candidates.eligibility-decision');
 
     // A3.2 — authority-backed candidate objections and appeals.
     Route::get('/elections/my/candidate-cases', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'mine'])
         ->name('elections.my-candidate-cases.index');
     Route::get('/elections/{election}/candidate-cases', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'index'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidate-cases.index');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.committee.decide')->name('elections.candidate-cases.index');
     Route::get('/elections/{election}/candidate-case-windows', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'windowsForMe'])
         ->whereNumber('election')->name('elections.candidate-case-windows.mine');
     Route::post('/elections/{election}/candidate-case-windows', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'configureWindow'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.candidate-case-windows.configure');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.manage')->name('elections.candidate-case-windows.configure');
     Route::post('/elections/{election}/candidate-case-windows/{caseType}/{action}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'transitionWindow'])
         ->whereNumber('election')->whereIn('caseType', ['objection', 'appeal'])->whereIn('action', ['open', 'close'])
-        ->middleware('auth.permission:governance.election.manage')->name('elections.candidate-case-windows.transition');
+        ->middleware('auth.permission:permission,governance.election.manage')->name('elections.candidate-case-windows.transition');
     Route::post('/elections/{election}/candidates/{candidate}/objections', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'object'])
         ->whereNumber('election')->whereNumber('candidate')->name('elections.candidates.objections.store');
     Route::post('/elections/{election}/candidates/{candidate}/appeals', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'appeal'])
         ->whereNumber('election')->whereNumber('candidate')->name('elections.candidates.appeals.store');
     Route::post('/elections/{election}/candidate-cases/{case}/review', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'review'])
-        ->whereNumber('election')->whereNumber('case')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidate-cases.review');
+        ->whereNumber('election')->whereNumber('case')->middleware('auth.permission:permission,governance.election.committee.decide')->name('elections.candidate-cases.review');
     Route::post('/elections/{election}/candidate-cases/{case}/decision', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'decide'])
-        ->whereNumber('election')->whereNumber('case')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidate-cases.decision');
+        ->whereNumber('election')->whereNumber('case')->middleware('auth.permission:permission,governance.election.committee.decide')->name('elections.candidate-cases.decision');
 
 
     // Physical stock/custody only; no voter issue or ballot-choice endpoint.
     Route::get('/elections/{election}/manual-ballots', [GovernanceElectionManualBallotController::class, 'index'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.inventory.view')->name('elections.manual-ballots.index');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.ballot.inventory.view')->name('elections.manual-ballots.index');
     Route::post('/elections/{election}/manual-ballots/allocate', [GovernanceElectionManualBallotController::class, 'allocate'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.ballot.inventory.manage')->name('elections.manual-ballots.allocate');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.ballot.inventory.manage')->name('elections.manual-ballots.allocate');
     Route::post('/elections/{election}/manual-ballots/{ballot}/issue', [GovernanceElectionManualBallotController::class, 'issue'])
-        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:governance.election.ballot.custody.manage')->name('elections.manual-ballots.issue');
+        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:permission,governance.election.ballot.custody.manage')->name('elections.manual-ballots.issue');
     Route::post('/elections/{election}/manual-ballots/{ballot}/return', [GovernanceElectionManualBallotController::class, 'returnUnused'])
-        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:governance.election.ballot.custody.manage')->name('elections.manual-ballots.return');
+        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:permission,governance.election.ballot.custody.manage')->name('elections.manual-ballots.return');
     Route::post('/elections/{election}/manual-ballots/{ballot}/spoil', [GovernanceElectionManualBallotController::class, 'spoil'])
-        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:governance.election.ballot.custody.manage')->name('elections.manual-ballots.spoil');
+        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:permission,governance.election.ballot.custody.manage')->name('elections.manual-ballots.spoil');
     Route::post('/elections/{election}/manual-ballots/{ballot}/replace', [GovernanceElectionManualBallotController::class, 'replace'])
-        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:governance.election.ballot.custody.manage')->name('elections.manual-ballots.replace');
+        ->whereNumber('election')->whereNumber('ballot')->middleware('auth.permission:permission,governance.election.ballot.custody.manage')->name('elections.manual-ballots.replace');
 
 
     // Synthetic online-voting prototype. Register no test endpoints outside APP_ENV=testing.
     if (app()->environment('testing')) {
         Route::post('/test/elections/{election}/online-voting/credentials', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceOnlineVotingTestController::class, 'issue'])
-            ->whereNumber('election')->middleware('auth.permission:governance.election.online_voting.issue')->name('elections.online-voting-test.credentials');
+            ->whereNumber('election')->middleware('auth.permission:permission,governance.election.online_voting.issue')->name('elections.online-voting-test.credentials');
         Route::post('/test/elections/{election}/online-voting/cast', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceOnlineVotingTestController::class, 'cast'])
-            ->whereNumber('election')->middleware('auth.permission:governance.election.online_voting.cast')->name('elections.online-voting-test.cast');
+            ->whereNumber('election')->middleware('auth.permission:permission,governance.election.online_voting.cast')->name('elections.online-voting-test.cast');
         Route::post('/test/elections/{election}/online-voting/receipts/verify', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceOnlineVotingTestController::class, 'verify'])
-            ->whereNumber('election')->middleware('auth.permission:governance.election.online_voting.receipt.verify')->name('elections.online-voting-test.receipts.verify');
+            ->whereNumber('election')->middleware('auth.permission:permission,governance.election.online_voting.receipt.verify')->name('elections.online-voting-test.receipts.verify');
     }
 
     // Election-specific proxy eligibility and single-channel entitlement reservation.
     Route::get('/elections/{election}/proxy-entitlements', [GovernanceElectionProxyEntitlementController::class, 'index'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.proxy.view')->name('elections.proxy-entitlements.index');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.proxy.view')->name('elections.proxy-entitlements.index');
     Route::get('/elections/{election}/proxy-eligibility', [GovernanceElectionProxyEntitlementController::class, 'eligibility'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.proxy.view')->name('elections.proxy-eligibility.show');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.proxy.view')->name('elections.proxy-eligibility.show');
     Route::post('/elections/{election}/proxy-entitlements', [GovernanceElectionProxyEntitlementController::class, 'reserve'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.proxy.manage')->name('elections.proxy-entitlements.reserve');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.proxy.manage')->name('elections.proxy-entitlements.reserve');
     Route::post('/elections/{election}/entitlement-claims', [GovernanceElectionProxyEntitlementController::class, 'reserveChannel'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.entitlement.manage')->name('elections.entitlement-claims.reserve');
+        ->whereNumber('election')->middleware('auth.permission:permission,governance.election.entitlement.manage')->name('elections.entitlement-claims.reserve');
 
     // Shareholder proxy authorization lifecycle (A3).
     Route::get('/proxy-authorizations/shareholder-search', [GovernanceProxyAuthorizationController::class, 'searchRepresentativeShareholders'])
-        ->middleware('auth.permission:governance.proxy.create_own')->name('proxy-authorizations.shareholder-search');
+        ->middleware('auth.permission:permission,governance.proxy.create_own')->name('proxy-authorizations.shareholder-search');
     Route::get('/proxy-authorizations/mine', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'mine'])
-        ->middleware('auth.permission:governance.proxy.view_own')->name('proxy-authorizations.mine');
+        ->middleware('auth.permission:permission,governance.proxy.view_own')->name('proxy-authorizations.mine');
     Route::get('/proxy-authorizations', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'index'])
-        ->middleware('auth.permission:governance.proxy.view')->name('proxy-authorizations.index');
+        ->middleware('auth.permission:permission,governance.proxy.view')->name('proxy-authorizations.index');
     Route::post('/proxy-authorizations', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'store'])
-        ->middleware('auth.permission:governance.proxy.create_own')->name('proxy-authorizations.store');
+        ->middleware('auth.permission:permission,governance.proxy.create_own')->name('proxy-authorizations.store');
     Route::get('/proxy-authorizations/{authorization}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'show'])
         ->whereNumber('authorization')->name('proxy-authorizations.show');
     Route::patch('/proxy-authorizations/{authorization}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'update'])
-        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.update_own')->name('proxy-authorizations.update');
+        ->whereNumber('authorization')->middleware('auth.permission:permission,governance.proxy.update_own')->name('proxy-authorizations.update');
     Route::post('/proxy-authorizations/{authorization}/documents', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'attachDocument'])
-        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.update_own')->name('proxy-authorizations.documents.store');
+        ->whereNumber('authorization')->middleware('auth.permission:permission,governance.proxy.update_own')->name('proxy-authorizations.documents.store');
     Route::get('/proxy-authorizations/{authorization}/documents/{document}/download', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'downloadDocument'])
         ->whereNumber('authorization')->whereNumber('document')
         ->name('proxy-authorizations.documents.download');
     Route::delete('/proxy-authorizations/{authorization}/documents/{document}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'removeDocument'])
-        ->whereNumber('authorization')->whereNumber('document')->middleware('auth.permission:governance.proxy.update_own')->name('proxy-authorizations.documents.destroy');
+        ->whereNumber('authorization')->whereNumber('document')->middleware('auth.permission:permission,governance.proxy.update_own')->name('proxy-authorizations.documents.destroy');
     Route::post('/proxy-authorizations/{authorization}/submit', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'submit'])
-        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.submit')->name('proxy-authorizations.submit');
+        ->whereNumber('authorization')->middleware('auth.permission:permission,governance.proxy.submit')->name('proxy-authorizations.submit');
     Route::post('/proxy-authorizations/{authorization}/verify-identity', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'verifyIdentity'])
-        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.verify_identity')->name('proxy-authorizations.verify-identity');
+        ->whereNumber('authorization')->middleware('auth.permission:permission,governance.proxy.verify_identity')->name('proxy-authorizations.verify-identity');
     Route::post('/proxy-authorizations/{authorization}/verify-documents', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'verifyDocuments'])
-        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.verify_document')->name('proxy-authorizations.verify-documents');
+        ->whereNumber('authorization')->middleware('auth.permission:permission,governance.proxy.verify_document')->name('proxy-authorizations.verify-documents');
     Route::post('/proxy-authorizations/{authorization}/review', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'review'])
-        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.review')->name('proxy-authorizations.review');
+        ->whereNumber('authorization')->middleware('auth.permission:permission,governance.proxy.review')->name('proxy-authorizations.review');
     Route::post('/proxy-authorizations/{authorization}/approve', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'approve'])
-        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.approve')->name('proxy-authorizations.approve');
+        ->whereNumber('authorization')->middleware('auth.permission:permission,governance.proxy.approve')->name('proxy-authorizations.approve');
     Route::post('/proxy-authorizations/{authorization}/reject', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'reject'])
-        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.reject')->name('proxy-authorizations.reject');
+        ->whereNumber('authorization')->middleware('auth.permission:permission,governance.proxy.reject')->name('proxy-authorizations.reject');
     Route::post('/proxy-authorizations/{authorization}/suspend', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'suspend'])
-        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.suspend')->name('proxy-authorizations.suspend');
+        ->whereNumber('authorization')->middleware('auth.permission:permission,governance.proxy.suspend')->name('proxy-authorizations.suspend');
     Route::post('/proxy-authorizations/{authorization}/revoke', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'revoke'])
-        ->whereNumber('authorization')->middleware('auth.permission:governance.proxy.revoke')->name('proxy-authorizations.revoke');
+        ->whereNumber('authorization')->middleware('auth.permission:permission,governance.proxy.revoke')->name('proxy-authorizations.revoke');
     Route::post('/meetings/{meeting}/proxy-authorizations/{authorization}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController::class, 'assignMeeting'])
         ->whereNumber('meeting')->whereNumber('authorization')
-        ->middleware('auth.permission:governance.proxy.approve')->name('meetings.proxy-authorizations.assign');
+        ->middleware('auth.permission:permission,governance.proxy.approve')->name('meetings.proxy-authorizations.assign');
 
 
     // Shareholder attendance history in the governance domain.
     Route::get('/shareholders/{shareholder}/meeting-attendance', [GovernanceMeetingAttendanceController::class, 'shareholderAttendance'])
-        ->whereNumber('shareholder')->middleware('auth.permission:governance.meeting.view')->name('shareholders.meeting-attendance.index');
+        ->whereNumber('shareholder')->middleware('auth.permission:permission,governance.meeting.view')->name('shareholders.meeting-attendance.index');
 
 });

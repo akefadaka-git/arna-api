@@ -30,7 +30,7 @@ final class AdminPlatformDomainInventoryTest extends TestCase
         $this->assertNotNull($route);
         $middleware = $route->gatherMiddleware();
         $this->assertContains('auth:sanctum', $middleware);
-        $this->assertContains('auth.permission:app.admin.access', $middleware);
+        $this->assertNotContains('auth.permission:app.admin.access', $middleware);
         $this->assertContains('auth.permission:platform.domains.read', $middleware);
         $this->assertNotContains('tenant.membership', $middleware);
     }
@@ -38,7 +38,6 @@ final class AdminPlatformDomainInventoryTest extends TestCase
     public function test_inventory_combines_application_and_tenant_domains_without_claiming_provider_health(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $this->grant($user, 'app.admin.access');
         $this->grant($user, 'platform.domains.read');
 
         PlatformApplication::query()->create([
@@ -78,7 +77,6 @@ final class AdminPlatformDomainInventoryTest extends TestCase
     public function test_domain_inventory_search_and_source_filter_are_applied(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $this->grant($user, 'app.admin.access');
         $this->grant($user, 'platform.domains.read');
 
         PlatformApplication::query()->create([
@@ -108,7 +106,6 @@ final class AdminPlatformDomainInventoryTest extends TestCase
     public function test_domain_inventory_denies_missing_specific_permission(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $this->grant($user, 'app.admin.access');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/admin/platform/domains')

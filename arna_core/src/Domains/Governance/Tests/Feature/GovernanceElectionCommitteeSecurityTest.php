@@ -268,6 +268,23 @@ final class GovernanceElectionCommitteeSecurityTest extends TestCase
             'default_tenant_id' => $this->tenant->id,
         ]);
         $user->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $appPermission = Permission::firstOrCreate(
+            ['slug' => 'app.governance.access'],
+            [
+                'name_en' => 'Access Governance',
+                'category' => 'app_access',
+                'scope' => 'application',
+                'tenant_id' => null,
+                'application_id' => null,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        if (! $user->permissions()->whereKey($appPermission->id)->exists()) {
+            $user->permissions()->attach($appPermission->id, ['assigned_at' => now()]);
+        }
+        $this->grantApplicationAccess($user, 'governance');
+
         return $user;
     }
 

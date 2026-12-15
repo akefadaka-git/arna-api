@@ -194,6 +194,7 @@ final class TenantIsolationTest extends TestCase
         ]);
         $this->admin->forceFill(['default_tenant_id' => $this->tenantA->id])->save();
         $this->admin->tenants()->attach($this->tenantA->id, ['joined_at' => now()]);
+        $this->grantApplicationAccess($this->admin, 'portal');
 
         // ---------------------------------------------------------------------
         // Every Wallet-domain permission the nine routes require.
