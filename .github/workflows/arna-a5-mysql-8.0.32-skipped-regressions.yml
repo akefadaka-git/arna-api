@@ -215,6 +215,7 @@ jobs:
           export APP_DEBUG=false
           export APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           export APP_URL=https://api.maalearna.com.et
+          export FRONTEND_URL=https://app.maalearna.com.et
           export APP_TIMEZONE=Africa/Addis_Ababa
           export APP_LOCALE=am
           export APP_FALLBACK_LOCALE=en
@@ -249,6 +250,31 @@ jobs:
           php artisan config:cache 2>&1 | tee build/production-config-cache.log
           php artisan route:cache 2>&1 | tee build/production-route-cache.log
           php artisan view:cache 2>&1 | tee build/production-view-cache.log
+          php <<'PHP'
+          <?php
+          $app = require 'bootstrap/app.php';
+          $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          $checks = [
+              'frontend_url' => config('app.frontend_url') === 'https://app.maalearna.com.et',
+              'timezone' => config('app.timezone') === 'Africa/Addis_Ababa',
+              'debug_off' => config('app.debug') === false,
+              'queue_after_commit' => config('queue.connections.database.after_commit') === true,
+              'session_encrypted' => config('session.encrypt') === true,
+              'session_secure' => config('session.secure') === true,
+              'session_http_only' => config('session.http_only') === true,
+              'session_same_site' => config('session.same_site') === 'lax',
+              'temporary_recovery_disabled' => config('app.temporary_account_recovery_enabled') === false,
+              'public_host_not_stateful' => ! in_array('www.maalearna.com.et', config('sanctum.stateful', []), true),
+              'cors_credentials' => config('cors.supports_credentials') === true,
+          ];
+          foreach ($checks as $name => $passed) {
+              printf("%s=%s\\n", $name, $passed ? 'PASS' : 'FAIL');
+          }
+          if (in_array(false, $checks, true)) {
+              exit(1);
+          }
+          PHP
+
           php artisan route:list --json > build/production-routes.json
 
           migration_count="$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM migrations")"
