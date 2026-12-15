@@ -149,6 +149,13 @@ final class ArnaBaselineSeederTest extends TestCase
             $this->assertNotContains($restrictedPermission, $boardGrants, "Board must not receive {$restrictedPermission}.");
         }
 
+        foreach (['file.list', 'file.view', 'file.download'] as $tenantWideFilePermission) {
+            $this->assertNotContains($tenantWideFilePermission, $boardGrants, 'Board must not enumerate or read arbitrary tenant files.');
+        }
+        foreach (['documents.view', 'documents.review', 'documents.approve', 'documents.sign'] as $documentPermission) {
+            $this->assertContains($documentPermission, $boardGrants, 'Board retains its explicitly governed document workflow permissions.');
+        }
+
         $financeManagerGrants = $roleGrants('finance_manager');
         $this->assertContains('app.finance.access', $financeManagerGrants);
         $this->assertContains('finance.journal.post', $financeManagerGrants);
