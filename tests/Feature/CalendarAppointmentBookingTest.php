@@ -62,6 +62,7 @@ final class CalendarAppointmentBookingTest extends TestCase
             'assigned_by' => $user->id,
         ]);
         $this->grantApplicationAccess($user, 'calendar');
+        $this->grantApplicationAccess($user, 'calendar');
 
         return $user;
     }
