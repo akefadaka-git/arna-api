@@ -32,6 +32,18 @@ final class DividendDistributionItem extends Model
         'historical_approved_at' => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        static::updating(function (self $item): void {
+            if ($item->isDirty('historical_original_gross_amount')) {
+                throw new \\LogicException('The original historical gross amount is immutable after entry.');
+            }
+            if ($item->historical_approved_at !== null && $item->isDirty('gross_amount')) {
+                throw new \\LogicException('An approved historical gross entitlement is immutable; use a separately approved adjustment event.');
+            }
+        });
+    }
+
     public function distribution(): BelongsTo
     {
         return $this->belongsTo(DividendDistribution::class, 'distribution_id');
