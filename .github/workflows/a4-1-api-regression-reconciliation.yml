@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/mysql-shareholder-seed-test-isolation-2026-12-13
+      - fix/a4-1-mysql-redo-capacity-2026-12-15
 
 permissions:
   contents: read
@@ -40,7 +41,6 @@ jobs:
         ports:
           - 3306:3306
         options: >-
-          --innodb-redo-log-capacity=1073741824
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
           --health-interval=5s
           --health-timeout=5s
@@ -88,11 +88,15 @@ jobs:
           } | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-metadata.txt"
           cat "$RUNNER_TEMP/a4-1-$A4_STAGE-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Record MySQL redo-log and durability settings
+      - name: Configure and verify MySQL redo-log capacity and durability
         shell: bash
         run: |
           set -euo pipefail
-          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -N -e "SELECT CONCAT('innodb_redo_log_capacity_bytes=', @@innodb_redo_log_capacity), CONCAT('innodb_flush_log_at_trx_commit=', @@innodb_flush_log_at_trx_commit), CONCAT('sync_binlog=', @@sync_binlog);" | tee "$RUNNER_TEMP/a4-1-mysql-durability-settings.txt"
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SET GLOBAL innodb_redo_log_capacity = 1073741824;"
+          settings="$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -N -e "SELECT CONCAT('innodb_redo_log_capacity_bytes=', @@global.innodb_redo_log_capacity), CONCAT('innodb_flush_log_at_trx_commit=', @@global.innodb_flush_log_at_trx_commit), CONCAT('sync_binlog=', @@global.sync_binlog);")"
+          printf '%s\n' "$settings" | tee "$RUNNER_TEMP/a4-1-mysql-durability-settings.txt"
+          capacity="$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -N -e "SELECT @@global.innodb_redo_log_capacity;")"
+          test "$capacity" = "1073741824"
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
@@ -263,7 +267,6 @@ jobs:
         ports:
           - 3306:3306
         options: >-
-          --innodb-redo-log-capacity=1073741824
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
           --health-interval=5s
           --health-timeout=5s
@@ -310,11 +313,15 @@ jobs:
           } | tee "$RUNNER_TEMP/a4-1-full-mysql-metadata.txt"
           cat "$RUNNER_TEMP/a4-1-full-mysql-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Record MySQL redo-log and durability settings
+      - name: Configure and verify MySQL redo-log capacity and durability
         shell: bash
         run: |
           set -euo pipefail
-          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -N -e "SELECT CONCAT('innodb_redo_log_capacity_bytes=', @@innodb_redo_log_capacity), CONCAT('innodb_flush_log_at_trx_commit=', @@innodb_flush_log_at_trx_commit), CONCAT('sync_binlog=', @@sync_binlog);" | tee "$RUNNER_TEMP/a4-1-mysql-durability-settings.txt"
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SET GLOBAL innodb_redo_log_capacity = 1073741824;"
+          settings="$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -N -e "SELECT CONCAT('innodb_redo_log_capacity_bytes=', @@global.innodb_redo_log_capacity), CONCAT('innodb_flush_log_at_trx_commit=', @@global.innodb_flush_log_at_trx_commit), CONCAT('sync_binlog=', @@global.sync_binlog);")"
+          printf '%s\n' "$settings" | tee "$RUNNER_TEMP/a4-1-mysql-durability-settings.txt"
+          capacity="$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -N -e "SELECT @@global.innodb_redo_log_capacity;")"
+          test "$capacity" = "1073741824"
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
