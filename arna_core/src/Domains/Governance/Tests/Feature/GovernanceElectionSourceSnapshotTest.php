@@ -357,6 +357,19 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         self::assertSame('blocked_unverified', $register['electorate_state']);
 
         if (DB::getDriverName() === 'mysql') {
+            // The electorate must remain blocked even against direct SQL writes.
+            try {
+                DB::table('governance_election_voter_registers')->where('id', $register['id'])->update([
+                    'electorate_state' => 'approved',
+                ]);
+                self::fail('The database must reject direct promotion of an unverified electorate.');
+            } catch (QueryException) {
+                self::assertDatabaseHas('governance_election_voter_registers', [
+                    'id' => $register['id'],
+                    'electorate_state' => 'blocked_unverified',
+                ]);
+            }
+
             // A direct SQL status write must not bypass the append-only transition ledger.
             try {
             DB::table('governance_election_voter_registers')->where('id', $register['id'])->update([
