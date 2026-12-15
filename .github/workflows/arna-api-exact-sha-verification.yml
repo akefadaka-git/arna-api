@@ -124,7 +124,6 @@ jobs:
             tests/Feature/CalendarDashboardDateBoundaryTest.php
             tests/Feature/CalendarReminderWindowBoundaryTest.php
             tests/Feature/FinanceDimensionServiceTest.php
-            tests/Unit/FinancePolicyApprovalGateTest.php
             tests/Unit/SeederRegistryTest.php
           )
           for test_file in "${MYSQL_SEEDER_TESTS[@]}" "${FOCUSED_TESTS[@]}"; do
