@@ -40,6 +40,7 @@ jobs:
         ports:
           - 3306:3306
         options: >-
+          --innodb-redo-log-capacity=1073741824
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
           --health-interval=5s
           --health-timeout=5s
@@ -86,6 +87,12 @@ jobs:
             echo "database=$DB_DATABASE"
           } | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-metadata.txt"
           cat "$RUNNER_TEMP/a4-1-$A4_STAGE-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record MySQL redo-log and durability settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -N -e "SELECT CONCAT('innodb_redo_log_capacity_bytes=', @@innodb_redo_log_capacity), CONCAT('innodb_flush_log_at_trx_commit=', @@innodb_flush_log_at_trx_commit), CONCAT('sync_binlog=', @@sync_binlog);" | tee "$RUNNER_TEMP/a4-1-mysql-durability-settings.txt"
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
@@ -256,6 +263,7 @@ jobs:
         ports:
           - 3306:3306
         options: >-
+          --innodb-redo-log-capacity=1073741824
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
           --health-interval=5s
           --health-timeout=5s
@@ -301,6 +309,12 @@ jobs:
             echo "stage=full-mysql-regression"
           } | tee "$RUNNER_TEMP/a4-1-full-mysql-metadata.txt"
           cat "$RUNNER_TEMP/a4-1-full-mysql-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record MySQL redo-log and durability settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -N -e "SELECT CONCAT('innodb_redo_log_capacity_bytes=', @@innodb_redo_log_capacity), CONCAT('innodb_flush_log_at_trx_commit=', @@innodb_flush_log_at_trx_commit), CONCAT('sync_binlog=', @@sync_binlog);" | tee "$RUNNER_TEMP/a4-1-mysql-durability-settings.txt"
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
