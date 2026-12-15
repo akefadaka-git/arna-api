@@ -1507,8 +1507,10 @@ final class CalendarService
             ->map(fn ($items): int => $items->count())->all();
         $taskProjection = $this->taskDeadlineAdapter?->project(
             $actor,
-            substr((string) $filters['from'], 0, 10),
-            substr((string) $filters['to'], 0, 10),
+            // Keep Task's date-only query in the caller's civil timezone.
+            // The UTC instants above may fall on the preceding/following date.
+            (string) ($filters['from_on'] ?? substr((string) $filters['from'], 0, 10)),
+            (string) ($filters['to_on'] ?? substr((string) $filters['to'], 0, 10)),
             $today,
         ) ?? [
             'available' => false,
