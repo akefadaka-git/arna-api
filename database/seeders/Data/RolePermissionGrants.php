@@ -101,8 +101,7 @@ final class RolePermissionGrants
             'app.portal.access', 'user.profile.view',
         ],
         'board'           => [
-            'app.app.access', 'app.launcher.access', 'notifications.view', 'announcement.view', 'app.admin.access', 'app.hr.access', 'app.arna.access',
-            ...DocumentsRolePermissionGrants::MAP['board'],
+            'app.app.access', 'app.launcher.access', 'notifications.view', 'announcement.view', ...DocumentsRolePermissionGrants::MAP['board'],
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', ...FinanceRolePermissionGrants::MAP['board'],
             'user.profile.view',
