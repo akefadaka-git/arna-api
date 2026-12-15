@@ -126,16 +126,6 @@ jobs:
           echo "focused_acceptance_target_sha=$TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "independent_review_required=true" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Run complete PHPUnit suite
-        shell: bash
-        run: |
-          set -euo pipefail
-          php artisan migrate:fresh --force
-          php artisan test --stop-on-failure --display-errors --testdox \
-            --exclude-group=isolated-shareholder-migration \
-            --exclude-group=isolated-finance-mysql \
-            --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
-
       - name: Run focused SSO, application-boundary, Calendar date-window and Finance acceptance on MySQL
         shell: bash
         run: |
@@ -184,6 +174,16 @@ jobs:
             tests/Feature/ArnaBaselineSeederTest.php \
             tests/Feature/ShareholderSeedNumberInitializationTest.php \
             tests/Unit/SeederRegistryTest.php 2>&1 | tee "$RUNNER_TEMP/phpunit-focused-mysql.log"
+
+      - name: Run complete PHPUnit suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          php artisan test --stop-on-failure --display-errors --testdox \
+            --exclude-group=isolated-shareholder-migration \
+            --exclude-group=isolated-finance-mysql \
+            --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
 
       - name: Record final exact-SHA test evidence
         if: always()
