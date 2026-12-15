@@ -21,9 +21,9 @@ return new class extends Migration
             $table->decimal('dividend_per_share_amount', 20, 4)->nullable();
             $table->string('dividend_per_share_evidence_reference', 500)->nullable();
             $table->string('eligibility_date_evidence_reference', 500)->nullable();
-            $table->foreignId('dividend_per_share_approved_by')->nullable()->constrained('users')->restrictOnDelete();
+            $table->foreignId('dividend_per_share_approved_by')->nullable()->constrained('users', 'id', 'fdd_rate_approver_fk')->restrictOnDelete();
             $table->dateTime('dividend_per_share_approved_at')->nullable();
-            $table->foreignId('eligibility_date_approved_by')->nullable()->constrained('users')->restrictOnDelete();
+            $table->foreignId('eligibility_date_approved_by')->nullable()->constrained('users', 'id', 'fdd_eligibility_approver_fk')->restrictOnDelete();
             $table->dateTime('eligibility_date_approved_at')->nullable();
         });
 
@@ -36,8 +36,8 @@ return new class extends Migration
             $table->decimal('historical_dividend_per_share_rate', 20, 4)->nullable();
             $table->string('historical_source_reference', 150)->nullable();
             $table->string('historical_evidence_reference', 500)->nullable();
-            $table->foreignId('historical_entered_by')->nullable()->constrained('users')->restrictOnDelete();
-            $table->foreignId('historical_approved_by')->nullable()->constrained('users')->restrictOnDelete();
+            $table->foreignId('historical_entered_by')->nullable()->constrained('users', 'id', 'fddi_hist_entered_fk')->restrictOnDelete();
+            $table->foreignId('historical_approved_by')->nullable()->constrained('users', 'id', 'fddi_hist_approved_fk')->restrictOnDelete();
             $table->dateTime('historical_approved_at')->nullable();
         });
     }
@@ -57,8 +57,9 @@ return new class extends Migration
         });
 
         Schema::table('finance_dividend_distribution_items', function (Blueprint $table): void {
-            $table->dropConstrainedForeignId('historical_entered_by');
-            $table->dropConstrainedForeignId('historical_approved_by');
+            $table->dropForeign('fddi_hist_entered_fk');
+            $table->dropForeign('fddi_hist_approved_fk');
+            $table->dropColumn(['historical_entered_by', 'historical_approved_by']);
             $table->dropColumn([
                 'historical_original_gross_amount', 'historical_dividend_per_share_rate',
                 'historical_source_reference', 'historical_evidence_reference', 'historical_approved_at',
@@ -70,8 +71,9 @@ return new class extends Migration
         });
 
         Schema::table('finance_dividend_distributions', function (Blueprint $table): void {
-            $table->dropConstrainedForeignId('dividend_per_share_approved_by');
-            $table->dropConstrainedForeignId('eligibility_date_approved_by');
+            $table->dropForeign('fdd_rate_approver_fk');
+            $table->dropForeign('fdd_eligibility_approver_fk');
+            $table->dropColumn(['dividend_per_share_approved_by', 'eligibility_date_approved_by']);
             $table->dropColumn([
                 'dividend_mode', 'dividend_per_share_amount', 'dividend_per_share_evidence_reference',
                 'eligibility_date_evidence_reference', 'dividend_per_share_approved_at',
