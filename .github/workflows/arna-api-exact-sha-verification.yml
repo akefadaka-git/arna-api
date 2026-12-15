@@ -11,14 +11,14 @@ on:
   push:
     branches:
       - feat/unified-platform-a1-a5
-    paths:
-      - .github/workflows/arna-api-exact-sha-verification.yml
+      - feat/calendar-dashboard-a3-1-api
+      - fix/calendar-a4-evidence-remediation
 
 permissions:
   contents: read
 
 concurrency:
-  group: arna-api-exact-sha-${{ inputs.target_sha || 'e4a48b79700b5a168eea0bdedabeaa0f2ff8166b' }}
+  group: arna-api-exact-sha-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -53,7 +53,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      TARGET_SHA: ${{ inputs.target_sha || 'e4a48b79700b5a168eea0bdedabeaa0f2ff8166b' }}
+      TARGET_SHA: ${{ inputs.target_sha || github.sha }}
     steps:
       - name: Validate target SHA before checkout
         shell: bash
@@ -106,21 +106,38 @@ jobs:
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
           php artisan key:generate --force
 
-      - name: Run complete PHPUnit suite
+      - name: Preflight and run isolated MySQL seeder and focused acceptance
         shell: bash
         run: |
           set -euo pipefail
-          php artisan migrate:fresh --force
-          php artisan test --stop-on-failure --display-errors --testdox \
-            --exclude-group=isolated-shareholder-migration \
-            --exclude-group=isolated-finance-mysql \
-            --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
+          MYSQL_SEEDER_TESTS=(
+            tests/Feature/ArnaBaselineSeederTest.php
+          )
+          FOCUSED_TESTS=(
+            tests/Feature/FirstPartySsoCookieTest.php
+            tests/Feature/ApplicationAccessRouteBoundaryTest.php
+            tests/Feature/C09/TenantResolutionTest.php
+            tests/Feature/CorporateSiteLayoutTest.php
+            tests/Feature/CorporateSitePublishingTest.php
+            tests/Feature/CalendarDashboardDateBoundaryTest.php
+            tests/Feature/CalendarReminderWindowBoundaryTest.php
+            tests/Feature/FinanceDimensionServiceTest.php
+            tests/Unit/SeederRegistryTest.php
+          )
+          for test_file in "${MYSQL_SEEDER_TESTS[@]}" "${FOCUSED_TESTS[@]}"; do
+            test -f "$test_file" || { echo "::error::Required MySQL acceptance test missing: $test_file"; exit 1; }
+            echo "present: $test_file"
+          done
+          {
+            echo "mysql_seeder_test="
+            printf '%s\n' "${MYSQL_SEEDER_TESTS[@]}"
+            echo "focused_acceptance_tests="
+            printf '%s\n' "${FOCUSED_TESTS[@]}"
+            echo "acceptance_inventory=verified"
+            echo "target_sha=$TARGET_SHA"
+            echo "full_phpunit_suite=separate_exact_sha_workflow"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Run focused SSO, application-boundary and Finance acceptance on MySQL
-        shell: bash
-        run: |
-          set -euo pipefail
-          php artisan migrate:fresh --force
           config=".phpunit.mysql.ci.xml"
           trap 'rm -f "$config"' EXIT
           python3 - <<'PY'
@@ -152,46 +169,53 @@ jobs:
           if config.parent.resolve() != Path.cwd().resolve():
               raise SystemExit("Temporary PHPUnit config is not at repository root")
           PY
-          php artisan test --configuration="$config" --compact \
-            tests/Feature/FirstPartySsoCookieTest.php \
-            tests/Feature/ApplicationAccessRouteBoundaryTest.php \
-            tests/Feature/C09/TenantResolutionTest.php \
-            tests/Feature/CorporateSiteLayoutTest.php \
-            tests/Feature/CorporateSitePublishingTest.php \
-            tests/Unit/FinancePolicyApprovalGateTest.php \
-            tests/Feature/ArnaBaselineSeederTest.php \
-            tests/Feature/ShareholderSeedNumberInitializationTest.php \
-            tests/Unit/SeederRegistryTest.php 2>&1 | tee "$RUNNER_TEMP/phpunit-focused-mysql.log"
+
+          # The baseline seeder test mutates the entire disposable database and
+          # requires an isolated clean install. Run it alone, then reset MySQL
+          # before the independent focused acceptance suite.
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --configuration="$config" \
+            --log-junit="$RUNNER_TEMP/phpunit-seeder-mysql.xml" \
+            "${MYSQL_SEEDER_TESTS[@]}" 2>&1 | tee "$RUNNER_TEMP/phpunit-seeder-mysql.log"
+
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --configuration="$config" \
+            --log-junit="$RUNNER_TEMP/phpunit-focused-mysql.xml" \
+            "${FOCUSED_TESTS[@]}" 2>&1 | tee "$RUNNER_TEMP/phpunit-focused-mysql.log"
 
       - name: Record final exact-SHA test evidence
         if: always()
         shell: bash
         run: |
           {
-            echo "## Exact-SHA verification results"
+            echo "## Exact-SHA MySQL verification results"
             echo "- Requested SHA: $TARGET_SHA"
             echo "- Checked-out SHA: $(git rev-parse HEAD 2>/dev/null || echo unavailable)"
-            echo "- Full-suite log: $RUNNER_TEMP/phpunit-full.log"
-            echo "- Full-suite JUnit: $RUNNER_TEMP/phpunit-full.xml"
+            echo "- Baseline seeder log: $RUNNER_TEMP/phpunit-seeder-mysql.log"
+            echo "- Baseline seeder JUnit: $RUNNER_TEMP/phpunit-seeder-mysql.xml"
             echo "- Focused MySQL log: $RUNNER_TEMP/phpunit-focused-mysql.log"
+            echo "- Focused MySQL JUnit: $RUNNER_TEMP/phpunit-focused-mysql.xml"
+            echo "- Complete PHPUnit suite: separate exact-SHA ARNA Full PHPUnit Suite workflow (SQLite isolated)"
           } | tee -a "$GITHUB_STEP_SUMMARY"
           {
             echo "requested_sha=$TARGET_SHA"
             echo "checked_out_sha=$(git rev-parse HEAD 2>/dev/null || echo unavailable)"
-            echo "full_suite_log=$RUNNER_TEMP/phpunit-full.log"
+            echo "mysql_seeder_log=$RUNNER_TEMP/phpunit-seeder-mysql.log"
             echo "focused_mysql_log=$RUNNER_TEMP/phpunit-focused-mysql.log"
+            echo "full_phpunit_workflow=ARNA Full PHPUnit Suite"
           } >> "$RUNNER_TEMP/arna-exact-sha-metadata.txt"
 
-      - name: Upload exact-SHA logs, JUnit and metadata
+      - name: Upload exact-SHA MySQL logs, JUnit and metadata
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: arna-api-exact-sha-${{ env.TARGET_SHA }}-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/arna-exact-sha-metadata.txt
-            ${{ runner.temp }}/phpunit-full.log
-            ${{ runner.temp }}/phpunit-full.xml
+            ${{ runner.temp }}/phpunit-seeder-mysql.log
+            ${{ runner.temp }}/phpunit-seeder-mysql.xml
             ${{ runner.temp }}/phpunit-focused-mysql.log
+            ${{ runner.temp }}/phpunit-focused-mysql.xml
             storage/logs/laravel.log
           if-no-files-found: warn
           retention-days: 14

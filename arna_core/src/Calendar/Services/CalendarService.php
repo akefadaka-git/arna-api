@@ -27,6 +27,9 @@ final class CalendarService
     public function __construct(
         private readonly TenantContextService $tenantContext,
         private readonly CalendarDomainResourceAuthorizer $domainResourceAuthorizer,
+        private readonly ?CalendarTaskDeadlineAdapter $taskDeadlineAdapter = null,
+        private readonly ?CalendarNotificationReminderAdapter $notificationReminderAdapter = null,
+        private readonly ?CalendarOrganizationActivityAdapter $organizationActivityAdapter = null,
     ) {
     }
 
@@ -103,13 +106,28 @@ final class CalendarService
 
         $events = CalendarEvent::query()->where('tenant_id', $tenantId)
             ->where(fn ($q) => $q->whereIn('calendar_id', $visibleCalendarIds)->orWhereIn('id', $invitedEventIds))
-            ->when(isset($filters['from']), fn ($q) => $q->where(function ($w) use ($filters) {
-                $w->where('starts_at', '>=', $filters['from'])->orWhere('starts_on', '>=', $filters['from']);
+            ->when(isset($filters['from']) || isset($filters['from_on']), fn ($q) => $q->where(function ($w) use ($filters) {
+                $w->where(function ($timed) use ($filters) {
+                    $timed->whereNotNull('starts_at');
+                    if (isset($filters['from'])) $timed->where('starts_at', '>=', $filters['from']);
+                })->orWhere(function ($allDay) use ($filters) {
+                    $allDay->whereNotNull('starts_on');
+                    $fromDate = $filters['from_on'] ?? (isset($filters['from']) ? substr((string) $filters['from'], 0, 10) : null);
+                    if ($fromDate !== null) $allDay->where('starts_on', '>=', $fromDate);
+                });
             }))
-            ->when(isset($filters['to']), fn ($q) => $q->where(function ($w) use ($filters) {
-                $w->where('starts_at', '<=', $filters['to'])->orWhere('starts_on', '<=', $filters['to']);
+            ->when(isset($filters['to']) || isset($filters['to_on']), fn ($q) => $q->where(function ($w) use ($filters) {
+                $w->where(function ($timed) use ($filters) {
+                    $timed->whereNotNull('starts_at');
+                    if (isset($filters['to'])) $timed->where('starts_at', '<=', $filters['to']);
+                })->orWhere(function ($allDay) use ($filters) {
+                    $allDay->whereNotNull('starts_on');
+                    $toDate = $filters['to_on'] ?? (isset($filters['to']) ? substr((string) $filters['to'], 0, 10) : null);
+                    if ($toDate !== null) $allDay->where('starts_on', '<=', $toDate);
+                });
             }))
-            ->with(['attendees', 'links'])->orderByRaw('COALESCE(starts_at, starts_on)')->paginate(100);
+            ->with(['attendees', 'links'])->orderByRaw('COALESCE(starts_at, starts_on)')
+            ->paginate(min(500, max(1, (int) ($filters['per_page'] ?? 100))));
 
         $events->getCollection()->each(function (CalendarEvent $event) use ($actor, $tenantId): void {
             $visibleLinks = $event->links->filter(fn (CalendarEventLink $link): bool =>
@@ -446,7 +464,7 @@ final class CalendarService
         }, 3);
     }
 
-    public function appointments(User $actor): mixed
+    public function appointments(User $actor, array $filters = []): mixed
     {
         $tenantId = $this->tenantId();
 
@@ -457,9 +475,33 @@ final class CalendarService
                     ->orWhere('host_user_id', $actor->getKey())
                     ->orWhereHas('event.attendees', fn ($attendees) => $attendees->where('user_id', $actor->getKey()));
             })
+            ->when(isset($filters['from']) || isset($filters['from_on']), fn ($query) => $query->whereHas('event', function ($event) use ($filters): void {
+                $event->where(function ($window) use ($filters): void {
+                    $window->where(function ($timed) use ($filters): void {
+                        $timed->whereNotNull('starts_at');
+                        if (isset($filters['from'])) $timed->where('starts_at', '>=', $filters['from']);
+                    })->orWhere(function ($allDay) use ($filters): void {
+                        $allDay->whereNotNull('starts_on');
+                        $fromDate = $filters['from_on'] ?? (isset($filters['from']) ? substr((string) $filters['from'], 0, 10) : null);
+                        if ($fromDate !== null) $allDay->where('starts_on', '>=', $fromDate);
+                    });
+                });
+            }))
+            ->when(isset($filters['to']) || isset($filters['to_on']), fn ($query) => $query->whereHas('event', function ($event) use ($filters): void {
+                $event->where(function ($window) use ($filters): void {
+                    $window->where(function ($timed) use ($filters): void {
+                        $timed->whereNotNull('starts_at');
+                        if (isset($filters['to'])) $timed->where('starts_at', '<=', $filters['to']);
+                    })->orWhere(function ($allDay) use ($filters): void {
+                        $allDay->whereNotNull('starts_on');
+                        $toDate = $filters['to_on'] ?? (isset($filters['to']) ? substr((string) $filters['to'], 0, 10) : null);
+                        if ($toDate !== null) $allDay->where('starts_on', '<=', $toDate);
+                    });
+                });
+            }))
             ->with(['event.attendees', 'event.links'])
             ->orderByDesc('created_at')
-            ->paginate(50);
+            ->paginate(min(500, max(1, (int) ($filters['per_page'] ?? 50))));
     }
 
     public function confirmAppointment(User $actor, string $id): CalendarAppointment
@@ -1409,6 +1451,131 @@ final class CalendarService
                 'all_day' => $event->all_day,
             ]);
         });
+    }
+
+    /**
+     * Build a tenant- and actor-scoped dashboard from Calendar-owned records.
+     * Source-domain sections remain explicitly unavailable until their owning
+     * modules expose an authorized projection adapter.
+     */
+    public function dashboard(User $actor, array $filters): array
+    {
+        $tenantId = $this->tenantId();
+        $timezone = (string) ($filters['timezone'] ?? 'Africa/Addis_Ababa');
+        $zone = new \DateTimeZone($timezone);
+        $utc = new \DateTimeZone('UTC');
+        $now = new \DateTimeImmutable('now', $zone);
+        $today = $now->format('Y-m-d');
+        $todayStart = $now->setTime(0, 0, 0);
+        $todayEnd = $todayStart->modify('+1 day');
+
+        $eventPage = $this->events($actor, $filters);
+        $events = $eventPage->getCollection()->values();
+        $appointmentsPage = $this->appointments($actor, $filters);
+        $appointments = $appointmentsPage->getCollection()->values();
+
+        $localStart = static function (CalendarEvent $event) use ($zone, $utc): ?\DateTimeImmutable {
+            if ($event->starts_on) {
+                return new \DateTimeImmutable(substr((string) $event->starts_on, 0, 10).' 00:00:00', $zone);
+            }
+            if (!$event->starts_at) return null;
+            return (new \DateTimeImmutable((string) $event->starts_at, $utc))->setTimezone($zone);
+        };
+
+        $windowFrom = (new \DateTimeImmutable($filters['from'], $utc))->setTimezone($zone);
+        $windowTo = (new \DateTimeImmutable($filters['to'], $utc))->setTimezone($zone);
+        $events = $events->filter(function (CalendarEvent $event) use ($localStart, $windowFrom, $windowTo): bool {
+            $start = $localStart($event);
+            return $start !== null && $start >= $windowFrom && $start <= $windowTo;
+        })->values();
+
+        $todayEvents = $events->filter(function (CalendarEvent $event) use ($localStart, $today): bool {
+            $start = $localStart($event);
+            return $start !== null && $start->format('Y-m-d') === $today;
+        })->values();
+        $upcoming = $events->filter(function (CalendarEvent $event) use ($localStart, $todayEnd): bool {
+            $start = $localStart($event);
+            return $start !== null && $start >= $todayEnd && $event->status === 'scheduled';
+        })->values();
+        $invitations = $events->filter(fn (CalendarEvent $event): bool =>
+            $event->attendees->contains(fn (CalendarAttendee $attendee): bool =>
+                (string) $attendee->user_id === (string) $actor->getKey() && $attendee->response === 'pending'
+            )
+        )->values();
+
+        $statusCounts = $events->groupBy(fn (CalendarEvent $event): string => (string) $event->status)
+            ->map(fn ($items): int => $items->count())->all();
+        $taskProjection = $this->taskDeadlineAdapter?->project(
+            $actor,
+            // Keep Task's date-only query in the caller's civil timezone.
+            // The UTC instants above may fall on the preceding/following date.
+            (string) ($filters['from_on'] ?? substr((string) $filters['from'], 0, 10)),
+            (string) ($filters['to_on'] ?? substr((string) $filters['to'], 0, 10)),
+            $today,
+        ) ?? [
+            'available' => false,
+            'reason' => 'task_adapter_not_registered',
+            'deadlines' => collect(),
+            'overdue' => collect(),
+        ];
+
+        $notificationProjection = $this->notificationReminderAdapter?->project(
+            $actor,
+            (string) $filters['to'],
+        ) ?? [
+            'available' => false,
+            'reason' => 'notification_reminder_adapter_not_registered',
+            'notifications' => collect(),
+            'reminders' => collect(),
+        ];
+        $organizationProjection = $this->organizationActivityAdapter?->project(
+            $actor,
+            (string) $filters['from'],
+            (string) $filters['to'],
+        ) ?? [
+            'available' => false,
+            'reason' => 'organization_activity_adapter_not_registered',
+            'team_activity' => collect(),
+            'department_activity' => collect(),
+        ];
+
+        return [
+            'timezone' => $timezone,
+            'window' => ['from' => $filters['from'], 'to' => $filters['to']],
+            'today' => $todayEvents,
+            'upcoming' => $upcoming,
+            'overdue' => $taskProjection['overdue'],
+            'appointments' => $appointments,
+            'deadlines' => $taskProjection['deadlines'],
+            'invitations' => $invitations,
+            'notifications' => $notificationProjection['notifications'],
+            'pending_approvals' => [],
+            'team_activity' => $organizationProjection['team_activity'],
+            'department_activity' => $organizationProjection['department_activity'],
+            'project_milestones' => [],
+            'plan_checkpoints' => [],
+            'performance_checkpoints' => [],
+            'reminders' => $notificationProjection['reminders'],
+            'counts' => [
+                'by_category' => [],
+                'by_status' => $statusCounts,
+            ],
+            'sources' => [
+                'calendar' => ['available' => true],
+                'appointments' => ['available' => true],
+                'invitations' => ['available' => true],
+                'deadlines' => ['available' => $taskProjection['available'], ...($taskProjection['available'] ? [] : ['reason' => $taskProjection['reason']])],
+                'overdue' => ['available' => $taskProjection['available'], ...($taskProjection['available'] ? [] : ['reason' => $taskProjection['reason']])],
+                'pending_approvals' => ['available' => false, 'reason' => 'approval_policy_not_connected'],
+                'team_activity' => ['available' => $organizationProjection['available'], ...($organizationProjection['available'] ? [] : ['reason' => $organizationProjection['reason']])],
+                'department_activity' => ['available' => $organizationProjection['available'], ...($organizationProjection['available'] ? [] : ['reason' => $organizationProjection['reason']])],
+                'project_milestones' => ['available' => false, 'reason' => 'project_adapter_not_connected'],
+                'plan_checkpoints' => ['available' => false, 'reason' => 'plan_adapter_not_connected'],
+                'performance_checkpoints' => ['available' => false, 'reason' => 'performance_adapter_not_connected'],
+                'reminders' => ['available' => $notificationProjection['available'], ...($notificationProjection['available'] ? [] : ['reason' => $notificationProjection['reason']])],
+                'notifications' => ['available' => $notificationProjection['available'], ...($notificationProjection['available'] ? [] : ['reason' => $notificationProjection['reason']])],
+            ],
+        ];
     }
 
     private function tenantId(): int|string

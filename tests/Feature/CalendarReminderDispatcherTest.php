@@ -10,6 +10,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarReminderDispatcher;
+use MaaleArna\Arna\Core\Calendar\Services\CalendarNotificationReminderAdapter;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarService;
 use MaaleArna\Arna\Core\Notifications\Services\NotificationService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
@@ -50,6 +51,42 @@ final class CalendarReminderDispatcherTest extends TestCase
         Carbon::setTestNow('2026-11-01 06:10:00');
 
         return [$tenant, $recipient, $event];
+    }
+
+    public function test_dashboard_projects_only_the_actor_calendar_notifications_and_pending_reminders(): void
+    {
+        [$tenant, $recipient, $event] = $this->createDueReminder();
+        // CalendarService already materializes the event's default 15-minute reminder.
+        // Assert against that authoritative outbox row instead of inserting a duplicate.
+        $this->assertSame(1, DB::table('calendar_reminder_outbox')
+            ->where('tenant_id', $tenant->id)
+            ->where('event_id', $event->id)
+            ->where('recipient_user_id', $recipient->id)
+            ->where('status', 'pending')
+            ->count());
+
+        app(NotificationService::class)->publish($tenant, [$recipient], [
+            'event_key' => 'calendar.event.reminder',
+            'category' => 'calendar',
+            'priority' => 'normal',
+            'title' => ['am' => 'የቀጠሮ ማሳሰቢያ', 'en' => 'Calendar reminder'],
+            'body' => ['am' => 'ማሳሰቢያ', 'en' => 'Reminder'],
+            'action_route_name' => 'calendar',
+            'resource_ref' => ['type' => 'calendar_event', 'id' => (string) $event->id],
+            'dedupe_key' => 'calendar-dashboard-notification:'.$event->id.':'.$recipient->id,
+        ]);
+
+        $projection = app(CalendarNotificationReminderAdapter::class)
+            ->project($recipient, now()->addDay()->toIso8601String());
+
+        $this->assertTrue($projection['available']);
+        $this->assertCount(1, $projection['notifications']);
+        $this->assertSame('calendar.event.reminder', $projection['notifications'][0]['event_key']);
+        $this->assertCount(1, $projection['reminders']);
+        $this->assertSame((string) $event->id, $projection['reminders'][0]['event_id']);
+        $this->assertIsBool($projection['reminders'][0]['all_day']);
+        $this->assertStringContainsString('T', $projection['reminders'][0]['deliver_at']);
+        $this->assertSame('pending', $projection['reminders'][0]['status']);
     }
 
     public function test_due_reminder_is_delivered_once_and_outbox_is_acknowledged_atomically(): void

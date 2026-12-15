@@ -17,6 +17,43 @@ final class CalendarController
     {
     }
 
+    public function dashboard(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'from' => ['sometimes', 'date'],
+            'to' => ['sometimes', 'date'],
+            'timezone' => ['sometimes', 'timezone'],
+        ]);
+
+        $timezone = $data['timezone'] ?? 'Africa/Addis_Ababa';
+        $zone = new \DateTimeZone($timezone);
+        $now = new \DateTimeImmutable('now', $zone);
+        $from = isset($data['from'])
+            ? new \DateTimeImmutable($data['from'], $zone)
+            : $now->setTime(0, 0, 0);
+        $to = isset($data['to'])
+            ? new \DateTimeImmutable($data['to'], $zone)
+            : $from->modify('+30 days')->setTime(23, 59, 59);
+
+        if ($to < $from) {
+            throw ValidationException::withMessages(['to' => ['The end date must not precede the start date.']]);
+        }
+
+        $filters = [
+            'from' => $from->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+            'to' => $to->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+            'from_on' => $from->format('Y-m-d'),
+            'to_on' => $to->format('Y-m-d'),
+            'per_page' => 500,
+            'timezone' => $timezone,
+        ];
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->calendar->dashboard($request->user(), $filters),
+        ]);
+    }
+
     public function calendars(Request $request): JsonResponse
     {
         return response()->json(['success' => true, 'data' => $this->calendar->calendars($request->user())]);

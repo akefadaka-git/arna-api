@@ -2,9 +2,10 @@ name: ARNA D08 and Calendar scheduling verification
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/calendar-dashboard-a3-1-api]
     paths:
       - ".github/workflows/arna-d08-task-management.yml"
+      - ".github/workflows/full-phpunit.yml"
       - "docs/calendar/**"
       - "database/migrations/**"
       - "database/seeders/Data/PermissionCatalogue.php"
@@ -17,6 +18,8 @@ on:
       - "tests/Feature/D08TaskManagementTest.php"
       - "tests/Feature/CalendarTaskLinkTest.php"
       - "tests/Feature/CalendarAppointmentBookingTest.php"
+      - "tests/Feature/CalendarHttpAuthorizationTest.php"
+      - "tests/Feature/CalendarReservationConcurrencyTest.php"
   pull_request:
     branches: [main]
     paths:
@@ -92,4 +95,16 @@ jobs:
           DB_PORT: "3306"
           DB_USERNAME: root
           DB_PASSWORD: root
-        run: php artisan test --compact tests/Feature/D08TaskManagementTest.php tests/Feature/CalendarTaskLinkTest.php tests/Feature/CalendarAppointmentBookingTest.php
+          ARNA_RUN_MYSQL_CONCURRENCY: "1"
+        run: |
+          mkdir -p artifacts
+          php artisan test --compact --log-junit artifacts/calendar-d08-mysql-junit.xml tests/Feature/D08TaskManagementTest.php tests/Feature/CalendarTaskLinkTest.php tests/Feature/CalendarAppointmentBookingTest.php tests/Feature/CalendarHttpAuthorizationTest.php tests/Feature/CalendarReservationConcurrencyTest.php
+
+      - name: Upload D08 and Calendar MySQL JUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-calendar-d08-mysql-junit-${{ github.sha }}
+          path: artifacts/calendar-d08-mysql-junit.xml
+          if-no-files-found: warn
+          retention-days: 14

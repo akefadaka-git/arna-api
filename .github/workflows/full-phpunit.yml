@@ -19,13 +19,16 @@ on:
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
+      - ".github/workflows/arna-d08-task-management.yml"
   push:
     branches:
       - main
       - feat/finance-phase01-foundation
       - feat/files-management-api-a3.2
+      - feat/calendar-dashboard-a3-1-api
     paths:
       - ".github/workflows/full-phpunit.yml"
+      - ".github/workflows/arna-d08-task-management.yml"
       - "arna_core/**"
       - "app/**"
       - "tests/**"
@@ -128,6 +131,7 @@ jobs:
           test_files=(
             "tests/Unit/TenantContextServiceTest.php"
             "tests/Feature/CalendarAppointmentBookingTest.php"
+            "tests/Feature/CalendarHttpAuthorizationTest.php"
             "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
             "tests/Feature/DocumentsWorkflowAuthorizationCatalogueTest.php"
             "arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php"

@@ -122,6 +122,18 @@ final class NotificationService
             ->paginate(min(max($perPage, 1), 50));
     }
 
+    public function recentForCategory(User $user, string $category, int $limit = 10): \Illuminate\Database\Eloquent\Collection
+    {
+        return PlatformNotification::query()
+            ->where('tenant_id', $this->requiredTenantId())
+            ->where('user_id', $user->getKey())
+            ->where('category', $category)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(min(max($limit, 1), 50))
+            ->get();
+    }
+
     public function unreadCount(User $user): int
     {
         return PlatformNotification::query()

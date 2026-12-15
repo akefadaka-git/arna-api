@@ -15,6 +15,9 @@ use MaaleArna\Arna\Core\Audit\Services\AuditService;
 use MaaleArna\Arna\Core\Auth\Events\FailedLogin;
 use MaaleArna\Arna\Core\Authorization\Events\RolePermissionsChanged;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Calendar\Services\CalendarNotificationReminderAdapter;
+use MaaleArna\Arna\Core\Calendar\Services\CalendarOrganizationActivityAdapter;
+use MaaleArna\Arna\Core\Calendar\Services\CalendarTaskDeadlineAdapter;
 use MaaleArna\Arna\Core\Events\AuthorizationFailureEvent;
 use MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceReferenceResolverRegistry;
@@ -128,6 +131,14 @@ final class CoreServiceProvider extends ServiceProvider
 
         // Alias for convenience in deeply nested DI chains.
         $this->app->alias(AuthorizationService::class, 'arna.authorization');
+
+        // --- Calendar dashboard projections --------------------------------
+        // CalendarService accepts these adapters as optional dependencies.
+        // Bind them explicitly so Laravel resolves the concrete adapters
+        // instead of silently selecting the constructor's null defaults.
+        $this->app->singleton(CalendarTaskDeadlineAdapter::class);
+        $this->app->singleton(CalendarNotificationReminderAdapter::class);
+        $this->app->singleton(CalendarOrganizationActivityAdapter::class);
 
         // --- Security --------------------------------------------------------
 

@@ -390,4 +390,76 @@ final class CalendarHttpAuthorizationTest extends TestCase
             ->postJson('/api/calendar/events/'.$event->id.'/response', ['response' => 'accepted'])
             ->assertNotFound();
     }
+
+    public function test_calendar_dashboard_requires_calendar_view_permission(): void
+    {
+        $tenant = $this->tenant();
+        $actor = $this->member($tenant);
+        Sanctum::actingAs($actor);
+
+        $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/calendar/dashboard')
+            ->assertStatus(403)
+            ->assertJsonPath('error.code', 'AUTH_PERMISSION_DENIED');
+    }
+
+    public function test_calendar_dashboard_returns_actor_scoped_sections_and_source_availability(): void
+    {
+        $tenant = $this->tenant();
+        $actor = $this->member($tenant);
+        $this->grant($actor, $tenant, 'calendar.view');
+        $calendar = $this->service($tenant)->createCalendar($actor, ['name' => 'Dashboard calendar']);
+        $start = now('Africa/Addis_Ababa')->addHour();
+        $event = $this->service($tenant)->createEvent($actor, [
+            'calendar_id' => $calendar->id,
+            'title' => 'Dashboard acceptance event',
+            'starts_at' => $start->toIso8601String(),
+            'ends_at' => $start->copy()->addMinutes(30)->toIso8601String(),
+        ]);
+        $today = now('Africa/Addis_Ababa')->toDateString();
+        $allDayEvent = $this->service($tenant)->createEvent($actor, [
+            'calendar_id' => $calendar->id,
+            'title' => 'Dashboard all-day acceptance event',
+            'all_day' => true,
+            'starts_on' => $today,
+            'ends_on' => $today,
+        ]);
+        Sanctum::actingAs($actor);
+
+        $from = now('Africa/Addis_Ababa')->startOfDay()->toIso8601String();
+        $to = now('Africa/Addis_Ababa')->addDays(7)->endOfDay()->toIso8601String();
+        $response = $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/calendar/dashboard?timezone=Africa%2FAddis_Ababa&from='.urlencode($from).'&to='.urlencode($to))
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.timezone', 'Africa/Addis_Ababa')
+            ->assertJsonPath('data.sources.calendar.available', true)
+            ->assertJsonPath('data.sources.deadlines.available', false)
+            ->assertJsonPath('data.sources.project_milestones.available', false)
+            ->assertJsonStructure([
+                'data' => [
+                    'window' => ['from', 'to'],
+                    'today',
+                    'upcoming',
+                    'overdue',
+                    'appointments',
+                    'deadlines',
+                    'invitations',
+                    'pending_approvals',
+                    'team_activity',
+                    'department_activity',
+                    'project_milestones',
+                    'plan_checkpoints',
+                    'performance_checkpoints',
+                    'reminders',
+                    'counts' => ['by_category', 'by_status'],
+                    'sources',
+                ],
+            ]);
+
+        $todayIds = collect($response->json('data.today'))->pluck('id');
+        $this->assertTrue($todayIds->contains($event->id));
+        $this->assertTrue($todayIds->contains($allDayEvent->id), 'All-day events must use the requested local civil-date window.');
+    }
+
 }
