@@ -81,6 +81,13 @@ final class BootstrapCredentialRotationCommandTest extends TestCase
     #[Test]
     public function apply_rotates_matching_passwords_and_revokes_only_their_api_tokens(): void
     {
+        // This scenario creates a temporary table. MySQL DDL implicitly commits
+        // RefreshDatabase's outer transaction, so execute the DDL fixture in the
+        // SQLite suite and keep the shared MySQL regression transaction-safe.
+        if (DB::getDriverName() === 'mysql') {
+            $this->markTestSkipped('Temporary session-table DDL is covered by the SQLite suite; MySQL DDL commits RefreshDatabase transactions.');
+        }
+
         $affected = User::factory()->create();
         $oldRememberToken = $affected->remember_token;
         $affected->forceFill(['password' => Hash::make(self::COMPROMISED_TEST_CREDENTIAL)])->save();

@@ -76,7 +76,7 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
             ->where('tenant_id', $tenant->id)->where('id', $record->capture_intent_id)->value('status'));
         $this->assertSame((int) $record->evidence_version_id, (int) DB::table('document_file_versions')
             ->where('tenant_id', $tenant->id)->where('file_id', $this->evidenceFileId)->value('id'));
-        $this->assertDatabaseCount('finance_outbox_messages', 0);
+        $this->assertSame(0, DB::table('finance_outbox_messages')->where('tenant_id', (int) $tenant->id)->count());
     }
 
     #[Test]
@@ -99,8 +99,8 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
             $this->assertStringContainsString('existing', strtolower($exception->getMessage()));
         }
 
-        $this->assertDatabaseCount('journal_entries', 0);
-        $this->assertDatabaseCount('journal_opening_balance_provenance', 0);
+        $this->assertSame(0, DB::table('journal_entries')->where('tenant_id', (int) $tenant->id)->count());
+        $this->assertSame(0, DB::table('journal_opening_balance_provenance')->where('tenant_id', (int) $tenant->id)->count());
     }
 
     #[Test]
@@ -152,8 +152,8 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
 
         $this->assertSame('quarantined', DB::table('document_evidence_capture_intents')
             ->where('id', $prepared['intent_id'])->value('status'));
-        $this->assertDatabaseCount('journal_entries', 0);
-        $this->assertDatabaseCount('journal_opening_balance_provenance', 0);
+        $this->assertSame(0, DB::table('journal_entries')->where('tenant_id', (int) $tenant->id)->count());
+        $this->assertSame(0, DB::table('journal_opening_balance_provenance')->where('tenant_id', (int) $tenant->id)->count());
     }
 
     #[Test]
@@ -325,8 +325,8 @@ final class FinanceOpeningBalanceIntegrityTest extends TestCase
         }
 
         $this->assertSame(JournalEntry::DRAFT, $first->fresh()->status);
-        $this->assertDatabaseCount('journal_entries', 1);
-        $this->assertDatabaseCount('journal_opening_balance_provenance', 1);
+        $this->assertSame(1, DB::table('journal_entries')->where('tenant_id', (int) $tenant->id)->count());
+        $this->assertSame(1, DB::table('journal_opening_balance_provenance')->where('tenant_id', (int) $tenant->id)->count());
         $this->assertSame((int) $otherEntity->id, (int) $mapping->fresh()->legal_entity_id);
     }
 

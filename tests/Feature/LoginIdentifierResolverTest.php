@@ -207,6 +207,15 @@ final class LoginIdentifierResolverTest extends TestCase
     #[Test]
     public function optional_domain_resolution_fails_closed_for_partial_schemas(): void
     {
+        // This test deliberately drops and recreates tables. MySQL DDL implicitly
+        // commits the surrounding RefreshDatabase transaction, so running it in
+        // the shared full-suite schema would leak fixtures into later tests.
+        // The SQLite suite exercises this partial-schema contract without
+        // invalidating another test's transaction.
+        if (DB::getDriverName() === 'mysql') {
+            $this->markTestSkipped('Partial-schema DDL fixture is covered by the SQLite suite; MySQL DDL commits RefreshDatabase transactions.');
+        }
+
         Schema::dropIfExists('employees');
         Schema::create('employees', function ($table): void {
             $table->id();

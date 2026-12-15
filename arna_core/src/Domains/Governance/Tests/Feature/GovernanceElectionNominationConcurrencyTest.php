@@ -19,6 +19,7 @@ use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use Tests\TestCase;
 
+#[\PHPUnit\Framework\Attributes\Group('isolated-mysql-concurrency')]
 final class GovernanceElectionNominationConcurrencyTest extends TestCase
 {
     public function test_two_independent_mysql_workers_submit_the_same_nomination_at_once(): void

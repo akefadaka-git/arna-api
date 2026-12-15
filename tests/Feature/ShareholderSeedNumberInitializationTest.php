@@ -14,9 +14,28 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderNumberReconciler
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
+#[\PHPUnit\Framework\Attributes\Group('isolated-shareholder-migration')]
 final class ShareholderSeedNumberInitializationTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase {
+        refreshDatabase as protected refreshDatabaseWithTransactions;
+    }
+
+    /**
+     * MySQL AUTO_INCREMENT values survive transaction rollbacks. Recreate the
+     * disposable MySQL schema per test; retain RefreshDatabase transactions on
+     * SQLite, whose migration rollback path cannot drop named foreign keys.
+     */
+    public function refreshDatabase()
+    {
+        if (DB::connection()->getDriverName() === 'mysql') {
+            Artisan::call('migrate:fresh', ['--force' => true]);
+
+            return;
+        }
+
+        $this->refreshDatabaseWithTransactions();
+    }
 
     #[Test]
     public function fresh_migration_then_seed_assigns_numbers_reservations_aliases_and_next_sequence(): void

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\FreshDatabaseMigrations;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -15,7 +15,7 @@ use Tests\TestCase;
 
 final class AccountProfilePreferencesSecurityTest extends TestCase
 {
-    use RefreshDatabase;
+    use FreshDatabaseMigrations;
 
     public function test_authenticated_user_can_update_only_supported_personal_profile_fields(): void
     {

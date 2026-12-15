@@ -6,8 +6,10 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
+#[Group('isolated-default-seeder')]
 final class DefaultSeederPrerequisiteTest extends TestCase
 {
     public function test_default_seeder_bootstraps_the_confirmed_legal_entity_and_pending_finance_profile_idempotently(): void

@@ -6,11 +6,12 @@ on:
       target_sha:
         description: Exact commit SHA to check out and verify without merging or pushing
         required: false
-        default: e4a48b79700b5a168eea0bdedabeaa0f2ff8166b
+        default: 3f2c8c99d442a1075dacec77b62ae1415ad5b1d3
         type: string
   push:
     branches:
       - feat/unified-platform-a1-a5
+      - fix/mysql-shareholder-seed-test-isolation-2026-12-13
     paths:
       - .github/workflows/arna-api-exact-sha-verification.yml
 
@@ -18,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-api-exact-sha-${{ inputs.target_sha || 'e4a48b79700b5a168eea0bdedabeaa0f2ff8166b' }}
+  group: arna-api-exact-sha-${{ inputs.target_sha || '3f2c8c99d442a1075dacec77b62ae1415ad5b1d3' }}
   cancel-in-progress: false
 
 jobs:
@@ -53,7 +54,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      TARGET_SHA: ${{ inputs.target_sha || 'e4a48b79700b5a168eea0bdedabeaa0f2ff8166b' }}
+      TARGET_SHA: ${{ inputs.target_sha || '3f2c8c99d442a1075dacec77b62ae1415ad5b1d3' }}
     steps:
       - name: Validate target SHA before checkout
         shell: bash

@@ -367,12 +367,24 @@ final class LoanApprovalServiceTest extends TestCase
         // ------------------------------------------------------------------
         $loan = $this->makeLoanInState(LoanStatus::UnderReview);
 
-        DB::statement('PRAGMA foreign_keys = OFF');
+        $driver = DB::getDriverName();
+        if ($driver === 'sqlite') {
+            DB::statement('PRAGMA foreign_keys = OFF');
+        } elseif ($driver === 'mysql') {
+            DB::statement('SET FOREIGN_KEY_CHECKS = 0');
+        } else {
+            $this->markTestSkipped('This invalid-reference fixture requires SQLite or MySQL foreign-key controls.');
+        }
+
         try {
             $loan->loan_product_id = 999999;
             $loan->save();
         } finally {
-            DB::statement('PRAGMA foreign_keys = ON');
+            if ($driver === 'sqlite') {
+                DB::statement('PRAGMA foreign_keys = ON');
+            } else {
+                DB::statement('SET FOREIGN_KEY_CHECKS = 1');
+            }
         }
 
         $this->expectException(LogicException::class);

@@ -10,6 +10,7 @@ use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\TestCase;
 
+#[\PHPUnit\Framework\Attributes\Group('isolated-mysql-concurrency')]
 final class GovernanceOnlineVotingConcurrencyTest extends TestCase
 {
     private int $tenantId;
