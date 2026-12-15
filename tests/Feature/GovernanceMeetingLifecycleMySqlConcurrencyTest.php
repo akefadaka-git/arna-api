@@ -24,11 +24,19 @@ final class GovernanceMeetingLifecycleMySqlConcurrencyTest extends TestCase
         // This test opts into a separate, disposable MySQL connection so its
         // lock race is real even under that global PHPUnit configuration.
         $mysql = config('database.connections.mysql');
-        $mysql['host'] = getenv('ARNA_MYSQL_HOST') ?: '127.0.0.1';
-        $mysql['port'] = getenv('ARNA_MYSQL_PORT') ?: '3306';
-        $mysql['database'] = getenv('ARNA_MYSQL_DATABASE') ?: 'arna_ci';
-        $mysql['username'] = getenv('ARNA_MYSQL_USERNAME') ?: 'arna_ci';
-        $mysql['password'] = getenv('ARNA_MYSQL_PASSWORD') ?: 'arna_ci_password';
+        foreach (['ARNA_MYSQL_HOST', 'ARNA_MYSQL_PORT', 'ARNA_MYSQL_DATABASE', 'ARNA_MYSQL_USERNAME', 'ARNA_MYSQL_PASSWORD'] as $requiredVariable) {
+            if (getenv($requiredVariable) === false || getenv($requiredVariable) === '') {
+                throw new \\RuntimeException('Dedicated governance concurrency requires explicit disposable MySQL setting ['.$requiredVariable.'].');
+            }
+        }
+        $mysql['host'] = getenv('ARNA_MYSQL_HOST');
+        $mysql['port'] = getenv('ARNA_MYSQL_PORT');
+        $mysql['database'] = getenv('ARNA_MYSQL_DATABASE');
+        $mysql['username'] = getenv('ARNA_MYSQL_USERNAME');
+        $mysql['password'] = getenv('ARNA_MYSQL_PASSWORD');
+        if ($mysql['database'] !== getenv('DB_DATABASE')) {
+            throw new \\RuntimeException('Governance concurrency must use the same explicitly disposable schema as the workflow database.');
+        }
         config(['database.connections.governance_concurrency_mysql' => $mysql]);
         DB::setDefaultConnection('governance_concurrency_mysql');
         DB::purge('governance_concurrency_mysql');
