@@ -299,8 +299,11 @@ final class CalendarService
             $start = CalendarInstant::fromString($data['starts_at'], $event->timezone)->utc();
             $end = CalendarInstant::fromString($data['ends_at'], $event->timezone)->utc();
             if ($end <= $start) throw new BadRequestHttpException('Reservation end must be after start.');
-            $eventStart = CalendarInstant::fromDateTime($event->starts_at, $event->timezone)->utc();
-            $eventEnd = CalendarInstant::fromDateTime($event->ends_at, $event->timezone)->utc();
+            // Datetime columns are stored as UTC-naive values. Eloquent casts them
+            // using the application timezone, so normalize the raw database values
+            // explicitly as UTC rather than reinterpreting the cast Carbon instances.
+            $eventStart = CalendarInstant::fromString($event->getRawOriginal('starts_at').'Z', $event->timezone)->utc();
+            $eventEnd = CalendarInstant::fromString($event->getRawOriginal('ends_at').'Z', $event->timezone)->utc();
             if ($start < $eventStart || $end > $eventEnd) {
                 throw new BadRequestHttpException('Reservation interval must be contained within a scheduled timed event.');
             }
