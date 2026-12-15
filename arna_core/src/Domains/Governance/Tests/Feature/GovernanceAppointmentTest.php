@@ -1011,6 +1011,7 @@ final class GovernanceAppointmentTest extends TestCase
         if (! $this->user->permissions()->whereKey($applicationPermission->id)->exists()) {
             $this->user->permissions()->attach($applicationPermission->id, ['assigned_at' => now()]);
         }
+        $this->grantApplicationAccess($this->user, 'governance');
 
         return $permission;
     }
