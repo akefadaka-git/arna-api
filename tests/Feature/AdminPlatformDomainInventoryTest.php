@@ -41,6 +41,17 @@ final class AdminPlatformDomainInventoryTest extends TestCase
         $this->grant($user, 'app.admin.access');
         $this->grant($user, 'platform.domains.read');
 
+        // Include pre-existing platform/tenant registry entries created by
+        // the production baseline migrations. This test verifies the two
+        // records added below without assuming the registry starts empty.
+        $baselineDomainCount = PlatformApplication::query()
+            ->whereNotNull('domain')
+            ->where('domain', '<>', '')
+            ->count() + Tenant::query()
+            ->whereNotNull('domain')
+            ->where('domain', '<>', '')
+            ->count();
+
         PlatformApplication::query()->create([
             'slug' => 'finance',
             'name_am' => 'ፋይናንስ',
@@ -63,12 +74,19 @@ final class AdminPlatformDomainInventoryTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.pagination.total', 2)
-            ->assertJsonPath('data.items.0.fqdn', 'finance.example.test')
-            ->assertJsonPath('data.items.0.frontend_ready', false)
-            ->assertJsonPath('data.items.0.ownership_state', 'not_verified')
-            ->assertJsonPath('data.items.0.dns_state', 'not_observed')
-            ->assertJsonPath('data.items.1.source', 'tenant')
+            ->assertJsonPath('data.pagination.total', $baselineDomainCount + 2)
+            ->assertJsonFragment([
+                'fqdn' => 'finance.example.test',
+                'frontend_ready' => false,
+                'ownership_state' => 'not_verified',
+                'dns_state' => 'not_observed',
+            ])
+            ->assertJsonFragment([
+                'fqdn' => 'tenant.example.test',
+                'source' => 'tenant',
+                'ownership_state' => 'not_verified',
+                'dns_state' => 'not_observed',
+            ])
             ->assertJsonPath('data.capabilities.persistent_domain_registry', false)
             ->assertJsonPath('data.capabilities.live_provider_mutations_enabled', false);
 

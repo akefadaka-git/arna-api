@@ -52,6 +52,9 @@ on:
       - "tests/Concerns/LoanDatabaseMigrations.php"
       - "tests/Feature/PersonIdentityContractTest.php"
       - "tests/Feature/WebsiteAuthenticationParityTest.php"
+      - "tests/Feature/LoginIdentifierResolverTest.php"
+      - "tests/Feature/ShareholderImportReviewPersistenceTest.php"
+      - "tests/Feature/ShareholderRegisterEvidencePersistenceTest.php"
       - "tests/Feature/PersonApiIntegrationTest.php"
       - "tests/Feature/PersonIdentityMySqlConcurrencyTest.php"
       - "tests/Feature/GovernanceInvariantsMySqlConcurrencyTest.php"
@@ -361,6 +364,36 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: root
         run: php artisan test --compact tests/Feature/WebsiteAuthenticationParityTest.php
+
+      - name: Run login identifier resolver regression on migrated MySQL
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: arna_migration_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: php artisan test --compact tests/Feature/LoginIdentifierResolverTest.php
+
+      - name: Run Finance opening-balance integrity regressions on migrated MySQL
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: arna_migration_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/FinanceOpeningBalanceIntegrityTest.php
+
+      - name: Run shareholder import and register evidence regressions on migrated MySQL
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: arna_migration_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: php artisan test --compact tests/Feature/ShareholderImportReviewPersistenceTest.php tests/Feature/ShareholderRegisterEvidencePersistenceTest.php
 
       - name: Run election committee security and tenant-isolation tests on migrated MySQL
         env:
