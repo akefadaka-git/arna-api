@@ -57,8 +57,10 @@ final class ShareHoldingRowLockConcurrencyTest extends TestCase
 
         $marker = tempnam(sys_get_temp_dir(), 'arna-shareholding-lock-');
         $workerLog = tempnam(sys_get_temp_dir(), 'arna-shareholding-worker-');
+        $eventMarker = tempnam(sys_get_temp_dir(), 'arna-shareholding-event-');
         $this->assertNotFalse($marker);
         $this->assertNotFalse($workerLog);
+        $this->assertNotFalse($eventMarker);
         @unlink($marker);
 
         $parent = DB::connection();
@@ -67,7 +69,7 @@ final class ShareHoldingRowLockConcurrencyTest extends TestCase
 
         $worker = base_path('tests/Support/shareholding-row-lock-worker.php');
         $process = proc_open(
-            [PHP_BINARY, $worker, (string) $holdingId, (string) $actor->id, $marker],
+            [PHP_BINARY, $worker, (string) $holdingId, (string) $actor->id, $marker, $eventMarker],
             [
                 0 => ['pipe', 'r'],
                 1 => ['file', $workerLog, 'a'],
@@ -81,6 +83,7 @@ final class ShareHoldingRowLockConcurrencyTest extends TestCase
             $parent->rollBack();
             @unlink($marker);
             @unlink($workerLog);
+            @unlink($eventMarker);
             $this->fail('Unable to start the independent PHP/MySQL writer process.');
         }
         fclose($pipes[0]);
@@ -103,9 +106,11 @@ final class ShareHoldingRowLockConcurrencyTest extends TestCase
         $parent->commit();
         $exitCode = proc_close($process);
         $childResult = is_file($marker) ? json_decode((string) file_get_contents($marker), true) : null;
+        $eventResult = is_file($eventMarker) ? json_decode((string) file_get_contents($eventMarker), true) : null;
         $workerOutput = is_file($workerLog) ? (string) file_get_contents($workerLog) : '';
         @unlink($marker);
         @unlink($workerLog);
+        @unlink($eventMarker);
 
         $this->assertTrue($observedLockWait, 'The independent writer never appeared in InnoDB LOCK WAIT while the parent held the holding row. Worker output: ' . $workerOutput);
         $this->assertSame(0, $exitCode, 'The independent writer process failed: ' . json_encode($childResult) . ' ' . $workerOutput);
@@ -113,6 +118,9 @@ final class ShareHoldingRowLockConcurrencyTest extends TestCase
         $this->assertSame('100.0000', $childResult['balance_before']);
         $this->assertSame('125.0000', $childResult['balance_after']);
         $this->assertSame('25.0000', $childResult['quantity']);
+        $this->assertSame($childResult['entry_id'], $eventResult['entry_id'] ?? null, 'ShareHoldingChanged must be emitted after the concurrent entry commits.');
+        $this->assertSame('100.0000', $eventResult['balance_before'] ?? null);
+        $this->assertSame('125.0000', $eventResult['balance_after'] ?? null);
 
         $holding->refresh();
         $this->assertSame('125.0000', (string) $holding->current_quantity);
