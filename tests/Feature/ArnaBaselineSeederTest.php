@@ -24,6 +24,15 @@ final class ArnaBaselineSeederTest extends TestCase
             $this->markTestSkipped('This integration test requires the disposable MySQL clean-install database.');
         }
 
+        // This integration test can run after other MySQL feature tests have
+        // inserted independent loan products or policies. Capture the baseline
+        // and assert that the production initializer adds exactly its catalogue
+        // rows without deleting or overwriting those existing records.
+        $existingLoanProductCount = DB::table('loan_products')->count();
+        $existingLoanRulesPolicyCount = DB::table('versioned_policies')
+            ->where('policy_type', 'loan_product_rules')
+            ->count();
+
         // The production default entry point must create the canonical legal entity itself.
         // Execute the exact Laravel default db:seed entry point.
         $defaultExitCode = Artisan::call('db:seed', ['--force' => true]);
@@ -41,8 +50,8 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertGreaterThan(0, DB::table('corporate_site_pages')->where('status', 'draft')->count());
         $this->assertSame(0, DB::table('corporate_site_pages')->where('status', 'published')->count());
         $this->assertSame(2, DB::table('share_classes')->count());
-        $this->assertSame(3, DB::table('loan_products')->count());
-        $this->assertSame(1, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
+        $this->assertSame($existingLoanProductCount + 3, DB::table('loan_products')->count());
+        $this->assertSame($existingLoanRulesPolicyCount + 1, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
         $this->assertGreaterThan(0, DB::table('ledger_accounts')->count());
 
         // Re-run the core initializer independently to retain direct coverage
