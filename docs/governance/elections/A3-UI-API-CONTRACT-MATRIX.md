@@ -30,14 +30,25 @@ All paths are relative to `/api/governance`.
 | List elections | GET `/elections` | `governance.election.view` | Tenant-scoped query |
 | Create election | POST `/elections` | `governance.election.manage` | Tenant scope and creator authorization |
 | Election detail | GET `/elections/{election}` | `governance.election.view` | Tenant-scoped aggregate |
-| Lifecycle transition | POST `/elections/{election}/transitions` | `governance.election.manage` | Action-specific permission: authorize/schedule/suspend/resume/cancel/archive; expected version; reason; published evidence references; action-specific payload and lifecycle guards |
+| Lifecycle transition | POST `/elections/{election}/transitions` | `governance.election.manage` | Action-specific permission: authorize/schedule/suspend/resume/cancel/archive; expected version; reason; published evidence references; FileService `file.view` + private-file `file.download`; action-specific payload and lifecycle guards |
 | List authority evidence | GET `/elections/{election}/authority-evidence` | `governance.election.view` | Tenant-scoped election |
-| Record authority evidence | POST `/elections/{election}/authority-evidence` | `governance.election.manage` | Published, non-deleted, tenant-owned document; server-computed SHA-256; election must remain draft and not yet authorized |
+| Record authority evidence | POST `/elections/{election}/authority-evidence` | `governance.election.manage` | Published, non-deleted, tenant-owned document; FileService `file.view` + private-file `file.download`; server-computed SHA-256; election must remain draft and not yet authorized |
 | Review authority evidence | PATCH `/elections/{election}/authority-evidence/{evidence}/review` | `governance.election.authority.review` | `reviewed` or `rejected`; reason >=10 chars; recorder cannot review own evidence |
-| Verify authority evidence | POST `/elections/{election}/authority-evidence/{evidence}/verify` | `governance.election.authority.verify` | Only reviewed evidence; verifier distinct from recorder; published bytes re-read and digest revalidated |
+| Verify authority evidence | POST `/elections/{election}/authority-evidence/{evidence}/verify` | `governance.election.authority.verify` | Only reviewed evidence; verifier distinct from recorder; FileService `file.view` + private-file `file.download`; published bytes re-read and digest revalidated |
 | List committee members | GET `/elections/{election}/committee/members` | `governance.election.committee.view` | Tenant-scoped records |
 | Appoint committee member | POST `/elections/{election}/committee/members` | `governance.election.committee.appoint` | Requires verified election authority and appointment evidence |
 | Revoke committee member | PATCH `/elections/{election}/committee/members/{member}/revoke` | `governance.election.committee.revoke` | Evidence/reason and audit checks |
+
+
+
+### App permission-gate parity
+The App authority/lifecycle panel must require the same underlying File Management access enforced by the API service:
+- Record authority instrument: `file.upload`, `file.view`, `file.download`, and `governance.election.manage`.
+- Verify authority evidence: `governance.election.authority.verify`, `file.view`, and `file.download`.
+- Every lifecycle transition: `governance.election.manage`, the action-specific lifecycle permission, `file.view`, and `file.download` for its published evidence references.
+- Review/reject evidence: `governance.election.authority.review`; review itself does not read the published bytes again.
+
+These App gates are UX parity only. FileService and Governance service authorization are authoritative; no permission grants are implied.
 
 ### Lifecycle command contract
 
