@@ -311,4 +311,112 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
             'updated_at' => now(),
         ]);
     }
+
+    public function test_voter_register_control_requires_matched_source_and_distinct_reconciler_and_remains_blocked(): void
+    {
+        [$tenant, $preparer] = $this->makeActor('vreg-prepare', [
+            'governance.election.register.view',
+            'governance.election.register.prepare',
+        ]);
+        [, $reconciler] = $this->makeActor('vreg-reconcile', [
+            'governance.election.register.view',
+            'governance.election.register.reconcile',
+        ], $tenant);
+        [, $approver] = $this->makeActor('vreg-approve', [
+            'governance.election.register.view',
+            'governance.election.register.approve',
+        ], $tenant);
+
+        $electionId = $this->makeAuthorizedElection($tenant, $preparer, $reconciler);
+        $this->makeShareholder($tenant);
+        $snapshotService = app(GovernanceElectionSourceSnapshotService::class);
+        $snapshot = $snapshotService->capture(
+            (int) $tenant->id,
+            $electionId,
+            '2026-01-01T00:00:00+03:00',
+            $preparer,
+        );
+        $snapshotService->reconcile(
+            (int) $tenant->id,
+            $electionId,
+            (int) $snapshot['id'],
+            'Independent source snapshot reconciliation.',
+            $reconciler,
+        );
+
+        $service = app(\MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionVoterRegisterService::class);
+        $register = $service->prepare(
+            (int) $tenant->id,
+            $electionId,
+            (int) $snapshot['id'],
+            'Prepare the register control record from the reconciled snapshot.',
+            $preparer,
+        );
+        self::assertSame('prepared', $register['status']);
+        self::assertSame('blocked_unverified', $register['electorate_state']);
+
+        try {
+            $service->reconcile(
+                (int) $tenant->id,
+                $electionId,
+                (int) $register['id'],
+                'A preparer must not reconcile their own register.',
+                $preparer,
+            );
+            self::fail('Self-reconciliation must be rejected.');
+        } catch (\Illuminate\Validation\ValidationException) {
+            self::assertDatabaseCount('governance_election_voter_register_events', 1);
+        }
+
+        $reconciled = $service->reconcile(
+            (int) $tenant->id,
+            $electionId,
+            (int) $register['id'],
+            'Independent voter register source and manifest reconciliation.',
+            $reconciler,
+        );
+        self::assertSame('reconciled', $reconciled['register']['status']);
+        self::assertSame('blocked_unverified', $reconciled['electorate_state']);
+        self::assertSame($snapshot['source_digest'], $reconciled['register']['reconciled_source_digest']);
+        self::assertDatabaseCount('governance_election_voter_register_events', 2);
+
+        try {
+            $service->assertApprovalBlocked((int) $tenant->id, $electionId, (int) $register['id'], $approver);
+            self::fail('Approval must remain blocked until holder-level legal adjudication is implemented.');
+        } catch (\Symfony\Component\HttpKernel\Exception\ConflictHttpException) {
+            self::assertDatabaseHas('governance_election_voter_registers', [
+                'id' => $register['id'],
+                'status' => 'reconciled',
+                'electorate_state' => 'blocked_unverified',
+            ]);
+        }
+
+        try {
+            DB::table('governance_election_voter_register_events')->where('voter_register_id', $register['id'])->update(['reason' => 'tampered']);
+            self::fail('Voter register lifecycle events must be immutable.');
+        } catch (QueryException) {
+            self::assertDatabaseHas('governance_election_voter_register_events', [
+                'voter_register_id' => $register['id'],
+                'event_type' => 'reconciled',
+                'reason' => 'Independent voter register source and manifest reconciliation.',
+            ]);
+        }
+    }
+
+    public function test_voter_register_routes_use_dedicated_permissions(): void
+    {
+        $routes = [
+            'api.governance.elections.voter-registers.index' => 'auth.permission:governance.election.register.view',
+            'api.governance.elections.voter-registers.store' => 'auth.permission:governance.election.register.prepare',
+            'api.governance.elections.voter-registers.show' => 'auth.permission:governance.election.register.view',
+            'api.governance.elections.voter-registers.reconcile' => 'auth.permission:governance.election.register.reconcile',
+        ];
+
+        foreach ($routes as $name => $permission) {
+            $route = Route::getRoutes()->getByName($name);
+            self::assertNotNull($route, "Missing route {$name}");
+            self::assertContains($permission, $route->gatherMiddleware());
+        }
+    }
+
 }
