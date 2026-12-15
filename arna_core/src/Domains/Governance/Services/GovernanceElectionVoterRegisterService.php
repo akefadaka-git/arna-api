@@ -168,7 +168,11 @@ final class GovernanceElectionVoterRegisterService
             }
 
             $now = Carbon::now('UTC');
-            DB::table('governance_election_voter_registers')
+            // Persist the immutable transition evidence first. The MySQL guard requires
+            // this matching event to exist before accepting the state transition.
+            $this->appendEvent($tenantId, $electionId, $registerId, 'reconciled', 'prepared', 'reconciled', $actor, $reason, (string) $snapshot->source_digest);
+
+            $updated = DB::table('governance_election_voter_registers')
                 ->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)
                 ->where('id', $registerId)
@@ -180,8 +184,9 @@ final class GovernanceElectionVoterRegisterService
                     'reconciled_source_digest' => (string) $latest->observed_source_digest,
                     'updated_at' => $now,
                 ]);
-
-            $this->appendEvent($tenantId, $electionId, $registerId, 'reconciled', 'prepared', 'reconciled', $actor, $reason, (string) $snapshot->source_digest);
+            if ($updated !== 1) {
+                throw ValidationException::withMessages(['status' => 'The voter-register lifecycle changed concurrently; reload and retry.']);
+            }
 
             return [
                 'register' => $this->register($tenantId, $electionId, $registerId)->toArray(),
