@@ -70,6 +70,10 @@ final class RoleApplicationAccessMatrixTest extends TestCase
         ] as $restrictedApplicationPermission) {
             self::assertNotContains($restrictedApplicationPermission, $grants);
         }
+
+        foreach (['file.list', 'file.view', 'file.download'] as $tenantWideFilePermission) {
+            self::assertNotContains($tenantWideFilePermission, $grants, 'Shareholders must not enumerate or read arbitrary tenant files.');
+        }
     }
 
     #[Test]
