@@ -106,7 +106,7 @@ jobs:
               elif item.get("name") == "DB_DATABASE":
                   item.set("value", "arna_a5_mysql_skip_tests")
                   item.set("force", "true")
-          tree.write("build/phpunit.mysql.xml", encoding="utf-8", xml_declaration=True)
+          tree.write("phpunit.mysql.xml", encoding="utf-8", xml_declaration=True)
           PY
           status=0
           classes=(
@@ -146,7 +146,7 @@ jobs:
               continue
             fi
 
-            vendor/bin/phpunit --configuration build/phpunit.mysql.xml --filter="${class}" --log-junit="build/${class}.junit.xml" > "build/${class}.log" 2>&1
+            vendor/bin/phpunit --configuration phpunit.mysql.xml --filter="${class}" --log-junit="build/${class}.junit.xml" > "build/${class}.log" 2>&1
             rc=$?
             cat "build/${class}.log"
             if [ "$rc" -ne 0 ]; then
