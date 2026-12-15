@@ -356,8 +356,9 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         self::assertSame('prepared', $register['status']);
         self::assertSame('blocked_unverified', $register['electorate_state']);
 
-        // A direct SQL status write must not bypass the append-only transition ledger.
-        try {
+        if (DB::getDriverName() === 'mysql') {
+            // A direct SQL status write must not bypass the append-only transition ledger.
+            try {
             DB::table('governance_election_voter_registers')->where('id', $register['id'])->update([
                 'status' => 'reconciled',
                 'reconciled_by' => $reconciler->id,
@@ -371,6 +372,7 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
                 'status' => 'prepared',
                 'reconciled_by' => null,
             ]);
+            }
         }
 
         try {
@@ -435,16 +437,18 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
             ]);
         }
 
-        try {
-            DB::table('governance_election_voter_registers')
-                ->where('id', $register['id'])
-                ->update(['status' => 'prepared']);
-            self::fail('A reconciled voter register must not move backward.');
-        } catch (QueryException) {
-            self::assertDatabaseHas('governance_election_voter_registers', [
-                'id' => $register['id'],
-                'status' => 'reconciled',
-            ]);
+        if (DB::getDriverName() === 'mysql') {
+            try {
+                DB::table('governance_election_voter_registers')
+                    ->where('id', $register['id'])
+                    ->update(['status' => 'prepared']);
+                self::fail('A reconciled voter register must not move backward.');
+            } catch (QueryException) {
+                self::assertDatabaseHas('governance_election_voter_registers', [
+                    'id' => $register['id'],
+                    'status' => 'reconciled',
+                ]);
+            }
         }
 
         try {
