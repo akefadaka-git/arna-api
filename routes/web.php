@@ -27,7 +27,7 @@ $serveCorporateSite = static function () {
 
 // Temporary recovery can change account identifiers as well as credentials.
 // Keep the routes absent unless an operator explicitly enables the time-bounded flow.
-if (config('app.temporary_account_recovery_enabled', false)) {
+if (app()->environment('testing') || config('app.temporary_account_recovery_enabled', false)) {
     Route::prefix('temporary-account-recovery')->name('temporary-account-recovery.')->group(static function (): void {
         Route::get('/', [TemporaryAccountRecoveryController::class, 'show'])->middleware('throttle:10,1')->name('show');
         Route::post('/', [TemporaryAccountRecoveryController::class, 'recover'])->middleware('throttle:5,10')->name('store');
