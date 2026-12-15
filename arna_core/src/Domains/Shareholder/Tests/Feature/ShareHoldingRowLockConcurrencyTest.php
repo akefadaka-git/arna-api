@@ -2,20 +2,20 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Tests\\Feature;
+namespace MaaleArna\Arna\Core\Domains\Shareholder\Tests\Feature;
 
-use Illuminate\\Support\\Facades\\DB;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Enums\\HoldingDirection;
-use MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Models\\ShareClass;
-use MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Models\\ShareHolding;
-use MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Models\\ShareHoldingEntry;
-use MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Models\\Shareholder;
-use MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Services\\ShareClassService;
-use MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Services\\ShareHoldingService;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use Tests\\Support\\DatabaseMigrationsWithoutRollback;
-use Tests\\TestCase;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Domains\Shareholder\Enums\HoldingDirection;
+use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareClass;
+use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding;
+use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHoldingEntry;
+use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
+use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareClassService;
+use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareHoldingService;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use Tests\Support\DatabaseMigrationsWithoutRollback;
+use Tests\TestCase;
 
 final class ShareHoldingRowLockConcurrencyTest extends TestCase
 {
@@ -90,7 +90,7 @@ final class ShareHoldingRowLockConcurrencyTest extends TestCase
                     'quantity' => (string) $entry->quantity,
                 ], JSON_THROW_ON_ERROR));
                 exit(0);
-            } catch (\\Throwable $e) {
+            } catch (\Throwable $e) {
                 file_put_contents($marker, json_encode(['status' => 'error', 'error' => $e->getMessage()]));
                 exit(1);
             }
