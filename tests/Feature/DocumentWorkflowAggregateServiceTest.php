@@ -995,7 +995,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
             'public_key_base64' => base64_encode($publicKey),
             'trusted_by_user_id' => $signer->getKey(),
             'trust_reference' => 'Owner-controlled test trust fixture',
-            'trusted_at' => (new \\DateTimeImmutable('now', new \\DateTimeZone('UTC')))->modify('-1 minute')->format('Y-m-d H:i:s'),
+            'trusted_at' => (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->modify('-1 minute')->format('Y-m-d H:i:s'),
             'valid_until' => null,
         ]);
         $payload = SodiumDocumentSignatureEvidenceVerifier::canonicalPayload(
