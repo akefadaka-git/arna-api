@@ -269,10 +269,12 @@ Route::name('api.governance.')->group(static function (): void {
 
     Route::get('/bodies/{governanceBody}/terms', [GovernanceTermController::class, 'index'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.view')
         ->name('terms.index');
 
     Route::post('/bodies/{governanceBody}/terms', [GovernanceTermController::class, 'store'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('terms.store');
 
     Route::get('/terms/{governanceTerm}', [GovernanceTermController::class, 'show'])
@@ -309,10 +311,12 @@ Route::name('api.governance.')->group(static function (): void {
 
     Route::get('/bodies/{governanceBody}/appointments', [GovernanceAppointmentController::class, 'index'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.view')
         ->name('appointments.index');
 
     Route::post('/bodies/{governanceBody}/appointments', [GovernanceAppointmentController::class, 'store'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('appointments.store');
 
     Route::get('/appointments/{governanceAppointment}', [GovernanceAppointmentController::class, 'show'])
@@ -348,10 +352,12 @@ Route::name('api.governance.')->group(static function (): void {
 
     Route::get('/bodies/{governanceBody}/memberships', [GovernanceMembershipController::class, 'index'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.view')
         ->name('memberships.index');
 
     Route::post('/bodies/{governanceBody}/memberships', [GovernanceMembershipController::class, 'store'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('memberships.store');
 
     Route::get('/memberships/{governanceMembership}', [GovernanceMembershipController::class, 'show'])
