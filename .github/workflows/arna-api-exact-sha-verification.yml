@@ -130,11 +130,10 @@ jobs:
             echo "present: $test_file"
           done
           printf 'focused_acceptance_test=' >> "$GITHUB_STEP_SUMMARY"
-          printf '%s\\n' "${FOCUSED_TESTS[@]}" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "${FOCUSED_TESTS[@]}" >> "$GITHUB_STEP_SUMMARY"
           echo "focused_acceptance_inventory=verified" >> "$GITHUB_STEP_SUMMARY"
           echo "focused_acceptance_target_sha=$TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "independent_review_required=true" >> "$GITHUB_STEP_SUMMARY"
-          php artisan migrate:fresh --force
           php artisan migrate:fresh --force
           config=".phpunit.mysql.ci.xml"
           trap 'rm -f "$config"' EXIT
