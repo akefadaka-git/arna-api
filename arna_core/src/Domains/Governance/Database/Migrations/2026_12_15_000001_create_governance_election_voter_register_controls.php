@@ -92,7 +92,7 @@ return new class extends Migration
                     OR NOT (NEW.prepared_by <=> OLD.prepared_by)
                     OR NOT (NEW.prepared_at_utc <=> OLD.prepared_at_utc)
                     OR NOT (NEW.preparation_reason <=> OLD.preparation_reason)
-                    OR (NEW.status <> OLD.status AND NOT (
+                    OR (NEW.status <> OLD.status AND NOT ((
                         OLD.status = 'prepared' AND NEW.status = 'reconciled'
                         AND NEW.reconciled_by IS NOT NULL
                         AND NEW.reconciled_at_utc IS NOT NULL
