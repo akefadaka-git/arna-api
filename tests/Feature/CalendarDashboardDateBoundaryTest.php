@@ -36,18 +36,24 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         $actor->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
 
         foreach (['app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'organization.unit.view'] as $slug) {
-            $permission = Permission::query()->create([
-                'name_en' => $slug,
-                'slug' => $slug,
-                'category' => str_starts_with($slug, 'app.') ? 'application' : 'calendar',
-                'scope' => 'tenant',
-                'tenant_id' => $tenant->id,
-                'is_active' => true,
-                'is_system' => false,
-            ]);
-            $actor->permissions()->attach($permission->id, [
-                'assigned_at' => now(),
-                'assigned_by' => $actor->id,
+            $isApplicationPermission = $slug === 'app.calendar.access';
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug],
+                [
+                    'name_en' => $slug,
+                    'category' => $isApplicationPermission ? 'app_access' : 'calendar',
+                    'scope' => $isApplicationPermission ? 'application' : 'tenant',
+                    'tenant_id' => $isApplicationPermission ? null : $tenant->id,
+                    'is_active' => true,
+                    'is_system' => false,
+                ],
+            );
+            $actor->permissions()->syncWithoutDetaching([
+                $permission->id => [
+                    'assigned_at' => now(),
+                    'assigned_by' => $actor->id,
+                    'tenant_id' => $tenant->id,
+                ],
             ]);
         }
         // Permission cache keys are user/tenant scoped; RefreshDatabase can reuse IDs
