@@ -996,6 +996,22 @@ final class GovernanceAppointmentTest extends TestCase
             'assigned_at' => now(),
         ]);
 
+        $applicationPermission = Permission::firstOrCreate(
+            ['slug' => 'app.governance.access'],
+            [
+                'name_en' => 'Access Governance',
+                'category' => 'app_access',
+                'scope' => 'application',
+                'tenant_id' => null,
+                'application_id' => null,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        if (! $this->user->permissions()->whereKey($applicationPermission->id)->exists()) {
+            $this->user->permissions()->attach($applicationPermission->id, ['assigned_at' => now()]);
+        }
+
         return $permission;
     }
 
