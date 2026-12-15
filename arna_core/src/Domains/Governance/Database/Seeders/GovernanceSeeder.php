@@ -35,9 +35,9 @@ final class GovernanceSeeder extends Seeder
             GovernanceApplicationSeeder::class,
             GovernancePermissionsSeeder::class,
             ProxyPermissionsSeeder::class,
-            ProxyRolePermissionsSeeder::class,
             GovernanceElectionCommitteePermissionsSeeder::class,
             GovernanceRolesSeeder::class,
+            ProxyRolePermissionsSeeder::class,
         ]);
     }
 }
