@@ -116,6 +116,58 @@ jobs:
           php artisan config:clear
           php artisan migrate:fresh --force
           php artisan migrate:status | tee artifacts/mysql-migration-status.txt
+      - name: Run isolated baseline seeder and focused A4 acceptance on MySQL 8.0.32
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_DATABASE: arna_ci
+          DB_USERNAME: arna_ci
+          DB_PASSWORD: arna_ci_password
+        run: |
+          set -euo pipefail
+          MYSQL_SEEDER_TESTS=(
+            tests/Feature/ArnaBaselineSeederTest.php
+          )
+          FOCUSED_TESTS=(
+            tests/Feature/FirstPartySsoCookieTest.php
+            tests/Feature/ApplicationAccessRouteBoundaryTest.php
+            tests/Feature/C09/TenantResolutionTest.php
+            tests/Feature/CorporateSiteLayoutTest.php
+            tests/Feature/CorporateSitePublishingTest.php
+            tests/Feature/CalendarDashboardDateBoundaryTest.php
+            tests/Feature/CalendarReminderWindowBoundaryTest.php
+            tests/Feature/FinanceDimensionServiceTest.php
+            tests/Unit/SeederRegistryTest.php
+          )
+          for test_file in "${MYSQL_SEEDER_TESTS[@]}" "${FOCUSED_TESTS[@]}"; do
+            test -f "$test_file" || { echo "::error::Required MySQL acceptance test missing: $test_file"; exit 1; }
+            echo "present: $test_file"
+          done
+
+          cp phpunit.xml artifacts/phpunit-mysql-acceptance.xml
+          sed -i \
+            -e 's#<env name="DB_CONNECTION"[^>]*/>#<env name="DB_CONNECTION" value="mysql" force="true"/>#' \
+            -e 's#<env name="DB_DATABASE"[^>]*/>#<env name="DB_DATABASE" value="arna_ci" force="true"/>#' \
+            -e 's#bootstrap="vendor/autoload.php"#bootstrap="../vendor/autoload.php"#' \
+            artifacts/phpunit-mysql-acceptance.xml
+
+          # The production baseline seeder mutates the entire database. Run it
+          # alone on a clean disposable schema, then reset before the focused suite.
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit \
+            --configuration artifacts/phpunit-mysql-acceptance.xml \
+            --colors=never \
+            --log-junit artifacts/arna-baseline-seeder-mysql-junit.xml \
+            "${MYSQL_SEEDER_TESTS[@]}" 2>&1 | tee artifacts/arna-baseline-seeder-mysql.log
+
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit \
+            --configuration artifacts/phpunit-mysql-acceptance.xml \
+            --colors=never \
+            --log-junit artifacts/focused-a4-mysql-junit.xml \
+            "${FOCUSED_TESTS[@]}" 2>&1 | tee artifacts/focused-a4-mysql.log
+
       - name: Run Organization hierarchy concurrency regression on MySQL
         env:
           ARNA_RUN_MYSQL_CONCURRENCY: "1"
