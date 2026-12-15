@@ -58,21 +58,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
 
     private function grantFinanceApplicationAccess(User $user): void
     {
-        $permission = Permission::firstOrCreate(
-            ['slug' => 'app.finance.access'],
-            [
-                'name_en' => 'Access Finance',
-                'category' => 'app_access',
-                'scope' => 'application',
-                'tenant_id' => null,
-                'application_id' => null,
-                'is_active' => true,
-                'is_system' => true,
-            ],
-        );
-        if (! $user->permissions()->whereKey($permission->id)->exists()) {
-            $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
-        }
+        $this->grantApplicationAccess($user, 'finance');
     }
 
     #[Test]
