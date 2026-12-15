@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
-use Database\Seeders\Data\BootstrapUsers;
 use Database\Seeders\Data\ShareholderRegister;
 use Database\Seeders\Data\TenantProfile;
 use Illuminate\Database\Seeder;
