@@ -117,10 +117,10 @@ final class SeederRegistryTest extends TestCase
         $this->assertSame([
             ArnaCoreSeeder::class,
             ShareClassSeeder::class,
-            LoanProductsSeeder::class,
-            LoanProductRulesPolicySeeder::class,
             FinanceChartOfAccountsSeeder::class,
         ], $definition['prerequisites']);
+        $this->assertNotContains(LoanProductsSeeder::class, $definition['prerequisites']);
+        $this->assertNotContains(LoanProductRulesPolicySeeder::class, $definition['prerequisites']);
         $this->assertSame([], $definition['tables_written']);
     }
 
