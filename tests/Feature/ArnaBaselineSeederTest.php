@@ -34,6 +34,13 @@ final class ArnaBaselineSeederTest extends TestCase
         $existingLoanRulesPolicyCount = DB::table('versioned_policies')
             ->where('policy_type', 'loan_product_rules')
             ->count();
+        $hasActiveLoanRulesPolicy = DB::table('versioned_policies')
+            ->where('policy_type', 'loan_product_rules')
+            ->whereNull('effective_until')
+            ->where('effective_from', '<=', now())
+            ->exists();
+        $expectedLoanRulesPolicyCount = $existingLoanRulesPolicyCount
+            + ($hasActiveLoanRulesPolicy ? 0 : 1);
 
         // The production default entry point must create the canonical legal entity itself.
         // Execute the exact Laravel default db:seed entry point.
@@ -56,7 +63,7 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertSame(0, DB::table('corporate_site_pages')->where('status', 'published')->count());
         $this->assertSame(2, DB::table('share_classes')->count());
         $this->assertSame($expectedLoanProductCount, DB::table('loan_products')->count());
-        $this->assertSame($existingLoanRulesPolicyCount + 1, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
+        $this->assertSame($expectedLoanRulesPolicyCount, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
         $this->assertGreaterThan(0, DB::table('ledger_accounts')->count());
 
         // Re-run the core initializer independently to retain direct coverage
@@ -74,7 +81,7 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertSame(2, DB::table('share_classes')->count());
         $this->assertGreaterThan(0, DB::table('ledger_accounts')->count());
         $this->assertSame($expectedLoanProductCount, DB::table('loan_products')->count());
-        $this->assertSame($existingLoanRulesPolicyCount + 1, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
+        $this->assertSame($expectedLoanRulesPolicyCount, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
 
         // Re-run the additive production initializer to prove idempotency
         // against the canonical user and shareholder source records.
@@ -164,7 +171,7 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertSame(0, DB::table('loan_products')->whereNull('product_rules_policy_version_id')->count());
         $productSnapshot = $this->tableSnapshot('loan_products');
         $policySnapshot = $this->tableSnapshot('versioned_policies');
-        $this->assertSame($existingLoanRulesPolicyCount + 1, DB::table('versioned_policies')
+        $this->assertSame($expectedLoanRulesPolicyCount, DB::table('versioned_policies')
             ->where('policy_type', 'loan_product_rules')->count());
 
         // Subsequent runs must be idempotent: neither seeder may mutate
