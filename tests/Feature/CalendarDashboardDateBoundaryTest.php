@@ -35,7 +35,7 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         $actor = User::factory()->create(['is_active' => true]);
         $actor->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
 
-        foreach (['calendar.view', 'task.view'] as $slug) {
+        foreach (['calendar.view', 'task.view', 'task.create'] as $slug) {
             $permission = Permission::query()->create([
                 'name_en' => $slug,
                 'slug' => $slug,
@@ -64,9 +64,13 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
             ->assertOk();
 
         $deadlineIds = collect($response->json('data.deadlines'))->pluck('id')->map('strval')->all();
-        $this->assertContains((string) $insideWindow->id, $deadlineIds);
+        $this->assertTrue(
+            (bool) $response->json('data.sources.deadlines.available'),
+            'The Calendar task adapter must be available in the resolved tenant context.',
+        );
+        $this->assertContains((string) $insideWindow, $deadlineIds);
         $this->assertNotContains(
-            (string) $beforeWindow->id,
+            (string) $beforeWindow,
             $deadlineIds,
             'The UTC timestamp for Addis midnight must not shift the Task start date back to the prior UTC calendar date.',
         );
