@@ -30,6 +30,11 @@ final class ProductionReadinessConfigurationTest extends TestCase
         $this->assertNotContains('www.maalearna.com.et', $statefulHosts);
     }
 
+    public function test_password_reset_frontend_url_is_never_empty(): void
+    {
+        $this->assertNotSame('', trim((string) config('app.frontend_url')));
+    }
+
     public function test_database_queue_waits_for_the_enclosing_transaction_to_commit(): void
     {
         $this->assertTrue(config('queue.connections.database.after_commit'));
