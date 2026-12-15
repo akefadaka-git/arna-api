@@ -640,6 +640,18 @@ final class GovernancePermissionsSeeder extends Seeder
             'name_en'  => 'Reconcile election shareholder source snapshots',
             'category' => 'governance',
         ],
+        [
+            'slug'     => 'governance.election.register.approve',
+            'name_am'  => 'የምርጫ የመራጮች መዝገብ ማጽደቅ',
+            'name_en'  => 'Approve election voter registers',
+            'category' => 'governance',
+        ],
+        [
+            'slug'     => 'governance.election.register.freeze',
+            'name_am'  => 'የምርጫ የመራጮች መዝገብ ማቆም',
+            'name_en'  => 'Freeze election voter registers',
+            'category' => 'governance',
+        ],
 
         // ---------------------------------------------------------------------
         // Documents
