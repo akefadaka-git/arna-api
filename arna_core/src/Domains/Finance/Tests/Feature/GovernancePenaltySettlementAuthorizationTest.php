@@ -49,10 +49,30 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         $this->financeViewer->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $this->financeViewer->permissions()->attach($permission->id);
         $this->financeViewer->load('permissions');
+        $this->grantFinanceApplicationAccess($this->financeViewer);
 
         $this->app->instance('tenant',$this->tenant);
         $this->app->instance('arna.tenant',$this->tenant);
         $this->app->instance('current_tenant',$this->tenant);
+    }
+
+    private function grantFinanceApplicationAccess(User $user): void
+    {
+        $permission = Permission::firstOrCreate(
+            ['slug' => 'app.finance.access'],
+            [
+                'name_en' => 'Access Finance',
+                'category' => 'app_access',
+                'scope' => 'application',
+                'tenant_id' => null,
+                'application_id' => null,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        if (! $user->permissions()->whereKey($permission->id)->exists()) {
+            $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        }
     }
 
     #[Test]
@@ -89,6 +109,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         $legacyManager->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $legacyManager->permissions()->attach(array_map(static fn ($p) => $p->id, $permissions));
         $legacyManager->load('permissions');
+        $this->grantFinanceApplicationAccess($legacyManager);
         Sanctum::actingAs($legacyManager,['*']);
 
         $headers=['X-Tenant-ID'=>(string)$this->tenant->id];
@@ -127,6 +148,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         $configurator->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $configurator->permissions()->attach($configure->id);
         $configurator->load('permissions');
+        $this->grantFinanceApplicationAccess($configurator);
         Sanctum::actingAs($configurator,['*']);
         $this->withHeaders($headers)
             ->postJson(route('api.finance.governance-settlement.account-mappings.store'),[])
@@ -142,6 +164,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         $approver->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $approver->permissions()->attach($approve->id);
         $approver->load('permissions');
+        $this->grantFinanceApplicationAccess($approver);
         Sanctum::actingAs($approver,['*']);
         $this->withHeaders($headers)
             ->postJson(route('api.finance.governance-settlement.account-mappings.approve',['mappingId'=>999]),[])
@@ -154,6 +177,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         $executor->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $executor->permissions()->attach($execute->id);
         $executor->load('permissions');
+        $this->grantFinanceApplicationAccess($executor);
         Sanctum::actingAs($executor,['*']);
         $this->withHeaders($headers)
             ->postJson(route('api.finance.governance-settlement.settlements.cash',['settlementId'=>999]),[])
