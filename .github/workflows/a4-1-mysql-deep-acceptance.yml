@@ -83,7 +83,7 @@ jobs:
           if (c,d) != (1,1): raise SystemExit(f"DB overrides not uniquely pinned: connection={c}, database={d}")
           Path(".phpunit.mysql.a4-1.xml").write_text(source)
           PY
-          php -r 'require "vendor/autoload.php"; $app=require "bootstrap/app.php"; $kernel=$app->make(Illuminate\\Contracts\\Console\\Kernel::class); $kernel->bootstrap(); $driver=$app["db"]->connection()->getDriverName(); echo "default_database_driver=$driver\n"; if ($driver !== "mysql") exit(1);'
+          php -r 'require "vendor/autoload.php"; $app=require "bootstrap/app.php"; $kernel=$app->make(Illuminate\Contracts\Console\Kernel::class); $kernel->bootstrap(); $driver=$app["db"]->connection()->getDriverName(); echo "default_database_driver=$driver\n"; if ($driver !== "mysql") exit(1);'
       - name: Run complete ShareHolding service suite against MySQL
         shell: bash
         run: |
@@ -177,7 +177,7 @@ jobs:
           Path(".phpunit.mysql.a4-1.xml").write_text(source)
           PY
           php artisan migrate:fresh --force
-          php -r 'require "vendor/autoload.php"; $app=require "bootstrap/app.php"; $kernel=$app->make(Illuminate\\Contracts\\Console\\Kernel::class); $kernel->bootstrap(); $driver=$app["db"]->connection()->getDriverName(); echo "default_database_driver=$driver\n"; if ($driver !== "mysql" || !function_exists("pcntl_fork")) exit(1);'
+          php -r 'require "vendor/autoload.php"; $app=require "bootstrap/app.php"; $kernel=$app->make(Illuminate\Contracts\Console\Kernel::class); $kernel->bootstrap(); $driver=$app["db"]->connection()->getDriverName(); echo "default_database_driver=$driver\n"; if ($driver !== "mysql" || !function_exists("pcntl_fork")) exit(1);'
       - name: Execute all previously omitted MySQL concurrency classes
         shell: bash
         run: |
