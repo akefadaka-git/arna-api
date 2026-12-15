@@ -89,6 +89,49 @@ final class ArnaBaselineSeederTest extends TestCase
         // authority; those require explicit role-spec entries.
         $superAdminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
         $this->runSeeder(RolePermissionSeeder::class);
+
+        $roleGrants = static fn (string $roleSlug): array => DB::table('role_has_permissions')
+            ->join('roles', 'roles.id', '=', 'role_has_permissions.role_id')
+            ->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
+            ->where('roles.slug', $roleSlug)
+            ->pluck('permissions.slug')
+            ->all();
+
+        foreach (['board', 'president', 'ceo', 'tenant_admin'] as $roleSlug) {
+            $grants = $roleGrants($roleSlug);
+            foreach ([
+                'app.app.access',
+                'app.launcher.access',
+                'app.portal.access',
+                'app.calendar.access',
+                'app.governance.access',
+                'app.finance.access',
+                'app.admin.access',
+                'app.hr.access',
+                'app.arna.access',
+            ] as $applicationPermission) {
+                $this->assertContains($applicationPermission, $grants, "{$roleSlug} must retain {$applicationPermission}.");
+            }
+        }
+
+        $financeManagerGrants = $roleGrants('finance_manager');
+        $this->assertContains('app.finance.access', $financeManagerGrants);
+        $this->assertContains('finance.journal.post', $financeManagerGrants);
+        $this->assertContains('finance.report.view', $financeManagerGrants);
+
+        $cashierGrants = $roleGrants('cashier');
+        $this->assertContains('app.finance.access', $cashierGrants);
+        $this->assertContains('finance.governance_settlement.execute', $cashierGrants);
+        $this->assertNotContains('finance.journal.post', $cashierGrants);
+        $this->assertNotContains('finance.report.view', $cashierGrants);
+
+        $shareholderGrants = $roleGrants('shareholder');
+        $this->assertContains('app.portal.access', $shareholderGrants);
+        $this->assertContains('app.governance.access', $shareholderGrants);
+        $this->assertNotContains('app.finance.access', $shareholderGrants);
+        $this->assertNotContains('app.admin.access', $shareholderGrants);
+        $this->assertNotContains('app.hr.access', $shareholderGrants);
+        $this->assertNotContains('app.arna.access', $shareholderGrants);
         $this->assertSame(
             0,
             DB::table('role_has_permissions')
