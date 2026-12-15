@@ -10,14 +10,11 @@ use Illuminate\Support\Facades\Config;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
-use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
-use MaaleArna\Arna\Core\Calendar\Services\CalendarTaskDeadlineAdapter;
+use MaaleArna\Arna\Core\Domains\Task\Services\TaskService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use MaaleArna\Arna\Core\Tenancy\Services\RequestTenantResolver;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
-use MaaleArna\Arna\Core\Domains\Task\Services\TaskService;
-use Mockery;
 use Tests\TestCase;
 
 final class CalendarDashboardDateBoundaryTest extends TestCase
@@ -30,7 +27,7 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_task_projection_uses_addis_civil_dates_not_utc_date_prefixes(): void
+    public function test_task_deadlines_exclude_dates_before_the_addis_civil_start_date(): void
     {
         Carbon::setTestNow('2026-12-14 10:00:00');
         Config::set('arna.tenant.isolation_enabled', true);
@@ -53,23 +50,27 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
             $actor->permissions()->attach($permission->id);
         }
 
-        $context = app(TenantContextService::class);
-        $context->setTenantById($tenant->id);
-        $tasks = Mockery::mock(TaskService::class);
-        $tasks->shouldReceive('calendarDashboardProjection')
-            ->once()
-            ->with($actor, '2026-12-15', '2026-12-16', '2026-12-14')
-            ->andReturn(['deadlines' => collect(), 'overdue' => collect()]);
+        app(TenantContextService::class)->setTenantById($tenant->id);
+        $beforeWindow = app(TaskService::class)->create($actor, [
+            'title' => 'Deadline before local window',
+            'due_on' => '2026-12-14',
+        ]);
+        $insideWindow = app(TaskService::class)->create($actor, [
+            'title' => 'Deadline inside local window',
+            'due_on' => '2026-12-15',
+        ]);
 
-        $this->app->instance(
-            CalendarTaskDeadlineAdapter::class,
-            new CalendarTaskDeadlineAdapter($tasks, app(AuthorizationService::class), $context),
-        );
         Sanctum::actingAs($actor);
-
-        $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+        $response = $this->withHeader('X-Tenant-ID', (string) $tenant->id)
             ->getJson('/api/calendar/dashboard?timezone=Africa%2FAddis_Ababa&from='.urlencode('2026-12-15T00:00:00+03:00').'&to='.urlencode('2026-12-16T23:59:59+03:00'))
-            ->assertOk()
-            ->assertJsonPath('data.window.from', '2026-12-15T00:00:00+03:00');
+            ->assertOk();
+
+        $deadlineIds = collect($response->json('data.deadlines'))->pluck('id')->map('strval')->all();
+        $this->assertContains((string) $insideWindow->id, $deadlineIds);
+        $this->assertNotContains(
+            (string) $beforeWindow->id,
+            $deadlineIds,
+            'The UTC timestamp for Addis midnight must not shift the Task start date back to the prior UTC calendar date.',
+        );
     }
 }
