@@ -1077,21 +1077,7 @@ final class GovernancePositionTest extends TestCase
      */
     private function grantGovernanceApplicationAccess(User $user): void
     {
-        $permission = Permission::firstOrCreate(
-            ['slug' => 'app.governance.access'],
-            [
-                'name_en' => 'Access Governance',
-                'category' => 'app_access',
-                'scope' => 'application',
-                'tenant_id' => null,
-                'application_id' => null,
-                'is_active' => true,
-                'is_system' => true,
-            ],
-        );
-        if (! $user->permissions()->whereKey($permission->id)->exists()) {
-            $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
-        }
+        $this->grantApplicationAccess($user, 'governance');
     }
 
     private function createGovernancePermission(string $slug, string $label): Permission
