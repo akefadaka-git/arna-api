@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Carbon;
-use Illuminate\\Support\\Facades\\DB;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Calendar\\Services\\CalendarNotificationReminderAdapter;
-use MaaleArna\\Arna\\Core\\Calendar\\Services\\CalendarService;
-use MaaleArna\\Arna\\Core\\Notifications\\Services\\NotificationService;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantMembership;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantContextService;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Calendar\Services\CalendarNotificationReminderAdapter;
+use MaaleArna\Arna\Core\Calendar\Services\CalendarService;
+use MaaleArna\Arna\Core\Notifications\Services\NotificationService;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use Tests\TestCase;
 
 final class CalendarReminderWindowBoundaryTest extends TestCase
 {
