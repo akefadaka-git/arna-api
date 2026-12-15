@@ -84,10 +84,10 @@ E3.1 App integration is limited to these verified contracts. No new permission s
 - App repository: `akefadaka-git/arna-app`
 - App PR: [#248](https://github.com/akefadaka-git/arna-app/pull/248)
 - App branch: `a3.1/election-authority-lifecycle-admin`
-- App candidate head: `91dc1e91cda8dbae74df8e9af59cbbfe6443fea2`
+- App candidate head: `3c300a8d4ec0e4c037b102fbf2cf0fb0173218e4`
 - App base SHA: `de04b2836080d8385a8d67da431b6e0d1d2b7b20`
-- UI scope: bilingual Amharic/English authority instrument record, evidence review/verification, lifecycle state actions, and timezone-aware schedule inputs.
+- UI scope: bilingual Amharic/English authority instrument record, evidence review/verification, lifecycle state actions, private File Management permission parity (`file.upload`, `file.view`, `file.download`), and timezone-aware schedule inputs.
 - Dedicated browser suite: `tests/governance-election-authority-browser.spec.mjs`; fixture: `tests/fixtures/governance-election-authority-browser.html`.
-- Browser acceptance includes published document upload and evidence registration, independent review and verification, least-privilege permission gates, legal action availability by election state, stale-version conflict feedback, and conversion from `Africa/Addis_Ababa` local time while the browser timezone is UTC.
+- Browser acceptance includes published document upload and evidence registration, independent review and verification, least-privilege permission gates including private-file view/download, legal action availability by election state, canonical HTTP 422 stale-version feedback, and conversion from `Africa/Addis_Ababa` local time while the browser timezone is UTC.
 - Exact-SHA frontend CI and browser acceptance are required before App PR #248 can exit A3.1. The browser suite uses mocked API responses; it supplements, and does not replace, API MySQL/feature integration tests.
 - No App merge, production migration, deployment, role grant, election authorization, electorate approval, ballot issuance, vote capture, tally, or certification is authorized by this record.
