@@ -317,6 +317,7 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         [$tenant, $preparer] = $this->makeActor('vreg-prepare', [
             'governance.election.register.view',
             'governance.election.register.prepare',
+            'governance.election.register.reconcile',
         ]);
         [, $reconciler] = $this->makeActor('vreg-reconcile', [
             'governance.election.register.view',
