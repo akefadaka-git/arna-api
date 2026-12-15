@@ -48,7 +48,7 @@ final class RoleApplicationAccessMatrixTest extends TestCase
             'finance_manager' => ['app.app.access', 'app.launcher.access', 'app.finance.access'],
             'hr_manager' => ['app.app.access', 'app.launcher.access', 'app.hr.access'],
             'shareholder' => ['app.app.access', 'app.launcher.access', 'app.calendar.access', 'app.portal.access', 'app.governance.access'],
-            'board' => ['app.app.access', 'app.launcher.access', 'app.admin.access', 'app.hr.access', 'app.arna.access', 'app.calendar.access', 'app.portal.access', 'app.finance.access', 'app.governance.access'],
+            'board' => ['app.app.access', 'app.launcher.access', 'app.calendar.access', 'app.portal.access', 'app.finance.access', 'app.governance.access'],
             'president' => ['app.app.access', 'app.launcher.access', 'app.hr.access', 'app.arna.access', 'app.calendar.access', 'app.portal.access', 'app.finance.access', 'app.admin.access', 'app.governance.access'],
             'secretary' => ['app.app.access', 'app.launcher.access', 'app.calendar.access', 'app.portal.access', 'app.governance.access'],
             'cashier' => ['app.app.access', 'app.launcher.access', 'app.finance.access'],
@@ -74,9 +74,18 @@ final class RoleApplicationAccessMatrixTest extends TestCase
     }
 
     #[Test]
-    public function board_and_board_president_receive_cross_application_entry_without_super_admin_wildcard(): void
+    public function board_and_board_president_receive_only_their_approved_cross_application_entry_without_super_admin_wildcard(): void
     {
-        foreach (['board', 'president', 'ceo', 'tenant_admin'] as $role) {
+        $boardGrants = RolePermissionGrants::MAP['board'];
+        foreach (['app.app.access', 'app.launcher.access', 'app.portal.access', 'app.finance.access', 'app.calendar.access'] as $permission) {
+            self::assertContains($permission, $boardGrants, 'Board retains its approved Workspace, Portal, Calendar and Finance entry.');
+        }
+        foreach (['app.admin.access', 'app.hr.access', 'app.arna.access'] as $restricted) {
+            self::assertNotContains($restricted, $boardGrants, 'Board must not receive unapproved Administration, HR or ARNA AI entry.');
+        }
+        self::assertNotContains('*', $boardGrants);
+
+        foreach (['president', 'ceo', 'tenant_admin'] as $role) {
             $grants = RolePermissionGrants::MAP[$role];
             foreach ([
                 'app.app.access',
