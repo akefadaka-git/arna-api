@@ -201,7 +201,8 @@ jobs:
 
           if total == 0 or len(sqlite_skipped) != 38 or missing or mysql_skipped or failures or errors:
               sys.exit(1)
-          PY          parse_rc=$?
+          PY
+          parse_rc=$?
           if [ "$parse_rc" -ne 0 ]; then status=1; fi
           exit "$status"
 
