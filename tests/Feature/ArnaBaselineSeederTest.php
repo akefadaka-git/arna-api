@@ -68,8 +68,8 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertGreaterThan(0, DB::table('roles')->count());
         $this->assertSame(2, DB::table('share_classes')->count());
         $this->assertGreaterThan(0, DB::table('ledger_accounts')->count());
-        $this->assertSame(3, DB::table('loan_products')->count());
-        $this->assertSame(1, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
+        $this->assertSame($existingLoanProductCount + 3, DB::table('loan_products')->count());
+        $this->assertSame($existingLoanRulesPolicyCount + 1, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
 
         // Re-run the additive production initializer to prove idempotency
         // against the canonical user and shareholder source records.
@@ -150,7 +150,7 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertSame($coaSnapshot, $this->tableSnapshot('ledger_accounts'));
 
         $this->runSeeder(LoanProductsSeeder::class);
-        $this->assertSame(3, DB::table('loan_products')->count());
+        $this->assertSame($existingLoanProductCount + 3, DB::table('loan_products')->count());
 
         // The first policy-seeder run intentionally attaches the active
         // policy version to products that do not yet have one. Capture the
