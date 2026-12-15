@@ -380,6 +380,10 @@ jobs:
             mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" > "$RUNNER_TEMP/a4-1-full-mysql-innodb-status.txt" 2>&1 || true
             exit "$status"
           fi
+          if grep -Fq "Unable to create configured logger" "$RUNNER_TEMP/a4-1-full-mysql.log"; then
+            echo "Laravel emergency logger fallback detected in full MySQL regression."
+            exit 1
+          fi
 
       - name: Validate JUnit and report every skipped test
         if: always()
