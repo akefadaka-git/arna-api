@@ -174,12 +174,12 @@ jobs:
           # requires an isolated clean install. Run it alone, then reset MySQL
           # before the independent focused acceptance suite.
           php artisan migrate:fresh --force
-          php artisan test --configuration="$config" --compact \
+          vendor/bin/phpunit --configuration="$config" \
             --log-junit="$RUNNER_TEMP/phpunit-seeder-mysql.xml" \
             "${MYSQL_SEEDER_TESTS[@]}" 2>&1 | tee "$RUNNER_TEMP/phpunit-seeder-mysql.log"
 
           php artisan migrate:fresh --force
-          php artisan test --configuration="$config" --compact \
+          vendor/bin/phpunit --configuration="$config" \
             --log-junit="$RUNNER_TEMP/phpunit-focused-mysql.xml" \
             "${FOCUSED_TESTS[@]}" 2>&1 | tee "$RUNNER_TEMP/phpunit-focused-mysql.log"
 
