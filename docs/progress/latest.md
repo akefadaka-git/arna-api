@@ -1,6 +1,6 @@
-# ARNA OS — Daily Repository Progress Report (2026-12-14)
+# ARNA OS — Daily Repository Progress Report (2026-12-15)
 
-**Generated:** 2026-12-14T12:19:08.157316+03:00  
+**Generated:** 2026-12-15T19:47:19.817813+03:00  
 **Repositories:** akefadaka-git/arna-api, akefadaka-git/arna-app  
 **Assessment mode:** read-only repository metadata and workflow evidence; no source-code mutation.
 
@@ -48,114 +48,113 @@
 ### akefadaka-git/arna-api
 
 - Default branch: `main`
-- Open PRs: 33
-- PRs merged in last 30 days: 60
-- Failed/action-required workflow runs in last 14 days: 18
-- Cancelled workflow runs in last 14 days: 9
-- Currently queued/in-progress workflow runs in sampled page: 1
-- Most recent commit in sampled 30 commits: 2026-12-13T17:09:24+00:00
+- Open PRs: 37
+- PRs merged in last 30 days: 59
+- Failed/action-required workflow runs in last 14 days: 11
+- Cancelled workflow runs in last 14 days: 18
+- Currently queued/in-progress workflow runs in sampled page: 50
+- Most recent commit in sampled 30 commits: 2026-12-15T14:29:52+00:00
 
 **Open pull requests (sample, up to 12):**
-- fix(corporate): correct public content routes and publication safeguards
-- [DRAFT] Calendar A3.1 — tenant-scoped dashboard API
-- test(mysql): isolate shareholder seed numbering fixtures
+- A5: production readiness hardening and exact-SHA verification
+- A3.1: explicit historical-manual and automatic per-share dividend modes
+- [Draft] Reconcile ARNA authorization matrix and permission cache invalidation
+- test(api): isolate MySQL auth fixtures and complete A4.1 regression
+- test(api): repair full MySQL fixture lifecycle and skip evidence
+- [Draft] Reconcile ARNA application and role authorization matrix
 - fix(auth): grant role-scoped Workspace and shareholder portal access
+- test(mysql): isolate shareholder seed numbering fixtures
+- A3 election UI/API contract matrix
+- feat(governance): add canonical voter register control lifecycle
+- fix(corporate): correct public content routes and publication safeguards
 - feat(ai): A3.7 governed conversation evidence contract
-- feat(ai): A3.5 Amharic-first language intelligence foundation
-- docs(ai): A3.5 language intelligence current-main reconciliation
-- feat(ai): A3.4 provider-neutral model gateway
-- A3.0: Register Calendar application and freeze API contract
-- feat(ai): A3.3 People workforce evidence adapter
-- feat(ai): A3.2 tenant-scoped conversation API
-- feat(ai): current-core ARNA AI foundation (A3.1)
 
 **PRs merged in last 30 days (sample, up to 12):**
+- ci: trigger MySQL 8.0.32 compatibility gate from main
+- ci: verify retained release candidate on MySQL 8.0.32
+- [DRAFT] Calendar A3.1 — tenant-scoped dashboard API
+- [DRAFT] Calendar A3.1 — A4 evidence remediation
+- docs(governance): reconcile E3.1 election API contract and permissions
+- test(governance): verify voter register MySQL lifecycle guards
+- A3.0: Register Calendar application and freeze API contract
 - feat(calendar): authorize governance meeting event links
 - feat(notifications): A3.4 preferences and notification authorization contract
 - test(calendar): add appointment acceptance coverage to MySQL gate
 - ARNA Admin A3.1 — platform read-only overview and application registry
 - fix(security): update Laravel Pint to patched release
-- feat(admin): add monitoring and alert operations API
-- CI: add isolated exact-SHA rebase runner for dependent API branches
-- CI: register five Admin A4 exact-SHA gates on default branch
-- Fix multipart Files upload visibility boolean contract
-- fix(integrations): enforce active parent lifecycle for tenant operations
-- A3.3: webhook catalogue and delivery history API contracts
-- A3.3: provider adapters and verified health-check lifecycle
 
 **Failed workflows (sample, up to 12):**
-- A3.3.1 Safe Rebase Against Main #153
-- ARNA clean-install MySQL verification #4843
-- ARNA Full PHPUnit Suite #971
-- ARNA API exact-SHA verification #1168
-- ARNA Phase 0 effective authorization audit #3423
-- A3.3.1 Safe Rebase Against Main #152
-- ARNA Full PHPUnit Suite #970
-- ARNA clean-install MySQL verification #4842
-- ARNA Phase 0 effective authorization audit #3422
-- ARNA API exact-SHA verification #1167
-- A3.3.1 Safe Rebase Against Main #151
-- ARNA API exact-SHA verification #1166
+- ARNA FIN-01 canonical profile MySQL gate #329
+- ARNA clean-install MySQL verification #5103
+- ARNA dividend lifecycle MySQL regression #56
+- ARNA FIN-01 canonical profile MySQL gate #328
+- ARNA A4.1 remediation acceptance — 9fc3596168825ba4bb6ea138997b07aa42c5e451 #12
+- ARNA A4.1 MySQL concurrency and ShareHolding acceptance #11
+- ARNA A4.1 MySQL concurrency and ShareHolding acceptance #10
+- ARNA A4.1 focused MySQL acceptance (isolated schemas) #88
+- ARNA A4.1 MySQL concurrency and ShareHolding acceptance #9
+- ARNA A4.1 MySQL concurrency and ShareHolding acceptance #8
+- ARNA A4.1 MySQL concurrency and ShareHolding acceptance #7
 
 ### akefadaka-git/arna-app
 
 - Default branch: `main`
-- Open PRs: 42
-- PRs merged in last 30 days: 52
-- Failed/action-required workflow runs in last 14 days: 12
+- Open PRs: 37
+- PRs merged in last 30 days: 54
+- Failed/action-required workflow runs in last 14 days: 34
 - Cancelled workflow runs in last 14 days: 0
 - Currently queued/in-progress workflow runs in sampled page: 2
-- Most recent commit in sampled 30 commits: 2026-12-14T08:59:21+00:00
+- Most recent commit in sampled 30 commits: 2026-12-15T15:48:12+00:00
 
 **Open pull requests (sample, up to 12):**
-- feat(i18n): establish shared bilingual localization foundation
+- A5: pin App exact-SHA integration to corrected API candidate
+- [Draft] Align frontend authorization with exact API matrix
+- docs(appshell): freeze A2 design and five-app audit
+- ARNA AppShell: refine authenticated account menu and tenant identity
+- [Draft] Align ARNA routes with application and page authorization
+- fix(auth): preserve portal scope after shareholder login
+- A3 election UI specification and route/API matrix
+- fix(appshell): prevent mobile brand clipping in Amharic
+- fix(public): keep localized routes and published shell in sync
 - fix(corporate): complete public feed, navigation and layout wiring
 - fix(auth): preserve portal scope after shareholder login
 - [DRAFT] Calendar A3.1 — dashboard overview and typed API
-- feat(ai): A3.5 reconcile App locale integration
-- A3.0: Add safe Calendar Launcher destination
-- [DRAFT] ARNA A3.4 — Preferences and notifications
-- [DRAFT] ARNA Dashboard A3 — W0/W1.3 runtime + W1.4 race-safe consumer
-- A3.4: Admin provider health monitoring and alert history
-- A3.3: provider adapter and health evidence UI
-- fix(ARNA): isolate visual token declarations in A3.1 contract
-- feat(ARNA): normalize NEXUS visual foundation token usage
 
 **PRs merged in last 30 days (sample, up to 12):**
+- ARNA AppShell — collapsed sidebar popover and public drawer sizing
+- ARNA AppShell — correct drawer edge anchoring and sidebar regression fixtures
+- ARNA NEXUS — unify public and authenticated AppShell architecture
+- feat(i18n): establish shared bilingual localization foundation
+- fix(auth): preserve portal scope after shareholder login
+- feat(governance): add E3.1 election authority and lifecycle administration
+- feat(i18n): localize Loan Schedule and Statement labels
+- feat(i18n): localize Loans and Shareholder feature labels
+- fix(appshell): prevent narrow header overlap and enforce Admin Integration contract
+- feat(i18n): establish shared bilingual shell localization
+- Reconcile Light Fusion design authority and A2 governance
 - Enhance authenticated header and account menu
-- A3.4: Integrate permission-aware notifications and account preferences
-- feat(calendar): reconcile Governance and Organization links on current main
-- feat(appointments): add resource selector and configurable reminders
-- feat(ARNA): compact NEXUS AppHeader and unify command search
-- A3.3: tenant connections, webhook catalogue and delivery operations UI
-- A3.3: Integration Center registration and lifecycle UI
-- ARNA Admin A3.3 — Integration Center UI
-- ARNA Admin A3.2 — domain inventory UI
-- ARNA Admin A3.1 — overview and application registry UI
-- CI: add isolated exact-SHA rebase runner for Admin App dependency stack
-- A4: add live Files browser/API coverage and AppShell contrast verification
 
 **Failed workflows (sample, up to 12):**
-- Frontend verification #6715
-- Frontend verification #6714
-- Frontend verification #6713
-- Frontend verification #6712
-- Frontend verification #6711
-- Frontend verification #6710
-- Corporate website exact-SHA App and API integration #6
-- Frontend verification #6691
-- Frontend verification #6689
-- Frontend verification #6687
-- Frontend verification #6685
-- Frontend verification #6683
+- Frontend verification #7498
+- Frontend verification #7497
+- ARNA Executive Overview A4 frontend verification #2217
+- Public corporate website A4 verification #1312
+- AppShell component polish verification #14
+- Frontend verification #7496
+- Frontend verification #7495
+- Frontend verification #7494
+- ARNA Executive Overview A4 frontend verification #2216
+- Frontend verification #7493
+- AppShell component polish verification #13
+- Public corporate website A4 verification #1311
 
 ## Recommendations and enhancement priorities
 
-- **akefadaka-git/arna-api:** triage 18 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
-- **akefadaka-git/arna-api:** inspect 9 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
-- **akefadaka-git/arna-api:** review 33 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
-- **akefadaka-git/arna-app:** triage 12 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
-- **akefadaka-git/arna-app:** review 42 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
+- **akefadaka-git/arna-api:** triage 11 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-api:** inspect 18 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
+- **akefadaka-git/arna-api:** review 37 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
+- **akefadaka-git/arna-app:** triage 34 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-app:** review 37 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
 - Continue closing domain acceptance gaps before expanding scope: security, tenant isolation, lifecycle, concurrency, clean-install and cross-domain integration.
 - Prioritize Finance accounting integrity, Governance authority lifecycle, Calendar reservations/concurrency and Communication approval/publishing controls.
 - Improve frontend/API contract tests and production observability; require reproducible evidence for every readiness claim.
