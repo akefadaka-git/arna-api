@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Route;
-use MaaleArna\Arna\Core\Auth\Models\User;
-use MaaleArna\Arna\Core\Authorization\Models\Permission;
-use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
-use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
-use Tests\TestCase;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Illuminate\\Support\\Facades\\Cache;
+use Illuminate\\Support\\Facades\\Route;
+use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
+use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
+use MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication;
+use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
+use Tests\\TestCase;
 
 final class AdminPlatformDomainInventoryTest extends TestCase
 {
@@ -41,6 +41,18 @@ final class AdminPlatformDomainInventoryTest extends TestCase
         $this->grant($user, 'app.admin.access');
         $this->grant($user, 'platform.domains.read');
 
+        // The MySQL full-suite run can begin this test with valid registry
+        // records created by earlier integration tests. Capture that baseline
+        // instead of assuming the application and tenant registries are empty.
+        $existingApplicationDomains = PlatformApplication::query()
+            ->whereNotNull('domain')
+            ->where('domain', '<>', '')
+            ->count();
+        $existingTenantDomains = Tenant::query()
+            ->whereNotNull('domain')
+            ->where('domain', '<>', '')
+            ->count();
+
         PlatformApplication::query()->create([
             'slug' => 'finance',
             'name_am' => 'ፋይናንስ',
@@ -59,18 +71,29 @@ final class AdminPlatformDomainInventoryTest extends TestCase
         ]);
 
         $response = $this->actingAs($user, 'sanctum')
-            ->getJson('/api/admin/platform/domains?per_page=10');
+            ->getJson('/api/admin/platform/domains?per_page=100');
 
         $response->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.pagination.total', 2)
-            ->assertJsonPath('data.items.0.fqdn', 'finance.example.test')
-            ->assertJsonPath('data.items.0.frontend_ready', false)
-            ->assertJsonPath('data.items.0.ownership_state', 'not_verified')
-            ->assertJsonPath('data.items.0.dns_state', 'not_observed')
-            ->assertJsonPath('data.items.1.source', 'tenant')
+            ->assertJsonPath(
+                'data.pagination.total',
+                $existingApplicationDomains + $existingTenantDomains + 2,
+            )
             ->assertJsonPath('data.capabilities.persistent_domain_registry', false)
             ->assertJsonPath('data.capabilities.live_provider_mutations_enabled', false);
+
+        $items = collect($response->json('data.items'));
+        $application = $items->firstWhere('fqdn', 'finance.example.test');
+        $tenant = $items->firstWhere('fqdn', 'tenant.example.test');
+
+        $this->assertNotNull($application, 'The Finance application fixture must be present in the inventory.');
+        $this->assertSame('application', $application['source']);
+        $this->assertFalse($application['frontend_ready']);
+        $this->assertSame('not_verified', $application['ownership_state']);
+        $this->assertSame('not_observed', $application['dns_state']);
+
+        $this->assertNotNull($tenant, 'The Maale tenant fixture must be present in the inventory.');
+        $this->assertSame('tenant', $tenant['source']);
 
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
     }
