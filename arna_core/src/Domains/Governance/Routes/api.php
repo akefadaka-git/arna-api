@@ -226,6 +226,7 @@ Route::name('api.governance.')->group(static function (): void {
     // =========================================================================
 
     Route::get('/bodies', [GovernanceBodyController::class, 'index'])
+        ->middleware('auth.permission:permission,governance.body.view')
         ->name('bodies.index');
 
     Route::post('/bodies', [GovernanceBodyController::class, 'store'])
