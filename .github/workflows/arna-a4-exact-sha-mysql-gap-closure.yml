@@ -57,7 +57,6 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      LOG_CHANNEL: null
       TARGET_SHA: 231f6dfba3a2d74e8c16fc122dc0a5289e65c688
     steps:
       - name: Validate and check out the exact API merge SHA
@@ -110,7 +109,6 @@ jobs:
           composer validate --no-check-publish
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
           php artisan config:clear
-          php artisan key:generate --force
       - name: Prepare disposable MySQL databases
         shell: bash
         run: |
@@ -152,6 +150,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
+          set +e
           failures=0
           run_suite() {
             name="$1"
@@ -234,10 +233,10 @@ jobs:
                           failures.append(f"{report.name}: {case.attrib.get('classname','')}.{case.attrib.get('name','')} — {item.attrib.get('message','')}")
           out = Path(__import__("os").environ["RUNNER_TEMP"]) / "arna-a4-junit-summary.txt"
           out.write_text(
-              "TARGET_SHA=231f6dfba3a2d74e8c16fc122dc0a5289e65c688\\n"
-              + "\\n".join(f"{k.upper()}={v}" for k, v in totals.items())
-              + "\\nSKIPPED_CASES\\n" + "\\n".join(skipped)
-              + "\\nFAILURE_CASES\\n" + "\\n".join(failures) + "\\n"
+              "TARGET_SHA=231f6dfba3a2d74e8c16fc122dc0a5289e65c688\n"
+              + "\n".join(f"{k.upper()}={v}" for k, v in totals.items())
+              + "\nSKIPPED_CASES\n" + "\n".join(skipped)
+              + "\nFAILURE_CASES\n" + "\n".join(failures) + "\n"
           )
           print(out.read_text())
           summary = Path(__import__("os").environ["GITHUB_STEP_SUMMARY"])
