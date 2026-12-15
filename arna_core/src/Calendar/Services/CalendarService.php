@@ -784,8 +784,8 @@ final class CalendarService
             $resourceIds = $reservations->pluck('resource_id')->map(fn ($id): string => (string) $id)->unique()->values()->all();
             sort($resourceIds);
             $this->assertActiveAppointmentResources($tenantId, $resourceIds, true);
-            $oldStart = new \DateTimeImmutable($event->starts_at->format('Y-m-d H:i:s'), new \DateTimeZone('UTC'));
-            $oldEnd = new \DateTimeImmutable($event->ends_at->format('Y-m-d H:i:s'), new \DateTimeZone('UTC'));
+            $oldStart = new \DateTimeImmutable($event->getRawOriginal('starts_at').' UTC');
+            $oldEnd = new \DateTimeImmutable($event->getRawOriginal('ends_at').' UTC');
             $participantConflicts = $this->appointmentParticipantConflicts(
                 $tenantId, $participantIds, $newStart->format('Y-m-d H:i:s'), $newEnd->format('Y-m-d H:i:s'), (string) $event->id,
             );
@@ -1240,8 +1240,10 @@ final class CalendarService
             return $items;
         }
 
-        $start = \DateTimeImmutable::createFromInterface($event->starts_at)->setTimezone($zone);
-        $end = \DateTimeImmutable::createFromInterface($event->ends_at)->setTimezone($zone);
+        $start = new \DateTimeImmutable($event->getRawOriginal('starts_at').' UTC');
+        $start = $start->setTimezone($zone);
+        $end = new \DateTimeImmutable($event->getRawOriginal('ends_at').' UTC');
+        $end = $end->setTimezone($zone);
         $duration = $end->getTimestamp() - $start->getTimestamp();
         for ($index = 0; $index < $limit; $index++) {
             $cursor = $this->recurrenceOccurrenceAt($start, $frequency, $step, $index);
