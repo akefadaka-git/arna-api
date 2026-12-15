@@ -380,9 +380,8 @@ final class AnnualDividendDistributionService
                     throw ValidationException::withMessages(['entries' => 'Each entry requires a unique shareholder, positive gross amount, source reference and documentary evidence.']);
                 }
                 $seen[$shareholderId] = true;
-                if (DB::table('shareholders')->where('tenant_id', $tenantId)->where('id', $shareholderId)
-                    ->where('is_active', true)->whereNull('deleted_at')->doesntExist()) {
-                    throw ValidationException::withMessages(['shareholder_id' => 'Every historical entitlement shareholder must be active and belong to the resolved tenant.']);
+                if (!DB::table('shareholders')->where('tenant_id', $tenantId)->where('id', $shareholderId)->exists()) {
+                    throw ValidationException::withMessages(['shareholder_id' => 'Every historical entitlement shareholder must belong to the resolved tenant.']);
                 }
                 if ($d->items()->where('shareholder_id', $shareholderId)->exists()) {
                     throw ValidationException::withMessages(['shareholder_id' => 'A shareholder can have only one original entitlement item per annual distribution.']);
@@ -542,8 +541,9 @@ final class AnnualDividendDistributionService
                 ->join('share_holdings as h', 'h.id', '=', 'e.share_holding_id')
                 ->join('shareholders as s', 's.id', '=', 'h.shareholder_id')
                 ->where('s.tenant_id', $tenantId)
-                ->where('s.is_active', true)
-                ->whereNull('s.deleted_at')
+                ->when($d->dividend_mode !== 'automatic_per_share', function ($query): void {
+                    $query->where('s.is_active', true)->whereNull('s.deleted_at');
+                })
                 ->where('e.balance_after', '>', 0)
                 ->select('s.id as shareholder_id', 'h.share_class_id', 'e.balance_after')
                 ->orderBy('s.id')
