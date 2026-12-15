@@ -13,8 +13,6 @@ on:
       - feat/unified-platform-a1-a5
       - feat/calendar-dashboard-a3-1-api
       - fix/calendar-a4-evidence-remediation
-    paths:
-      - .github/workflows/arna-api-exact-sha-verification.yml
 
 permissions:
   contents: read
