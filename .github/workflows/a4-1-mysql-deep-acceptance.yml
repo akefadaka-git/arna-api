@@ -291,3 +291,138 @@ jobs:
           path: ${{ runner.temp }}/online-voting*
           if-no-files-found: warn
           retention-days: 14
+
+  full-mysql-regression:
+    name: Full PHPUnit regression — same exact remediation SHA
+    needs:
+      - shareholding-row-lock
+      - omitted-mysql-concurrency
+      - synthetic-online-voting
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_a4_1_full_regression_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_a4_1_full_regression_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: stderr
+      TARGET_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact SHA and initialize runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          {
+            echo "requested_sha=$TARGET_SHA"
+            echo "checked_out_sha=$actual"
+            echo "tree_sha=$(git rev-parse HEAD^{tree})"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "stage=full-mysql-regression"
+            echo "database=$DB_DATABASE"
+          } | tee "$RUNNER_TEMP/full-mysql-metadata.txt"
+          cat "$RUNNER_TEMP/full-mysql-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install locked dependencies
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          php artisan key:generate --force
+      - name: Configure and verify MySQL durability and PHPUnit target
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql --protocol=tcp -h127.0.0.1 -uroot -proot -e "SET GLOBAL innodb_redo_log_capacity=1073741824;"
+          mysql --protocol=tcp -h127.0.0.1 -uroot -proot -N -e "SELECT CONCAT('innodb_redo_log_capacity_bytes=',@@global.innodb_redo_log_capacity),CONCAT('innodb_flush_log_at_trx_commit=',@@global.innodb_flush_log_at_trx_commit),CONCAT('sync_binlog=',@@global.sync_binlog);"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,re
+          source=Path("phpunit.xml").read_text()
+          source,c=re.subn(r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',r'\\1mysql\\2',source,count=1)
+          source,d=re.subn(r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',lambda m:m.group(1)+os.environ["DB_DATABASE"]+m.group(2),source,count=1)
+          if (c,d)!=(1,1): raise SystemExit(f"Expected unique DB pins; connection={c}, database={d}")
+          Path(".phpunit.mysql.a4-1.xml").write_text(source)
+          PY
+          php -r 'require "vendor/autoload.php"; $app=require "bootstrap/app.php"; $kernel=$app->make(Illuminate\Contracts\Console\Kernel::class); $kernel->bootstrap(); $driver=$app["db"]->connection()->getDriverName(); echo "default_database_driver=$driver\\n"; if ($driver !== "mysql") exit(1);'
+      - name: Run complete MySQL PHPUnit regression
+        shell: bash
+        run: |
+          set -uo pipefail
+          status=0
+          php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/full-mysql-migrate.log" || status=$?
+          if [ "$status" -eq 0 ]; then
+            vendor/bin/phpunit --configuration=.phpunit.mysql.a4-1.xml --display-errors --testdox --exclude-group=isolated-shareholder-migration --exclude-group=isolated-default-seeder --exclude-group=isolated-finance-mysql --exclude-group=isolated-mysql-concurrency --log-junit="$RUNNER_TEMP/full-mysql.xml" 2>&1 | tee "$RUNNER_TEMP/full-mysql.log" || status=$?
+          fi
+          if grep -Fq "Unable to create configured logger" "$RUNNER_TEMP/full-mysql.log"; then
+            echo "Laravel emergency logger fallback detected."
+            status=1
+          fi
+          if [ "$status" -ne 0 ]; then
+            mysql --protocol=tcp -h127.0.0.1 -uroot -proot -e "SHOW FULL PROCESSLIST" > "$RUNNER_TEMP/full-mysql-processlist.txt" 2>&1 || true
+            mysql --protocol=tcp -h127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" > "$RUNNER_TEMP/full-mysql-innodb-status.txt" 2>&1 || true
+            exit "$status"
+          fi
+      - name: Validate JUnit and preserve skip inventory
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,xml.etree.ElementTree as ET
+          temp=Path(os.environ["RUNNER_TEMP"]); report=temp/"full-mysql.xml"
+          inventory=temp/"full-mysql-skipped.txt"; summary=temp/"full-mysql-evidence.txt"
+          lines=[f"requested_sha={os.environ['TARGET_SHA']}",f"database={os.environ['DB_DATABASE']}"]
+          if not report.exists():
+              lines.append("junit_status=missing"); inventory.write_text("JUnit report missing.\\n")
+          else:
+              root=ET.parse(report).getroot(); cases=list(root.iter("testcase"))
+              failures=sum(c.find("failure") is not None for c in cases); errors=sum(c.find("error") is not None for c in cases)
+              skipped=[f"{c.attrib.get('classname','?')}::{c.attrib.get('name','?')} — {s.attrib.get('message') or (s.text or '').strip() or 'no reason emitted'}" for c in cases for s in c.findall("skipped")]
+              lines.append(f"junit_status=valid cases={len(cases)} failures={failures} errors={errors} skipped={len(skipped)}")
+              inventory.write_text("\\n".join(skipped)+("\\n" if skipped else "No skipped tests.\\n"))
+          summary.write_text("\\n".join(lines)+"\\n")
+          print(summary.read_text()); print(inventory.read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arna-a4-1-full-mysql-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/full-mysql*
+          if-no-files-found: warn
+          retention-days: 14
