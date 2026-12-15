@@ -14,6 +14,7 @@ use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use Database\Seeders\RolePermissionSeeder;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
 #[Group('isolated-mysql-clean-install')]
