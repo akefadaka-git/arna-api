@@ -230,6 +230,7 @@ Route::name('api.governance.')->group(static function (): void {
         ->name('bodies.index');
 
     Route::post('/bodies', [GovernanceBodyController::class, 'store'])
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('bodies.store');
 
     Route::get('/bodies/{governanceBody}', [GovernanceBodyController::class, 'show'])
@@ -246,10 +247,12 @@ Route::name('api.governance.')->group(static function (): void {
 
     Route::get('/bodies/{governanceBody}/positions', [GovernancePositionController::class, 'index'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.view')
         ->name('positions.index');
 
     Route::post('/bodies/{governanceBody}/positions', [GovernancePositionController::class, 'store'])
         ->whereNumber('governanceBody')
+        ->middleware('auth.permission:permission,governance.body.manage')
         ->name('positions.store');
 
     Route::get('/positions/{governancePosition}', [GovernancePositionController::class, 'show'])
