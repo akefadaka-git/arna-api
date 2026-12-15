@@ -35,7 +35,7 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         $actor = User::factory()->create(['is_active' => true]);
         $actor->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
 
-        foreach (['calendar.view', 'task.view', 'task.create'] as $slug) {
+        foreach (['calendar.view', 'task.view', 'task.create', 'organization.unit.view'] as $slug) {
             $permission = Permission::query()->create([
                 'name_en' => $slug,
                 'slug' => $slug,
@@ -55,7 +55,7 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         app(AuthorizationService::class)->clearUserCache($actor);
         // RefreshDatabase can reuse primary keys after another test cleared the
         // per-user registry; forget this fixture's exact permission cache keys too.
-        foreach (['calendar.view', 'task.view', 'task.create'] as $slug) {
+        foreach (['calendar.view', 'task.view', 'task.create', 'organization.unit.view'] as $slug) {
             Cache::store()->forget(sprintf(
                 'auth:permission:%d:%s:%s:null',
                 $actor->id,
@@ -96,6 +96,18 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         $this->assertTrue(
             (bool) $response->json('data.sources.deadlines.available'),
             'The Calendar task adapter must be available in the resolved tenant context: '.json_encode($response->json('data.sources.deadlines')),
+        );
+        $this->assertTrue(
+            (bool) $response->json('data.sources.notifications.available'),
+            'The Calendar notification adapter must be registered: '.json_encode($response->json('data.sources.notifications')),
+        );
+        $this->assertTrue(
+            (bool) $response->json('data.sources.reminders.available'),
+            'The Calendar reminder adapter must be registered: '.json_encode($response->json('data.sources.reminders')),
+        );
+        $this->assertTrue(
+            (bool) $response->json('data.sources.team_activity.available'),
+            'The Calendar organization adapter must be registered and authorized: '.json_encode($response->json('data.sources.team_activity')),
         );
         $deadlineIds = collect($response->json('data.deadlines'))->pluck('id')->map('strval')->all();
         $this->assertContains((string) $insideWindow, $deadlineIds);
