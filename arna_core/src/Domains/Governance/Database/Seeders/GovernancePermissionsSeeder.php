@@ -33,7 +33,7 @@ declare(strict_types=1);
  *
  *   What the seeder writes:
  *
- *     · 44 tenant-scoped permissions with the `governance.` prefix.
+ *     · 46 tenant-scoped permissions with the `governance.` prefix.
  *       Each carries `scope = 'tenant'`, `tenant_id = null`,
  *       `application_id = null`, `is_active = true`,
  *       `is_system = true`.
@@ -46,7 +46,7 @@ declare(strict_types=1);
  *       other six `app.*.access` rows, all of which are
  *       `is_system = 0` except `app.admin.access`.
  *
- *   Total: 45 permission rows.
+ *   Total: 47 permission rows.
  *
  *   What the seeder deliberately does NOT do:
  *
@@ -88,7 +88,7 @@ declare(strict_types=1);
  * seeder writes.
  *
  * =============================================================================
- * The 44-slug inventory (by group)
+ * The 46-slug inventory (by group)
  * =============================================================================
  * Grouped by the resource noun the slug addresses. Counts:
  *
@@ -104,11 +104,11 @@ declare(strict_types=1);
  *     governance.delegation    2  (view, manage)
  *     governance.declaration   2  (view, manage)
  *     governance.election      7  (view, manage, authorize, schedule, suspend, cancel, archive)
-     governance.election.register 3 (view, prepare, reconcile)
+     governance.election.register 5 (view, prepare, reconcile, approve, freeze)
  *     governance.document      3  (view, upload, download)
  *     governance.report        2  (view, generate)
  *                              ──
- *                              44
+ *                              46
  *
  * Plus:
  *
@@ -339,7 +339,7 @@ use RuntimeException;
 final class GovernancePermissionsSeeder extends Seeder
 {
     /**
-     * The 44 tenant-scoped permissions this seeder manages.
+     * The 46 tenant-scoped permissions this seeder manages.
      *
      * Each entry carries a slug, an Amharic label, an English label,
      * and a category. The `scope` is uniform across the set
@@ -707,7 +707,7 @@ final class GovernancePermissionsSeeder extends Seeder
     /**
      * Run the database seeds.
      *
-     * Writes the 44 tenant-scoped permissions, then resolves the
+     * Writes the 46 tenant-scoped permissions, then resolves the
      * Governance platform application and writes the
      * application-scoped permission. Fails loudly if the
      * application row is missing.
