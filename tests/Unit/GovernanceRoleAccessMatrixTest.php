@@ -18,6 +18,10 @@ final class GovernanceRoleAccessMatrixTest extends TestCase
         self::assertSame([
             'governance.view',
             'governance.body.view',
+            'governance.proxy.view_own',
+            'governance.proxy.create_own',
+            'governance.proxy.update_own',
+            'governance.proxy.submit',
             'app.governance.access',
         ], $matrix['shareholder']);
 
