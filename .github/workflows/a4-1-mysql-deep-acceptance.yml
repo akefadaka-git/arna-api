@@ -374,12 +374,12 @@ jobs:
           from pathlib import Path
           import os,re
           source=Path("phpunit.xml").read_text()
-          source,c=re.subn(r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',r'\\1mysql\\2',source,count=1)
-          source,d=re.subn(r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',lambda m:m.group(1)+os.environ["DB_DATABASE"]+m.group(2),source,count=1)
+          source,c=re.subn(r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',r'\\1mysql\\2',source,count=1)
+          source,d=re.subn(r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',lambda m:m.group(1)+os.environ["DB_DATABASE"]+m.group(2),source,count=1)
           if (c,d)!=(1,1): raise SystemExit(f"Expected unique DB pins; connection={c}, database={d}")
           Path(".phpunit.mysql.a4-1.xml").write_text(source)
           PY
-          php -r 'require "vendor/autoload.php"; $app=require "bootstrap/app.php"; $kernel=$app->make(Illuminate\Contracts\Console\Kernel::class); $kernel->bootstrap(); $driver=$app["db"]->connection()->getDriverName(); echo "default_database_driver=$driver\\n"; if ($driver !== "mysql") exit(1);'
+          php -r 'require "vendor/autoload.php"; $app=require "bootstrap/app.php"; $kernel=$app->make(Illuminate\Contracts\Console\Kernel::class); $kernel->bootstrap(); $driver=$app["db"]->connection()->getDriverName(); echo "default_database_driver=$driver\n"; if ($driver !== "mysql") exit(1);'
       - name: Run complete MySQL PHPUnit regression
         shell: bash
         run: |
@@ -409,14 +409,14 @@ jobs:
           inventory=temp/"full-mysql-skipped.txt"; summary=temp/"full-mysql-evidence.txt"
           lines=[f"requested_sha={os.environ['TARGET_SHA']}",f"database={os.environ['DB_DATABASE']}"]
           if not report.exists():
-              lines.append("junit_status=missing"); inventory.write_text("JUnit report missing.\\n")
+              lines.append("junit_status=missing"); inventory.write_text("JUnit report missing.\n")
           else:
               root=ET.parse(report).getroot(); cases=list(root.iter("testcase"))
               failures=sum(c.find("failure") is not None for c in cases); errors=sum(c.find("error") is not None for c in cases)
               skipped=[f"{c.attrib.get('classname','?')}::{c.attrib.get('name','?')} — {s.attrib.get('message') or (s.text or '').strip() or 'no reason emitted'}" for c in cases for s in c.findall("skipped")]
               lines.append(f"junit_status=valid cases={len(cases)} failures={failures} errors={errors} skipped={len(skipped)}")
-              inventory.write_text("\\n".join(skipped)+("\\n" if skipped else "No skipped tests.\\n"))
-          summary.write_text("\\n".join(lines)+"\\n")
+              inventory.write_text("\n".join(skipped)+("\n" if skipped else "No skipped tests.\n"))
+          summary.write_text("\n".join(lines)+"\n")
           print(summary.read_text()); print(inventory.read_text())
           PY
       - uses: actions/upload-artifact@v4
