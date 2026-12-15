@@ -69,7 +69,7 @@ return [
     // Browser application URL used by password-reset links. Intentionally
     // has no localhost fallback: production reset links must target the
     // explicitly configured frontend (for example admin.maalearna.com.et).
-    'frontend_url' => env('FRONTEND_URL'),
+    'frontend_url' => env('FRONTEND_URL', env('APP_ENV') === 'production' ? 'https://app.maalearna.com.et' : 'http://localhost:3000'),
 
     /*
     |--------------------------------------------------------------------------
