@@ -1562,7 +1562,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
     private function createUser(string $prefix): User
     {
-        return User::create([
+        $user = User::create([
             'email' => $prefix . '-' . uniqid() . '@meeting.test',
             'password' => bcrypt('password'),
             'first_name_en' => 'Meeting',
@@ -1571,6 +1571,23 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'locale' => 'am',
             'is_active' => true,
         ]);
+        $appPermission = Permission::firstOrCreate(
+            ['slug' => 'app.governance.access'],
+            [
+                'name_en' => 'Access Governance',
+                'category' => 'app_access',
+                'scope' => 'application',
+                'tenant_id' => null,
+                'application_id' => null,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        if (! $user->permissions()->whereKey($appPermission->id)->exists()) {
+            $user->permissions()->attach($appPermission->id, ['assigned_at' => now()]);
+        }
+
+        return $user;
     }
 
     private function createPermission(string $slug): Permission
