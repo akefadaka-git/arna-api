@@ -67,7 +67,7 @@ final class CalendarEvent extends Model
             return null;
         }
 
-        $instant = $value instanceof \\DateTimeInterface
+        $instant = $value instanceof \DateTimeInterface
             ? DateTimeImmutable::createFromInterface($value)
             : new DateTimeImmutable((string) $value, new DateTimeZone('UTC'));
 
