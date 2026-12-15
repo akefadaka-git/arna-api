@@ -103,6 +103,17 @@ final class RoleApplicationAccessMatrixTest extends TestCase
         }
     }
     #[Test]
+    public function cfo_and_cashier_keep_only_their_defined_finance_permissions(): void
+    {
+        self::assertContains('app.finance.access', RolePermissionGrants::MAP['finance_manager']);
+        self::assertContains('finance.journal.post', RolePermissionGrants::MAP['finance_manager']);
+        self::assertContains('finance.report.view', RolePermissionGrants::MAP['finance_manager']);
+        self::assertContains('finance.governance_settlement.execute', RolePermissionGrants::MAP['cashier']);
+        self::assertNotContains('finance.journal.post', RolePermissionGrants::MAP['cashier']);
+        self::assertNotContains('finance.report.view', RolePermissionGrants::MAP['cashier']);
+    }
+
+    #[Test]
     public function platform_and_tenant_administrators_keep_their_explicit_scope_based_matrix(): void
     {
         self::assertContains('scope:global', RolePermissionGrants::MAP['platform_admin']);
