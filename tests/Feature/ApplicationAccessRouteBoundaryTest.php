@@ -62,9 +62,16 @@ final class ApplicationAccessRouteBoundaryTest extends TestCase
 
     public function test_finance_application_route_denies_a_user_without_finance_access(): void
     {
-        $application = $this->financeApplication();
+        $this->financeApplication();
+        $adminApplication = PlatformApplication::query()->create([
+            'name_am' => 'አድሚኒስትሬሽን',
+            'name_en' => 'Administration',
+            'slug' => 'admin',
+            'domain' => 'admin.example.test',
+            'is_active' => true,
+        ]);
         $user = User::factory()->create(['is_active' => true]);
-        $this->grantApplicationAccess($user, $application, 'app.admin.access');
+        $this->grantApplicationAccess($user, $adminApplication, 'app.admin.access');
         Sanctum::actingAs($user);
         $this->registerFinanceBoundaryRoute();
 
