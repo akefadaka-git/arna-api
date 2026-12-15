@@ -46,6 +46,21 @@ final class CalendarAppointmentBookingTest extends TestCase
     {
         $user = User::factory()->create(['is_active' => true]);
         $user->tenants()->attach($tenant->id, ['status' => 'active']);
+        $applicationPermission = Permission::query()->firstOrCreate(
+            ['slug' => 'app.calendar.access'],
+            [
+                'name_en' => 'Access Calendar',
+                'category' => 'app_access',
+                'scope' => 'application',
+                'tenant_id' => null,
+                'is_active' => true,
+                'is_system' => false,
+            ],
+        );
+        $user->permissions()->attach($applicationPermission->id, [
+            'assigned_at' => now(),
+            'assigned_by' => $user->id,
+        ]);
 
         return $user;
     }
