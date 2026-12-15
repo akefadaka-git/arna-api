@@ -81,21 +81,21 @@ return new class extends Migration
     {
         $driver = DB::getDriverName();
         if (in_array($driver, ['mysql', 'mariadb'], true)) {
-            DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers FOR EACH ROW BEGIN IF OLD.status IN ('frozen', 'superseded') THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Frozen voter registers are immutable'; END IF; END");
+            DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers FOR EACH ROW BEGIN IF OLD.status IN ('frozen', 'superseded') OR (NEW.status = 'frozen' AND (NEW.approved_by IS NULL OR NEW.approved_at_utc IS NULL OR NEW.frozen_by IS NULL OR NEW.frozen_at_utc IS NULL OR NEW.approved_by = NEW.prepared_by OR NEW.approved_by = NEW.reconciled_by OR NEW.frozen_by <> NEW.approved_by)) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Voter register freeze requires independent approval and is immutable afterward'; END IF; END");
             DB::unprepared("CREATE TRIGGER ge_vreg_bd BEFORE DELETE ON governance_election_voter_registers FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Voter register records are append-only'");
             DB::unprepared("CREATE TRIGGER ge_vreg_events_bu BEFORE UPDATE ON governance_election_voter_register_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Voter register events are append-only'");
             DB::unprepared("CREATE TRIGGER ge_vreg_events_bd BEFORE DELETE ON governance_election_voter_register_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Voter register events are append-only'");
             return;
         }
         if ($driver === 'sqlite') {
-            DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers WHEN OLD.status IN ('frozen', 'superseded') BEGIN SELECT RAISE(ABORT, 'Frozen voter registers are immutable'); END");
+            DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers WHEN OLD.status IN ('frozen', 'superseded') OR (NEW.status = 'frozen' AND (NEW.approved_by IS NULL OR NEW.approved_at_utc IS NULL OR NEW.frozen_by IS NULL OR NEW.frozen_at_utc IS NULL OR NEW.approved_by = NEW.prepared_by OR NEW.approved_by = NEW.reconciled_by OR NEW.frozen_by <> NEW.approved_by)) BEGIN SELECT RAISE(ABORT, 'Voter register freeze requires independent approval and is immutable afterward'); END");
             DB::unprepared("CREATE TRIGGER ge_vreg_bd BEFORE DELETE ON governance_election_voter_registers BEGIN SELECT RAISE(ABORT, 'Voter register records are append-only'); END");
             DB::unprepared("CREATE TRIGGER ge_vreg_events_bu BEFORE UPDATE ON governance_election_voter_register_events BEGIN SELECT RAISE(ABORT, 'Voter register events are append-only'); END");
             DB::unprepared("CREATE TRIGGER ge_vreg_events_bd BEFORE DELETE ON governance_election_voter_register_events BEGIN SELECT RAISE(ABORT, 'Voter register events are append-only'); END");
             return;
         }
         if ($driver === 'pgsql') {
-            DB::unprepared("CREATE OR REPLACE FUNCTION ge_reject_voter_register_mutation() RETURNS trigger AS $function$ BEGIN IF TG_TABLE_NAME = 'governance_election_voter_registers' AND TG_OP = 'UPDATE' AND OLD.status NOT IN ('frozen', 'superseded') THEN RETURN NEW; END IF; RAISE EXCEPTION 'Voter register evidence is append-only or frozen'; END; $function$ LANGUAGE plpgsql");
+            DB::unprepared("CREATE OR REPLACE FUNCTION ge_reject_voter_register_mutation() RETURNS trigger AS $function$ BEGIN IF TG_TABLE_NAME = 'governance_election_voter_registers' AND TG_OP = 'UPDATE' THEN IF OLD.status IN ('frozen', 'superseded') OR (NEW.status = 'frozen' AND (NEW.approved_by IS NULL OR NEW.approved_at_utc IS NULL OR NEW.frozen_by IS NULL OR NEW.frozen_at_utc IS NULL OR NEW.approved_by = NEW.prepared_by OR NEW.approved_by = NEW.reconciled_by OR NEW.frozen_by <> NEW.approved_by)) THEN RAISE EXCEPTION 'Voter register freeze requires independent approval and is immutable afterward'; END IF; RETURN NEW; END IF; RAISE EXCEPTION 'Voter register evidence is append-only or frozen'; END; $function$ LANGUAGE plpgsql");
             DB::unprepared("CREATE TRIGGER ge_vreg_guard BEFORE UPDATE OR DELETE ON governance_election_voter_registers FOR EACH ROW EXECUTE FUNCTION ge_reject_voter_register_mutation()");
             DB::unprepared("CREATE TRIGGER ge_vreg_events_guard BEFORE UPDATE OR DELETE ON governance_election_voter_register_events FOR EACH ROW EXECUTE FUNCTION ge_reject_voter_register_mutation()");
             return;
