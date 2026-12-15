@@ -219,6 +219,68 @@ final class TotpMfaTest extends TestCase
         $this->assertSame(0, DB::table('mfa_recovery_codes')->where('user_id', $user->id)->count());
     }
 
+    #[Test]
+    public function authenticated_mfa_status_exposes_only_safe_state_and_recovery_count(): void
+    {
+        [$user] = $this->enrolledUser();
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/mfa/totp/status')
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'max-age=0, no-store, private')
+            ->assertJsonPath('data.mfa_enabled', true)
+            ->assertJsonPath('data.pending_enrollment', false)
+            ->assertJsonPath('data.recovery_codes_remaining', 10)
+            ->assertJsonMissingPath('data.secret')
+            ->assertJsonMissingPath('data.totp_secret')
+            ->assertJsonMissingPath('data.recovery_codes');
+    }
+
+    #[Test]
+    public function mfa_status_requires_authentication(): void
+    {
+        $this->getJson('/api/mfa/totp/status')
+            ->assertUnauthorized();
+    }
+
+    #[Test]
+    public function recovery_rotation_requires_current_factor_and_invalidates_old_codes(): void
+    {
+        [$user, $secret, $oldCodes] = $this->enrolledUser();
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $token = $this->mfa->createLoginChallenge($user, (int) $tenant->id, false);
+
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/mfa/totp/recovery-codes/rotate', ['code' => 'ABCDEF'])
+            ->assertUnprocessable()
+            ->assertJsonPath('error.code', 'AUTH_MFA_INVALID');
+
+        $newCodes = $this->actingAs($user, 'sanctum')
+            ->postJson('/api/mfa/totp/recovery-codes/rotate', ['code' => $this->currentTotp($secret, 1)])
+            ->assertOk()
+            ->assertJsonCount(10, 'data.recovery_codes')
+            ->json('data.recovery_codes');
+
+        $this->assertIsArray($newCodes);
+        $this->assertSame(10, DB::table('mfa_recovery_codes')->where('user_id', $user->id)->whereNull('used_at')->count());
+        $this->assertFalse($this->mfa->completeLoginChallenge($user, (int) $tenant->id, $token, $oldCodes[0]));
+
+        $newToken = $this->mfa->createLoginChallenge($user, (int) $tenant->id, false);
+        $this->assertTrue($this->mfa->completeLoginChallenge($user, (int) $tenant->id, $newToken, $newCodes[0]));
+    }
+
+    #[Test]
+    public function disabling_totp_is_replay_safe_and_removes_recovery_codes(): void
+    {
+        [$user, $secret] = $this->enrolledUser();
+        $futureCode = $this->currentTotp($secret, 1);
+
+        $this->assertTrue($this->mfa->disable($user, $futureCode));
+        $this->assertFalse($this->mfa->disable($user->fresh(), $futureCode));
+        $this->assertFalse($this->mfa->isEnabled($user->fresh()));
+        $this->assertSame(0, DB::table('mfa_recovery_codes')->where('user_id', $user->id)->count());
+    }
+
     private function enrolledUser(): array
     {
         $user = User::factory()->create(['is_active' => true]);

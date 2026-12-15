@@ -93,6 +93,7 @@ class User extends Authenticatable
         'email',
         'phone',
         'address',
+        'avatar_path',
 
         // Authentication.
         'password',
@@ -121,6 +122,7 @@ class User extends Authenticatable
         'password',
         'remember_token',
         'phone_verified_phone_hash',
+        'avatar_path',
         'totp_secret',
         'totp_pending_secret',
     ];

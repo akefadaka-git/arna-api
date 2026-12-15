@@ -6,19 +6,34 @@ on:
       target_sha:
         description: Exact commit SHA to check out and verify without merging or pushing
         required: false
-        default: e4a48b79700b5a168eea0bdedabeaa0f2ff8166b
+        default: ""
         type: string
   push:
     branches:
       - feat/unified-platform-a1-a5
+      - feat/account-summary-a3-2-*
+      - feat/account-mfa-sessions-a3-3-*
     paths:
       - .github/workflows/arna-api-exact-sha-verification.yml
+      - .github/workflows/account-mfa-session-mysql-exact-sha.yml
+      - app/Http/Controllers/Account/**
+      - app/Http/Controllers/Auth/AuthController.php
+      - arna_core/src/Auth/Services/TotpMfaService.php
+      - arna_core/src/Auth/Services/DeviceSessionService.php
+      - routes/api.php
+      - tests/Feature/AccountSummaryTest.php
+      - tests/Feature/TotpMfaTest.php
+      - tests/Feature/AndroidDeviceSessionTest.php
+      - tests/Feature/AdminPlatformDomainInventoryTest.php
+      - tests/Feature/AdminPlatformReadOnlyApiTest.php
+      - tests/Feature/ArnaBaselineSeederTest.php
+      - docs/account/ARNA_NEXUS_ACCOUNT_A3_3_MFA_SESSION_CONTRACT_2026-12-13.md
 
 permissions:
   contents: read
 
 concurrency:
-  group: arna-api-exact-sha-${{ inputs.target_sha || 'e4a48b79700b5a168eea0bdedabeaa0f2ff8166b' }}
+  group: arna-api-exact-sha-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -53,7 +68,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      TARGET_SHA: ${{ inputs.target_sha || 'e4a48b79700b5a168eea0bdedabeaa0f2ff8166b' }}
+      TARGET_SHA: ${{ inputs.target_sha || github.sha }}
     steps:
       - name: Validate target SHA before checkout
         shell: bash
@@ -106,8 +121,12 @@ jobs:
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
           php artisan key:generate --force
 
-      - name: Run complete PHPUnit suite
+      - name: Run complete PHPUnit suite on isolated SQLite
         shell: bash
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ":memory:"
+          DB_FOREIGN_KEYS: "true"
         run: |
           set -euo pipefail
           php artisan migrate:fresh --force
@@ -154,11 +173,16 @@ jobs:
           PY
           php artisan test --configuration="$config" --compact \
             tests/Feature/FirstPartySsoCookieTest.php \
-            tests/Feature/ApplicationAccessRouteBoundaryTest.php \
+            tests/Feature/FirstPartySpaOriginTest.php \
+            tests/Feature/TenantRequiredRouteTest.php \
             tests/Feature/C09/TenantResolutionTest.php \
+            tests/Feature/TotpMfaTest.php \
+            tests/Feature/AndroidDeviceSessionTest.php \
+            tests/Feature/AccountPreferencesTest.php \
             tests/Feature/CorporateSiteLayoutTest.php \
             tests/Feature/CorporateSitePublishingTest.php \
-            tests/Unit/FinancePolicyApprovalGateTest.php \
+            tests/Feature/FinanceJournalDimensionIntegrationTest.php \
+            tests/Unit/FinancePhase01DomainIntegrationContractTest.php \
             tests/Feature/ArnaBaselineSeederTest.php \
             tests/Feature/ShareholderSeedNumberInitializationTest.php \
             tests/Unit/SeederRegistryTest.php 2>&1 | tee "$RUNNER_TEMP/phpunit-focused-mysql.log"
@@ -195,3 +219,7 @@ jobs:
             storage/logs/laravel.log
           if-no-files-found: warn
           retention-days: 14
+
+# Include platform inventory MySQL fixture regressions in exact-SHA acceptance.
+
+# Include baseline seeder MySQL cardinality regression in exact-SHA acceptance.

@@ -437,7 +437,9 @@ final class AuthController extends Controller
         $user = $request->user();
         abort_unless($user instanceof CoreUser, 401);
         abort_unless((bool) preg_match('/^[0-9a-f-]{36}$/i', $sessionId), 404);
-        app(DeviceSessionService::class)->revoke($user, $sessionId);
+        $currentToken = $user->currentAccessToken();
+        $currentTokenId = $currentToken instanceof PersonalAccessToken ? $currentToken->getKey() : null;
+        app(DeviceSessionService::class)->revoke($user, $sessionId, $currentTokenId);
 
         return response()->json(['success' => true, 'data' => ['revoked' => true]]);
     }
@@ -751,6 +753,57 @@ final class AuthController extends Controller
                 'recovery_codes_notice' => 'Store these codes securely. They are shown only once.',
             ],
         ]);
+    }
+
+    /**
+     * Return MFA state without exposing active or pending authenticator secrets.
+     */
+    public function totpStatus(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user instanceof CoreUser) {
+            return response()->json(['success' => false, 'error' => ['code' => 'AUTH_UNAUTHENTICATED', 'message' => 'Authentication required.']], 401);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'mfa_enabled' => $this->totpMfaService->isEnabled($user),
+                'enabled_at' => $user->totp_enabled_at?->toIso8601String(),
+                'pending_enrollment' => is_string($user->totp_pending_secret) && $user->totp_pending_secret !== '',
+                'recovery_codes_remaining' => $this->totpMfaService->recoveryCodesRemaining($user),
+            ],
+        ])->header('Cache-Control', 'no-store, max-age=0, private');
+    }
+
+    /**
+     * Rotate recovery codes after a valid current TOTP or unused recovery code.
+     * New plaintext codes are returned once and are never logged.
+     */
+    public function regenerateTotpRecoveryCodes(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'min:6', 'max:64', 'regex:/^[A-Za-z0-9]{6,64}$/'],
+        ]);
+        $user = $request->user();
+        if (! $user instanceof CoreUser) {
+            return response()->json(['success' => false, 'error' => ['code' => 'AUTH_UNAUTHENTICATED', 'message' => 'Authentication required.']], 401);
+        }
+
+        $codes = $this->totpMfaService->regenerateRecoveryCodes($user, $validated['code']);
+        if ($codes === null) {
+            return response()->json(['success' => false, 'error' => ['code' => 'AUTH_MFA_INVALID', 'message' => 'A valid current authenticator or unused recovery code is required.']], 422);
+        }
+
+        Log::warning('TOTP recovery codes rotated', ['user_id' => $user->id, 'count' => count($codes)]);
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'recovery_codes' => $codes,
+                'recovery_codes_notice' => 'Store these codes securely. They are shown only once.',
+            ],
+        ])->header('Cache-Control', 'no-store, max-age=0, private');
     }
 
     /**
@@ -1540,6 +1593,10 @@ final class AuthController extends Controller
                 'grandfather_name_am' => $user->grandfather_name_am,
                 'grandfather_name_en' => $user->grandfather_name_en,
                 'address'           => $user->address,
+                'phone'             => $user->phone,
+                'phone_verified_at' => $user->hasVerifiedPhone() ? $user->phone_verified_at?->toIso8601String() : null,
+                'phone_is_verified' => $user->hasVerifiedPhone(),
+                'avatar_url'        => \App\Http\Controllers\Account\AccountAvatarController::signedUrl($user),
                 'email'             => $user->email,
                 'locale'            => $user->locale,
                 'default_tenant_id' => $user->default_tenant_id,

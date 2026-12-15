@@ -12,6 +12,56 @@ use RuntimeException;
 
 final class TotpMfaService
 {
+    public function recoveryCodesRemaining(User $user): int
+    {
+        if (! $this->isEnabled($user)) {
+            return 0;
+        }
+
+        return (int) DB::table('mfa_recovery_codes')
+            ->where('user_id', $user->getKey())
+            ->whereNull('used_at')
+            ->count();
+    }
+
+    /**
+     * Replace the recovery-code set only after consuming a valid current factor.
+     * Plain codes are returned once; only password hashes are persisted.
+     *
+     * @return list<string>|null
+     */
+    public function regenerateRecoveryCodes(User $user, string $code): ?array
+    {
+        return DB::transaction(function () use ($user, $code): ?array {
+            $locked = User::query()->whereKey($user->getKey())->lockForUpdate()->first();
+            if ($locked === null || ! $locked->is_active || $locked->trashed() || ! $this->isEnabled($locked)) {
+                return null;
+            }
+
+            if (! $this->verifyCurrentFactorLocked($locked, $code)) {
+                return null;
+            }
+
+            DB::table('mfa_recovery_codes')->where('user_id', $locked->getKey())->delete();
+
+            $codes = [];
+            $count = max(5, min(12, (int) config('totp-mfa.recovery_code_count', 10)));
+            for ($i = 0; $i < $count; $i++) {
+                $recoveryCode = strtoupper(bin2hex(random_bytes(6)));
+                $codes[] = $recoveryCode;
+                DB::table('mfa_recovery_codes')->insert([
+                    'user_id' => $locked->getKey(),
+                    'code_hash' => Hash::make($recoveryCode),
+                    'used_at' => null,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            return $codes;
+        }, 3);
+    }
+
     public function isEnabled(User $user): bool
     {
         return $user->totp_enabled_at !== null
@@ -304,36 +354,37 @@ final class TotpMfaService
 
     public function disable(User $user, string $code): bool
     {
-        if (! $this->isEnabled($user)) {
-            return false;
-        }
+        return DB::transaction(function () use ($user, $code): bool {
+            $locked = User::query()->whereKey($user->getKey())->lockForUpdate()->first();
+            if ($locked === null || ! $locked->is_active || $locked->trashed() || ! $this->isEnabled($locked)) {
+                return false;
+            }
 
-        try {
-            $secret = Crypt::decryptString((string) $user->totp_secret);
-        } catch (\Throwable) {
-            return false;
-        }
+            try {
+                $secret = Crypt::decryptString((string) $locked->totp_secret);
+            } catch (\Throwable) {
+                return false;
+            }
 
-        $usedStep = $this->matchingCounter($secret, $code);
-        if ($usedStep === null || ($user->totp_last_used_step !== null && $usedStep <= (int) $user->totp_last_used_step)) {
-            return false;
-        }
+            $usedStep = $this->matchingCounter($secret, $code);
+            if ($usedStep === null || ($locked->totp_last_used_step !== null && $usedStep <= (int) $locked->totp_last_used_step)) {
+                return false;
+            }
 
-        DB::transaction(function () use ($user, $usedStep): void {
-            $user->forceFill([
+            $locked->forceFill([
                 'totp_secret' => null,
                 'totp_pending_secret' => null,
                 'totp_enabled_at' => null,
                 'totp_last_used_step' => $usedStep,
             ])->save();
 
-            DB::table('mfa_recovery_codes')->where('user_id', $user->getKey())->delete();
-            DB::table('login_mfa_challenges')->where('user_id', $user->getKey())
+            DB::table('mfa_recovery_codes')->where('user_id', $locked->getKey())->delete();
+            DB::table('login_mfa_challenges')->where('user_id', $locked->getKey())
                 ->whereNull('consumed_at')
                 ->update(['consumed_at' => now(), 'updated_at' => now()]);
-        });
 
-        return true;
+            return true;
+        }, 3);
     }
 
     /**

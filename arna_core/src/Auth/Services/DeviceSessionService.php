@@ -131,6 +131,8 @@ final class DeviceSessionService
         return DeviceSession::query()
             ->where('user_type', $user->getMorphClass())
             ->where('user_id', $user->getKey())
+            ->whereNull('revoked_at')
+            ->where('expires_at', '>', now())
             ->orderByDesc('last_seen_at')
             ->get()
             ->map(static fn (DeviceSession $session): array => [
@@ -146,9 +148,9 @@ final class DeviceSessionService
             ])->all();
     }
 
-    public function revoke(User $user, string $publicId): void
+    public function revoke(User $user, string $publicId, int|string|null $currentTokenId = null): void
     {
-        DB::transaction(function () use ($user, $publicId): void {
+        DB::transaction(function () use ($user, $publicId, $currentTokenId): void {
             $session = DeviceSession::query()
                 ->where('public_id', $publicId)
                 ->where('user_type', $user->getMorphClass())
@@ -158,6 +160,9 @@ final class DeviceSessionService
 
             if (!$session) {
                 throw new NotFoundHttpException('Session not found.');
+            }
+            if ($currentTokenId !== null && (string) $session->personal_access_token_id === (string) $currentTokenId) {
+                throw new AccessDeniedHttpException('The current session must be ended through logout.');
             }
             if ($session->revoked_at !== null) {
                 return;

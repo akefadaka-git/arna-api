@@ -44,6 +44,7 @@ final class AndroidDeviceSessionTest extends TestCase
         $this->withToken($deviceB['token'])->getJson('/api/profile')->assertOk();
 
         // Revoking B from A must not invalidate A's newly rotated token.
+        app('auth')->forgetGuards();
         $this->withToken($newTokenA)->deleteJson('/api/auth/sessions/'.$deviceB['session_id'])
             ->assertOk()
             ->assertJsonPath('data.revoked', true);
@@ -130,6 +131,32 @@ final class AndroidDeviceSessionTest extends TestCase
         $this->withToken($deviceA['token'])->deleteJson('/api/auth/sessions/'.$deviceB['session_id'])->assertNotFound();
         app('auth')->forgetGuards();
         $this->withToken($deviceB['token'])->getJson('/api/profile')->assertOk();
+    }
+
+    #[Test]
+    public function a_device_session_cannot_revoke_itself_and_revoked_sessions_are_not_listed(): void
+    {
+        [$user, $tenant] = $this->userWithTenant();
+        $current = $this->androidLogin($user, $tenant, 'installation-identifier-current-device');
+        $other = $this->androidLogin($user, $tenant, 'installation-identifier-other-device');
+
+        app('auth')->forgetGuards();
+        $this->withToken($current['token'])
+            ->deleteJson('/api/auth/sessions/'.$current['session_id'])
+            ->assertForbidden();
+
+        app('auth')->forgetGuards();
+        $this->withToken($current['token'])
+            ->deleteJson('/api/auth/sessions/'.$other['session_id'])
+            ->assertOk()
+            ->assertJsonPath('data.revoked', true);
+
+        app('auth')->forgetGuards();
+        $list = $this->withToken($current['token'])->getJson('/api/auth/sessions')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.sessions');
+        $this->assertSame($current['session_id'], $list->json('data.sessions.0.session_id'));
+        $this->assertTrue($list->json('data.sessions.0.is_current'));
     }
 
     #[Test]

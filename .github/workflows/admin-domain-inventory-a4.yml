@@ -7,6 +7,7 @@ on:
       - feat/admin-platform-readonly-foundation-2026-12-12
       - feat/admin-platform-domain-inventory-current-main-2026-12-12
       - feat/admin-platform-readonly-foundation-2026-12-12
+      - feat/account-mfa-sessions-a3-3-domain-inventory-fix-2026-12-13
     paths:
       - ".github/workflows/admin-domain-inventory-a4.yml"
       - "app/Http/Controllers/Admin/PlatformDomainInventoryController.php"
@@ -133,3 +134,7 @@ jobs:
             echo "- PHP: $(php -v | head -n 1 2>/dev/null || echo unavailable)"
           } >> "$GITHUB_STEP_SUMMARY"
 # Exact-SHA A4 rerun after aggregate workflow expression repair: 54225c51336f9f0e9bf6fcfa50c84600a80048ab
+
+# Re-run this exact-SHA MySQL gate after platform inventory fixture isolation.
+
+# Verify domain inventory fixtures against the same final exact-SHA candidate.
