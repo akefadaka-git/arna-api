@@ -212,7 +212,7 @@ final class GovernanceOnlineVotingTest extends TestCase
         );
         self::assertNotNull($route);
         $middleware = $route->gatherMiddleware();
-        self::assertContains('auth.permission:governance.election.online_voting.cast', $middleware);
+        self::assertContains('auth.permission:permission,governance.election.online_voting.cast', $middleware);
         self::assertNotContains('auth.permission:governance.election.ballot.inventory.view', $middleware);
     }
 }
