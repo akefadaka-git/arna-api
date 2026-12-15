@@ -385,16 +385,16 @@ jobs:
 
               def messages(scope):
                   found = re.findall(
-                      r"markTestSkipped\\s*\\(\\s*(['\\"])(.*?)\\1",
+                      r"markTestSkipped\s*\(\s*(['\"])(.*?)\1",
                       scope,
                       flags=re.DOTALL,
                   )
                   return list(dict.fromkeys(message.strip() for _, message in found if message.strip()))
 
-              method_match = re.search(r"\\bfunction\\s+" + re.escape(method) + r"\\s*\\(", source)
+              method_match = re.search(r"\bfunction\s+" + re.escape(method) + r"\s*\(", source)
               if method_match:
                   next_method = re.search(
-                      r"\\n\\s*(?:public|protected|private)\\s+function\\s+",
+                      r"\n\s*(?:public|protected|private)\s+function\s+",
                       source[method_match.end():],
                   )
                   method_scope = source[method_match.start():method_match.end() + next_method.start()] if next_method else source[method_match.start():]
@@ -402,10 +402,10 @@ jobs:
                   if reasons:
                       return "; ".join(reasons)
 
-              setup_match = re.search(r"\\bfunction\\s+setUp\\s*\\(", source)
+              setup_match = re.search(r"\bfunction\s+setUp\s*\(", source)
               if setup_match:
                   next_method = re.search(
-                      r"\\n\\s*(?:public|protected|private)\\s+function\\s+",
+                      r"\n\s*(?:public|protected|private)\s+function\s+",
                       source[setup_match.end():],
                   )
                   setup_scope = source[setup_match.start():setup_match.end() + next_method.start()] if next_method else source[setup_match.start():]
@@ -423,7 +423,7 @@ jobs:
 
           if not report.exists():
               lines.append("junit_status=missing")
-              inventory.write_text("JUnit report was not produced.\\n")
+              inventory.write_text("JUnit report was not produced.\n")
           else:
               try:
                   root = ET.parse(report).getroot()
@@ -457,20 +457,20 @@ jobs:
                   )
                   lines.append(f"skip_reason_status={'incomplete' if unresolved else 'complete'}")
                   inventory.write_text(
-                      "\\n".join(skipped_lines) + ("\\n" if skipped_lines else "No skipped tests.\\n")
+                      "\n".join(skipped_lines) + ("\n" if skipped_lines else "No skipped tests.\n")
                   )
               except (ET.ParseError, OSError) as exc:
                   lines.append(f"junit_status=invalid error={type(exc).__name__}: {exc}")
-                  inventory.write_text(f"JUnit report invalid: {exc}\\n")
+                  inventory.write_text(f"JUnit report invalid: {exc}\n")
 
-          summary.write_text("\\n".join(lines) + "\\n")
+          summary.write_text("\n".join(lines) + "\n")
           print(summary.read_text())
           print(inventory.read_text())
 
           if unresolved:
               raise SystemExit(
-                  "Skipped tests lack explicit reasons; repair their skip guards or reporting source:\\n"
-                  + "\\n".join(unresolved)
+                  "Skipped tests lack explicit reasons; repair their skip guards or reporting source:\n"
+                  + "\n".join(unresolved)
               )
           PY
 
