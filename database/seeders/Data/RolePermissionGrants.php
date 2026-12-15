@@ -105,7 +105,6 @@ final class RolePermissionGrants
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', ...FinanceRolePermissionGrants::MAP['board'],
             'user.profile.view',
-            'file.view', 'file.list', 'file.download',
         ],
         'president'       => [
             'app.app.access', 'app.launcher.access', 'notifications.view', 'app.hr.access', 'app.arna.access',
