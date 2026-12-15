@@ -159,7 +159,7 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertSame(0, DB::table('loan_products')->whereNull('product_rules_policy_version_id')->count());
         $productSnapshot = $this->tableSnapshot('loan_products');
         $policySnapshot = $this->tableSnapshot('versioned_policies');
-        $this->assertSame(1, DB::table('versioned_policies')
+        $this->assertSame($existingLoanRulesPolicyCount + 1, DB::table('versioned_policies')
             ->where('policy_type', 'loan_product_rules')->count());
 
         // Subsequent runs must be idempotent: neither seeder may mutate
