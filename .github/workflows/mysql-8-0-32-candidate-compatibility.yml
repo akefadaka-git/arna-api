@@ -1,0 +1,193 @@
+name: ARNA exact-SHA MySQL 8.0.32 compatibility
+
+on:
+  push:
+    branches:
+      - verify/mysql-8-0-32-b319c27f
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-mysql-8032-b319c27f
+  cancel-in-progress: false
+
+jobs:
+  mysql-8032-clean-install:
+    name: MySQL 8.0.32 clean install and focused acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_mysql_8032_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_mysql_8032_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      TARGET_SHA: b319c27f3a995630c042acafbaddd094ac21e98d
+    steps:
+      - name: Validate pinned candidate SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "Candidate SHA: $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check out the retained deployment candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Assert exact checkout and MySQL server version
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          version="$(mysql --protocol=tcp -h127.0.0.1 -uroot -proot -NBe 'SELECT VERSION()')"
+          echo "checked_out_sha=$actual"
+          echo "mysql_server_version=$version"
+          [[ "$version" == 8.0.32* ]] || { echo "::error::Expected MySQL 8.0.32, got $version"; exit 1; }
+          {
+            echo "checked_out_sha=$actual"
+            echo "mysql_server_version=$version"
+            echo "scope=isolated GitHub Actions service container; no production connection"
+          } | tee "$RUNNER_TEMP/mysql-8032-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3 and required extensions
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pdo_mysql, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          php artisan key:generate --force
+
+      - name: Run full clean migration install on MySQL 8.0.32
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/mysql-8032-migrate-fresh.log"
+          php artisan migrate:status 2>&1 | tee "$RUNNER_TEMP/mysql-8032-migrate-status.log"
+          php artisan migrate:status --no-ansi > "$RUNNER_TEMP/mysql-8032-migration-status.txt"
+          if grep -Eiq 'Pending' "$RUNNER_TEMP/mysql-8032-migration-status.txt"; then
+            echo "::error::Pending migrations remain after clean install"
+            exit 1
+          fi
+          grep -E 'Ran' "$RUNNER_TEMP/mysql-8032-migration-status.txt" | wc -l | awk '{print "migrations_ran=" $1}' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Prepare MySQL-specific PHPUnit configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          source = Path("phpunit.xml").read_text()
+          source, connection_count = re.subn(
+              r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1mysql\2',
+              source,
+              count=1,
+          )
+          source, database_count = re.subn(
+              r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1arna_mysql_8032_ci\2',
+              source,
+              count=1,
+          )
+          if connection_count != 1 or database_count != 1:
+              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {connection_count} and {database_count}")
+          Path(".phpunit.mysql.8032.xml").write_text(source)
+          PY
+          test -f vendor/autoload.php
+
+      - name: Run isolated baseline seeder acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f tests/Feature/ArnaBaselineSeederTest.php
+          vendor/bin/phpunit --configuration=.phpunit.mysql.8032.xml --log-junit="$RUNNER_TEMP/mysql-8032-seeder-junit.xml" tests/Feature/ArnaBaselineSeederTest.php 2>&1 | tee "$RUNNER_TEMP/mysql-8032-seeder.log"
+
+      - name: Reset schema and run focused MySQL acceptance suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          FOCUSED_TESTS=(
+            tests/Feature/FirstPartySsoCookieTest.php
+            tests/Feature/ApplicationAccessRouteBoundaryTest.php
+            tests/Feature/C09/TenantResolutionTest.php
+            tests/Feature/CorporateSiteLayoutTest.php
+            tests/Feature/CorporateSitePublishingTest.php
+            tests/Feature/CalendarDashboardDateBoundaryTest.php
+            tests/Feature/CalendarReminderWindowBoundaryTest.php
+            tests/Feature/FinanceDimensionServiceTest.php
+            tests/Unit/SeederRegistryTest.php
+          )
+          for test_file in "${FOCUSED_TESTS[@]}"; do
+            test -f "$test_file" || { echo "::error::Missing focused test: $test_file"; exit 1; }
+          done
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --configuration=.phpunit.mysql.8032.xml --log-junit="$RUNNER_TEMP/mysql-8032-focused-junit.xml" "${FOCUSED_TESTS[@]}" 2>&1 | tee "$RUNNER_TEMP/mysql-8032-focused.log"
+
+      - name: Record final evidence
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "candidate_sha=$TARGET_SHA"
+            echo "checked_out_sha=$(git rev-parse HEAD 2>/dev/null || echo unavailable)"
+            mysql --protocol=tcp -h127.0.0.1 -uroot -proot -NBe 'SELECT CONCAT("mysql_version=", VERSION())' 2>/dev/null || true
+            echo "migration_status:"
+            cat "$RUNNER_TEMP/mysql-8032-migration-status.txt" 2>/dev/null || true
+            echo "scope=CI-only disposable MySQL service; no production credentials, host, database, or data"
+          } > "$RUNNER_TEMP/mysql-8032-final-evidence.txt"
+
+      - name: Upload MySQL 8.0.32 migration and test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-mysql-8032-b319c27f-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/mysql-8032-metadata.txt
+            ${{ runner.temp }}/mysql-8032-final-evidence.txt
+            ${{ runner.temp }}/mysql-8032-migrate-fresh.log
+            ${{ runner.temp }}/mysql-8032-migrate-status.log
+            ${{ runner.temp }}/mysql-8032-migration-status.txt
+            ${{ runner.temp }}/mysql-8032-seeder.log
+            ${{ runner.temp }}/mysql-8032-seeder-junit.xml
+            ${{ runner.temp }}/mysql-8032-focused.log
+            ${{ runner.temp }}/mysql-8032-focused-junit.xml
+          if-no-files-found: warn
+          retention-days: 14
