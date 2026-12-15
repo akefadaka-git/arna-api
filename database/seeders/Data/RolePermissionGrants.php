@@ -99,7 +99,6 @@ final class RolePermissionGrants
             'app.app.access', 'app.launcher.access', 'notifications.view', 'announcement.view',
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', 'user.profile.view',
-            'file.view', 'file.list', 'file.download',
         ],
         'board'           => [
             'app.app.access', 'app.launcher.access', 'notifications.view', 'announcement.view', 'app.admin.access', 'app.hr.access', 'app.arna.access',
