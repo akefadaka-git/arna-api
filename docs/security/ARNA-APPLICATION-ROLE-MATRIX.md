@@ -44,7 +44,7 @@ There is no generic `employee` role in the current role catalogue. Employee acce
 - **Workspace:** the root requires `app.app.access`. Each feature route also checks its page permission. Notifications are caller-scoped; announcements are limited by the API to published items addressed to the caller.
 - **Shareholder Portal:** the root requires `app.portal.access`. Own-record endpoints additionally require Portal application access and retain server-side ownership checks. A role grant does not permit another shareholder's holdings, certificates, wallet or loans.
 - **Calendar:** routes and API endpoints require `app.calendar.access` plus the relevant `calendar.*` permission.
-- **Governance:** routes and API endpoints require `app.governance.access` plus the relevant `governance.*` permission. Shareholders receive only `governance.view` and `governance.body.view` at this stage. They do **not** receive the broad meeting, attendance, member-directory, proxy, election-committee or confidential-document permissions. The existing general meeting detail API includes attendance, proxies, penalties, settlements and disputes without a shareholder-publication filter; granting its broad view permission would be unsafe.
+- **Governance:** routes and API endpoints require `app.governance.access` plus the relevant `governance.*` permission. Shareholders receive `governance.view` and `governance.body.view`, plus only own-scoped proxy self-service (`governance.proxy.view_own`, `create_own`, `update_own`, `submit`). The proxy controller enforces tenant and shareholder-owner/representative scope. Shareholders do **not** receive general meeting, attendance, member-directory, proxy list/review/verification/approval/audit, election-committee or confidential-document permissions. The general meeting detail API includes attendance, proxies, penalties, settlements and disputes without a shareholder-publication filter; granting its broad view permission would be unsafe.
 - **Finance:** routes and API endpoints require `app.finance.access` plus their Finance page permission. `finance_manager` retains the Finance operational set; Cashier remains limited to its settlement capability. Board, President and CEO receive Finance application entry but do not gain ledger/report permissions merely from that entry. Shareholders do not receive Finance application access until a dedicated approved-and-published report surface exists.
 - **Administration:** the application tile remains governed by `app.admin.access`, but an individual Admin module is governed by its own page permission. The Admin frontend parent route and Admin API module groups must not impose `app.admin.access` as a blanket prerequisite. This permits an explicitly granted module to be used without granting the whole Administration application. A user without `app.admin.access` does not receive the general Admin launcher tile.
 - **HR and ARNA AI:** application-entry grants are role-scoped as shown, but their registry entries are not frontend-ready. No frontend route or API surface should be treated as deployed solely because the role has the application permission.
@@ -54,7 +54,7 @@ There is no generic `employee` role in the current role catalogue. Employee acce
 
 | Role | Domain-level boundary beyond app entry |
 |---|---|
-| `shareholder` | Own shareholder/shareholding/certificate records; own wallet and wallet statement; own loan view/application/schedule/statement; recipient-scoped announcements/notifications; Governance overview/body structure only. No broad Finance, Admin, HR or ARNA AI permissions. |
+| `shareholder` | Own shareholder/shareholding/certificate records; own wallet and wallet statement; own loan view/application/schedule/statement; recipient-scoped announcements/notifications; Governance overview/body structure; own proxy appointment create/view/update/submit only. No broad Governance proxy administration, Finance, Admin, HR or ARNA AI permissions. |
 | `board` | Board-level Governance permissions and cross-application entry. Finance app entry does not itself grant Finance ledger/report permissions. Admin modules still require their specific page permissions. |
 | `president` | Board-President Governance and operational permissions plus cross-application entry. Finance data permissions remain separate. |
 | `ceo` | CEO operational and governance permissions plus cross-application entry. Finance data permissions remain separate from Finance app entry. |
@@ -73,7 +73,7 @@ Cashier's current Finance settlement-execution permission is not yet a safe end-
 
 ## Shareholder publication gates
 
-The shareholder role may use Workspace, Portal, Calendar and the safe Governance overview. The following broader content is intentionally not granted by this matrix until its server-side publication and audience contract exists:
+The shareholder role may use Workspace, Portal, Calendar, the safe Governance overview and its own proxy appointment workflow. The following broader content is intentionally not granted by this matrix until its server-side publication and audience contract exists:
 
 1. approved quarterly, half-yearly and annual Finance reports;
 2. shareholder-visible Governance notices, agendas, approved minutes and resolutions;
