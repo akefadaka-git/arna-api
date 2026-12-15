@@ -26,7 +26,7 @@ final class GovernanceMeetingLifecycleMySqlConcurrencyTest extends TestCase
         $mysql = config('database.connections.mysql');
         foreach (['ARNA_MYSQL_HOST', 'ARNA_MYSQL_PORT', 'ARNA_MYSQL_DATABASE', 'ARNA_MYSQL_USERNAME', 'ARNA_MYSQL_PASSWORD'] as $requiredVariable) {
             if (getenv($requiredVariable) === false || getenv($requiredVariable) === '') {
-                throw new \\RuntimeException('Dedicated governance concurrency requires explicit disposable MySQL setting ['.$requiredVariable.'].');
+                throw new \RuntimeException('Dedicated governance concurrency requires explicit disposable MySQL setting ['.$requiredVariable.'].');
             }
         }
         $mysql['host'] = getenv('ARNA_MYSQL_HOST');
@@ -35,7 +35,7 @@ final class GovernanceMeetingLifecycleMySqlConcurrencyTest extends TestCase
         $mysql['username'] = getenv('ARNA_MYSQL_USERNAME');
         $mysql['password'] = getenv('ARNA_MYSQL_PASSWORD');
         if ($mysql['database'] !== getenv('DB_DATABASE')) {
-            throw new \\RuntimeException('Governance concurrency must use the same explicitly disposable schema as the workflow database.');
+            throw new \RuntimeException('Governance concurrency must use the same explicitly disposable schema as the workflow database.');
         }
         config(['database.connections.governance_concurrency_mysql' => $mysql]);
         DB::setDefaultConnection('governance_concurrency_mysql');
