@@ -6,6 +6,8 @@ namespace Database\Seeders;
 
 use Database\Seeders\Data\RolePermissionGrants;
 use Database\Seeders\Data\PermissionCatalogue;
+use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinancePermissionCatalogue;
+use MaaleArna\Arna\Core\Domains\Documents\Database\Seeders\DocumentsPermissionCatalogue;
 use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
 use Illuminate\Database\Seeder;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
@@ -46,10 +48,14 @@ final class RolePermissionSeeder extends Seeder
          * slugs the preceding seeder used.
          */
         $grants = RolePermissionGrants::MAP;
-        // This seeder owns only PermissionCatalogue (Core, Finance and Documents).
-        // Filter defensively even when a caller passes every permission row in the database;
-        // Governance, Shareholder, Wallet and Loan permissions belong to their own seeders.
-        $managedSlugs = array_fill_keys(array_column(PermissionCatalogue::ROWS, 'slug'), true);
+        // This seeder owns the Core, Finance and Documents catalogues.
+        // Domain-specific catalogues (Governance, Shareholder, Wallet and Loan)
+        // remain owned by their dedicated role seeders and are preserved below.
+        $managedSlugs = array_fill_keys([
+            ...array_column(PermissionCatalogue::ROWS, 'slug'),
+            ...array_column(FinancePermissionCatalogue::ROWS, 'slug'),
+            ...array_column(DocumentsPermissionCatalogue::ROWS, 'slug'),
+        ], true);
         $permissions = array_intersect_key($permissions, $managedSlugs);
         $managedPermissionIds = array_values(array_map(
             static fn (Permission $permission): int => (int) $permission->id,
@@ -236,7 +242,11 @@ final class RolePermissionSeeder extends Seeder
          * Query only the permission slugs owned by this seeder's catalogue.
          * Domain-owned permissions are intentionally excluded and preserved.
          */
-        $managedSlugs = array_column(PermissionCatalogue::ROWS, 'slug');
+        $managedSlugs = [
+            ...array_column(PermissionCatalogue::ROWS, 'slug'),
+            ...array_column(FinancePermissionCatalogue::ROWS, 'slug'),
+            ...array_column(DocumentsPermissionCatalogue::ROWS, 'slug'),
+        ];
         $permissions = Permission::query()
             ->whereIn('slug', $managedSlugs)
             ->get()
