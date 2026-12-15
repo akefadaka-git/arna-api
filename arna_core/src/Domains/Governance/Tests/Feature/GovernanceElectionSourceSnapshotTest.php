@@ -386,6 +386,18 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         self::assertCount(2, $details['events']);
 
         try {
+            DB::table('governance_election_voter_registers')->where('id', $register['id'])->update(['status' => 'frozen']);
+            self::fail('A register must not be frozen without independent approval and freeze attestations.');
+        } catch (QueryException) {
+            self::assertDatabaseHas('governance_election_voter_registers', [
+                'id' => $register['id'],
+                'status' => 'reconciled',
+                'approved_by' => null,
+                'frozen_by' => null,
+            ]);
+        }
+
+        try {
             $service->assertApprovalBlocked((int) $tenant->id, $electionId, (int) $register['id'], $approver);
             self::fail('Approval must remain blocked until holder-level legal adjudication is implemented.');
         } catch (\Symfony\Component\HttpKernel\Exception\ConflictHttpException) {
