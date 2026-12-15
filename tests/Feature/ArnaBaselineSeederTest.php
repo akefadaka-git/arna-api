@@ -97,7 +97,7 @@ final class ArnaBaselineSeederTest extends TestCase
             ->pluck('permissions.slug')
             ->all();
 
-        foreach (['board', 'president', 'ceo', 'tenant_admin'] as $roleSlug) {
+        foreach (['president', 'ceo', 'tenant_admin'] as $roleSlug) {
             $grants = $roleGrants($roleSlug);
             foreach ([
                 'app.app.access',
@@ -112,6 +112,21 @@ final class ArnaBaselineSeederTest extends TestCase
             ] as $applicationPermission) {
                 $this->assertContains($applicationPermission, $grants, "{$roleSlug} must retain {$applicationPermission}.");
             }
+        }
+
+        $boardGrants = $roleGrants('board');
+        foreach ([
+            'app.app.access',
+            'app.launcher.access',
+            'app.portal.access',
+            'app.calendar.access',
+            'app.governance.access',
+            'app.finance.access',
+        ] as $applicationPermission) {
+            $this->assertContains($applicationPermission, $boardGrants, "Board must retain {$applicationPermission}.");
+        }
+        foreach (['app.admin.access', 'app.hr.access', 'app.arna.access'] as $restrictedPermission) {
+            $this->assertNotContains($restrictedPermission, $boardGrants, "Board must not receive {$restrictedPermission}.");
         }
 
         $financeManagerGrants = $roleGrants('finance_manager');
