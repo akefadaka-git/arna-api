@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
 use Tests\TestCase;
 
+#[Group('isolated-shareholder-migration')]
 final class ShareholderNumberReconciliationTest extends TestCase
 {
     use RefreshDatabase;
