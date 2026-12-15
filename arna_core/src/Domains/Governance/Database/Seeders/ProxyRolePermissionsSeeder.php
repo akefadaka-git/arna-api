@@ -45,8 +45,16 @@ final class ProxyRolePermissionsSeeder extends Seeder
             );
         }
 
-        $role->permissions()->syncWithoutDetaching(
-            $permissions->pluck('id')->map(static fn ($id): int => (int) $id)->all()
-        );
+        $currentPermissionIds = $role->permissions()
+            ->pluck('permissions.id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+        $targetPermissionIds = $permissions->pluck('id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        $role->syncPermissions(array_values(array_unique(
+            array_merge($currentPermissionIds, $targetPermissionIds)
+        )));
     }
 }

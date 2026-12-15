@@ -69,12 +69,102 @@ final class ArnaBaselineSeederTest extends TestCase
 
         $tenant = Tenant::query()->firstOrFail();
 
+        // Seed a stale Core permission to prove the Core role matrix is
+        // authoritative, while non-Core domain permissions remain owned
+        // by their respective composite-sync seeders.
+        $shareholderRole = Role::query()->where('slug', 'shareholder')->firstOrFail();
+        $fileUploadPermissionId = DB::table('permissions')->where('slug', 'file.upload')->value('id');
+        $this->assertNotNull($fileUploadPermissionId);
+        DB::table('role_has_permissions')->insertOrIgnore([
+            'role_id' => $shareholderRole->id,
+            'permission_id' => $fileUploadPermissionId,
+            'assigned_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         // Re-run the broad platform role grant seeder after proxy permissions
         // exist. The super-admin wildcard must not silently acquire any
         // proxy identity, verification, review, approval, rejection or audit
         // authority; those require explicit role-spec entries.
         $superAdminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
         $this->runSeeder(RolePermissionSeeder::class);
+
+        $roleGrants = static fn (string $roleSlug): array => DB::table('role_has_permissions')
+            ->join('roles', 'roles.id', '=', 'role_has_permissions.role_id')
+            ->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
+            ->where('roles.slug', $roleSlug)
+            ->pluck('permissions.slug')
+            ->all();
+
+        foreach (['board', 'president', 'ceo', 'tenant_admin'] as $roleSlug) {
+            $grants = $roleGrants($roleSlug);
+            foreach ([
+                'app.app.access',
+                'app.launcher.access',
+                'app.portal.access',
+                'app.calendar.access',
+                'app.governance.access',
+                'app.finance.access',
+                'app.admin.access',
+                'app.hr.access',
+                'app.arna.access',
+            ] as $applicationPermission) {
+                $this->assertContains($applicationPermission, $grants, "{$roleSlug} must retain {$applicationPermission}.");
+            }
+        }
+
+        $financeManagerGrants = $roleGrants('finance_manager');
+        $this->assertContains('app.finance.access', $financeManagerGrants);
+        $this->assertContains('finance.journal.post', $financeManagerGrants);
+        $this->assertContains('finance.report.view', $financeManagerGrants);
+
+        $cashierGrants = $roleGrants('cashier');
+        $this->assertContains('app.finance.access', $cashierGrants);
+        $this->assertContains('finance.governance_settlement.execute', $cashierGrants);
+        $this->assertNotContains('finance.journal.post', $cashierGrants);
+        $this->assertNotContains('finance.report.view', $cashierGrants);
+
+        $shareholderGrants = $roleGrants('shareholder');
+        $this->assertContains('app.portal.access', $shareholderGrants);
+        $this->assertContains('app.governance.access', $shareholderGrants);
+        $this->assertNotContains('app.finance.access', $shareholderGrants);
+        $this->assertNotContains('app.admin.access', $shareholderGrants);
+        $this->assertNotContains('app.hr.access', $shareholderGrants);
+        $this->assertNotContains('app.arna.access', $shareholderGrants);
+        foreach (['file.list', 'file.view', 'file.download'] as $tenantWideFilePermission) {
+            $this->assertNotContains($tenantWideFilePermission, $shareholderGrants);
+        }
+        $this->assertSame(
+            0,
+            DB::table('role_has_permissions')
+                ->where('role_id', $shareholderRole->id)
+                ->where('permission_id', $fileUploadPermissionId)
+                ->count(),
+            'The Core role matrix must remove stale Core grants outside the shareholder specification.',
+        );
+
+        foreach ([
+            'shareholder.view_own',
+            'wallet.view_own',
+            'wallet.statement.view_own',
+            'loan.view_own',
+            'loan.statement.view_own',
+            'governance.body.view',
+            'app.governance.access',
+        ] as $domainPermissionSlug) {
+            $permissionId = DB::table('permissions')->where('slug', $domainPermissionSlug)->value('id');
+            $this->assertNotNull($permissionId, "Expected domain permission {$domainPermissionSlug} to be seeded.");
+            $this->assertSame(
+                1,
+                DB::table('role_has_permissions')
+                    ->where('role_id', $shareholderRole->id)
+                    ->where('permission_id', $permissionId)
+                    ->count(),
+                "The Core role seeder must preserve {$domainPermissionSlug}.",
+            );
+        }
+
         $proxyPermissionIds = DB::table('permissions')
             ->where('slug', 'like', 'governance.proxy.%')
             ->pluck('id');

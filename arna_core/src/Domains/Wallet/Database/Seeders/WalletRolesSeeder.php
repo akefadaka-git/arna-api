@@ -43,10 +43,10 @@ final class WalletRolesSeeder extends Seeder
      * pivots and remove surplus Wallet ones, while leaving every
      * non-Wallet pivot untouched.
      *
-     * The matrix is reproduced verbatim from Step 7 v1.1.0 §A.2. Each
-     * role's set is stated exhaustively rather than as a
-     * base-plus-diff so that a reader can audit a single role's
-     * permissions without cross-referencing another role's row.
+     * The administrative and Manager rows preserve Step 7 v1.1.0 §A.2.
+     * The Shareholder row is an explicit least-privilege extension: it
+     * grants only own-wallet and own-statement reads. Each role's set is
+     * stated exhaustively so it can be audited independently.
      *
      *   super_admin     — universal, including the privileged
      *                     `wallet.adjust`.
@@ -60,6 +60,10 @@ final class WalletRolesSeeder extends Seeder
      *                     `wallet.allocation.reverse`).
      *
      *   manager         — read-only, own-records-only. Holds the two
+     *                     `_view_own` slugs; holds none of the write
+     *                     or administrative slugs.
+     *
+     *   shareholder     — read-only, own-records-only. Holds the two
      *                     `_view_own` slugs; holds none of the write
      *                     or administrative slugs.
      *
@@ -118,6 +122,12 @@ final class WalletRolesSeeder extends Seeder
 
         'manager' => [
             // Read-only, own-records-only. Both `_view_own` slugs.
+            'wallet.view_own',
+            'wallet.statement.view_own',
+        ],
+
+        'shareholder' => [
+            // Shareholder Portal is strictly own-records-only.
             'wallet.view_own',
             'wallet.statement.view_own',
         ],
@@ -239,7 +249,7 @@ final class WalletRolesSeeder extends Seeder
         // ---------------------------------------------------------------------
         // 5. Sync the composite set.
         // ---------------------------------------------------------------------
-        $role->permissions()->sync($composite);
+        $role->syncPermissions($composite);
     }
 
     /**

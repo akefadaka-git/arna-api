@@ -78,6 +78,7 @@ final class RolePermissionGrants
             'app.admin.access', 'app.arna.access', 'app.app.access', 'app.launcher.access',
         ],
         'manager'         => [
+            'app.app.access', 'app.launcher.access', 'notifications.view',
             ...DocumentsRolePermissionGrants::MAP['manager'],
             'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update',
             'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
@@ -85,20 +86,22 @@ final class RolePermissionGrants
             'file.list', 'file.view', 'file.download', 'file.folder.view', 'file.tag.view', 'file.tag.assign', 'file.favorite', 'announcement.view',
             ...FinanceRolePermissionGrants::MAP['manager'], 'app.hr.access', 'app.portal.access',
         ],
-        'finance_manager' => [...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.executive.view',
+        'finance_manager' => ['app.app.access', 'app.launcher.access', 'notifications.view', 'announcement.view', ...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.executive.view',
             'task.view', 'task.create', 'task.update'],
         'hr_manager'      => [
+            'app.app.access', 'app.launcher.access', 'notifications.view', 'announcement.view',
             'task.view', 'task.create', 'task.update',
             'app.hr.access',
             'file.upload', 'file.download', 'file.view', 'file.list', 'file.folder.view', 'file.tag.view', 'file.favorite',
             'user.profile.view',
         ],
         'shareholder'     => [
+            'app.app.access', 'app.launcher.access', 'notifications.view', 'announcement.view',
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', 'user.profile.view',
-            'file.view', 'file.list', 'file.download',
         ],
         'board'           => [
+            'app.app.access', 'app.launcher.access', 'notifications.view', 'announcement.view', 'app.admin.access', 'app.hr.access', 'app.arna.access',
             ...DocumentsRolePermissionGrants::MAP['board'],
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', ...FinanceRolePermissionGrants::MAP['board'],
@@ -106,6 +109,7 @@ final class RolePermissionGrants
             'file.view', 'file.list', 'file.download',
         ],
         'president'       => [
+            'app.app.access', 'app.launcher.access', 'notifications.view', 'app.hr.access', 'app.arna.access',
             ...DocumentsRolePermissionGrants::MAP['president'],
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', ...FinanceRolePermissionGrants::MAP['president'], 'app.admin.access',
@@ -114,14 +118,16 @@ final class RolePermissionGrants
             'role.list', 'permission.list', 'dashboard.executive.view',
         ],
         'secretary'       => [
+            'app.app.access', 'app.launcher.access', 'notifications.view',
             ...DocumentsRolePermissionGrants::MAP['secretary'],
             'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update',
             'task.view', 'task.create', 'task.update',
             'app.portal.access', 'user.profile.view', 'announcement.view', 'announcement.manage',
             'file.view', 'file.list', 'file.download', 'file.upload', 'file.update', 'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
         ],
-        'cashier'         => [...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
+        'cashier'         => ['app.app.access', 'app.launcher.access', 'notifications.view', 'announcement.view', ...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
         'ceo'             => [
+            'app.app.access', 'app.launcher.access', 'notifications.view', 'announcement.view', 'app.arna.access',
             ...DocumentsRolePermissionGrants::MAP['ceo'],
             'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
             'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
