@@ -88,7 +88,7 @@ final class DocumentWorkflowMySqlConcurrencyTest extends TestCase
             'tenant_id' => $tenant->getKey(), 'key_id' => $keyId, 'signer_user_id' => $actor->getKey(),
             'algorithm' => 'Ed25519', 'public_key_base64' => base64_encode($publicKey),
             'trusted_by_user_id' => $actor->getKey(), 'trust_reference' => 'Disposable MySQL concurrency test',
-            'trusted_at' => now()->subMinute(), 'valid_until' => null,
+            'trusted_at' => (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify('-1 minute')->format('Y-m-d H:i:s'), 'valid_until' => null,
         ]);
         $payload = SodiumDocumentSignatureEvidenceVerifier::canonicalPayload(
             (int) $tenant->getKey(), (string) $workflow->uuid, (string) $workflow->submitted_file_sha256,
