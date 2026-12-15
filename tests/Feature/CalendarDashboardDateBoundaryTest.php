@@ -2,19 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Config;
-use Laravel\Sanctum\Sanctum;
-use MaaleArna\Arna\Core\Auth\Models\User;
-use MaaleArna\Arna\Core\Authorization\Models\Permission;
-use MaaleArna\Arna\Core\Domains\Task\Services\TaskService;
-use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
-use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
-use MaaleArna\Arna\Core\Tenancy\Services\RequestTenantResolver;
-use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
-use Tests\TestCase;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Illuminate\\Support\\Facades\\Config;
+use Laravel\\Sanctum\\Sanctum;
+use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
+use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
+use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
+use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantMembership;
+use MaaleArna\\Arna\\Core\\Tenancy\\Services\\RequestTenantResolver;
+use Tests\\TestCase;
 
 final class CalendarDashboardDateBoundaryTest extends TestCase
 {
@@ -25,9 +23,9 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         Config::set('arna.tenant.isolation_enabled', true);
         Config::set('arna.tenant.context_resolver', RequestTenantResolver::class);
 
-        $zone = new \DateTimeZone('Africa/Addis_Ababa');
-        $today = (new \DateTimeImmutable('now', $zone))->format('Y-m-d');
-        $from = (new \DateTimeImmutable('tomorrow 00:00:00', $zone));
+        $zone = new \\DateTimeZone('Africa/Addis_Ababa');
+        $today = (new \\DateTimeImmutable('now', $zone))->format('Y-m-d');
+        $from = (new \\DateTimeImmutable('tomorrow 00:00:00', $zone));
         $to = $from->modify('+1 day')->setTime(23, 59, 59);
         $fromDate = $from->format('Y-m-d');
 
@@ -45,29 +43,46 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
                 'is_active' => true,
                 'is_system' => false,
             ]);
-            $actor->permissions()->attach($permission->id);
+            $actor->permissions()->attach($permission->id, [
+                'assigned_at' => now(),
+                'assigned_by' => $actor->id,
+            ]);
         }
 
-        app(TenantContextService::class)->setTenantById($tenant->id);
-        $beforeWindow = app(TaskService::class)->create($actor, [
-            'title' => 'Deadline before local window',
-            'due_on' => $today,
-        ]);
-        $insideWindow = app(TaskService::class)->create($actor, [
-            'title' => 'Deadline inside local window',
+        Sanctum::actingAs($actor);
+        $beforeWindow = $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson('/api/tasks', [
+                'task_scope' => 'personal',
+                'title' => 'Deadline before local window',
+                'due_on' => $today,
+            ])
+            ->assertCreated()
+            ->json('data.id');
+        $insideWindow = $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson('/api/tasks', [
+                'task_scope' => 'personal',
+                'title' => 'Deadline inside local window',
+                'due_on' => $fromDate,
+            ])
+            ->assertCreated()
+            ->json('data.id');
+
+        $this->assertDatabaseHas('tasks', [
+            'id' => $insideWindow,
+            'tenant_id' => $tenant->id,
+            'created_by' => $actor->id,
             'due_on' => $fromDate,
         ]);
 
-        Sanctum::actingAs($actor);
         $response = $this->withHeader('X-Tenant-ID', (string) $tenant->id)
-            ->getJson('/api/calendar/dashboard?timezone=Africa%2FAddis_Ababa&from='.urlencode($from->format(\DateTimeInterface::ATOM)).'&to='.urlencode($to->format(\DateTimeInterface::ATOM)))
+            ->getJson('/api/calendar/dashboard?timezone=Africa%2FAddis_Ababa&from='.urlencode($from->format(\\DateTimeInterface::ATOM)).'&to='.urlencode($to->format(\\DateTimeInterface::ATOM)))
             ->assertOk();
 
-        $deadlineIds = collect($response->json('data.deadlines'))->pluck('id')->map('strval')->all();
         $this->assertTrue(
             (bool) $response->json('data.sources.deadlines.available'),
             'The Calendar task adapter must be available in the resolved tenant context.',
         );
+        $deadlineIds = collect($response->json('data.deadlines'))->pluck('id')->map('strval')->all();
         $this->assertContains((string) $insideWindow, $deadlineIds);
         $this->assertNotContains(
             (string) $beforeWindow,
