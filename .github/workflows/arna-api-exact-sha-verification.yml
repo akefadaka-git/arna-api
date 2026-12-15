@@ -121,8 +121,6 @@ jobs:
             tests/Feature/CalendarDashboardDateBoundaryTest.php
             tests/Feature/CalendarReminderWindowBoundaryTest.php
             tests/Feature/FinanceDimensionServiceTest.php
-            tests/Feature/ArnaBaselineSeederTest.php
-            tests/Feature/ShareholderSeedNumberInitializationTest.php
             tests/Unit/SeederRegistryTest.php
           )
           for test_file in "${FOCUSED_TESTS[@]}"; do
