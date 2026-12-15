@@ -29,6 +29,12 @@ jobs:
             database: arna_a4_1_governance_ci
           - stage: dashboard-admin-sequence
             database: arna_a4_1_dashboard_admin_ci
+          - stage: clean-install-seeders
+            database: arna_a4_1_clean_install_ci
+          - stage: finance-ledger-opening-balance
+            database: arna_a4_1_finance_ledger_ci
+          - stage: shareholder-reconciliation-migration
+            database: arna_a4_1_shareholder_migration_ci
     services:
       mysql:
         image: mysql:8.0
@@ -167,6 +173,52 @@ jobs:
                     arna_core/src/Domains/Governance/Tests/Feature/GovernanceOnlineVotingConcurrencyTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-online-voting.log" || status=$?
                 fi
                 ;;
+              clean-install-seeders)
+                # These integration tests deliberately seed the complete production
+                # baseline and require an empty database. Run each against its own
+                # fresh schema state so global catalogue fixtures cannot leak into
+                # unrelated test classes.
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-baseline.xml" \
+                  tests/Feature/ArnaBaselineSeederTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-baseline.log" || status=$?
+                if [ "$status" -eq 0 ]; then
+                  php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-prerequisite-migrate.log" || status=$?
+                fi
+                if [ "$status" -eq 0 ]; then
+                  vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                    --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-prerequisite.xml" \
+                    tests/Feature/DefaultSeederPrerequisiteTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-prerequisite.log" || status=$?
+                fi
+                ;;
+              finance-ledger-opening-balance)
+                # Finance assertions are unchanged. Give each class a pristine
+                # database so seeders or DDL from another domain cannot affect
+                # journal/outbox counts or evidence-provenance expectations.
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-general-ledger.xml" \
+                  arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-general-ledger.log" || status=$?
+                if [ "$status" -eq 0 ]; then
+                  php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-opening-balance-migrate.log" || status=$?
+                fi
+                if [ "$status" -eq 0 ]; then
+                  vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                    --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-opening-balance.xml" \
+                    arna_core/src/Domains/Finance/Tests/Feature/FinanceOpeningBalanceIntegrityTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-opening-balance.log" || status=$?
+                fi
+                ;;
+              shareholder-reconciliation-migration)
+                # The migration-under-test performs MySQL DDL, which implicitly
+                # commits. Reset the schema between its two methods rather than
+                # relying on RefreshDatabase rollback for DDL.
+                for test_name in approved_existing_ids_are_numbered_and_legacy_aliases_are_preserved reconciliation_aborts_instead_of_guessing_for_unmapped_ids_above_100
+                do
+                  if [ "$status" -ne 0 ]; then break; fi
+                  php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name-migrate.log" || { status=$?; break; }
+                  vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never --filter="$test_name" \
+                    --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name.xml" \
+                    tests/Feature/ShareholderNumberReconciliationTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name.log" || { status=$?; break; }
+                done
+                ;;
               dashboard-admin-sequence)
                 # Run the current monitoring API contract, executor, and platform
                 # domain inventory suites together against the isolated MySQL schema.
@@ -269,6 +321,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
+      ARNA_RUN_MYSQL_CONCURRENCY: "1"
       TARGET_SHA: ${{ github.sha }}
     steps:
       - name: Check out and assert exact candidate SHA
@@ -345,7 +398,7 @@ jobs:
           status=0
           php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql-migrate.log" || status=$?
           if [ "$status" -eq 0 ]; then
-            vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --display-errors --testdox --exclude-group=isolated-shareholder-migration --exclude-group=isolated-finance-mysql --exclude-group=isolated-mysql-concurrency --log-junit="$RUNNER_TEMP/a4-1-full-mysql.xml" 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql.log" || status=$?
+            vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --display-errors --testdox --exclude-group=isolated-shareholder-migration --exclude-group=isolated-finance-mysql --exclude-group=isolated-mysql-clean-install --log-junit="$RUNNER_TEMP/a4-1-full-mysql.xml" 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql.log" || status=$?
           fi
           if [ "$status" -ne 0 ]; then
             echo "Full MySQL regression failed (exit=$status); collecting database diagnostics."
