@@ -450,11 +450,34 @@ final class AnnualDividendDistributionService
                 throw ConflictHttpException('The historical entitlement register is empty, previously approved, or fails maker-checker separation.');
             }
             $grossTotal = '0.0000';
+            $eligibleShareTotal = '0.0000';
+            $withholdingTotal = '0.0000';
+            $netTotal = '0.0000';
+            $allSharesKnown = true;
+            $allTaxKnown = true;
+            $canonical = [];
             foreach ($items as $item) {
                 if (bccomp((string) $item->gross_amount, (string) $item->historical_original_gross_amount, 4) !== 0) {
                     throw new ConflictHttpException('An original manual historical gross amount was altered before approval.');
                 }
                 $grossTotal = bcadd($grossTotal, (string) $item->gross_amount, 4);
+                if ($item->eligible_share_quantity === null) {
+                    $allSharesKnown = false;
+                } else {
+                    $eligibleShareTotal = bcadd($eligibleShareTotal, (string) $item->eligible_share_quantity, 4);
+                }
+                if ($item->withholding_amount === null || $item->net_amount === null) {
+                    $allTaxKnown = false;
+                } else {
+                    $withholdingTotal = bcadd($withholdingTotal, (string) $item->withholding_amount, 4);
+                    $netTotal = bcadd($netTotal, (string) $item->net_amount, 4);
+                }
+                $canonical[] = [
+                    (int) $item->shareholder_id, (string) $item->historical_original_gross_amount,
+                    $item->eligible_share_quantity, $item->historical_dividend_per_share_rate,
+                    $item->withholding_amount, $item->net_amount,
+                    $item->historical_source_reference, $item->historical_evidence_reference,
+                ];
             }
             if (bccomp($grossTotal, (string) $d->declared_amount, 4) !== 0) {
                 throw ValidationException::withMessages(['entries' => 'The approved historical entitlement register must reconcile exactly to the declared gross amount.']);
@@ -462,7 +485,18 @@ final class AnnualDividendDistributionService
             foreach ($items as $item) {
                 $item->forceFill(['historical_approved_by' => $actorId, 'historical_approved_at' => now()])->save();
             }
-            $d->forceFill(['status' => 'historical_approved', 'approved_by' => $actorId, 'approved_at' => now()])->save();
+            $d->forceFill([
+                'status' => 'historical_approved',
+                'approved_by' => $actorId,
+                'approved_at' => now(),
+                'snapshot_row_count' => $items->count(),
+                'eligible_share_quantity' => $allSharesKnown ? $eligibleShareTotal : null,
+                'gross_total' => $grossTotal,
+                'withholding_total' => $allTaxKnown ? $withholdingTotal : null,
+                'net_total' => $allTaxKnown ? $netTotal : null,
+                'snapshot_sha256' => hash('sha256', json_encode($canonical, JSON_THROW_ON_ERROR)),
+                'snapshot_at' => now(),
+            ])->save();
 
             return $d->fresh('items');
         });
