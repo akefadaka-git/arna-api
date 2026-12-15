@@ -40,13 +40,16 @@ final class GovernanceElectionVoterRegisterService
         $this->authorize($actor, $tenantId, 'governance.election.register.view');
         $register = $this->register($tenantId, $electionId, $registerId);
 
+        $events = $register->events()->orderBy('sequence')->get();
+
         return [
             'register' => $register,
             'source_snapshot' => GovernanceElectionSourceSnapshot::query()
                 ->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)
                 ->findOrFail($register->source_snapshot_id),
-            'events' => $register->events()->orderBy('sequence')->get(),
+            'events' => $events,
+            'event_chain_valid' => $this->verifyEventChain($events),
             'meta' => [
                 'electorate_state' => 'blocked_unverified',
                 'notice' => 'This control record is not an approved statutory voter register. Eligibility adjudication and authoritative legal evidence are still required.',
@@ -195,6 +198,37 @@ final class GovernanceElectionVoterRegisterService
         throw new \Symfony\Component\HttpKernel\Exception\ConflictHttpException(
             'Approval and freeze are intentionally unavailable until holder-level eligibility adjudication, authoritative statutory-register evidence, and an approved versioned voting policy are implemented and verified.'
         );
+    }
+
+    private function verifyEventChain($events): bool
+    {
+        $previousDigest = null;
+        $expectedSequence = 1;
+        foreach ($events as $event) {
+            $payload = [
+                'tenant_id' => (int) $event->tenant_id,
+                'election_id' => (int) $event->election_id,
+                'voter_register_id' => (int) $event->voter_register_id,
+                'sequence' => (int) $event->sequence,
+                'event_type' => (string) $event->event_type,
+                'from_status' => $event->from_status === null ? null : (string) $event->from_status,
+                'to_status' => (string) $event->to_status,
+                'actor_user_id' => (int) $event->actor_user_id,
+                'reason' => (string) $event->reason,
+                'source_digest' => (string) $event->source_digest,
+                'previous_event_digest' => $event->previous_event_digest === null ? null : (string) $event->previous_event_digest,
+                'occurred_at_utc' => $event->occurred_at_utc->format('Y-m-d H:i:s.u'),
+            ];
+            $digest = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            if ((int) $event->sequence !== $expectedSequence
+                || $payload['previous_event_digest'] !== $previousDigest
+                || !hash_equals((string) $event->event_digest, $digest)) {
+                return false;
+            }
+            $previousDigest = (string) $event->event_digest;
+            $expectedSequence++;
+        }
+        return $expectedSequence > 1;
     }
 
     private function appendEvent(int $tenantId, int $electionId, int $registerId, string $type, ?string $from, string $to, User $actor, string $reason, string $sourceDigest): void
