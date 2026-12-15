@@ -50,7 +50,8 @@ jobs:
           git diff --name-only "$TARGET_SHA"...HEAD | tee changed-files.txt
           grep -Fx 'arna_core/src/Domains/Shareholder/Tests/Feature/ShareHoldingRowLockConcurrencyTest.php' changed-files.txt
           grep -Fx '.github/workflows/arna-a4-shareholding-row-lock-mysql.yml' changed-files.txt
-          test "$(wc -l < changed-files.txt)" -eq 2
+          grep -Fx 'tests/Support/shareholding-row-lock-worker.php' changed-files.txt
+          test "$(wc -l < changed-files.txt)" -eq 3
 
       - name: Set up PHP 8.3 with required extensions
         uses: shivammathur/setup-php@v2
