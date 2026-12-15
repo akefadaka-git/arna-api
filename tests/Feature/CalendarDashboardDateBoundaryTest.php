@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Config;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use MaaleArna\Arna\Core\Tenancy\Services\RequestTenantResolver;
@@ -48,6 +49,9 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
                 'assigned_by' => $actor->id,
             ]);
         }
+        // Permission cache keys are user/tenant scoped; RefreshDatabase can reuse IDs
+        // across tests, so invalidate the actor after constructing this fixture.
+        app(AuthorizationService::class)->clearUserCache($actor);
 
         Sanctum::actingAs($actor);
         $beforeWindow = $this->withHeader('X-Tenant-ID', (string) $tenant->id)
