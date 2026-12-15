@@ -35,11 +35,11 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         $actor = User::factory()->create(['is_active' => true]);
         $actor->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
 
-        foreach (['calendar.view', 'task.view', 'task.create', 'organization.unit.view'] as $slug) {
+        foreach (['app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'organization.unit.view'] as $slug) {
             $permission = Permission::query()->create([
                 'name_en' => $slug,
                 'slug' => $slug,
-                'category' => 'calendar',
+                'category' => str_starts_with($slug, 'app.') ? 'application' : 'calendar',
                 'scope' => 'tenant',
                 'tenant_id' => $tenant->id,
                 'is_active' => true,
@@ -55,7 +55,7 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         app(AuthorizationService::class)->clearUserCache($actor);
         // RefreshDatabase can reuse primary keys after another test cleared the
         // per-user registry; forget this fixture's exact permission cache keys too.
-        foreach (['calendar.view', 'task.view', 'task.create', 'organization.unit.view'] as $slug) {
+        foreach (['app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'organization.unit.view'] as $slug) {
             Cache::store()->forget(sprintf(
                 'auth:permission:%d:%s:%s:null',
                 $actor->id,
