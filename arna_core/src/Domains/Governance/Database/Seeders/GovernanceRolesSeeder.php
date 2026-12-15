@@ -281,19 +281,26 @@ final class GovernanceRolesSeeder extends Seeder
         ],
 
         /*
-         * shareholder — self-service, published governance overview only.
+         * shareholder — published governance overview plus own proxy self-service.
          *
-         * Shareholders may inspect the tenant's governance-body structure.
-         * Do not grant meeting, agenda, attendance, minutes, resolution,
-         * election, member-directory, proxy or document permissions here:
-         * the existing meeting detail API exposes Board attendance, proxies,
-         * penalties, settlements and disputes without a shareholder audience
-         * filter. A dedicated published/audience-scoped read API must exist
-         * before those capabilities are granted.
+         * Shareholders may inspect the tenant's governance-body structure and
+         * create, view, update and submit proxy appointments only for their own
+         * shareholder record. The controller enforces tenant membership and
+         * owner/representative scope on every self-service operation.
+         *
+         * Do not grant general meeting, agenda, attendance, minutes, resolution,
+         * member-directory, proxy list/review/verification/approval/audit,
+         * election-committee or document permissions here: the general meeting
+         * detail API exposes Board attendance, proxies, penalties, settlements
+         * and disputes without a shareholder audience filter.
          */
         'shareholder' => [
             'governance.view',
             'governance.body.view',
+            'governance.proxy.view_own',
+            'governance.proxy.create_own',
+            'governance.proxy.update_own',
+            'governance.proxy.submit',
             'app.governance.access',
         ],
 
