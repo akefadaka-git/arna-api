@@ -14,10 +14,12 @@ use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use Database\Seeders\RolePermissionSeeder;
+use Tests\Support\DatabaseMigrationsWithoutRollback;
 use Tests\TestCase;
 
 final class ArnaBaselineSeederTest extends TestCase
 {
+    use DatabaseMigrationsWithoutRollback;
     public function test_default_seeder_initializes_all_registered_production_data_and_is_repeatable(): void
     {
         if (DB::connection()->getDriverName() !== 'mysql') {
