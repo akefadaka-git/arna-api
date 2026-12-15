@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use Database\Seeders\ArnaCoreSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceChartOfAccountsSeeder;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
@@ -21,6 +22,24 @@ final class ArnaBaselineSeederTest extends TestCase
         if (DB::connection()->getDriverName() !== 'mysql') {
             $this->markTestSkipped('This integration test requires the disposable MySQL clean-install database.');
         }
+
+        // A previously provisioned bootstrap account may retain its original mailbox
+        // while the owner rotates the configured address. Reconcile by stable username,
+        // preserving its password and disabled state rather than inserting a duplicate.
+        $legacySuperAdminPassword = Hash::make('existing-super-admin-password');
+        $legacySuperAdminId = DB::table('users')->insertGetId([
+            'username' => 'superadmin',
+            'email' => 'superadmin@maalearna.com.et',
+            'first_name_am' => 'ሲስተም',
+            'first_name_en' => 'System',
+            'father_name_am' => 'አስተዳዳሪ',
+            'father_name_en' => 'Administrator',
+            'locale' => 'am',
+            'is_active' => false,
+            'password' => $legacySuperAdminPassword,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         // The production default entry point must create the canonical legal entity itself.
         // Verify owner-controlled bootstrap mailboxes are honored on a fresh install.
@@ -40,6 +59,10 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertSame(0, DB::table('journal_lines')->count(), 'First-install bootstrap must not create journal lines.');
         $this->assertSame(102, DB::table('users')->count());
         $this->assertSame(1, DB::table('users')->where('email', 'a5-super-admin@example.test')->count());
+        $reconciledSuperAdmin = DB::table('users')->where('username', 'superadmin')->first();
+        $this->assertSame($legacySuperAdminId, (int) $reconciledSuperAdmin->id);
+        $this->assertSame($legacySuperAdminPassword, $reconciledSuperAdmin->password);
+        $this->assertSame(0, (int) $reconciledSuperAdmin->is_active, 'Mailbox rotation must not reactivate a disabled bootstrap account.');
         $this->assertSame(1, DB::table('users')->where('email', 'a5-platform-admin@example.test')->count());
         $this->assertSame(100, DB::table('shareholders')->count());
         $this->assertGreaterThan(0, DB::table('corporate_site_pages')->where('status', 'draft')->count());
