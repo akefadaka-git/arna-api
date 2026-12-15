@@ -24,6 +24,7 @@ on:
       - main
       - feat/finance-phase01-foundation
       - feat/files-management-api-a3.2
+      - fix/authorization-matrix-release-*
     paths:
       - ".github/workflows/full-phpunit.yml"
       - "arna_core/**"
