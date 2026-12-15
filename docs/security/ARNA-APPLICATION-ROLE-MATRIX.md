@@ -31,7 +31,7 @@ A false frontend-ready flag means the application is not returned as a launcher 
 | `finance_manager` (CFO role) | X | X | — | — | — | X | — | — | — |
 | `hr_manager` | X | X | — | — | — | — | — | X | — |
 | `shareholder` | X | X | X | X | X | — | — | — | — |
-| `board` | X | X | X | X | X | X | X | X | X |
+| `board` | X | X | X | X | X | X | — | — | — |
 | `president` | X | X | X | X | X | X | X | X | X |
 | `secretary` | X | X | X | X | X | — | — | — | — |
 | `cashier` | X | X | — | — | — | X | — | — | — |
@@ -55,7 +55,7 @@ There is no generic `employee` role in the current role catalogue. Employee acce
 | Role | Domain-level boundary beyond app entry |
 |---|---|
 | `shareholder` | Own shareholder/shareholding/certificate records; own wallet and wallet statement; own loan view/application/schedule/statement; recipient-scoped announcements/notifications; Governance overview/body structure; own proxy appointment create/view/update/submit only. No broad Governance proxy administration, Finance, Admin, HR or ARNA AI permissions. |
-| `board` | Board-level Governance permissions and cross-application entry. Finance app entry does not itself grant Finance ledger/report permissions. Admin modules still require their specific page permissions. |
+| `board` | Workspace and Launcher entry, Shareholder Portal, Calendar, Governance, and Board-specific Finance entry only. No Administration, HR, or ARNA AI application-entry grants. Finance entry does not itself grant ledger/report permissions; Board deliberations and privileged records remain governed by specific page, action, and record-level permissions. |
 | `president` | Board-President Governance and operational permissions plus cross-application entry. Finance data permissions remain separate. |
 | `ceo` | CEO operational and governance permissions plus cross-application entry. Finance data permissions remain separate from Finance app entry. |
 | `finance_manager` (CFO role) | Finance operational permission set; no blanket Administration, HR or ARNA AI entry. |
