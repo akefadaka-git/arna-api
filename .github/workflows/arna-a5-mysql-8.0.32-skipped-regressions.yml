@@ -251,7 +251,9 @@ jobs:
           php artisan view:cache 2>&1 | tee build/production-view-cache.log
           php artisan route:list --json > build/production-routes.json
 
-          mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM migrations" | tee build/production-migration-count.txt
+          migration_count="$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM migrations")"
+          printf '%s\\n' "$migration_count" | tee build/production-migration-count.txt
+          test "$migration_count" -eq 144
           test "$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM migrations WHERE migration='2026_12_05_100000_create_governance_online_voting_test_tables'")" -eq 0
 
           users="$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM users")"
