@@ -16,6 +16,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Role;
 use Database\Seeders\RolePermissionSeeder;
 use Tests\TestCase;
 
+#[Group('isolated-mysql-clean-install')]
 final class ArnaBaselineSeederTest extends TestCase
 {
     public function test_default_seeder_initializes_all_registered_production_data_and_is_repeatable(): void
