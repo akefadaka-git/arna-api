@@ -88,10 +88,10 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         $divisionId = $this->insertUnit((int) $tenant->getKey(), $companyId, 'DIV-'.$suffix, 'division', (int) $actor->getKey());
         $branchId = $this->insertUnit((int) $tenant->getKey(), $companyId, 'BR-'.$suffix, 'branch', (int) $actor->getKey());
 
-        // PHPUnit deliberately uses the null logger. The child HTTP server
-        // receives its own environment below; do not mutate the parent process.
+        // Preserve the PHPUnit parent's configured channel while the child
+        // HTTP server receives its own stderr environment below.
         $parentLogChannel = config('logging.default');
-        $this->assertNull($parentLogChannel, 'The PHPUnit parent process must retain its null logging configuration.');
+        $this->assertSame('stderr', $parentLogChannel, 'The PHPUnit parent must use its configured stderr channel.');
 
         $port = random_int(19000, 24000);
         $logPath = tempnam(sys_get_temp_dir(), 'arna-org-server-');
