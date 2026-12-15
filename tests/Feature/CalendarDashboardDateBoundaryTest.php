@@ -52,6 +52,16 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         // Permission cache keys are user/tenant scoped; RefreshDatabase can reuse IDs
         // across tests, so invalidate the actor after constructing this fixture.
         app(AuthorizationService::class)->clearUserCache($actor);
+        // RefreshDatabase can reuse primary keys after another test cleared the
+        // per-user registry; forget this fixture's exact permission cache keys too.
+        foreach (['calendar.view', 'task.view', 'task.create'] as $slug) {
+            Cache::store()->forget(sprintf(
+                'auth:permission:%d:%s:%s:null',
+                $actor->id,
+                $slug,
+                $tenant->id,
+            ));
+        }
 
         Sanctum::actingAs($actor);
         $beforeWindow = $this->withHeader('X-Tenant-ID', (string) $tenant->id)
@@ -84,7 +94,7 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
 
         $this->assertTrue(
             (bool) $response->json('data.sources.deadlines.available'),
-            'The Calendar task adapter must be available in the resolved tenant context.',
+            'The Calendar task adapter must be available in the resolved tenant context: '.json_encode($response->json('data.sources.deadlines')),
         );
         $deadlineIds = collect($response->json('data.deadlines'))->pluck('id')->map('strval')->all();
         $this->assertContains((string) $insideWindow, $deadlineIds);
