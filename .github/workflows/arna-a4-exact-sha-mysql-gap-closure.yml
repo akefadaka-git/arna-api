@@ -1,0 +1,261 @@
+name: ARNA A4 exact-SHA MySQL skipped-test closure
+
+on:
+  push:
+    branches:
+      - a4/arna-api-mysql-gap-20261215
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-a4-mysql-gap-231f6dfba3a2d74e8c16fc122dc0a5289e65c688
+  cancel-in-progress: false
+
+jobs:
+  skipped-test-closure:
+    name: Execute skipped MySQL test cases on exact API merge SHA
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_a4_gap_verification
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_a4_gap_verification
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      ARNA_MYSQL_HOST: 127.0.0.1
+      ARNA_MYSQL_PORT: "3306"
+      ARNA_MYSQL_DATABASE: arna_a4_gap_verification
+      ARNA_MYSQL_USERNAME: root
+      ARNA_MYSQL_PASSWORD: root
+      ARNA_RUN_MYSQL_CONCURRENCY: "1"
+      ARNA_ONLINE_VOTING_TEST_ENABLED: "true"
+      ONLINE_VOTE_MYSQL_TEST: "true"
+      ONLINE_VOTE_MYSQL_HOST: 127.0.0.1
+      ONLINE_VOTE_MYSQL_PORT: "3306"
+      ONLINE_VOTE_MYSQL_DATABASE: arna_online_vote_a4
+      ONLINE_VOTE_MYSQL_USERNAME: root
+      ONLINE_VOTE_MYSQL_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: null
+      TARGET_SHA: 231f6dfba3a2d74e8c16fc122dc0a5289e65c688
+    steps:
+      - name: Validate and check out the exact API merge SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "Requested target SHA: $TARGET_SHA"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact checked-out SHA and record metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          tree="$(git rev-parse HEAD^{tree})"
+          test "$actual" = "$TARGET_SHA"
+          mkdir -p "$RUNNER_TEMP/arna-a4-junit" "$RUNNER_TEMP/arna-a4-logs"
+          {
+            echo "target_sha=$TARGET_SHA"
+            echo "checked_out_sha=$actual"
+            echo "tree_sha=$tree"
+            echo "workflow_sha=$GITHUB_WORKFLOW_SHA"
+            echo "workflow_ref=$GITHUB_WORKFLOW_REF"
+            echo "trigger_sha=$GITHUB_SHA"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "repository=$GITHUB_REPOSITORY"
+            echo "mysql_target_database=$DB_DATABASE"
+            echo "online_voting_synthetic_database=$ONLINE_VOTE_MYSQL_DATABASE"
+            echo "verification_scope=disposable synthetic MySQL only"
+            echo "production_access=none"
+          } | tee "$RUNNER_TEMP/arna-a4-mysql-gap-metadata.txt"
+          cat "$RUNNER_TEMP/arna-a4-mysql-gap-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Set up PHP 8.3 with MySQL, pcntl, curl and Sodium
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, sodium, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Validate Composer and install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          : > .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          php artisan config:clear
+          php artisan key:generate --force
+      - name: Prepare disposable MySQL databases
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot -proot -e "CREATE DATABASE IF NOT EXISTS arna_online_vote_a4 CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+          mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot -proot -e "SELECT VERSION() AS mysql_version;"
+          mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot -proot "$DB_DATABASE" -e "SELECT DATABASE();"
+      - name: Create a MySQL-enabled PHPUnit configuration without changing tracked files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          source = Path("phpunit.xml").read_text()
+          replacements = {
+              "DB_CONNECTION": "mysql",
+              "DB_DATABASE": "arna_a4_gap_verification",
+          }
+          for name, value in replacements.items():
+              pattern = rf'(<env\\s+name="{name}"\\s+value=")[^"]+("[^>]*/?>)'
+              source, count = re.subn(pattern, rf'\\g<1>{value}\\g<2>', source, count=1)
+              if count != 1:
+                  raise SystemExit(f"Expected one forced {name} entry, found {count}")
+          output = Path(".phpunit.mysql.a4.xml")
+          output.write_text(source)
+          print(f"Created {output}; source phpunit.xml remains unchanged.")
+          PY
+          php -r '$x=simplexml_load_file(".phpunit.mysql.a4.xml"); if (!$x) exit(1);'
+      - name: Run clean MySQL migration and capture schema baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force -vvv 2>&1 | tee "$RUNNER_TEMP/arna-a4-logs/migrate-fresh.log"
+          php artisan migrate:status --no-ansi > "$RUNNER_TEMP/arna-a4-migrate-status.txt"
+          mysql --protocol=tcp -h127.0.0.1 -P3306 -uroot -proot "$DB_DATABASE" -e "SHOW TABLES;" > "$RUNNER_TEMP/arna-a4-table-inventory.txt"
+      - name: Run exact skipped-test candidate suites on MySQL
+        shell: bash
+        run: |
+          set -uo pipefail
+          failures=0
+          run_suite() {
+            name="$1"
+            path="$2"
+            log="$RUNNER_TEMP/arna-a4-logs/$name.log"
+            junit="$RUNNER_TEMP/arna-a4-junit/$name.xml"
+            echo "::group::$name — $path"
+            vendor/bin/phpunit --configuration=.phpunit.mysql.a4.xml --testdox --log-junit="$junit" "$path" 2>&1 | tee "$log"
+            status=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            if [ "$status" -ne 0 ]; then
+              echo "FAILED: $name (exit $status)" | tee -a "$RUNNER_TEMP/arna-a4-failures.txt"
+              failures=$((failures + 1))
+            else
+              echo "PASSED: $name" | tee -a "$RUNNER_TEMP/arna-a4-passes.txt"
+            fi
+          }
+
+          # Tests that require a pristine, migrated first-install database.
+          php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/arna-a4-logs/fresh-before-default-seeder.log"
+          run_suite default-seeder-prerequisite tests/Feature/DefaultSeederPrerequisiteTest.php
+          php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/arna-a4-logs/fresh-before-baseline-seeder.log"
+          run_suite arna-baseline-seeder tests/Feature/ArnaBaselineSeederTest.php
+
+          # Schema, tenancy, finance and concurrency regressions.
+          run_suite document-numbering-schema tests/Unit/Documents/DocumentNumberingSchemaTest.php
+          run_suite admin-monitoring-executor tests/Feature/AdminMonitoringExecutorTest.php
+          run_suite android-device-session-concurrency tests/Feature/AndroidDeviceSessionMySqlConcurrencyTest.php
+          run_suite calendar-reservation-concurrency tests/Feature/CalendarReservationConcurrencyTest.php
+          run_suite dividend-lifecycle-mysql tests/Feature/DividendLifecycleMySqlRegressionTest.php
+          run_suite document-workflow-concurrency tests/Feature/DocumentWorkflowMySqlConcurrencyTest.php
+          run_suite file-security tests/Feature/FileSecurityTest.php
+          run_suite governance-online-voting-synthetic-mysql tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php
+          run_suite governance-invariants-concurrency tests/Feature/GovernanceInvariantsMySqlConcurrencyTest.php
+          run_suite governance-meeting-lifecycle-concurrency tests/Feature/GovernanceMeetingLifecycleMySqlConcurrencyTest.php
+          run_suite loan-repayment-concurrency tests/Feature/LoanRepaymentMySqlConcurrencyTest.php
+          run_suite organization-hierarchy-concurrency tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php
+          run_suite person-identity-mysql tests/Feature/PersonIdentityMySqlConcurrencyTest.php
+          run_suite tenant-isolation tests/Feature/TenantIsolationTest.php
+          run_suite tenant-membership-concurrency tests/Feature/TenantMembershipMySqlConcurrencyTest.php
+          run_suite finance-general-ledger-concurrency arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerConcurrencyTest.php
+          run_suite finance-general-ledger arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php
+          run_suite finance-opening-balance-integrity arna_core/src/Domains/Finance/Tests/Feature/FinanceOpeningBalanceIntegrityTest.php
+          run_suite governance-election-entitlement-concurrency arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionEntitlementMySqlConcurrencyTest.php
+          run_suite governance-election-nomination-concurrency arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionNominationConcurrencyTest.php
+          run_suite governance-online-voting-concurrency arna_core/src/Domains/Governance/Tests/Feature/GovernanceOnlineVotingConcurrencyTest.php
+          run_suite shareholder-holding-service arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php
+
+          echo "Suite failures: $failures" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$failures" -ne 0 ]; then
+            exit 1
+          fi
+      - name: Aggregate JUnit, skipped cases and final evidence
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          junit_dir = Path(__import__("os").environ["RUNNER_TEMP"]) / "arna-a4-junit"
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          skipped = []
+          failures = []
+          for report in sorted(junit_dir.glob("*.xml")):
+              try:
+                  root = ET.parse(report).getroot()
+              except ET.ParseError as exc:
+                  failures.append(f"{report.name}: invalid JUnit XML: {exc}")
+                  continue
+              suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+              for suite in suites:
+                  for key in totals:
+                      totals[key] += int(suite.attrib.get(key, 0))
+              for case in root.iter("testcase"):
+                  for item in case:
+                      if item.tag == "skipped":
+                          skipped.append(f"{report.name}: {case.attrib.get('classname','')}.{case.attrib.get('name','')} — {item.attrib.get('message','no reason recorded')}")
+                      elif item.tag in ("failure", "error"):
+                          failures.append(f"{report.name}: {case.attrib.get('classname','')}.{case.attrib.get('name','')} — {item.attrib.get('message','')}")
+          out = Path(__import__("os").environ["RUNNER_TEMP"]) / "arna-a4-junit-summary.txt"
+          out.write_text(
+              "TARGET_SHA=231f6dfba3a2d74e8c16fc122dc0a5289e65c688\\n"
+              + "\\n".join(f"{k.upper()}={v}" for k, v in totals.items())
+              + "\\nSKIPPED_CASES\\n" + "\\n".join(skipped)
+              + "\\nFAILURE_CASES\\n" + "\\n".join(failures) + "\\n"
+          )
+          print(out.read_text())
+          summary = Path(__import__("os").environ["GITHUB_STEP_SUMMARY"])
+          summary.write_text(out.read_text(), encoding="utf-8")
+          PY
+      - name: Upload complete A4 MySQL evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-a4-mysql-gap-231f6dfba3a2d74e8c16fc122dc0a5289e65c688-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/arna-a4-mysql-gap-metadata.txt
+            ${{ runner.temp }}/arna-a4-migrate-status.txt
+            ${{ runner.temp }}/arna-a4-table-inventory.txt
+            ${{ runner.temp }}/arna-a4-junit-summary.txt
+            ${{ runner.temp }}/arna-a4-passes.txt
+            ${{ runner.temp }}/arna-a4-failures.txt
+            ${{ runner.temp }}/arna-a4-junit/**
+            ${{ runner.temp }}/arna-a4-logs/**
+          if-no-files-found: warn
+          retention-days: 14
