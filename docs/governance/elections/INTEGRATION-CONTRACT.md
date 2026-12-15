@@ -1,8 +1,8 @@
 # Election API–App Integration Contract
 
 **Status:** A3 contract baseline; verify against current API routes and tests before each implementation slice.  
-**API baseline:** `5b0b428db4d816fdd848cc3e08dfb33c6fb2abe3`  
-**App baseline:** `036aa684a19829ed9935ec0b9e87cdb4725a645e`  
+**API baseline:** `dfed6d4e7c97e1913f6b374bdec39d0f56fd8681`  
+**App baseline:** `de04b2836080d8385a8d67da431b6e0d1d2b7b20`  
 **Change class:** Documentation only.
 
 ## Architecture and ownership
@@ -68,3 +68,26 @@ Do not copy endpoint paths from PR #149 or #168 without re-verifying them agains
 ## Deployment boundary
 
 This contract and its documentation do not authorize production deployment, migrations, seed operations, production election activation or the use of synthetic voting functionality in production.
+
+
+## A3.1 current-main reconciliation
+
+The verified API/App baselines are API `dfed6d4e7c97e1913f6b374bdec39d0f56fd8681` and App `de04b2836080d8385a8d67da431b6e0d1d2b7b20`. App candidate administration #188, self-service #189 and objections/appeals #190 are merged, as are API #302–#304. The old statements that those workflows remain unimplemented are superseded by the current route/controller/service and App implementation matrix in `A3-UI-API-CONTRACT-MATRIX.md`.
+
+Authority evidence routes use `governance.election.manage` for recording, `governance.election.authority.review` for review, and `governance.election.authority.verify` for verification. Lifecycle transitions require route-level `governance.election.manage` plus the action-specific service permission. Permission definitions do not imply role grants.
+
+E3.1 App integration is limited to these verified contracts. No new permission slug or production voting route is introduced.
+
+
+## E3.1 paired App acceptance candidate — 2026-12-15
+
+- App repository: `akefadaka-git/arna-app`
+- App PR: [#248](https://github.com/akefadaka-git/arna-app/pull/248)
+- App branch: `a3.1/election-authority-lifecycle-admin`
+- App candidate head: `a015ecb6055dfe7e0a2e86a174783a58be48febf`
+- App base SHA: `de04b2836080d8385a8d67da431b6e0d1d2b7b20`
+- UI scope: bilingual Amharic/English authority instrument record, evidence review/verification, lifecycle state actions, private File Management permission parity (`file.upload`, `file.view`, `file.download`), and timezone-aware schedule inputs.
+- Dedicated browser suite: `tests/governance-election-authority-browser.spec.mjs`; fixture: `tests/fixtures/governance-election-authority-browser.html`.
+- Browser acceptance includes published document upload and evidence registration, independent review and verification, least-privilege permission gates including private-file view/download, legal action availability by election state, canonical HTTP 422 stale-version feedback, and conversion from `Africa/Addis_Ababa` local time while the browser timezone is UTC.
+- Exact-SHA App branch-head workflow: `49464370164` — success, checked out `6bc2c25ce4c705aaec727b8732390fcc06831747` and asserted expected/actual SHA equality. The dedicated authority/lifecycle browser suite in that run passed `7/7` tests. The PR merge-ref verification is still running and remains a required merge gate. The browser suite uses mocked API responses; it supplements, and does not replace, API MySQL/feature integration tests.
+- No App merge, production migration, deployment, role grant, election authorization, electorate approval, ballot issuance, vote capture, tally, or certification is authorized by this record.

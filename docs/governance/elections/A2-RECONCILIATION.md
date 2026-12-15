@@ -1,7 +1,7 @@
 # Election Governance A2 Reconciliation
 
 **Status:** A2 repository reconciliation record  
-**Baseline:** `main` at `5b0b428db4d816fdd848cc3e08dfb33c6fb2abe3`  
+**Baseline:** `main` at `dfed6d4e7c97e1913f6b374bdec39d0f56fd8681`  
 **Scope:** API election lifecycle, authority and committee, candidate intake, Shareholder source snapshots, proxy entitlements, physical ballot custody, counting and certification.  
 **Change class:** Documentation only. This record does not change runtime behavior, schema, routes, permissions, or production data.
 
@@ -65,3 +65,14 @@ Historical run results above are lineage evidence only; they are not current-hea
 ## Explicitly out of scope for this A2 record
 
 No migration, seed, production data mutation, route activation, merge of historical PR branches, production deployment or production election activation is authorized by this documentation change.
+
+ 
+## A2 refresh — 15 December 2026
+
+The earlier baseline SHA above has been refreshed to the actual API `main` head `dfed6d4e7c97e1913f6b374bdec39d0f56fd8681`. Reconcile this inventory with the companion App main `de04b2836080d8385a8d67da431b6e0d1d2b7b20`.
+
+Candidate workflow status is now advanced beyond the historical A2 inventory: API PR #302 (nomination-window state), #303 (candidate self-service), and #304 (persisted objections/appeals) are merged. App PR #188, #189 and #190 are also merged. Therefore older matrix statements that candidate self-service or appeals are missing are stale. The current route, controller, service, permission and test contracts are recorded in `A3-UI-API-CONTRACT-MATRIX.md`.
+
+API PR #300 and App PR #186 carry old pinned baselines and must not be used as current-main evidence. Their reconciled replacement matrices are being delivered on fresh A3.1 branches. The current API permission registry is the Governance permission seeders and route middleware at the baseline SHA, not the old matrix's assumed permission names.
+
+E3.1 is limited to authority evidence record/review/verification and versioned election lifecycle transitions. It does not change electorate state, create approval/freeze endpoints, activate voting, or authorize production deployment.
