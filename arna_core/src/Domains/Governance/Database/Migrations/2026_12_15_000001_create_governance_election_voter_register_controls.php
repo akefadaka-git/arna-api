@@ -81,7 +81,44 @@ return new class extends Migration
     {
         $driver = DB::getDriverName();
         if (in_array($driver, ['mysql', 'mariadb'], true)) {
-            DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers FOR EACH ROW BEGIN IF OLD.status IN ('frozen', 'superseded') OR (NEW.status = 'frozen' AND (NEW.approved_by IS NULL OR NEW.approved_at_utc IS NULL OR NEW.frozen_by IS NULL OR NEW.frozen_at_utc IS NULL OR NEW.approved_by = NEW.prepared_by OR NEW.approved_by = NEW.reconciled_by OR NEW.frozen_by <> NEW.approved_by)) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Voter register freeze requires independent approval and is immutable afterward'; END IF; END");
+            DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers FOR EACH ROW BEGIN
+                IF OLD.status IN ('frozen', 'superseded')
+                    OR NOT (NEW.tenant_id <=> OLD.tenant_id)
+                    OR NOT (NEW.election_id <=> OLD.election_id)
+                    OR NOT (NEW.source_snapshot_id <=> OLD.source_snapshot_id)
+                    OR NOT (NEW.version <=> OLD.version)
+                    OR NOT (NEW.source_digest <=> OLD.source_digest)
+                    OR NOT (NEW.manifest_digest <=> OLD.manifest_digest)
+                    OR NOT (NEW.prepared_by <=> OLD.prepared_by)
+                    OR NOT (NEW.prepared_at_utc <=> OLD.prepared_at_utc)
+                    OR NOT (NEW.preparation_reason <=> OLD.preparation_reason)
+                    OR (NEW.status <> OLD.status AND NOT (
+                        OLD.status = 'prepared' AND NEW.status = 'reconciled'
+                        AND NEW.reconciled_by IS NOT NULL
+                        AND NEW.reconciled_at_utc IS NOT NULL
+                        AND NEW.reconciled_by <> OLD.prepared_by
+                        AND NEW.reconciled_source_digest = OLD.source_digest
+                        AND EXISTS (
+                            SELECT 1 FROM governance_election_voter_register_events e
+                            WHERE e.tenant_id = OLD.tenant_id
+                              AND e.voter_register_id = OLD.id
+                              AND e.event_type = 'reconciled'
+                              AND e.from_status = 'prepared'
+                              AND e.to_status = 'reconciled'
+                              AND e.actor_user_id = NEW.reconciled_by
+                              AND e.source_digest = OLD.source_digest
+                        )
+                    ))
+                    OR (NEW.status = 'frozen' AND (
+                        OLD.status <> 'reconciled'
+                        OR NEW.approved_by IS NULL OR NEW.approved_at_utc IS NULL
+                        OR NEW.frozen_by IS NULL OR NEW.frozen_at_utc IS NULL
+                        OR NEW.approved_by = NEW.prepared_by
+                        OR NEW.approved_by = NEW.reconciled_by
+                        OR NEW.frozen_by <> NEW.approved_by
+                    ))
+                THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Invalid voter register lifecycle transition or immutable evidence mutation'; END IF;
+            END");
             DB::unprepared("CREATE TRIGGER ge_vreg_bd BEFORE DELETE ON governance_election_voter_registers FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Voter register records are append-only'");
             DB::unprepared("CREATE TRIGGER ge_vreg_events_bu BEFORE UPDATE ON governance_election_voter_register_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Voter register events are append-only'");
             DB::unprepared("CREATE TRIGGER ge_vreg_events_bd BEFORE DELETE ON governance_election_voter_register_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Voter register events are append-only'");
