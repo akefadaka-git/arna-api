@@ -61,6 +61,7 @@ final class CalendarAppointmentBookingTest extends TestCase
             'assigned_at' => now(),
             'assigned_by' => $user->id,
         ]);
+        $this->grantApplicationAccess($user, 'calendar');
 
         return $user;
     }
