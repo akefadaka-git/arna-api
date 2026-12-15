@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use Database\Seeders\Data\RolePermissionGrants;
+use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -34,6 +35,42 @@ final class RoleApplicationAccessMatrixTest extends TestCase
             self::assertContains('app.app.access', RolePermissionGrants::MAP[$role], $role);
             self::assertContains('app.launcher.access', RolePermissionGrants::MAP[$role], $role);
         }
+    }
+
+    #[Test]
+    public function every_registered_role_matches_the_frozen_application_entry_matrix(): void
+    {
+        $governance = (new \\ReflectionClass(GovernanceRolesSeeder::class))->getConstant('ROLE_PERMISSIONS');
+        $expected = [
+            'platform_admin' => ['app.admin.access', 'app.app.access', 'app.launcher.access', 'app.calendar.access', 'app.governance.access'],
+            'tenant_admin' => ['app.portal.access', 'app.calendar.access', 'app.finance.access', 'app.hr.access', 'app.admin.access', 'app.arna.access', 'app.app.access', 'app.launcher.access', 'app.governance.access'],
+            'manager' => ['app.app.access', 'app.launcher.access', 'app.calendar.access', 'app.finance.access', 'app.hr.access', 'app.portal.access', 'app.governance.access'],
+            'finance_manager' => ['app.app.access', 'app.launcher.access', 'app.finance.access'],
+            'hr_manager' => ['app.app.access', 'app.launcher.access', 'app.hr.access'],
+            'shareholder' => ['app.app.access', 'app.launcher.access', 'app.calendar.access', 'app.portal.access', 'app.governance.access'],
+            'board' => ['app.app.access', 'app.launcher.access', 'app.admin.access', 'app.hr.access', 'app.arna.access', 'app.calendar.access', 'app.portal.access', 'app.finance.access', 'app.governance.access'],
+            'president' => ['app.app.access', 'app.launcher.access', 'app.hr.access', 'app.arna.access', 'app.calendar.access', 'app.portal.access', 'app.finance.access', 'app.admin.access', 'app.governance.access'],
+            'secretary' => ['app.app.access', 'app.launcher.access', 'app.calendar.access', 'app.portal.access', 'app.governance.access'],
+            'cashier' => ['app.app.access', 'app.launcher.access', 'app.finance.access'],
+            'ceo' => ['app.app.access', 'app.launcher.access', 'app.arna.access', 'app.calendar.access', 'app.portal.access', 'app.finance.access', 'app.hr.access', 'app.admin.access', 'app.governance.access'],
+        ];
+
+        foreach ($expected as $role => $expectedPermissions) {
+            $grants = array_merge(
+                RolePermissionGrants::MAP[$role],
+                $governance[$role] ?? [],
+            );
+            $actual = array_values(array_unique(array_filter(
+                $grants,
+                static fn (string $permission): bool => str_starts_with($permission, 'app.')
+                    && str_ends_with($permission, '.access'),
+            )));
+            sort($actual);
+            sort($expectedPermissions);
+            self::assertSame($expectedPermissions, $actual, $role);
+        }
+
+        self::assertSame(['*'], RolePermissionGrants::MAP['super_admin']);
     }
 
     #[Test]
