@@ -96,21 +96,8 @@ final class GovernancePenaltySettlementAccountingTest extends TestCase
         $checker=User::factory()->create();
         $executor=User::factory()->create();
         foreach ([$maker, $checker, $executor] as $actor) {
-            foreach (['app.finance.access', 'app.governance.access'] as $slug) {
-                $application = Permission::query()->firstOrCreate(
-                    ['slug' => $slug],
-                    [
-                        'name_en' => $slug === 'app.finance.access' ? 'Access Finance' : 'Access Governance',
-                        'category' => 'app_access',
-                        'scope' => 'application',
-                        'tenant_id' => null,
-                        'application_id' => null,
-                        'is_active' => true,
-                        'is_system' => true,
-                    ],
-                );
-                $actor->permissions()->attach($application->id, ['assigned_at' => now()]);
-            }
+            $this->grantApplicationAccess($actor, 'finance');
+            $this->grantApplicationAccess($actor, 'governance');
         }
         $entity=LegalEntity::query()->create(['tenant_id'=>$tenant->id,'code'=>'GOV-FIN','name_en'=>'Governance Finance','base_currency'=>'ETB','status'=>'active']);
         AccountingPeriod::query()->create(['tenant_id'=>$tenant->id,'legal_entity_id'=>$entity->id,'code'=>'FY-TEST','starts_on'=>today()->subYear()->toDateString(),'ends_on'=>today()->addYear()->toDateString(),'status'=>'open']);
