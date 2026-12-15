@@ -356,6 +356,23 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         self::assertSame('prepared', $register['status']);
         self::assertSame('blocked_unverified', $register['electorate_state']);
 
+        // A direct SQL status write must not bypass the append-only transition ledger.
+        try {
+            DB::table('governance_election_voter_registers')->where('id', $register['id'])->update([
+                'status' => 'reconciled',
+                'reconciled_by' => $reconciler->id,
+                'reconciled_at_utc' => now('UTC')->format('Y-m-d H:i:s.u'),
+                'reconciled_source_digest' => $snapshot['source_digest'],
+            ]);
+            self::fail('A direct lifecycle transition without a matching event must be rejected by the MySQL trigger.');
+        } catch (QueryException) {
+            self::assertDatabaseHas('governance_election_voter_registers', [
+                'id' => $register['id'],
+                'status' => 'prepared',
+                'reconciled_by' => null,
+            ]);
+        }
+
         try {
             $service->reconcile(
                 (int) $tenant->id,
@@ -394,6 +411,39 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
                 'status' => 'reconciled',
                 'approved_by' => null,
                 'frozen_by' => null,
+            ]);
+        }
+
+        try {
+            DB::table('governance_election_voter_register_events')
+                ->where('voter_register_id', $register['id'])
+                ->delete();
+            self::fail('Direct SQL deletion of voter-register lifecycle events must be rejected.');
+        } catch (QueryException) {
+            self::assertDatabaseCount('governance_election_voter_register_events', 2);
+        }
+
+        try {
+            DB::table('governance_election_voter_registers')
+                ->where('id', $register['id'])
+                ->delete();
+            self::fail('Direct SQL deletion of voter-register control records must be rejected.');
+        } catch (QueryException) {
+            self::assertDatabaseHas('governance_election_voter_registers', [
+                'id' => $register['id'],
+                'status' => 'reconciled',
+            ]);
+        }
+
+        try {
+            DB::table('governance_election_voter_registers')
+                ->where('id', $register['id'])
+                ->update(['status' => 'prepared']);
+            self::fail('A reconciled voter register must not move backward.');
+        } catch (QueryException) {
+            self::assertDatabaseHas('governance_election_voter_registers', [
+                'id' => $register['id'],
+                'status' => 'reconciled',
             ]);
         }
 
