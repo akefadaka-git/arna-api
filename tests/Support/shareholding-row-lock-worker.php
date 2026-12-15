@@ -7,7 +7,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareClassService;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareHoldingService;
 
-$root = dirname(__DIR__, 3);
+$root = dirname(__DIR__, 2);
 require $root . '/vendor/autoload.php';
 $app = require $root . '/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
