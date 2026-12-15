@@ -659,15 +659,15 @@ final class ShareHoldingServiceTest extends TestCase
      */
     public function test_concurrent_entries_serialize_on_row_lock(): void
     {
-        $this->assertSame('mysql', \\Illuminate\\Support\\Facades\\DB::connection()->getDriverName());
+        $this->assertSame('mysql', \Illuminate\Support\Facades\DB::connection()->getDriverName());
         $this->assertTrue(function_exists('pcntl_fork'), 'The MySQL row-lock regression requires pcntl.');
 
         $holding = $this->service->findOrCreateHolding($this->shareholder, $this->shareClass);
         $this->service->recordEntry($holding, HoldingDirection::In, 100, 'subscription');
 
-        $connection = \\Illuminate\\Support\\Facades\\DB::connection();
+        $connection = \Illuminate\Support\Facades\DB::connection();
         $connection->beginTransaction();
-        \\Illuminate\\Support\\Facades\\DB::table('share_holdings')
+        \Illuminate\Support\Facades\DB::table('share_holdings')
             ->where('id', $holding->getKey())
             ->lockForUpdate()
             ->first();
@@ -681,14 +681,14 @@ final class ShareHoldingServiceTest extends TestCase
         try {
             $pid = pcntl_fork();
             if ($pid === -1) {
-                throw new \\RuntimeException('Unable to fork share-holding MySQL worker.');
+                throw new \RuntimeException('Unable to fork share-holding MySQL worker.');
             }
 
             if ($pid === 0) {
                 try {
                     // A forked process must discard the inherited PDO handle.
-                    \\Illuminate\\Support\\Facades\\DB::purge();
-                    $connectionId = \\Illuminate\\Support\\Facades\\DB::selectOne(
+                    \Illuminate\Support\Facades\DB::purge();
+                    $connectionId = \Illuminate\Support\Facades\DB::selectOne(
                         'SELECT CONNECTION_ID() AS connection_id'
                     )->connection_id;
                     file_put_contents($readyPath, (string) $connectionId);
@@ -703,7 +703,7 @@ final class ShareHoldingServiceTest extends TestCase
                     );
                     file_put_contents($resultPath, 'success:'.$entry->balance_before.':'.$entry->balance_after);
                     exit(0);
-                } catch (\\Throwable $exception) {
+                } catch (\Throwable $exception) {
                     file_put_contents($resultPath, 'error:'.$exception::class.':'.$exception->getMessage());
                     exit(1);
                 }
@@ -715,7 +715,7 @@ final class ShareHoldingServiceTest extends TestCase
             }
             $this->assertFileExists($readyPath, 'The independent share-holding worker did not become ready.');
             $this->assertNotSame(
-                (string) \\Illuminate\\Support\\Facades\\DB::selectOne('SELECT CONNECTION_ID() AS connection_id')->connection_id,
+                (string) \Illuminate\Support\Facades\DB::selectOne('SELECT CONNECTION_ID() AS connection_id')->connection_id,
                 trim((string) file_get_contents($readyPath)),
                 'The row-lock worker must use an independent MySQL connection.',
             );
@@ -731,7 +731,7 @@ final class ShareHoldingServiceTest extends TestCase
             $this->assertSame(0, pcntl_wexitstatus($status), is_file($resultPath) ? file_get_contents($resultPath) : 'Worker result missing.');
             $this->assertSame('success:100.0000:125.0000', trim((string) file_get_contents($resultPath)));
 
-            \\Illuminate\\Support\\Facades\\DB::purge();
+            \Illuminate\Support\Facades\DB::purge();
             $freshHolding = ShareHolding::query()->findOrFail($holding->getKey());
             $this->assertSame('125.0000', (string) $freshHolding->current_quantity);
             $this->assertSame(2, $freshHolding->entries()->count());
