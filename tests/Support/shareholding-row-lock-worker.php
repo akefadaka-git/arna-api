@@ -12,11 +12,19 @@ require $root . '/vendor/autoload.php';
 $app = require $root . '/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 
-[$script, $holdingId, $actorId, $marker] = $argv;
+[$script, $holdingId, $actorId, $marker, $eventMarker] = $argv;
 try {
     $connection = Illuminate\Support\Facades\DB::connection();
     $connection->getPdo();
     file_put_contents($marker, 'started');
+
+    Illuminate\\Support\\Facades\\Event::listen(\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Events\\ShareHoldingChanged::class, function ($event) use ($eventMarker): void {
+        file_put_contents($eventMarker, json_encode([
+            'entry_id' => $event->entry->id,
+            'balance_before' => $event->balanceBefore,
+            'balance_after' => $event->balanceAfter,
+        ], JSON_THROW_ON_ERROR));
+    });
 
     $service = new ShareHoldingService(new ShareClassService());
     $entry = $service->recordEntry(
