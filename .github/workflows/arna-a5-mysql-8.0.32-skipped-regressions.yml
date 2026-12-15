@@ -83,6 +83,19 @@ jobs:
         run: |
           set +e
           mkdir -p build
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          tree = ET.parse("phpunit.xml")
+          for item in tree.getroot().iter("env"):
+              if item.get("name") == "DB_CONNECTION":
+                  item.set("value", "mysql")
+                  item.set("force", "true")
+              elif item.get("name") == "DB_DATABASE":
+                  item.set("value", "arna_a5_mysql_skip_tests")
+                  item.set("force", "true")
+          tree.write("build/phpunit.mysql.xml", encoding="utf-8", xml_declaration=True)
+          PY
           status=0
           classes=(
             DocumentNumberingSchemaTest
@@ -121,7 +134,7 @@ jobs:
               continue
             fi
 
-            vendor/bin/phpunit --filter="${class}" --log-junit="build/${class}.junit.xml" > "build/${class}.log" 2>&1
+            vendor/bin/phpunit --configuration build/phpunit.mysql.xml --filter="${class}" --log-junit="build/${class}.junit.xml" > "build/${class}.log" 2>&1
             rc=$?
             cat "build/${class}.log"
             if [ "$rc" -ne 0 ]; then
