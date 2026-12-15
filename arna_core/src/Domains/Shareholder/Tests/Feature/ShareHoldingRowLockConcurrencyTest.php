@@ -24,7 +24,7 @@ final class ShareHoldingRowLockConcurrencyTest extends TestCase
     public function test_independent_connection_serializes_concurrent_entries_and_preserves_ledger(): void
     {
         $this->assertSame('mysql', DB::connection()->getDriverName(), 'This regression must run on MySQL.');
-        $this->assertTrue(function_exists('pcntl_fork'), 'The MySQL CI image must provide pcntl for independent-process concurrency.');
+        $this->assertTrue(function_exists('proc_open'), 'The MySQL CI image must support isolated PHP worker processes.');
 
         $tenant = Tenant::create([
             'slug' => 'row-lock-' . bin2hex(random_bytes(4)),
@@ -56,45 +56,34 @@ final class ShareHoldingRowLockConcurrencyTest extends TestCase
         $holdingId = (int) $holding->id;
 
         $marker = tempnam(sys_get_temp_dir(), 'arna-shareholding-lock-');
+        $workerLog = tempnam(sys_get_temp_dir(), 'arna-shareholding-worker-');
         $this->assertNotFalse($marker);
+        $this->assertNotFalse($workerLog);
         @unlink($marker);
+
         $parent = DB::connection();
         $parent->beginTransaction();
         $parent->table('share_holdings')->where('id', $holdingId)->lockForUpdate()->first();
 
-        $pid = pcntl_fork();
-        if ($pid === -1) {
+        $worker = base_path('tests/Support/shareholding-row-lock-worker.php');
+        $process = proc_open(
+            [PHP_BINARY, $worker, (string) $holdingId, (string) $actor->id, $marker],
+            [
+                0 => ['pipe', 'r'],
+                1 => ['file', $workerLog, 'a'],
+                2 => ['file', $workerLog, 'a'],
+            ],
+            $pipes,
+            base_path(),
+        );
+
+        if (!is_resource($process)) {
             $parent->rollBack();
             @unlink($marker);
-            $this->fail('Unable to fork the independent MySQL writer process.');
+            @unlink($workerLog);
+            $this->fail('Unable to start the independent PHP/MySQL writer process.');
         }
-
-        if ($pid === 0) {
-            try {
-                DB::purge();
-                DB::reconnect();
-                file_put_contents($marker, 'started');
-                $childService = new ShareHoldingService(new ShareClassService());
-                $entry = $childService->recordEntry(
-                    ShareHolding::query()->findOrFail($holdingId),
-                    HoldingDirection::In,
-                    25,
-                    'transfer_in',
-                    createdBy: $actor->id,
-                );
-                file_put_contents($marker, json_encode([
-                    'status' => 'ok',
-                    'entry_id' => $entry->id,
-                    'balance_before' => (string) $entry->balance_before,
-                    'balance_after' => (string) $entry->balance_after,
-                    'quantity' => (string) $entry->quantity,
-                ], JSON_THROW_ON_ERROR));
-                exit(0);
-            } catch (\Throwable $e) {
-                file_put_contents($marker, json_encode(['status' => 'error', 'error' => $e->getMessage()]));
-                exit(1);
-            }
-        }
+        fclose($pipes[0]);
 
         $deadline = microtime(true) + 10;
         $observedLockWait = false;
@@ -112,12 +101,14 @@ final class ShareHoldingRowLockConcurrencyTest extends TestCase
         }
 
         $parent->commit();
-        pcntl_waitpid($pid, $status);
+        $exitCode = proc_close($process);
         $childResult = is_file($marker) ? json_decode((string) file_get_contents($marker), true) : null;
+        $workerOutput = is_file($workerLog) ? (string) file_get_contents($workerLog) : '';
         @unlink($marker);
+        @unlink($workerLog);
 
-        $this->assertTrue($observedLockWait, 'The independent writer never appeared in InnoDB LOCK WAIT while the parent held the holding row.');
-        $this->assertTrue(pcntl_wifexited($status) && pcntl_wexitstatus($status) === 0, 'The concurrent writer process failed: ' . json_encode($childResult));
+        $this->assertTrue($observedLockWait, 'The independent writer never appeared in InnoDB LOCK WAIT while the parent held the holding row. Worker output: ' . $workerOutput);
+        $this->assertSame(0, $exitCode, 'The independent writer process failed: ' . json_encode($childResult) . ' ' . $workerOutput);
         $this->assertSame('ok', $childResult['status'] ?? null, json_encode($childResult));
         $this->assertSame('100.0000', $childResult['balance_before']);
         $this->assertSame('125.0000', $childResult['balance_after']);
