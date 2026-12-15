@@ -14,6 +14,13 @@ on:
       - fix/authorization-matrix-release-*
     paths:
       - .github/workflows/arna-api-exact-sha-verification.yml
+      - tests/**
+      - database/**
+      - arna_core/**
+      - app/**
+      - composer.json
+      - composer.lock
+      - phpunit.xml
 
 permissions:
   contents: read

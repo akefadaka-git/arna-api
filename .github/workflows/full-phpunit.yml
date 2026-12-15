@@ -27,6 +27,7 @@ on:
       - fix/authorization-matrix-release-*
     paths:
       - ".github/workflows/full-phpunit.yml"
+      - ".github/workflows/arna-api-exact-sha-verification.yml"
       - "arna_core/**"
       - "app/**"
       - "tests/**"

@@ -21,6 +21,7 @@ on:
     branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry]
     paths:
       - ".github/workflows/arna-clean-install-mysql.yml"
+      - ".github/workflows/arna-api-exact-sha-verification.yml"
       - ".github/workflows/arna-a4-synthetic-backup-restore.yml"
       - "bootstrap/app.php"
       - "arna_core/src/Exceptions/ErrorCodeRegistry.php"
