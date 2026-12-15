@@ -692,12 +692,12 @@ final class ShareHoldingServiceTest extends TestCase
                     // Give the worker its own named connection and make it the
                     // default only inside the child process.
                     $workerConnectionConfig = config('database.connections.mysql');
-                    \\Illuminate\\Support\\Facades\\Config::set(
+                    \Illuminate\\Support\\Facades\\Config::set(
                         'database.connections.mysql_worker',
                         $workerConnectionConfig,
                     );
-                    \\Illuminate\\Support\\Facades\\DB::setDefaultConnection('mysql_worker');
-                    $connectionId = \\Illuminate\\Support\\Facades\\DB::connection('mysql_worker')
+                    \Illuminate\\Support\\Facades\\DB::setDefaultConnection('mysql_worker');
+                    $connectionId = \Illuminate\\Support\\Facades\\DB::connection('mysql_worker')
                         ->selectOne('SELECT CONNECTION_ID() AS connection_id')
                         ->connection_id;
                     file_put_contents($readyPath, (string) $connectionId);
