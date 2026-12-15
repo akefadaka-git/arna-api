@@ -23,6 +23,27 @@ final class AnnualDividendDistributionService
             }
         }
 
+        $dividendMode = isset($data['dividend_mode']) ? (string) $data['dividend_mode'] : null;
+        if ($dividendMode !== null && !in_array($dividendMode, ['historical_manual', 'automatic_per_share'], true)) {
+            throw ValidationException::withMessages(['dividend_mode' => 'Choose historical_manual or automatic_per_share.']);
+        }
+        $financialYearMatch = preg_match('/^\\s*(\\d{4})/', (string) $data['financial_year'], $yearParts);
+        $financialYear = $financialYearMatch === 1 ? (int) $yearParts[1] : null;
+        if ($dividendMode === 'historical_manual'
+            && (!in_array($financialYear, [2016, 2017, 2018], true) || (bool) ($data['is_historical'] ?? false))) {
+            throw ValidationException::withMessages(['dividend_mode' => 'Manual historical entitlements are restricted to 2016–2018 E.C. and use the separate historical settlement workflow.']);
+        }
+        if ($dividendMode === 'automatic_per_share') {
+            if ($financialYear === null || $financialYear < 2019) {
+                throw ValidationException::withMessages(['dividend_mode' => 'Automatic per-share calculation is available only from 2019 E.C. onward.']);
+            }
+            if (!isset($data['dividend_per_share_amount'])
+                || bccomp($this->money((string) $data['dividend_per_share_amount']), '0.0000', 4) <= 0
+                || trim((string) ($data['dividend_per_share_evidence_reference'] ?? '')) === ''
+                || trim((string) ($data['eligibility_date_evidence_reference'] ?? '')) === '') {
+                throw ValidationException::withMessages(['dividend_per_share_amount' => 'An approved positive per-share rate and evidence for both the rate and eligibility date are required.']);
+            }
+        }
         $isHistorical = (bool) ($data['is_historical'] ?? false);
         if ($isHistorical) {
             foreach (['historical_source_category', 'historical_evidence_reference', 'historical_import_reason'] as $required) {
@@ -110,6 +131,10 @@ final class AnnualDividendDistributionService
             'resolution_evidence_reference' => trim((string) $data['resolution_evidence_reference']),
             'payment_method' => trim((string) $data['payment_method']),
             'is_historical' => $isHistorical,
+            'dividend_mode' => $dividendMode,
+            'dividend_per_share_amount' => $dividendMode === 'automatic_per_share' ? $this->money((string) $data['dividend_per_share_amount']) : null,
+            'dividend_per_share_evidence_reference' => $dividendMode === 'automatic_per_share' ? trim((string) $data['dividend_per_share_evidence_reference']) : null,
+            'eligibility_date_evidence_reference' => $dividendMode === 'automatic_per_share' ? trim((string) $data['eligibility_date_evidence_reference']) : null,
             'historical_timing_exception' => $isHistorical && $paymentDueDate->greaterThan($resolutionDate->addMonths(4)),
             'historical_source_category' => $isHistorical ? (string) $data['historical_source_category'] : null,
             'historical_evidence_reference' => $isHistorical ? trim((string) $data['historical_evidence_reference']) : null,
@@ -147,7 +172,21 @@ final class AnnualDividendDistributionService
                 || bccomp((string) $d->distributable_profit_amount, (string) $d->declared_amount, 4) < 0) {
                 throw ValidationException::withMessages(['profit' => 'Approved balance-sheet, GA resolution evidence and sufficient distributable profit are required.']);
             }
-            $d->forceFill(['profit_certified_by' => $actorId, 'profit_certified_at' => now()])->save();
+            $certification = ['profit_certified_by' => $actorId, 'profit_certified_at' => now()];
+            if ($d->dividend_mode === 'automatic_per_share') {
+                if (bccomp((string) $d->dividend_per_share_amount, '0.0000', 4) <= 0
+                    || trim((string) $d->dividend_per_share_evidence_reference) === ''
+                    || trim((string) $d->eligibility_date_evidence_reference) === '') {
+                    throw ValidationException::withMessages(['dividend_per_share_amount' => 'The per-share rate and approved eligibility-date evidence must be present before certification.']);
+                }
+                $certification += [
+                    'dividend_per_share_approved_by' => $actorId,
+                    'dividend_per_share_approved_at' => now(),
+                    'eligibility_date_approved_by' => $actorId,
+                    'eligibility_date_approved_at' => now(),
+                ];
+            }
+            $d->forceFill($certification)->save();
             return $d->fresh();
         });
     }
@@ -303,12 +342,149 @@ final class AnnualDividendDistributionService
         });
     }
 
+    /**
+     * Append manually evidenced 2016–2018 E.C. entitlement amounts.
+     * Original gross amounts are copied to a dedicated immutable source field.
+     * Unknown shares, rate and tax are intentionally stored as null.
+     *
+     * @param array<int,array<string,mixed>> $entries
+     */
+    public function recordHistoricalEntitlements(int $tenantId, int $distributionId, int $actorId, array $entries): array
+    {
+        if ($entries === []) {
+            throw ValidationException::withMessages(['entries' => 'At least one historical shareholder entitlement is required.']);
+        }
+
+        return DB::transaction(function () use ($tenantId, $distributionId, $actorId, $entries) {
+            $d = DividendDistribution::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($distributionId);
+            if ($d->dividend_mode !== 'historical_manual'
+                || !preg_match('/^\\s*(201[678])/', (string) $d->financial_year)
+                || $d->status !== 'draft'
+                || (int) $d->created_by !== $actorId
+                || $d->approved_at !== null) {
+                throw ValidationException::withMessages(['distribution' => 'Historical entitlements can be entered only by the maker on a draft 2016–2018 manual distribution.']);
+            }
+
+            $existingGross = (string) $d->items()->sum('gross_amount');
+            $batchGross = '0.0000';
+            $seen = [];
+            $created = [];
+            foreach ($entries as $entry) {
+                $shareholderId = (int) ($entry['shareholder_id'] ?? 0);
+                $gross = $this->money((string) ($entry['gross_amount'] ?? '0'));
+                $sourceReference = trim((string) ($entry['source_reference'] ?? ''));
+                $evidenceReference = trim((string) ($entry['evidence_reference'] ?? ''));
+                if ($shareholderId < 1 || isset($seen[$shareholderId])
+                    || $sourceReference === '' || $evidenceReference === ''
+                    || bccomp($gross, '0.0000', 4) <= 0) {
+                    throw ValidationException::withMessages(['entries' => 'Each entry requires a unique shareholder, positive gross amount, source reference and documentary evidence.']);
+                }
+                $seen[$shareholderId] = true;
+                if (DB::table('shareholders')->where('tenant_id', $tenantId)->where('id', $shareholderId)
+                    ->where('is_active', true)->whereNull('deleted_at')->doesntExist()) {
+                    throw ValidationException::withMessages(['shareholder_id' => 'Every historical entitlement shareholder must be active and belong to the resolved tenant.']);
+                }
+                if ($d->items()->where('shareholder_id', $shareholderId)->exists()) {
+                    throw ValidationException::withMessages(['shareholder_id' => 'A shareholder can have only one original entitlement item per annual distribution.']);
+                }
+
+                $eligibleShares = isset($entry['eligible_share_quantity']) && $entry['eligible_share_quantity'] !== ''
+                    ? $this->money((string) $entry['eligible_share_quantity']) : null;
+                $rate = isset($entry['dividend_per_share_rate']) && $entry['dividend_per_share_rate'] !== ''
+                    ? $this->money((string) $entry['dividend_per_share_rate']) : null;
+                $withholding = isset($entry['withholding_amount']) && $entry['withholding_amount'] !== ''
+                    ? $this->money((string) $entry['withholding_amount']) : null;
+                $net = isset($entry['net_amount']) && $entry['net_amount'] !== ''
+                    ? $this->money((string) $entry['net_amount']) : null;
+                if (($withholding === null) !== ($net === null)
+                    || ($withholding !== null && bccomp(bcadd($withholding, $net, 4), $gross, 4) !== 0)
+                    || ($eligibleShares !== null && bccomp($eligibleShares, '0.0000', 4) < 0)
+                    || ($rate !== null && bccomp($rate, '0.0000', 4) < 0)) {
+                    throw ValidationException::withMessages(['entries' => 'Optional tax values must be supplied together and reconcile to gross; optional shares and rate cannot be negative.']);
+                }
+
+                $batchGross = bcadd($batchGross, $gross, 4);
+                $created[] = DividendDistributionItem::query()->create([
+                    'tenant_id' => $tenantId,
+                    'distribution_id' => $d->id,
+                    'shareholder_id' => $shareholderId,
+                    'eligible_share_quantity' => $eligibleShares,
+                    'weighted_share_quantity' => null,
+                    'gross_amount' => $gross,
+                    'withholding_amount' => $withholding,
+                    'net_amount' => $net,
+                    'historical_original_gross_amount' => $gross,
+                    'historical_dividend_per_share_rate' => $rate,
+                    'historical_source_reference' => $sourceReference,
+                    'historical_evidence_reference' => $evidenceReference,
+                    'historical_entered_by' => $actorId,
+                ]);
+            }
+
+            if (bccomp(bcadd($existingGross, $batchGross, 4), (string) $d->declared_amount, 4) > 0) {
+                throw ValidationException::withMessages(['entries' => 'Historical gross entitlements cannot exceed the approved declared distribution amount.']);
+            }
+
+            return $created;
+        });
+    }
+
+    /**
+     * Independently approve a complete manual historical register. This records
+     * entitlement approval only; it deliberately creates no payable, cash
+     * settlement, reinvestment or GL journal.
+     */
+    public function approveHistoricalEntitlements(int $tenantId, int $distributionId, int $actorId): DividendDistribution
+    {
+        return DB::transaction(function () use ($tenantId, $distributionId, $actorId) {
+            $d = DividendDistribution::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($distributionId);
+            if ($d->dividend_mode !== 'historical_manual' || $d->status !== 'draft'
+                || (int) $d->created_by === $actorId
+                || $d->profit_certified_by === null || (int) $d->profit_certified_by === $actorId) {
+                throw ValidationException::withMessages(['distribution' => 'A different officer must approve the evidenced manual historical register after profit certification.']);
+            }
+            $items = $d->items()->lockForUpdate()->orderBy('shareholder_id')->get();
+            if ($items->isEmpty() || $items->contains(fn ($item) => $item->historical_entered_by === null
+                || (int) $item->historical_entered_by === $actorId
+                || $item->historical_approved_at !== null)) {
+                throw ConflictHttpException('The historical entitlement register is empty, previously approved, or fails maker-checker separation.');
+            }
+            $grossTotal = '0.0000';
+            foreach ($items as $item) {
+                if (bccomp((string) $item->gross_amount, (string) $item->historical_original_gross_amount, 4) !== 0) {
+                    throw new ConflictHttpException('An original manual historical gross amount was altered before approval.');
+                }
+                $grossTotal = bcadd($grossTotal, (string) $item->gross_amount, 4);
+            }
+            if (bccomp($grossTotal, (string) $d->declared_amount, 4) !== 0) {
+                throw ValidationException::withMessages(['entries' => 'The approved historical entitlement register must reconcile exactly to the declared gross amount.']);
+            }
+            foreach ($items as $item) {
+                $item->forceFill(['historical_approved_by' => $actorId, 'historical_approved_at' => now()])->save();
+            }
+            $d->forceFill(['status' => 'historical_approved', 'approved_by' => $actorId, 'approved_at' => now()])->save();
+
+            return $d->fresh('items');
+        });
+    }
+
     public function snapshotAndCalculate(int $tenantId, int $distributionId, int $actorId): DividendDistribution
     {
         return DB::transaction(function () use ($tenantId, $distributionId, $actorId) {
             $d = DividendDistribution::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($distributionId);
             if ($d->status !== 'draft' || (int) $d->created_by !== $actorId) {
                 throw new ConflictHttpException('Only the distribution maker may snapshot a draft distribution.');
+            }
+            if ($d->dividend_mode === 'historical_manual') {
+                throw new ConflictHttpException('Manual historical entitlements are entered and approved individually; automatic snapshot calculation is disabled for this mode.');
+            }
+            if ($d->dividend_mode === 'automatic_per_share'
+                && (bccomp((string) $d->dividend_per_share_amount, '0.0000', 4) <= 0
+                    || $d->dividend_per_share_approved_at === null
+                    || $d->eligibility_date_approved_at === null
+                    || (int) $d->dividend_per_share_approved_by === (int) $d->created_by
+                    || (int) $d->eligibility_date_approved_by === (int) $d->created_by)) {
+                throw ValidationException::withMessages(['dividend_per_share_amount' => 'An independent officer must approve both the per-share rate and eligibility date before calculation.']);
             }
             if ($d->items()->exists()) {
                 throw new ConflictHttpException('A distribution snapshot already exists and is immutable.');
@@ -405,9 +581,17 @@ final class AnnualDividendDistributionService
             $items = [];
             $last = count($shareholderIds) - 1;
             foreach ($shareholderIds as $index => $shareholderId) {
-                $gross = $index === $last
-                    ? bcsub((string) $d->declared_amount, $grossAllocated, 4)
-                    : bcdiv(bcmul((string) $d->declared_amount, $byShareholder[$shareholderId]['weighted'], 8), $totalWeightedShares, 4);
+                if ($d->dividend_mode === 'automatic_per_share') {
+                    $gross = bcdiv(
+                        bcmul((string) $d->dividend_per_share_amount, $byShareholder[$shareholderId]['weighted'], 8),
+                        '1',
+                        4
+                    );
+                } else {
+                    $gross = $index === $last
+                        ? bcsub((string) $d->declared_amount, $grossAllocated, 4)
+                        : bcdiv(bcmul((string) $d->declared_amount, $byShareholder[$shareholderId]['weighted'], 8), $totalWeightedShares, 4);
+                }
                 $grossAllocated = bcadd($grossAllocated, $gross, 4);
                 $assessment = DB::table('finance_dividend_tax_assessments')
                     ->where('tenant_id', $tenantId)->where('distribution_id', $d->id)
@@ -436,6 +620,10 @@ final class AnnualDividendDistributionService
                     'created_at' => now(),
                     'updated_at' => now(),
                 ];
+            }
+            if ($d->dividend_mode === 'automatic_per_share'
+                && bccomp($grossAllocated, (string) $d->declared_amount, 4) !== 0) {
+                throw ValidationException::withMessages(['dividend_per_share_amount' => 'Per-share allocations must reconcile exactly to the approved gross distributable amount at four-decimal precision.']);
             }
             foreach ($items as $item) {
                 DividendDistributionItem::query()->create($item);
