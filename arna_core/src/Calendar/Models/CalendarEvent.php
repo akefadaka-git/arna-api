@@ -29,6 +29,51 @@ final class CalendarEvent extends Model
         'version' => 'integer',
     ];
 
+    /**
+     * Calendar datetime columns are UTC-naive in MySQL. Do not let Eloquent
+     * interpret their wall-clock values in the application timezone.
+     */
+    public function getStartsAtAttribute(mixed $value): ?DateTimeImmutable
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return new DateTimeImmutable((string) $value, new DateTimeZone('UTC'));
+    }
+
+    public function setStartsAtAttribute(mixed $value): void
+    {
+        $this->attributes['starts_at'] = $this->utcNaiveDateTime($value);
+    }
+
+    public function getEndsAtAttribute(mixed $value): ?DateTimeImmutable
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return new DateTimeImmutable((string) $value, new DateTimeZone('UTC'));
+    }
+
+    public function setEndsAtAttribute(mixed $value): void
+    {
+        $this->attributes['ends_at'] = $this->utcNaiveDateTime($value);
+    }
+
+    private function utcNaiveDateTime(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $instant = $value instanceof \\DateTimeInterface
+            ? DateTimeImmutable::createFromInterface($value)
+            : new DateTimeImmutable((string) $value, new DateTimeZone('UTC'));
+
+        return $instant->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    }
+
     public function getStartsOnEcAttribute(): ?array
     {
         return $this->ethiopianDatePayload($this->starts_on);
