@@ -52,7 +52,6 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
                 $permission->id => [
                     'assigned_at' => now(),
                     'assigned_by' => $actor->id,
-                    'tenant_id' => $tenant->id,
                 ],
             ]);
         }
