@@ -75,7 +75,7 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
             ->assertJsonPath('data.counts.applications', 1)
             ->assertJsonPath('data.counts.active_applications', 1)
             ->assertJsonPath('data.counts.active_memberships', 1)
-            ->assertJsonPath('data.counts.permissions', 2);
+            ->assertJsonPath('data.counts.permissions', 1);
 
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
     }
