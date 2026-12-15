@@ -699,7 +699,7 @@ final class CalendarAppointmentBookingTest extends TestCase
 
         $persistedStart = DB::table('calendar_events')->where('id', $eventId)->value('starts_at');
         $this->assertTrue(
-            Carbon::parse($originalStart)->utc()->equalTo(Carbon::parse($persistedStart, 'UTC')),
+            Carbon::parse($originalStart, 'UTC')->equalTo(Carbon::parse($persistedStart, 'UTC')),
             'A rejected reschedule must preserve the original event instant.',
         );
         $unchangedReservation = DB::table('calendar_reservations')->where('id', $originalReservation->id)->first();
