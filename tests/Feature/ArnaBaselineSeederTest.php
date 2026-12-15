@@ -132,6 +132,9 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertNotContains('app.admin.access', $shareholderGrants);
         $this->assertNotContains('app.hr.access', $shareholderGrants);
         $this->assertNotContains('app.arna.access', $shareholderGrants);
+        foreach (['file.list', 'file.view', 'file.download'] as $tenantWideFilePermission) {
+            $this->assertNotContains($tenantWideFilePermission, $shareholderGrants);
+        }
         $this->assertSame(
             0,
             DB::table('role_has_permissions')
