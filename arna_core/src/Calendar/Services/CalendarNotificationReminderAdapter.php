@@ -47,7 +47,8 @@ final class CalendarNotificationReminderAdapter
                 'created_at' => $notification->created_at?->toIso8601String(),
             ])->values();
 
-        $toUtc = Carbon::parse($to)->utc()->endOfDay()->toDateTimeString();
+        // The dashboard's `to` value is already an inclusive instant. Do not widen it to UTC end-of-day.
+        $toUtc = Carbon::parse($to)->utc()->toDateTimeString();
         $reminders = DB::table('calendar_reminder_outbox as reminder')
             ->join('calendar_events as event', function ($join): void {
                 $join->on('event.id', '=', 'reminder.event_id')
