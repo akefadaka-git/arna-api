@@ -1,0 +1,293 @@
+name: ARNA A4.1 MySQL concurrency and ShareHolding acceptance
+
+on:
+  push:
+    branches:
+      - fix/a4-1-logger-shareholding-concurrency-2026-12-15
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-a4-1-mysql-deep-acceptance-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  shareholding-row-lock:
+    name: ShareHoldingService — real MySQL row-lock path
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_a4_1_shareholding_lock_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_a4_1_shareholding_lock_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: stderr
+      TARGET_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact SHA and actual MySQL driver
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          php -v
+          mysql -h127.0.0.1 -uroot -proot -N -e "SELECT VERSION(), @@global.innodb_redo_log_capacity;"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install locked dependencies
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+      - name: Pin PHPUnit database and assert configured driver
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          source = Path("phpunit.xml").read_text()
+          source, c = re.subn(r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)', r'\1mysql\2', source, count=1)
+          source, d = re.subn(r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)', lambda m: m.group(1)+os.environ["DB_DATABASE"]+m.group(2), source, count=1)
+          if (c,d) != (1,1): raise SystemExit(f"DB overrides not uniquely pinned: connection={c}, database={d}")
+          Path(".phpunit.mysql.a4-1.xml").write_text(source)
+          PY
+          php -r 'require "vendor/autoload.php"; $app=require "bootstrap/app.php"; $kernel=$app->make(Illuminate\\Contracts\\Console\\Kernel::class); $kernel->bootstrap(); $driver=$app["db"]->connection()->getDriverName(); echo "default_database_driver=$driver\n"; if ($driver !== "mysql") exit(1);'
+      - name: Run complete ShareHolding service suite against MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --configuration=.phpunit.mysql.a4-1.xml --colors=never --log-junit="$RUNNER_TEMP/shareholding-mysql.xml" arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php 2>&1 | tee "$RUNNER_TEMP/shareholding-mysql.log"
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          p=os.path.join(os.environ["RUNNER_TEMP"],"shareholding-mysql.xml")
+          root=ET.parse(p).getroot(); cases=list(root.iter("testcase"))
+          skipped=[c.attrib.get("name","?") for c in cases if c.find("skipped") is not None]
+          failures=sum(c.find("failure") is not None for c in cases); errors=sum(c.find("error") is not None for c in cases)
+          print(f"ShareHolding MySQL cases={len(cases)} failures={failures} errors={errors} skipped={len(skipped)}")
+          if failures or errors or skipped or not cases: raise SystemExit("ShareHolding MySQL acceptance must execute without skips or failures.")
+          PY
+      - name: Reject logger fallback traces
+        if: always()
+        run: |
+          if [ -f storage/logs/laravel.log ] && grep -Fq "Unable to create configured logger" storage/logs/laravel.log; then
+            echo "Laravel logger fallback was emitted."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arna-a4-1-shareholding-mysql-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/shareholding-mysql*
+          if-no-files-found: warn
+          retention-days: 14
+
+  omitted-mysql-concurrency:
+    name: Omitted independent-connection concurrency acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_a4_1_concurrency_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_a4_1_concurrency_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: stderr
+      ARNA_RUN_MYSQL_CONCURRENCY: "1"
+      TARGET_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install and configure disposable MySQL database
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          source=Path("phpunit.xml").read_text()
+          source,c=re.subn(r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',r'\1mysql\2',source,count=1)
+          source,d=re.subn(r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',lambda m:m.group(1)+os.environ["DB_DATABASE"]+m.group(2),source,count=1)
+          if (c,d)!=(1,1): raise SystemExit("Could not pin PHPUnit to disposable MySQL.")
+          Path(".phpunit.mysql.a4-1.xml").write_text(source)
+          PY
+          php artisan migrate:fresh --force
+          php -r 'require "vendor/autoload.php"; $app=require "bootstrap/app.php"; $kernel=$app->make(Illuminate\\Contracts\\Console\\Kernel::class); $kernel->bootstrap(); $driver=$app["db"]->connection()->getDriverName(); echo "default_database_driver=$driver\n"; if ($driver !== "mysql" || !function_exists("pcntl_fork")) exit(1);'
+      - name: Execute all previously omitted MySQL concurrency classes
+        shell: bash
+        run: |
+          set -euo pipefail
+          filter='(AndroidDeviceSessionMySqlConcurrencyTest|CalendarReservationConcurrencyTest|DocumentWorkflowMySqlConcurrencyTest|GovernanceInvariantsMySqlConcurrencyTest|GovernanceMeetingLifecycleMySqlConcurrencyTest|LoanRepaymentMySqlConcurrencyTest|OrganizationHierarchyMySqlConcurrencyTest|PersonIdentityMySqlConcurrencyTest|TenantMembershipMySqlConcurrencyTest|GovernanceElectionEntitlementMySqlConcurrencyTest)'
+          vendor/bin/phpunit --configuration=.phpunit.mysql.a4-1.xml --colors=never --filter="$filter" --log-junit="$RUNNER_TEMP/mysql-concurrency.xml" 2>&1 | tee "$RUNNER_TEMP/mysql-concurrency.log"
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          p=os.path.join(os.environ["RUNNER_TEMP"],"mysql-concurrency.xml")
+          root=ET.parse(p).getroot(); cases=list(root.iter("testcase"))
+          skipped=[c.attrib.get("classname","?")+"::"+c.attrib.get("name","?") for c in cases if c.find("skipped") is not None]
+          failures=sum(c.find("failure") is not None for c in cases); errors=sum(c.find("error") is not None for c in cases)
+          print(f"MySQL concurrency cases={len(cases)} failures={failures} errors={errors} skipped={len(skipped)}")
+          if failures or errors or skipped or len(cases)<14: raise SystemExit("Expected at least 14 executed concurrency tests with no skips or failures.")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arna-a4-1-concurrency-mysql-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/mysql-concurrency*
+          if-no-files-found: warn
+          retention-days: 14
+
+  synthetic-online-voting:
+    name: Synthetic online-voting simulation — disposable MySQL 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_a4_1_online_vote_main_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_a4_1_online_vote_main_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      ONLINE_VOTE_MYSQL_TEST: "true"
+      ONLINE_VOTE_MYSQL_HOST: 127.0.0.1
+      ONLINE_VOTE_MYSQL_PORT: "3306"
+      ONLINE_VOTE_MYSQL_DATABASE: arna_a4_1_online_vote_disposable_ci
+      ONLINE_VOTE_MYSQL_USERNAME: root
+      ONLINE_VOTE_MYSQL_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: stderr
+      TARGET_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Provision isolated synthetic schemas and install dependencies
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          mysql -h127.0.0.1 -uroot -proot -e "CREATE DATABASE arna_a4_1_online_vote_disposable_ci CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+          mysql -h127.0.0.1 -uroot -proot -N -e "SHOW DATABASES LIKE 'arna_a4_1_online_vote_disposable_ci';" | grep -Fx arna_a4_1_online_vote_disposable_ci
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          source=Path("phpunit.xml").read_text()
+          source,c=re.subn(r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',r'\1mysql\2',source,count=1)
+          source,d=re.subn(r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',lambda m:m.group(1)+os.environ["DB_DATABASE"]+m.group(2),source,count=1)
+          if (c,d)!=(1,1): raise SystemExit("Could not pin PHPUnit to disposable MySQL.")
+          Path(".phpunit.mysql.a4-1.xml").write_text(source)
+          PY
+      - name: Run independent-session encrypted ballot simulation
+        shell: bash
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --configuration=.phpunit.mysql.a4-1.xml --colors=never --filter=GovernanceElectionOnlineVotingMySqlSimulationTest --log-junit="$RUNNER_TEMP/online-voting.xml" tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php 2>&1 | tee "$RUNNER_TEMP/online-voting.log"
+          python3 - <<'PY'
+          import os, xml.etree.ElementTree as ET
+          p=os.path.join(os.environ["RUNNER_TEMP"],"online-voting.xml")
+          root=ET.parse(p).getroot(); cases=list(root.iter("testcase"))
+          skipped=[c.attrib.get("name","?") for c in cases if c.find("skipped") is not None]
+          failures=sum(c.find("failure") is not None for c in cases); errors=sum(c.find("error") is not None for c in cases)
+          print(f"Online-voting cases={len(cases)} failures={failures} errors={errors} skipped={len(skipped)}")
+          if failures or errors or skipped or len(cases)!=1: raise SystemExit("Synthetic MySQL voting test must execute exactly once without skips or failures.")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arna-a4-1-online-voting-mysql-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/online-voting*
+          if-no-files-found: warn
+          retention-days: 14
