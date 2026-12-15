@@ -44,6 +44,22 @@ final class GovernanceMeetingLifecycleTest extends TestCase
             'is_active' => true,
         ]);
         $this->actor->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $appPermission = Permission::firstOrCreate(
+            ['slug' => 'app.governance.access'],
+            [
+                'name_en' => 'Access Governance',
+                'category' => 'app_access',
+                'scope' => 'application',
+                'tenant_id' => null,
+                'application_id' => null,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        if (! $this->actor->permissions()->whereKey($appPermission->id)->exists()) {
+            $this->actor->permissions()->attach($appPermission->id, ['assigned_at' => now()]);
+        }
+
 
         $permission = Permission::create([
             'slug' => 'governance.meeting.manage',
@@ -71,6 +87,22 @@ final class GovernanceMeetingLifecycleTest extends TestCase
             'is_active' => true,
         ]);
         $this->unprivileged->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $appPermission = Permission::firstOrCreate(
+            ['slug' => 'app.governance.access'],
+            [
+                'name_en' => 'Access Governance',
+                'category' => 'app_access',
+                'scope' => 'application',
+                'tenant_id' => null,
+                'application_id' => null,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        if (! $this->unprivileged->permissions()->whereKey($appPermission->id)->exists()) {
+            $this->unprivileged->permissions()->attach($appPermission->id, ['assigned_at' => now()]);
+        }
+
 
         $body = GovernanceBody::create([
             'tenant_id' => $this->tenant->id,
