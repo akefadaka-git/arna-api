@@ -164,25 +164,44 @@ jobs:
           total = 0
           failures = 0
           errors = 0
-          skipped = []
+          sqlite_skipped = set()
+          mysql_skipped = []
+          mysql_executed = set()
+
           for path in sorted(glob.glob("build/*.junit.xml")):
+              is_sqlite = path.endswith("phpunit-sqlite.junit.xml")
               root = ET.parse(path).getroot()
               for case in root.iter("testcase"):
                   total += 1
+                  identity = (case.attrib.get("classname", ""), case.attrib.get("name", ""))
                   if case.find("failure") is not None:
                       failures += 1
                   if case.find("error") is not None:
                       errors += 1
                   marker = case.find("skipped")
-                  if marker is not None:
-                      skipped.append((path, case.attrib.get("classname", ""), case.attrib.get("name", ""), marker.attrib.get("message", "")))
-          print(f"MYSQL_SKIPPED_TEST_COVERAGE total={total} failures={failures} errors={errors} skipped={len(skipped)}")
-          for item in skipped:
-              print("SKIPPED", *item, sep=" | ")
-          if total == 0 or failures or errors or skipped:
+                  if is_sqlite:
+                      if marker is not None:
+                          sqlite_skipped.add(identity)
+                  else:
+                      mysql_executed.add(identity)
+                      if marker is not None:
+                          mysql_skipped.append((path, *identity, marker.attrib.get("message", "")))
+
+          missing = sorted(sqlite_skipped - mysql_executed)
+          print(
+              "MYSQL_SKIPPED_TEST_COVERAGE "
+              f"total={total} sqlite_skipped={len(sqlite_skipped)} "
+              f"mysql_missing={len(missing)} mysql_skipped={len(mysql_skipped)} "
+              f"failures={failures} errors={errors}"
+          )
+          for item in missing:
+              print("MISSING_MYSQL_COVERAGE", *item, sep=" | ")
+          for item in mysql_skipped:
+              print("MYSQL_TEST_SKIPPED", *item, sep=" | ")
+
+          if total == 0 or len(sqlite_skipped) != 38 or missing or mysql_skipped or failures or errors:
               sys.exit(1)
-          PY
-          parse_rc=$?
+          PY          parse_rc=$?
           if [ "$parse_rc" -ne 0 ]; then status=1; fi
           exit "$status"
 
