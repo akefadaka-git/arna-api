@@ -81,6 +81,16 @@ return new class extends Migration
     {
         $driver = DB::getDriverName();
         if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            DB::unprepared("CREATE TRIGGER ge_vreg_bi BEFORE INSERT ON governance_election_voter_registers FOR EACH ROW BEGIN
+                IF NEW.status <> 'prepared'
+                    OR NEW.electorate_state <> 'blocked_unverified'
+                    OR NEW.reconciled_by IS NOT NULL OR NEW.reconciled_at_utc IS NOT NULL
+                    OR NEW.reconciled_source_digest IS NOT NULL
+                    OR NEW.approved_by IS NOT NULL OR NEW.approved_at_utc IS NOT NULL
+                    OR NEW.frozen_by IS NOT NULL OR NEW.frozen_at_utc IS NOT NULL
+                    OR NEW.supersedes_register_id IS NOT NULL
+                THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Voter register controls must begin prepared and blocked-unverified'; END IF;
+            END");
             DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers FOR EACH ROW BEGIN
                 IF OLD.status IN ('frozen', 'superseded')
                     OR NOT (NEW.tenant_id <=> OLD.tenant_id)
@@ -92,6 +102,8 @@ return new class extends Migration
                     OR NOT (NEW.prepared_by <=> OLD.prepared_by)
                     OR NOT (NEW.prepared_at_utc <=> OLD.prepared_at_utc)
                     OR NOT (NEW.preparation_reason <=> OLD.preparation_reason)
+                    OR NOT (NEW.electorate_state <=> OLD.electorate_state)
+                    OR NOT (NEW.supersedes_register_id <=> OLD.supersedes_register_id)
                     OR (NEW.status <> OLD.status AND NOT ((
                         OLD.status = 'prepared' AND NEW.status = 'reconciled'
                         AND NEW.reconciled_by IS NOT NULL
@@ -171,7 +183,7 @@ return new class extends Migration
     {
         $driver = DB::getDriverName();
         if (in_array($driver, ['mysql', 'mariadb', 'sqlite'], true)) {
-            foreach (['ge_vreg_bu', 'ge_vreg_bd', 'ge_vreg_events_bu', 'ge_vreg_events_bd'] as $trigger) {
+            foreach (['ge_vreg_bi', 'ge_vreg_bu', 'ge_vreg_bd', 'ge_vreg_events_bu', 'ge_vreg_events_bd'] as $trigger) {
                 DB::unprepared("DROP TRIGGER IF EXISTS {$trigger}");
             }
             return;
