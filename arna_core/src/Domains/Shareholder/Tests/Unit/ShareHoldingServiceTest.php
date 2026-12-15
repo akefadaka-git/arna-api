@@ -654,32 +654,96 @@ final class ShareHoldingServiceTest extends TestCase
     // =========================================================================
 
     /**
-     * Concurrency serialization depends on `SELECT ... FOR UPDATE`, which
-     * SQLite does not support. Under SQLite the test is skipped rather
-     * than asserted vacuously. When the suite is run against MySQL this
-     * test exercises the row-lock serialization of D16-R6.
+     * Verify that an independent process blocks on the holding row until the
+     * first MySQL transaction commits, then posts against the committed balance.
      */
     public function test_concurrent_entries_serialize_on_row_lock(): void
     {
-        if (config('database.default') === 'sqlite') {
-            $this->markTestSkipped(
-                'Row-level locking requires MySQL; SQLite does not support SELECT ... FOR UPDATE. '
-                . 'Run this suite against a MySQL test database to exercise D16-R6.'
-            );
-        }
+        $this->assertSame('mysql', \\Illuminate\\Support\\Facades\\DB::connection()->getDriverName());
+        $this->assertTrue(function_exists('pcntl_fork'), 'The MySQL row-lock regression requires pcntl.');
 
         $holding = $this->service->findOrCreateHolding($this->shareholder, $this->shareClass);
         $this->service->recordEntry($holding, HoldingDirection::In, 100, 'subscription');
 
-        // Under MySQL, the service uses SELECT ... FOR UPDATE inside the
-        // transaction. A parallel connection would block on the row until
-        // the first transaction committed. Exercising this in a single
-        // PHPUnit process requires spawning a second connection, which
-        // is beyond the scope of this unit suite. The feature test suite
-        // (2A.47) exercises the same scenario through HTTP.
-        $this->markTestSkipped(
-            'Concurrency simulation requires a separate process or connection. '
-            . 'Covered by the feature suite at 2A.47.'
-        );
+        $connection = \\Illuminate\\Support\\Facades\\DB::connection();
+        $connection->beginTransaction();
+        \\Illuminate\\Support\\Facades\\DB::table('share_holdings')
+            ->where('id', $holding->getKey())
+            ->lockForUpdate()
+            ->first();
+
+        $readyPath = tempnam(sys_get_temp_dir(), 'arna-shareholding-ready-');
+        $resultPath = tempnam(sys_get_temp_dir(), 'arna-shareholding-result-');
+        @unlink($readyPath);
+        @unlink($resultPath);
+        $pid = null;
+
+        try {
+            $pid = pcntl_fork();
+            if ($pid === -1) {
+                throw new \\RuntimeException('Unable to fork share-holding MySQL worker.');
+            }
+
+            if ($pid === 0) {
+                try {
+                    // A forked process must discard the inherited PDO handle.
+                    \\Illuminate\\Support\\Facades\\DB::purge();
+                    $connectionId = \\Illuminate\\Support\\Facades\\DB::selectOne(
+                        'SELECT CONNECTION_ID() AS connection_id'
+                    )->connection_id;
+                    file_put_contents($readyPath, (string) $connectionId);
+
+                    $workerHolding = ShareHolding::query()->findOrFail($holding->getKey());
+                    $workerService = new ShareHoldingService(new ShareClassService());
+                    $entry = $workerService->recordEntry(
+                        $workerHolding,
+                        HoldingDirection::In,
+                        25,
+                        'transfer_in',
+                    );
+                    file_put_contents($resultPath, 'success:'.$entry->balance_before.':'.$entry->balance_after);
+                    exit(0);
+                } catch (\\Throwable $exception) {
+                    file_put_contents($resultPath, 'error:'.$exception::class.':'.$exception->getMessage());
+                    exit(1);
+                }
+            }
+
+            $readyDeadline = microtime(true) + 15;
+            while (!is_file($readyPath) && microtime(true) < $readyDeadline) {
+                usleep(10000);
+            }
+            $this->assertFileExists($readyPath, 'The independent share-holding worker did not become ready.');
+            $this->assertNotSame(
+                (string) \\Illuminate\\Support\\Facades\\DB::selectOne('SELECT CONNECTION_ID() AS connection_id')->connection_id,
+                trim((string) file_get_contents($readyPath)),
+                'The row-lock worker must use an independent MySQL connection.',
+            );
+
+            // Give the worker time to attempt SELECT ... FOR UPDATE. It must
+            // remain blocked while this transaction owns the row lock.
+            usleep(300000);
+            $this->assertFileDoesNotExist($resultPath, 'The second writer bypassed the active row lock.');
+
+            $connection->commit();
+            pcntl_waitpid($pid, $status);
+            $this->assertTrue(pcntl_wifexited($status), 'The share-holding worker did not exit normally.');
+            $this->assertSame(0, pcntl_wexitstatus($status), is_file($resultPath) ? file_get_contents($resultPath) : 'Worker result missing.');
+            $this->assertSame('success:100.0000:125.0000', trim((string) file_get_contents($resultPath)));
+
+            \\Illuminate\\Support\\Facades\\DB::purge();
+            $freshHolding = ShareHolding::query()->findOrFail($holding->getKey());
+            $this->assertSame('125.0000', (string) $freshHolding->current_quantity);
+            $this->assertSame(2, $freshHolding->entries()->count());
+        } finally {
+            if ($connection->transactionLevel() > 0) {
+                $connection->rollBack();
+            }
+            if ($pid !== null) {
+                pcntl_waitpid($pid, $status, WNOHANG);
+            }
+            @unlink($readyPath);
+            @unlink($resultPath);
+        }
     }
 }
