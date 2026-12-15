@@ -698,6 +698,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
             ],
         );
         $user->permissions()->attach($appPermission->id, ['assigned_at' => now()]);
+        $this->grantApplicationAccess($user, 'governance');
         return $user;
     }
 
