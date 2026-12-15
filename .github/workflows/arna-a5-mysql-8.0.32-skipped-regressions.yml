@@ -206,6 +206,82 @@ jobs:
           if [ "$parse_rc" -ne 0 ]; then status=1; fi
           exit "$status"
 
+      - name: Verify production-mode migrations, seeders and Laravel caches on MySQL 8.0.32
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          export APP_ENV=production
+          export APP_DEBUG=false
+          export APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          export APP_URL=https://api.maalearna.com.et
+          export APP_TIMEZONE=Africa/Addis_Ababa
+          export APP_LOCALE=am
+          export APP_FALLBACK_LOCALE=en
+          export DB_CONNECTION=mysql
+          export DB_HOST=127.0.0.1
+          export DB_PORT=3306
+          export DB_DATABASE=arna_a5_mysql_skip_tests
+          export DB_USERNAME=root
+          export DB_PASSWORD=root
+          export CACHE_STORE=database
+          export SESSION_DRIVER=database
+          export SESSION_ENCRYPT=true
+          export SESSION_DOMAIN=.maalearna.com.et
+          export SESSION_SECURE_COOKIE=true
+          export SESSION_HTTP_ONLY=true
+          export SESSION_SAME_SITE=lax
+          export QUEUE_CONNECTION=database
+          export DB_QUEUE_AFTER_COMMIT=true
+          export MAIL_MAILER=array
+          export LOG_CHANNEL=stderr
+          export BROADCAST_CONNECTION=log
+          export FILESYSTEM_DISK=local
+          export SANCTUM_STATEFUL_DOMAINS=app.maalearna.com.et,portal.maalearna.com.et,admin.maalearna.com.et,finance.maalearna.com.et
+          export CORS_ALLOWED_ORIGINS=https://www.maalearna.com.et,https://auth.maalearna.com.et,https://app.maalearna.com.et,https://portal.maalearna.com.et,https://finance.maalearna.com.et,https://admin.maalearna.com.et,https://arna.maalearna.com.et,https://ai.maalearna.com.et,https://file.maalearna.com.et
+          export ARNA_ENABLE_TEMPORARY_ACCOUNT_RECOVERY=false
+          export ARNA_SUPER_ADMIN_EMAIL=superadmin@example.test
+          export ARNA_PLATFORM_ADMIN_EMAIL=platform-admin@example.test
+
+          php artisan optimize:clear
+          php artisan migrate:fresh --seed --force -vvv 2>&1 | tee build/production-migrate-seed.log
+          php artisan migrate:status > build/production-migration-status.txt
+          php artisan config:cache 2>&1 | tee build/production-config-cache.log
+          php artisan route:cache 2>&1 | tee build/production-route-cache.log
+          php artisan view:cache 2>&1 | tee build/production-view-cache.log
+          php artisan route:list --json > build/production-routes.json
+
+          mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM migrations" | tee build/production-migration-count.txt
+          test "$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM migrations WHERE migration='2026_12_05_100000_create_governance_online_voting_test_tables'")" -eq 0
+
+          users="$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM users")"
+          shareholders="$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM shareholders")"
+          share_classes="$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM share_classes")"
+          loan_products="$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM loan_products")"
+          loan_policies="$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM versioned_policies WHERE policy_type='loan_product_rules'")"
+          ledger_accounts="$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM ledger_accounts")"
+          journals="$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM journal_entries")"
+          journal_lines="$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" "$DB_DATABASE" -Nse "SELECT COUNT(*) FROM journal_lines")"
+          printf 'users=%s shareholders=%s share_classes=%s loan_products=%s loan_policies=%s ledger_accounts=%s journals=%s journal_lines=%s\n' "$users" "$shareholders" "$share_classes" "$loan_products" "$loan_policies" "$ledger_accounts" "$journals" "$journal_lines" | tee build/production-seed-counts.txt
+          test "$users" -eq 102
+          test "$shareholders" -eq 100
+          test "$share_classes" -eq 2
+          test "$loan_products" -eq 0
+          test "$loan_policies" -eq 0
+          test "$ledger_accounts" -gt 0
+          test "$journals" -eq 0
+          test "$journal_lines" -eq 0
+
+          python3 - <<'PY'
+          import json
+          with open("build/production-routes.json", encoding="utf-8") as handle:
+              routes = json.load(handle)
+          leaked = [route for route in routes if route.get("uri", "").startswith("temporary-account-recovery")]
+          if leaked:
+              raise SystemExit(f"Temporary account recovery routes unexpectedly registered: {leaked}")
+          print(f"Production route cache verified: {len(routes)} routes; temporary recovery routes absent.")
+          PY
+
       - name: Record migration status after final regression
         if: always()
         shell: bash
