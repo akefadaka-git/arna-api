@@ -35,6 +35,24 @@ final class ApplicationAccessMatrixTest extends TestCase
     }
 
     #[Test]
+    public function application_group_routes_keep_feature_permissions_explicit(): void
+    {
+        $cases = [
+            ['GET', '/api/governance/bodies', 'auth.permission:permission,governance.view'],
+            ['GET', '/api/finance/documents', 'auth.permission:permission,finance.document.view'],
+        ];
+
+        foreach ($cases as [$method, $uri, $requiredMiddleware]) {
+            $route = Route::getRoutes()->match(Request::create($uri, $method));
+            self::assertContains(
+                $requiredMiddleware,
+                $route->gatherMiddleware(),
+                sprintf('%s %s must distinguish its feature permission from the application gate', $method, $uri),
+            );
+        }
+    }
+
+    #[Test]
     public function an_admin_module_is_authorized_by_its_page_permission_without_full_admin_application_access(): void
     {
         $cases = [
