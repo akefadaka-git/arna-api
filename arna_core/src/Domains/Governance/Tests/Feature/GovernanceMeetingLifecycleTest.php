@@ -60,6 +60,7 @@ final class GovernanceMeetingLifecycleTest extends TestCase
             $this->actor->permissions()->attach($appPermission->id, ['assigned_at' => now()]);
         }
         $this->grantApplicationAccess($this->actor, 'governance');
+        $this->grantApplicationAccess($this->actor, 'governance');
 
         $permission = Permission::create([
             'slug' => 'governance.meeting.manage',
@@ -102,6 +103,7 @@ final class GovernanceMeetingLifecycleTest extends TestCase
         if (! $this->unprivileged->permissions()->whereKey($appPermission->id)->exists()) {
             $this->unprivileged->permissions()->attach($appPermission->id, ['assigned_at' => now()]);
         }
+        $this->grantApplicationAccess($this->unprivileged, 'governance');
         $this->grantApplicationAccess($this->unprivileged, 'governance');
 
         $body = GovernanceBody::create([
