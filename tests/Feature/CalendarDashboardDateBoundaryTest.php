@@ -2,23 +2,23 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Carbon;
-use Illuminate\\Support\\Facades\\Config;
-use Laravel\\Sanctum\\Sanctum;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Calendar\\Services\\CalendarTaskDeadlineAdapter;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantMembership;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\RequestTenantResolver;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantContextService;
-use MaaleArna\\Arna\\Core\\Domains\\Task\\Services\\TaskService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Config;
+use Laravel\Sanctum\Sanctum;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Calendar\Services\CalendarTaskDeadlineAdapter;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
+use MaaleArna\Arna\Core\Tenancy\Services\RequestTenantResolver;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Domains\Task\Services\TaskService;
 use Mockery;
-use Tests\\TestCase;
+use Tests\TestCase;
 
 final class CalendarDashboardDateBoundaryTest extends TestCase
 {
