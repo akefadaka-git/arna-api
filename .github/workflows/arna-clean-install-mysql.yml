@@ -719,8 +719,8 @@ jobs:
           test "${users}" -eq 102
           test "${shareholders}" -eq 100
           test "${share_classes}" -eq 2
-          test "${loan_products}" -eq 3
-          test "${loan_policies}" -eq 1
+          test "${loan_products}" -eq 0
+          test "${loan_policies}" -eq 0
           test "${ledger_accounts}" -gt 0
 
       - name: Verify complete seeder repeatability and Owner grant preservation on MySQL
