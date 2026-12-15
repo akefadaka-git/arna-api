@@ -251,6 +251,7 @@ Route::name('api.wallets.')->group(static function (): void {
     // steers the query.
     // =========================================================================
     Route::get('/me', [MyWalletController::class, 'show'])
+        ->middleware('auth.application:portal')
         ->name('me');
 
     // =========================================================================

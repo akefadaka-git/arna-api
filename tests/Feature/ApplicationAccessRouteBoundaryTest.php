@@ -36,7 +36,7 @@ final class ApplicationAccessRouteBoundaryTest extends TestCase
         ]);
     }
 
-    private function grantApplicationAccess(User $user, PlatformApplication $application, string $slug = 'app.finance.access'): void
+    private function grantFinanceApplicationAccess(User $user, PlatformApplication $application, string $slug = 'app.finance.access'): void
     {
         $permission = Permission::query()->create([
             'name_am' => 'የመተግበሪያ መዳረሻ',
@@ -71,7 +71,7 @@ final class ApplicationAccessRouteBoundaryTest extends TestCase
             'is_active' => true,
         ]);
         $user = User::factory()->create(['is_active' => true]);
-        $this->grantApplicationAccess($user, $adminApplication, 'app.admin.access');
+        $this->grantFinanceApplicationAccess($user, $adminApplication, 'app.admin.access');
         Sanctum::actingAs($user);
         $this->registerFinanceBoundaryRoute();
 
@@ -84,7 +84,7 @@ final class ApplicationAccessRouteBoundaryTest extends TestCase
     {
         $application = $this->financeApplication();
         $user = User::factory()->create(['is_active' => true]);
-        $this->grantApplicationAccess($user, $application);
+        $this->grantFinanceApplicationAccess($user, $application);
         Sanctum::actingAs($user);
         $this->registerFinanceBoundaryRoute();
 

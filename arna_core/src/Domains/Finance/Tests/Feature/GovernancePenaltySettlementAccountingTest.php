@@ -95,6 +95,10 @@ final class GovernancePenaltySettlementAccountingTest extends TestCase
         $maker=User::factory()->create();
         $checker=User::factory()->create();
         $executor=User::factory()->create();
+        foreach ([$maker, $checker, $executor] as $actor) {
+            $this->grantApplicationAccess($actor, 'finance');
+            $this->grantApplicationAccess($actor, 'governance');
+        }
         $entity=LegalEntity::query()->create(['tenant_id'=>$tenant->id,'code'=>'GOV-FIN','name_en'=>'Governance Finance','base_currency'=>'ETB','status'=>'active']);
         AccountingPeriod::query()->create(['tenant_id'=>$tenant->id,'legal_entity_id'=>$entity->id,'code'=>'FY-TEST','starts_on'=>today()->subYear()->toDateString(),'ends_on'=>today()->addYear()->toDateString(),'status'=>'open']);
 

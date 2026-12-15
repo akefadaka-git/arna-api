@@ -26,8 +26,8 @@ final class ArnaBaselineSeederTest extends TestCase
 
         // This integration test can run after other MySQL feature tests have
         // inserted independent loan products or policies. Capture the baseline
-        // and assert that the production initializer adds exactly its catalogue
-        // rows without deleting or overwriting those existing records.
+        // and assert that initialization adds its catalogue without overwriting
+        // existing product or policy records.
         $existingNonCatalogueLoanProductCount = DB::table('loan_products')
             ->whereNotIn('code', LoanProductsSeeder::PRODUCT_CODES)
             ->count();
@@ -54,14 +54,13 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertSame(1, DB::table('finance_entity_profiles')->where('profile_status', 'setup_required')->where('tax_profile_status', 'unconfigured')->where('approval_status', 'pending')->count());
         $this->assertSame(0, DB::table('journal_entries')->count(), 'First-install bootstrap must not create opening balances or journals.');
         $this->assertSame(0, DB::table('journal_lines')->count(), 'First-install bootstrap must not create journal lines.');
-
-        $expectedLoanProductCount = $existingNonCatalogueLoanProductCount
-            + (Tenant::query()->count() * count(LoanProductsSeeder::PRODUCT_CODES));
         $this->assertSame(102, DB::table('users')->count());
         $this->assertSame(100, DB::table('shareholders')->count());
         $this->assertGreaterThan(0, DB::table('corporate_site_pages')->where('status', 'draft')->count());
         $this->assertSame(0, DB::table('corporate_site_pages')->where('status', 'published')->count());
         $this->assertSame(2, DB::table('share_classes')->count());
+        $expectedLoanProductCount = $existingNonCatalogueLoanProductCount
+            + (Tenant::query()->count() * count(LoanProductsSeeder::PRODUCT_CODES));
         $this->assertSame($expectedLoanProductCount, DB::table('loan_products')->count());
         $this->assertSame($expectedLoanRulesPolicyCount, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
         $this->assertGreaterThan(0, DB::table('ledger_accounts')->count());
@@ -90,12 +89,124 @@ final class ArnaBaselineSeederTest extends TestCase
 
         $tenant = Tenant::query()->firstOrFail();
 
+        // Seed a stale Core permission to prove the Core role matrix is
+        // authoritative, while non-Core domain permissions remain owned
+        // by their respective composite-sync seeders.
+        $shareholderRole = Role::query()->where('slug', 'shareholder')->firstOrFail();
+        $fileUploadPermissionId = DB::table('permissions')->where('slug', 'file.upload')->value('id');
+        $this->assertNotNull($fileUploadPermissionId);
+        DB::table('role_has_permissions')->insertOrIgnore([
+            'role_id' => $shareholderRole->id,
+            'permission_id' => $fileUploadPermissionId,
+            'assigned_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         // Re-run the broad platform role grant seeder after proxy permissions
         // exist. The super-admin wildcard must not silently acquire any
         // proxy identity, verification, review, approval, rejection or audit
         // authority; those require explicit role-spec entries.
         $superAdminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
         $this->runSeeder(RolePermissionSeeder::class);
+
+        $roleGrants = static fn (string $roleSlug): array => DB::table('role_has_permissions')
+            ->join('roles', 'roles.id', '=', 'role_has_permissions.role_id')
+            ->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
+            ->where('roles.slug', $roleSlug)
+            ->pluck('permissions.slug')
+            ->all();
+
+        foreach (['president', 'ceo', 'tenant_admin'] as $roleSlug) {
+            $grants = $roleGrants($roleSlug);
+            foreach ([
+                'app.app.access',
+                'app.launcher.access',
+                'app.portal.access',
+                'app.calendar.access',
+                'app.governance.access',
+                'app.finance.access',
+                'app.admin.access',
+                'app.hr.access',
+                'app.arna.access',
+            ] as $applicationPermission) {
+                $this->assertContains($applicationPermission, $grants, "{$roleSlug} must retain {$applicationPermission}.");
+            }
+        }
+
+        $boardGrants = $roleGrants('board');
+        foreach ([
+            'app.app.access',
+            'app.launcher.access',
+            'app.portal.access',
+            'app.calendar.access',
+            'app.governance.access',
+            'app.finance.access',
+        ] as $applicationPermission) {
+            $this->assertContains($applicationPermission, $boardGrants, "Board must retain {$applicationPermission}.");
+        }
+        foreach (['app.admin.access', 'app.hr.access', 'app.arna.access'] as $restrictedPermission) {
+            $this->assertNotContains($restrictedPermission, $boardGrants, "Board must not receive {$restrictedPermission}.");
+        }
+
+        foreach (['file.list', 'file.view', 'file.download'] as $tenantWideFilePermission) {
+            $this->assertNotContains($tenantWideFilePermission, $boardGrants, 'Board must not enumerate or read arbitrary tenant files.');
+        }
+        foreach (['documents.view', 'documents.review', 'documents.approve', 'documents.sign'] as $documentPermission) {
+            $this->assertContains($documentPermission, $boardGrants, 'Board retains its explicitly governed document workflow permissions.');
+        }
+
+        $financeManagerGrants = $roleGrants('finance_manager');
+        $this->assertContains('app.finance.access', $financeManagerGrants);
+        $this->assertContains('finance.journal.post', $financeManagerGrants);
+        $this->assertContains('finance.report.view', $financeManagerGrants);
+
+        $cashierGrants = $roleGrants('cashier');
+        $this->assertContains('app.finance.access', $cashierGrants);
+        $this->assertContains('finance.governance_settlement.execute', $cashierGrants);
+        $this->assertNotContains('finance.journal.post', $cashierGrants);
+        $this->assertNotContains('finance.report.view', $cashierGrants);
+
+        $shareholderGrants = $roleGrants('shareholder');
+        $this->assertContains('app.portal.access', $shareholderGrants);
+        $this->assertContains('app.governance.access', $shareholderGrants);
+        $this->assertNotContains('app.finance.access', $shareholderGrants);
+        $this->assertNotContains('app.admin.access', $shareholderGrants);
+        $this->assertNotContains('app.hr.access', $shareholderGrants);
+        $this->assertNotContains('app.arna.access', $shareholderGrants);
+        foreach (['file.list', 'file.view', 'file.download'] as $tenantWideFilePermission) {
+            $this->assertNotContains($tenantWideFilePermission, $shareholderGrants);
+        }
+        $this->assertSame(
+            0,
+            DB::table('role_has_permissions')
+                ->where('role_id', $shareholderRole->id)
+                ->where('permission_id', $fileUploadPermissionId)
+                ->count(),
+            'The Core role matrix must remove stale Core grants outside the shareholder specification.',
+        );
+
+        foreach ([
+            'shareholder.view_own',
+            'wallet.view_own',
+            'wallet.statement.view_own',
+            'loan.view_own',
+            'loan.statement.view_own',
+            'governance.body.view',
+            'app.governance.access',
+        ] as $domainPermissionSlug) {
+            $permissionId = DB::table('permissions')->where('slug', $domainPermissionSlug)->value('id');
+            $this->assertNotNull($permissionId, "Expected domain permission {$domainPermissionSlug} to be seeded.");
+            $this->assertSame(
+                1,
+                DB::table('role_has_permissions')
+                    ->where('role_id', $shareholderRole->id)
+                    ->where('permission_id', $permissionId)
+                    ->count(),
+                "The Core role seeder must preserve {$domainPermissionSlug}.",
+            );
+        }
+
         $proxyPermissionIds = DB::table('permissions')
             ->where('slug', 'like', 'governance.proxy.%')
             ->pluck('id');
@@ -171,7 +282,7 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertSame(0, DB::table('loan_products')->whereNull('product_rules_policy_version_id')->count());
         $productSnapshot = $this->tableSnapshot('loan_products');
         $policySnapshot = $this->tableSnapshot('versioned_policies');
-        $this->assertSame($expectedLoanRulesPolicyCount, DB::table('versioned_policies')
+        $this->assertSame(1, DB::table('versioned_policies')
             ->where('policy_type', 'loan_product_rules')->count());
 
         // Subsequent runs must be idempotent: neither seeder may mutate

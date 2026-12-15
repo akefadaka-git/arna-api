@@ -119,6 +119,7 @@ return [
             'api',
             'auth:sanctum',
             'tenant.membership',
+            'auth.application:governance',
         ],
     ],
 

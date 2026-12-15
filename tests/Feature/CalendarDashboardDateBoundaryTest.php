@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Config;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
@@ -33,21 +34,43 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
 
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $actor = User::factory()->create(['is_active' => true]);
+        $calendarApplication = PlatformApplication::query()->firstOrCreate(
+            ['slug' => 'calendar'],
+            [
+                'name_am' => 'ቀን መቁጠሪያ',
+                'name_en' => 'Calendar',
+                'domain' => 'calendar.example.test',
+                'is_active' => true,
+            ],
+        );
         $actor->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
 
-        foreach (['calendar.view', 'task.view', 'task.create', 'organization.unit.view'] as $slug) {
-            $permission = Permission::query()->create([
-                'name_en' => $slug,
-                'slug' => $slug,
-                'category' => 'calendar',
-                'scope' => 'tenant',
-                'tenant_id' => $tenant->id,
-                'is_active' => true,
-                'is_system' => false,
-            ]);
-            $actor->permissions()->attach($permission->id, [
-                'assigned_at' => now(),
-                'assigned_by' => $actor->id,
+        foreach (['app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'organization.unit.view'] as $slug) {
+            $isApplicationPermission = $slug === 'app.calendar.access';
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug],
+                [
+                    'name_en' => $slug,
+                    'category' => $isApplicationPermission ? 'app_access' : 'calendar',
+                    'scope' => $isApplicationPermission ? 'application' : 'tenant',
+                    'tenant_id' => $isApplicationPermission ? null : $tenant->id,
+                    'is_active' => true,
+                    'is_system' => false,
+                ],
+            );
+            if ($isApplicationPermission) {
+                $permission->forceFill([
+                    'category' => 'app_access',
+                    'scope' => 'application',
+                    'application_id' => $calendarApplication->id,
+                    'tenant_id' => null,
+                ])->save();
+            }
+            $actor->permissions()->syncWithoutDetaching([
+                $permission->id => [
+                    'assigned_at' => now(),
+                    'assigned_by' => $actor->id,
+                ],
             ]);
         }
         // Permission cache keys are user/tenant scoped; RefreshDatabase can reuse IDs
@@ -55,7 +78,7 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         app(AuthorizationService::class)->clearUserCache($actor);
         // RefreshDatabase can reuse primary keys after another test cleared the
         // per-user registry; forget this fixture's exact permission cache keys too.
-        foreach (['calendar.view', 'task.view', 'task.create', 'organization.unit.view'] as $slug) {
+        foreach (['app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'organization.unit.view'] as $slug) {
             Cache::store()->forget(sprintf(
                 'auth:permission:%d:%s:%s:null',
                 $actor->id,

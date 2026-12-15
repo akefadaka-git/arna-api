@@ -136,7 +136,6 @@ final class TenantIntegrationOperationsTest extends TestCase
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true]);
         $user->tenants()->attach($tenant->id);
-        $this->grant($user, 'app.admin.access');
         $this->grant($user, 'integration.webhook.view');
         $this->grant($user, 'integration.delivery.view');
 
@@ -176,7 +175,6 @@ final class TenantIntegrationOperationsTest extends TestCase
         $tenantB = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true]);
         $user->tenants()->attach([$tenantA->id, $tenantB->id]);
-        $this->grant($user, 'app.admin.access');
         foreach (['integration.connection.view', 'integration.connection.manage', 'integration.webhook.view',
             'integration.webhook.manage', 'integration.delivery.view', 'integration.delivery.retry'] as $slug) {
             $this->grant($user, $slug);

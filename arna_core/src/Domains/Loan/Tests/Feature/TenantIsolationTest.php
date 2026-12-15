@@ -185,6 +185,21 @@ final class TenantIsolationTest extends TestCase
             $this->createLoanPermission($slug, $slug);
         }
         $this->admin->load('permissions');
+        $portalPermission = Permission::firstOrCreate(
+            ['slug' => 'app.portal.access'],
+            [
+                'name_en' => 'Access Portal',
+                'category' => 'app_access',
+                'scope' => 'application',
+                'tenant_id' => null,
+                'application_id' => null,
+                'is_active' => true,
+                'is_system' => false,
+            ],
+        );
+        $this->admin->permissions()->attach($portalPermission->id, ['assigned_at' => now()]);
+        $this->grantApplicationAccess($this->admin, 'portal');
+
 
         // ---------------------------------------------------------------------
         // Policies and products — one per tenant.

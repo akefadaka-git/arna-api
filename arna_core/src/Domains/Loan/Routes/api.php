@@ -50,6 +50,7 @@ Route::name('api.loans.')->group(function (): void {
     // route middleware.
     // =========================================================================
     Route::get('me', [MyLoanController::class, 'index'])
+        ->middleware('auth.application:portal')
         ->name('me');
 
     // =========================================================================

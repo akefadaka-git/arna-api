@@ -35,10 +35,10 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
     public function test_source_snapshot_routes_use_dedicated_least_privilege_permissions(): void
     {
         $routes = [
-            'api.governance.elections.shareholder-source-snapshots.index' => 'auth.permission:governance.election.register.view',
-            'api.governance.elections.shareholder-source-snapshots.store' => 'auth.permission:governance.election.register.prepare',
-            'api.governance.elections.shareholder-source-snapshots.show' => 'auth.permission:governance.election.register.view',
-            'api.governance.elections.shareholder-source-snapshots.reconcile' => 'auth.permission:governance.election.register.reconcile',
+            'api.governance.elections.shareholder-source-snapshots.index' => 'auth.permission:permission,governance.election.register.view',
+            'api.governance.elections.shareholder-source-snapshots.store' => 'auth.permission:permission,governance.election.register.prepare',
+            'api.governance.elections.shareholder-source-snapshots.show' => 'auth.permission:permission,governance.election.register.view',
+            'api.governance.elections.shareholder-source-snapshots.reconcile' => 'auth.permission:permission,governance.election.register.reconcile',
         ];
 
         foreach ($routes as $name => $permission) {

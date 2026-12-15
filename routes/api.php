@@ -689,6 +689,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     // -------------------------------------------------------------------------
 
     Route::get('/launcher', [ApplicationController::class, 'index'])
+        ->middleware('auth.application:launcher')
         ->name('api.launcher');
 
     // Central notification inbox: active tenant membership is enforced by
@@ -914,7 +915,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 
 // Admin audit and security investigation — read-only audit trail plus
 // explicitly audited security-event resolution. All reads and writes are tenant-bound.
-Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access', 'tenant.membership'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])
     ->prefix('admin')
     ->name('api.admin.audit-security.')
     ->group(static function (): void {
@@ -957,71 +958,71 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 });
 
 // Calendar — authenticated tenant members with explicit Calendar capabilities.
-Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])->group(static function (): void {
-    // Calendar — tenant membership plus explicit Calendar capability checks.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.application:calendar'])->group(static function (): void {
+    // Calendar — application access plus explicit Calendar capability checks.
     Route::prefix('/calendar')->name('api.calendar.')->group(static function (): void {
         $controller = \MaaleArna\Arna\Core\Calendar\Http\Controllers\CalendarController::class;
 
         Route::get('/dashboard', [$controller, 'dashboard'])
-            ->middleware('auth.permission:calendar.view')->name('dashboard');
+            ->middleware('auth.permission:permission,calendar.view')->name('dashboard');
         Route::get('/calendars', [$controller, 'calendars'])
-            ->middleware('auth.permission:calendar.view')->name('calendars.index');
+            ->middleware('auth.permission:permission,calendar.view')->name('calendars.index');
         Route::post('/calendars', [$controller, 'storeCalendar'])
-            ->middleware('auth.permission:calendar.create')->name('calendars.store');
+            ->middleware('auth.permission:permission,calendar.create')->name('calendars.store');
         Route::patch('/calendars/{id}', [$controller, 'updateCalendar'])
-            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('calendars.update');
+            ->whereUuid('id')->middleware('auth.permission:permission,calendar.update')->name('calendars.update');
         Route::get('/events', [$controller, 'events'])
-            ->middleware('auth.permission:calendar.view')->name('events.index');
+            ->middleware('auth.permission:permission,calendar.view')->name('events.index');
         Route::post('/events', [$controller, 'storeEvent'])
-            ->middleware('auth.permission:calendar.create')->name('events.store');
+            ->middleware('auth.permission:permission,calendar.create')->name('events.store');
         Route::patch('/events/{id}', [$controller, 'updateEvent'])
-            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('events.update');
+            ->whereUuid('id')->middleware('auth.permission:permission,calendar.update')->name('events.update');
         Route::post('/events/{eventId}/response', [$controller, 'respond'])
-            ->whereUuid('eventId')->middleware('auth.permission:calendar.view')->name('events.respond');
+            ->whereUuid('eventId')->middleware('auth.permission:permission,calendar.view')->name('events.respond');
         Route::get('/events/{eventId}/occurrences', [$controller, 'occurrences'])
-            ->whereUuid('eventId')->middleware('auth.permission:calendar.view')->name('events.occurrences');
+            ->whereUuid('eventId')->middleware('auth.permission:permission,calendar.view')->name('events.occurrences');
         Route::post('/events/{eventId}/occurrences/cancel', [$controller, 'cancelOccurrence'])
-            ->whereUuid('eventId')->middleware('auth.permission:calendar.update')->name('events.occurrences.cancel');
+            ->whereUuid('eventId')->middleware('auth.permission:permission,calendar.update')->name('events.occurrences.cancel');
         Route::post('/events/{eventId}/occurrences/move', [$controller, 'moveOccurrence'])
-            ->whereUuid('eventId')->middleware('auth.permission:calendar.update')->name('events.occurrences.move');
+            ->whereUuid('eventId')->middleware('auth.permission:permission,calendar.update')->name('events.occurrences.move');
         Route::get('/appointments', [$controller, 'appointments'])
-            ->middleware('auth.permission:calendar.view')->name('appointments.index');
+            ->middleware('auth.permission:permission,calendar.view')->name('appointments.index');
         Route::post('/appointments/availability', [$controller, 'appointmentAvailability'])
-            ->middleware('auth.permission:calendar.view')->name('appointments.availability');
+            ->middleware('auth.permission:permission,calendar.view')->name('appointments.availability');
         Route::post('/appointments', [$controller, 'bookAppointment'])
-            ->middleware('auth.permission:calendar.create')->name('appointments.store');
+            ->middleware('auth.permission:permission,calendar.create')->name('appointments.store');
         Route::post('/appointments/{id}/confirm', [$controller, 'confirmAppointment'])
-            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('appointments.confirm');
+            ->whereUuid('id')->middleware('auth.permission:permission,calendar.update')->name('appointments.confirm');
         Route::post('/appointments/{id}/decline', [$controller, 'declineAppointment'])
-            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('appointments.decline');
+            ->whereUuid('id')->middleware('auth.permission:permission,calendar.update')->name('appointments.decline');
         Route::post('/appointments/{id}/cancel', [$controller, 'cancelAppointment'])
-            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('appointments.cancel');
+            ->whereUuid('id')->middleware('auth.permission:permission,calendar.update')->name('appointments.cancel');
         Route::get('/appointments/{id}/reschedule-proposals', [$controller, 'rescheduleProposals'])
-            ->whereUuid('id')->middleware('auth.permission:calendar.view')->name('appointments.reschedule-proposals.index');
+            ->whereUuid('id')->middleware('auth.permission:permission,calendar.view')->name('appointments.reschedule-proposals.index');
         Route::post('/appointments/{id}/reschedule-proposals', [$controller, 'createRescheduleProposal'])
-            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('appointments.reschedule-proposals.store');
+            ->whereUuid('id')->middleware('auth.permission:permission,calendar.update')->name('appointments.reschedule-proposals.store');
         Route::post('/appointments/{id}/reschedule-proposals/{proposalId}/accept', [$controller, 'acceptRescheduleProposal'])
-            ->whereUuid('id')->whereUuid('proposalId')->middleware('auth.permission:calendar.update')->name('appointments.reschedule-proposals.accept');
+            ->whereUuid('id')->whereUuid('proposalId')->middleware('auth.permission:permission,calendar.update')->name('appointments.reschedule-proposals.accept');
         Route::post('/appointments/{id}/reschedule-proposals/{proposalId}/decline', [$controller, 'declineRescheduleProposal'])
-            ->whereUuid('id')->whereUuid('proposalId')->middleware('auth.permission:calendar.update')->name('appointments.reschedule-proposals.decline');
+            ->whereUuid('id')->whereUuid('proposalId')->middleware('auth.permission:permission,calendar.update')->name('appointments.reschedule-proposals.decline');
         Route::post('/appointments/{id}/reschedule-proposals/{proposalId}/withdraw', [$controller, 'withdrawRescheduleProposal'])
-            ->whereUuid('id')->whereUuid('proposalId')->middleware('auth.permission:calendar.update')->name('appointments.reschedule-proposals.withdraw');
+            ->whereUuid('id')->whereUuid('proposalId')->middleware('auth.permission:permission,calendar.update')->name('appointments.reschedule-proposals.withdraw');
 
         Route::get('/resources', [$controller, 'resources'])
-            ->middleware('auth.permission:calendar.view')->name('resources.index');
+            ->middleware('auth.permission:permission,calendar.view')->name('resources.index');
         Route::post('/resources', [$controller, 'storeResource'])
-            ->middleware('auth.permission:calendar.create')->name('resources.store');
+            ->middleware('auth.permission:permission,calendar.create')->name('resources.store');
         Route::patch('/resources/{id}', [$controller, 'updateResource'])
-            ->whereUuid('id')->middleware('auth.permission:calendar.update')->name('resources.update');
+            ->whereUuid('id')->middleware('auth.permission:permission,calendar.update')->name('resources.update');
         Route::post('/reservations', [$controller, 'reserve'])
-            ->middleware('auth.permission:calendar.reserve')->name('reservations.store');
+            ->middleware('auth.permission:permission,calendar.reserve')->name('reservations.store');
     });
 });
 
 // ARNA platform administration — read-only foundation.
 // These endpoints are platform-scoped: they intentionally do not require a
 // tenant membership header and expose only aggregate/registry metadata.
-Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class])
     ->prefix('admin/platform')
     ->name('api.admin.platform.')
     ->group(static function (): void {
@@ -1112,7 +1113,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
     });
 
 // Tenant-scoped Administration monitoring and notification delivery operations.
-Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])
     ->prefix('admin/monitoring')
     ->name('api.admin.monitoring.')
     ->group(static function (): void {
@@ -1129,7 +1130,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::post('/alerts/{alertId}/resolve', [$controller, 'resolve'])->whereUuid('alertId')->middleware('auth.permission:monitoring-alert.manage')->name('alerts.resolve');
     });
 
-Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])
     ->prefix('admin/monitoring/notification-deliveries')
     ->name('api.admin.monitoring.notification-deliveries.')
     ->group(static function (): void {
@@ -1142,7 +1143,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 // separately persisted, authorized and audited against the resolved tenant.
 // Exact-SHA A4 contract: route tests cover tenant membership, section read/manage
 // permissions, retry idempotency, and server-resolved tenant isolation.
-Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access', 'tenant.membership'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])
     ->prefix('tenant/integrations/connections')
     ->name('api.tenant.integrations.connections.')
     ->group(static function (): void {
@@ -1163,7 +1164,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
 
 // Tenant-owned webhook catalogue and delivery history. Every handler resolves
 // tenant context server-side and scopes parent/child lookups to that tenant.
-Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access', 'tenant.membership'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])
     ->prefix('tenant/integrations')
     ->name('api.tenant.integrations.')
     ->group(static function (): void {

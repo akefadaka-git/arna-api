@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use Database\Seeders\Data\RolePermissionGrants;
+use Database\Seeders\Data\PermissionCatalogue;
+use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinancePermissionCatalogue;
+use MaaleArna\Arna\Core\Domains\Documents\Database\Seeders\DocumentsPermissionCatalogue;
 use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
 use Illuminate\Database\Seeder;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
@@ -45,6 +48,19 @@ final class RolePermissionSeeder extends Seeder
          * slugs the preceding seeder used.
          */
         $grants = RolePermissionGrants::MAP;
+        // This seeder owns the Core, Finance and Documents catalogues.
+        // Domain-specific catalogues (Governance, Shareholder, Wallet and Loan)
+        // remain owned by their dedicated role seeders and are preserved below.
+        $managedSlugs = array_fill_keys([
+            ...array_column(PermissionCatalogue::ROWS, 'slug'),
+            ...array_column(FinancePermissionCatalogue::ROWS, 'slug'),
+            ...array_column(DocumentsPermissionCatalogue::ROWS, 'slug'),
+        ], true);
+        $permissions = array_intersect_key($permissions, $managedSlugs);
+        $managedPermissionIds = array_values(array_map(
+            static fn (Permission $permission): int => (int) $permission->id,
+            array_values($permissions)
+        ));
 
         foreach ($grants as $roleSlug => $grantSpec) {
             /*
@@ -78,7 +94,18 @@ final class RolePermissionSeeder extends Seeder
                 ));
             }
 
-            $roles[$roleSlug]->permissions()->syncWithoutDetaching($permissionIds);
+            // Reconcile this seeder's catalogue exactly while preserving every permission
+            // owned by separate domain seeders (Governance, Shareholder, Wallet, Loan, etc.).
+            $preservedPermissionIds = $roles[$roleSlug]->permissions()
+                ->whereNotIn('permissions.id', $managedPermissionIds)
+                ->pluck('permissions.id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            $roles[$roleSlug]->syncPermissions(array_values(array_unique([
+                ...$preservedPermissionIds,
+                ...$permissionIds,
+            ])));
         }
     }
 
@@ -89,8 +116,8 @@ final class RolePermissionSeeder extends Seeder
      * §"The grant-spec resolution" for their semantics.
      *
      * The wildcard form ('*') short-circuits — if present anywhere in
-     * the spec, the spec resolves to every permission id and the
-     * other entries are ignored. This matches the source method
+     * the spec, the spec resolves to every permission id in this seeder's managed
+     * catalogue and the other entries are ignored. This matches the source method
      * exactly.
      *
      * The remaining forms are unioned and deduplicated. The return
@@ -212,10 +239,16 @@ final class RolePermissionSeeder extends Seeder
         }
 
         /*
-         * Query the permissions and key them by slug. Same shape
-         * PermissionSeeder::seed() returns.
+         * Query only the permission slugs owned by this seeder's catalogue.
+         * Domain-owned permissions are intentionally excluded and preserved.
          */
+        $managedSlugs = [
+            ...array_column(PermissionCatalogue::ROWS, 'slug'),
+            ...array_column(FinancePermissionCatalogue::ROWS, 'slug'),
+            ...array_column(DocumentsPermissionCatalogue::ROWS, 'slug'),
+        ];
         $permissions = Permission::query()
+            ->whereIn('slug', $managedSlugs)
             ->get()
             ->keyBy('slug')
             ->all();
@@ -223,8 +256,7 @@ final class RolePermissionSeeder extends Seeder
         if ($permissions === []) {
             throw new RuntimeException(
                 'RolePermissionSeeder will not run against an empty '
-                . 'permission set: sync() would detach every '
-                . 'permission from every role. '
+                . 'owned permission catalogue: there is nothing safe to reconcile. '
                 . 'Run PermissionSeeder first, or invoke the seeder '
                 . 'through the ArnaCoreSeeder orchestrator, which '
                 . 'passes the permissions map explicitly.'

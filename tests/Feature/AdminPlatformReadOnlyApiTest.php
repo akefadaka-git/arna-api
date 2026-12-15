@@ -35,7 +35,7 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
         foreach ([$overview, $applications] as $route) {
             $middleware = $route->gatherMiddleware();
             $this->assertContains('auth:sanctum', $middleware);
-            $this->assertContains('auth.permission:app.admin.access', $middleware);
+            $this->assertNotContains('auth.permission:app.admin.access', $middleware);
             $this->assertNotContains('tenant.membership', $middleware);
         }
 
@@ -45,9 +45,8 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
 
     public function test_overview_returns_global_aggregates_without_a_tenant_header(): void
     {
-        // Shared MySQL integration runs can retain fixture rows from other
-        // suites. Capture the global aggregates first, then assert this test's
-        // exact deltas instead of assuming an empty platform database.
+        // Shared MySQL integration runs may retain fixture rows from other suites.
+        // Capture the global aggregates first, then assert this test's exact deltas.
         $baseline = [
             'users' => User::query()->count(),
             'active_users' => User::query()->where('is_active', true)->count(),
@@ -60,7 +59,6 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
         ];
 
         $user = User::factory()->create(['is_active' => true]);
-        $this->grant($user, 'app.admin.access');
         $this->grant($user, 'platform.overview.read');
 
         $tenant = Tenant::factory()->create(['is_active' => true]);
@@ -90,7 +88,7 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
             ->assertJsonPath('data.counts.applications', $baseline['applications'] + 1)
             ->assertJsonPath('data.counts.active_applications', $baseline['active_applications'] + 1)
             ->assertJsonPath('data.counts.active_memberships', $baseline['active_memberships'] + 1)
-            ->assertJsonPath('data.counts.permissions', $baseline['permissions'] + 2);
+            ->assertJsonPath('data.counts.permissions', $baseline['permissions'] + 1);
 
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
     }
@@ -98,7 +96,6 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
     public function test_application_registry_is_searchable_filterable_and_does_not_claim_host_health(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $this->grant($user, 'app.admin.access');
         $this->grant($user, 'platform.applications.read');
 
         PlatformApplication::query()->create([
@@ -138,7 +135,6 @@ final class AdminPlatformReadOnlyApiTest extends TestCase
     public function test_platform_endpoint_denies_users_without_the_specific_platform_permission(): void
     {
         $user = User::factory()->create(['is_active' => true]);
-        $this->grant($user, 'app.admin.access');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/admin/platform/overview')

@@ -38,7 +38,7 @@ final class AdminMonitoringApiContractTest extends TestCase
             $middleware = $route->gatherMiddleware();
             $this->assertContains('auth:sanctum', $middleware);
             $this->assertContains('tenant.membership', $middleware);
-            $this->assertContains('auth.permission:app.admin.access', $middleware);
+            $this->assertNotContains('auth.permission:app.admin.access', $middleware);
             $this->assertContains('auth.permission:' . $permission, $middleware);
         }
     }

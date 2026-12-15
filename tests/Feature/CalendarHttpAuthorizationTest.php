@@ -37,6 +37,22 @@ final class CalendarHttpAuthorizationTest extends TestCase
     {
         $user = User::factory()->create(['is_active' => true]);
         $user->tenants()->attach($tenant->id, ['status' => 'active']);
+        $applicationPermission = Permission::query()->firstOrCreate(
+            ['slug' => 'app.calendar.access'],
+            [
+                'name_en' => 'Access Calendar',
+                'category' => 'app_access',
+                'scope' => 'application',
+                'tenant_id' => null,
+                'is_active' => true,
+                'is_system' => false,
+            ],
+        );
+        $user->permissions()->attach($applicationPermission->id, [
+            'assigned_at' => now(),
+            'assigned_by' => $user->id,
+        ]);
+        $this->grantApplicationAccess($user, 'calendar');
         return $user;
     }
 
@@ -390,7 +406,6 @@ final class CalendarHttpAuthorizationTest extends TestCase
             ->postJson('/api/calendar/events/'.$event->id.'/response', ['response' => 'accepted'])
             ->assertNotFound();
     }
-
     public function test_calendar_dashboard_requires_calendar_view_permission(): void
     {
         $tenant = $this->tenant();

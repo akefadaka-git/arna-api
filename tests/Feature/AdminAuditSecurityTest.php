@@ -41,7 +41,6 @@ final class AdminAuditSecurityTest extends TestCase
 
     public function test_audit_log_search_is_tenant_scoped_and_read_only(): void
     {
-        $this->grant('app.admin.access', 'global');
         $this->grant('audit.view');
         $own = AuditLog::query()->create([
             'user_id' => $this->actor->id,
@@ -79,7 +78,6 @@ final class AdminAuditSecurityTest extends TestCase
 
     public function test_security_events_can_be_filtered_and_resolved_with_a_separate_audit_record(): void
     {
-        $this->grant('app.admin.access', 'global');
         $this->grant('security-event.view');
         $this->grant('security-event.resolve');
         $event = SecurityEvent::query()->create([
@@ -130,7 +128,6 @@ final class AdminAuditSecurityTest extends TestCase
 
     public function test_audit_and_security_endpoints_require_explicit_permissions(): void
     {
-        $this->grant('app.admin.access', 'global');
 
         $this->asTenantAdmin()->getJson('/api/admin/audit-logs')->assertForbidden();
         $this->asTenantAdmin()->getJson('/api/admin/security-events')->assertForbidden();

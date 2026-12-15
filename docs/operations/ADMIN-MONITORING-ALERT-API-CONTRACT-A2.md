@@ -18,7 +18,7 @@ The current notification inbox is not a delivery engine. No durable channel-deli
 
 ## 2. API contract
 
-All routes below are authenticated with Sanctum, password-change enforcement, active tenant membership, and the `app.admin.access` gate. Tenant identity is taken exclusively from the established tenant context; clients cannot supply a tenant ID to widen scope. Every query and mutation must constrain `tenant_id` to that context.
+All routes below are authenticated with Sanctum, password-change enforcement, active tenant membership, and their route-specific monitoring permissions. The Admin application gate is intentionally not a parent API requirement: a caller granted a specific monitoring module permission may use that module without receiving `app.admin.access`. Tenant identity is taken exclusively from the established tenant context; clients cannot supply a tenant ID to widen scope. Every query and mutation must constrain `tenant_id` to that context.
 
 ### 2.1 Read monitoring overview
 
@@ -110,7 +110,7 @@ Add tenant-scoped permission slugs (stable API authorization identifiers):
 | `monitoring-alert.manage` | Acknowledge and resolve alerts |
 | `notification.delivery.view` | Read tenant delivery and attempt history |
 
-The route-level `app.admin.access` gate remains an additional guard. Each route also requires its dedicated permission. No platform-global permission bypasses tenant context. Tests must prove denial without each permission, 401/403 distinctions, and tenant A cannot read, update, acknowledge, resolve, or enumerate tenant B records by guessed IDs or query filters.
+Each route requires its dedicated monitoring permission; no route relies on `app.admin.access` as a blanket prerequisite. No platform-global permission bypasses tenant context. Tests must prove denial without each permission, 401/403 distinctions, and tenant A cannot read, update, acknowledge, resolve, or enumerate tenant B records by guessed IDs or query filters.
 
 ## 4. Persistence design
 
