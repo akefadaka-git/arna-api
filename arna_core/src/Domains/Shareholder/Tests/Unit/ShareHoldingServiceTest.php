@@ -686,11 +686,20 @@ final class ShareHoldingServiceTest extends TestCase
 
             if ($pid === 0) {
                 try {
-                    // A forked process must discard the inherited PDO handle.
-                    \Illuminate\Support\Facades\DB::purge();
-                    $connectionId = \Illuminate\Support\Facades\DB::selectOne(
-                        'SELECT CONNECTION_ID() AS connection_id'
-                    )->connection_id;
+                    // Do not purge the inherited PDO: closing its duplicated
+                    // descriptor in the child can invalidate the parent's
+                    // still-open transaction on some PDO/MySQL builds.
+                    // Give the worker its own named connection and make it the
+                    // default only inside the child process.
+                    $workerConnectionConfig = config('database.connections.mysql');
+                    \\Illuminate\\Support\\Facades\\Config::set(
+                        'database.connections.mysql_worker',
+                        $workerConnectionConfig,
+                    );
+                    \\Illuminate\\Support\\Facades\\DB::setDefaultConnection('mysql_worker');
+                    $connectionId = \\Illuminate\\Support\\Facades\\DB::connection('mysql_worker')
+                        ->selectOne('SELECT CONNECTION_ID() AS connection_id')
+                        ->connection_id;
                     file_put_contents($readyPath, (string) $connectionId);
 
                     $workerHolding = ShareHolding::query()->findOrFail($holding->getKey());
