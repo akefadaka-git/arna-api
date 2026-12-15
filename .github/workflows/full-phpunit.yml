@@ -31,6 +31,7 @@ on:
     paths:
       - ".github/workflows/full-phpunit.yml"
       - ".github/workflows/arna-d08-task-management.yml"
+      - ".github/workflows/arna-api-exact-sha-verification.yml"
       - "arna_core/**"
       - "app/**"
       - "tests/**"
