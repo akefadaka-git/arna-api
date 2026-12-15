@@ -114,12 +114,13 @@ jobs:
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
           php artisan key:generate --force
 
-      - name: Run complete PHPUnit suite
+      - name: Run complete PHPUnit suite on isolated SQLite
         shell: bash
         run: |
           set -euo pipefail
-          php artisan migrate:fresh --force
-          php artisan test --stop-on-failure --display-errors --testdox \
+          # The full suite uses the same isolated SQLite configuration as the
+          # dedicated PHPUnit workflow. MySQL acceptance is run separately below.
+          DB_CONNECTION=sqlite DB_DATABASE=:memory: php artisan test --stop-on-failure --display-errors --testdox \
             --exclude-group=isolated-shareholder-migration \
             --exclude-group=isolated-finance-mysql \
             --log-junit="$RUNNER_TEMP/phpunit-full.xml" 2>&1 | tee "$RUNNER_TEMP/phpunit-full.log"
