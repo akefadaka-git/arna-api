@@ -367,12 +367,18 @@ final class LoanApprovalServiceTest extends TestCase
         // ------------------------------------------------------------------
         $loan = $this->makeLoanInState(LoanStatus::UnderReview);
 
-        DB::statement('PRAGMA foreign_keys = OFF');
+        $foreignKeyStatements = match (DB::connection()->getDriverName()) {
+            'sqlite' => ['PRAGMA foreign_keys = OFF', 'PRAGMA foreign_keys = ON'],
+            'mysql' => ['SET FOREIGN_KEY_CHECKS = 0', 'SET FOREIGN_KEY_CHECKS = 1'],
+            default => throw new LogicException('This integrity regression requires SQLite or MySQL.'),
+        };
+
+        DB::statement($foreignKeyStatements[0]);
         try {
             $loan->loan_product_id = 999999;
             $loan->save();
         } finally {
-            DB::statement('PRAGMA foreign_keys = ON');
+            DB::statement($foreignKeyStatements[1]);
         }
 
         $this->expectException(LogicException::class);
