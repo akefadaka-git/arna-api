@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('governance_election_voter_registers', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('tenant_id');
+            $table->unsignedBigInteger('election_id');
+            $table->unsignedBigInteger('source_snapshot_id');
+            $table->unsignedInteger('version');
+            $table->string('status', 24)->default('prepared');
+            $table->string('electorate_state', 32)->default('blocked_unverified');
+            $table->char('source_digest', 64);
+            $table->char('manifest_digest', 64);
+            $table->unsignedBigInteger('prepared_by');
+            $table->dateTime('prepared_at_utc', 6);
+            $table->unsignedBigInteger('reconciled_by')->nullable();
+            $table->dateTime('reconciled_at_utc', 6)->nullable();
+            $table->char('reconciled_source_digest', 64)->nullable();
+            $table->unsignedBigInteger('approved_by')->nullable();
+            $table->dateTime('approved_at_utc', 6)->nullable();
+            $table->unsignedBigInteger('frozen_by')->nullable();
+            $table->dateTime('frozen_at_utc', 6)->nullable();
+            $table->unsignedBigInteger('supersedes_register_id')->nullable();
+            $table->string('preparation_reason', 2000);
+            $table->timestamps();
+
+            $table->unique(['tenant_id', 'id'], 'ge_vreg_tenant_id_uq');
+            $table->unique(['tenant_id', 'election_id', 'version'], 'ge_vreg_version_uq');
+            $table->unique(['tenant_id', 'source_snapshot_id'], 'ge_vreg_snapshot_uq');
+            $table->foreign(['tenant_id', 'election_id'], 'ge_vreg_election_fk')
+                ->references(['tenant_id', 'id'])->on('governance_elections')->restrictOnDelete();
+            $table->foreign(['tenant_id', 'source_snapshot_id'], 'ge_vreg_snapshot_fk')
+                ->references(['tenant_id', 'id'])->on('governance_election_source_snapshots')->restrictOnDelete();
+            $table->foreign('prepared_by', 'ge_vreg_preparer_fk')->references('id')->on('users')->restrictOnDelete();
+            $table->foreign('reconciled_by', 'ge_vreg_reconciler_fk')->references('id')->on('users')->restrictOnDelete();
+            $table->foreign('approved_by', 'ge_vreg_approver_fk')->references('id')->on('users')->restrictOnDelete();
+            $table->foreign('frozen_by', 'ge_vreg_freezer_fk')->references('id')->on('users')->restrictOnDelete();
+            $table->foreign(['tenant_id', 'supersedes_register_id'], 'ge_vreg_supersedes_fk')
+                ->references(['tenant_id', 'id'])->on('governance_election_voter_registers')->restrictOnDelete();
+            $table->index(['tenant_id', 'election_id', 'status'], 'ge_vreg_status_idx');
+        });
+
+        Schema::create('governance_election_voter_register_events', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('tenant_id');
+            $table->unsignedBigInteger('election_id');
+            $table->unsignedBigInteger('voter_register_id');
+            $table->unsignedInteger('sequence');
+            $table->string('event_type', 32);
+            $table->string('from_status', 24)->nullable();
+            $table->string('to_status', 24);
+            $table->unsignedBigInteger('actor_user_id');
+            $table->string('reason', 2000);
+            $table->char('source_digest', 64);
+            $table->char('previous_event_digest', 64)->nullable();
+            $table->char('event_digest', 64);
+            $table->dateTime('occurred_at_utc', 6);
+            $table->unique(['tenant_id', 'voter_register_id', 'sequence'], 'ge_vreg_events_seq_uq');
+            $table->foreign(['tenant_id', 'election_id'], 'ge_vreg_events_election_fk')
+                ->references(['tenant_id', 'id'])->on('governance_elections')->restrictOnDelete();
+            $table->foreign(['tenant_id', 'voter_register_id'], 'ge_vreg_events_register_fk')
+                ->references(['tenant_id', 'id'])->on('governance_election_voter_registers')->restrictOnDelete();
+            $table->foreign('actor_user_id', 'ge_vreg_events_actor_fk')->references('id')->on('users')->restrictOnDelete();
+            $table->index(['tenant_id', 'voter_register_id', 'sequence'], 'ge_vreg_events_list_idx');
+        });
+
+        $this->installGuards();
+    }
+
+    private function installGuards(): void
+    {
+        $driver = DB::getDriverName();
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers FOR EACH ROW BEGIN IF OLD.status IN ('frozen', 'superseded') THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Frozen voter registers are immutable'; END IF; END");
+            DB::unprepared("CREATE TRIGGER ge_vreg_bd BEFORE DELETE ON governance_election_voter_registers FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Voter register records are append-only'");
+            DB::unprepared("CREATE TRIGGER ge_vreg_events_bu BEFORE UPDATE ON governance_election_voter_register_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Voter register events are append-only'");
+            DB::unprepared("CREATE TRIGGER ge_vreg_events_bd BEFORE DELETE ON governance_election_voter_register_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Voter register events are append-only'");
+            return;
+        }
+        if ($driver === 'sqlite') {
+            DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers WHEN OLD.status IN ('frozen', 'superseded') BEGIN SELECT RAISE(ABORT, 'Frozen voter registers are immutable'); END");
+            DB::unprepared("CREATE TRIGGER ge_vreg_bd BEFORE DELETE ON governance_election_voter_registers BEGIN SELECT RAISE(ABORT, 'Voter register records are append-only'); END");
+            DB::unprepared("CREATE TRIGGER ge_vreg_events_bu BEFORE UPDATE ON governance_election_voter_register_events BEGIN SELECT RAISE(ABORT, 'Voter register events are append-only'); END");
+            DB::unprepared("CREATE TRIGGER ge_vreg_events_bd BEFORE DELETE ON governance_election_voter_register_events BEGIN SELECT RAISE(ABORT, 'Voter register events are append-only'); END");
+            return;
+        }
+        if ($driver === 'pgsql') {
+            DB::unprepared("CREATE OR REPLACE FUNCTION ge_reject_voter_register_mutation() RETURNS trigger AS $function$ BEGIN IF TG_TABLE_NAME = 'governance_election_voter_registers' AND TG_OP = 'UPDATE' AND OLD.status NOT IN ('frozen', 'superseded') THEN RETURN NEW; END IF; RAISE EXCEPTION 'Voter register evidence is append-only or frozen'; END; $function$ LANGUAGE plpgsql");
+            DB::unprepared("CREATE TRIGGER ge_vreg_guard BEFORE UPDATE OR DELETE ON governance_election_voter_registers FOR EACH ROW EXECUTE FUNCTION ge_reject_voter_register_mutation()");
+            DB::unprepared("CREATE TRIGGER ge_vreg_events_guard BEFORE UPDATE OR DELETE ON governance_election_voter_register_events FOR EACH ROW EXECUTE FUNCTION ge_reject_voter_register_mutation()");
+            return;
+        }
+        throw new RuntimeException("Unsupported database driver for voter register integrity guards: {$driver}");
+    }
+
+    private function dropGuards(): void
+    {
+        $driver = DB::getDriverName();
+        if (in_array($driver, ['mysql', 'mariadb', 'sqlite'], true)) {
+            foreach (['ge_vreg_bu', 'ge_vreg_bd', 'ge_vreg_events_bu', 'ge_vreg_events_bd'] as $trigger) {
+                DB::unprepared("DROP TRIGGER IF EXISTS {$trigger}");
+            }
+            return;
+        }
+        if ($driver === 'pgsql') {
+            DB::unprepared('DROP TRIGGER IF EXISTS ge_vreg_guard ON governance_election_voter_registers');
+            DB::unprepared('DROP TRIGGER IF EXISTS ge_vreg_events_guard ON governance_election_voter_register_events');
+            DB::unprepared('DROP FUNCTION IF EXISTS ge_reject_voter_register_mutation()');
+        }
+    }
+
+    public function down(): void
+    {
+        $this->dropGuards();
+        Schema::dropIfExists('governance_election_voter_register_events');
+        Schema::dropIfExists('governance_election_voter_registers');
+    }
+};
