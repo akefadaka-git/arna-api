@@ -85,6 +85,14 @@ final class RoleApplicationAccessMatrixTest extends TestCase
         }
         self::assertNotContains('*', $boardGrants);
 
+        foreach (['file.list', 'file.view', 'file.download'] as $tenantWideFilePermission) {
+            self::assertNotContains($tenantWideFilePermission, $boardGrants, 'Board must not enumerate or read arbitrary tenant files.');
+        }
+        $boardDocumentGrants = \\MaaleArna\\Arna\\Core\\Domains\\Documents\\Database\\Seeders\\DocumentsRolePermissionGrants::MAP['board'];
+        foreach (['documents.view', 'documents.review', 'documents.approve', 'documents.sign'] as $documentPermission) {
+            self::assertContains($documentPermission, $boardDocumentGrants, 'Board retains its explicitly governed document workflow capabilities.');
+        }
+
         foreach (['president', 'ceo', 'tenant_admin'] as $role) {
             $grants = RolePermissionGrants::MAP[$role];
             foreach ([
