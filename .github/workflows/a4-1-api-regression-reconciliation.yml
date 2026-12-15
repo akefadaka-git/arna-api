@@ -5,6 +5,7 @@ on:
     branches:
       - fix/mysql-shareholder-seed-test-isolation-2026-12-13
       - fix/a4-1-mysql-redo-capacity-2026-12-15
+      - fix/a4-1-logger-shareholding-concurrency-2026-12-15
 
 permissions:
   contents: read
