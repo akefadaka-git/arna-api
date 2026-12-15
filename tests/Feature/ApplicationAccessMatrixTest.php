@@ -38,7 +38,7 @@ final class ApplicationAccessMatrixTest extends TestCase
     public function application_group_routes_keep_feature_permissions_explicit(): void
     {
         $cases = [
-            ['GET', '/api/governance/bodies', 'auth.permission:permission,governance.view'],
+            ['GET', '/api/governance/bodies', 'auth.permission:permission,governance.body.view'],
             ['GET', '/api/finance/documents', 'auth.permission:permission,finance.document.view'],
         ];
 
