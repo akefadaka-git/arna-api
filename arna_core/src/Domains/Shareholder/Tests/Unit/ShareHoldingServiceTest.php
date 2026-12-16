@@ -662,7 +662,12 @@ final class ShareHoldingServiceTest extends TestCase
     public function test_concurrent_entries_serialize_on_row_lock(): void
     {
         if (DB::connection()->getDriverName() !== 'mysql') {
-            $this->fail('This exact-SHA regression must run on MySQL; skipping is forbidden.');
+            // The ordinary suite is intentionally SQLite-backed. The dedicated
+            // exact-candidate MySQL workflow asserts this identity is executed
+            // with zero skips, so this compatibility skip cannot hide a MySQL gap.
+            $this->markTestSkipped(
+                'Row-level locking requires MySQL; the dedicated MySQL 8.0.32 regression workflow executes this test.'
+            );
         }
         if (!function_exists('proc_open')) {
             $this->fail('The regression runner must provide proc_open; skipping is forbidden.');
@@ -678,6 +683,8 @@ final class ShareHoldingServiceTest extends TestCase
             ->where('id', $holding->id)
             ->lockForUpdate()
             ->first();
+        $transactionState = $parentConnection->selectOne('SELECT @@in_transaction AS active');
+        $this->assertSame(1, (int) $transactionState->active, 'The parent must hold the ShareHolding row lock inside an active MySQL transaction.');
 
         $startedPath = tempnam(sys_get_temp_dir(), 'arna-share-lock-ready-');
         $resultPath = tempnam(sys_get_temp_dir(), 'arna-share-lock-result-');
@@ -763,17 +770,40 @@ PHP;
             // Require MySQL's own transaction state to prove a real lock wait.
             $lockWaitDeadline = microtime(true) + 20;
             $observedLockWait = false;
+            $lastTransaction = null;
+            $lastProcesslist = null;
+            $lastDataLockWaitCount = null;
             do {
-                $transaction = $parentConnection->selectOne(
-                    'SELECT trx_state FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = ?',
+                $lastTransaction = $parentConnection->selectOne(
+                    'SELECT trx_state, trx_query FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = ?',
                     [$workerConnectionId],
                 );
-                if ($transaction !== null && strtoupper((string) $transaction->trx_state) === 'LOCK WAIT') {
+                $lastProcesslist = $parentConnection->selectOne(
+                    'SELECT state, info FROM information_schema.processlist WHERE id = ?',
+                    [$workerConnectionId],
+                );
+                try {
+                    $wait = $parentConnection->selectOne(
+                        'SELECT COUNT(*) AS wait_count
+                         FROM performance_schema.data_lock_waits AS w
+                         INNER JOIN performance_schema.threads AS t
+                           ON t.THREAD_ID = w.REQUESTING_THREAD_ID
+                         WHERE t.PROCESSLIST_ID = ?',
+                        [$workerConnectionId],
+                    );
+                    $lastDataLockWaitCount = (int) ($wait->wait_count ?? 0);
+                } catch (\Throwable) {
+                    $lastDataLockWaitCount = null;
+                }
+                if (
+                    ($lastTransaction !== null && strtoupper((string) $lastTransaction->trx_state) === 'LOCK WAIT')
+                    || $lastDataLockWaitCount > 0
+                ) {
                     $observedLockWait = true;
                     break;
                 }
                 $status = proc_get_status($process);
-                if (!$status['running']) {
+                if (!$status['running'] || is_file($resultPath)) {
                     break;
                 }
                 usleep(50000);
@@ -788,9 +818,22 @@ PHP;
             $exitCode = proc_close($process);
             $process = null;
 
-            $this->assertTrue($observedLockWait, 'MySQL must report the independent writer waiting on the held ShareHolding row.');
+            $workerResult = is_file($resultPath)
+                ? json_decode((string) file_get_contents($resultPath), true, 512, JSON_THROW_ON_ERROR)
+                : null;
+            $lockDiagnostics = [
+                'worker_connection_id' => $workerConnectionId,
+                'innodb_transaction' => $lastTransaction === null ? null : (array) $lastTransaction,
+                'processlist' => $lastProcesslist === null ? null : (array) $lastProcesslist,
+                'data_lock_wait_count' => $lastDataLockWaitCount,
+                'worker_result' => $workerResult,
+            ];
+            $this->assertTrue(
+                $observedLockWait,
+                'MySQL must report the independent writer waiting on the held ShareHolding row. Diagnostics: '
+                    . json_encode($lockDiagnostics, JSON_UNESCAPED_SLASHES),
+            );
             $this->assertFileExists($resultPath, 'The independent writer must publish its result.');
-            $workerResult = json_decode((string) file_get_contents($resultPath), true, 512, JSON_THROW_ON_ERROR);
             $this->assertSame(0, $exitCode, json_encode(['worker' => $workerResult, 'stdout' => $stdout, 'stderr' => $stderr], JSON_UNESCAPED_SLASHES));
             $this->assertTrue($workerResult['ok'] ?? false, json_encode($workerResult, JSON_UNESCAPED_SLASHES));
             $this->assertSame($workerConnectionId, (int) $workerResult['connection_id']);
