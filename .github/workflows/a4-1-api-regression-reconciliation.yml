@@ -575,7 +575,7 @@ jobs:
                       continue
                   reason = ""
                   for following in log_lines[index + 1:]:
-                      candidate = re.sub(r"\x1b\\[[0-9;]*m", "", following).strip()
+                      candidate = re.sub(r"\x1b\[[0-9;]*m", "", following).strip()
                       candidate = re.sub(r"^\S+Z\s*", "", candidate)
                       if candidate:
                           reason = candidate
