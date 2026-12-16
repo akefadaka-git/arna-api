@@ -52,13 +52,71 @@ final class GovernanceElectionCandidateController extends Controller
         return response()->json(['success' => true, 'data' => $window]);
     }
 
+    public function nominationFormContext(Request $request, int $election, GovernanceElectionCandidateService $service): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $service->nominationFormContext(
+            $this->tenantId(), $election, $this->actor($request),
+        )]);
+    }
+
+    public function searchNominationCandidates(Request $request, int $election, GovernanceElectionCandidateService $service): JsonResponse
+    {
+        $data = $request->validate(['q' => ['required', 'string', 'min:2', 'max:100']]);
+        return response()->json(['success' => true, 'data' => $service->searchNominationCandidates(
+            $this->tenantId(), $election, $this->actor($request), $data['q'],
+        )]);
+    }
+
+    public function searchNominationShareholders(Request $request, int $election, GovernanceElectionCandidateService $service): JsonResponse
+    {
+        $data = $request->validate(['q' => ['required', 'string', 'min:2', 'max:100']]);
+        return response()->json(['success' => true, 'data' => $service->searchNominationShareholders(
+            $this->tenantId(), $election, $this->actor($request), $data['q'],
+        )]);
+    }
+
     public function submitNomination(Request $request, int $election, GovernanceElectionCandidateService $service): JsonResponse
     {
         $data = $request->validate([
             'candidate_person_id' => ['required', 'integer', 'min:1'],
+            'nominator_shareholder_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'candidate_phone' => ['nullable', 'string', 'max:20'],
+            'candidate_address' => ['nullable', 'string', 'max:255'],
+            'education_level' => ['nullable', 'string', 'max:160'],
+            'work_experience' => ['nullable', 'string', 'max:5000'],
+            'candidate_signature' => ['sometimes', 'string', 'min:2', 'max:160'],
+            'candidate_signed_date' => ['sometimes', 'date_format:Y-m-d'],
+            'nominator_phone' => ['sometimes', 'string', 'max:20'],
+            'nominator_signature' => ['sometimes', 'string', 'min:2', 'max:160'],
+            'nominator_signed_date' => ['sometimes', 'date_format:Y-m-d'],
             'idempotency_key' => ['required', 'string', 'max:100'],
             'statement' => ['nullable', 'string', 'max:10000'],
         ]);
+        $formFields = ['candidate_signature', 'candidate_signed_date', 'nominator_phone', 'nominator_signature', 'nominator_signed_date'];
+        $hasFormFields = count(array_intersect($formFields, array_keys($request->all()))) > 0;
+        $legacySelfNomination = !$hasFormFields && !isset($data['nominator_shareholder_id']);
+        if (!$legacySelfNomination) {
+            $formData = $request->validate([
+                'candidate_signature' => ['required', 'string', 'min:2', 'max:160'],
+                'candidate_signed_date' => ['required', 'date_format:Y-m-d'],
+                'nominator_phone' => ['required', 'string', 'max:20'],
+                'nominator_signature' => ['required', 'string', 'min:2', 'max:160'],
+                'nominator_signed_date' => ['required', 'date_format:Y-m-d'],
+            ]);
+            $data = array_merge($data, $formData);
+        }
+
+        $form = $legacySelfNomination ? [] : [
+            'candidate_phone' => $data['candidate_phone'] ?? null,
+            'candidate_address' => $data['candidate_address'] ?? null,
+            'education_level' => $data['education_level'] ?? null,
+            'work_experience' => $data['work_experience'] ?? null,
+            'candidate_signature' => $data['candidate_signature'],
+            'candidate_signed_date' => $data['candidate_signed_date'],
+            'nominator_phone' => $data['nominator_phone'],
+            'nominator_signature' => $data['nominator_signature'],
+            'nominator_signed_date' => $data['nominator_signed_date'],
+        ];
         $submission = $service->submitNomination(
             $this->tenantId(),
             $election,
@@ -66,8 +124,27 @@ final class GovernanceElectionCandidateController extends Controller
             (int) $data['candidate_person_id'],
             $data['idempotency_key'],
             $data['statement'] ?? null,
+            isset($data['nominator_shareholder_id']) ? (int) $data['nominator_shareholder_id'] : null,
+            $form,
         );
         return response()->json(['success' => true, 'data' => $submission], 201);
+    }
+
+    public function updateCommitteeStatus(Request $request, int $election, int $submission, GovernanceElectionCandidateService $service): JsonResponse
+    {
+        $data = $request->validate([
+            'committee_status' => ['required', 'in:received,evidence_required,ineligible,approved_for_election'],
+            'committee_remarks' => ['nullable', 'string', 'max:4000'],
+            'committee_head_name' => ['required', 'string', 'min:2', 'max:160'],
+            'committee_signature' => ['required', 'string', 'min:2', 'max:160'],
+            'committee_signed_date' => ['required', 'date_format:Y-m-d'],
+        ]);
+        $result = $service->updateNominationCommitteeStatus(
+            $this->tenantId(), $election, $submission, $this->actor($request),
+            $data['committee_status'], $data['committee_remarks'] ?? null,
+            $data['committee_head_name'], $data['committee_signature'], $data['committee_signed_date'],
+        );
+        return response()->json(['success' => true, 'data' => $result]);
     }
 
     public function withdrawNomination(Request $request, int $election, int $submission, GovernanceElectionCandidateService $service): JsonResponse
