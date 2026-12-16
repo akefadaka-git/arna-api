@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Domains\Finance\Services;
 
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -116,8 +115,12 @@ final class HistoricalDividendLifecycleService
             ], true)) {
                 throw ValidationException::withMessages(['payment_method' => 'Choose a supported historical payment instrument.']);
             }
-            $paidDate = $paidOn === '' ? false : CarbonImmutable::createFromFormat('!Y-m-d', $paidOn);
-            if ($paidDate === false || $paidDate->format('Y-m-d') !== $paidOn || $paidDate->isAfter(today())) {
+            $paidDate = $paidOn === '' ? false : \\DateTimeImmutable::createFromFormat('!Y-m-d', $paidOn);
+            $dateErrors = \\DateTimeImmutable::getLastErrors();
+            if ($paidDate === false
+                || ($dateErrors !== false && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0))
+                || $paidDate->format('Y-m-d') !== $paidOn
+                || $paidOn > today()->toDateString()) {
                 throw ValidationException::withMessages(['paid_on' => 'The actual historical payment date must be a valid date and cannot be in the future.']);
             }
 
