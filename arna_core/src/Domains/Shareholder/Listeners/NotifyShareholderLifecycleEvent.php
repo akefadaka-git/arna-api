@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Domains\Shareholder\Listeners;
 
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
@@ -103,11 +104,15 @@ final class NotifyShareholderLifecycleEvent
                 ? []
                 : array_values(array_diff(array_keys($shareholder->getChanges()), ['updated_at']));
 
+            $request = request();
+            $correlationId = $request->header('X-Request-ID') ?: $request->header('X-Correlation-ID');
             $fingerprint = hash('sha256', json_encode([
                 'event' => $eventKey,
                 'tenant_id' => $tenantId,
                 'shareholder_id' => (int) $shareholder->getKey(),
-                'updated_at' => $shareholder->updated_at?->toISOString(),
+                'actor_id' => Auth::id(),
+                'correlation_id' => is_string($correlationId) ? $correlationId : null,
+                'updated_at' => $shareholder->updated_at?->format('Y-m-d H:i:s.u'),
                 'changed_fields' => $changedFields,
             ], JSON_THROW_ON_ERROR));
 
