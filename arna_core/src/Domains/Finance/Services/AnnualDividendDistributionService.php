@@ -468,8 +468,9 @@ final class AnnualDividendDistributionService
 
     /**
      * Independently approve a complete manual historical register. This records
-     * entitlement approval only; it deliberately creates no payable, cash
-     * settlement, reinvestment or GL journal.
+     * entitlement approval only; actual historical payments and approved
+     * adjustments are recorded separately by HistoricalDividendLifecycleService.
+     * It deliberately creates no current payable, reinvestment or GL journal.
      */
     public function approveHistoricalEntitlements(int $tenantId, int $distributionId, int $actorId): DividendDistribution
     {
