@@ -98,13 +98,15 @@ jobs:
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           tree = ET.parse("phpunit.xml")
-          values = {"DB_CONNECTION":"mysql","DB_HOST":"127.0.0.1","DB_PORT":"3306","DB_DATABASE":"arna_exact_candidate_regressions","DB_USERNAME":"root","DB_PASSWORD":"root"}
+          values = {"DB_CONNECTION":"mysql","DB_DATABASE":"arna_exact_candidate_regressions"}
           found = set()
-          for node in tree.getroot().iter("env"):
-              name = node.get("name")
-              if name in values:
-                  node.set("value", values[name]); node.set("force", "true"); found.add(name)
-          if found != set(values): raise SystemExit(f"Missing DB PHPUnit env declarations: {sorted(set(values)-found)}")
+          php = tree.getroot().find("php")
+          if php is None: raise SystemExit("phpunit.xml has no <php> environment section")
+          for name, value in values.items():
+              node = next((item for item in php.findall("env") if item.get("name") == name), None)
+              if node is None: node = ET.SubElement(php, "env", {"name": name})
+              node.set("value", value); node.set("force", "true"); found.add(name)
+          if found != set(values): raise SystemExit("Failed to configure MySQL PHPUnit environment")
           tree.write("phpunit.mysql.xml", encoding="utf-8", xml_declaration=True)
           PY
       - name: Run ShareHolding two-connection row-lock test
@@ -125,7 +127,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import glob,json,sys,xml.etree.ElementTree as ET
-          expected={"MaaleArna.Arna.Core.Domains.Shareholder.Tests.Unit.ShareHoldingServiceTest::test_concurrent_entries_serialize_on_row_lock","Tests.Feature.TenantIsolationTest::tenant_context_resolved_from_subdomain"}
+          expected={r"MaaleArna\Arna\Core\Domains\Shareholder\Tests\Unit\ShareHoldingServiceTest::test_concurrent_entries_serialize_on_row_lock",r"Tests\Feature\TenantIsolationTest::tenant_context_resolved_from_subdomain"}
           seen=set(); skipped=[]; failures=[]; errors=[]
           for path in glob.glob("build/*.junit.xml"):
               for case in ET.parse(path).getroot().iter("testcase"):
