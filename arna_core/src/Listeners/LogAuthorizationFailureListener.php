@@ -8,16 +8,8 @@ use Illuminate\Support\Facades\Log;
 use MaaleArna\Arna\Core\Events\AuthorizationFailureEvent;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 
-/**
- * LogAuthorizationFailureListener
- *
- * Listens for every AuthorizationFailureEvent emitted by the platform and
- * persists a corresponding entry in the `security_events` table via the
- * SecurityEventService.
- *
- * =============================================================================
- * Historical changes are recorded in Git.
- * @package MaaleArna\Arna\Core\Listeners
+/** Persists authorization-denial events through SecurityEventService.
+ * @package MaaleArna\\Arna\\Core\\Listeners
  * @version 1.0.1
  */
 final class LogAuthorizationFailureListener
