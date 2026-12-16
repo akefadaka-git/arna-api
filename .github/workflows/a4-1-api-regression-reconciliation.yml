@@ -444,23 +444,45 @@ jobs:
           : > "$log"
           : > "$db_log"
 
+          run_one_file() {
+            local file="$1"
+            local label
+            label="$(basename "${file%.php}")"
+            local report="$RUNNER_TEMP/a4-1-$A4_SHARD-$label.xml"
+            echo "isolated_test_file=$file report=$report"
+            php artisan migrate:fresh --force 2>&1 | tee -a "$RUNNER_TEMP/a4-1-$A4_SHARD-per-file-migrations.log" || return $?
+            timeout --signal=TERM --kill-after=20s "${A4_TEST_TIMEOUT_MINUTES}m" \
+              vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1-shard.xml" \
+                --debug --display-errors \
+                --exclude-group=isolated-shareholder-migration \
+                --exclude-group=isolated-finance-mysql \
+                --exclude-group=isolated-mysql-clean-install \
+                --log-junit="$report" "$file" || return $?
+          }
+
           run_shard() {
             if [ "$A4_SHARD" = "feature" ]; then
               mapfile -d '' -t files < <(
                 find tests/Feature -type f -name '*Test.php' \
                   ! -path 'tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php' \
+                  ! -name 'ArnaBaselineSeederTest.php' \
+                  ! -name 'DefaultSeederPrerequisiteTest.php' \
+                  ! -name 'ShareholderNumberReconciliationTest.php' \
+                  ! -name 'ShareholderSeedNumberInitializationTest.php' \
                   -print0 | sort -z
               )
               echo "feature_test_file_count=${#files[@]}"
               test "${#files[@]}" -gt 0 || return 2
-              timeout --signal=TERM --kill-after=20s "${A4_TEST_TIMEOUT_MINUTES}m" \
-                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1-shard.xml" \
-                  --debug --display-errors \
-                  --exclude-group=isolated-shareholder-migration \
-                  --exclude-group=isolated-finance-mysql \
-                  --exclude-group=isolated-mysql-clean-install \
-                  --log-junit="$RUNNER_TEMP/a4-1-$A4_SHARD.xml" \
-                  "${files[@]}"
+              for file in "${files[@]}"; do
+                run_one_file "$file" || return $?
+              done
+            elif [ "$A4_SHARD" = "finance" ] || [ "$A4_SHARD" = "wallet" ]; then
+              mapfile -d '' -t files < <(find "$A4_TEST_PATH" -type f -name '*Test.php' -print0 | sort -z)
+              echo "${A4_SHARD}_test_file_count=${#files[@]}"
+              test "${#files[@]}" -gt 0 || return 2
+              for file in "${files[@]}"; do
+                run_one_file "$file" || return $?
+              done
             else
               timeout --signal=TERM --kill-after=20s "${A4_TEST_TIMEOUT_MINUTES}m" \
                 vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1-shard.xml" \
@@ -504,50 +526,87 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import os, json, xml.etree.ElementTree as ET
+          import os, json, sys, xml.etree.ElementTree as ET
           temp = Path(os.environ["RUNNER_TEMP"])
-          report = temp / f"a4-1-{os.environ['A4_SHARD']}.xml"
+          shard = os.environ["A4_SHARD"]
+          report_paths = sorted(temp.glob(f"a4-1-{shard}*.xml"))
           lines = [
               f"requested_sha={os.environ['TARGET_SHA']}",
               f"checked_out_sha={os.popen('git rev-parse HEAD').read().strip()}",
-              f"shard={os.environ['A4_SHARD']}",
+              f"shard={shard}",
               f"database={os.environ['DB_DATABASE']}",
               f"test_path={os.environ['A4_TEST_PATH']}",
               f"test_timeout_minutes={os.environ['A4_TEST_TIMEOUT_MINUTES']}",
           ]
           phase_file = Path(os.environ["ARNA_TEST_DIAGNOSTIC_LOG"])
           phases = [json.loads(line) for line in phase_file.read_text().splitlines() if line.strip()] if phase_file.exists() else []
-          lines.append(f"phase_count={len(phases)}")
-          lines.append(f"last_phase={phases[-1]['phase'] if phases else 'none'}")
-          skipped, durations = [], []
-          if report.exists():
+          lines.extend([f"phase_count={len(phases)}", f"last_phase={phases[-1]['phase'] if phases else 'none'}"])
+          allowlist_path = Path(".github/a4-1-skip-allowlist.txt")
+          if not allowlist_path.is_file():
+              raise SystemExit(f"Missing mandatory skip allowlist: {allowlist_path}")
+          allowed = {}
+          for line_number, raw in enumerate(allowlist_path.read_text().splitlines(), 1):
+              line = raw.strip()
+              if not line or line.startswith("#"):
+                  continue
+              if "|" not in line:
+                  raise SystemExit(f"Malformed skip allowlist line {line_number}: expected Class::method|exact JUnit skip reason")
+              test_id, reason = (part.strip() for part in line.split("|", 1))
+              if not test_id or not reason or test_id in allowed:
+                  raise SystemExit(f"Invalid or duplicate skip allowlist entry on line {line_number}")
+              allowed[test_id] = reason
+          violations, seen, skipped, durations = [], set(), [], []
+          total_cases = total_failures = total_errors = total_skips = 0
+          if not report_paths:
+              violations.append("JUnit report missing")
+          for report in report_paths:
               try:
                   root = ET.parse(report).getroot()
-                  cases = list(root.iter("testcase"))
-                  failures = sum(len(c.findall("failure")) for c in cases)
-                  errors = sum(len(c.findall("error")) for c in cases)
-                  for case in cases:
-                      duration = float(case.attrib.get("time", "0") or 0)
-                      durations.append((duration, case.attrib.get("classname", "?"), case.attrib.get("name", "?")))
-                      for item in case.findall("skipped"):
-                          skipped.append(f"{case.attrib.get('classname','?')}::{case.attrib.get('name','?')} — {item.attrib.get('message') or (item.text or '').strip() or 'No reason emitted'}")
-                  lines.append(f"junit_status=valid cases={len(cases)} failures={failures} errors={errors} skipped={len(skipped)}")
-              except (ET.ParseError, OSError, ValueError) as exc:
-                  lines.append(f"junit_status=invalid error={type(exc).__name__}: {exc}")
-          else:
-              lines.append("junit_status=missing")
-          (temp / f"a4-1-{os.environ['A4_SHARD']}-skipped.txt").write_text("\n".join(skipped) + ("\n" if skipped else "No skipped tests.\n"))
+              except (ET.ParseError, OSError) as exc:
+                  violations.append(f"{report.name}: invalid JUnit ({type(exc).__name__}: {exc})")
+                  continue
+              cases = list(root.iter("testcase"))
+              failures = sum(len(case.findall("failure")) for case in cases)
+              errors = sum(len(case.findall("error")) for case in cases)
+              skips_in_report = sum(len(case.findall("skipped")) for case in cases)
+              total_cases += len(cases)
+              total_failures += failures
+              total_errors += errors
+              total_skips += skips_in_report
+              lines.append(f"{report.name}: valid cases={len(cases)} failures={failures} errors={errors} skipped={skips_in_report}")
+              for case in cases:
+                  durations.append((float(case.attrib.get("time", "0") or 0), case.attrib.get("classname", "?"), case.attrib.get("name", "?")))
+                  test_id = f"{case.attrib.get('classname','?')}::{case.attrib.get('name','?')}"
+                  for item in case.findall("skipped"):
+                      reason = (item.attrib.get("message") or (item.text or "")).strip()
+                      skipped.append(f"{test_id} — {reason or 'NO REASON EMITTED'}")
+                      seen.add(test_id)
+                      if not reason:
+                          violations.append(f"{test_id}: skipped without a reason")
+                      elif test_id not in allowed:
+                          violations.append(f"{test_id}: skip is not allowlisted")
+                      elif allowed[test_id] != reason:
+                          violations.append(f"{test_id}: skip reason does not match allowlist")
+          stale = sorted(set(allowed) - seen)
+          if stale:
+              violations.append("Stale skip allowlist entries: " + ", ".join(stale))
+          lines.append(f"junit_total cases={total_cases} failures={total_failures} errors={total_errors} skipped={total_skips}")
+          lines.append(f"skip_allowlist_status={'passed' if not violations else 'failed'} allowed_entries={len(allowed)} observed_skips={len(seen)}")
+          (temp / f"a4-1-{shard}-skipped.txt").write_text("\n".join(skipped) + ("\n" if skipped else "No skipped tests.\n"))
           durations.sort(reverse=True)
-          (temp / f"a4-1-{os.environ['A4_SHARD']}-slowest-tests.txt").write_text(
+          (temp / f"a4-1-{shard}-slowest-tests.txt").write_text(
               "\n".join(f"{seconds:.3f}s {classname}::{name}" for seconds, classname, name in durations[:25]) + "\n"
           )
+          lines.extend(f"skip_validation_error={item}" for item in violations)
           summary = "\n".join(lines) + "\n"
-          (temp / f"a4-1-{os.environ['A4_SHARD']}-evidence.txt").write_text(summary)
+          (temp / f"a4-1-{shard}-evidence.txt").write_text(summary)
           print(summary)
           print("Slowest tests:")
-          print((temp / f"a4-1-{os.environ['A4_SHARD']}-slowest-tests.txt").read_text())
+          print((temp / f"a4-1-{shard}-slowest-tests.txt").read_text())
           print("Skipped tests:")
-          print((temp / f"a4-1-{os.environ['A4_SHARD']}-skipped.txt").read_text())
+          print((temp / f"a4-1-{shard}-skipped.txt").read_text())
+          if violations or total_failures or total_errors:
+              sys.exit(1)
           PY
 
       - name: Upload shard logs, JUnit, timing and MySQL diagnostics
