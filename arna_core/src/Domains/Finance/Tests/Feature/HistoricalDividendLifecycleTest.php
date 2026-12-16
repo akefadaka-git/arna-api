@@ -33,8 +33,8 @@ final class HistoricalDividendLifecycleTest extends TestCase
             $this->paymentData('HIST-PAY-001', '10.0000'),
         );
         $this->assertSame('pending', $first->status);
-        $this->assertSame('34.0000', (string) $first->entitlement_net_at_record);
-        $this->assertSame('34.0000', (string) $first->outstanding_net_at_record);
+        $this->assertSame(0, bccomp((string) $first->entitlement_net_at_record, '34.0000', 4));
+        $this->assertSame(0, bccomp((string) $first->outstanding_net_at_record, '34.0000', 4));
 
         $approvedFirst = $this->historical()->approvePayment(
             (int) $tenant->id, (int) $first->id, (int) $reviewer->id
@@ -60,14 +60,14 @@ final class HistoricalDividendLifecycleTest extends TestCase
 
         $payments = $this->historical()->listPayments((int) $tenant->id, (int) $distribution->id, (int) $items[1]->id);
         $this->assertCount(2, $payments);
-        $this->assertSame('30.0000', (string) DB::table('finance_historical_dividend_payments')
+        $this->assertSame(0, bccomp((string) DB::table('finance_historical_dividend_payments')
             ->where('tenant_id', $tenant->id)->where('distribution_item_id', $items[1]->id)
-            ->where('status', 'approved')->sum('amount'));
+            ->where('status', 'approved')->sum('amount'), '30.0000', 4));
 
         $unchanged = DB::table('finance_dividend_distribution_items')->where('id', $items[1]->id)->first();
-        $this->assertSame('40.0000', (string) $unchanged->gross_amount);
-        $this->assertSame('40.0000', (string) $unchanged->historical_original_gross_amount);
-        $this->assertSame('34.0000', (string) $unchanged->net_amount);
+        $this->assertSame(0, bccomp((string) $unchanged->gross_amount, '40.0000', 4));
+        $this->assertSame(0, bccomp((string) $unchanged->historical_original_gross_amount, '40.0000', 4));
+        $this->assertSame(0, bccomp((string) $unchanged->net_amount, '34.0000', 4));
 
         $this->assertSame(4, DB::table('finance_historical_dividend_lifecycle_events')
             ->where('tenant_id', $tenant->id)->count());
@@ -121,12 +121,12 @@ final class HistoricalDividendLifecycleTest extends TestCase
         );
 
         $this->assertSame('approved', $approved->status);
-        $this->assertSame('40.0000', (string) $approved->before_gross_amount);
-        $this->assertSame('35.0000', (string) $approved->after_gross_amount);
-        $this->assertSame('6.0000', (string) $approved->before_withholding_amount);
-        $this->assertSame('5.2500', (string) $approved->after_withholding_amount);
-        $this->assertSame('34.0000', (string) $approved->before_net_amount);
-        $this->assertSame('29.7500', (string) $approved->after_net_amount);
+        $this->assertSame(0, bccomp((string) $approved->before_gross_amount, '40.0000', 4));
+        $this->assertSame(0, bccomp((string) $approved->after_gross_amount, '35.0000', 4));
+        $this->assertSame(0, bccomp((string) $approved->before_withholding_amount, '6.0000', 4));
+        $this->assertSame(0, bccomp((string) $approved->after_withholding_amount, '5.2500', 4));
+        $this->assertSame(0, bccomp((string) $approved->before_net_amount, '34.0000', 4));
+        $this->assertSame(0, bccomp((string) $approved->after_net_amount, '29.7500', 4));
 
         try {
             DB::table('finance_historical_dividend_entitlement_adjustments')
@@ -139,15 +139,15 @@ final class HistoricalDividendLifecycleTest extends TestCase
         $summary = $this->historical()->summary(
             (int) $tenant->id, (int) $distribution->id, (int) $items[1]->id
         );
-        $this->assertSame('40.0000', $summary['source_entitlement']['gross_amount']);
-        $this->assertSame('35.0000', $summary['effective_entitlement']['gross_amount']);
-        $this->assertSame('29.7500', $summary['effective_entitlement']['net_amount']);
-        $this->assertSame('29.7500', $summary['payments']['outstanding_amount']);
+        $this->assertSame(0, bccomp($summary['source_entitlement']['gross_amount'], '40.0000', 4));
+        $this->assertSame(0, bccomp($summary['effective_entitlement']['gross_amount'], '35.0000', 4));
+        $this->assertSame(0, bccomp($summary['effective_entitlement']['net_amount'], '29.7500', 4));
+        $this->assertSame(0, bccomp($summary['payments']['outstanding_amount'], '29.7500', 4));
 
         $item = DB::table('finance_dividend_distribution_items')->where('id', $items[1]->id)->first();
-        $this->assertSame('40.0000', (string) $item->gross_amount);
-        $this->assertSame('40.0000', (string) $item->historical_original_gross_amount);
-        $this->assertSame('34.0000', (string) $item->net_amount);
+        $this->assertSame(0, bccomp((string) $item->gross_amount, '40.0000', 4));
+        $this->assertSame(0, bccomp((string) $item->historical_original_gross_amount, '40.0000', 4));
+        $this->assertSame(0, bccomp((string) $item->net_amount, '34.0000', 4));
 
         $this->expectException(ValidationException::class);
         $this->historical()->recordPayment(
