@@ -22,16 +22,17 @@ permissions:
 
 concurrency:
   group: arna-finance-fin02-mysql-${{ github.event.pull_request.number || github.sha }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
   finance-mysql:
     name: FIN-02 provenance and GL integrity on MySQL 8
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 29
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_finance_fin02
@@ -90,6 +91,16 @@ jobs:
       - name: Validate Composer manifest
         run: composer validate --no-check-publish
 
+      - name: Cache Composer vendor and downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Install locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
