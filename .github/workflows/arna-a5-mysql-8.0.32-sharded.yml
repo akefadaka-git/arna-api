@@ -308,7 +308,11 @@ jobs:
           intentional = {"Tests.Feature.TenantIsolationTest::tenant_context_resolved_from_subdomain"}
           executed, skipped, failures, errors = set(), set(), [], []
           all_cases = []
-          for path in glob.glob("evidence/arna-mysql-shard-*/junit/*.xml"):
+          junit_paths = (
+              glob.glob("evidence/arna-mysql-shard-*/build/junit/*.xml")
+              + glob.glob("evidence/arna-mysql-shard-*/junit/*.xml")
+          )
+          for path in junit_paths:
               root = ET.parse(path).getroot()
               for case in root.iter("testcase"):
                   identity = f"{case.attrib.get('classname','')}::{case.attrib.get('name','')}"
@@ -331,9 +335,15 @@ jobs:
           PY
           for shard in 1 2 3 4; do
             dir="evidence/arna-mysql-shard-${shard}-${GITHUB_RUN_ID}"
-            test -f "$dir/target-sha.txt"
-            grep -Fx "$EXPECTED_SHA" "$dir/target-sha.txt"
-            grep -Eq '^8\.0\.32([-.+]|$)' "$dir/mysql-version.txt"
+            sha_file="$dir/build/target-sha.txt"
+            version_file="$dir/build/mysql-version.txt"
+            test -f "$sha_file"
+            test -f "$version_file"
+            grep -Fx "$EXPECTED_SHA" "$sha_file"
+            grep -Eq '^8\.0\.32([-.+]|$)' "$version_file"
+            test -f "$dir/storage/logs/laravel.log"
+            printf 'Shard %s Laravel log bytes: ' "$shard"
+            wc -c < "$dir/storage/logs/laravel.log"
           done
           test "$SHARD_RESULT" = success
 
