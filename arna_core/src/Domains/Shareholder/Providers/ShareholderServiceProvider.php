@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use App\Console\Commands\RetryShareholderNotificationDeliveries;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\CertificateIssued;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareHoldingChanged;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareholderRegistered;
@@ -292,6 +293,10 @@ final class ShareholderServiceProvider extends ServiceProvider
 
         if (!$this->isDomainEnabled()) {
             return;
+        }
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([RetryShareholderNotificationDeliveries::class]);
         }
 
         $this->loadDomainMigrations();
