@@ -356,6 +356,12 @@ jobs:
       ARNA_MYSQL_DATABASE: arna_a4_1_${{ matrix.shard }}_ci
       ARNA_MYSQL_USERNAME: ${{ env.DB_USERNAME }}
       ARNA_MYSQL_PASSWORD: ${{ env.DB_PASSWORD }}
+      ONLINE_VOTE_MYSQL_TEST: "true"
+      ONLINE_VOTE_MYSQL_HOST: 127.0.0.1
+      ONLINE_VOTE_MYSQL_PORT: "3306"
+      ONLINE_VOTE_MYSQL_DATABASE: arna_a4_1_${{ matrix.shard }}_ci
+      ONLINE_VOTE_MYSQL_USERNAME: ${{ env.DB_USERNAME }}
+      ONLINE_VOTE_MYSQL_PASSWORD: ${{ env.DB_PASSWORD }}
       TARGET_SHA: ${{ github.sha }}
       A4_SHARD: ${{ matrix.shard }}
       A4_TEST_PATH: ${{ matrix.test_path }}
@@ -526,7 +532,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import os, json, sys, xml.etree.ElementTree as ET
+          import os, json, re, sys, xml.etree.ElementTree as ET
           temp = Path(os.environ["RUNNER_TEMP"])
           shard = os.environ["A4_SHARD"]
           report_paths = sorted(temp.glob(f"a4-1-{shard}*.xml"))
@@ -555,6 +561,24 @@ jobs:
               if not test_id or not reason or test_id in allowed:
                   raise SystemExit(f"Invalid or duplicate skip allowlist entry on line {line_number}")
               allowed[test_id] = reason
+          log_path = temp / f"a4-1-{shard}-phpunit.log"
+          skip_reasons = {}
+          if log_path.is_file():
+              log_lines = log_path.read_text(errors="replace").splitlines()
+              for index, raw in enumerate(log_lines):
+                  clean = re.sub(r"\x1b\\[[0-9;]*m", "", raw)
+                  match = re.search(r"Test Skipped \\((.+?)\\)", clean)
+                  if not match:
+                      continue
+                  reason = ""
+                  for following in log_lines[index + 1:]:
+                      candidate = re.sub(r"\x1b\\[[0-9;]*m", "", following).strip()
+                      candidate = re.sub(r"^\\S+Z\\s*", "", candidate)
+                      if candidate:
+                          reason = candidate
+                          break
+                  if reason:
+                      skip_reasons[match.group(1).replace(".", "\\\\")] = reason
           violations, seen, skipped, durations = [], set(), [], []
           total_cases = total_failures = total_errors = total_skips = 0
           if not report_paths:
@@ -576,9 +600,10 @@ jobs:
               lines.append(f"{report.name}: valid cases={len(cases)} failures={failures} errors={errors} skipped={skips_in_report}")
               for case in cases:
                   durations.append((float(case.attrib.get("time", "0") or 0), case.attrib.get("classname", "?"), case.attrib.get("name", "?")))
-                  test_id = f"{case.attrib.get('classname','?')}::{case.attrib.get('name','?')}"
+                  classname = case.attrib.get("classname", "?").replace(".", "\\\\")
+                  test_id = f"{classname}::{case.attrib.get('name','?')}"
                   for item in case.findall("skipped"):
-                      reason = (item.attrib.get("message") or (item.text or "")).strip()
+                      reason = (item.attrib.get("message") or (item.text or "")).strip() or skip_reasons.get(test_id, "")
                       skipped.append(f"{test_id} — {reason or 'NO REASON EMITTED'}")
                       seen.add(test_id)
                       if not reason:
