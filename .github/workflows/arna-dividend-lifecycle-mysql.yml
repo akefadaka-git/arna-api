@@ -102,6 +102,7 @@ jobs:
           php -l arna_core/src/Domains/Finance/Models/DividendDistributionItem.php
           php -l arna_core/src/Domains/Finance/Routes/api.php
           php -l arna_core/src/Domains/Finance/Tests/Feature/DividendModeTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerConcurrencyTest.php
           php -l tests/Feature/DividendLifecycleMySqlRegressionTest.php
 
       - name: Run every migration on fresh disposable MySQL
@@ -131,14 +132,39 @@ jobs:
           grep -q 'name="DB_CONNECTION" value="mysql" force="true"' phpunit.mysql.xml
           grep -q 'name="DB_DATABASE" value="arna_dividend_lifecycle_test" force="true"' phpunit.mysql.xml
 
-      - name: Run complete Finance suite and dividend lifecycle regression on MySQL
+      - name: Create isolated MySQL schema for committed-session concurrency tests
+        run: |
+          mysql --protocol=tcp -h 127.0.0.1 -P 3306 -uroot -proot -e "CREATE DATABASE arna_gl_concurrency_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+
+      - name: Configure separate PHPUnit MySQL schemas
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp phpunit.mysql.xml phpunit.mysql-concurrency.xml
+          sed -i 's/arna_dividend_lifecycle_test/arna_gl_concurrency_test/g' phpunit.mysql-concurrency.xml
+          grep -q 'name="DB_DATABASE" value="arna_gl_concurrency_test" force="true"' phpunit.mysql-concurrency.xml
+
+      - name: Run concurrency class on its isolated disposable MySQL schema
         env:
-          ARNA_RUN_MYSQL_CONCURRENCY: "1"
+          DB_DATABASE: arna_gl_concurrency_test
         shell: bash
         run: |
           set +e
           mkdir -p build/test-results
-          vendor/bin/phpunit --configuration=phpunit.mysql.xml --log-junit=build/test-results/finance-mysql.junit.xml arna_core/src/Domains/Finance/Tests/Feature 2>&1 | tee build/test-results/finance-mysql.log
+          php artisan migrate --force -vvv 2>&1 | tee build/test-results/concurrency-migrate.log
+          migration_status=${PIPESTATUS[0]}
+          if [ "${migration_status}" -ne 0 ]; then exit "${migration_status}"; fi
+          vendor/bin/phpunit --configuration=phpunit.mysql-concurrency.xml --log-junit=build/test-results/gl-concurrency-mysql.junit.xml arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerConcurrencyTest.php 2>&1 | tee build/test-results/gl-concurrency-mysql.log
+          concurrency_status=${PIPESTATUS[0]}
+          echo "${concurrency_status}" > build/test-results/concurrency-exit-code.txt
+          exit "${concurrency_status}"
+
+      - name: Run complete Finance suite and dividend lifecycle regression on MySQL
+        shell: bash
+        run: |
+          set +e
+          mkdir -p build/test-results
+          vendor/bin/phpunit --configuration=phpunit.mysql.xml --exclude-group=gl-mysql-concurrency-isolated --log-junit=build/test-results/finance-mysql.junit.xml arna_core/src/Domains/Finance/Tests/Feature 2>&1 | tee build/test-results/finance-mysql.log
           finance_status=${PIPESTATUS[0]}
           vendor/bin/phpunit --configuration=phpunit.mysql.xml --log-junit=build/test-results/dividend-lifecycle-mysql.junit.xml tests/Feature/DividendLifecycleMySqlRegressionTest.php 2>&1 | tee build/test-results/dividend-lifecycle-mysql.log
           lifecycle_status=${PIPESTATUS[0]}
