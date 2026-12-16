@@ -690,15 +690,15 @@ final class ShareHoldingServiceTest extends TestCase
             $script = <<<'PHP'
             require getcwd().'/vendor/autoload.php';
             $app = require getcwd().'/bootstrap/app.php';
-            $kernel = $app->make(\\Illuminate\\Contracts\\Console\\Kernel::class);
+            $kernel = $app->make(\Illuminate\Contracts\Console\Kernel::class);
             $kernel->bootstrap();
-            \\Illuminate\\Support\\Facades\\DB::purge('mysql');
+            \Illuminate\Support\Facades\DB::purge('mysql');
             file_put_contents($argv[1], 'started');
-            $holding = \\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Models\\ShareHolding::query()->findOrFail((int) $argv[2]);
-            $service = new \\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Services\\ShareHoldingService(
-                new \\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Services\\ShareClassService()
+            $holding = \MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding::query()->findOrFail((int) $argv[2]);
+            $service = new \MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareHoldingService(
+                new \MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareClassService()
             );
-            $entry = $service->recordEntry($holding, \\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Enums\\HoldingDirection::In, 25, 'transfer_in');
+            $entry = $service->recordEntry($holding, \MaaleArna\Arna\Core\Domains\Shareholder\Enums\HoldingDirection::In, 25, 'transfer_in');
             echo json_encode(['entry_id' => $entry->id, 'before' => (string) $entry->balance_before, 'after' => (string) $entry->balance_after], JSON_THROW_ON_ERROR);
             PHP;
             $process = proc_open(
