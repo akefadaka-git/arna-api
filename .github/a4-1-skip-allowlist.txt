@@ -1,4 +1,3 @@
 # Exact skip allowlist for the A4.1 MySQL regression suite.
 # Format: shard|Fully\\Qualified\\TestClass::method|exact PHPUnit skip reason
 # The ShareHolding row-lock test must execute on MySQL; it is deliberately not allowlisted.
-feature|Tests\\Feature\\TenantIsolationTest::tenant_context_resolved_from_subdomain|Subdomain resolution is covered by TenantResolverTest (unit).
