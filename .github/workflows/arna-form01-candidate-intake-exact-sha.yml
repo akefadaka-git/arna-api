@@ -1,4 +1,5 @@
 name: ARNA Form 01 candidate intake exact-SHA revalidation
+# Exact-SHA temporary verification runner; removed after terminal evidence.
 
 on:
   push:
