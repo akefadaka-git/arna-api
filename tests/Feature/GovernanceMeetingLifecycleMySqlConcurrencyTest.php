@@ -14,6 +14,18 @@ use Tests\TestCase;
 
 final class GovernanceMeetingLifecycleMySqlConcurrencyTest extends TestCase
 {
+    private ?string $originalDefaultConnection = null;
+
+    protected function tearDown(): void
+    {
+        if ($this->originalDefaultConnection !== null) {
+            DB::purge('governance_concurrency_mysql');
+            DB::setDefaultConnection($this->originalDefaultConnection);
+        }
+
+        parent::tearDown();
+    }
+
     public function test_two_independent_mysql_sessions_cannot_start_the_same_meeting_version_twice(): void
     {
         if (! function_exists('pcntl_fork') || getenv('ARNA_RUN_MYSQL_CONCURRENCY') !== '1') {
@@ -26,10 +38,11 @@ final class GovernanceMeetingLifecycleMySqlConcurrencyTest extends TestCase
         $mysql = config('database.connections.mysql');
         $mysql['host'] = getenv('ARNA_MYSQL_HOST') ?: '127.0.0.1';
         $mysql['port'] = getenv('ARNA_MYSQL_PORT') ?: '3306';
-        $mysql['database'] = getenv('ARNA_MYSQL_DATABASE') ?: 'arna_ci';
-        $mysql['username'] = getenv('ARNA_MYSQL_USERNAME') ?: 'arna_ci';
-        $mysql['password'] = getenv('ARNA_MYSQL_PASSWORD') ?: 'arna_ci_password';
+        $mysql['database'] = getenv('ARNA_MYSQL_DATABASE') ?: (string) ($mysql['database'] ?? '');
+        $mysql['username'] = getenv('ARNA_MYSQL_USERNAME') ?: (string) ($mysql['username'] ?? '');
+        $mysql['password'] = getenv('ARNA_MYSQL_PASSWORD') ?: (string) ($mysql['password'] ?? '');
         config(['database.connections.governance_concurrency_mysql' => $mysql]);
+        $this->originalDefaultConnection = DB::getDefaultConnection();
         DB::setDefaultConnection('governance_concurrency_mysql');
         DB::purge('governance_concurrency_mysql');
 
