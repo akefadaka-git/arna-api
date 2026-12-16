@@ -354,14 +354,14 @@ jobs:
       ARNA_MYSQL_HOST: 127.0.0.1
       ARNA_MYSQL_PORT: "3306"
       ARNA_MYSQL_DATABASE: arna_a4_1_${{ matrix.shard }}_ci
-      ARNA_MYSQL_USERNAME: ${{ env.DB_USERNAME }}
-      ARNA_MYSQL_PASSWORD: ${{ env.DB_PASSWORD }}
+      ARNA_MYSQL_USERNAME: root
+      ARNA_MYSQL_PASSWORD: root
       ONLINE_VOTE_MYSQL_TEST: "true"
       ONLINE_VOTE_MYSQL_HOST: 127.0.0.1
       ONLINE_VOTE_MYSQL_PORT: "3306"
       ONLINE_VOTE_MYSQL_DATABASE: arna_a4_1_${{ matrix.shard }}_ci
-      ONLINE_VOTE_MYSQL_USERNAME: ${{ env.DB_USERNAME }}
-      ONLINE_VOTE_MYSQL_PASSWORD: ${{ env.DB_PASSWORD }}
+      ONLINE_VOTE_MYSQL_USERNAME: root
+      ONLINE_VOTE_MYSQL_PASSWORD: root
       TARGET_SHA: ${{ github.sha }}
       A4_SHARD: ${{ matrix.shard }}
       A4_TEST_PATH: ${{ matrix.test_path }}
