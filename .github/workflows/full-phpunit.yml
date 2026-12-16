@@ -36,7 +36,7 @@ permissions:
 # concurrency behavior, a newer pending run replaces an older pending run;
 # cancel-in-progress:false preserves any job already executing.
 concurrency:
-  group: arna-full-phpunit-${{ github.event.pull_request.number || github.workflow }}
+  group: arna-a5-mysql-sharded-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
