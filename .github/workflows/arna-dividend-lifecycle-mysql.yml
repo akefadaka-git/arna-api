@@ -20,16 +20,17 @@ permissions:
 
 concurrency:
   group: arna-dividend-lifecycle-${{ github.event.pull_request.number || github.sha }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
   dividend-lifecycle:
     name: Exact-SHA MySQL dividend lifecycle and concurrency
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 29
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_dividend_lifecycle_test
