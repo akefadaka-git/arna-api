@@ -269,6 +269,12 @@ final class GovernanceElectionCandidateService
                 if (!hash_equals((string) $existing->payload_digest, $payloadDigest)) {
                     throw new ConflictHttpException('Idempotency key was already used for a different nomination payload.');
                 }
+                $existingCommitteeStatus = (string) ($existing->committee_status ?? 'pending_receipt');
+                $hasCommitteeReceiptEvent = DB::table('governance_election_nomination_events')
+                    ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+                    ->where('nomination_submission_id', (int) $existing->id)
+                    ->where('event_type', 'committee_status.updated')->exists();
+                $legacyAutoReceipt = $existingCommitteeStatus === 'received' && !$hasCommitteeReceiptEvent;
                 return (object) [
                     'id' => (int) $existing->id,
                     'candidate_id' => (int) $existing->candidate_id,
@@ -279,9 +285,9 @@ final class GovernanceElectionCandidateService
                     'source_reference' => $existing->source_reference,
                     'submitted_at' => $existing->submitted_at,
                     'application_number' => $existing->application_number ?? null,
-                    'committee_status' => $existing->committee_status ?? 'pending_receipt',
-                    'committee_received_at' => $existing->committee_received_at ?? null,
-                    'committee_received_by_name' => $existing->committee_received_by_name ?? null,
+                    'committee_status' => $legacyAutoReceipt ? 'pending_receipt' : $existingCommitteeStatus,
+                    'committee_received_at' => $legacyAutoReceipt ? null : ($existing->committee_received_at ?? null),
+                    'committee_received_by_name' => $legacyAutoReceipt ? null : ($existing->committee_received_by_name ?? null),
                 ];
             }
 
@@ -496,6 +502,14 @@ final class GovernanceElectionCandidateService
                 throw new NotFoundHttpException('Nomination application not found.');
             }
             $currentStatus = (string) ($submission->committee_status ?? 'pending_receipt');
+            $hasCommitteeReceiptEvent = DB::table('governance_election_nomination_events')
+                ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+                ->where('nomination_submission_id', $submissionId)
+                ->where('event_type', 'committee_status.updated')->exists();
+            $legacyAutoReceipt = $currentStatus === 'received' && !$hasCommitteeReceiptEvent;
+            if ($legacyAutoReceipt) {
+                $currentStatus = 'pending_receipt';
+            }
             if ($currentStatus === 'not_accepted') {
                 throw new ConflictHttpException('A not-accepted application is closed; use the objections and appeals process rather than overwriting its receipt record.');
             }
@@ -526,9 +540,9 @@ final class GovernanceElectionCandidateService
             }
             DB::table('governance_election_nomination_submissions')->where('id', $submissionId)->update([
                 'committee_status' => $status,
-                'committee_received_at' => $submission->committee_received_at ?? now('UTC'),
-                'committee_received_by_user_id' => $submission->committee_received_by_user_id ?? (int) $actor->getAuthIdentifier(),
-                'committee_received_by_name' => $submission->committee_received_by_name ?? (string) ($actor->full_name ?? $actor->name ?? ''),
+                'committee_received_at' => $legacyAutoReceipt ? now('UTC') : ($submission->committee_received_at ?? now('UTC')),
+                'committee_received_by_user_id' => $legacyAutoReceipt ? (int) $actor->getAuthIdentifier() : ($submission->committee_received_by_user_id ?? (int) $actor->getAuthIdentifier()),
+                'committee_received_by_name' => $legacyAutoReceipt ? (string) ($actor->full_name ?? $actor->name ?? '') : ($submission->committee_received_by_name ?? (string) ($actor->full_name ?? $actor->name ?? '')),
                 'committee_remarks' => $remarks !== null ? trim($remarks) : null,
                 'committee_head_name' => trim($committeeHeadName),
                 'committee_signature' => trim($committeeSignature),
@@ -537,7 +551,7 @@ final class GovernanceElectionCandidateService
                 'updated_at' => now('UTC'),
             ]);
             $this->appendNominationEvent($tenantId, $electionId, (int) $submission->candidate_id, $submissionId, 'committee_status.updated', $actor, [
-                'from_status' => $submission->committee_status ?? 'pending_receipt',
+                'from_status' => $currentStatus,
                 'to_status' => $status,
                 'remarks' => $remarks,
             ]);
@@ -1004,6 +1018,21 @@ final class GovernanceElectionCandidateService
 
         foreach ($candidates as $candidate) {
             $candidate->setAttribute('can_record_receipt', $canRecordReceipt);
+            foreach ($candidate->nominations as $nomination) {
+                $hasReceiptEvent = $nomination->events->contains(
+                    static fn ($event): bool => $event->event_type === 'committee_status.updated',
+                );
+                if ($nomination->committee_status === 'received' && !$hasReceiptEvent) {
+                    $nomination->setAttribute('committee_status', 'pending_receipt');
+                    $nomination->setAttribute('committee_received_at', null);
+                    $nomination->setAttribute('committee_received_by_user_id', null);
+                    $nomination->setAttribute('committee_received_by_name', null);
+                    $nomination->setAttribute('committee_head_name', null);
+                    $nomination->setAttribute('committee_signature', null);
+                    $nomination->setAttribute('committee_signed_date', null);
+                    $nomination->setAttribute('committee_signed_at', null);
+                }
+            }
         }
 
         return $candidates->all();
