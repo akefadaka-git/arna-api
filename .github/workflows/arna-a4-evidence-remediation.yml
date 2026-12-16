@@ -35,7 +35,7 @@ jobs:
       CACHE_STORE: array
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
-      LOG_CHANNEL: null
+      LOG_CHANNEL: "null"
       EXPECTED_TEST_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Check out exact proposed pull-request head
