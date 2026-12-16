@@ -395,6 +395,15 @@ final class LoanApprovalServiceTest extends TestCase
             $restoreForeignKeys();
         }
 
+        $foreignKeysAfterRestore = $driver === 'sqlite'
+            ? (int) $connection->selectOne('PRAGMA foreign_keys')->foreign_keys
+            : (int) $connection->selectOne('SELECT @@SESSION.FOREIGN_KEY_CHECKS AS enabled')->enabled;
+        $this->assertSame(
+            $foreignKeysWereEnabled,
+            $foreignKeysAfterRestore,
+            'The test must restore the connection’s original foreign-key enforcement setting.'
+        );
+
         $this->expectException(LogicException::class);
 
         $this->service->approve($loan, actorUserId: $this->actor->id);
