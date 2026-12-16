@@ -55,7 +55,7 @@ Consumers:
 
 ## 4. Communication and privacy rules
 
-- Reuse the existing platform notification store and inbox; do not create a second notification table or bypass Communication Hub.
+- Reuse the existing platform notification store and inbox; do not create a second inbox/notification table or bypass Communication Hub. The shareholder outbox stores delivery metadata and retry state only; it does not store a second user-facing notification feed.
 - Recipient selection is server-side and tenant-scoped. Require active tenant membership and the relevant domain permission; include linked shareholder/representative recipients only when their relationship and active membership are verified.
 - Separate Governance, Finance, Shareholder and Administration notification audiences. Do not broadcast every shareholder event to every tenant member.
 - Notifications contain minimal localized text, event key, safe resource reference, route name and idempotency key. Do not expose full shareholder profiles in notification payloads.
