@@ -28,8 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-a5-mysql-sharded-${{ github.event.pull_request.number || inputs.target_sha || github.run_id }}
-  queue: max
+  group: arna-a5-mysql-sharded-${{ github.event.pull_request.number || github.workflow }}
   cancel-in-progress: false
 
 jobs:
