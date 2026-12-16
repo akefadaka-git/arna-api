@@ -337,9 +337,18 @@ jobs:
           - shard: governance
             test_path: arna_core/src/Domains/Governance/Tests
             timeout_minutes: 65
-          - shard: loan
+          - shard: loan-1
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 165
+            timeout_minutes: 45
+          - shard: loan-2
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 45
+          - shard: loan-3
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 45
+          - shard: loan-4
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 45
           - shard: shareholder
             test_path: arna_core/src/Domains/Shareholder/Tests
             timeout_minutes: 65
@@ -524,6 +533,29 @@ jobs:
               done
               echo "feature_selected_file_count=$selected_count"
               test "$selected_count" -gt 0 || return 2
+            elif [[ "$A4_SHARD" == loan-* ]]; then
+              local loan_shard_number="${A4_SHARD##*-}"
+              [[ "$loan_shard_number" =~ ^[1-4]$ ]] || return 2
+              local loan_shard_index=$((loan_shard_number - 1))
+              mapfile -d '' -t files < <(find "$A4_TEST_PATH" -type f -name '*Test.php' -print0 | sort -z)
+              echo "loan_test_file_count=${#files[@]}"
+              test "${#files[@]}" -gt 0 || return 2
+              local selected_files=()
+              for index in "${!files[@]}"; do
+                if (( index % 4 == loan_shard_index )); then
+                  selected_files+=("${files[$index]}")
+                fi
+              done
+              echo "loan_selected_file_count=${#selected_files[@]}"
+              test "${#selected_files[@]}" -gt 0 || return 2
+              timeout --signal=TERM --kill-after=20s "${A4_TEST_TIMEOUT_MINUTES}m" \
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1-shard.xml" \
+                  --debug --display-errors \
+                  --exclude-group=isolated-shareholder-migration \
+                  --exclude-group=isolated-finance-mysql \
+                  --exclude-group=isolated-mysql-clean-install \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_SHARD.xml" \
+                  "${selected_files[@]}"
             elif [ "$A4_SHARD" = "finance" ] || [ "$A4_SHARD" = "wallet" ]; then
               mapfile -d '' -t files < <(find "$A4_TEST_PATH" -type f -name '*Test.php' -print0 | sort -z)
               echo "${A4_SHARD}_test_file_count=${#files[@]}"
