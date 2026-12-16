@@ -172,21 +172,59 @@ final class AnnualDividendDistributionService
                 || bccomp((string) $d->distributable_profit_amount, (string) $d->declared_amount, 4) < 0) {
                 throw ValidationException::withMessages(['profit' => 'Approved balance-sheet, GA resolution evidence and sufficient distributable profit are required.']);
             }
-            $certification = ['profit_certified_by' => $actorId, 'profit_certified_at' => now()];
-            if ($d->dividend_mode === 'automatic_per_share') {
-                if (bccomp((string) $d->dividend_per_share_amount, '0.0000', 4) <= 0
-                    || trim((string) $d->dividend_per_share_evidence_reference) === ''
-                    || trim((string) $d->eligibility_date_evidence_reference) === '') {
-                    throw ValidationException::withMessages(['dividend_per_share_amount' => 'The per-share rate and approved eligibility-date evidence must be present before certification.']);
-                }
-                $certification += [
-                    'dividend_per_share_approved_by' => $actorId,
-                    'dividend_per_share_approved_at' => now(),
-                    'eligibility_date_approved_by' => $actorId,
-                    'eligibility_date_approved_at' => now(),
-                ];
+            $d->forceFill([
+                'profit_certified_by' => $actorId,
+                'profit_certified_at' => now(),
+            ])->save();
+            return $d->fresh();
+        });
+    }
+
+    /**
+     * Independently attest the approved per-share rate. Profit certification,
+     * rate approval and eligibility-date approval are separate decisions.
+     */
+    public function approveDividendPerShareRate(int $tenantId, int $distributionId, int $actorId): DividendDistribution
+    {
+        return DB::transaction(function () use ($tenantId, $distributionId, $actorId) {
+            $d = DividendDistribution::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($distributionId);
+            if ($d->status !== 'draft' || $d->dividend_mode !== 'automatic_per_share'
+                || (int) $d->created_by === $actorId
+                || $d->dividend_per_share_approved_at !== null
+                || bccomp((string) $d->dividend_per_share_amount, '0.0000', 4) <= 0
+                || trim((string) $d->dividend_per_share_evidence_reference) === '') {
+                throw ValidationException::withMessages(['dividend_per_share_amount' => 'A positive, evidenced automatic per-share rate must be independently approved once while the distribution is draft.']);
             }
-            $d->forceFill($certification)->save();
+
+            $d->forceFill([
+                'dividend_per_share_approved_by' => $actorId,
+                'dividend_per_share_approved_at' => now(),
+            ])->save();
+
+            return $d->fresh();
+        });
+    }
+
+    /**
+     * Independently attest the eligibility/record-date basis. This is a
+     * separate action and audit stamp from rate and profit certification.
+     */
+    public function approveEligibilityDate(int $tenantId, int $distributionId, int $actorId): DividendDistribution
+    {
+        return DB::transaction(function () use ($tenantId, $distributionId, $actorId) {
+            $d = DividendDistribution::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($distributionId);
+            if ($d->status !== 'draft' || $d->dividend_mode !== 'automatic_per_share'
+                || (int) $d->created_by === $actorId
+                || $d->eligibility_date_approved_at !== null
+                || trim((string) $d->eligibility_date_evidence_reference) === '') {
+                throw ValidationException::withMessages(['eligibility_date_evidence_reference' => 'An evidenced eligibility date must be independently approved once while the distribution is draft.']);
+            }
+
+            $d->forceFill([
+                'eligibility_date_approved_by' => $actorId,
+                'eligibility_date_approved_at' => now(),
+            ])->save();
+
             return $d->fresh();
         });
     }
@@ -557,7 +595,7 @@ final class AnnualDividendDistributionService
             $classWeights = DB::table('finance_dividend_share_class_weights')
                 ->where('tenant_id', $tenantId)->where('distribution_id', $d->id)
                 ->whereIn('share_class_id', $classIds)->get()->keyBy('share_class_id');
-            if ($classIds->count() > 1) {
+            if ($d->dividend_mode !== 'automatic_per_share' && $classIds->count() > 1) {
                 foreach ($classIds as $classId) {
                     $weight = $classWeights->get($classId);
                     if (!$weight || $weight->status !== 'approved' 
@@ -575,7 +613,7 @@ final class AnnualDividendDistributionService
                 $quantity = $this->money((string) $row->balance_after);
                 $shareholderId = (int) $row->shareholder_id;
                 $classId = (int) $row->share_class_id;
-                $weight = $classWeights->get($classId);
+                $weight = $d->dividend_mode === 'automatic_per_share' ? null : $classWeights->get($classId);
                 if ($weight && ($weight->status !== 'approved'
                     
                     || $weight->approved_by === null
@@ -617,7 +655,7 @@ final class AnnualDividendDistributionService
             foreach ($shareholderIds as $index => $shareholderId) {
                 if ($d->dividend_mode === 'automatic_per_share') {
                     $gross = bcdiv(
-                        bcmul((string) $d->dividend_per_share_amount, $byShareholder[$shareholderId]['weighted'], 8),
+                        bcmul((string) $d->dividend_per_share_amount, $byShareholder[$shareholderId]['shares'], 8),
                         '1',
                         4
                     );
@@ -700,7 +738,9 @@ final class AnnualDividendDistributionService
             $d = DividendDistribution::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($distributionId);
             if ($d->status !== 'calculated' || (int) $d->created_by === $actorId
                 || $d->profit_certified_by === null || $d->profit_certified_at === null
-                || (int) $d->profit_certified_by === $actorId) {
+                || (int) $d->profit_certified_by === $actorId
+                || ($d->dividend_per_share_approved_by !== null && (int) $d->dividend_per_share_approved_by === $actorId)
+                || ($d->eligibility_date_approved_by !== null && (int) $d->eligibility_date_approved_by === $actorId)) {
                 throw ValidationException::withMessages(['distribution' => 'A calculated distribution must be approved by an officer other than its maker.']);
             }
             $items = $d->items()->lockForUpdate()->orderBy('shareholder_id')->get();
