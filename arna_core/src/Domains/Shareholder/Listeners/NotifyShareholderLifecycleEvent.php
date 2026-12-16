@@ -33,21 +33,28 @@ final class NotifyShareholderLifecycleEvent
     private const AUDIENCES = [
         'shareholder' => [
             'shareholder.view',
-            'shareholder.create',
-            'shareholder.update',
         ],
         'governance' => [
-            'governance.member.view',
-            'governance.election.register.view',
+            'governance.body.view',
         ],
         'finance' => [
             'finance.entity.view',
-            'finance.subledger.view',
         ],
         'administration' => [
-            'user.list',
+            'platform.overview.read',
+        ],
+        'audit' => [
             'audit.view',
         ],
+    ];
+
+    /** @var array<string, string> */
+    private const ACTION_ROUTES = [
+        'shareholder' => 'shareholder-detail',
+        'governance' => 'governance-people',
+        'finance' => 'finance-workspace',
+        'administration' => 'admin-home',
+        'audit' => 'admin-audit-security',
     ];
 
     public function __construct(
@@ -116,7 +123,8 @@ final class NotifyShareholderLifecycleEvent
                     }
 
                     if ($audience === 'shareholder' && in_array((int) $user->getKey(), $linkedUserIds, true)) {
-                        return true;
+                        return $this->authorization->hasPermission('shareholder.view_own', $user, $tenantId)
+                            || $this->authorization->hasPermission('shareholder.view', $user, $tenantId);
                     }
 
                     foreach ($permissions as $permission) {
@@ -140,7 +148,7 @@ final class NotifyShareholderLifecycleEvent
                     'priority' => $registered ? 'normal' : 'high',
                     'title' => $title,
                     'body' => $body,
-                    'action_route_name' => 'shareholder-detail',
+                    'action_route_name' => self::ACTION_ROUTES[$audience] ?? null,
                     'resource_ref' => [
                         'domain' => 'shareholder',
                         'shareholder_id' => (int) $shareholder->getKey(),
@@ -178,6 +186,7 @@ final class NotifyShareholderLifecycleEvent
             'governance' => ['am' => 'የአስተዳደር መዝገብ ማሳወቂያ', 'en' => 'Governance reconciliation notice'],
             'finance' => ['am' => 'የፋይናንስ መዝገብ ማሳወቂያ', 'en' => 'Finance reconciliation notice'],
             'administration' => ['am' => 'የአስተዳደር ሥራ ማሳወቂያ', 'en' => 'Administration notice'],
+            'audit' => ['am' => 'የኦዲት መዝገብ ማሳወቂያ', 'en' => 'Audit review notice'],
         ];
 
         return [
