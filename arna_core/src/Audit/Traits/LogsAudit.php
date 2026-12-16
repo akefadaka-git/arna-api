@@ -44,27 +44,7 @@ trait LogsAudit
             $userAgent  = $request->userAgent();
             $requestId  = $request->header('X-Request-ID');
 
-            /*
-             * Resolve tenant ID using the platform helper.
-             *
-             * Under C-09, the helper's behavior is context-dependent:
-             *
-             *   HTTP context:
-             *     returns the tenant resolved by `TenantContextMiddleware`
-             *     (via `TenantContextService::getTenantId()`). If the
-             *     middleware resolved no tenant, returns null. The helper
-             *     does NOT read request body, query string, or the
-             *     X-Tenant-ID header independently.
-             *
-             *   Non-HTTP context (console, queue, scheduler):
-             *     falls back to the authenticated user's `default_tenant_id`,
-             *     then to `config('arna.tenant.default_tenant_id')`, then
-             *     to null.
-             *
-             * The audit row therefore records the middleware-verified tenant
-             * in HTTP context. A body-supplied `tenant_id` has no effect on
-             * this value.
-             */
+            // Use the verified tenant helper; never trust request-supplied tenant IDs.
             $tenantId = arna_tenant_id();
 
             AuditLog::create([
