@@ -683,8 +683,14 @@ final class ShareHoldingServiceTest extends TestCase
             ->where('id', $holding->id)
             ->lockForUpdate()
             ->first();
-        $transactionState = $parentConnection->selectOne('SELECT @@in_transaction AS active');
-        $this->assertSame(1, (int) $transactionState->active, 'The parent must hold the ShareHolding row lock inside an active MySQL transaction.');
+        $parentTransaction = $parentConnection->selectOne(
+            'SELECT trx_state FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = ?',
+            [$parentConnectionId],
+        );
+        $this->assertNotNull(
+            $parentTransaction,
+            'The parent must hold the ShareHolding row lock inside an active MySQL transaction.',
+        );
 
         $startedPath = tempnam(sys_get_temp_dir(), 'arna-share-lock-ready-');
         $resultPath = tempnam(sys_get_temp_dir(), 'arna-share-lock-result-');
