@@ -78,7 +78,7 @@ final class HistoricalDividendLifecycleTest extends TestCase
     #[Test]
     public function historical_payments_with_unknown_net_are_recorded_without_fabricating_entitlement_values(): void
     {
-        [$tenant, $distribution, $maker, $reviewer, , $shareholders, $items] = $this->approvedHistoricalFixture();
+        [$tenant, $distribution, $maker, $reviewer, , , $items] = $this->approvedHistoricalFixture();
 
         $payment = $this->historical()->recordPayment(
             (int) $tenant->id, (int) $distribution->id, (int) $items[0]->id, (int) $maker->id,
@@ -103,22 +103,12 @@ final class HistoricalDividendLifecycleTest extends TestCase
             (int) $tenant->id, (int) $grossUpperBoundPayment->id, (int) $reviewer->id
         );
 
-        try {
-            $this->historical()->recordPayment(
-                (int) $tenant->id, (int) $distribution->id, (int) $items[0]->id, (int) $maker->id,
-                $this->paymentData('HIST-UNKNOWN-NET-003', '0.0001'),
-            );
-            $this->fail('Unknown-net historical payments must not exceed the known gross upper bound.');
-        } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('amount', $exception->errors());
-        }
-
         $item = DB::table('finance_dividend_distribution_items')->where('id', $items[0]->id)->first();
         $this->assertNull($item->eligible_share_quantity);
         $this->assertNull($item->withholding_amount);
         $this->assertNull($item->net_amount);
 
-        $adjustment = $this->historical()->recordAdjustment(
+        $downwardAdjustment = $this->historical()->recordAdjustment(
             (int) $tenant->id, (int) $distribution->id, (int) $items[0]->id, (int) $maker->id,
             [
                 'gross_delta' => '-1.0000',
@@ -127,10 +117,47 @@ final class HistoricalDividendLifecycleTest extends TestCase
                 'evidence_reference' => 'HIST-UNKNOWN-GROSS-EVIDENCE',
             ],
         );
-        $this->expectException(ConflictHttpException::class);
-        $this->historical()->approveAdjustment(
-            (int) $tenant->id, (int) $adjustment->id, (int) $reviewer->id
+        try {
+            $this->historical()->approveAdjustment(
+                (int) $tenant->id, (int) $downwardAdjustment->id, (int) $reviewer->id
+            );
+            $this->fail('An unknown-net adjustment cannot reduce gross below actual payments.');
+        } catch (ConflictHttpException) {
+            $this->assertTrue(true);
+        }
+
+        $upwardAdjustment = $this->historical()->recordAdjustment(
+            (int) $tenant->id, (int) $distribution->id, (int) $items[0]->id, (int) $maker->id,
+            [
+                'gross_delta' => '10.0000',
+                'reason' => 'Approve source-supported gross correction',
+                'source_reference' => 'HIST-UNKNOWN-GROSS-INCREASE',
+                'evidence_reference' => 'HIST-UNKNOWN-GROSS-INCREASE-EVIDENCE',
+            ],
         );
+        $approvedAdjustment = $this->historical()->approveAdjustment(
+            (int) $tenant->id, (int) $upwardAdjustment->id, (int) $reviewer->id
+        );
+        $this->assertSame('approved', $approvedAdjustment->status);
+        $this->assertSame(0, bccomp((string) $approvedAdjustment->after_gross_amount, '70.0000', 4));
+
+        $finalPayment = $this->historical()->recordPayment(
+            (int) $tenant->id, (int) $distribution->id, (int) $items[0]->id, (int) $maker->id,
+            $this->paymentData('HIST-UNKNOWN-NET-004', '10.0000'),
+        );
+        $this->historical()->approvePayment(
+            (int) $tenant->id, (int) $finalPayment->id, (int) $reviewer->id
+        );
+
+        try {
+            $this->historical()->recordPayment(
+                (int) $tenant->id, (int) $distribution->id, (int) $items[0]->id, (int) $maker->id,
+                $this->paymentData('HIST-UNKNOWN-NET-005', '0.0001'),
+            );
+            $this->fail('Unknown-net historical payments must not exceed the approved gross upper bound.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('amount', $exception->errors());
+        }
     }
 
     #[Test]
