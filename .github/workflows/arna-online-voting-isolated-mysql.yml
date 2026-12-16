@@ -32,15 +32,16 @@ permissions:
 
 concurrency:
   group: arna-online-voting-mysql-${{ github.event.pull_request.number || github.sha }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
   isolated-mysql:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 29
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_online_voting_test
@@ -69,6 +70,16 @@ jobs:
           php-version: "8.3"
           extensions: bcmath, curl, dom, fileinfo, intl, mbstring, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
           coverage: none
+      - name: Cache Composer vendor and downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Install locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
       - name: Confirm test-only boundary is configured
