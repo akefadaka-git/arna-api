@@ -32,9 +32,9 @@ use MaaleArna\Arna\Core\Authorization\Models\Role;
  * @property int|null $application_id
  * @property bool $is_active
  * @property bool $is_system
- * @property \\Carbon\\Carbon $created_at
- * @property \\Carbon\\Carbon $updated_at
- * @property \\Carbon\\Carbon|null $deleted_at
+ * @property \Carbon\Carbon $created_at
+ * @property \Carbon\Carbon $updated_at
+ * @property \Carbon\Carbon|null $deleted_at
  * @package MaaleArna\Arna\Core\Authorization\Models
  */
 final class Permission extends Model
