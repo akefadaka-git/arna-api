@@ -23,6 +23,8 @@ on:
       - "tests/Feature/ShareholderUserLinkControllerTest.php"
       - "composer.json"
       - "composer.lock"
+      - ".github/workflows/arna-shareholder-register-evidence.yml"
+      - ".github/workflows/full-phpunit.yml"
   push:
     branches: [main]
     paths:
@@ -45,6 +47,8 @@ on:
       - "tests/Feature/ShareholderUserLinkControllerTest.php"
       - "composer.json"
       - "composer.lock"
+      - ".github/workflows/arna-shareholder-register-evidence.yml"
+      - ".github/workflows/full-phpunit.yml"
 
 permissions:
   contents: read
