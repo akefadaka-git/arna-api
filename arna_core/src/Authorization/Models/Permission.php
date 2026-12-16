@@ -15,58 +15,29 @@ use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 
 /**
- * Permission Model
+ * RBAC permission assigned directly to users or through roles.
  *
- * Represents a granular permission in the ARNA RBAC system.
- * Permissions are the atomic units of authorization and can be
- * assigned to roles or directly to users.
+ * Scopes: global, tenant, and application. Slugs use
+ * {domain}.{resource}.{action}; display text supports Amharic and English.
  *
- * Permissions have three scopes:
- * - 'global': Applies across the entire platform.
- * - 'tenant': Applies within a specific tenant context.
- * - 'application': Applies within a specific application context.
- *
- * The slug follows the convention: {domain}.{resource}.{action}
- * Example: 'finance.transaction.create', 'hr.employee.view'
- *
- * Display names and descriptions are stored in both Amharic and English
- * to support the Amharic‑first design with locale switching.
- *
- * @property int           $id
- * @property string|null   $name_am              Permission name in Amharic
- * @property string|null   $name_en              Permission name in English
- * @property string        $slug                 Unique permission slug
- * @property string|null   $description_am       Description in Amharic
- * @property string|null   $description_en       Description in English
- * @property string|null   $category             Permission category
- * @property string        $scope                Permission scope ('global','tenant','application')
- * @property int|null      $tenant_id            Tenant ID (if scope = tenant)
- * @property int|null      $application_id       Application ID (if scope = application)
- * @property bool          $is_active            Whether the permission is active
- * @property bool          $is_system            Whether the permission is system‑critical
- * @property \Carbon\Carbon $created_at
- * @property \Carbon\Carbon $updated_at
- * @property \Carbon\Carbon|null $deleted_at
- *
+ * @property int $id
+ * @property string $slug
+ * @property string $scope
+ * @property int|null $tenant_id
+ * @property int|null $application_id
+ * @property bool $is_active
+ * @property bool $is_system
  * @package MaaleArna\Arna\Core\Authorization\Models
  */
 final class Permission extends Model
 {
     use SoftDeletes;
-    use HasFactory; // Enables model factory support
+    use HasFactory;
 
-    /**
-     * The table associated with the model.
-     *
-     * @var string
-     */
+    /** @var string */
     protected $table = 'permissions';
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var list<string>
-     */
+    /** @var list<string> */
     protected $fillable = [
         'name_am',
         'name_en',
@@ -81,11 +52,7 @@ final class Permission extends Model
         'is_system',
     ];
 
-    /**
-     * The attributes that should be cast.
-     *
-     * @var array<string, string>
-     */
+    /** @var array<string, string> */
     protected $casts = [
         'is_active'  => 'boolean',
         'is_system'  => 'boolean',
@@ -150,21 +117,13 @@ final class Permission extends Model
         )->withPivot('assigned_at', 'assigned_by');
     }
 
-    /**
-     * Determine if the permission is active.
-     *
-     * @return bool
-     */
+    /** Check whether this permission is active. */
     public function isActive(): bool
     {
         return $this->is_active === true;
     }
 
-    /**
-     * Determine if the permission is system-critical and cannot be deleted.
-     *
-     * @return bool
-     */
+    /** Check whether this system permission is protected from deletion. */
     public function isSystem(): bool
     {
         return $this->is_system === true;
