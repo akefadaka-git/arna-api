@@ -97,6 +97,76 @@ final class ShareholderLifecycleNotificationsTest extends TestCase
         );
     }
 
+    public function test_linked_self_service_shareholder_receives_portal_deep_link(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $operator = User::factory()->create(['default_tenant_id' => $tenant->id]);
+        $shareholderUser = User::factory()->create(['default_tenant_id' => $tenant->id]);
+
+        foreach ([$operator, $shareholderUser] as $user) {
+            $user->tenants()->attach($tenant->id, [
+                'status' => TenantMembership::STATUS_ACTIVE,
+                'joined_at' => now(),
+            ]);
+        }
+
+        foreach (['shareholder.create', 'shareholder.view', 'notifications.view'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug],
+                [
+                    'name_am' => $slug,
+                    'name_en' => $slug,
+                    'description_am' => $slug,
+                    'description_en' => $slug,
+                    'category' => 'test',
+                    'scope' => 'tenant',
+                    'tenant_id' => $tenant->id,
+                    'is_active' => true,
+                    'is_system' => false,
+                ],
+            );
+            $operator->permissions()->syncWithoutDetaching([
+                $permission->id => ['assigned_at' => now()],
+            ]);
+        }
+
+        foreach (['shareholder.view_own', 'notifications.view'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug],
+                [
+                    'name_am' => $slug,
+                    'name_en' => $slug,
+                    'description_am' => $slug,
+                    'description_en' => $slug,
+                    'category' => 'test',
+                    'scope' => 'tenant',
+                    'tenant_id' => $tenant->id,
+                    'is_active' => true,
+                    'is_system' => false,
+                ],
+            );
+            $shareholderUser->permissions()->syncWithoutDetaching([
+                $permission->id => ['assigned_at' => now()],
+            ]);
+        }
+
+        $this->actingAs($operator, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson(route('api.shareholders.store'), [
+                'shareholder_type' => 'individual',
+                'first_name_am' => 'የፖርታል',
+                'user_id' => $shareholderUser->id,
+            ])->assertCreated();
+
+        $this->assertDatabaseHas('platform_notifications', [
+            'tenant_id' => $tenant->id,
+            'user_id' => $shareholderUser->id,
+            'event_key' => 'shareholder.registered',
+            'category' => 'shareholder',
+            'action_route_name' => 'portal-my-holdings',
+        ]);
+    }
+
     public function test_registration_does_not_notify_tenant_members_without_notification_permission(): void
     {
         $tenant = Tenant::factory()->create();
