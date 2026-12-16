@@ -9,12 +9,15 @@ on:
     paths:
       - ".github/workflows/arna-dividend-lifecycle-mysql.yml"
       - "arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php"
+      - "arna_core/src/Domains/Finance/Services/HistoricalDividendLifecycleService.php"
       - "arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php"
       - "arna_core/src/Domains/Finance/Http/Controllers/AnnualDividendDistributionController.php"
+      - "arna_core/src/Domains/Finance/Http/Controllers/HistoricalDividendLifecycleController.php"
       - "arna_core/src/Domains/Finance/Models/DividendDistribution*.php"
       - "arna_core/src/Domains/Finance/Routes/api.php"
       - "arna_core/src/Domains/Finance/Database/Migrations/*dividend*"
       - "arna_core/src/Domains/Finance/Tests/Feature/Dividend*Test.php"
+      - "arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendLifecycleTest.php"
       - "tests/Feature/DividendLifecycleMySqlRegressionTest.php"
       - "composer.json"
       - "composer.lock"
@@ -96,12 +99,15 @@ jobs:
       - name: Lint dividend modes, services, routes and regression tests
         run: |
           php -l arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php
+          php -l arna_core/src/Domains/Finance/Services/HistoricalDividendLifecycleService.php
           php -l arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php
           php -l arna_core/src/Domains/Finance/Http/Controllers/AnnualDividendDistributionController.php
+          php -l arna_core/src/Domains/Finance/Http/Controllers/HistoricalDividendLifecycleController.php
           php -l arna_core/src/Domains/Finance/Models/DividendDistribution.php
           php -l arna_core/src/Domains/Finance/Models/DividendDistributionItem.php
           php -l arna_core/src/Domains/Finance/Routes/api.php
           php -l arna_core/src/Domains/Finance/Tests/Feature/DividendModeTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendLifecycleTest.php
           php -l arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerConcurrencyTest.php
           php -l tests/Feature/DividendLifecycleMySqlRegressionTest.php
 
