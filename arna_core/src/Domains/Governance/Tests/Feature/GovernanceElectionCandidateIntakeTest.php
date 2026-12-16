@@ -1126,4 +1126,59 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertSame((int) $nominatorPerson->id, (int) $nomination->nominator->person->id);
     }
 
+    public function test_form02_evidence_required_application_can_only_be_confirmed_after_evidence_is_attached(): void
+    {
+        $nominator = $this->makeUser('form02-evidence-nominator');
+        $nominatorPerson = $this->makePerson($nominator);
+        $shareholderId = $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+        $candidatePerson = $this->makePerson($this->makeUser('form02-evidence-candidate'));
+        $service = app(GovernanceElectionCandidateService::class);
+        $submission = $service->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $this->manager,
+            (int) $candidatePerson->id, 'form02-evidence-001', null, $shareholderId,
+        );
+        $service->updateNominationCommitteeStatus(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->id,
+            $this->manager, 'evidence_required', 'Please provide qualification evidence.',
+            'Committee Chair', 'Committee Chair', now('Africa/Addis_Ababa')->toDateString(),
+        );
+
+        try {
+            $service->updateNominationCommitteeStatus(
+                (int) $this->tenant->id, $this->electionId, (int) $submission->id,
+                $this->manager, 'received', null, 'Committee Chair', 'Committee Chair',
+                now('Africa/Addis_Ababa')->toDateString(),
+            );
+            $this->fail('Receipt confirmation must require the requested supporting evidence.');
+        } catch (ConflictHttpException) {
+            $this->assertSame('evidence_required', DB::table('governance_election_nomination_submissions')
+                ->where('id', $submission->id)->value('committee_status'));
+        }
+
+        $file = File::query()->create([
+            'user_id' => $this->manager->id,
+            'tenant_id' => $this->tenant->id,
+            'original_name' => 'form02-qualification.pdf',
+            'name' => 'form02-qualification-' . uniqid() . '.pdf',
+            'mime_type' => 'application/pdf',
+            'extension' => 'pdf',
+            'size' => 128,
+            'path' => 'tenant_' . $this->tenant->id . '/form02-qualification.pdf',
+            'disk' => 'local',
+            'version' => 1,
+            'status' => 'published',
+            'is_public' => false,
+        ]);
+        $service->attachEvidence(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->candidate_id,
+            $this->manager, (int) $file->id, 'qualification',
+        );
+        $confirmed = $service->updateNominationCommitteeStatus(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->id,
+            $this->manager, 'received', null, 'Committee Chair', 'Committee Chair',
+            now('Africa/Addis_Ababa')->toDateString(),
+        );
+        $this->assertSame('received', $confirmed->committee_status);
+    }
+
 }
