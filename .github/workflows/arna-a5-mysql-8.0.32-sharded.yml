@@ -126,6 +126,12 @@ jobs:
           composer validate --strict
           composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
 
+      - name: Initialize Laravel log evidence
+        run: |
+          set -euo pipefail
+          mkdir -p storage/logs
+          touch storage/logs/laravel.log
+
       - name: Run exact MySQL regression identities for this shard
         shell: bash
         env:
@@ -225,7 +231,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: arna-mysql-shard-${{ matrix.shard }}-${{ github.run_id }}
-          path: build/
+          path: |
+            build/
+            storage/logs/laravel.log
           if-no-files-found: warn
           retention-days: 14
 
