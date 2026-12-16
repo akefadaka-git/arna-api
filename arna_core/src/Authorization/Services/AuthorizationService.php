@@ -505,31 +505,8 @@ final class AuthorizationService
     }
 
     /**
-     * Clear cached application-ID lookups.
-     *
-     * Intended for the rare case where an application's slug is changed or
-     * an application is deactivated. In practice this is close to never.
-     *
-     * -----------------------------------------------------------------------------
-     * DEFERRED FINDING — P1-A5-FLUSH-001
-     * -----------------------------------------------------------------------------
-     * The current implementation calls `$this->cache->flush()`, which on the
-     * database cache driver deletes EVERY row from the `cache` table. That
-     * includes:
-     *
-     *   - Every `auth:permission:*` entry (forcing re-query for every user).
-     *   - Every `auth:app_id:*` entry (forcing re-query for every app slug).
-     *   - Every `auth:user_keys:*` registry.
-     *   - EVERY OTHER CACHED VALUE written by ANY other service on the platform.
-     *
-     * This is a hazard. It was acknowledged and NOT fixed in A5 because A5's
-     * approved scope was limited to per-user cache invalidation. A separate
-     * Change Request should replace `flush()` with a targeted loop over
-     * `PlatformApplication::pluck('slug')` forgetting each `auth:app_id:*` key.
-     *
-     * Do not call this method casually in production code.
-     * -----------------------------------------------------------------------------
-     *
+     * WARNING: flush() clears the entire configured cache store (P1-A5-FLUSH-001).
+     * Replace with targeted auth:app_id:* invalidation before production use.
      * @return void
      */
     public function clearApplicationCache(): void
