@@ -27,6 +27,7 @@ on:
       - feat/files-management-api-a3.2
       - feat/calendar-dashboard-a3-1-api
       - a5/production-readiness-hardening-20261215
+      - a5/governance-mysql-regression-remediation-20261216
     paths:
       - ".github/workflows/full-phpunit.yml"
       - ".github/workflows/arna-d08-task-management.yml"
