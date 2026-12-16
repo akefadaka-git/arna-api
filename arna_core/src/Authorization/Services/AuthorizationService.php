@@ -179,14 +179,8 @@ final class AuthorizationService
             $applicationId ?: 'null'
         );
 
-        // Register the key BEFORE the remember() call. Two reasons:
-        //   1. If the closure throws (e.g. DB error), the key was still
-        //      tracked, so an invalidation later will still attempt to
-        //      remove it — harmless if it never got written.
-        //   2. The registry is consulted by addUserCacheKey() to decide
-        //      whether a write is needed; registering first means the very
-        //      first check on a cold cache performs one write, subsequent
-        //      checks on the same key perform zero writes.
+        // Register before remember() so failed loads remain invalidatable and repeat checks avoid registry writes.
+
         $this->addUserCacheKey($user, $cacheKey);
 
         return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
@@ -195,11 +189,7 @@ final class AuthorizationService
             $tenantId,
             $applicationId
         ) {
-            // ------------------------------------------------------------
-            // Path A — direct permissions.
-            // A user may hold a permission without it being attached to
-            // any of their roles. Check the direct pivot first.
-            // ------------------------------------------------------------
+            // 01. Check directly assigned permissions first.
             $hasDirect = $user->permissions()
                 ->where('slug', $permissionSlug)
                 ->where('is_active', true)
@@ -225,12 +215,7 @@ final class AuthorizationService
                 return true;
             }
 
-            // ------------------------------------------------------------
-            // Path B — permissions inherited via roles.
-            // For every role the user holds, check if any of its attached
-            // permissions matches the requested slug, subject to the same
-            // tenant and application scoping rules as Path A.
-            // ------------------------------------------------------------
+            // 02. Check role-derived permissions with the same tenant/application scope.
             return $user->roles()
                 ->where('is_active', true)
                 ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
@@ -549,11 +534,7 @@ final class AuthorizationService
      */
     public function clearApplicationCache(): void
     {
-        // We can't easily wildcard delete with all cache drivers, but we can
-        // flush the entire cache or rely on expiration. For simplicity,
-        // we'll leave this method as a placeholder; implement as needed.
-        // A possible approach is to keep a list of known application slugs.
-        // For now, we simply flush all cached app IDs.
+        // WARNING: flush() clears the entire configured cache store, not only authorization entries.
         $this->cache->flush(); // Heavy-handed; use with caution. See P1-A5-FLUSH-001.
     }
 
