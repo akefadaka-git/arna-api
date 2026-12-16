@@ -1,0 +1,257 @@
+name: ARNA A5 MySQL 8.0.32 sharded skipped-test coverage
+
+on:
+  push:
+    branches:
+      - a5/production-readiness-hardening-20261215
+      - a5/governance-mysql-regression-remediation-20261216
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/arna-a5-mysql-8.0.32-sharded.yml"
+      - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionNominationConcurrencyTest.php"
+      - "tests/Feature/**MySql**.php"
+      - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
+      - "arna_core/src/Domains/Finance/Tests/Feature/**"
+      - "composer.json"
+      - "composer.lock"
+      - "database/migrations/**"
+      - "database/seeders/**"
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact 40-character commit SHA to test
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-a5-mysql-sharded-${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  mysql-shard:
+    name: MySQL regression shard ${{ matrix.shard }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 29
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_a5_mysql_skip_tests
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_a5_mysql_skip_tests
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      ARNA_RUN_MYSQL_CONCURRENCY: "1"
+      ONLINE_VOTE_MYSQL_TEST: "true"
+      ONLINE_VOTE_MYSQL_HOST: 127.0.0.1
+      ONLINE_VOTE_MYSQL_PORT: "3306"
+      ONLINE_VOTE_MYSQL_DATABASE: arna_online_vote_synthetic
+      ONLINE_VOTE_MYSQL_USERNAME: root
+      ONLINE_VOTE_MYSQL_PASSWORD: root
+      ARNA_MYSQL_HOST: 127.0.0.1
+      ARNA_MYSQL_PORT: "3306"
+      ARNA_MYSQL_DATABASE: arna_a5_mysql_skip_tests
+      ARNA_MYSQL_USERNAME: root
+      ARNA_MYSQL_PASSWORD: root
+      TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Validate and check out exact SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+
+      - name: Assert exact checkout and record metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          mkdir -p build
+          printf '%s\\n' "$TARGET_SHA" > build/target-sha.txt
+          php -r '$pdo = new PDO("mysql:host=127.0.0.1;port=3306;dbname=arna_a5_mysql_skip_tests", "root", "root"); echo $pdo->query("SELECT VERSION()")->fetchColumn(), PHP_EOL;' | tee build/mysql-version.txt
+          grep -E '^8\\.0\\.32([-.+]|$)' build/mysql-version.txt
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        run: |
+          set -euo pipefail
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
+          composer audit --locked
+
+      - name: Run isolated class group for this shard
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set +e
+          mkdir -p build/junit build/logs
+          case "$SHARD" in
+            1) classes=(DocumentNumberingSchemaTest AdminMonitoringExecutorTest AndroidDeviceSessionMySqlConcurrencyTest ArnaBaselineSeederTest CalendarReservationConcurrencyTest DefaultSeederPrerequisiteTest) ;;
+            2) classes=(DividendLifecycleMySqlRegressionTest DocumentWorkflowMySqlConcurrencyTest FileSecurityTest GovernanceElectionOnlineVotingMySqlSimulationTest GovernanceInvariantsMySqlConcurrencyTest GovernanceMeetingLifecycleMySqlConcurrencyTest) ;;
+            3) classes=(LoanRepaymentMySqlConcurrencyTest OrganizationHierarchyMySqlConcurrencyTest PersonIdentityMySqlConcurrencyTest TenantIsolationTest TenantMembershipMySqlConcurrencyTest FinanceGeneralLedgerConcurrencyTest) ;;
+            4) classes=(FinanceGeneralLedgerTest FinanceOpeningBalanceIntegrityTest GovernanceElectionEntitlementMySqlConcurrencyTest GovernanceElectionNominationConcurrencyTest GovernanceOnlineVotingConcurrencyTest ShareHoldingServiceTest) ;;
+            *) echo "::error::Unknown shard $SHARD"; exit 2 ;;
+          esac
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          tree = ET.parse("phpunit.xml")
+          for item in tree.getroot().iter("env"):
+              if item.get("name") == "DB_CONNECTION":
+                  item.set("value", "mysql"); item.set("force", "true")
+              elif item.get("name") == "DB_DATABASE":
+                  item.set("value", "arna_a5_mysql_skip_tests"); item.set("force", "true")
+          tree.write("phpunit.mysql.xml", encoding="utf-8", xml_declaration=True)
+          PY
+          failed=0
+          for class in "${classes[@]}"; do
+            echo "::group::Shard $SHARD — $class"
+            if ! php artisan migrate:fresh --force > "build/logs/$class.migrate.log" 2>&1; then
+              cat "build/logs/$class.migrate.log"
+              echo "::error::Fresh MySQL schema failed for $class"
+              failed=1
+            else
+              vendor/bin/phpunit --configuration phpunit.mysql.xml --filter="$class" --log-junit="build/junit/$class.junit.xml" > "build/logs/$class.log" 2>&1
+              rc=$?
+              cat "build/logs/$class.log"
+              if [ "$rc" -ne 0 ]; then
+                echo "::error::MySQL class $class failed with exit code $rc"
+                failed=1
+              fi
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
+
+      - name: Upload shard JUnit, logs and SHA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-mysql-shard-${{ matrix.shard }}-${{ github.run_id }}
+          path: build/
+          if-no-files-found: warn
+          retention-days: 14
+
+  mysql-coverage-acceptance:
+    name: Aggregate all 38 MySQL regression identities
+    if: always()
+    needs: [mysql-shard]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Download all shard evidence
+        uses: actions/download-artifact@v4
+        with:
+          pattern: arna-mysql-shard-*-${{ github.run_id }}
+          path: evidence
+          merge-multiple: true
+
+      - name: Verify complete exact-SHA coverage and skip inventory
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+          SHARD_RESULT: ${{ needs.mysql-shard.result }}
+        run: |
+          set -euo pipefail
+          test "$SHARD_RESULT" = success
+          python3 - <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          from pathlib import Path
+          expected = {
+              "Tests.Unit.Documents.DocumentNumberingSchemaTest::mysql_rejects_reserved_entity_codes",
+              "Tests.Unit.Documents.DocumentNumberingSchemaTest::mysql_rejects_reserved_department_codes",
+              "Tests.Unit.Documents.DocumentNumberingSchemaTest::mysql_rejects_short_ec_years_and_sequences_above_the_allocator_limit",
+              "Tests.Feature.AdminMonitoringExecutorTest::test_two_mysql_workers_skip_a_row_locked_by_the_other_worker",
+              "Tests.Feature.AndroidDeviceSessionMySqlConcurrencyTest::test_parallel_refresh_requests_have_exactly_one_winner",
+              "Tests.Feature.ArnaBaselineSeederTest::test_default_seeder_initializes_all_registered_production_data_and_is_repeatable",
+              "Tests.Feature.CalendarReservationConcurrencyTest::independent_connections_cannot_confirm_overlapping_reservations",
+              "Tests.Feature.DefaultSeederPrerequisiteTest::test_default_seeder_bootstraps_the_confirmed_legal_entity_and_pending_finance_profile_idempotently",
+              "Tests.Feature.DividendLifecycleMySqlRegressionTest::mysql_cancellation_and_posting_serialize_on_the_distribution_row",
+              "Tests.Feature.DocumentWorkflowMySqlConcurrencyTest::test_two_independent_mysql_sessions_can_issue_one_workflow_only_once",
+              "Tests.Feature.DocumentWorkflowMySqlConcurrencyTest::test_capture_intent_is_durable_and_row_lock_serializes_cleanup_claim_against_attachment",
+              "Tests.Feature.FileSecurityTest::share_event_database_guard_rejects_cross_tenant_and_mismatched_file_references",
+              "Tests.Feature.GovernanceElectionOnlineVotingMySqlSimulationTest::test_two_independent_mysql_sessions_racing_the_same_synthetic_voter_commit_exactly_one_encrypted_ballot",
+              "Tests.Feature.GovernanceInvariantsMySqlConcurrencyTest::independent_mysql_connections_cannot_race_governance_invariants",
+              "Tests.Feature.GovernanceInvariantsMySqlConcurrencyTest::independent_mysql_connections_cannot_overlap_primary_seat_occupancy",
+              "Tests.Feature.GovernanceMeetingLifecycleMySqlConcurrencyTest::test_two_independent_mysql_sessions_cannot_start_the_same_meeting_version_twice",
+              "Tests.Feature.LoanRepaymentMySqlConcurrencyTest::test_distinct_concurrent_repayments_serialize_and_preserve_financial_totals",
+              "Tests.Feature.OrganizationHierarchyMySqlConcurrencyTest::concurrent_hierarchy_mutations_preserve_parent_type_compatibility",
+              "Tests.Feature.PersonIdentityMySqlConcurrencyTest::mysql_generated_unique_keys_reject_duplicate_active_employee_and_individual_shareholder_person_links",
+              "Tests.Feature.PersonIdentityMySqlConcurrencyTest::concurrent_independent_mysql_connections_cannot_link_two_active_employee_records_to_one_person",
+              "Tests.Feature.PersonIdentityMySqlConcurrencyTest::concurrent_independent_mysql_connections_cannot_link_one_person_to_overlapping_governance_memberships",
+              "Tests.Feature.PersonIdentityMySqlConcurrencyTest::concurrent_independent_mysql_connections_cannot_link_one_account_to_two_people",
+              "Tests.Feature.TenantIsolationTest::tenant_context_resolved_from_subdomain",
+              "Tests.Feature.TenantMembershipMySqlConcurrencyTest::test_simultaneous_suspend_and_revoke_serialize_with_audited_state_chain",
+              "MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerTest::test_mysql_posting_trigger_rejects_negative_line_amounts_even_when_totals_balance",
+              "MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerTest::test_finance_ai_proposal_review_is_audited_and_content_is_immutable",
+              "MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceOpeningBalanceIntegrityTest::mysql_rejects_provenance_update_and_delete",
+              "MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerConcurrencyTest::concurrent_post_attempts_on_one_draft_commit_exactly_once",
+              "MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerConcurrencyTest::concurrent_reversal_requests_create_only_one_linked_reversal",
+              "MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerConcurrencyTest::concurrent_mapping_approvals_transition_one_pending_mapping_once",
+              "MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerConcurrencyTest::period_close_and_post_race_never_posts_into_a_closed_period",
+              "MaaleArna.Arna.Core.Domains.Finance.Tests.Feature.FinanceGeneralLedgerConcurrencyTest::concurrent_imports_of_one_source_create_exactly_one_opening_balance",
+              "MaaleArna.Arna.Core.Domains.Governance.Tests.Feature.GovernanceElectionEntitlementMySqlConcurrencyTest::independent_mysql_connections_cannot_reserve_different_channels_for_one_elector",
+              "MaaleArna.Arna.Core.Domains.Governance.Tests.Feature.GovernanceElectionEntitlementMySqlConcurrencyTest::independent_mysql_connections_race_proxy_and_personal_reservations_through_services",
+              "MaaleArna.Arna.Core.Domains.Governance.Tests.Feature.GovernanceElectionEntitlementMySqlConcurrencyTest::independent_mysql_connections_allow_only_one_terminal_proxy_lifecycle_transition",
+              "MaaleArna.Arna.Core.Domains.Governance.Tests.Feature.GovernanceElectionNominationConcurrencyTest::test_two_independent_mysql_workers_submit_the_same_nomination_at_once",
+              "MaaleArna.Arna.Core.Domains.Governance.Tests.Feature.GovernanceOnlineVotingConcurrencyTest::test_two_independent_mysql_sessions_racing_actual_cast_consume_one_entitlement_and_create_one_ballot",
+              "MaaleArna.Arna.Core.Domains.Shareholder.Tests.Unit.ShareHoldingServiceTest::test_concurrent_entries_serialize_on_row_lock",
+          }
+          intentional = {"Tests.Feature.TenantIsolationTest::tenant_context_resolved_from_subdomain"}
+          executed, skipped, failures, errors = set(), set(), [], []
+          for path in glob.glob("evidence/junit/*.xml"):
+              root = ET.parse(path).getroot()
+              for case in root.iter("testcase"):
+                  identity = f"{case.attrib.get('classname','')}::{case.attrib.get('name','')}"
+                  executed.add(identity)
+                  if case.find("skipped") is not None: skipped.add(identity)
+                  if case.find("failure") is not None: failures.append(identity)
+                  if case.find("error") is not None: errors.append(identity)
+          missing = sorted(expected - executed)
+          unexpected_skips = sorted(skipped - intentional)
+          if len(expected) != 38 or missing or skipped != intentional or failures or errors:
+              print(f"expected={len(expected)} executed_expected={len(expected & executed)} missing={missing}")
+              print(f"skipped={sorted(skipped)} unexpected_skips={unexpected_skips}")
+              print(f"failures={failures} errors={errors}")
+              sys.exit(1)
+          print(f"MYSQL_COVERAGE_PASS expected=38 executed={len(expected & executed)} intentional_skips=1 failures=0 errors=0")
+          PY
+          test -f evidence/target-sha.txt
+          grep -Fx "$EXPECTED_SHA" evidence/target-sha.txt
+
