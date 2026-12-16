@@ -95,6 +95,24 @@ final class HistoricalDividendLifecycleTest extends TestCase
         $this->assertSame('approved', $approved->status);
         $this->assertSame('entitlement_unknown', $approved->reconciliation_status);
 
+        $grossUpperBoundPayment = $this->historical()->recordPayment(
+            (int) $tenant->id, (int) $distribution->id, (int) $items[0]->id, (int) $maker->id,
+            $this->paymentData('HIST-UNKNOWN-NET-002', '55.0000'),
+        );
+        $this->historical()->approvePayment(
+            (int) $tenant->id, (int) $grossUpperBoundPayment->id, (int) $reviewer->id
+        );
+
+        try {
+            $this->historical()->recordPayment(
+                (int) $tenant->id, (int) $distribution->id, (int) $items[0]->id, (int) $maker->id,
+                $this->paymentData('HIST-UNKNOWN-NET-003', '0.0001'),
+            );
+            $this->fail('Unknown-net historical payments must not exceed the known gross upper bound.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('amount', $exception->errors());
+        }
+
         $item = DB::table('finance_dividend_distribution_items')->where('id', $items[0]->id)->first();
         $this->assertNull($item->eligible_share_quantity);
         $this->assertNull($item->withholding_amount);
