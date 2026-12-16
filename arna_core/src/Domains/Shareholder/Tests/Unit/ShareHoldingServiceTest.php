@@ -675,9 +675,6 @@ final class ShareHoldingServiceTest extends TestCase
         $this->assertSame('mysql', DB::connection()->getDriverName(), 'This row-lock test must execute on MySQL.');
         $this->assertTrue(function_exists('proc_open'), 'A separate PHP process is required to prove row-lock contention.');
 
-        $holding = $this->service->findOrCreateHolding($this->shareholder, $this->shareClass);
-        $this->service->recordEntry($holding, HoldingDirection::In, 100, 'subscription');
-
         $connection = DB::connection();
         $connection->beginTransaction();
         $marker = tempnam(sys_get_temp_dir(), 'arna-shareholding-start-');
