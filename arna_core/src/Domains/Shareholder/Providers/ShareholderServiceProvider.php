@@ -15,6 +15,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareHoldingChanged;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareholderRegistered;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareholderUpdated;
 use MaaleArna\Arna\Core\Domains\Shareholder\Listeners\AuditShareholderEvent;
+use MaaleArna\Arna\Core\Domains\Shareholder\Listeners\NotifyShareholderLifecycleEvent;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareCertificate;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareClass;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding;
@@ -411,6 +412,8 @@ final class ShareholderServiceProvider extends ServiceProvider
     {
         Event::listen(ShareholderRegistered::class, AuditShareholderEvent::class);
         Event::listen(ShareholderUpdated::class,    AuditShareholderEvent::class);
+        Event::listen(ShareholderRegistered::class, NotifyShareholderLifecycleEvent::class);
+        Event::listen(ShareholderUpdated::class,    NotifyShareholderLifecycleEvent::class);
         Event::listen(ShareHoldingChanged::class,   AuditShareholderEvent::class);
         Event::listen(CertificateIssued::class,     AuditShareholderEvent::class);
     }
