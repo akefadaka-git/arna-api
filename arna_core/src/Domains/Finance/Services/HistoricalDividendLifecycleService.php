@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Domains\Finance\Services;
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -427,7 +428,10 @@ final class HistoricalDividendLifecycleService
         $distribution = DB::table('finance_dividend_distributions')->where('tenant_id', $tenantId)
             ->where('id', $distributionId)->where('dividend_mode', 'historical_manual')
             ->where('status', 'historical_approved')->first();
-        if ($distribution === null || !preg_match('/^\\s*(2016|2017|2018)(?:\\b|$)/', (string) $distribution->financial_year)) {
+        if ($distribution === null) {
+            throw (new ModelNotFoundException())->setModel('finance_dividend_distributions', [$distributionId]);
+        }
+        if (!preg_match('/^\\s*(2016|2017|2018)(?:\\b|$)/', (string) $distribution->financial_year)) {
             throw ValidationException::withMessages(['distribution' => 'Historical payments and adjustments are restricted to approved 2016–2018 E.C. manual distributions.']);
         }
 
@@ -450,7 +454,10 @@ final class HistoricalDividendLifecycleService
         $item = DB::table('finance_dividend_distribution_items')->where('tenant_id', $tenantId)
             ->where('distribution_id', $distributionId)->where('id', $itemId)->lockForUpdate()->first();
 
-        if (!$distribution || $distribution->dividend_mode !== 'historical_manual'
+        if (!$distribution) {
+            throw (new ModelNotFoundException())->setModel('finance_dividend_distributions', [$distributionId]);
+        }
+        if ($distribution->dividend_mode !== 'historical_manual'
             || !preg_match('/^\\s*(2016|2017|2018)(?:\\b|$)/', (string) $distribution->financial_year)
             || $distribution->status !== 'historical_approved' || !$item || $item->historical_approved_at === null) {
             throw ValidationException::withMessages(['distribution' => 'Only approved historical manual entitlements can receive payment or adjustment records.']);
