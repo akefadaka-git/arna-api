@@ -89,9 +89,7 @@ final class LogFailedLogin
                 requestId: $this->resolveRequestId(),
             );
         } catch (Throwable $e) {
-            // Audit failures must never surface to the client as anything
-            // other than the original authentication failure. Log and
-            // continue; do not re-throw.
+            // Audit failure must not replace the original authentication failure.
             Log::error('LogFailedLogin listener failed', [
                 'error'   => $e->getMessage(),
                 'email'   => $event->email,
@@ -101,19 +99,7 @@ final class LogFailedLogin
         }
     }
 
-    /**
-     * Resolve the request ID for the current request, if available.
-     *
-     * Priority:
-     *   1. `X-Request-ID` header (set by upstream proxies / clients).
-     *   2. `X-Correlation-ID` header (alternative common name).
-     *   3. A freshly generated UUID v4.
-     *
-     * Mirrors `LogSuccessfulLogin::resolveRequestId()` and the canonical
-     * renderer in `bootstrap/app.php`.
-     *
-     * @return string
-     */
+    /** Resolve the shared request correlation ID or generate a UUID. */
     private function resolveRequestId(): string
     {
         $request = request();
