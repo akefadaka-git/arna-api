@@ -22,6 +22,8 @@ return new class extends Migration
             $table->string('evidence_reference', 500);
             $table->date('paid_on');
             $table->decimal('amount', 20, 4);
+            $table->decimal('entitlement_net_at_record', 20, 4)->nullable();
+            $table->decimal('outstanding_net_at_record', 20, 4)->nullable();
             $table->char('currency', 3)->default('ETB');
             $table->string('payment_method', 40);
             $table->string('status', 24)->default('pending');
@@ -29,6 +31,8 @@ return new class extends Migration
             $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
             $table->foreignId('approved_by')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestamp('approved_at')->nullable();
+            $table->foreignId('reviewed_by')->nullable()->constrained('users')->restrictOnDelete();
+            $table->timestamp('reviewed_at')->nullable();
             $table->text('decision_reason')->nullable();
             $table->timestamps();
 
@@ -49,6 +53,12 @@ return new class extends Migration
             $table->decimal('gross_delta', 20, 4);
             $table->decimal('withholding_delta', 20, 4)->nullable();
             $table->decimal('net_delta', 20, 4)->nullable();
+            $table->decimal('before_gross_amount', 20, 4)->nullable();
+            $table->decimal('after_gross_amount', 20, 4)->nullable();
+            $table->decimal('before_withholding_amount', 20, 4)->nullable();
+            $table->decimal('after_withholding_amount', 20, 4)->nullable();
+            $table->decimal('before_net_amount', 20, 4)->nullable();
+            $table->decimal('after_net_amount', 20, 4)->nullable();
             $table->string('reason', 500);
             $table->string('source_reference', 200);
             $table->string('evidence_reference', 500);
@@ -56,6 +66,8 @@ return new class extends Migration
             $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
             $table->foreignId('approved_by')->nullable()->constrained('users')->restrictOnDelete();
             $table->timestamp('approved_at')->nullable();
+            $table->foreignId('reviewed_by')->nullable()->constrained('users')->restrictOnDelete();
+            $table->timestamp('reviewed_at')->nullable();
             $table->text('decision_reason')->nullable();
             $table->timestamps();
 
