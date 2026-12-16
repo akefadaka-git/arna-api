@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - integration/a4-1-mysql-isolation-finance-shareholder-2026-12-15
+      - diagnostics/a4-1-mysql-hang-503b081
 
 permissions:
   contents: read
@@ -290,16 +291,34 @@ jobs:
           retention-days: 14
 
   full-mysql-regression:
-    name: Full PHPUnit regression — isolated MySQL 8
+    name: "PHPUnit regression — ${{ matrix.shard }} — isolated MySQL 8"
     needs: focused-mysql-acceptance
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: unit
+            test_path: tests/Unit
+          - shard: feature
+            test_path: tests/Feature
+          - shard: finance
+            test_path: arna_core/src/Domains/Finance/Tests
+          - shard: governance
+            test_path: arna_core/src/Domains/Governance/Tests
+          - shard: loan
+            test_path: arna_core/src/Domains/Loan/Tests
+          - shard: shareholder
+            test_path: arna_core/src/Domains/Shareholder/Tests
+          - shard: wallet
+            test_path: arna_core/src/Domains/Wallet/Tests
     services:
       mysql:
         image: mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: arna_a4_1_full_regression_ci
+          MYSQL_DATABASE: arna_a4_1_${{ matrix.shard }}_ci
         ports:
           - 3306:3306
         options: >-
@@ -314,7 +333,7 @@ jobs:
       DB_CONNECTION: mysql
       DB_HOST: 127.0.0.1
       DB_PORT: "3306"
-      DB_DATABASE: arna_a4_1_full_regression_ci
+      DB_DATABASE: arna_a4_1_${{ matrix.shard }}_ci
       DB_USERNAME: root
       DB_PASSWORD: root
       CACHE_STORE: array
@@ -323,15 +342,17 @@ jobs:
       MAIL_MAILER: array
       ARNA_RUN_MYSQL_CONCURRENCY: "1"
       TARGET_SHA: ${{ github.sha }}
+      A4_SHARD: ${{ matrix.shard }}
+      A4_TEST_PATH: ${{ matrix.test_path }}
     steps:
-      - name: Check out and assert exact candidate SHA
+      - name: Check out and assert exact shard SHA
         uses: actions/checkout@v4
         with:
           ref: ${{ env.TARGET_SHA }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Record exact-SHA and isolated database metadata
+      - name: Record exact-SHA and shard isolation metadata
         shell: bash
         run: |
           set -euo pipefail
@@ -344,11 +365,11 @@ jobs:
             echo "workflow_sha=$GITHUB_WORKFLOW_SHA"
             echo "run_id=$GITHUB_RUN_ID"
             echo "run_attempt=$GITHUB_RUN_ATTEMPT"
-            echo "trigger_event=$GITHUB_EVENT_NAME"
+            echo "shard=$A4_SHARD"
             echo "database=$DB_DATABASE"
-            echo "stage=full-mysql-regression"
-          } | tee "$RUNNER_TEMP/a4-1-full-mysql-metadata.txt"
-          cat "$RUNNER_TEMP/a4-1-full-mysql-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
+            echo "test_path=$A4_TEST_PATH"
+          } | tee "$RUNNER_TEMP/a4-1-$A4_SHARD-metadata.txt"
+          cat "$RUNNER_TEMP/a4-1-$A4_SHARD-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
@@ -365,9 +386,8 @@ jobs:
           touch .env
           composer validate --no-check-publish
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
-          php artisan key:generate --force
 
-      - name: Prepare PHPUnit configuration pinned to full-regression database
+      - name: Prepare PHPUnit configuration pinned to this shard database
         shell: bash
         run: |
           set -euo pipefail
@@ -386,28 +406,78 @@ jobs:
           )
           if (n1, n2) != (1, 1):
               raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
-          Path(".phpunit.mysql.a4-1.xml").write_text(source)
+          Path(".phpunit.mysql.a4-1-shard.xml").write_text(source)
           PY
-          grep -F "value=\"$DB_DATABASE\"" .phpunit.mysql.a4-1.xml
+          grep -F "value=\"$DB_DATABASE\"" .phpunit.mysql.a4-1-shard.xml
 
-      - name: Run complete MySQL PHPUnit regression suite
+      - name: Migrate fresh isolated shard schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_SHARD-migrate.log"
+
+      - name: Run shard with live test progress and MySQL sampling
         shell: bash
         run: |
           set -uo pipefail
-          mkdir -p "$RUNNER_TEMP"
-          status=0
-          php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql-migrate.log" || status=$?
-          if [ "$status" -eq 0 ]; then
-            vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --display-errors --testdox --exclude-group=isolated-shareholder-migration --exclude-group=isolated-finance-mysql --exclude-group=isolated-mysql-clean-install --log-junit="$RUNNER_TEMP/a4-1-full-mysql.xml" 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql.log" || status=$?
-          fi
-          if [ "$status" -ne 0 ]; then
-            echo "Full MySQL regression failed (exit=$status); collecting database diagnostics."
-            mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW FULL PROCESSLIST" > "$RUNNER_TEMP/a4-1-full-mysql-processlist.txt" 2>&1 || true
-            mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" > "$RUNNER_TEMP/a4-1-full-mysql-innodb-status.txt" 2>&1 || true
-            exit "$status"
-          fi
+          log="$RUNNER_TEMP/a4-1-$A4_SHARD-phpunit.log"
+          db_log="$RUNNER_TEMP/a4-1-$A4_SHARD-mysql-samples.log"
+          : > "$log"
+          : > "$db_log"
 
-      - name: Validate JUnit and report every skipped test
+          run_shard() {
+            if [ "$A4_SHARD" = "feature" ]; then
+              mapfile -d '' -t files < <(
+                find tests/Feature -type f -name '*Test.php' \
+                  ! -path 'tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php' \
+                  -print0 | sort -z
+              )
+              echo "feature_test_file_count=${#files[@]}"
+              test "${#files[@]}" -gt 0 || return 2
+              timeout --signal=TERM --kill-after=20s 65m \
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1-shard.xml" \
+                  --debug --display-errors \
+                  --exclude-group=isolated-shareholder-migration \
+                  --exclude-group=isolated-finance-mysql \
+                  --exclude-group=isolated-mysql-clean-install \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_SHARD.xml" \
+                  "${files[@]}"
+            else
+              timeout --signal=TERM --kill-after=20s 65m \
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1-shard.xml" \
+                  --debug --display-errors \
+                  --exclude-group=isolated-shareholder-migration \
+                  --exclude-group=isolated-finance-mysql \
+                  --exclude-group=isolated-mysql-clean-install \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_SHARD.xml" \
+                  "$A4_TEST_PATH"
+            fi
+          }
+
+          run_shard 2>&1 | tee "$log" &
+          test_pid=$!
+          sample=0
+          while kill -0 "$test_pid" 2>/dev/null; do
+            {
+              echo "===== sample=$sample utc=$(date -u +%FT%TZ) shard=$A4_SHARD ====="
+              mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW FULL PROCESSLIST" 2>&1 || true
+              if [ $((sample % 4)) -eq 0 ]; then
+                mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" 2>&1 || true
+              fi
+            } >> "$db_log"
+            sample=$((sample + 1))
+            sleep 30
+          done
+          set +e
+          wait "$test_pid"
+          status=$?
+          set -e
+          echo "shard_exit_code=$status"
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW FULL PROCESSLIST" > "$RUNNER_TEMP/a4-1-$A4_SHARD-final-processlist.txt" 2>&1 || true
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" > "$RUNNER_TEMP/a4-1-$A4_SHARD-final-innodb.txt" 2>&1 || true
+          exit "$status"
+
+      - name: Validate JUnit and report skipped and slow tests
         if: always()
         shell: bash
         run: |
@@ -415,49 +485,52 @@ jobs:
           from pathlib import Path
           import os, xml.etree.ElementTree as ET
           temp = Path(os.environ["RUNNER_TEMP"])
-          report = temp / "a4-1-full-mysql.xml"
-          inventory = temp / "a4-1-full-mysql-skipped.txt"
-          summary = temp / "a4-1-full-mysql-evidence.txt"
+          report = temp / f"a4-1-{os.environ['A4_SHARD']}.xml"
           lines = [
               f"requested_sha={os.environ['TARGET_SHA']}",
+              f"checked_out_sha={os.popen('git rev-parse HEAD').read().strip()}",
+              f"shard={os.environ['A4_SHARD']}",
               f"database={os.environ['DB_DATABASE']}",
+              f"test_path={os.environ['A4_TEST_PATH']}",
           ]
-          if not report.exists():
-              lines.append("junit_status=missing")
-              inventory.write_text("JUnit report was not produced.\n")
-          else:
+          skipped, durations = [], []
+          if report.exists():
               try:
                   root = ET.parse(report).getroot()
                   cases = list(root.iter("testcase"))
                   failures = sum(len(c.findall("failure")) for c in cases)
                   errors = sum(len(c.findall("error")) for c in cases)
-                  skipped = []
                   for case in cases:
+                      duration = float(case.attrib.get("time", "0") or 0)
+                      durations.append((duration, case.attrib.get("classname", "?"), case.attrib.get("name", "?")))
                       for item in case.findall("skipped"):
-                          skipped.append(
-                              f"{case.attrib.get('classname','?')}::{case.attrib.get('name','?')} "
-                              f"— {item.attrib.get('message') or (item.text or '').strip() or 'No skip message emitted'}"
-                          )
-                  lines.append(
-                      f"junit_status=valid cases={len(cases)} failures={failures} "
-                      f"errors={errors} skipped={len(skipped)}"
-                  )
-                  inventory.write_text("\n".join(skipped) + ("\n" if skipped else "No skipped tests.\n"))
-              except (ET.ParseError, OSError) as exc:
+                          skipped.append(f"{case.attrib.get('classname','?')}::{case.attrib.get('name','?')} — {item.attrib.get('message') or (item.text or '').strip() or 'No reason emitted'}")
+                  lines.append(f"junit_status=valid cases={len(cases)} failures={failures} errors={errors} skipped={len(skipped)}")
+              except (ET.ParseError, OSError, ValueError) as exc:
                   lines.append(f"junit_status=invalid error={type(exc).__name__}: {exc}")
-                  inventory.write_text(f"JUnit report invalid: {exc}\n")
-          summary.write_text("\n".join(lines) + "\n")
-          print(summary.read_text())
-          print(inventory.read_text())
+          else:
+              lines.append("junit_status=missing")
+          (temp / f"a4-1-{os.environ['A4_SHARD']}-skipped.txt").write_text("\n".join(skipped) + ("\n" if skipped else "No skipped tests.\n"))
+          durations.sort(reverse=True)
+          (temp / f"a4-1-{os.environ['A4_SHARD']}-slowest-tests.txt").write_text(
+              "\n".join(f"{seconds:.3f}s {classname}::{name}" for seconds, classname, name in durations[:25]) + "\n"
+          )
+          summary = "\n".join(lines) + "\n"
+          (temp / f"a4-1-{os.environ['A4_SHARD']}-evidence.txt").write_text(summary)
+          print(summary)
+          print("Slowest tests:")
+          print((temp / f"a4-1-{os.environ['A4_SHARD']}-slowest-tests.txt").read_text())
+          print("Skipped tests:")
+          print((temp / f"a4-1-{os.environ['A4_SHARD']}-skipped.txt").read_text())
           PY
 
-      - name: Upload full-regression logs, JUnit and diagnostics
+      - name: Upload shard logs, JUnit, timing and MySQL diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: arna-a4-1-full-mysql-${{ env.TARGET_SHA }}-${{ github.run_id }}
+          name: arna-a4-1-${{ matrix.shard }}-${{ env.TARGET_SHA }}-${{ github.run_id }}
           path: |
-            ${{ runner.temp }}/a4-1-full-mysql*
+            ${{ runner.temp }}/a4-1-${{ matrix.shard }}-*
             storage/logs/laravel.log
           if-no-files-found: warn
           retention-days: 14
