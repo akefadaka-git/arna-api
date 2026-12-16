@@ -93,6 +93,28 @@ final class AnnualDividendDistributionController extends Controller
         return response()->json(['success' => true, 'data' => $row]);
     }
 
+    public function approvePerShareRate(Request $request, int $distributionId): JsonResponse
+    {
+        $row = $this->distributions->approveDividendPerShareRate(
+            $this->tenantId(),
+            $distributionId,
+            (int) $request->user()->getAuthIdentifier(),
+        );
+
+        return response()->json(['success' => true, 'data' => $row]);
+    }
+
+    public function approveEligibilityDate(Request $request, int $distributionId): JsonResponse
+    {
+        $row = $this->distributions->approveEligibilityDate(
+            $this->tenantId(),
+            $distributionId,
+            (int) $request->user()->getAuthIdentifier(),
+        );
+
+        return response()->json(['success' => true, 'data' => $row]);
+    }
+
     public function assessRecipientTax(Request $request, int $distributionId, int $shareholderId): JsonResponse
     {
         $data = $request->validate([
