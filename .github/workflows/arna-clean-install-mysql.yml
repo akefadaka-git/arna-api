@@ -35,6 +35,8 @@ on:
       - "arna_core/src/Localization/Calendar/Contracts/**"
       - "arna_core/src/Migrations/**"
       - "tests/Feature/Calendar*.php"
+      - "tests/Feature/FirstPartySsoCookieTest.php"
+      - "tests/Feature/ApplicationAccessRouteBoundaryTest.php"
       - "tests/Feature/D08TaskManagementTest.php"
       - "tests/Feature/CalendarTaskLinkTest.php"
       - "app/Providers/AppServiceProvider.php"
@@ -243,7 +245,10 @@ jobs:
       - name: Cache Composer downloads
         uses: actions/cache@v4
         with:
-          path: ~/.composer/cache/files
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
           key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
           restore-keys: |
             composer-php83-${{ runner.os }}-
