@@ -117,6 +117,20 @@ final class HistoricalDividendLifecycleTest extends TestCase
         $this->assertNull($item->eligible_share_quantity);
         $this->assertNull($item->withholding_amount);
         $this->assertNull($item->net_amount);
+
+        $adjustment = $this->historical()->recordAdjustment(
+            (int) $tenant->id, (int) $distribution->id, (int) $items[0]->id, (int) $maker->id,
+            [
+                'gross_delta' => '-1.0000',
+                'reason' => 'Correct gross source after actual payment reconciliation',
+                'source_reference' => 'HIST-UNKNOWN-GROSS-CORRECTION',
+                'evidence_reference' => 'HIST-UNKNOWN-GROSS-EVIDENCE',
+            ],
+        );
+        $this->expectException(ConflictHttpException::class);
+        $this->historical()->approveAdjustment(
+            (int) $tenant->id, (int) $adjustment->id, (int) $reviewer->id
+        );
     }
 
     #[Test]
