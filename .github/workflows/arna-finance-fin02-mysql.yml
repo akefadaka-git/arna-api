@@ -8,6 +8,9 @@ on:
       - "arna_core/src/Domains/Documents/**"
       - "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
       - ".github/workflows/arna-finance-fin02-mysql.yml"
+      - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionNominationConcurrencyTest.php"
+      - ".github/workflows/arna-a5-mysql-8.0.32-skipped-regressions.yml"
   push:
     branches:
       - main
