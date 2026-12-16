@@ -107,9 +107,77 @@ jobs:
       - name: Run every migration on fresh disposable MySQL
         run: php artisan migrate --force -vvv
 
-      - name: Run dividend mode, accounting, payment, tax and reinvestment regressions
+      - name: Configure PHPUnit to use disposable MySQL (override forced SQLite defaults)
+        shell: bash
+        run: |
+          set -euo pipefail
+          php <<'PHP'
+          <?php
+          $xml = file_get_contents('phpunit.xml');
+          $replacements = [
+              '/<env name="DB_CONNECTION"\\s+value="sqlite" force="true"\\/>/' => '<env name="DB_CONNECTION" value="mysql" force="true"/>',
+              '/<env name="DB_DATABASE"\\s+value=":memory:" force="true"\\/>/' => '<env name="DB_DATABASE" value="arna_dividend_lifecycle_test" force="true"/>',
+          ];
+          foreach ($replacements as $pattern => $replacement) {
+              $count = 0;
+              $xml = preg_replace($pattern, $replacement, $xml, 1, $count);
+              if ($count !== 1) {
+                  fwrite(STDERR, "Expected one PHPUnit database setting replacement; got {$count}.\\n");
+                  exit(1);
+              }
+          }
+          file_put_contents('phpunit.mysql.xml', $xml);
+          PHP
+          grep -E 'name="DB_(CONNECTION|DATABASE)"' phpunit.mysql.xml
+          grep -q 'name="DB_CONNECTION" value="mysql" force="true"' phpunit.mysql.xml
+          grep -q 'name="DB_DATABASE" value="arna_dividend_lifecycle_test" force="true"' phpunit.mysql.xml
+
+      - name: Run complete Finance suite and dividend lifecycle regression on MySQL
         env:
           ARNA_RUN_MYSQL_CONCURRENCY: "1"
+        shell: bash
         run: |
-          php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature
-          php artisan test --compact tests/Feature/DividendLifecycleMySqlRegressionTest.php
+          set +e
+          mkdir -p build/test-results
+          vendor/bin/phpunit --configuration=phpunit.mysql.xml --log-junit=build/test-results/finance-mysql.junit.xml arna_core/src/Domains/Finance/Tests/Feature 2>&1 | tee build/test-results/finance-mysql.log
+          finance_status=${PIPESTATUS[0]}
+          vendor/bin/phpunit --configuration=phpunit.mysql.xml --log-junit=build/test-results/dividend-lifecycle-mysql.junit.xml tests/Feature/DividendLifecycleMySqlRegressionTest.php 2>&1 | tee build/test-results/dividend-lifecycle-mysql.log
+          lifecycle_status=${PIPESTATUS[0]}
+          echo "${finance_status}" > build/test-results/finance-exit-code.txt
+          echo "${lifecycle_status}" > build/test-results/lifecycle-exit-code.txt
+          if [ "${finance_status}" -ne 0 ] || [ "${lifecycle_status}" -ne 0 ]; then exit 1; fi
+
+      - name: Generate skipped-test inventory
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p build/test-results
+          php <<'PHP' | tee build/test-results/skipped-tests.txt
+          <?php
+          foreach (glob('build/test-results/*.junit.xml') as $file) {
+              $xml = simplexml_load_file($file);
+              if ($xml === false) {
+                  echo "INVALID JUnit: {$file}\\n";
+                  continue;
+              }
+              echo "## {$file}\\n";
+              $count = 0;
+              foreach ($xml->xpath('//testcase[skipped]') as $case) {
+                  $count++;
+                  $class = (string) $case['class'];
+                  $name = (string) $case['name'];
+                  $reason = trim((string) $case->skipped);
+                  echo "- {$class}::{$name} — {$reason}\\n";
+              }
+              echo "Skipped total: {$count}\\n";
+          }
+          PHP
+
+      - name: Upload MySQL logs, JUnit XML and skipped-test inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-dividend-mysql-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/test-results/
+          if-no-files-found: warn
+          retention-days: 14
