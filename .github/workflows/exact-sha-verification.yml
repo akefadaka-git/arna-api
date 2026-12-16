@@ -11,13 +11,12 @@ on:
         type: string
 
 permissions:
+  contents: read
 
 concurrency:
   # Keep active evidence jobs running; a newer pending run supersedes stale pending work.
   group: arna-exact-sha-verification-${{ github.event.pull_request.number || github.workflow }}
   cancel-in-progress: false
-
-  contents: read
 
 env:
   TARGET_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
