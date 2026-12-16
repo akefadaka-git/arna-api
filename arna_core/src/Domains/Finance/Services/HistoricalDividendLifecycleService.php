@@ -371,15 +371,16 @@ final class HistoricalDividendLifecycleService
                 throw ValidationException::withMessages(['adjustment' => 'The approved adjustment would create a negative or unreconciled entitlement balance.']);
             }
 
-            if ($afterNet !== null) {
-                $payments = (string) DB::table('finance_historical_dividend_payments')
-                    ->where('tenant_id', $tenantId)
-                    ->where('distribution_item_id', $adjustment->distribution_item_id)
-                    ->whereIn('status', ['pending', 'approved'])
-                    ->sum('amount');
-                if (bccomp($payments, $afterNet, 4) > 0) {
-                    throw ConflictHttpException('The adjustment would reduce the approved net entitlement below already recorded payments.');
-                }
+            $payments = (string) DB::table('finance_historical_dividend_payments')
+                ->where('tenant_id', $tenantId)
+                ->where('distribution_item_id', $adjustment->distribution_item_id)
+                ->whereIn('status', ['pending', 'approved'])
+                ->sum('amount');
+            $paymentCeiling = $afterNet ?? $afterGross;
+            if (bccomp($payments, $paymentCeiling, 4) > 0) {
+                throw ConflictHttpException($afterNet === null
+                    ? 'The adjustment would reduce the known gross upper bound below already recorded payments while net entitlement is unknown.'
+                    : 'The adjustment would reduce the approved net entitlement below already recorded payments.');
             }
 
             DB::table('finance_historical_dividend_entitlement_adjustments')->where('tenant_id', $tenantId)->where('id', $adjustmentId)
