@@ -47,7 +47,7 @@ final class HistoricalDividendLifecycleController extends Controller
             'payment_reference' => ['required', 'string', 'min:2', 'max:200'],
             'source_reference' => ['required', 'string', 'min:2', 'max:200'],
             'evidence_reference' => ['required', 'string', 'min:3', 'max:500'],
-            'paid_on' => ['required', 'date', 'before_or_equal:today'],
+            'paid_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'amount' => ['required', 'numeric', 'gt:0', 'decimal:0,4'],
             'payment_method' => ['required', 'in:bank_transfer,account_payee_cheque,account_payee_bank_draft,nbe_authorized_payment,cash,other'],
         ]);
