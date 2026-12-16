@@ -1,5 +1,5 @@
 # Exact skip allowlist for A4.1 MySQL regression.
-# Format: Fully\Qualified\TestClass::method|exact PHPUnit skip reason
+# Format: shard|Fully\Qualified\TestClass::method|exact PHPUnit skip reason
 # Every skip must have a non-empty reason and one exact matching entry here.
-Tests\Feature\TenantIsolationTest::tenant_context_resolved_from_subdomain|Subdomain resolution is covered by TenantResolverTest (unit).
-MaaleArna\Arna\Core\Domains\Shareholder\Tests\Unit\ShareHoldingServiceTest::test_concurrent_entries_serialize_on_row_lock|Concurrency simulation requires a separate process or connection. Covered by the feature suite at 2A.47.
+feature|Tests\Feature\TenantIsolationTest::tenant_context_resolved_from_subdomain|Subdomain resolution is covered by TenantResolverTest (unit).
+shareholder|MaaleArna\Arna\Core\Domains\Shareholder\Tests\Unit\ShareHoldingServiceTest::test_concurrent_entries_serialize_on_row_lock|Concurrency simulation requires a separate process or connection. Covered by the feature suite at 2A.47.
