@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Domains\Finance\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -49,6 +50,13 @@ final class HistoricalDividendLifecycleTest extends TestCase
             (int) $tenant->id, (int) $second->id, (int) $approver->id
         );
         $this->assertSame('approved', $approvedSecond->status);
+
+        try {
+            DB::table('finance_historical_dividend_payments')->where('id', $first->id)->update(['amount' => '11.0000']);
+            $this->fail('Approved historical payment records must be immutable.');
+        } catch (QueryException) {
+            $this->assertTrue(true);
+        }
 
         $payments = $this->historical()->listPayments((int) $tenant->id, (int) $distribution->id, (int) $items[1]->id);
         $this->assertCount(2, $payments);
@@ -119,6 +127,14 @@ final class HistoricalDividendLifecycleTest extends TestCase
         $this->assertSame('5.2500', (string) $approved->after_withholding_amount);
         $this->assertSame('34.0000', (string) $approved->before_net_amount);
         $this->assertSame('29.7500', (string) $approved->after_net_amount);
+
+        try {
+            DB::table('finance_historical_dividend_entitlement_adjustments')
+                ->where('id', $adjustment->id)->update(['reason' => 'changed after approval']);
+            $this->fail('Approved historical adjustment records must be immutable.');
+        } catch (QueryException) {
+            $this->assertTrue(true);
+        }
 
         $item = DB::table('finance_dividend_distribution_items')->where('id', $items[1]->id)->first();
         $this->assertSame('40.0000', (string) $item->gross_amount);
