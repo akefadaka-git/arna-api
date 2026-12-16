@@ -24,8 +24,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-a3-3-2-documents-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Keep active evidence jobs running; a newer pending run supersedes stale pending work.
+  group: arna-a3-3-2-documents-${{ github.event.pull_request.number || github.workflow }}
+  cancel-in-progress: false
+
 
 jobs:
   document-issuance:
