@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - a5/production-readiness-hardening-20261215
+  pull_request:
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
