@@ -353,6 +353,7 @@ Artisan::command('calendar:dispatch-reminders {--limit=100}', function (Calendar
 })->purpose('Dispatch due tenant-scoped Calendar reminder notifications');
 
 Schedule::command('calendar:dispatch-reminders --limit=100')->everyMinute()->withoutOverlapping();
+Schedule::command('shareholder:retry-notification-deliveries --limit=100')->everyFiveMinutes()->withoutOverlapping();
 
 
 /*
