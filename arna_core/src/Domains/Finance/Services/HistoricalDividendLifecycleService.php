@@ -20,7 +20,7 @@ final class HistoricalDividendLifecycleService
             ->where('status', 'approved')
             ->get();
 
-        $gross = bcadd((string) $item->gross_amount, '0', 4);
+        $gross = $this->effectiveGross($tenantId, $item);
         $withholding = $item->withholding_amount === null ? null : bcadd((string) $item->withholding_amount, '0', 4);
         $net = $item->net_amount === null ? null : bcadd((string) $item->net_amount, '0', 4);
 
@@ -144,7 +144,7 @@ final class HistoricalDividendLifecycleService
                 ->where('distribution_item_id', $itemId)
                 ->whereIn('status', ['pending', 'approved'])
                 ->sum('amount');
-            $paymentCeiling = $effectiveNet ?? bcadd((string) $item->gross_amount, '0', 4);
+            $paymentCeiling = $effectiveNet ?? $this->effectiveGross($tenantId, $item);
             $remainingCeiling = bcsub($paymentCeiling, $reserved, 4);
             if (bccomp($remainingCeiling, $amount, 4) < 0) {
                 throw ValidationException::withMessages([
@@ -468,6 +468,22 @@ final class HistoricalDividendLifecycleService
         }
 
         return [$distribution, $item];
+    }
+
+    private function effectiveGross(int $tenantId, object $item): string
+    {
+        $gross = bcadd((string) $item->gross_amount, '0', 4);
+        $adjustments = DB::table('finance_historical_dividend_entitlement_adjustments')
+            ->where('tenant_id', $tenantId)
+            ->where('distribution_item_id', $item->id)
+            ->where('status', 'approved')
+            ->get();
+
+        foreach ($adjustments as $adjustment) {
+            $gross = bcadd($gross, (string) $adjustment->gross_delta, 4);
+        }
+
+        return $gross;
     }
 
     private function effectiveNet(int $tenantId, object $item): ?string
