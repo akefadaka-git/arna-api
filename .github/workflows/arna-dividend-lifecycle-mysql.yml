@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/arna-dividend-lifecycle-mysql.yml"
+      - ".github/workflows/full-phpunit.yml"
       - "arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php"
       - "arna_core/src/Domains/Finance/Services/HistoricalDividendLifecycleService.php"
       - "arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php"
