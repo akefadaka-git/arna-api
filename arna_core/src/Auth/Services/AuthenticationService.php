@@ -124,10 +124,7 @@ final class AuthenticationService
             ->first();
 
         if (!$user instanceof User || !Hash::check($password, $user->password)) {
-            // Dispatch the FailedLogin domain event first, so listeners run
-            // before the exception reaches the canonical renderer. The event
-            // is the audit-trail hook (A7b); the SecurityEventService call
-            // below is the security-record hook. Both run for every failure.
+            // Persist both audit and security events before rendering the authentication failure.
             Event::dispatch(new FailedLogin(
                 email:    $email,
                 reason:   'invalid_credentials',
@@ -233,18 +230,7 @@ final class AuthenticationService
 
         $tenantId = $effectiveTenantId;
 
-        // ---------------------------------------------------------------------
-        // 3. Apply the single-authenticator login policy.
-        //
-        // TOTP is an independent login authenticator and remains available
-        // through AuthController::loginWithAuthenticator. Enrolling TOTP does
-        // not silently convert password login into mandatory two-factor login;
-        // ARNA's standard login policy permits one selected authenticator.
-        //
-        // The explicit legacy challenge fields remain accepted for a short
-        // compatibility window, but the server no longer issues new mandatory
-        // TOTP challenges after a correct password.
-        // ---------------------------------------------------------------------
+        // 03. Complete an explicitly supplied legacy TOTP challenge; enrollment alone does not force MFA.
         $mfa = app(TotpMfaService::class);
         if ($mfaChallengeToken !== null || $mfaCode !== null) {
             if (
@@ -279,28 +265,7 @@ final class AuthenticationService
 
         Event::dispatch(new Login('api', $user, $remember));
 
-        // ---------------------------------------------------------------------
-        // 4. Security event — tenant attribution (v1.9.1).
-        //
-        // Resolution order:
-        //
-        //   1. `arna_tenant_id()` — post-C-09, the middleware-verified
-        //      tenant (from the X-Tenant-ID header or subdomain) when one
-        //      was resolved. This is the most authoritative value and is
-        //      the correct first choice.
-        //
-        //   2. `$tenantId` — the explicit login parameter. Used when no
-        //      header-context tenant exists. `/api/login` deliberately does
-        //      not carry the `tenant.membership` middleware, so this
-        //      fallback is the common case.
-        //
-        //   3. `$user->default_tenant_id` — last resort when neither of the
-        //      above are available.
-        //
-        // See the class docblock "Revision history" for why v1.9.0 used only
-        // values 2 and 3, and why v1.9.1 restores value 1 to the front of
-        // the chain.
-        // ---------------------------------------------------------------------
+        // 04. Attribute login events to verified context, explicit tenant, then the user's default tenant.
         $this->logSecurityEvent('login.successful', [
             'user_id'    => $user->id,
             'email'      => $user->email,
@@ -337,13 +302,7 @@ final class AuthenticationService
             return;
         }
 
-        // ---------------------------------------------------------------------
-        // Security event — tenant attribution (v1.9.0, unchanged in v1.9.1).
-        //
-        // Logout is user-scoped, not request-scoped: no tenant is specified
-        // on the logout request. The correct attribution is the user's
-        // default tenant.
-        // ---------------------------------------------------------------------
+        // Attribute logout to the user's default tenant; logout is not tenant-selected.
         $this->logSecurityEvent('logout', [
             'user_id'    => $user->id,
             'email'      => $user->email,
