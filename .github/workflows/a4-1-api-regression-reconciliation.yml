@@ -373,6 +373,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
+      LOG_CHANNEL: single
       ARNA_RUN_MYSQL_CONCURRENCY: "1"
       ARNA_MYSQL_HOST: 127.0.0.1
       ARNA_MYSQL_PORT: "3306"
