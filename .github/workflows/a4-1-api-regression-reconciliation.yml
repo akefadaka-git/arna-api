@@ -335,6 +335,8 @@ jobs:
           summary = "\n".join(lines) + "\n"
           (temp / f"a4-1-{stage}-evidence.txt").write_text(summary)
           print(summary)
+          if not reports or any("invalid (" in line for line in lines):
+              raise SystemExit("JUnit report missing or invalid; refusing a green acceptance stage.")
           PY
 
       - name: Upload independent stage logs, JUnit and diagnostics
