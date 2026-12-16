@@ -9,12 +9,14 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Domains\Finance\Services\AnnualDividendDistributionService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\GovernancePenaltySettlementService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\HistoricalDividendLifecycleService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\JournalEntryService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceReferenceResolverRegistry;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\TestCase;
@@ -200,6 +202,75 @@ final class HistoricalDividendLifecycleTest extends TestCase
         );
     }
 
+    #[Test]
+    public function historical_payment_http_routes_enforce_permissions_tenant_scope_and_maker_checker(): void
+    {
+        [$tenant, $distribution, $maker, $reviewer, , , $items] = $this->approvedHistoricalFixture();
+        $this->attachTenantMember($tenant, $maker);
+        $this->attachTenantMember($tenant, $reviewer);
+        $this->grantFinancePermission($maker, $tenant, 'finance.entity.manage');
+        $this->grantFinancePermission($reviewer, $tenant, 'finance.entity.manage');
+
+        $storeRoute = route('api.finance.dividend-distributions.historical-entitlements.payments.store', [
+            $distribution->id,
+            $items[1]->id,
+        ]);
+        $payment = $this->actingAs($maker, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson($storeRoute, $this->paymentData('HIST-API-PAY-001', '10.0000'))
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'pending');
+
+        $paymentId = (int) $payment->json('data.id');
+        $approveRoute = route('api.finance.historical-dividend-payments.approve', $paymentId);
+
+        $this->actingAs($maker, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson($approveRoute)
+            ->assertUnprocessable();
+
+        $this->actingAs($reviewer, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson($approveRoute)
+            ->assertOk()
+            ->assertJsonPath('data.status', 'approved');
+
+        $this->assertDatabaseHas('finance_historical_dividend_payments', [
+            'id' => $paymentId,
+            'tenant_id' => $tenant->id,
+            'status' => 'approved',
+            'approved_by' => $reviewer->id,
+        ]);
+    }
+
+    #[Test]
+    public function historical_payment_http_routes_reject_missing_permissions_and_cross_tenant_reads(): void
+    {
+        [$tenant, $distribution, , , , , $items] = $this->approvedHistoricalFixture();
+        $unauthorized = User::factory()->create();
+        $this->attachTenantMember($tenant, $unauthorized);
+
+        $summaryRoute = route('api.finance.dividend-distributions.historical-entitlements.summary', [
+            $distribution->id,
+            $items[1]->id,
+        ]);
+
+        $this->actingAs($unauthorized, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson($summaryRoute)
+            ->assertForbidden();
+
+        $otherTenant = Tenant::factory()->create(['is_active' => true]);
+        $otherTenantUser = User::factory()->create();
+        $this->attachTenantMember($otherTenant, $otherTenantUser);
+        $this->grantFinancePermission($otherTenantUser, $otherTenant, 'finance.entity.view');
+
+        $this->actingAs($otherTenantUser, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $otherTenant->id)
+            ->getJson($summaryRoute)
+            ->assertNotFound();
+    }
+
     private function approvedHistoricalFixture(): array
     {
         $tenant = Tenant::factory()->create(['is_active' => true]);
@@ -280,6 +351,38 @@ final class HistoricalDividendLifecycleTest extends TestCase
         );
 
         return [$tenant, $approved, $maker, $reviewer, $approver, $shareholders, $approved->items->values()->all()];
+    }
+
+    private function attachTenantMember(Tenant $tenant, User $user): void
+    {
+        $user->forceFill(['default_tenant_id' => $tenant->id])->save();
+        $user->tenants()->syncWithoutDetaching([
+            $tenant->id => [
+                'status' => TenantMembership::STATUS_ACTIVE,
+                'joined_at' => now(),
+            ],
+        ]);
+    }
+
+    private function grantFinancePermission(User $user, Tenant $tenant, string $slug): void
+    {
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => $slug],
+            [
+                'name_am' => $slug,
+                'name_en' => $slug,
+                'description_am' => $slug,
+                'description_en' => $slug,
+                'category' => 'finance',
+                'scope' => 'tenant',
+                'tenant_id' => $tenant->id,
+                'is_active' => true,
+                'is_system' => false,
+            ],
+        );
+        $user->permissions()->syncWithoutDetaching([
+            $permission->id => ['assigned_at' => now()],
+        ]);
     }
 
     private function paymentData(string $reference, string $amount): array
