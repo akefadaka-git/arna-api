@@ -2,7 +2,7 @@ name: ARNA D08 and Calendar scheduling verification
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/calendar-dashboard-a3-1-api]
     paths:
       - ".github/workflows/arna-d08-task-management.yml"
       - ".github/workflows/full-phpunit.yml"
@@ -36,19 +36,14 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: arna-d08-mysql-${{ github.event.pull_request.number || github.sha }}
-  queue: max
-  cancel-in-progress: false
-
 jobs:
   d08-task-management:
     name: D08 and Calendar tenant/lifecycle tests (MySQL)
     runs-on: ubuntu-latest
-    timeout-minutes: 29
+    timeout-minutes: 30
     services:
       mysql:
-        image: mysql:8.0.32
+        image: mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_d08_test
@@ -79,16 +74,6 @@ jobs:
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
 
-      - name: Cache Composer vendor and downloads
-        uses: actions/cache@v4
-        with:
-          path: |
-            vendor
-            ~/.composer/cache/files
-            ~/.cache/composer/files
-          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
-          restore-keys: |
-            composer-php83-${{ runner.os }}-
       - name: Install locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 

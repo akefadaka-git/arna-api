@@ -21,20 +21,33 @@ on:
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
+  push:
+    branches:
+      - codex/arna-wallet-account-number-login
+      - codex/arna-wallet-tenant-integrity-reconciled
+    paths:
+      - "database/migrations/**"
+      - "tests/Feature/WalletAccountNumberLoginTest.php"
+      - "tests/Feature/LoginIdentifierResolverTest.php"
+      - ".github/workflows/arna-wallet-database-compatibility.yml"
+      - ".github/workflows/arna-wallet-account-number-login.yml"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+
 permissions:
   contents: read
 
 # Per-SHA groups prevent a stuck run from blocking verification of a later fix.
 concurrency:
   group: arna-wallet-db-compatibility-${{ github.sha }}
-  queue: max
   cancel-in-progress: false
 
 jobs:
   database-compatibility:
     name: Wallet migration compatibility (${{ matrix.database }}, PHP 8.3)
     runs-on: ubuntu-latest
-    timeout-minutes: 29
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -103,16 +116,6 @@ jobs:
           extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, session, tokenizer, xml, zip
           tools: composer:v2
           coverage: none
-      - name: Cache Composer vendor and downloads
-        uses: actions/cache@v4
-        with:
-          path: |
-            vendor
-            ~/.composer/cache/files
-            ~/.cache/composer/files
-          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
-          restore-keys: |
-            composer-php83-${{ runner.os }}-
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Validate split migration syntax

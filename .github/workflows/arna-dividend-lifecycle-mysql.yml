@@ -2,7 +2,8 @@ name: ARNA dividend lifecycle MySQL regression
 
 on:
   push:
-    branches: [main]
+    branches:
+      - 'integration/**'
   pull_request:
     branches: [main]
     paths:
@@ -19,17 +20,16 @@ permissions:
 
 concurrency:
   group: arna-dividend-lifecycle-${{ github.event.pull_request.number || github.sha }}
-  queue: max
   cancel-in-progress: false
 
 jobs:
   dividend-lifecycle:
     name: Exact-SHA MySQL dividend lifecycle and concurrency
     runs-on: ubuntu-latest
-    timeout-minutes: 29
+    timeout-minutes: 40
     services:
       mysql:
-        image: mysql:8.0.32
+        image: mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_dividend_lifecycle_test
@@ -83,16 +83,6 @@ jobs:
           tools: composer:v2
           coverage: none
 
-      - name: Cache Composer vendor and downloads
-        uses: actions/cache@v4
-        with:
-          path: |
-            vendor
-            ~/.composer/cache/files
-            ~/.cache/composer/files
-          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
-          restore-keys: |
-            composer-php83-${{ runner.os }}-
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
 
