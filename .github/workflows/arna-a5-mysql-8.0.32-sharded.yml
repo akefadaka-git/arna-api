@@ -7,7 +7,10 @@ on:
       - ".github/workflows/arna-a5-mysql-8.0.32-sharded.yml"
       - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionNominationConcurrencyTest.php"
-      - "tests/Feature/**MySql**.php"
+      - "tests/Feature/**"
+      - "tests/Unit/Documents/**"
+      - "arna_core/src/Domains/Governance/Tests/Feature/**"
+      - "arna_core/src/Domains/Shareholder/Tests/Unit/**"
       - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
       - "arna_core/src/Domains/Finance/Tests/Feature/**"
       - "composer.json"
@@ -110,7 +113,10 @@ jobs:
       - name: Cache Composer downloads
         uses: actions/cache@v4
         with:
-          path: ~/.composer/cache/files
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
           key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
           restore-keys: |
             composer-php83-${{ runner.os }}-
@@ -224,7 +230,7 @@ jobs:
           retention-days: 14
 
   mysql-coverage-acceptance:
-    name: Aggregate all 38 MySQL regression identities
+    name: Aggregate all 40 MySQL regression identities
     if: always()
     needs: [mysql-shard]
     runs-on: ubuntu-latest
@@ -244,11 +250,9 @@ jobs:
           SHARD_RESULT: ${{ needs.mysql-shard.result }}
         run: |
           set -euo pipefail
-          test "$SHARD_RESULT" = success
           python3 - <<'PY'
           import glob, sys, xml.etree.ElementTree as ET
           from collections import Counter
-          from pathlib import Path
           expected = {
               "Tests.Unit.Documents.DocumentNumberingSchemaTest::mysql_rejects_reserved_entity_codes",
               "Tests.Unit.Documents.DocumentNumberingSchemaTest::mysql_rejects_reserved_department_codes",
@@ -323,4 +327,5 @@ jobs:
             grep -Fx "$EXPECTED_SHA" "$dir/target-sha.txt"
             grep -Eq '^8\.0\.32([-.+]|$)' "$dir/mysql-version.txt"
           done
+          test "$SHARD_RESULT" = success
 
