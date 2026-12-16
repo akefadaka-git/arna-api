@@ -6,6 +6,7 @@ on:
       - integration/a4-1-mysql-isolation-finance-shareholder-2026-12-15
       - diagnostics/a4-1-mysql-hang-503b081
       - diagnostics/a4-1-sqlite-default-2026-12-16
+      - diagnostics/a4-1-mysql-skip-coverage-2026-12-16
 
 permissions:
   contents: read
@@ -37,6 +38,16 @@ jobs:
             database: arna_a4_1_finance_ledger_ci
           - stage: shareholder-reconciliation-migration
             database: arna_a4_1_shareholder_migration_ci
+          - stage: feature-mysql-coverage
+            database: arna_a4_1_feature_mysql_coverage_ci
+          - stage: finance-mysql-coverage
+            database: arna_a4_1_finance_mysql_coverage_ci
+          - stage: governance-entitlement
+            database: arna_a4_1_governance_entitlement_ci
+          - stage: shareholder-lock
+            database: arna_a4_1_shareholder_lock_ci
+          - stage: document-numbering
+            database: arna_a4_1_document_numbering_ci
     services:
       mysql:
         image: mysql:8.0
@@ -231,6 +242,54 @@ jobs:
                   tests/Feature/AdminMonitoringExecutorTest.php \
                   tests/Feature/AdminPlatformDomainInventoryTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-combined.log" || status=$?
                 ;;
+              feature-mysql-coverage)
+                # Execute every feature test intentionally skipped on SQLite.
+                # Reset between files so DDL and fixtures cannot leak across classes.
+                feature_files=(
+                  tests/Feature/AdminMonitoringExecutorTest.php
+                  tests/Feature/AndroidDeviceSessionMySqlConcurrencyTest.php
+                  tests/Feature/CalendarReservationConcurrencyTest.php
+                  tests/Feature/DividendLifecycleMySqlRegressionTest.php
+                  tests/Feature/DocumentWorkflowMySqlConcurrencyTest.php
+                  tests/Feature/FileSecurityTest.php
+                  tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php
+                  tests/Feature/GovernanceInvariantsMySqlConcurrencyTest.php
+                  tests/Feature/GovernanceMeetingLifecycleMySqlConcurrencyTest.php
+                  tests/Feature/LoanRepaymentMySqlConcurrencyTest.php
+                  tests/Feature/PersonIdentityMySqlConcurrencyTest.php
+                  tests/Feature/TenantIsolationTest.php
+                  tests/Feature/TenantMembershipMySqlConcurrencyTest.php
+                )
+                for test_file in "\${feature_files[@]}"; do
+                  [ "$status" -eq 0 ] || break
+                  test -f "$test_file" || { echo "Missing expected MySQL coverage file: $test_file"; status=2; break; }
+                  test_name="$(basename "$test_file" .php)"
+                  php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name-migrate.log" || { status=$?; break; }
+                  vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                    --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name.xml" \
+                    "$test_file" 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name.log" || status=$?
+                done
+                ;;
+              finance-mysql-coverage)
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE.xml" \
+                  arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerConcurrencyTest.php 2>&1 | tee "$log" || status=$?
+                ;;
+              governance-entitlement)
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE.xml" \
+                  arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionEntitlementMySqlConcurrencyTest.php 2>&1 | tee "$log" || status=$?
+                ;;
+              shareholder-lock)
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE.xml" \
+                  arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php 2>&1 | tee "$log" || status=$?
+                ;;
+              document-numbering)
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE.xml" \
+                  tests/Unit/Documents/DocumentNumberingSchemaTest.php 2>&1 | tee "$log" || status=$?
+                ;;
               *)
                 echo "Unknown acceptance stage: $A4_STAGE" | tee "$log"
                 status=2
@@ -240,9 +299,7 @@ jobs:
           if [ "$status" -ne 0 ]; then
             echo "Acceptance failed (exit=$status); collecting MySQL diagnostics before job teardown."
             mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW FULL PROCESSLIST" > "$RUNNER_TEMP/a4-1-$A4_STAGE-processlist.txt" 2>&1 || true
-              > "$RUNNER_TEMP/a4-1-$A4_STAGE-processlist.txt" 2>&1 || true
             mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" > "$RUNNER_TEMP/a4-1-$A4_STAGE-innodb-status.txt" 2>&1 || true
-              > "$RUNNER_TEMP/a4-1-$A4_STAGE-innodb-status.txt" 2>&1 || true
             exit "$status"
           fi
 
@@ -423,6 +480,8 @@ jobs:
           else
             cp phpunit.xml .phpunit.mysql.a4-1-shard.xml
           fi
+          # Keep skip explanations visible in the retained PHPUnit logs.
+          sed -i 's/displayDetailsOnSkippedTests="false"/displayDetailsOnSkippedTests="true"/' .phpunit.mysql.a4-1-shard.xml
 
       - name: Migrate fresh isolated shard schema
         if: matrix.shard == 'organization-hierarchy'
@@ -530,7 +589,10 @@ jobs:
                       duration = float(case.attrib.get("time", "0") or 0)
                       durations.append((duration, case.attrib.get("classname", "?"), case.attrib.get("name", "?")))
                       for item in case.findall("skipped"):
-                          skipped.append(f"{case.attrib.get('classname','?')}::{case.attrib.get('name','?')} — {item.attrib.get('message') or (item.text or '').strip() or 'No reason emitted'}")
+                          reason = item.attrib.get('message') or (item.text or '').strip()
+                          if not reason:
+                              reason = "Reason absent from JUnit; inspect the retained PHPUnit log."
+                          skipped.append(f"{case.attrib.get('classname','?')}::{case.attrib.get('name','?')} — {reason}")
                   lines.append(f"junit_status=valid cases={len(cases)} failures={failures} errors={errors} skipped={len(skipped)}")
               except (ET.ParseError, OSError, ValueError) as exc:
                   lines.append(f"junit_status=invalid error={type(exc).__name__}: {exc}")
@@ -556,6 +618,7 @@ jobs:
         with:
           name: arna-a4-1-${{ matrix.shard }}-${{ env.TARGET_SHA }}-${{ github.run_id }}
           path: |
+            ${{ runner.temp }}/a4-1-${{ matrix.shard }}.xml
             ${{ runner.temp }}/a4-1-${{ matrix.shard }}-*
             storage/logs/laravel.log
           if-no-files-found: warn
