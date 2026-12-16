@@ -112,6 +112,7 @@ Artisan::command('governance:expire-proxy-authorizations', function (): int {
 
 Schedule::command('governance:expire-proxy-authorizations')->everyMinute()->withoutOverlapping();
 
+// 02. Daily polling does not change the rule: accrue interest and penalties once per installment.
 Schedule::command('loan:accrue-interest')->daily();
 Schedule::command('loan:detect-arrears')->daily();
 Schedule::command('public-content:publish-scheduled')->everyMinute()->withoutOverlapping();
