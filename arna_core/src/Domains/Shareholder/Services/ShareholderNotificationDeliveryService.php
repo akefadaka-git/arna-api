@@ -7,15 +7,29 @@ namespace MaaleArna\Arna\Core\Domains\Shareholder\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Notifications\Services\NotificationService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use Throwable;
 
 final class ShareholderNotificationDeliveryService
 {
-    public function __construct(private readonly NotificationService $notifications)
-    {
+    /** @var array<string, list<string>> */
+    private const AUDIENCE_PERMISSIONS = [
+        'shareholder' => ['shareholder.view', 'shareholder.view_own'],
+        'governance' => ['governance.body.view'],
+        'finance' => ['finance.entity.view'],
+        'administration' => ['platform.overview.read'],
+        'audit' => ['audit.view'],
+    ];
+
+    public function __construct(
+        private readonly NotificationService $notifications,
+        private readonly AuthorizationService $authorization,
+        private readonly TenantContextService $tenantContext,
+    ) {
     }
 
     /**
@@ -109,11 +123,43 @@ final class ShareholderNotificationDeliveryService
 
                 if ($tenant === null || !$tenant->is_active || $recipient === null
                     || !$recipient->is_active || !$activeMembership) {
-                    throw new \RuntimeException('Tenant, recipient or active tenant membership is unavailable.');
+                    throw new \\RuntimeException('Tenant, recipient or active tenant membership is unavailable.');
                 }
 
-                $payload = json_decode((string) $delivery->payload, true, 512, JSON_THROW_ON_ERROR);
-                $this->notifications->publish($tenant, [$recipient], $payload);
+                $previousTenantId = $this->tenantContext->getTenantId();
+                $this->tenantContext->setTenantById((int) $delivery->tenant_id);
+                try {
+                    $hasInboxPermission = $this->authorization->hasPermission(
+                        'notifications.view', $recipient, (int) $delivery->tenant_id
+                    );
+                    $hasAudiencePermission = false;
+                    foreach (self::AUDIENCE_PERMISSIONS[(string) $delivery->audience] ?? [] as $permission) {
+                        if ($this->authorization->hasPermission($permission, $recipient, (int) $delivery->tenant_id)) {
+                            $hasAudiencePermission = true;
+                            break;
+                        }
+                    }
+
+                    if (!$hasInboxPermission || !$hasAudiencePermission) {
+                        DB::table('shareholder_notification_deliveries')->where('id', $deliveryId)->update([
+                            'status' => 'suppressed',
+                            'attempts' => (int) $delivery->attempts + 1,
+                            'last_error' => 'Recipient no longer has the required inbox and domain permissions.',
+                            'last_attempt_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                        return;
+                    }
+
+                    $payload = json_decode((string) $delivery->payload, true, 512, JSON_THROW_ON_ERROR);
+                    $this->notifications->publish($tenant, [$recipient], $payload);
+                } finally {
+                    if ($previousTenantId === null) {
+                        $this->tenantContext->clearTenant();
+                    } else {
+                        $this->tenantContext->setTenantById($previousTenantId);
+                    }
+                }
 
                 DB::table('shareholder_notification_deliveries')->where('id', $deliveryId)->update([
                     'status' => 'delivered',
