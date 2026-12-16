@@ -19,7 +19,7 @@ jobs:
   focused-mysql-acceptance:
     name: "${{ matrix.stage }} — isolated MySQL 8"
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -260,7 +260,7 @@ jobs:
                   tests/Feature/TenantIsolationTest.php
                   tests/Feature/TenantMembershipMySqlConcurrencyTest.php
                 )
-                for test_file in "\${feature_files[@]}"; do
+                for test_file in "${feature_files[@]}"; do
                   [ "$status" -eq 0 ] || break
                   test -f "$test_file" || { echo "Missing expected MySQL coverage file: $test_file"; status=2; break; }
                   test_name="$(basename "$test_file" .php)"
