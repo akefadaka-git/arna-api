@@ -194,6 +194,8 @@ final class GovernanceElectionCandidateService
         int $candidatePersonId,
         string $idempotencyKey,
         ?string $statement = null,
+        ?int $nominatorShareholderId = null,
+        array $form = [],
     ): object {
         if (trim($idempotencyKey) === '' || mb_strlen($idempotencyKey) > 100) {
             throw ValidationException::withMessages(['idempotency_key' => 'A non-empty idempotency key of at most 100 characters is required.']);
@@ -202,7 +204,7 @@ final class GovernanceElectionCandidateService
             throw ValidationException::withMessages(['statement' => 'The nomination statement exceeds 10,000 characters.']);
         }
 
-        return DB::transaction(function () use ($tenantId, $electionId, $actor, $candidatePersonId, $idempotencyKey, $statement): object {
+        return DB::transaction(function () use ($tenantId, $electionId, $actor, $candidatePersonId, $idempotencyKey, $statement, $nominatorShareholderId, $form): object {
             $election = GovernanceElection::query()->forTenant($tenantId)->whereKey($electionId)->lockForUpdate()->first();
             if (!$election) {
                 throw new NotFoundHttpException('Election not found in this tenant.');
@@ -218,7 +220,9 @@ final class GovernanceElectionCandidateService
                 throw new ConflictHttpException('Nomination rule-set evidence has changed; intake is blocked.');
             }
 
-            $nominator = $this->resolveNominator($tenantId, $actor);
+            $nominator = $nominatorShareholderId !== null
+                ? $this->resolveSelectedNominator($tenantId, $electionId, $actor, $nominatorShareholderId)
+                : $this->resolveNominator($tenantId, $actor);
             $person = DB::table('people')->where('id', $candidatePersonId)->where('status', 'active')
                 ->whereNull('deleted_at')->lockForUpdate()->first();
             if (!$person || !DB::table('person_tenant_accesses')->where('person_id', $candidatePersonId)
@@ -254,6 +258,7 @@ final class GovernanceElectionCandidateService
                 'submission_channel' => $submissionChannel,
                 'source_reference' => $sourceReference,
                 'statement' => $statement,
+                'form' => $form,
                 'rule_set_version' => (string) $window->rule_set_version,
                 'rule_set_digest' => (string) $window->rule_set_digest,
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
@@ -273,6 +278,8 @@ final class GovernanceElectionCandidateService
                     'submission_channel' => $existing->submission_channel,
                     'source_reference' => $existing->source_reference,
                     'submitted_at' => $existing->submitted_at,
+                    'application_number' => $existing->application_number ?? null,
+                    'committee_status' => $existing->committee_status ?? 'received',
                 ];
             }
 
@@ -289,6 +296,15 @@ final class GovernanceElectionCandidateService
                 throw new ConflictHttpException('This shareholder has already submitted a nomination for this candidate. Use the correction or withdrawal process.');
             }
 
+            $candidate->candidate_phone = trim((string) ($form['candidate_phone'] ?? '')) ?: null;
+            $candidate->candidate_address = trim((string) ($form['candidate_address'] ?? '')) ?: null;
+            $candidate->education_level = trim((string) ($form['education_level'] ?? '')) ?: null;
+            $candidate->work_experience = trim((string) ($form['work_experience'] ?? '')) ?: null;
+            $candidate->candidate_signature = trim((string) ($form['candidate_signature'] ?? ''));
+            $candidate->candidate_confirmed_at = now('UTC');
+            $candidate->version = (int) $candidate->version + 1;
+            $candidate->save();
+
             $submissionId = DB::table('governance_election_nomination_submissions')->insertGetId([
                 'tenant_id' => $tenantId,
                 'election_id' => $electionId,
@@ -304,12 +320,25 @@ final class GovernanceElectionCandidateService
                 'submission_channel' => $submissionChannel,
                 'source_reference' => $sourceReference,
                 'statement' => $statement,
+                'nominator_phone' => trim((string) ($form['nominator_phone'] ?? '')) ?: null,
+                'nominator_signature' => trim((string) ($form['nominator_signature'] ?? '')),
+                'nominator_signed_at' => now('UTC'),
+                'committee_status' => 'received',
+                'committee_received_at' => now('UTC'),
+                'committee_received_by_user_id' => $nominatorShareholderId !== null ? (int) $actor->getAuthIdentifier() : null,
                 'submitted_at' => now('UTC'),
                 'created_at' => now('UTC'),
                 'updated_at' => now('UTC'),
             ]);
+            $applicationNumber = sprintf('ARNA-EL-%d-%06d', $electionId, $submissionId);
+            DB::table('governance_election_nomination_submissions')
+                ->where('tenant_id', $tenantId)->where('election_id', $electionId)->where('id', $submissionId)
+                ->update(['application_number' => $applicationNumber, 'updated_at' => now('UTC')]);
+
             $this->appendNominationEvent($tenantId, $electionId, (int) $candidate->id, $submissionId, 'submitted', $actor, [
                 'payload_digest' => $payloadDigest,
+                'application_number' => $applicationNumber,
+                'committee_status' => 'received',
                 'rule_set_version' => $window->rule_set_version,
                 'rule_set_digest' => $window->rule_set_digest,
             ]);
@@ -329,7 +358,146 @@ final class GovernanceElectionCandidateService
                 'submission_channel' => $submissionChannel,
                 'source_reference' => $sourceReference,
                 'submitted_at' => now('UTC')->toDateTimeString(),
+                'application_number' => $applicationNumber,
+                'committee_status' => 'received',
             ];
+        });
+    }
+
+    public function searchNominationCandidates(int $tenantId, int $electionId, User $actor, string $search): array
+    {
+        GovernanceElection::query()->forTenant($tenantId)->whereKey($electionId)->firstOrFail();
+        if (!$this->canUseNominationForm($tenantId, $electionId, $actor)) {
+            throw new AuthorizationException('An active shareholder identity or election nomination authority is required.');
+        }
+        $search = trim($search);
+        if (mb_strlen($search) < 2 || mb_strlen($search) > 100) {
+            throw ValidationException::withMessages(['q' => 'Enter at least two characters to search.']);
+        }
+        $like = '%' . addcslashes($search, '%_\\\\') . '%';
+        return DB::table('people as person')
+            ->join('person_tenant_accesses as access', function ($join) use ($tenantId): void {
+                $join->on('access.person_id', '=', 'person.id')
+                    ->where('access.tenant_id', '=', $tenantId)->where('access.status', '=', 'active');
+            })
+            ->leftJoin('users as account', 'account.id', '=', 'person.user_id')
+            ->where('person.status', 'active')->whereNull('person.deleted_at')
+            ->where(function ($query) use ($like): void {
+                foreach (['first_name_am', 'father_name_am', 'grandfather_name_am', 'first_name_en', 'father_name_en', 'grandfather_name_en', 'public_id'] as $column) {
+                    $query->orWhere('person.' . $column, 'like', $like);
+                }
+            })
+            ->select([
+                'person.id', 'person.public_id', 'person.first_name_am', 'person.father_name_am', 'person.grandfather_name_am',
+                'person.first_name_en', 'person.father_name_en', 'person.grandfather_name_en',
+                'account.phone', 'account.address',
+            ])
+            ->orderBy('person.first_name_am')->limit(12)->get()->all();
+    }
+
+    public function searchNominationShareholders(int $tenantId, int $electionId, User $actor, string $search): array
+    {
+        GovernanceElection::query()->forTenant($tenantId)->whereKey($electionId)->firstOrFail();
+        if (!$this->canSelectNominator($tenantId, $electionId, $actor)) {
+            throw new AuthorizationException('Only an authorised election administrator or active committee member may select a nominator.');
+        }
+        $search = trim($search);
+        if (mb_strlen($search) < 2 || mb_strlen($search) > 100) {
+            throw ValidationException::withMessages(['q' => 'Enter at least two characters to search.']);
+        }
+        $like = '%' . addcslashes($search, '%_\\\\') . '%';
+        return DB::table('shareholders as shareholder')
+            ->join('people as person', 'person.id', '=', 'shareholder.person_id')
+            ->join('person_tenant_accesses as access', function ($join) use ($tenantId): void {
+                $join->on('access.person_id', '=', 'person.id')
+                    ->where('access.tenant_id', '=', $tenantId)->where('access.status', '=', 'active');
+            })
+            ->leftJoin('users as account', 'account.id', '=', 'person.user_id')
+            ->where('shareholder.tenant_id', $tenantId)->where('shareholder.shareholder_type', 'individual')
+            ->where('shareholder.is_active', true)->whereNull('shareholder.deleted_at')
+            ->where('person.status', 'active')->whereNull('person.deleted_at')
+            ->where(function ($query) use ($like): void {
+                foreach (['first_name_am', 'father_name_am', 'grandfather_name_am', 'first_name_en', 'father_name_en', 'grandfather_name_en'] as $column) {
+                    $query->orWhere('person.' . $column, 'like', $like);
+                }
+            })
+            ->select([
+                'shareholder.id as shareholder_id', 'person.id as person_id', 'person.public_id',
+                'person.first_name_am', 'person.father_name_am', 'person.grandfather_name_am',
+                'person.first_name_en', 'person.father_name_en', 'person.grandfather_name_en',
+                'account.phone', 'account.address',
+            ])
+            ->orderBy('person.first_name_am')->limit(12)->get()->all();
+    }
+
+    public function nominationFormContext(int $tenantId, int $electionId, User $actor): array
+    {
+        GovernanceElection::query()->forTenant($tenantId)->whereKey($electionId)->firstOrFail();
+        $canSelect = $this->canSelectNominator($tenantId, $electionId, $actor);
+        $nominator = DB::table('shareholders as shareholder')
+            ->join('people as person', function ($join): void {
+                $join->on('person.id', '=', 'shareholder.person_id')->on('person.user_id', '=', 'shareholder.user_id');
+            })
+            ->join('person_tenant_accesses as access', function ($join) use ($tenantId): void {
+                $join->on('access.person_id', '=', 'person.id')
+                    ->where('access.tenant_id', '=', $tenantId)->where('access.status', '=', 'active');
+            })
+            ->leftJoin('users as account', 'account.id', '=', 'person.user_id')
+            ->where('shareholder.tenant_id', $tenantId)->where('shareholder.shareholder_type', 'individual')
+            ->where('shareholder.is_active', true)->whereNull('shareholder.deleted_at')
+            ->where('shareholder.user_id', (int) $actor->getAuthIdentifier())
+            ->where('person.status', 'active')->whereNull('person.deleted_at')
+            ->select([
+                'shareholder.id as shareholder_id', 'person.id as person_id',
+                'person.first_name_am', 'person.father_name_am', 'person.grandfather_name_am',
+                'person.first_name_en', 'person.father_name_en', 'person.grandfather_name_en',
+                'account.phone', 'account.address',
+            ])->first();
+        if (!$canSelect && $nominator === null) {
+            throw new AuthorizationException('Your account must be linked to an active individual shareholder in this tenant.');
+        }
+        return ['can_select_nominator' => $canSelect, 'nominator' => $nominator];
+    }
+
+    public function updateNominationCommitteeStatus(
+        int $tenantId,
+        int $electionId,
+        int $submissionId,
+        User $actor,
+        string $status,
+        ?string $remarks,
+        string $committeeHeadName,
+        string $committeeSignature,
+    ): object {
+        if (!$this->canSelectNominator($tenantId, $electionId, $actor)) {
+            throw new AuthorizationException('Election committee authority is required to update the committee receipt.');
+        }
+        if (!in_array($status, ['received', 'evidence_required', 'ineligible', 'approved_for_election'], true)) {
+            throw ValidationException::withMessages(['committee_status' => 'Unsupported committee status.']);
+        }
+        return DB::transaction(function () use ($tenantId, $electionId, $submissionId, $actor, $status, $remarks, $committeeHeadName, $committeeSignature): object {
+            $submission = DB::table('governance_election_nomination_submissions')
+                ->where('tenant_id', $tenantId)->where('election_id', $electionId)->where('id', $submissionId)
+                ->lockForUpdate()->first();
+            if (!$submission) {
+                throw new NotFoundHttpException('Nomination application not found.');
+            }
+            DB::table('governance_election_nomination_submissions')->where('id', $submissionId)->update([
+                'committee_status' => $status,
+                'committee_received_at' => $submission->committee_received_at ?? now('UTC'),
+                'committee_received_by_user_id' => (int) $actor->getAuthIdentifier(),
+                'committee_remarks' => $remarks !== null ? trim($remarks) : null,
+                'committee_head_name' => trim($committeeHeadName),
+                'committee_signature' => trim($committeeSignature),
+                'committee_signed_at' => now('UTC'),
+                'updated_at' => now('UTC'),
+            ]);
+            $this->appendNominationEvent($tenantId, $electionId, (int) $submission->candidate_id, $submissionId, 'committee_status.updated', $actor, [
+                'from_status' => $submission->committee_status ?? 'received',
+                'to_status' => $status,
+                'remarks' => $remarks,
+            ]);
+            return DB::table('governance_election_nomination_submissions')->where('id', $submissionId)->first();
         });
     }
 
@@ -776,15 +944,75 @@ final class GovernanceElectionCandidateService
         $this->authorize($actor, $tenantId, 'governance.election.view');
         GovernanceElection::query()->forTenant($tenantId)->whereKey($electionId)->firstOrFail();
         return GovernanceElectionCandidate::query()->forElection($tenantId, $electionId)
-            ->select(['id', 'tenant_id', 'election_id', 'person_id', 'status', 'consent_status', 'declarations', 'version', 'created_at'])
+            ->select(['id', 'tenant_id', 'election_id', 'person_id', 'candidate_phone', 'candidate_address', 'education_level', 'work_experience', 'candidate_signature', 'candidate_confirmed_at', 'status', 'consent_status', 'declarations', 'version', 'created_at'])
             ->with([
                 'person:id,public_id,first_name_am,father_name_am,grandfather_name_am,first_name_en,father_name_en,grandfather_name_en',
-                'nominations:id,candidate_id,status,self_nomination,submission_channel,source_reference,statement,submitted_at',
+                'nominations:id,candidate_id,status,self_nomination,submission_channel,source_reference,statement,submitted_at,application_number,nominator_phone,nominator_signature,nominator_signed_at,committee_status,committee_received_at,committee_received_by_user_id,committee_remarks,committee_head_name,committee_signature,committee_signed_at',
                 'nominations.events:id,nomination_submission_id,sequence,event_type,payload,occurred_at',
                 'evidence:id,candidate_id,evidence_type,attached_at',
                 'decisions:id,candidate_id,outcome,rationale,rule_set_version,decided_at',
             ])
             ->orderBy('id')->get()->all();
+    }
+
+    private function canUseNominationForm(int $tenantId, int $electionId, User $actor): bool
+    {
+        if ($this->canSelectNominator($tenantId, $electionId, $actor)) {
+            return true;
+        }
+        return DB::table('shareholders as shareholder')
+            ->join('people as person', function ($join): void {
+                $join->on('person.id', '=', 'shareholder.person_id')->on('person.user_id', '=', 'shareholder.user_id');
+            })
+            ->join('person_tenant_accesses as access', function ($join) use ($tenantId): void {
+                $join->on('access.person_id', '=', 'person.id')
+                    ->where('access.tenant_id', '=', $tenantId)->where('access.status', '=', 'active');
+            })
+            ->where('shareholder.tenant_id', $tenantId)->where('shareholder.shareholder_type', 'individual')
+            ->where('shareholder.is_active', true)->whereNull('shareholder.deleted_at')
+            ->where('shareholder.user_id', (int) $actor->getAuthIdentifier())
+            ->where('person.status', 'active')->whereNull('person.deleted_at')->exists();
+    }
+
+    private function canSelectNominator(int $tenantId, int $electionId, User $actor): bool
+    {
+        foreach (['governance.election.manage', 'governance.election.committee.administer'] as $permission) {
+            if ($this->authorization->hasPermission(permissionSlug: $permission, user: $actor, tenantId: $tenantId)) {
+                return true;
+            }
+        }
+        if (!$this->authorization->hasPermission(
+            permissionSlug: 'governance.election.committee.decide',
+            user: $actor,
+            tenantId: $tenantId,
+        )) {
+            return false;
+        }
+        return DB::table('governance_election_committee_members')
+            ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+            ->where('user_id', (int) $actor->getAuthIdentifier())
+            ->where('status', 'active')->where('member_role', 'committee_member')->exists();
+    }
+
+    private function resolveSelectedNominator(int $tenantId, int $electionId, User $actor, int $shareholderId): object
+    {
+        if (!$this->canSelectNominator($tenantId, $electionId, $actor)) {
+            throw new AuthorizationException('Only an authorised election administrator or active committee member may nominate on behalf of a shareholder.');
+        }
+        $nominator = DB::table('shareholders as shareholder')
+            ->join('people as person', 'person.id', '=', 'shareholder.person_id')
+            ->join('person_tenant_accesses as access', function ($join) use ($tenantId): void {
+                $join->on('access.person_id', '=', 'person.id')
+                    ->where('access.tenant_id', '=', $tenantId)->where('access.status', '=', 'active');
+            })
+            ->where('shareholder.tenant_id', $tenantId)->where('shareholder.id', $shareholderId)
+            ->where('shareholder.shareholder_type', 'individual')->where('shareholder.is_active', true)
+            ->whereNull('shareholder.deleted_at')->where('person.status', 'active')->whereNull('person.deleted_at')
+            ->first(['shareholder.*']);
+        if (!$nominator) {
+            throw ValidationException::withMessages(['nominator_shareholder_id' => 'Select an active individual shareholder in this tenant.']);
+        }
+        return $nominator;
     }
 
     private function resolveNominator(int $tenantId, User $actor): object
