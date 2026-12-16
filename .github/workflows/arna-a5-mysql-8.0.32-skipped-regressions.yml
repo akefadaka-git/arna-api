@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - a5/production-readiness-hardening-20261215
+      - a5/governance-mysql-regression-remediation-20261216
 
 permissions:
   contents: read
