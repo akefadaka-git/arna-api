@@ -495,6 +495,19 @@ final class GovernanceElectionCandidateService
             if (!$submission) {
                 throw new NotFoundHttpException('Nomination application not found.');
             }
+            $currentStatus = (string) ($submission->committee_status ?? 'pending_receipt');
+            if ($currentStatus === 'not_accepted') {
+                throw new ConflictHttpException('A not-accepted application is closed; submit a new application rather than overwriting its receipt record.');
+            }
+            if ($currentStatus === 'pending_receipt' && !in_array($status, ['received', 'evidence_required', 'not_accepted'], true)) {
+                throw new ConflictHttpException('Form 02 receipt must be recorded before eligibility status can be applied.');
+            }
+            if ($currentStatus === 'evidence_required' && !in_array($status, ['received', 'not_accepted'], true)) {
+                throw new ConflictHttpException('An application awaiting evidence may only be marked received after evidence is supplied or not accepted.');
+            }
+            if ($currentStatus === 'received' && in_array($status, ['received', 'evidence_required', 'not_accepted'], true)) {
+                throw new ConflictHttpException('The application receipt has already been recorded.');
+            }
             if ($status === 'ineligible' || $status === 'approved_for_election') {
                 $candidateStatus = DB::table('governance_election_candidates')
                     ->where('tenant_id', $tenantId)->where('election_id', $electionId)
@@ -507,8 +520,8 @@ final class GovernanceElectionCandidateService
             DB::table('governance_election_nomination_submissions')->where('id', $submissionId)->update([
                 'committee_status' => $status,
                 'committee_received_at' => $submission->committee_received_at ?? now('UTC'),
-                'committee_received_by_user_id' => (int) $actor->getAuthIdentifier(),
-                'committee_received_by_name' => (string) ($actor->full_name ?? $actor->name ?? ''),
+                'committee_received_by_user_id' => $submission->committee_received_by_user_id ?? (int) $actor->getAuthIdentifier(),
+                'committee_received_by_name' => $submission->committee_received_by_name ?? (string) ($actor->full_name ?? $actor->name ?? ''),
                 'committee_remarks' => $remarks !== null ? trim($remarks) : null,
                 'committee_head_name' => trim($committeeHeadName),
                 'committee_signature' => trim($committeeSignature),
