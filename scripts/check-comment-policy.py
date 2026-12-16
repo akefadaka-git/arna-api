@@ -58,6 +58,8 @@ def check(diff: str) -> list[str]:
                 value = raw[1:].strip()
                 if NUMBERED_HEADER.match(value) or DIRECTIVE.search(value):
                     validate()
+                    if len(value) > 140:
+                        failures.append(f"{path}: comment line exceeds 140 characters")
                 else:
                     block.append(value)
             else:
