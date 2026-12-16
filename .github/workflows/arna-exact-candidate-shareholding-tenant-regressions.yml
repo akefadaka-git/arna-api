@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: arna-exact-candidate-regressions-${ github.ref }
+  group: arna-exact-candidate-regressions-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   mysql-regressions:
@@ -54,7 +54,7 @@ jobs:
       - name: Check out regression harness
         uses: actions/checkout@v4
         with:
-          ref: ${ github.sha }
+          ref: ${{ github.sha }}
           path: harness
           persist-credentials: false
       - name: Assert exact candidate and record harness identity
@@ -85,7 +85,7 @@ jobs:
           install -D ../harness/arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php
           install -D ../harness/tests/Feature/TenantIsolationTest.php tests/Feature/TenantIsolationTest.php
           sha256sum arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php tests/Feature/TenantIsolationTest.php | tee build/test-overlay-sha256.txt
-          php -r 'exit(extension_loaded("pcntl") && extension_loaded("pdo_mysql") ? 0 : 1);'
+          php -r 'exit(function_exists("proc_open") && extension_loaded("pdo_mysql") ? 0 : 1);'
       - name: Assert disposable MySQL is 8.0.32
         working-directory: candidate
         run: |
@@ -164,7 +164,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: arna-exact-candidate-mysql-regressions-${ github.run_id }
+          name: arna-exact-candidate-mysql-regressions-${{ github.run_id }}
           path: |
             candidate/build/
             candidate/storage/logs/laravel.log
