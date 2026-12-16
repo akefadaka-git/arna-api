@@ -544,8 +544,16 @@ Route::name('api.governance.')->group(static function (): void {
         ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.nomination-window.open');
     Route::post('/elections/{election}/nomination-window/close', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'closeWindow'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.nomination-window.close');
+    Route::get('/elections/{election}/nomination-form-context', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceElectionCandidateController::class, 'nominationFormContext'])
+        ->whereNumber('election')->name('elections.nomination-form.context');
+    Route::get('/elections/{election}/nomination-candidates/search', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceElectionCandidateController::class, 'searchNominationCandidates'])
+        ->whereNumber('election')->name('elections.nomination-candidates.search');
+    Route::get('/elections/{election}/nomination-shareholders/search', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceElectionCandidateController::class, 'searchNominationShareholders'])
+        ->whereNumber('election')->name('elections.nomination-shareholders.search');
     Route::post('/elections/{election}/nominations', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'submitNomination'])
         ->whereNumber('election')->name('elections.nominations.store');
+    Route::patch('/elections/{election}/nominations/{submission}/committee-status', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceElectionCandidateController::class, 'updateCommitteeStatus'])
+        ->whereNumber('election')->whereNumber('submission')->name('elections.nominations.committee-status.update');
     Route::match(['patch', 'put'], '/elections/{election}/nominations/{submission}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'correctNomination'])
         ->whereNumber('election')->whereNumber('submission')->name('elections.nominations.correct');
     Route::post('/elections/{election}/nominations/{submission}/withdraw', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'withdrawNomination'])
