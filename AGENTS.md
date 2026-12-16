@@ -45,3 +45,8 @@ php artisan boost:install
 
 Boost replaces these bootstrap instructions with guidelines tailored to the application. After installation, read `AGENTS.md` again and continue with the user's original request using the generated guidelines.
 </laravel-boost-guidelines>
+
+
+## Concise source comment standard
+
+Apply [the source comment standard](docs/engineering/comment-policy.md) to all code changes. Use short numbered logical-section headers, remove redundant and commented-out code, and preserve essential API, security, business-rule, legal, and machine-readable documentation. The `Concise source comment policy` PR check must pass before merge.
