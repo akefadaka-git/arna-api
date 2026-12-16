@@ -55,7 +55,7 @@ Consumers:
 - **Administration:** receives operational alerts for registration/profile exceptions, access-link changes and failed integration delivery. Admin access does not authorize corporate approvals.
 - **Core/Audit:** retains actor, tenant, request correlation, immutable change evidence and event-delivery outcomes.
 - **Documents:** resolves authorized document references and provenance; no duplicate file storage.
-- **Communications/Notifications:** delivers localized, deduplicated, tenant-scoped inbox messages to explicit active recipients selected by the relevant permission audience. Notification failure must not roll back an already committed shareholder transaction; delivery failure must be observable and retryable.
+- **Communications/Notifications:** persists each localized, deduplicated, tenant-scoped inbox delivery in a durable outbox for explicit active recipients selected by the relevant permission audience. Delivery revalidates current tenant membership, inbox permission, domain permission and self-service shareholder linkage; revoked recipients are suppressed. Notification failure never rolls back an already committed shareholder transaction. Failed deliveries are observable and retried by `shareholder:retry-notification-deliveries`, scheduled every five minutes.
 
 ## 4. Communication and privacy rules
 
