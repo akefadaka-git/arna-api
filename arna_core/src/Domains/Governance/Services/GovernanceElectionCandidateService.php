@@ -505,6 +505,13 @@ final class GovernanceElectionCandidateService
             if ($currentStatus === 'evidence_required' && !in_array($status, ['received', 'not_accepted'], true)) {
                 throw new ConflictHttpException('An application awaiting evidence may only be marked received after evidence is supplied or not accepted.');
             }
+            if ($currentStatus === 'evidence_required' && $status === 'received'
+                && !DB::table('governance_election_candidate_evidence')
+                    ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+                    ->where('candidate_id', (int) $submission->candidate_id)
+                    ->whereIn('evidence_type', ['qualification', 'other'])->exists()) {
+                throw new ConflictHttpException('Attach the requested qualification or supporting evidence before confirming receipt.');
+            }
             if ($currentStatus === 'received' && in_array($status, ['received', 'evidence_required', 'not_accepted'], true)) {
                 throw new ConflictHttpException('The application receipt has already been recorded.');
             }
