@@ -8,6 +8,11 @@ on:
       - "tests/Feature/FinanceEntityProfileCanonicalContractTest.php"
       - ".github/workflows/arna-fin01-canonical-profile-mysql.yml"
 
+concurrency:
+  group: arna-fin01-canonical-profile-${{ github.event.pull_request.number || github.sha }}
+  queue: max
+  cancel-in-progress: false
+
 jobs:
   fin01-mysql:
     runs-on: ubuntu-latest
@@ -51,6 +56,16 @@ jobs:
         run: touch .env
 
       - run: composer validate --strict
+      - name: Cache Composer vendor and downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - run: composer install --no-interaction --prefer-dist --no-progress
       - name: Verify exact checkout
         shell: bash
