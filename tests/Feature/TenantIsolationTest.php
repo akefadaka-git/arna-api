@@ -370,9 +370,11 @@ final class TenantIsolationTest extends TestCase
 
         $this->actingAs($user, 'sanctum');
 
-        $response = $this
-            ->withServerVariables(['HTTP_HOST' => 'subdomain-regression.maalearna.com.et'])
-            ->getJson('/api/tenant-context');
+        // Use an absolute URL so Symfony's request host and the global
+        // TenantContextMiddleware observe the same trusted subdomain.
+        $response = $this->getJson(
+            'https://subdomain-regression.maalearna.com.et/api/tenant-context'
+        );
 
         $response->assertStatus(200);
         $response->assertJsonPath('success', true);
