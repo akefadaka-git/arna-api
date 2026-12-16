@@ -497,7 +497,7 @@ final class GovernanceElectionCandidateService
             }
             $currentStatus = (string) ($submission->committee_status ?? 'pending_receipt');
             if ($currentStatus === 'not_accepted') {
-                throw new ConflictHttpException('A not-accepted application is closed; submit a new application rather than overwriting its receipt record.');
+                throw new ConflictHttpException('A not-accepted application is closed; use the objections and appeals process rather than overwriting its receipt record.');
             }
             if ($currentStatus === 'pending_receipt' && !in_array($status, ['received', 'evidence_required', 'not_accepted'], true)) {
                 throw new ConflictHttpException('Form 02 receipt must be recorded before eligibility status can be applied.');
