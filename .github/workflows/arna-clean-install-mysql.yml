@@ -62,6 +62,7 @@ on:
       - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionNominationConcurrencyTest.php"
       - ".github/workflows/arna-a5-mysql-8.0.32-skipped-regressions.yml"
+      - ".github/workflows/arna-a5-mysql-8.0.32-sharded.yml"
       - "arna_core/src/Domains/Organization/**"
       - "app/Http/Controllers/PersonController.php"
       - "app/Http/Controllers/PublicContentController.php"
@@ -134,6 +135,7 @@ permissions:
 
 concurrency:
   group: arna-clean-install-${{ github.event.pull_request.head.sha || inputs.target_sha || github.sha }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -142,10 +144,10 @@ jobs:
     outputs:
       target_sha: ${{ steps.target.outputs.expected_sha }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 29
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_migration_test
@@ -207,6 +209,14 @@ jobs:
       - name: Create runner-local environment file for Laravel tests
         run: touch .env
 
+      - name: Assert disposable MySQL 8.0.32 version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(mysql --protocol=tcp -h127.0.0.1 -uroot -proot -NBe 'SELECT VERSION()')"
+          echo "mysql_server_version=$version" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$version" =~ ^8\\.0\\.32([-.+]|$) ]]
+
       - name: Verify checked-out SHA
         shell: bash
         env:
@@ -231,6 +241,13 @@ jobs:
         run: |
           git ls-files -z -- '*.php' | xargs -0 -n1 php -l
 
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
 
@@ -824,6 +841,29 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: root
         run: php artisan test --compact tests/Feature/LoanRepaymentMySqlConcurrencyTest.php
+
+      - name: Run focused exact-SHA MySQL boundary acceptance
+        shell: bash
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: arna_migration_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: |
+          set -euo pipefail
+          focused=(
+            tests/Feature/FirstPartySsoCookieTest.php
+            tests/Feature/ApplicationAccessRouteBoundaryTest.php
+            tests/Feature/CalendarDashboardDateBoundaryTest.php
+            tests/Feature/CalendarReminderWindowBoundaryTest.php
+          )
+          for file in "${focused[@]}"; do
+            test -f "$file" || { echo "::error::Missing focused MySQL acceptance file: $file"; exit 1; }
+          done
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --log-junit="$RUNNER_TEMP/focused-boundary-mysql.xml" "${focused[@]}"
 
       - name: Enforce Composer security advisory gate
         run: composer audit --format=plain
