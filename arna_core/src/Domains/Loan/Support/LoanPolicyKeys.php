@@ -4,7 +4,17 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Domains\Loan\Support;
 
-/** Required interest-policy object; readers reject a missing section. */
+/**
+ * Canonical typed keys for loan_product_rules payloads; services must use constants instead of raw strings.
+ *
+ * @package MaaleArna\Arna\Core\Domains\Loan\Support
+ * @version 1.0.0
+ */
+final class LoanPolicyKeys
+{
+    // 01. Top-level sections.
+
+    /** Required interest-policy object; readers reject a missing section. */
     public const INTEREST_SECTION = 'interest';
 
     /** Required term-policy object for every loan product. */
