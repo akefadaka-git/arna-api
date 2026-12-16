@@ -115,16 +115,15 @@ jobs:
           <?php
           $xml = file_get_contents('phpunit.xml');
           $replacements = [
-              '/<env name="DB_CONNECTION"\\s+value="sqlite" force="true"\\/>/' => '<env name="DB_CONNECTION" value="mysql" force="true"/>',
-              '/<env name="DB_DATABASE"\\s+value=":memory:" force="true"\\/>/' => '<env name="DB_DATABASE" value="arna_dividend_lifecycle_test" force="true"/>',
+              '<env name="DB_CONNECTION"          value="sqlite" force="true"/>' => '<env name="DB_CONNECTION" value="mysql" force="true"/>',
+              '<env name="DB_DATABASE"            value=":memory:" force="true"/>' => '<env name="DB_DATABASE" value="arna_dividend_lifecycle_test" force="true"/>',
           ];
-          foreach ($replacements as $pattern => $replacement) {
-              $count = 0;
-              $xml = preg_replace($pattern, $replacement, $xml, 1, $count);
-              if ($count !== 1) {
-                  fwrite(STDERR, "Expected one PHPUnit database setting replacement; got {$count}.\\n");
+          foreach ($replacements as $before => $after) {
+              if (substr_count($xml, $before) !== 1) {
+                  fwrite(STDERR, "Expected exactly one PHPUnit setting: {$before}" . PHP_EOL);
                   exit(1);
               }
+              $xml = str_replace($before, $after, $xml);
           }
           file_put_contents('phpunit.mysql.xml', $xml);
           PHP
@@ -157,19 +156,19 @@ jobs:
           foreach (glob('build/test-results/*.junit.xml') as $file) {
               $xml = simplexml_load_file($file);
               if ($xml === false) {
-                  echo "INVALID JUnit: {$file}\\n";
+                  echo "INVALID JUnit: {$file}\n";
                   continue;
               }
-              echo "## {$file}\\n";
+              echo "## {$file}\n";
               $count = 0;
               foreach ($xml->xpath('//testcase[skipped]') as $case) {
                   $count++;
                   $class = (string) $case['class'];
                   $name = (string) $case['name'];
                   $reason = trim((string) $case->skipped);
-                  echo "- {$class}::{$name} — {$reason}\\n";
+                  echo "- {$class}::{$name} — {$reason}\n";
               }
-              echo "Skipped total: {$count}\\n";
+              echo "Skipped total: {$count}\n";
           }
           PHP
 
