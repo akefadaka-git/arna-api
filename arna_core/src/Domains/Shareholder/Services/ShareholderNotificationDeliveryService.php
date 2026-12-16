@@ -126,6 +126,9 @@ final class ShareholderNotificationDeliveryService
                     throw new \\RuntimeException('Tenant, recipient or active tenant membership is unavailable.');
                 }
 
+                // Force a fresh permission decision so revoked access cannot
+                // leak through the authorization cache during delayed retries.
+                $this->authorization->clearUserCache($recipient);
                 $previousTenantId = $this->tenantContext->getTenantId();
                 $this->tenantContext->setTenantById((int) $delivery->tenant_id);
                 try {
