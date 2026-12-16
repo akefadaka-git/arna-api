@@ -15,7 +15,7 @@ name: ARNA clean-install MySQL verification
 
 on:
   push:
-    branches: [main, integration/**, feat/a3-2-baseline-orchestration, feat/files-management-api-a3.2, feat/calendar-dashboard-a3-1-api]
+    branches: [main]
   pull_request:
     # Include active stacked implementation bases so exact-head MySQL gates run on their PRs.
     branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry, a5/production-readiness-hardening-20261215]
@@ -35,6 +35,8 @@ on:
       - "arna_core/src/Localization/Calendar/Contracts/**"
       - "arna_core/src/Migrations/**"
       - "tests/Feature/Calendar*.php"
+      - "tests/Feature/FirstPartySsoCookieTest.php"
+      - "tests/Feature/ApplicationAccessRouteBoundaryTest.php"
       - "tests/Feature/D08TaskManagementTest.php"
       - "tests/Feature/CalendarTaskLinkTest.php"
       - "app/Providers/AppServiceProvider.php"
@@ -61,7 +63,7 @@ on:
       - "tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php"
       - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionNominationConcurrencyTest.php"
-      - ".github/workflows/arna-a5-mysql-8.0.32-skipped-regressions.yml"
+      - ".github/workflows/arna-a5-mysql-8.0.32-sharded.yml"
       - "arna_core/src/Domains/Organization/**"
       - "app/Http/Controllers/PersonController.php"
       - "app/Http/Controllers/PublicContentController.php"
@@ -134,6 +136,7 @@ permissions:
 
 concurrency:
   group: arna-clean-install-${{ github.event.pull_request.head.sha || inputs.target_sha || github.sha }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -142,10 +145,10 @@ jobs:
     outputs:
       target_sha: ${{ steps.target.outputs.expected_sha }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 29
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_migration_test
@@ -207,6 +210,14 @@ jobs:
       - name: Create runner-local environment file for Laravel tests
         run: touch .env
 
+      - name: Assert disposable MySQL 8.0.32 version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(mysql --protocol=tcp -h127.0.0.1 -uroot -proot -NBe 'SELECT VERSION()')"
+          echo "mysql_server_version=$version" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$version" =~ ^8\.0\.32([-.+]|$) ]]
+
       - name: Verify checked-out SHA
         shell: bash
         env:
@@ -231,6 +242,16 @@ jobs:
         run: |
           git ls-files -z -- '*.php' | xargs -0 -n1 php -l
 
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
 
@@ -825,6 +846,29 @@ jobs:
           DB_PASSWORD: root
         run: php artisan test --compact tests/Feature/LoanRepaymentMySqlConcurrencyTest.php
 
+      - name: Run focused exact-SHA MySQL boundary acceptance
+        shell: bash
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: arna_migration_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: |
+          set -euo pipefail
+          focused=(
+            tests/Feature/FirstPartySsoCookieTest.php
+            tests/Feature/ApplicationAccessRouteBoundaryTest.php
+            tests/Feature/CalendarDashboardDateBoundaryTest.php
+            tests/Feature/CalendarReminderWindowBoundaryTest.php
+          )
+          for file in "${focused[@]}"; do
+            test -f "$file" || { echo "::error::Missing focused MySQL acceptance file: $file"; exit 1; }
+          done
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --log-junit="$RUNNER_TEMP/focused-boundary-mysql.xml" "${focused[@]}"
+
       - name: Enforce Composer security advisory gate
         run: composer audit --format=plain
 
@@ -970,6 +1014,7 @@ jobs:
           path: |
             clean-install-evidence.txt
             migration-status.txt
+            ${{ runner.temp }}/focused-boundary-mysql.xml
             arna-a4-synthetic-backup.sql
             arna-a4-backup-sha256.txt
             arna-a4-source-manifest.txt

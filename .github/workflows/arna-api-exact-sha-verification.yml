@@ -5,31 +5,25 @@ on:
     inputs:
       target_sha:
         description: Exact commit SHA to check out and verify without merging or pushing
-        required: false
-        default: e4a48b79700b5a168eea0bdedabeaa0f2ff8166b
+        required: true
         type: string
-  push:
-    branches:
-      - feat/unified-platform-a1-a5
-      - feat/calendar-dashboard-a3-1-api
-      - fix/calendar-a4-evidence-remediation
-      - a5/governance-mysql-regression-remediation-20261216
 
 permissions:
   contents: read
 
 concurrency:
-  group: arna-api-exact-sha-${{ inputs.target_sha || github.sha }}
+  group: arna-api-exact-sha-${{ inputs.target_sha || github.run_id }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
   exact-sha-verification:
     name: Verify exact SHA with full suite and focused MySQL acceptance
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 25
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_unified_ci
@@ -76,6 +70,9 @@ jobs:
           actual="$(git rev-parse HEAD)"
           tree="$(git rev-parse HEAD^{tree})"
           test "$actual" = "$TARGET_SHA"
+          version="$(mysql --protocol=tcp -h127.0.0.1 -uroot -proot -NBe 'SELECT VERSION()')"
+          [[ "$version" =~ ^8\.0\.32([-.+]|$) ]]
+          echo "mysql_server_version=$version" >> "$RUNNER_TEMP/arna-exact-sha-metadata.txt"
           {
             echo "target_sha=$TARGET_SHA"
             echo "checked_out_sha=$actual"
@@ -98,6 +95,16 @@ jobs:
           tools: composer:v2
           coverage: none
 
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Install locked dependencies
         shell: bash
         run: |

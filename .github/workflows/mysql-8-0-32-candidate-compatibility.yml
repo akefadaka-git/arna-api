@@ -1,23 +1,26 @@
 name: ARNA exact-SHA MySQL 8.0.32 compatibility
 
 on:
-  push:
-    branches:
-      - main
-      - verify/mysql-8-0-32-b319c27f
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact 40-character commit SHA to verify on MySQL 8.0.32
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: arna-mysql-8032-b319c27f
+  group: arna-mysql-8032-${{ inputs.target_sha || github.run_id }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
   mysql-8032-clean-install:
     name: MySQL 8.0.32 clean install and focused acceptance
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 29
     services:
       mysql:
         image: mysql:8.0.32
@@ -45,7 +48,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      TARGET_SHA: b319c27f3a995630c042acafbaddd094ac21e98d
+      TARGET_SHA: ${{ inputs.target_sha }}
     steps:
       - name: Validate pinned candidate SHA
         shell: bash
@@ -54,7 +57,7 @@ jobs:
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
           echo "Candidate SHA: $TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Check out the retained deployment candidate
+      - name: Check out the requested exact-SHA candidate
         uses: actions/checkout@v4
         with:
           ref: ${{ env.TARGET_SHA }}
@@ -85,6 +88,16 @@ jobs:
           tools: composer:v2
           coverage: none
 
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Install locked dependencies
         shell: bash
         run: |

@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - main
-      - feat/proxy-voting-lifecycle-current-main-2026-11-30
     paths:
       - ".github/workflows/arna-election-source-snapshot-mysql.yml"
       - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceProxyAuthorizationController.php"
@@ -48,16 +47,17 @@ permissions:
 
 concurrency:
   group: arna-election-source-snapshot-mysql-${{ github.event.pull_request.number || github.sha }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
   mysql-source-snapshot:
     name: Full MySQL migration and snapshot integration
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 29
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_snapshot_test
@@ -126,6 +126,16 @@ jobs:
           php-version: "8.3"
           extensions: bcmath, curl, dom, fileinfo, intl, mbstring, openssl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
           coverage: none
+      - name: Cache Composer vendor and downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Install locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
       - name: Initialize application configuration

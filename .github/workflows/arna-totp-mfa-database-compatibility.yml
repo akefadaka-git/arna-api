@@ -17,28 +17,19 @@ on:
       - "arna_core/src/Auth/Services/AuthenticationService.php"
       - "tests/Feature/TotpMfaTest.php"
       - ".github/workflows/arna-totp-mfa-database-compatibility.yml"
-  push:
-    branches:
-      - codex/arna-totp-mfa
-    paths:
-      - "database/migrations/**"
-      - "arna_core/src/Auth/Services/TotpMfaService.php"
-      - "arna_core/src/Auth/Services/AuthenticationService.php"
-      - "tests/Feature/TotpMfaTest.php"
-      - ".github/workflows/arna-totp-mfa-database-compatibility.yml"
-
 permissions:
   contents: read
 
 concurrency:
   group: arna-totp-db-${{ github.sha }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
   database-compatibility:
     name: TOTP MFA migration (${{ matrix.database }}, PHP 8.3)
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 29
     strategy:
       fail-fast: false
       matrix:
@@ -107,6 +98,16 @@ jobs:
           extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, session, tokenizer, xml, zip
           tools: composer:v2
           coverage: none
+      - name: Cache Composer vendor and downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Validate TOTP migration and service syntax

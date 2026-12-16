@@ -2,9 +2,20 @@ name: ARNA G-01 tenant isolation regression gate
 
 on:
   push:
-    branches: [audit/g01-tenant-isolation-exact-sha, feat/files-management-api-a3.2]
+    branches: [main]
   pull_request:
     branches: [main]
+    paths:
+      - ".github/workflows/arna-g01-tenant-isolation-exact-sha.yml"
+      - "arna_core/src/Tenancy/**"
+      - "arna_core/src/Auth/**"
+      - "arna_core/src/Domains/**/Tests/**/Tenant*Test.php"
+      - "app/Http/Middleware/**"
+      - "routes/**"
+      - "database/migrations/**"
+      - "tests/Feature/**Tenant**.php"
+      - "tests/Feature/C09/**"
+      - "tests/Unit/TenantResolverTest.php"
   workflow_dispatch:
     inputs:
       target_sha:
@@ -17,13 +28,14 @@ permissions:
 
 concurrency:
   group: arna-g01-exact-sha-tenant-isolation-${{ github.event.pull_request.number || inputs.target_sha || github.sha }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
   tenant-isolation:
     name: Exact-SHA isolated tenant security suites
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 29
     env:
       APP_ENV: testing
       APP_DEBUG: "true"
@@ -64,6 +76,16 @@ jobs:
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
 
+      - name: Cache Composer vendor and downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Install locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
