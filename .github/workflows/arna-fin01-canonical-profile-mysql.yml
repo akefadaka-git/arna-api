@@ -11,7 +11,7 @@ on:
 jobs:
   fin01-mysql:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 29
     env:
       APP_ENV: testing
       APP_DEBUG: "false"
@@ -27,7 +27,7 @@ jobs:
       QUEUE_CONNECTION: sync
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_fin01_test
