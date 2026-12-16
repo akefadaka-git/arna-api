@@ -159,7 +159,7 @@ final class HistoricalDividendLifecycleService
                 'amount' => $amount,
                 'entitlement_net_at_record' => $effectiveNet,
                 'outstanding_net_at_record' => $outstandingNetAtRecord,
-                'currency' => 'ETB',
+                'currency' => (string) $distribution->currency,
                 'payment_method' => $paymentMethod,
                 'status' => 'pending',
                 'reconciliation_status' => $effectiveNet === null ? 'entitlement_unknown' : 'entitlement_bounded',
