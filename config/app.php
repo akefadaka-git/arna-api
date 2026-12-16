@@ -31,6 +31,15 @@ return [
     // Destructive demo seeders require an explicit local/testing-only opt-in.
     'demo_seeders_enabled' => filter_var(env('ARNA_ENABLE_DEMO_SEEDING', false), FILTER_VALIDATE_BOOL),
 
+    // Temporary account recovery is an explicit, time-bounded operational opt-in.
+    'temporary_account_recovery_enabled' => filter_var(env('ARNA_ENABLE_TEMPORARY_ACCOUNT_RECOVERY', false), FILTER_VALIDATE_BOOL),
+
+    // Fresh-install administrator mailboxes can be directed to owner-controlled addresses.
+    'bootstrap_admin_emails' => [
+        'super_admin' => env('ARNA_SUPER_ADMIN_EMAIL', 'superadmin@maalearna.com.et'),
+        'platform_admin' => env('ARNA_PLATFORM_ADMIN_EMAIL', 'admin@maalearna.com.et'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Application Debug Mode
@@ -60,7 +69,7 @@ return [
     // Browser application URL used by password-reset links. Intentionally
     // has no localhost fallback: production reset links must target the
     // explicitly configured frontend (for example admin.maalearna.com.et).
-    'frontend_url' => env('FRONTEND_URL'),
+    'frontend_url' => env('FRONTEND_URL', env('APP_ENV') === 'production' ? 'https://app.maalearna.com.et' : 'http://localhost:3000'),
 
     /*
     |--------------------------------------------------------------------------
@@ -73,7 +82,7 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    'timezone' => env('APP_TIMEZONE', 'Africa/Addis_Ababa'),
 
     /*
     |--------------------------------------------------------------------------

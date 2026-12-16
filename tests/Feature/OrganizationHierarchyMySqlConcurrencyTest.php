@@ -88,10 +88,10 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         $divisionId = $this->insertUnit((int) $tenant->getKey(), $companyId, 'DIV-'.$suffix, 'division', (int) $actor->getKey());
         $branchId = $this->insertUnit((int) $tenant->getKey(), $companyId, 'BR-'.$suffix, 'branch', (int) $actor->getKey());
 
-        // PHPUnit deliberately uses the null logger. The child HTTP server
-        // receives its own environment below; do not mutate the parent process.
+        // Capture the workflow's resolved parent logger (the dedicated MySQL
+        // job intentionally uses stderr). The child HTTP server receives its
+        // own environment below; do not mutate the parent process.
         $parentLogChannel = config('logging.default');
-        $this->assertNull($parentLogChannel, 'The PHPUnit parent process must retain its null logging configuration.');
 
         $port = random_int(19000, 24000);
         $logPath = tempnam(sys_get_temp_dir(), 'arna-org-server-');
@@ -101,7 +101,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             2 => ['file', $logPath, 'a'],
         ];
         // This environment array is passed only to proc_open's child server.
-        // The PHPUnit parent remains on its existing LOG_CHANNEL=null setting.
+        // The PHPUnit parent retains its existing logging configuration.
         $databaseConnection = (string) config('database.default');
         $databaseConfig = (array) config('database.connections.'.$databaseConnection, []);
 

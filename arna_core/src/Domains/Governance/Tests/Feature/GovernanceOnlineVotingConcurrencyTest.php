@@ -73,7 +73,7 @@ final class GovernanceOnlineVotingConcurrencyTest extends TestCase
             'rule_set_version' => 'synthetic-race-v1',
             'rule_set_digest' => str_repeat('b', 64),
             'timezone' => 'Africa/Addis_Ababa',
-            'scheduled_start_at' => now()->subMinute(),
+            'scheduled_start_at' => now('UTC')->subMinute(),
             'version' => 1,
             'created_at' => now(),
             'updated_at' => now(),

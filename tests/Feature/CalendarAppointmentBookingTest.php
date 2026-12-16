@@ -680,7 +680,7 @@ final class CalendarAppointmentBookingTest extends TestCase
                 'expected_event_version' => $confirmed->json('data.event.version'),
             ])->assertCreated();
         $proposalId = $proposal->json('data.id');
-        $originalStart = $confirmed->json('data.event.starts_at');
+        $originalStart = DB::table('calendar_events')->where('id', $eventId)->value('starts_at');
         $originalReservation = DB::table('calendar_reservations')->where('event_id', $eventId)->first();
 
         Sanctum::actingAs($requesterB);
@@ -699,7 +699,7 @@ final class CalendarAppointmentBookingTest extends TestCase
 
         $persistedStart = DB::table('calendar_events')->where('id', $eventId)->value('starts_at');
         $this->assertTrue(
-            Carbon::parse($originalStart)->utc()->equalTo(Carbon::parse($persistedStart, 'UTC')),
+            Carbon::parse($originalStart, 'UTC')->equalTo(Carbon::parse($persistedStart, 'UTC')),
             'A rejected reschedule must preserve the original event instant.',
         );
         $unchangedReservation = DB::table('calendar_reservations')->where('id', $originalReservation->id)->first();

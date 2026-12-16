@@ -210,6 +210,10 @@ final class GovernanceElectionNominationConcurrencyTest extends TestCase
             static fn (string $path): array => json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR),
             $results,
         );
+        fwrite(STDOUT, 'ARNA_NOMINATION_CONCURRENCY_EVIDENCE '.json_encode([
+            'worker_statuses' => $workerStatuses,
+            'worker_results' => $workerResults,
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR).PHP_EOL);
         foreach ([$gate, ...$results, ...$readyPaths] as $path) {
             if (file_exists($path)) {
                 unlink($path);
@@ -217,7 +221,11 @@ final class GovernanceElectionNominationConcurrencyTest extends TestCase
         }
 
         $this->assertTrue($bothReady, 'Both independent workers must be waiting before the race is released.');
-        $this->assertSame([['exited' => true, 'exit_code' => 0], ['exited' => true, 'exit_code' => 0]], $workerStatuses);
+        $this->assertSame(
+            [['exited' => true, 'exit_code' => 0], ['exited' => true, 'exit_code' => 0]],
+            $workerStatuses,
+            'Both nomination workers must complete; child exception payloads: '.json_encode($workerResults, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        );
         $outcomes = array_column($workerResults, 'outcome');
         sort($outcomes);
         $this->assertSame(['accepted', 'conflict'], $outcomes, 'Distinct idempotency keys must still collide on the shareholder/candidate uniqueness rule.');
