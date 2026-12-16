@@ -21,6 +21,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Services\JournalEntryService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\SourceLegalEntityMappingService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 use Throwable;
@@ -30,6 +31,7 @@ use Throwable;
  * fork, and the parent deliberately holds the contested row lock while the
  * second worker starts. These tests exercise independent database sessions.
  */
+#[Group('gl-mysql-concurrency-isolated')]
 final class FinanceGeneralLedgerConcurrencyTest extends TestCase
 {
     use RefreshDatabase;
