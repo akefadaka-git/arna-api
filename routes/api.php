@@ -58,15 +58,7 @@ if (app()->environment('testing') && filter_var(env('SYNTHETIC_VOTING_HTTP_ENABL
 // 1. Public Routes – No authentication required
 // =============================================================================
 
-/**
- * Health Check
- *
- * Used by monitoring tools, load balancers, and readiness probes.
- * Deliberately unauthenticated and tenant-independent.
- *
- * Response follows the ARNA envelope:
- *   { "success": true, "data": { status, timestamp, version, environment } }
- */
+/** Public, tenant-independent health endpoint for monitoring and readiness probes. */
 Route::get('/health', static function (): JsonResponse {
     return response()->json([
         'success' => true,
@@ -95,10 +87,7 @@ Route::post('/public/site/submissions/{type}', [CorporateSiteEntryController::cl
 Route::get('/public/site/media/{publicId}/asset', [CorporateSiteEntryController::class, 'asset'])->whereUuid('publicId')->middleware('throttle:60,1')->name('api.public.site.media.asset');
 
 
-// -----------------------------------------------------------------------------
-// Public corporate content: only approved and published records are readable.
-// Submissions are always created in pending_review state by the server.
-// -----------------------------------------------------------------------------
+// Public corporate content exposes approved records; submissions remain pending review.
 Route::get('/public/content', [PublicContentController::class, 'publicIndex'])
     ->middleware('throttle:60,1')
     ->name('api.public.content.index');
@@ -120,10 +109,7 @@ Route::post('/public/content/submissions', [PublicContentController::class, 'sub
 // Public document verification
 // -----------------------------------------------------------------------------
 
-/**
- * Verify a public share-certificate reference without exposing shareholder
- * identity or tenant-scoped data. Rate limited to reduce reference guessing.
- */
+/** Verify certificate references without exposing shareholder identity or tenant data. */
 Route::post(
     '/public/document-verifications/verify',
     [PublicCertificateVerificationController::class, 'verify']
@@ -134,12 +120,7 @@ Route::post(
 // Authentication
 // -----------------------------------------------------------------------------
 
-/**
- * Login
- *
- * Authenticates a user with email/password. If `tenant_id` is provided,
- * membership is validated before the token is issued.
- */
+/** Authenticate with email/password and validate any requested tenant membership. */
 Route::post('/login', [AuthController::class, 'login'])
     ->middleware('throttle:5,1')
     ->name('api.auth.login');
@@ -158,12 +139,7 @@ Route::post('/login/authenticator', [AuthController::class, 'loginWithAuthentica
     ->middleware('throttle:5,1')
     ->name('api.auth.login.authenticator');
 
-/**
- * Register
- *
- * Creates a new user account, optionally attaches it to a tenant, and
- * returns a token for automatic login. Email uniqueness is enforced.
- */
+/** Register a user, optionally attach a tenant, and establish the initial session. */
 Route::post('/register', [AuthController::class, 'register'])
     ->middleware('throttle:5,1')
     ->name('api.auth.register');
@@ -172,21 +148,12 @@ Route::post('/register', [AuthController::class, 'register'])
 // Password Reset
 // -----------------------------------------------------------------------------
 
-/**
- * Request Password Reset Link
- *
- * Sends a password reset link to the given email address. Always returns
- * a neutral response to avoid leaking whether the email exists.
- */
+/** Request account recovery with a response that does not reveal account existence. */
 Route::post('/password/email', [AuthController::class, 'sendPasswordResetLink'])
     ->middleware('throttle:3,1')
     ->name('api.auth.password.email');
 
-/**
- * Reset Password
- *
- * Validates the reset token and updates the user's password.
- */
+/** Complete password recovery after validating the supplied proof. */
 Route::post('/password/reset', [AuthController::class, 'resetPassword'])
     ->middleware('throttle:5,1')
     ->name('api.auth.password.reset');
@@ -201,21 +168,12 @@ Route::post('/password/admin-recovery', [AuthController::class, 'completeAdminis
 // Email Verification
 // -----------------------------------------------------------------------------
 
-/**
- * Verify Email Address
- *
- * Confirms a user's email using the SHA1 hash of the email address,
- * which is included in the verification link sent to the user.
- */
+/** Verify the email address using the SHA-1 link hash. */
 Route::get('/verify-email/{id}/{hash}', [AuthController::class, 'verifyEmail'])
     ->middleware(['signed', 'throttle:10,1'])
     ->name('api.auth.verify-email');
 
-/**
- * Resend Verification Email
- *
- * Sends a fresh verification link to an unverified user.
- */
+/** Resend the verification link to an unverified account. */
 Route::post('/verify-email/resend', [AuthController::class, 'resendVerificationEmail'])
     ->middleware('throttle:3,1')
     ->name('api.auth.verify-email.resend');
@@ -325,27 +283,15 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static 
     // Authentication Management
     // -------------------------------------------------------------------------
 
-    /**
-     * Logout
-     *
-     * Revokes all tokens belonging to the authenticated user.
-     */
+    /** Revoke the authenticated user's active credentials. */
     Route::post('/logout', [AuthController::class, 'logout'])
         ->name('api.auth.logout');
 
-    /**
-     * Profile
-     *
-     * Returns the full user profile: identity, tenants, roles, permissions.
-     */
+    /** Return the authenticated user's profile and access context. */
     Route::get('/profile', [AuthController::class, 'profile'])
         ->name('api.auth.profile');
 
-    /**
-     * Refresh Token
-     *
-     * Revokes the current token and issues a new one.
-     */
+    /** Rotate the current bearer token. */
     Route::post('/token/refresh', [AuthController::class, 'refreshToken'])
         ->name('api.auth.token.refresh');
 
@@ -645,10 +591,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 });
 
 
-/**
- * Organization domain — tenant membership is necessary but not sufficient;
- * each operation also checks an explicit domain permission and tenant boundary.
- */
+/** Organization routes require tenant membership plus domain-level authorization. */
 Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])
     ->prefix('organization')
     ->name('api.organization.')
