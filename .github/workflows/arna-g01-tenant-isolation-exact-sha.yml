@@ -2,9 +2,20 @@ name: ARNA G-01 tenant isolation regression gate
 
 on:
   push:
-    branches: [audit/g01-tenant-isolation-exact-sha, feat/files-management-api-a3.2]
+    branches: [main]
   pull_request:
     branches: [main]
+    paths:
+      - ".github/workflows/arna-g01-tenant-isolation-exact-sha.yml"
+      - "arna_core/src/Tenancy/**"
+      - "arna_core/src/Auth/**"
+      - "arna_core/src/Domains/**/Tests/**/Tenant*Test.php"
+      - "app/Http/Middleware/**"
+      - "routes/**"
+      - "database/migrations/**"
+      - "tests/Feature/**Tenant**.php"
+      - "tests/Feature/C09/**"
+      - "tests/Unit/TenantResolverTest.php"
   workflow_dispatch:
     inputs:
       target_sha:
