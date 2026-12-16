@@ -495,6 +495,15 @@ final class GovernanceElectionCandidateService
             if (!$submission) {
                 throw new NotFoundHttpException('Nomination application not found.');
             }
+            if ($status === 'ineligible' || $status === 'approved_for_election') {
+                $candidateStatus = DB::table('governance_election_candidates')
+                    ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+                    ->where('id', (int) $submission->candidate_id)->value('status');
+                $requiredCandidateStatus = $status === 'ineligible' ? 'ineligible' : 'eligible';
+                if ($candidateStatus !== $requiredCandidateStatus) {
+                    throw new ConflictHttpException('The committee status must agree with the separately recorded, evidence-backed eligibility decision.');
+                }
+            }
             DB::table('governance_election_nomination_submissions')->where('id', $submissionId)->update([
                 'committee_status' => $status,
                 'committee_received_at' => $submission->committee_received_at ?? now('UTC'),
@@ -1003,10 +1012,17 @@ final class GovernanceElectionCandidateService
         )) {
             return false;
         }
-        return DB::table('governance_election_committee_members')
-            ->where('tenant_id', $tenantId)->where('election_id', $electionId)
-            ->where('user_id', (int) $actor->getAuthIdentifier())
-            ->where('status', 'active')->where('member_role', 'committee_member')->exists();
+        return DB::table('governance_election_committee_members as member')
+            ->join('governance_elections as election', function ($join): void {
+                $join->on('election.tenant_id', '=', 'member.tenant_id')
+                    ->on('election.id', '=', 'member.election_id')
+                    ->on('election.authority_evidence_id', '=', 'member.appointment_evidence_id');
+            })
+            ->where('member.tenant_id', $tenantId)->where('member.election_id', $electionId)
+            ->where('member.user_id', (int) $actor->getAuthIdentifier())
+            ->where('member.status', 'active')->where('member.member_role', 'committee_member')
+            ->where('election.status', 'authorized')->whereNotNull('election.authority_verified_at')
+            ->exists();
     }
 
     private function resolveSelectedNominator(int $tenantId, int $electionId, User $actor, int $shareholderId): object
