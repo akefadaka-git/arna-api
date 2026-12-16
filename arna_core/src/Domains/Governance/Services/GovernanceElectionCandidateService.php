@@ -302,7 +302,9 @@ final class GovernanceElectionCandidateService
             $candidate->work_experience = trim((string) ($form['work_experience'] ?? '')) ?: null;
             $candidate->candidate_signature = trim((string) ($form['candidate_signature'] ?? ''));
             $candidate->candidate_confirmed_at = now('UTC');
-            $candidate->version = (int) $candidate->version + 1;
+            if (!$candidate->wasRecentlyCreated) {
+                $candidate->version = (int) $candidate->version + 1;
+            }
             $candidate->save();
 
             $submissionId = DB::table('governance_election_nomination_submissions')->insertGetId([
