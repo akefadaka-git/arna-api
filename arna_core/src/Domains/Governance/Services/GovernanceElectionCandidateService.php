@@ -985,7 +985,9 @@ final class GovernanceElectionCandidateService
             ->with([
                 'person:id,public_id,first_name_am,father_name_am,grandfather_name_am,first_name_en,father_name_en,grandfather_name_en',
                 'nominations:id,candidate_id,nominated_by_shareholder_id,status,self_nomination,submission_channel,source_reference,statement,submitted_at,application_number,nominator_phone,nominator_signature,nominator_signed_date,nominator_signed_at,committee_status,committee_received_at,committee_received_by_user_id,committee_received_by_name,committee_remarks,committee_head_name,committee_signature,committee_signed_date,committee_signed_at',
-                'nominations.nominator' => static fn ($query) => $query->where('tenant_id', $tenantId)->with('person:id,first_name_am,father_name_am,grandfather_name_am,first_name_en,father_name_en,grandfather_name_en'),
+                'nominations.nominator' => static fn ($query) => $query->where('tenant_id', $tenantId)
+                    ->select(['id', 'tenant_id', 'person_id'])
+                    ->with('person:id,first_name_am,father_name_am,grandfather_name_am,first_name_en,father_name_en,grandfather_name_en'),
                 'nominations.events:id,nomination_submission_id,sequence,event_type,payload,occurred_at',
                 'evidence:id,candidate_id,evidence_type,attached_at',
                 'decisions:id,candidate_id,outcome,rationale,rule_set_version,decided_at',
