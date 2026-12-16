@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -75,6 +76,18 @@ return new class extends Migration
             $table->index(['tenant_id', 'distribution_id', 'shareholder_id'], 'fhdivadj_distribution_shareholder_idx');
         });
 
+        if (DB::getDriverName() === 'mysql') {
+            DB::unprepared("CREATE TRIGGER fhdivpay_immutable_update BEFORE UPDATE ON finance_historical_dividend_payments FOR EACH ROW BEGIN IF OLD.status <> 'pending' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Final historical dividend payment records are immutable'; END IF; END");
+            DB::unprepared("CREATE TRIGGER fhdivpay_immutable_delete BEFORE DELETE ON finance_historical_dividend_payments FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Historical dividend payment records cannot be deleted'");
+            DB::unprepared("CREATE TRIGGER fhdivadj_immutable_update BEFORE UPDATE ON finance_historical_dividend_entitlement_adjustments FOR EACH ROW BEGIN IF OLD.status <> 'pending' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Final historical dividend adjustments are immutable'; END IF; END");
+            DB::unprepared("CREATE TRIGGER fhdivadj_immutable_delete BEFORE DELETE ON finance_historical_dividend_entitlement_adjustments FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Historical dividend adjustments cannot be deleted'");
+        } elseif (DB::getDriverName() === 'sqlite') {
+            DB::unprepared("CREATE TRIGGER fhdivpay_immutable_update BEFORE UPDATE ON finance_historical_dividend_payments WHEN OLD.status <> 'pending' BEGIN SELECT RAISE(ABORT, 'Final historical dividend payment records are immutable'); END");
+            DB::unprepared("CREATE TRIGGER fhdivpay_immutable_delete BEFORE DELETE ON finance_historical_dividend_payments BEGIN SELECT RAISE(ABORT, 'Historical dividend payment records cannot be deleted'); END");
+            DB::unprepared("CREATE TRIGGER fhdivadj_immutable_update BEFORE UPDATE ON finance_historical_dividend_entitlement_adjustments WHEN OLD.status <> 'pending' BEGIN SELECT RAISE(ABORT, 'Final historical dividend adjustments are immutable'); END");
+            DB::unprepared("CREATE TRIGGER fhdivadj_immutable_delete BEFORE DELETE ON finance_historical_dividend_entitlement_adjustments BEGIN SELECT RAISE(ABORT, 'Historical dividend adjustments cannot be deleted'); END");
+        }
+
         Schema::create('finance_historical_dividend_lifecycle_events', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
@@ -90,6 +103,12 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (DB::getDriverName() === 'mysql' || DB::getDriverName() === 'sqlite') {
+            DB::unprepared('DROP TRIGGER IF EXISTS fhdivpay_immutable_update');
+            DB::unprepared('DROP TRIGGER IF EXISTS fhdivpay_immutable_delete');
+            DB::unprepared('DROP TRIGGER IF EXISTS fhdivadj_immutable_update');
+            DB::unprepared('DROP TRIGGER IF EXISTS fhdivadj_immutable_delete');
+        }
         Schema::dropIfExists('finance_historical_dividend_lifecycle_events');
         Schema::dropIfExists('finance_historical_dividend_entitlement_adjustments');
         Schema::dropIfExists('finance_historical_dividend_payments');
