@@ -33,6 +33,14 @@ final class HistoricalDividendLifecycleController extends Controller
         ]);
     }
 
+    public function summary(int $distributionId, int $itemId): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'data' => $this->historicalDividends->summary($this->tenantId(), $distributionId, $itemId),
+        ]);
+    }
+
     public function recordPayment(Request $request, int $distributionId, int $itemId): JsonResponse
     {
         $data = $request->validate([
