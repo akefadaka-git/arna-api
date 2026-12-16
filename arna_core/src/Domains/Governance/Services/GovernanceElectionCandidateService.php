@@ -303,6 +303,7 @@ final class GovernanceElectionCandidateService
                 $candidate->education_level = trim((string) ($form['education_level'] ?? '')) ?: null;
                 $candidate->work_experience = trim((string) ($form['work_experience'] ?? '')) ?: null;
                 $candidate->candidate_signature = trim((string) ($form['candidate_signature'] ?? ''));
+                $candidate->candidate_signed_date = $form['candidate_signed_date'] ?? now('Africa/Addis_Ababa')->toDateString();
                 $candidate->candidate_confirmed_at = now('UTC');
                 if (!$candidateWasCreated) {
                     $candidate->version = (int) $candidate->version + 1;
@@ -327,10 +328,12 @@ final class GovernanceElectionCandidateService
                 'statement' => $statement,
                 'nominator_phone' => trim((string) ($form['nominator_phone'] ?? '')) ?: null,
                 'nominator_signature' => trim((string) ($form['nominator_signature'] ?? '')),
+                'nominator_signed_date' => $form['nominator_signed_date'] ?? now('Africa/Addis_Ababa')->toDateString(),
                 'nominator_signed_at' => now('UTC'),
                 'committee_status' => 'received',
                 'committee_received_at' => now('UTC'),
                 'committee_received_by_user_id' => $nominatorShareholderId !== null ? (int) $actor->getAuthIdentifier() : null,
+                'committee_received_by_name' => $nominatorShareholderId !== null ? (string) ($actor->full_name ?? $actor->name ?? '') : null,
                 'submitted_at' => now('UTC'),
                 'created_at' => now('UTC'),
                 'updated_at' => now('UTC'),
@@ -473,6 +476,7 @@ final class GovernanceElectionCandidateService
         ?string $remarks,
         string $committeeHeadName,
         string $committeeSignature,
+        string $committeeSignedDate,
     ): object {
         if (!$this->canSelectNominator($tenantId, $electionId, $actor)) {
             throw new AuthorizationException('Election committee authority is required to update the committee receipt.');
@@ -480,7 +484,7 @@ final class GovernanceElectionCandidateService
         if (!in_array($status, ['received', 'evidence_required', 'ineligible', 'approved_for_election'], true)) {
             throw ValidationException::withMessages(['committee_status' => 'Unsupported committee status.']);
         }
-        return DB::transaction(function () use ($tenantId, $electionId, $submissionId, $actor, $status, $remarks, $committeeHeadName, $committeeSignature): object {
+        return DB::transaction(function () use ($tenantId, $electionId, $submissionId, $actor, $status, $remarks, $committeeHeadName, $committeeSignature, $committeeSignedDate): object {
             $submission = DB::table('governance_election_nomination_submissions')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)->where('id', $submissionId)
                 ->lockForUpdate()->first();
@@ -491,9 +495,11 @@ final class GovernanceElectionCandidateService
                 'committee_status' => $status,
                 'committee_received_at' => $submission->committee_received_at ?? now('UTC'),
                 'committee_received_by_user_id' => (int) $actor->getAuthIdentifier(),
+                'committee_received_by_name' => (string) ($actor->full_name ?? $actor->name ?? ''),
                 'committee_remarks' => $remarks !== null ? trim($remarks) : null,
                 'committee_head_name' => trim($committeeHeadName),
                 'committee_signature' => trim($committeeSignature),
+                'committee_signed_date' => $committeeSignedDate,
                 'committee_signed_at' => now('UTC'),
                 'updated_at' => now('UTC'),
             ]);
@@ -949,7 +955,7 @@ final class GovernanceElectionCandidateService
         $this->authorize($actor, $tenantId, 'governance.election.view');
         GovernanceElection::query()->forTenant($tenantId)->whereKey($electionId)->firstOrFail();
         return GovernanceElectionCandidate::query()->forElection($tenantId, $electionId)
-            ->select(['id', 'tenant_id', 'election_id', 'person_id', 'candidate_phone', 'candidate_address', 'education_level', 'work_experience', 'candidate_signature', 'candidate_confirmed_at', 'status', 'consent_status', 'declarations', 'version', 'created_at'])
+            ->select(['id', 'tenant_id', 'election_id', 'person_id', 'candidate_phone', 'candidate_address', 'education_level', 'work_experience', 'candidate_signature', 'candidate_signed_date', 'candidate_confirmed_at', 'status', 'consent_status', 'declarations', 'version', 'created_at'])
             ->with([
                 'person:id,public_id,first_name_am,father_name_am,grandfather_name_am,first_name_en,father_name_en,grandfather_name_en',
                 'nominations:id,candidate_id,status,self_nomination,submission_channel,source_reference,statement,submitted_at,application_number,nominator_phone,nominator_signature,nominator_signed_at,committee_status,committee_received_at,committee_received_by_user_id,committee_remarks,committee_head_name,committee_signature,committee_signed_at',
