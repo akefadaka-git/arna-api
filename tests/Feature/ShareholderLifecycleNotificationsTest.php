@@ -41,9 +41,10 @@ final class ShareholderLifecycleNotificationsTest extends TestCase
             'shareholder.create',
             'shareholder.view',
             'notifications.view',
-            'governance.member.view',
+            'governance.body.view',
             'finance.entity.view',
-            'user.list',
+            'platform.overview.read',
+            'audit.view',
         ] as $slug) {
             $permission = Permission::query()->firstOrCreate(
                 ['slug' => $slug],
@@ -77,7 +78,7 @@ final class ShareholderLifecycleNotificationsTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.shareholder_number', 'SH-000001');
 
-        foreach (['shareholder', 'governance', 'finance', 'administration'] as $category) {
+        foreach (['shareholder', 'governance', 'finance', 'administration', 'audit'] as $category) {
             $this->assertDatabaseHas('platform_notifications', [
                 'tenant_id' => $tenant->id,
                 'user_id' => $operator->id,
@@ -87,7 +88,7 @@ final class ShareholderLifecycleNotificationsTest extends TestCase
         }
 
         $this->assertSame(
-            4,
+            5,
             PlatformNotification::query()
                 ->where('tenant_id', $tenant->id)
                 ->where('user_id', $operator->id)
