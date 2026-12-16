@@ -216,8 +216,17 @@ final class GovernanceElectionNominationConcurrencyTest extends TestCase
             }
         }
 
-        $this->assertTrue($bothReady, 'Both independent workers must be waiting before the race is released.');
-        $this->assertSame([['exited' => true, 'exit_code' => 0], ['exited' => true, 'exit_code' => 0]], $workerStatuses);
+        $workerDiagnostics = json_encode([
+            'both_workers_ready' => $bothReady,
+            'worker_statuses' => $workerStatuses,
+            'worker_results' => $workerResults,
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $this->assertTrue($bothReady, 'Both independent workers must be waiting before the race is released. '.$workerDiagnostics);
+        $this->assertSame(
+            [['exited' => true, 'exit_code' => 0], ['exited' => true, 'exit_code' => 0]],
+            $workerStatuses,
+            'Both nomination workers must complete successfully; child exception payloads: '.$workerDiagnostics,
+        );
         $outcomes = array_column($workerResults, 'outcome');
         sort($outcomes);
         $this->assertSame(['accepted', 'conflict'], $outcomes, 'Distinct idempotency keys must still collide on the shareholder/candidate uniqueness rule.');
