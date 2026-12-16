@@ -12,6 +12,15 @@ on:
       - "arna_core/src/Domains/Shareholder/Providers/ShareholderServiceProvider.php"
       - "database/seeders/Data/PermissionCatalogue.php"
       - "tests/Feature/ShareholderRegisterEvidencePersistenceTest.php"
+      - "arna_core/src/Domains/Shareholder/Database/Migrations/2026_12_16_000002_create_shareholder_notification_deliveries_table.php"
+      - "arna_core/src/Domains/Shareholder/Http/Controllers/ShareholderUserLinkController.php"
+      - "arna_core/src/Domains/Shareholder/Listeners/NotifyShareholderLifecycleEvent.php"
+      - "arna_core/src/Domains/Shareholder/Services/ShareholderNotificationDeliveryService.php"
+      - "arna_core/src/Domains/Shareholder/Routes/api.php"
+      - "app/Console/Commands/RetryShareholderNotificationDeliveries.php"
+      - "routes/console.php"
+      - "tests/Feature/ShareholderLifecycleNotificationsTest.php"
+      - "tests/Feature/ShareholderUserLinkControllerTest.php"
       - "composer.json"
       - "composer.lock"
   push:
@@ -25,6 +34,15 @@ on:
       - "arna_core/src/Domains/Shareholder/Providers/ShareholderServiceProvider.php"
       - "database/seeders/Data/PermissionCatalogue.php"
       - "tests/Feature/ShareholderRegisterEvidencePersistenceTest.php"
+      - "arna_core/src/Domains/Shareholder/Database/Migrations/2026_12_16_000002_create_shareholder_notification_deliveries_table.php"
+      - "arna_core/src/Domains/Shareholder/Http/Controllers/ShareholderUserLinkController.php"
+      - "arna_core/src/Domains/Shareholder/Listeners/NotifyShareholderLifecycleEvent.php"
+      - "arna_core/src/Domains/Shareholder/Services/ShareholderNotificationDeliveryService.php"
+      - "arna_core/src/Domains/Shareholder/Routes/api.php"
+      - "app/Console/Commands/RetryShareholderNotificationDeliveries.php"
+      - "routes/console.php"
+      - "tests/Feature/ShareholderLifecycleNotificationsTest.php"
+      - "tests/Feature/ShareholderUserLinkControllerTest.php"
       - "composer.json"
       - "composer.lock"
 
@@ -77,6 +95,15 @@ jobs:
           php -l arna_core/src/Domains/Shareholder/Services/ShareholderRegisterEvidencePolicy.php
           php -l arna_core/src/Domains/Shareholder/Services/ShareholderRegisterEvidenceService.php
           php -l arna_core/src/Domains/Shareholder/Providers/ShareholderServiceProvider.php
+
+          php -l arna_core/src/Domains/Shareholder/Database/Migrations/2026_12_16_000002_create_shareholder_notification_deliveries_table.php
+          php -l arna_core/src/Domains/Shareholder/Http/Controllers/ShareholderUserLinkController.php
+          php -l arna_core/src/Domains/Shareholder/Listeners/NotifyShareholderLifecycleEvent.php
+          php -l arna_core/src/Domains/Shareholder/Services/ShareholderNotificationDeliveryService.php
+          php -l app/Console/Commands/RetryShareholderNotificationDeliveries.php
+          php -l routes/console.php
+          php -l tests/Feature/ShareholderLifecycleNotificationsTest.php
+          php -l tests/Feature/ShareholderUserLinkControllerTest.php
           php -l database/seeders/Data/PermissionCatalogue.php
           php -l tests/Feature/ShareholderRegisterEvidencePersistenceTest.php
       - name: Run register evidence persistence tests on MySQL
@@ -87,4 +114,7 @@ jobs:
           DB_PORT: "3306"
           DB_USERNAME: root
           DB_PASSWORD: root
-        run: php artisan test --compact tests/Feature/ShareholderRegisterEvidencePersistenceTest.php
+        run: |
+          php artisan test --compact tests/Feature/ShareholderRegisterEvidencePersistenceTest.php
+          php artisan test --compact tests/Feature/ShareholderLifecycleNotificationsTest.php
+          php artisan test --compact tests/Feature/ShareholderUserLinkControllerTest.php
