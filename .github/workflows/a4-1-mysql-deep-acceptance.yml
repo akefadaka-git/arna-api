@@ -91,7 +91,9 @@ jobs:
         run: |
           set -euo pipefail
           php artisan migrate:fresh --force
-          vendor/bin/phpunit --configuration=.phpunit.mysql.a4-1.xml --colors=never --log-junit="$RUNNER_TEMP/shareholding-mysql.xml" arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php 2>&1 | tee "$RUNNER_TEMP/shareholding-mysql.log"
+          mkdir -p storage/logs
+          : > storage/logs/laravel.log
+          LOG_CHANNEL=single vendor/bin/phpunit --configuration=.phpunit.mysql.a4-1.xml --colors=never --log-junit="$RUNNER_TEMP/shareholding-mysql.xml" arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php 2>&1 | tee "$RUNNER_TEMP/shareholding-mysql.log"
           python3 - <<'PY'
           import os, xml.etree.ElementTree as ET
           p=os.path.join(os.environ["RUNNER_TEMP"],"shareholding-mysql.xml")
@@ -104,16 +106,22 @@ jobs:
       - name: Reject logger fallback traces
         if: always()
         run: |
-          if [ -f storage/logs/laravel.log ] && grep -Fq "Unable to create configured logger" storage/logs/laravel.log; then
+          test -f storage/logs/laravel.log
+          cp storage/logs/laravel.log "$RUNNER_TEMP/shareholding-laravel.log"
+          if grep -Fq "Unable to create configured logger" storage/logs/laravel.log; then
             echo "Laravel logger fallback was emitted."
             exit 1
           fi
+          echo "Laravel log captured: $(wc -c < storage/logs/laravel.log) bytes; emergency fallback entries: 0"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: arna-a4-1-shareholding-mysql-${{ github.sha }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/shareholding-mysql*
-          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/shareholding-mysql*
+            ${{ runner.temp }}/shareholding-laravel.log
+            storage/logs/laravel.log
+          if-no-files-found: error
           retention-days: 14
 
   omitted-mysql-concurrency:
