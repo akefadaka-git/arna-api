@@ -422,6 +422,10 @@ final class HistoricalDividendLifecycleService
         $distribution = DB::table('finance_dividend_distributions')->where('tenant_id', $tenantId)
             ->where('id', $distributionId)->where('dividend_mode', 'historical_manual')
             ->where('status', 'historical_approved')->first();
+        if ($distribution === null || !preg_match('/^\\s*(2016|2017|2018)(?:\\b|$)/', (string) $distribution->financial_year)) {
+            throw ValidationException::withMessages(['distribution' => 'Historical payments and adjustments are restricted to approved 2016–2018 E.C. manual distributions.']);
+        }
+
         $item = DB::table('finance_dividend_distribution_items')->where('tenant_id', $tenantId)
             ->where('distribution_id', $distributionId)->where('id', $itemId)
             ->whereNotNull('historical_approved_at')->first();
@@ -442,6 +446,7 @@ final class HistoricalDividendLifecycleService
             ->where('distribution_id', $distributionId)->where('id', $itemId)->lockForUpdate()->first();
 
         if (!$distribution || $distribution->dividend_mode !== 'historical_manual'
+            || !preg_match('/^\\s*(2016|2017|2018)(?:\\b|$)/', (string) $distribution->financial_year)
             || $distribution->status !== 'historical_approved' || !$item || $item->historical_approved_at === null) {
             throw ValidationException::withMessages(['distribution' => 'Only approved historical manual entitlements can receive payment or adjustment records.']);
         }
