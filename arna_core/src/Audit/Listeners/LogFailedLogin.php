@@ -10,43 +10,10 @@ use MaaleArna\Arna\Core\Auth\Events\FailedLogin;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use Throwable;
 
-/**
- * Writes failed-login audit records; SecurityEventService separately records the security event.
- *
- * @package MaaleArna\Arna\Core\Audit\Listeners
- */
+/** Writes failed-login audit records separately from security events. */
 final class LogFailedLogin
 {
-    /**
-     * The audit service used to write the trail entry.
-     *
-     * @var AuditService
-     */
-    private AuditService $auditService;
-
-    /**
-     * Create a new listener instance.
-     *
-     * @param AuditService $auditService
-     */
-    public function __construct(AuditService $auditService)
-    {
-        $this->auditService = $auditService;
-    }
-
-    /**
-     * Handle the `FailedLogin` event.
-     *
-     * Called by Laravel's event dispatcher when `AuthenticationService`
-     * dispatches the event, immediately before it raises its
-     * `AuthenticationException`. The order matters: the listener runs to
-     * completion (or fails safely) before the exception reaches the
-     * canonical renderer.
-     *
-     * @param FailedLogin $event
-     *
-     * @return void
-     */
+    /** Record the failure before the authentication exception is rendered. */
     public function handle(FailedLogin $event): void
     {
         try {
