@@ -46,7 +46,6 @@ jobs:
       MAIL_MAILER: array
       ARNA_RUN_MYSQL_CONCURRENCY: "1"
       TARGET_SHA: ${{ github.sha }}
-      ARNA_TEST_DIAGNOSTIC_LOG: ${{ runner.temp }}/a4-1-org-concurrency-phases.jsonl
     steps:
       - name: Check out and assert exact diagnostic SHA
         uses: actions/checkout@v4
@@ -119,6 +118,8 @@ jobs:
 
       - name: Run instrumented concurrency test with live MySQL sampling
         shell: bash
+        env:
+          ARNA_TEST_DIAGNOSTIC_LOG: ${{ runner.temp }}/a4-1-org-concurrency-phases.jsonl
         run: |
           set -uo pipefail
           : > "$ARNA_TEST_DIAGNOSTIC_LOG"
@@ -170,6 +171,8 @@ jobs:
       - name: Validate JUnit and summarize final phase
         if: always()
         shell: bash
+        env:
+          ARNA_TEST_DIAGNOSTIC_LOG: ${{ runner.temp }}/a4-1-org-concurrency-phases.jsonl
         run: |
           python3 - <<'PY'
           from pathlib import Path
