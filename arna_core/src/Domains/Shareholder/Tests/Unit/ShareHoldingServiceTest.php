@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Domains\Shareholder\Tests\Unit;
 
 use Tests\Support\DatabaseMigrationsWithoutRollback;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -650,36 +651,220 @@ final class ShareHoldingServiceTest extends TestCase
     }
 
     // =========================================================================
-    // Concurrency — requires MySQL (skipped under SQLite)
+    // Concurrency — genuine independent MySQL session row-lock coverage
     // =========================================================================
 
     /**
-     * Concurrency serialization depends on `SELECT ... FOR UPDATE`, which
-     * SQLite does not support. Under SQLite the test is skipped rather
-     * than asserted vacuously. When the suite is run against MySQL this
-     * test exercises the row-lock serialization of D16-R6.
+     * Proves that recordEntry() waits for the holding row lock held by a
+     * separate MySQL session, then commits against the refreshed balance.
+     * SQLite is deliberately skipped because it does not implement FOR UPDATE.
      */
     public function test_concurrent_entries_serialize_on_row_lock(): void
     {
-        if (config('database.default') === 'sqlite') {
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            // The ordinary suite is intentionally SQLite-backed. The dedicated
+            // exact-candidate MySQL workflow asserts this identity is executed
+            // with zero skips, so this compatibility skip cannot hide a MySQL gap.
             $this->markTestSkipped(
-                'Row-level locking requires MySQL; SQLite does not support SELECT ... FOR UPDATE. '
-                . 'Run this suite against a MySQL test database to exercise D16-R6.'
+                'Row-level locking requires MySQL; the dedicated MySQL 8.0.32 regression workflow executes this test.'
             );
+        }
+        if (!function_exists('proc_open')) {
+            $this->fail('The regression runner must provide proc_open; skipping is forbidden.');
         }
 
         $holding = $this->service->findOrCreateHolding($this->shareholder, $this->shareClass);
         $this->service->recordEntry($holding, HoldingDirection::In, 100, 'subscription');
 
-        // Under MySQL, the service uses SELECT ... FOR UPDATE inside the
-        // transaction. A parallel connection would block on the row until
-        // the first transaction committed. Exercising this in a single
-        // PHPUnit process requires spawning a second connection, which
-        // is beyond the scope of this unit suite. The feature test suite
-        // (2A.47) exercises the same scenario through HTTP.
-        $this->markTestSkipped(
-            'Concurrency simulation requires a separate process or connection. '
-            . 'Covered by the feature suite at 2A.47.'
+        $parentConnection = DB::connection();
+        $parentConnectionId = (int) $parentConnection->selectOne('SELECT CONNECTION_ID() AS id')->id;
+        $parentConnection->beginTransaction();
+        $parentConnection->table('share_holdings')
+            ->where('id', $holding->id)
+            ->lockForUpdate()
+            ->first();
+        $parentTransaction = $parentConnection->selectOne(
+            'SELECT trx_state FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = ?',
+            [$parentConnectionId],
         );
+        $this->assertNotNull(
+            $parentTransaction,
+            'The parent must hold the ShareHolding row lock inside an active MySQL transaction.',
+        );
+
+        $startedPath = tempnam(sys_get_temp_dir(), 'arna-share-lock-ready-');
+        $resultPath = tempnam(sys_get_temp_dir(), 'arna-share-lock-result-');
+        $workerPath = tempnam(sys_get_temp_dir(), 'arna-share-lock-worker-');
+        if ($startedPath === false || $resultPath === false || $workerPath === false) {
+            $parentConnection->commit();
+            $this->fail('Unable to allocate temporary files for the ShareHolding row-lock test.');
+        }
+        @unlink($startedPath);
+        @unlink($resultPath);
+
+        // A separate PHP process is essential: forking an already-open PDO
+        // connection and purging it in the child can send COM_QUIT on the
+        // inherited socket and terminate the parent's MySQL session.
+        $workerSource = <<<'PHP'
+<?php
+declare(strict_types=1);
+$basePath = $argv[1];
+$holdingId = (int) $argv[2];
+$actorId = (int) $argv[3];
+$startedPath = $argv[4];
+$resultPath = $argv[5];
+require $basePath . '/vendor/autoload.php';
+$app = require $basePath . '/bootstrap/app.php';
+$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+try {
+    $connection = \Illuminate\Support\Facades\DB::connection();
+    $connection->statement('SET SESSION innodb_lock_wait_timeout = 30');
+    $connectionId = (int) $connection->selectOne('SELECT CONNECTION_ID() AS id')->id;
+    file_put_contents($startedPath, json_encode(['connection_id' => $connectionId], JSON_THROW_ON_ERROR));
+    $holding = \MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding::query()->findOrFail($holdingId);
+    $entry = (new \MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareHoldingService(
+        new \MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareClassService()
+    ))->recordEntry(
+        holding: $holding,
+        direction: \MaaleArna\Arna\Core\Domains\Shareholder\Enums\HoldingDirection::In,
+        magnitude: 50,
+        entryType: 'transfer_in',
+        createdBy: $actorId,
+    );
+    file_put_contents($resultPath, json_encode([
+        'ok' => true,
+        'connection_id' => $connectionId,
+        'balance_before' => (string) $entry->balance_before,
+        'balance_after' => (string) $entry->balance_after,
+        'quantity' => (string) $entry->quantity,
+    ], JSON_THROW_ON_ERROR));
+    exit(0);
+} catch (\Throwable $exception) {
+    file_put_contents($resultPath, json_encode([
+        'ok' => false,
+        'error' => $exception::class . ': ' . $exception->getMessage(),
+    ], JSON_THROW_ON_ERROR));
+    exit(1);
+}
+PHP;
+        file_put_contents($workerPath, $workerSource);
+
+        $process = null;
+        $pipes = [];
+        try {
+            $process = proc_open(
+                [PHP_BINARY, $workerPath, base_path(), (string) $holding->id, (string) $this->actor->id, $startedPath, $resultPath],
+                [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                base_path(),
+                null,
+            );
+            $this->assertIsResource($process, 'The independent ShareHolding writer process must start.');
+            fclose($pipes[0]);
+            stream_set_blocking($pipes[1], false);
+            stream_set_blocking($pipes[2], false);
+
+            $readyDeadline = microtime(true) + 10;
+            while (!is_file($startedPath) && microtime(true) < $readyDeadline) {
+                usleep(10000);
+            }
+            $this->assertFileExists($startedPath, 'The independent worker must connect before the lock-wait assertion.');
+            $workerReady = json_decode((string) file_get_contents($startedPath), true, 512, JSON_THROW_ON_ERROR);
+            $workerConnectionId = (int) $workerReady['connection_id'];
+            $this->assertNotSame($parentConnectionId, $workerConnectionId, 'The contender must use a distinct MySQL server session.');
+
+            // Require MySQL's own transaction state to prove a real lock wait.
+            $lockWaitDeadline = microtime(true) + 20;
+            $observedLockWait = false;
+            $lastTransaction = null;
+            $lastProcesslist = null;
+            $lastDataLockWaitCount = null;
+            do {
+                $lastTransaction = $parentConnection->selectOne(
+                    'SELECT trx_state, trx_query FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = ?',
+                    [$workerConnectionId],
+                );
+                $lastProcesslist = $parentConnection->selectOne(
+                    'SELECT state, info FROM information_schema.processlist WHERE id = ?',
+                    [$workerConnectionId],
+                );
+                try {
+                    $wait = $parentConnection->selectOne(
+                        'SELECT COUNT(*) AS wait_count
+                         FROM performance_schema.data_lock_waits AS w
+                         INNER JOIN performance_schema.threads AS t
+                           ON t.THREAD_ID = w.REQUESTING_THREAD_ID
+                         WHERE t.PROCESSLIST_ID = ?',
+                        [$workerConnectionId],
+                    );
+                    $lastDataLockWaitCount = (int) ($wait->wait_count ?? 0);
+                } catch (\Throwable) {
+                    $lastDataLockWaitCount = null;
+                }
+                if (
+                    ($lastTransaction !== null && strtoupper((string) $lastTransaction->trx_state) === 'LOCK WAIT')
+                    || $lastDataLockWaitCount > 0
+                ) {
+                    $observedLockWait = true;
+                    break;
+                }
+                $status = proc_get_status($process);
+                if (!$status['running'] || is_file($resultPath)) {
+                    break;
+                }
+                usleep(50000);
+            } while (microtime(true) < $lockWaitDeadline);
+
+            // Release the held row. The independent service call must then commit.
+            $parentConnection->commit();
+            $stdout = stream_get_contents($pipes[1]);
+            $stderr = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $exitCode = proc_close($process);
+            $process = null;
+
+            $workerResult = is_file($resultPath)
+                ? json_decode((string) file_get_contents($resultPath), true, 512, JSON_THROW_ON_ERROR)
+                : null;
+            $lockDiagnostics = [
+                'worker_connection_id' => $workerConnectionId,
+                'innodb_transaction' => $lastTransaction === null ? null : (array) $lastTransaction,
+                'processlist' => $lastProcesslist === null ? null : (array) $lastProcesslist,
+                'data_lock_wait_count' => $lastDataLockWaitCount,
+                'worker_result' => $workerResult,
+            ];
+            $this->assertTrue(
+                $observedLockWait,
+                'MySQL must report the independent writer waiting on the held ShareHolding row. Diagnostics: '
+                    . json_encode($lockDiagnostics, JSON_UNESCAPED_SLASHES),
+            );
+            $this->assertFileExists($resultPath, 'The independent writer must publish its result.');
+            $this->assertSame(0, $exitCode, json_encode(['worker' => $workerResult, 'stdout' => $stdout, 'stderr' => $stderr], JSON_UNESCAPED_SLASHES));
+            $this->assertTrue($workerResult['ok'] ?? false, json_encode($workerResult, JSON_UNESCAPED_SLASHES));
+            $this->assertSame($workerConnectionId, (int) $workerResult['connection_id']);
+            $this->assertSame('100.0000', $workerResult['balance_before']);
+            $this->assertSame('150.0000', $workerResult['balance_after']);
+            $this->assertSame('50.0000', $workerResult['quantity']);
+
+            $holding->refresh();
+            $this->assertSame('150.0000', (string) $holding->current_quantity);
+            $this->assertSame(
+                2,
+                ShareHoldingEntry::query()->where('share_holding_id', $holding->id)->count(),
+                'The serialized writer must append exactly one additional ledger entry.',
+            );
+        } finally {
+            if ($parentConnection->transactionLevel() > 0) {
+                $parentConnection->commit();
+            }
+            if (is_resource($process)) {
+                proc_terminate($process);
+                proc_close($process);
+            }
+            foreach ([$startedPath, $resultPath, $workerPath] as $path) {
+                @unlink($path);
+            }
+        }
     }
 }
