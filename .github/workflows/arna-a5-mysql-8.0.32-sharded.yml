@@ -1,10 +1,6 @@
 name: ARNA A5 MySQL 8.0.32 sharded skipped-test coverage
 
 on:
-  push:
-    branches:
-      - a5/production-readiness-hardening-20261215
-      - a5/governance-mysql-regression-remediation-20261216
   pull_request:
     branches: [main]
     paths:
