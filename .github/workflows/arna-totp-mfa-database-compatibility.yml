@@ -17,15 +17,6 @@ on:
       - "arna_core/src/Auth/Services/AuthenticationService.php"
       - "tests/Feature/TotpMfaTest.php"
       - ".github/workflows/arna-totp-mfa-database-compatibility.yml"
-  push:
-    branches: [main]
-    paths:
-      - "database/migrations/**"
-      - "arna_core/src/Auth/Services/TotpMfaService.php"
-      - "arna_core/src/Auth/Services/AuthenticationService.php"
-      - "tests/Feature/TotpMfaTest.php"
-      - ".github/workflows/arna-totp-mfa-database-compatibility.yml"
-
 permissions:
   contents: read
 
@@ -107,7 +98,6 @@ jobs:
           extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, session, tokenizer, xml, zip
           tools: composer:v2
           coverage: none
-      - name: Install dependencies
       - name: Cache Composer vendor and downloads
         uses: actions/cache@v4
         with:
@@ -118,6 +108,7 @@ jobs:
           key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
           restore-keys: |
             composer-php83-${{ runner.os }}-
+      - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Validate TOTP migration and service syntax
         run: |

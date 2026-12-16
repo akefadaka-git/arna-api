@@ -21,18 +21,6 @@ on:
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
-  push:
-    branches: [main]
-    paths:
-      - "database/migrations/**"
-      - "tests/Feature/WalletAccountNumberLoginTest.php"
-      - "tests/Feature/LoginIdentifierResolverTest.php"
-      - ".github/workflows/arna-wallet-database-compatibility.yml"
-      - ".github/workflows/arna-wallet-account-number-login.yml"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
-
 permissions:
   contents: read
 
@@ -115,7 +103,6 @@ jobs:
           extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, session, tokenizer, xml, zip
           tools: composer:v2
           coverage: none
-      - name: Install dependencies
       - name: Cache Composer vendor and downloads
         uses: actions/cache@v4
         with:
@@ -126,6 +113,7 @@ jobs:
           key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
           restore-keys: |
             composer-php83-${{ runner.os }}-
+      - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Validate split migration syntax
         run: |
