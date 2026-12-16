@@ -5,6 +5,7 @@ on:
     branches:
       - integration/a4-1-mysql-isolation-finance-shareholder-2026-12-15
       - fix/a4-1-full-mysql-fixture-lifecycle-2026-12-15
+      - fix/a4-1-junit-failure-inventory-2026-12-16
 
 permissions:
   contents: read
@@ -472,6 +473,126 @@ jobs:
                   "Skipped tests lack explicit reasons; repair their skip guards or reporting source:\n"
                   + "\n".join(unresolved)
               )
+          PY
+
+      - name: Extract every JUnit failure and error into GitHub run summary
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          import xml.etree.ElementTree as ET
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          report = temp / "a4-1-full-mysql.xml"
+          output = temp / "a4-1-full-mysql-failure-evidence.md"
+          summary_path = Path(os.environ["GITHUB_STEP_SUMMARY"])
+
+          header = [
+              "# Full MySQL regression — individual failure evidence",
+              "",
+              f"- Requested SHA: `{os.environ.get('TARGET_SHA', 'unknown')}`",
+              f"- Checked-out SHA: `{os.popen('git rev-parse HEAD').read().strip()}`",
+              f"- Workflow run: [{os.environ.get('GITHUB_RUN_ID', 'unknown')}]({os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')})",
+              f"- Attempt: `{os.environ.get('GITHUB_RUN_ATTEMPT', 'unknown')}`",
+              f"- Database: `{os.environ.get('DB_DATABASE', 'unknown')}`",
+              "",
+          ]
+
+          if not report.is_file():
+              output.write_text("\n".join(header + ["JUnit report is missing; individual failure evidence cannot be generated."]) + "\n", encoding="utf-8")
+              with summary_path.open("a", encoding="utf-8") as stream:
+                  stream.write("\n" + output.read_text(encoding="utf-8"))
+              raise SystemExit("JUnit report is missing; evidence validation failed.")
+
+          try:
+              root = ET.parse(report).getroot()
+          except ET.ParseError as exc:
+              output.write_text("\n".join(header + [f"JUnit report is invalid: {type(exc).__name__}: {exc}"]) + "\n", encoding="utf-8")
+              with summary_path.open("a", encoding="utf-8") as stream:
+                  stream.write("\n" + output.read_text(encoding="utf-8"))
+              raise SystemExit("JUnit report is invalid; evidence validation failed.")
+
+          cases = list(root.iter("testcase"))
+          failures = []
+          for case in cases:
+              for tag in ("failure", "error"):
+                  for node in case.findall(tag):
+                      failures.append((case, tag, node))
+
+          counts = {
+              "cases": len(cases),
+              "failures": sum(1 for _, tag, _ in failures if tag == "failure"),
+              "errors": sum(1 for _, tag, _ in failures if tag == "error"),
+              "skipped": sum(len(case.findall("skipped")) for case in cases),
+          }
+          lines = header + [
+              "## Run totals",
+              "",
+              f"- Test cases: **{counts['cases']}**",
+              f"- Failures: **{counts['failures']}**",
+              f"- Errors: **{counts['errors']}**",
+              f"- Skipped: **{counts['skipped']}**",
+              f"- Individual failure/error records: **{len(failures)}**",
+              "",
+              "## Individual failure and error records",
+              "",
+          ]
+
+          def code_block(value):
+              value = value or "(no assertion or trace text emitted)"
+              longest = max((len(run) for run in __import__("re").findall(r"`+", value)), default=0)
+              fence = "`" * max(3, longest + 1)
+              return f"{fence}text\n{value}\n{fence}"
+
+          if not failures:
+              lines.append("No failing or error test cases were present in the JUnit report.")
+          for index, (case, tag, node) in enumerate(failures, 1):
+              classname = case.attrib.get("classname", case.attrib.get("class", "unknown class"))
+              name = case.attrib.get("name", "unknown test")
+              source = case.attrib.get("file", "source path not emitted")
+              line = case.attrib.get("line", "")
+              duration = case.attrib.get("time", "unknown")
+              message = node.attrib.get("message", "")
+              error_type = node.attrib.get("type", "")
+              trace = (node.text or "").strip()
+              source_link = ""
+              if source != "source path not emitted" and line:
+                  source_link = f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', '')}/blob/{os.environ.get('TARGET_SHA', '')}/{source}#L{line}"
+              lines.extend([
+                  f"### {index}. {tag.upper()} — `{classname}::{name}`",
+                  "",
+                  f"- Source: {f'[{source}:{line}]({source_link})' if source_link else source}",
+                  f"- Duration: {duration}s",
+                  f"- Exception/assertion type: `{error_type or 'not emitted'}`",
+                  f"- Assertion message: {message or 'not emitted'}",
+                  "- Fixture/database state: PHPUnit does not serialize a database snapshot per test. Use the exact-SHA test source, PHPUnit log, Laravel log and attached MySQL diagnostics; do not infer fixture contents from the assertion alone.",
+                  "",
+                  "**Full assertion and stack trace**",
+                  "",
+                  code_block(trace),
+                  "",
+              ])
+
+          lines.extend([
+              "## Supporting evidence",
+              "",
+              "- Raw JUnit: `a4-1-full-mysql.xml`",
+              "- PHPUnit console log: `a4-1-full-mysql.log`",
+              "- Migration log: `a4-1-full-mysql-migrate.log`",
+              "- Laravel log: `storage/logs/laravel.log` (when generated)",
+              "- MySQL processlist and InnoDB status: attached when the regression command fails.",
+              "- Skip inventory and exact-SHA metadata: attached alongside this report.",
+              "",
+          ])
+
+          rendered = "\n".join(lines) + "\n"
+          output.write_text(rendered, encoding="utf-8")
+          with summary_path.open("a", encoding="utf-8") as stream:
+              stream.write("\n" + rendered)
+          print(f"failure_evidence_records={len(failures)}")
+          print(f"failure_evidence_file={output}")
           PY
 
       - name: Upload full-regression logs, JUnit and diagnostics
