@@ -13,6 +13,13 @@ use Throwable;
 /** Writes logout audit records from the framework Logout event. */
 final class LogLogout
 {
+    private AuditService $auditService;
+
+    public function __construct(AuditService $auditService)
+    {
+        $this->auditService = $auditService;
+    }
+
     /** Record logout after token revocation completes. */
     public function handle(Logout $event): void
     {
