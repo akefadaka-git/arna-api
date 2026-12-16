@@ -22,9 +22,7 @@ on:
       - "composer.lock"
       - "phpunit.xml"
   push:
-    branches:
-      - codex/arna-wallet-account-number-login
-      - codex/arna-wallet-tenant-integrity-reconciled
+    branches: [main]
     paths:
       - "database/migrations/**"
       - "tests/Feature/WalletAccountNumberLoginTest.php"
