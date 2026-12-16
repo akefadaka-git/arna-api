@@ -287,6 +287,7 @@ final class GovernanceElectionCandidateService
                 ['tenant_id' => $tenantId, 'election_id' => $electionId, 'person_id' => $candidatePersonId],
                 ['status' => 'intake_pending', 'consent_status' => 'pending', 'version' => 1],
             );
+            $candidateWasCreated = $candidate->wasRecentlyCreated;
             $candidate = GovernanceElectionCandidate::query()->whereKey($candidate->id)->lockForUpdate()->firstOrFail();
 
             $duplicate = DB::table('governance_election_nomination_submissions')->where('tenant_id', $tenantId)
@@ -296,16 +297,18 @@ final class GovernanceElectionCandidateService
                 throw new ConflictHttpException('This shareholder has already submitted a nomination for this candidate. Use the correction or withdrawal process.');
             }
 
-            $candidate->candidate_phone = trim((string) ($form['candidate_phone'] ?? '')) ?: null;
-            $candidate->candidate_address = trim((string) ($form['candidate_address'] ?? '')) ?: null;
-            $candidate->education_level = trim((string) ($form['education_level'] ?? '')) ?: null;
-            $candidate->work_experience = trim((string) ($form['work_experience'] ?? '')) ?: null;
-            $candidate->candidate_signature = trim((string) ($form['candidate_signature'] ?? ''));
-            $candidate->candidate_confirmed_at = now('UTC');
-            if (!$candidate->wasRecentlyCreated) {
-                $candidate->version = (int) $candidate->version + 1;
+            if ($form !== []) {
+                $candidate->candidate_phone = trim((string) ($form['candidate_phone'] ?? '')) ?: null;
+                $candidate->candidate_address = trim((string) ($form['candidate_address'] ?? '')) ?: null;
+                $candidate->education_level = trim((string) ($form['education_level'] ?? '')) ?: null;
+                $candidate->work_experience = trim((string) ($form['work_experience'] ?? '')) ?: null;
+                $candidate->candidate_signature = trim((string) ($form['candidate_signature'] ?? ''));
+                $candidate->candidate_confirmed_at = now('UTC');
+                if (!$candidateWasCreated) {
+                    $candidate->version = (int) $candidate->version + 1;
+                }
+                $candidate->save();
             }
-            $candidate->save();
 
             $submissionId = DB::table('governance_election_nomination_submissions')->insertGetId([
                 'tenant_id' => $tenantId,
