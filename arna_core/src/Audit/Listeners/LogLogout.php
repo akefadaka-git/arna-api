@@ -10,47 +10,10 @@ use MaaleArna\Arna\Core\Audit\Services\AuditService;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use Throwable;
 
-/**
- * Writes logout audit records through AuditService from the framework Logout event.
- *
- * @package MaaleArna\Arna\Core\Audit\Listeners
- */
+/** Writes logout audit records from the framework Logout event. */
 final class LogLogout
 {
-    /**
-     * The audit service used to write the trail entry.
-     *
-     * @var AuditService
-     */
-    private AuditService $auditService;
-
-    /**
-     * Create a new listener instance.
-     *
-     * @param AuditService $auditService
-     */
-    public function __construct(AuditService $auditService)
-    {
-        $this->auditService = $auditService;
-    }
-
-    /**
-     * Handle the `Logout` event.
-     *
-     * Called by Laravel's event dispatcher immediately after
-     * `AuthenticationService::logout()` completes the token revocation
-     * steps and dispatches the framework event. The listener does not care
-     * which transport initiated the logout — it only records the fact.
-     *
-     * The event payload (`Illuminate\Auth\Events\Logout`) provides:
-     *
-     *   - $event->guard : the guard name, e.g. 'api' for Sanctum routes.
-     *   - $event->user  : the authenticated user (a `User` model).
-     *
-     * @param Logout $event
-     *
-     * @return void
-     */
+    /** Record logout after token revocation completes. */
     public function handle(Logout $event): void
     {
         try {
