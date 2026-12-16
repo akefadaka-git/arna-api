@@ -19,43 +19,7 @@ use MaaleArna\Arna\Core\Notifications\Services\NotificationService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 
-/*
-|--------------------------------------------------------------------------
-| ARNA Console Routes
-|--------------------------------------------------------------------------
-|
-| Loaded by the console kernel AFTER every service provider registered in
-| bootstrap/providers.php has been registered and booted.
-|
-| Responsibilities:
-|
-|   1. Closure commands (via the Artisan facade).
-|
-|   2. Scheduled task declarations (via the Schedule facade).
-|
-| Class-based commands that live outside app/Console/Commands/ are NOT
-| registered here. They are registered by their owning domain provider
-| via `$this->commands([...])` in the provider's boot() method. See
-| `LoanServiceProvider::boot()` for the Loan domain's two commands.
-|
-| -----------------------------------------------------------------------------
-| Phase 2C C.4 — Loan domain scheduled tasks
-| -----------------------------------------------------------------------------
-|
-| The Loan domain's two scheduled commands are registered by
-| LoanServiceProvider::boot(). This file only schedules them.
-|
-|   loan:accrue-interest    AccrueInterestCommand  (A.87)
-|   loan:detect-arrears     DetectArrearsCommand   (A.88)
-|
-| Both run daily. The schedule cadence is not the accrual cadence: the
-| frozen Phase 2C fiscal model is ONE interest accrual per installment
-| and ONE penalty per installment. See each command's class docblock.
-|
-| If scheduling is not yet wanted, delete the two `Schedule::command`
-| lines below. The commands remain registered and manually invocable.
-|
-*/
+// 01. Console closures and schedules; class commands register through their domain providers.
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -194,12 +158,7 @@ Artisan::command('corporate-site:publish-scheduled', function (): int {
 })->purpose('Publish approved corporate pages whose schedule time has arrived');
 
 
-/*
- * P0.9 incident response: rotate only accounts whose stored password hash
- * matches the compromised legacy bootstrap credential. The secret is supplied
- * at runtime through ARNA_COMPROMISED_BOOTSTRAP_PASSWORD and is never emitted.
- * Dry-run is the default; --apply is required to rotate and revoke API tokens.
- */
+// 02. Rotate only matching compromised bootstrap hashes; dry-run by default, --apply revokes tokens.
 Artisan::command('arna:rotate-compromised-bootstrap-credentials {--apply : Rotate matching credentials and revoke their API tokens}', function (): int {
     $compromisedPassword = getenv('ARNA_COMPROMISED_BOOTSTRAP_PASSWORD');
 
@@ -317,11 +276,7 @@ Artisan::command('arna:rotate-compromised-bootstrap-credentials {--apply : Rotat
     return 0;
 })->purpose('Rotate accounts matching the compromised legacy bootstrap credential and revoke their API tokens');
 
-/*
- * Documents evidence reconciliation is dry-run by default. Filesystem
- * deletion requires the explicit --apply option and is limited to durable
- * capture intents; legacy/untracked objects are never scanned or deleted.
- */
+// 03. Evidence reconciliation is dry-run; --apply deletes only durable capture intents.
 Artisan::command('arna:documents:reconcile-evidence-captures {--apply : Claim and delete verified expired unreferenced captures} {--limit=100 : Maximum intents to inspect} {--grace-minutes=1440 : Minimum age before cleanup}', function (): int {
     $limit = filter_var($this->option('limit'), FILTER_VALIDATE_INT);
     $graceMinutes = filter_var($this->option('grace-minutes'), FILTER_VALIDATE_INT);
@@ -355,14 +310,7 @@ Artisan::command('calendar:dispatch-reminders {--limit=100}', function (Calendar
 Schedule::command('calendar:dispatch-reminders --limit=100')->everyMinute()->withoutOverlapping();
 
 
-/*
- * Temporary, read-only production login lookup diagnostic.
- *
- * Compares the raw query builder, the ARNA User model (including SoftDeletes),
- * and the exact active-email predicate used by AuthenticationService.
- * It intentionally never selects or emits password hashes, tokens, or secrets.
- * Remove this command after the production lookup divergence is identified.
- */
+// 04. Temporary read-only login lookup diagnostic; never selects or emits credentials.
 Artisan::command('arna:diagnose-admin-login-lookup', function (): int {
     $email = 'admin@maalearna.com.et';
 
@@ -418,11 +366,7 @@ Artisan::command('arna:diagnose-admin-login-lookup', function (): int {
 })->purpose('Read-only comparison of the production admin login lookup across query builder and Eloquent');
 
 
-/*
- * Temporary read-only resolver diagnostic for the production admin identity.
- * It compares the canonical tenant-safe resolver with the active-membership
- * relation and emits identifiers only as booleans/IDs, never as raw values.
- */
+// 05. Temporary tenant-safe resolver diagnostic; emits identifiers only as booleans or IDs.
 Artisan::command('arna:diagnose-login-resolver {identifier? : Login identifier; defaults to the production admin email} {--tenant= : Explicit tenant ID}', function (): int {
     $identifier = trim((string) ($this->argument('identifier') ?: 'admin@maalearna.com.et'));
     $tenantOption = $this->option('tenant');
@@ -463,11 +407,7 @@ Artisan::command('arna:diagnose-login-resolver {identifier? : Login identifier; 
     }
 })->purpose('Read-only check of tenant-safe login identifier resolution for production troubleshooting');
 
-/*
- * Safe administrator password recovery entry point. This command requests
- * the existing single-use, expiring password-reset notification; it never
- * accepts or prints a password and never writes credentials directly.
- */
+// 06. Request the existing one-time recovery notification; never accept or print passwords.
 Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com.et : Target account email} {--show-link : Print a one-time reset URL instead of sending email}', function (): int {
     $email = strtolower(trim((string) $this->option('email')));
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255) {
@@ -568,11 +508,7 @@ Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com
 })->purpose('Send or explicitly display a single-use password recovery link for an active administrator account');
 
 
-/*
- * Monitoring executor is deliberately manually invocable in this release.
- * No schedule entry is registered until the production cadence/operations
- * gate is explicitly approved.
- */
+// 07. Keep monitoring manual until production cadence and operations are approved.
 Artisan::command('arna:monitoring:run-due {--limit=25 : Maximum tenant configurations to claim}', function (\App\Services\Monitoring\MonitoringExecutor $executor): int {
     $limit = filter_var($this->option('limit'), FILTER_VALIDATE_INT);
     if ($limit === false || $limit < 1 || $limit > 100) {
