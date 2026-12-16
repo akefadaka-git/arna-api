@@ -225,6 +225,20 @@ final class DividendModeTest extends TestCase
         ]);
 
         try {
+            $this->service()->approveDividendPerShareRate((int) $tenant->id, (int) $automatic->id, (int) $maker->id);
+            $this->fail('The distribution maker must not approve the per-share rate.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('dividend_per_share_amount', $exception->errors());
+        }
+
+        try {
+            $this->service()->approveEligibilityDate((int) $tenant->id, (int) $automatic->id, (int) $maker->id);
+            $this->fail('The distribution maker must not approve the eligibility date.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('eligibility_date_evidence_reference', $exception->errors());
+        }
+
+        try {
             $this->service()->snapshotAndCalculate((int) $tenant->id, (int) $automatic->id, (int) $maker->id);
             $this->fail('Automatic per-share calculation must fail until rate and eligibility date are independently approved.');
         } catch (ValidationException $exception) {
