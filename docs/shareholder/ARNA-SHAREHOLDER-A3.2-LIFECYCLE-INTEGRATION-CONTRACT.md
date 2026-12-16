@@ -28,9 +28,9 @@ Registration must:
 Profile amendments must:
 - preserve immutable shareholder type and shareholder number;
 - validate all resulting name/link invariants, not only supplied fields;
-- record a before/after change set, actor, tenant, timestamp, reason and request/correlation ID;
+- record a before/after change set, actor, tenant, timestamp and request/correlation ID through the existing AuditShareholderEvent listener and Core AuditService;
 - preserve the existing append-only share ledger and certificate history;
-- use independent review for any field that is designated controlled by the approved field policy; no maker may approve their own change;
+- keep shareholder number and shareholder type immutable; any future controlled-field policy or maker-checker profile amendment requires its own approved field/access policy and acceptance gate;
 - never mutate holdings, dividend amounts, Finance postings, governance memberships or frozen election snapshots as a side effect.
 
 The current D12 KYC field matrix is not approved. Do not add national ID, passport, TIN, date of birth, gender, photo, bank-account or other sensitive/KYC fields to the shareholder table or profile API until a separately approved field matrix, access matrix, retention policy and document-reference contract exist. Documents remain in the governed Documents & Files domain; the Shareholder domain stores references and provenance only.
@@ -68,8 +68,8 @@ Workspace registration and profile editing must:
 - reuse the existing Shareholder routes, shell, API client, permission gates and bilingual labels;
 - provide a guided type-specific form, clear required/optional indicators, inline validation, duplicate-link and tenant errors, loading/saving states, conflict handling and a success summary with the immutable shareholder number;
 - replace raw user-ID text fields with a permission-gated, tenant-scoped account/representative picker when an authorized user-directory endpoint is available; never accept a client-selected tenant;
-- show identity, access/representative relationships, holdings, certificates, statutory evidence and audit/change history as separate sections;
-- distinguish editable identity fields from immutable identifiers and controlled fields;
+- show identity, access/representative relationships, holdings and certificates as separate sections; statutory evidence and audit/change records remain in their governed domain surfaces and are not duplicated in the profile form;
+- distinguish editable identity fields from immutable identifiers;
 - expose no KYC fields until the D12 field matrix is approved.
 
 Portal self-service must show only the authenticated shareholder's own identity and authorized records. Governance, Finance and Admin surfaces must reuse their own APIs and policies; no duplicated shareholder write form or independent balance calculations.
