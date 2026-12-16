@@ -13,6 +13,13 @@ use Throwable;
 /** Writes successful-login audit records separately from security events. */
 final class LogSuccessfulLogin
 {
+    private AuditService $auditService;
+
+    public function __construct(AuditService $auditService)
+    {
+        $this->auditService = $auditService;
+    }
+
     /** Record successful authentication for the ARNA user. */
     public function handle(Login $event): void
     {
