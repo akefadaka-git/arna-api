@@ -214,6 +214,10 @@ for domain in ("api/loans", "api/governance"):
                 "correctNomination": "correctNomination",
                 "consent": "recordConsent",
                 "declarations": "recordDeclarations",
+                "nominationFormContext": "nominationFormContext",
+                "searchNominationCandidates": "searchNominationCandidates",
+                "searchNominationShareholders": "searchNominationShareholders",
+                "updateCommitteeStatus": "updateNominationCommitteeStatus",
             }.get(method)
             service_body = method_body(service_source, service_method) if service_method else ""
             if method == "mine":
@@ -247,6 +251,32 @@ for domain in ("api/loans", "api/governance"):
                     "$person->user_id" in service_body
                     and "$actor->getAuthIdentifier()" in service_body
                     and "governance.election.manage" in service_body
+                )
+            elif method == "nominationFormContext":
+                module2_service_guard = (
+                    "canSelectNominator($tenantId, $electionId, $actor)" in service_body
+                    and "where('shareholder.user_id'" in service_body
+                    and "where('access.tenant_id', '=', $tenantId)" in service_body
+                )
+            elif method == "searchNominationCandidates":
+                module2_service_guard = (
+                    "canUseNominationForm($tenantId, $electionId, $actor)" in service_body
+                    and "where('access.tenant_id', '=', $tenantId)" in service_body
+                    and "where('person.status', 'active')" in service_body
+                    and "limit(12)" in service_body
+                )
+            elif method == "searchNominationShareholders":
+                module2_service_guard = (
+                    "canSelectNominator($tenantId, $electionId, $actor)" in service_body
+                    and "where('shareholder.tenant_id', $tenantId)" in service_body
+                    and "where('shareholder.is_active', true)" in service_body
+                    and "where('access.status', '=', 'active')" in service_body
+                )
+            elif method == "updateCommitteeStatus":
+                module2_service_guard = (
+                    "canSelectNominator($tenantId, $electionId, $actor)" in service_body
+                    and "committee_status" in service_body
+                    and "where('tenant_id', $tenantId)" in service_body
                 )
         # A3.2 candidate objection/appeal actions delegate identity, tenant,
         # deadline, evidence, committee appointment and recusal checks to the
