@@ -71,6 +71,10 @@ final class AnnualDividendDistributionController extends Controller
             'distributable_profit_amount' => ['required', 'numeric', 'gt:0', 'decimal:0,4'],
             'resolution_evidence_reference' => ['required', 'string', 'max:500'],
             'payment_method' => ['required', 'in:bank_transfer,account_payee_cheque,account_payee_bank_draft,nbe_authorized_payment,reinvestment_only'],
+            'dividend_mode' => ['sometimes', 'in:historical_manual,automatic_per_share'],
+            'dividend_per_share_amount' => ['required_if:dividend_mode,automatic_per_share', 'nullable', 'numeric', 'gt:0', 'decimal:0,4'],
+            'dividend_per_share_evidence_reference' => ['required_if:dividend_mode,automatic_per_share', 'nullable', 'string', 'min:3', 'max:500'],
+            'eligibility_date_evidence_reference' => ['required_if:dividend_mode,automatic_per_share', 'nullable', 'string', 'min:3', 'max:500'],
             'is_historical' => ['sometimes', 'boolean'],
             'historical_source_category' => ['required_if:is_historical,1', 'nullable', 'in:internal_revenue,other'],
             'historical_evidence_reference' => ['required_if:is_historical,1', 'nullable', 'string', 'min:3', 'max:500'],
@@ -86,6 +90,28 @@ final class AnnualDividendDistributionController extends Controller
     public function certifyProfit(Request $request, int $distributionId): JsonResponse
     {
         $row = $this->distributions->certifyProfit($this->tenantId(), $distributionId, (int) $request->user()->getAuthIdentifier());
+        return response()->json(['success' => true, 'data' => $row]);
+    }
+
+    public function approvePerShareRate(Request $request, int $distributionId): JsonResponse
+    {
+        $row = $this->distributions->approveDividendPerShareRate(
+            $this->tenantId(),
+            $distributionId,
+            (int) $request->user()->getAuthIdentifier(),
+        );
+
+        return response()->json(['success' => true, 'data' => $row]);
+    }
+
+    public function approveEligibilityDate(Request $request, int $distributionId): JsonResponse
+    {
+        $row = $this->distributions->approveEligibilityDate(
+            $this->tenantId(),
+            $distributionId,
+            (int) $request->user()->getAuthIdentifier(),
+        );
+
         return response()->json(['success' => true, 'data' => $row]);
     }
 
@@ -146,6 +172,33 @@ final class AnnualDividendDistributionController extends Controller
     {
         $row = $this->distributions->approveShareClassWeight(
             $this->tenantId(), $distributionId, $weightId, (int) $request->user()->getAuthIdentifier()
+        );
+        return response()->json(['success' => true, 'data' => $row]);
+    }
+
+    public function recordHistoricalEntitlements(Request $request, int $distributionId): JsonResponse
+    {
+        $data = $request->validate([
+            'entries' => ['required', 'array', 'min:1'],
+            'entries.*.shareholder_id' => ['required', 'integer', 'min:1'],
+            'entries.*.gross_amount' => ['required', 'numeric', 'gt:0', 'decimal:0,4'],
+            'entries.*.eligible_share_quantity' => ['sometimes', 'nullable', 'numeric', 'gte:0', 'decimal:0,4'],
+            'entries.*.dividend_per_share_rate' => ['sometimes', 'nullable', 'numeric', 'gte:0', 'decimal:0,4'],
+            'entries.*.withholding_amount' => ['sometimes', 'nullable', 'numeric', 'gte:0', 'decimal:0,4'],
+            'entries.*.net_amount' => ['sometimes', 'nullable', 'numeric', 'gte:0', 'decimal:0,4'],
+            'entries.*.source_reference' => ['required', 'string', 'min:2', 'max:150'],
+            'entries.*.evidence_reference' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+        $rows = $this->distributions->recordHistoricalEntitlements(
+            $this->tenantId(), $distributionId, (int) $request->user()->getAuthIdentifier(), $data['entries']
+        );
+        return response()->json(['success' => true, 'data' => $rows], 201);
+    }
+
+    public function approveHistoricalEntitlements(Request $request, int $distributionId): JsonResponse
+    {
+        $row = $this->distributions->approveHistoricalEntitlements(
+            $this->tenantId(), $distributionId, (int) $request->user()->getAuthIdentifier()
         );
         return response()->json(['success' => true, 'data' => $row]);
     }

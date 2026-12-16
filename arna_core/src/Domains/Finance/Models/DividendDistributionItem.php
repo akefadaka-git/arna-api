@@ -25,7 +25,24 @@ final class DividendDistributionItem extends Model
         'payable_id' => 'integer',
         'tax_assessment_id' => 'integer',
         'tax_rate_bps' => 'integer',
+        'historical_original_gross_amount' => 'decimal:4',
+        'historical_dividend_per_share_rate' => 'decimal:4',
+        'historical_entered_by' => 'integer',
+        'historical_approved_by' => 'integer',
+        'historical_approved_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $item): void {
+            if ($item->isDirty('historical_original_gross_amount')) {
+                throw new \LogicException('The original historical gross amount is immutable after entry.');
+            }
+            if ($item->historical_approved_at !== null && $item->isDirty('gross_amount')) {
+                throw new \LogicException('An approved historical gross entitlement is immutable; use a separately approved adjustment event.');
+            }
+        });
+    }
 
     public function distribution(): BelongsTo
     {

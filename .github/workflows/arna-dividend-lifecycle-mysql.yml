@@ -8,10 +8,19 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/arna-dividend-lifecycle-mysql.yml"
+      - ".github/workflows/full-phpunit.yml"
       - "arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php"
+      - "arna_core/src/Domains/Finance/Services/HistoricalDividendLifecycleService.php"
       - "arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php"
+      - "arna_core/src/Domains/Finance/Http/Controllers/AnnualDividendDistributionController.php"
+      - "arna_core/src/Domains/Finance/Http/Controllers/HistoricalDividendLifecycleController.php"
+      - "arna_core/src/Domains/Finance/Models/DividendDistribution*.php"
+      - "arna_core/src/Domains/Finance/Routes/api.php"
       - "arna_core/src/Domains/Finance/Database/Migrations/*dividend*"
+      - "arna_core/src/Domains/Finance/Tests/Feature/Dividend*Test.php"
+      - "arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendLifecycleTest.php"
       - "tests/Feature/DividendLifecycleMySqlRegressionTest.php"
+      - "docs/finance/ARNA-HISTORICAL-DIVIDEND-MIGRATION-SAFETY.md"
       - "composer.json"
       - "composer.lock"
 
@@ -29,7 +38,7 @@ jobs:
     timeout-minutes: 40
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_dividend_lifecycle_test
@@ -89,16 +98,124 @@ jobs:
       - name: Install exact locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
-      - name: Lint dividend services and regression tests
+      - name: Assert exact MySQL 8.0.32 server version
+        run: |
+          php -r '$pdo = new PDO("mysql:host=127.0.0.1;port=3306;dbname=arna_dividend_lifecycle_test", "root", "root"); $version = (string) $pdo->query("SELECT VERSION()")->fetchColumn(); echo "MySQL server version: {$version}" . PHP_EOL; if (!str_starts_with($version, "8.0.32")) { fwrite(STDERR, "Expected MySQL 8.0.32 exactly." . PHP_EOL); exit(1); }'
+
+      - name: Lint dividend modes, services, routes and regression tests
         run: |
           php -l arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php
+          php -l arna_core/src/Domains/Finance/Services/HistoricalDividendLifecycleService.php
           php -l arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php
+          php -l arna_core/src/Domains/Finance/Http/Controllers/AnnualDividendDistributionController.php
+          php -l arna_core/src/Domains/Finance/Http/Controllers/HistoricalDividendLifecycleController.php
+          php -l arna_core/src/Domains/Finance/Models/DividendDistribution.php
+          php -l arna_core/src/Domains/Finance/Models/DividendDistributionItem.php
+          php -l arna_core/src/Domains/Finance/Routes/api.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/DividendModeTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendLifecycleTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerConcurrencyTest.php
           php -l tests/Feature/DividendLifecycleMySqlRegressionTest.php
 
       - name: Run every migration on fresh disposable MySQL
         run: php artisan migrate --force -vvv
 
-      - name: Run cancellation, posting and MySQL lock-order regressions
+      - name: Configure PHPUnit to use disposable MySQL (override forced SQLite defaults)
+        shell: bash
+        run: |
+          set -euo pipefail
+          php <<'PHP'
+          <?php
+          $xml = file_get_contents('phpunit.xml');
+          $replacements = [
+              '<env name="DB_CONNECTION"          value="sqlite" force="true"/>' => '<env name="DB_CONNECTION" value="mysql" force="true"/>',
+              '<env name="DB_DATABASE"            value=":memory:" force="true"/>' => '<env name="DB_DATABASE" value="arna_dividend_lifecycle_test" force="true"/>',
+          ];
+          foreach ($replacements as $before => $after) {
+              if (substr_count($xml, $before) !== 1) {
+                  fwrite(STDERR, "Expected exactly one PHPUnit setting: {$before}" . PHP_EOL);
+                  exit(1);
+              }
+              $xml = str_replace($before, $after, $xml);
+          }
+          file_put_contents('phpunit.mysql.xml', $xml);
+          PHP
+          grep -E 'name="DB_(CONNECTION|DATABASE)"' phpunit.mysql.xml
+          grep -q 'name="DB_CONNECTION" value="mysql" force="true"' phpunit.mysql.xml
+          grep -q 'name="DB_DATABASE" value="arna_dividend_lifecycle_test" force="true"' phpunit.mysql.xml
+
+      - name: Create isolated MySQL schema for committed-session concurrency tests
+        run: |
+          mysql --protocol=tcp -h 127.0.0.1 -P 3306 -uroot -proot -e "CREATE DATABASE arna_gl_concurrency_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+
+      - name: Configure separate PHPUnit MySQL schemas
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp phpunit.mysql.xml phpunit.mysql-concurrency.xml
+          sed -i 's/arna_dividend_lifecycle_test/arna_gl_concurrency_test/g' phpunit.mysql-concurrency.xml
+          grep -q 'name="DB_DATABASE" value="arna_gl_concurrency_test" force="true"' phpunit.mysql-concurrency.xml
+
+      - name: Run concurrency class on its isolated disposable MySQL schema
         env:
-          ARNA_RUN_MYSQL_CONCURRENCY: "1"
-        run: php artisan test --compact tests/Feature/DividendLifecycleMySqlRegressionTest.php
+          DB_DATABASE: arna_gl_concurrency_test
+        shell: bash
+        run: |
+          set +e
+          mkdir -p build/test-results
+          php artisan migrate --force -vvv 2>&1 | tee build/test-results/concurrency-migrate.log
+          migration_status=${PIPESTATUS[0]}
+          if [ "${migration_status}" -ne 0 ]; then exit "${migration_status}"; fi
+          vendor/bin/phpunit --configuration=phpunit.mysql-concurrency.xml --log-junit=build/test-results/gl-concurrency-mysql.junit.xml arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerConcurrencyTest.php 2>&1 | tee build/test-results/gl-concurrency-mysql.log
+          concurrency_status=${PIPESTATUS[0]}
+          echo "${concurrency_status}" > build/test-results/concurrency-exit-code.txt
+          exit "${concurrency_status}"
+
+      - name: Run complete Finance suite and dividend lifecycle regression on MySQL
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          mkdir -p build/test-results
+          vendor/bin/phpunit --configuration=phpunit.mysql.xml --exclude-group=gl-mysql-concurrency-isolated --log-junit=build/test-results/finance-mysql.junit.xml arna_core/src/Domains/Finance/Tests/Feature 2>&1 | tee build/test-results/finance-mysql.log
+          finance_status=${PIPESTATUS[0]}
+          vendor/bin/phpunit --configuration=phpunit.mysql.xml --log-junit=build/test-results/dividend-lifecycle-mysql.junit.xml tests/Feature/DividendLifecycleMySqlRegressionTest.php 2>&1 | tee build/test-results/dividend-lifecycle-mysql.log
+          lifecycle_status=${PIPESTATUS[0]}
+          echo "${finance_status}" > build/test-results/finance-exit-code.txt
+          echo "${lifecycle_status}" > build/test-results/lifecycle-exit-code.txt
+          if [ "${finance_status}" -ne 0 ] || [ "${lifecycle_status}" -ne 0 ]; then exit 1; fi
+
+      - name: Generate skipped-test inventory
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p build/test-results
+          php <<'PHP' | tee build/test-results/skipped-tests.txt
+          <?php
+          foreach (glob('build/test-results/*.junit.xml') as $file) {
+              $xml = simplexml_load_file($file);
+              if ($xml === false) {
+                  echo "INVALID JUnit: {$file}\n";
+                  continue;
+              }
+              echo "## {$file}\n";
+              $count = 0;
+              foreach ($xml->xpath('//testcase[skipped]') as $case) {
+                  $count++;
+                  $class = (string) $case['class'];
+                  $name = (string) $case['name'];
+                  $reason = trim((string) $case->skipped);
+                  echo "- {$class}::{$name} — {$reason}\n";
+              }
+              echo "Skipped total: {$count}\n";
+          }
+          PHP
+
+      - name: Upload MySQL logs, JUnit XML and skipped-test inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-dividend-mysql-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/test-results/
+          if-no-files-found: warn
+          retention-days: 14
