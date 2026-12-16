@@ -8,75 +8,29 @@ use DateTimeImmutable;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
-/**
- * Emitted after role permissions change so affected users' authorization caches can be invalidated.
- *
- * @package MaaleArna\Arna\Core\Authorization\Events
- */
+/** Invalidates authorization caches after a role's permissions change. */
 final class RolePermissionsChanged
 {
     use Dispatchable;
     use SerializesModels;
 
-    /**
-     * The primary key of the role whose permissions were changed.
-     *
-     * @var int
-     */
+    /** Role primary key. */
     public readonly int $roleId;
 
-    /**
-     * The slug of the role, carried for logging and debugging.
-     *
-     * Slugs are effectively immutable in ARNA, so this value is stable
-     * for the lifetime of the role. It is included here so log lines can
-     * be read without a DB lookup.
-     *
-     * @var string
-     */
+    /** Role slug for logging without an additional database lookup. */
     public readonly string $roleSlug;
 
-    /**
-     * The complete set of permission IDs attached to the role AFTER the
-     * sync. Values are integers.
-     *
-     * This is the post-sync state, not a delta. It is what
-     * `Role::syncPermissions()` passed to the underlying pivot's
-     * `sync()` call, canonicalised to a flat list of integers.
-     *
-     * @var array<int, int>
-     */
+    /** Complete post-sync permission ID set, normalized to integers. @var array<int, int> */
     public readonly array $permissionIds;
 
-    /**
-     * The moment the mutation completed.
-     *
-     * @var DateTimeImmutable
-     */
+    /** Time the permission mutation completed. */
     public readonly DateTimeImmutable $occurredAt;
 
     /**
-     * Create a new RolePermissionsChanged event instance.
+     * Normalize permission IDs to a re-indexed integer list; default the
+     * event timestamp to now when none is supplied.
      *
-     * The `occurredAt` parameter is optional and defaults to the current
-     * time. This mirrors the convention used by `AuthorizationFailureEvent`
-     * and keeps the call site in `Role::syncPermissions()` a single line:
-     *
-     *     RolePermissionsChanged::dispatch(
-     *         roleId: $this->id,
-     *         roleSlug: $this->slug,
-     *         permissionIds: $permissionIds,
-     *     );
-     *
-     * The `permissionIds` array is defensively coerced to integers and
-     * re-indexed so that a caller passing a `Collection`, an associative
-     * array, or a mix of numeric strings and integers produces a payload
-     * that matches the documented `array<int, int>` contract.
-     *
-     * @param int                    $roleId
-     * @param string                 $roleSlug
      * @param array<int|string, int|string> $permissionIds
-     * @param DateTimeImmutable|null $occurredAt
      */
     public function __construct(
         int $roleId,
@@ -92,19 +46,7 @@ final class RolePermissionsChanged
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable('now');
     }
 
-    /**
-     * Return a short, human-readable description of the change.
-     *
-     * Intended for structured logging by the listener. It contains only
-     * the role slug, the role ID, and the count of permissions — none of
-     * which are sensitive.
-     *
-     * Example output:
-     *
-     *     Role permissions changed: role="finance-manager" (id=17), 12 permission(s) assigned
-     *
-     * @return string
-     */
+    /** Describe the role and permission count for structured logging. */
     public function description(): string
     {
         return sprintf(
