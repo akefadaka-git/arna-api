@@ -127,7 +127,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import glob,json,sys,xml.etree.ElementTree as ET
-          expected={r"MaaleArna\Arna\Core\Domains\Shareholder\Tests\Unit\ShareHoldingServiceTest::test_concurrent_entries_serialize_on_row_lock",r"Tests\Feature\TenantIsolationTest::tenant_context_resolved_from_subdomain"}
+          expected={"MaaleArna.Arna.Core.Domains.Shareholder.Tests.Unit.ShareHoldingServiceTest::test_concurrent_entries_serialize_on_row_lock","Tests.Feature.TenantIsolationTest::tenant_context_resolved_from_subdomain"}
           seen=set(); skipped=[]; failures=[]; errors=[]
           for path in glob.glob("build/*.junit.xml"):
               for case in ET.parse(path).getroot().iter("testcase"):
