@@ -1120,6 +1120,18 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertNotNull($updated->committee_received_at);
         $this->assertSame((int) $this->manager->id, (int) $updated->committee_received_by_user_id);
 
+        try {
+            $service->updateNominationCommitteeStatus(
+                (int) $this->tenant->id, $this->electionId, (int) $submission->id,
+                $this->manager, 'received', null, 'Committee Chair', 'Committee Chair',
+                now('Africa/Addis_Ababa')->toDateString(),
+            );
+            $this->fail('A not-accepted receipt must be immutable.');
+        } catch (ConflictHttpException) {
+            $this->assertSame('not_accepted', DB::table('governance_election_nomination_submissions')
+                ->where('id', $submission->id)->value('committee_status'));
+        }
+
         $candidateRows = $service->listCandidates((int) $this->tenant->id, $this->electionId, $this->manager);
         $candidate = collect($candidateRows)->firstWhere('id', (int) $submission->candidate_id);
         $nomination = $candidate->nominations->first();
