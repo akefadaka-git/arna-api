@@ -44,8 +44,13 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      LOG_CHANNEL: stderr
       ARNA_RUN_MYSQL_CONCURRENCY: '1'
+      ONLINE_VOTE_MYSQL_TEST: 'true'
+      ONLINE_VOTE_MYSQL_HOST: 127.0.0.1
+      ONLINE_VOTE_MYSQL_PORT: 3306
+      ONLINE_VOTE_MYSQL_DATABASE: arna_online_vote_synthetic
+      ONLINE_VOTE_MYSQL_USERNAME: root
+      ONLINE_VOTE_MYSQL_PASSWORD: root
       ARNA_MYSQL_HOST: 127.0.0.1
       ARNA_MYSQL_PORT: 3306
       ARNA_MYSQL_DATABASE: arna_a5_mysql_skip_tests
@@ -134,6 +139,13 @@ jobs:
           set -euo pipefail
           php -r '$pdo = new PDO("mysql:host=".getenv("DB_HOST").";port=".getenv("DB_PORT").";dbname=".getenv("DB_DATABASE"), getenv("DB_USERNAME"), getenv("DB_PASSWORD")); echo $pdo->query("SELECT VERSION()")->fetchColumn(), PHP_EOL;' | tee mysql-server-version.txt
           grep -E '^8\.0\.32([-.+]|$)' mysql-server-version.txt
+
+      - name: Create isolated synthetic voting database
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" -e "CREATE DATABASE IF NOT EXISTS arna_online_vote_synthetic CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          test "$(mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" -Nse "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME='arna_online_vote_synthetic'")" = "arna_online_vote_synthetic"
 
       - name: Run each skipped MySQL-specific test class from a clean schema
         shell: bash
@@ -302,7 +314,7 @@ jobs:
           export QUEUE_CONNECTION=database
           export DB_QUEUE_AFTER_COMMIT=true
           export MAIL_MAILER=array
-          export LOG_CHANNEL=stderr
+          export LOG_CHANNEL=daily
           export BROADCAST_CONNECTION=log
           export FILESYSTEM_DISK=local
           export SANCTUM_STATEFUL_DOMAINS=app.maalearna.com.et,portal.maalearna.com.et,admin.maalearna.com.et,finance.maalearna.com.et
@@ -312,6 +324,15 @@ jobs:
           export ARNA_PLATFORM_ADMIN_EMAIL=platform-admin@example.test
 
           php artisan optimize:clear
+          php <<'PHP'
+          <?php
+          $app = require 'bootstrap/app.php';
+          $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          \Illuminate\Support\Facades\Log::info('ARNA A5 MySQL regression evidence log initialized', [
+              'target_sha' => getenv('GITHUB_SHA') ?: null,
+              'database' => getenv('DB_DATABASE'),
+          ]);
+          PHP
           php artisan migrate:fresh --seed --force -vvv 2>&1 | tee build/production-migrate-seed.log
           php artisan migrate:status > build/production-migration-status.txt
           php artisan config:cache 2>&1 | tee build/production-config-cache.log
@@ -401,6 +422,7 @@ jobs:
           name: arna-a5-mysql-8.0.32-skipped-regressions-${{ github.sha }}
           path: |
             build/
+            storage/logs/laravel.log
             target-sha.txt
             mysql-server-version.txt
           if-no-files-found: warn
