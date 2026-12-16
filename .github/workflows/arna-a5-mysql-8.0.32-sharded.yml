@@ -33,7 +33,7 @@ jobs:
   mysql-shard:
     name: MySQL regression shard ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
-    timeout-minutes: 29
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -228,7 +228,7 @@ jobs:
     if: always()
     needs: [mysql-shard]
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 4
     steps:
       - name: Download all shard evidence
         uses: actions/download-artifact@v4
@@ -321,6 +321,6 @@ jobs:
             dir="evidence/arna-mysql-shard-${shard}-${GITHUB_RUN_ID}"
             test -f "$dir/target-sha.txt"
             grep -Fx "$EXPECTED_SHA" "$dir/target-sha.txt"
-            grep -Eq '^8\\.0\\.32([-.+]|$)' "$dir/mysql-version.txt"
+            grep -Eq '^8\.0\.32([-.+]|$)' "$dir/mysql-version.txt"
           done
 
