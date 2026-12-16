@@ -41,13 +41,14 @@ permissions:
 # Per-SHA groups prevent a stuck run from blocking verification of a later fix.
 concurrency:
   group: arna-wallet-db-compatibility-${{ github.sha }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
   database-compatibility:
     name: Wallet migration compatibility (${{ matrix.database }}, PHP 8.3)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 29
     strategy:
       fail-fast: false
       matrix:
