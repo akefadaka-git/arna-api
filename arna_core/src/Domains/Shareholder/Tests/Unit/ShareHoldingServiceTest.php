@@ -701,7 +701,19 @@ final class ShareHoldingServiceTest extends TestCase
 
         $workerProcess = null;
         $workerProcessClosed = false;
+        $observerConnectionName = 'share_holding_lock_observer';
+        $observerConnection = null;
         try {
+            // Observe InnoDB transaction state through a third, autocommit
+            // session. The parent session owns the row lock and must not also
+            // be used to inspect the wait: its open transaction can retain a
+            // stale metadata view while the contender is blocked.
+            $defaultConnectionName = (string) config('database.default');
+            $observerConfig = config('database.connections.' . $defaultConnectionName);
+            config(['database.connections.' . $observerConnectionName => $observerConfig]);
+            DB::purge($observerConnectionName);
+            $observerConnection = DB::connection($observerConnectionName);
+
             // Start a clean PHP process rather than forking PHPUnit's live PDO
             // session. A fork inherits the parent's socket descriptor and PHP
             // shutdown can send COM_QUIT on that shared server session.
@@ -784,7 +796,7 @@ final class ShareHoldingServiceTest extends TestCase
             $lockWaitDeadline = microtime(true) + 20;
             $observedLockWait = false;
             do {
-                $transaction = $parentConnection->selectOne(
+                $transaction = $observerConnection->selectOne(
                     'SELECT trx_state FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = ?',
                     [$workerConnectionId],
                 );
@@ -834,6 +846,10 @@ final class ShareHoldingServiceTest extends TestCase
                     proc_terminate($workerProcess);
                 }
                 proc_close($workerProcess);
+            }
+            if ($observerConnection !== null) {
+                DB::disconnect($observerConnectionName);
+                DB::purge($observerConnectionName);
             }
             @unlink($startedPath);
             @unlink($resultPath);
