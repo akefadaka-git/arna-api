@@ -933,7 +933,9 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertSame('University degree', $candidate->education_level);
         $this->assertNotNull($candidate->candidate_confirmed_at);
         $this->assertSame($shareholderId, (int) $stored->nominated_by_shareholder_id);
-        $this->assertSame('received', $stored->committee_status);
+        $this->assertSame('pending_receipt', $stored->committee_status);
+        $this->assertNull($stored->committee_received_at);
+        $this->assertNull($stored->committee_received_by_user_id);
         $this->assertStringStartsWith('ARNA-EL-' . $this->electionId . '-', $stored->application_number);
         $this->assertSame('Nominator Test', $stored->nominator_signature);
 
@@ -1090,4 +1092,38 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         );
         $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
     }
+    public function test_form02_records_not_accepted_receipt_only_after_committee_action_and_exposes_nominator_identity(): void
+    {
+        $nominator = $this->makeUser('form02-nominator');
+        $nominatorPerson = $this->makePerson($nominator);
+        $shareholderId = $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+        $candidatePerson = $this->makePerson($this->makeUser('form02-candidate'));
+
+        $service = app(GovernanceElectionCandidateService::class);
+        $submission = $service->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $this->manager,
+            (int) $candidatePerson->id, 'form02-not-accepted-001', null, $shareholderId,
+        );
+
+        $stored = DB::table('governance_election_nomination_submissions')->where('id', $submission->id)->first();
+        $this->assertSame('pending_receipt', $stored->committee_status);
+        $this->assertNull($stored->committee_received_at);
+        $this->assertNull($stored->committee_received_by_user_id);
+
+        $updated = $service->updateNominationCommitteeStatus(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->id,
+            $this->manager, 'not_accepted', 'The application was not accepted at intake.',
+            'Committee Chair', 'Committee Chair', now('Africa/Addis_Ababa')->toDateString(),
+        );
+
+        $this->assertSame('not_accepted', $updated->committee_status);
+        $this->assertNotNull($updated->committee_received_at);
+        $this->assertSame((int) $this->manager->id, (int) $updated->committee_received_by_user_id);
+
+        $candidateRows = $service->listCandidates((int) $this->tenant->id, $this->electionId, $this->manager);
+        $candidate = collect($candidateRows)->firstWhere('id', (int) $submission->candidate_id);
+        $nomination = $candidate->nominations->first();
+        $this->assertSame((int) $nominatorPerson->id, (int) $nomination->nominator->person->id);
+    }
+
 }
