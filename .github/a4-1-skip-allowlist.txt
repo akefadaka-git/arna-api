@@ -1,0 +1,3 @@
+# Exact skip allowlist for A4.1 MySQL regression.
+# Format: Fully\Qualified\TestClass::method|exact JUnit skip reason
+# Every skip must have a non-empty reason and one exact matching entry here.
