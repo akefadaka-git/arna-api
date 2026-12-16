@@ -10,6 +10,62 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 final class HistoricalDividendLifecycleService
 {
+    public function summary(int $tenantId, int $distributionId, int $itemId): array
+    {
+        $item = $this->approvedHistoricalItem($tenantId, $distributionId, $itemId);
+        $adjustments = DB::table('finance_historical_dividend_entitlement_adjustments')
+            ->where('tenant_id', $tenantId)
+            ->where('distribution_item_id', $itemId)
+            ->where('status', 'approved')
+            ->get();
+
+        $gross = (string) $item->gross_amount;
+        $withholding = $item->withholding_amount === null ? null : (string) $item->withholding_amount;
+        $net = $item->net_amount === null ? null : (string) $item->net_amount;
+
+        foreach ($adjustments as $adjustment) {
+            $gross = bcadd($gross, (string) $adjustment->gross_delta, 4);
+            if ($withholding !== null && $net !== null) {
+                $withholding = bcadd($withholding, (string) $adjustment->withholding_delta, 4);
+                $net = bcadd($net, (string) $adjustment->net_delta, 4);
+            }
+        }
+
+        $approvedPayments = (string) DB::table('finance_historical_dividend_payments')
+            ->where('tenant_id', $tenantId)->where('distribution_item_id', $itemId)
+            ->where('status', 'approved')->sum('amount');
+        $pendingPayments = (string) DB::table('finance_historical_dividend_payments')
+            ->where('tenant_id', $tenantId)->where('distribution_item_id', $itemId)
+            ->where('status', 'pending')->sum('amount');
+
+        return [
+            'source_entitlement' => [
+                'gross_amount' => (string) $item->historical_original_gross_amount,
+                'withholding_amount' => $item->withholding_amount === null ? null : (string) $item->withholding_amount,
+                'net_amount' => $item->net_amount === null ? null : (string) $item->net_amount,
+            ],
+            'effective_entitlement' => [
+                'gross_amount' => $gross,
+                'withholding_amount' => $withholding,
+                'net_amount' => $net,
+            ],
+            'adjustments' => [
+                'approved_count' => $adjustments->count(),
+                'pending_count' => DB::table('finance_historical_dividend_entitlement_adjustments')
+                    ->where('tenant_id', $tenantId)->where('distribution_item_id', $itemId)
+                    ->where('status', 'pending')->count(),
+            ],
+            'payments' => [
+                'approved_amount' => $approvedPayments,
+                'pending_amount' => $pendingPayments,
+                'outstanding_amount' => $net === null
+                    ? null
+                    : bcsub(bcsub($net, $approvedPayments, 4), $pendingPayments, 4),
+                'entitlement_status' => $net === null ? 'unknown' : 'bounded',
+            ],
+        ];
+    }
+
     public function listPayments(int $tenantId, int $distributionId, int $itemId): array
     {
         $this->approvedHistoricalItem($tenantId, $distributionId, $itemId);
