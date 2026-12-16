@@ -150,6 +150,8 @@ final class NotifyShareholderLifecycleEvent
                     'body' => $body,
                     'action_route_name' => self::ACTION_ROUTES[$audience] ?? null,
                     'resource_ref' => [
+                        'type' => 'shareholder',
+                        'id' => (int) $shareholder->getKey(),
                         'domain' => 'shareholder',
                         'shareholder_id' => (int) $shareholder->getKey(),
                         'shareholder_number' => (string) $shareholder->shareholder_number,
