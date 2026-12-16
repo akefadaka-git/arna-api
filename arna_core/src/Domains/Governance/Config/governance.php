@@ -184,10 +184,9 @@ return [
     ],
 
         /*
-     * 17. Frozen document categories: meeting_notice, agenda, minutes, resolution,
+     * 17. Frozen categories: meeting_notice, agenda, minutes, resolution,
      * appointment_letter, committee_mandate, election_record, declaration,
-     * action_evidence, governance_report. Files remain in Core storage; this table
-     * stores links only.
+     * action_evidence, governance_report; Core stores files, this table stores links.
      */
     'document_categories' => [
         'meeting_notice',
