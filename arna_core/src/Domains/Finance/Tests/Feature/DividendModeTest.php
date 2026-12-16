@@ -158,13 +158,16 @@ final class DividendModeTest extends TestCase
             'is_treasury_eligible' => false, 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $distribution = $this->service()->create((int) $tenant->id, (int) $maker->id, $this->distributionData(
-            $entityId, 'DIV-AUTO-UNWEIGHTED', '2020 E.C.', '100.0000', 'automatic_per_share'
-        ) + [
-            'dividend_per_share_amount' => '1.0000',
-            'dividend_per_share_evidence_reference' => 'GA-RATE-UNWEIGHTED',
-            'eligibility_date_evidence_reference' => 'GA-DATE-UNWEIGHTED',
-        ]);
+        $distribution = $this->service()->create((int) $tenant->id, (int) $maker->id, array_merge(
+            $this->distributionData(
+                $entityId, 'DIV-AUTO-UNWEIGHTED', '2020 E.C.', '100.0000', 'automatic_per_share'
+            ),
+            [
+                'dividend_per_share_amount' => '1.0000',
+                'dividend_per_share_evidence_reference' => 'GA-RATE-UNWEIGHTED',
+                'eligibility_date_evidence_reference' => 'GA-DATE-UNWEIGHTED',
+            ],
+        ));
 
         foreach ([[$firstClassId, 20000], [$secondClassId, 5000]] as [$classId, $weightBps]) {
             $weight = $this->service()->requestShareClassWeight(
