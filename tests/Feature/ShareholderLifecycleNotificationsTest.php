@@ -187,6 +187,23 @@ final class ShareholderLifecycleNotificationsTest extends TestCase
             'category' => 'shareholder',
             'action_route_name' => 'portal-my-holdings',
         ]);
+
+        $delivery = DB::table('shareholder_notification_deliveries')
+            ->where('tenant_id', $tenant->id)
+            ->where('recipient_user_id', $shareholderUser->id)
+            ->where('audience', 'shareholder')
+            ->first();
+        $this->assertNotNull($delivery);
+
+        $viewOwnPermissionId = Permission::query()->where('slug', 'shareholder.view_own')->value('id');
+        $shareholderUser->permissions()->detach($viewOwnPermissionId);
+        DB::table('shareholder_notification_deliveries')->where('id', $delivery->id)
+            ->update(['status' => 'failed']);
+
+        app(ShareholderNotificationDeliveryService::class)->retryPending(10);
+
+        $this->assertSame('suppressed', DB::table('shareholder_notification_deliveries')
+            ->where('id', $delivery->id)->value('status'));
     }
 
     public function test_registration_does_not_notify_tenant_members_without_notification_permission(): void
