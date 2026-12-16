@@ -1,4 +1,5 @@
 name: ARNA G-01 tenant isolation regression gate
+# Exact-SHA acceptance batch refresh: 2026-12-16.
 
 on:
   push:

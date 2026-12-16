@@ -1,4 +1,5 @@
 name: ARNA Finance FIN-02 exact-SHA MySQL acceptance
+# Exact-SHA acceptance batch refresh: 2026-12-16.
 
 on:
   pull_request:

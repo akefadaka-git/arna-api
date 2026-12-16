@@ -1,4 +1,5 @@
 name: ARNA A5 MySQL 8.0.32 exact regression coverage (4 shards)
+# Exact-SHA acceptance batch refresh: 2026-12-16.
 
 on:
   pull_request:

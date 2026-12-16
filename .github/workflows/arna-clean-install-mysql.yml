@@ -1,4 +1,5 @@
 name: ARNA clean-install MySQL verification
+# Exact-SHA acceptance batch refresh: 2026-12-16.
 # Trusted main-branch commit messages may pin this gate to an exact candidate SHA.
 # Candidate verification request renewed for the latest tested feature commit.
 # Final acceptance candidate includes test-only rollback and storage assertions.
