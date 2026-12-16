@@ -26,7 +26,7 @@ return new class extends Migration
             $table->string('nominator_signature', 160)->nullable();
             $table->date('nominator_signed_date')->nullable();
             $table->dateTime('nominator_signed_at')->nullable();
-            $table->string('committee_status', 32)->default('received');
+            $table->string('committee_status', 32)->default('pending_receipt');
             $table->dateTime('committee_received_at')->nullable();
             $table->foreignId('committee_received_by_user_id')->nullable()
                 ->constrained('users')->restrictOnDelete();
