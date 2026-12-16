@@ -45,75 +45,8 @@ final class SecurityEventService
     ];
 
     /**
-     * Keys whose presence in a `$data` payload causes the associated value
-     * to be dropped before persistence and logging.
-     *
-     * The filter is applied RECURSIVELY: the same rules are applied to the
-     * top-level keys of `$data` and to the keys of every nested array
-     * value. See `buildEventData()` for the algorithm.
-     *
-     * Matching is CASE-INSENSITIVE: the incoming key is lowercased before
-     * comparison against this list. The list itself is stored lowercase.
-     *
-     * WHAT BELONGS ON THIS LIST
-     * -------------------------
-     * Credential-shaped values that, if ever mistakenly passed into a
-     * security event payload, would constitute a leak of a secret. The
-     * names are grouped by the credential family they represent.
-     *
-     *   Direct credential fields
-     *     password                — the raw credential in a login or reset payload
-     *     password_confirmation   — the mirror field in a reset payload
-     *     current_password        — the "old password" field on a change form
-     *
-     *   Generic token field
-     *     token                   — an unspecified bearer, CSRF, or one-time token
-     *
-     *   Token family
-     *     access_token            — the short-lived half of an OAuth / API token pair
-     *     bearer_token            — an explicitly-named bearer credential
-     *     api_token               — a long-lived API credential
-     *     session_token           — a session-persistence credential
-     *     password_reset_token    — the token embedded in a password-reset link
-     *     email_verification_token — the token embedded in a verification link
-     *     refresh_token           — the long-lived half of a token pair
-     *
-     *   Secret family
-     *     secret                  — an unspecified shared secret
-     *     api_key                 — a long-lived API credential, key form
-     *     api_secret              — a long-lived API credential, secret form
-     *     client_secret           — an OAuth client credential
-     *     mfa_secret              — the seed of a TOTP authenticator
-     *     totp_secret             — an explicit TOTP seed
-     *     two_factor_secret       — a two-factor seed
-     *     two_factor_recovery_codes — the recovery-code set for two-factor auth
-     *
-     *   OTP / MFA code family
-     *     otp                     — a generic one-time password
-     *     otp_code                — a one-time password in code form
-     *     one_time_password       — a spelled-out one-time password
-     *     one_time_code           — a spelled-out one-time code
-     *     totp                    — a generic TOTP code
-     *     totp_code               — a TOTP code in code form
-     *     mfa_code                — a code presented during an MFA challenge
-     *     verification_code       — a code presented during any verification flow
-     *
-     * WHAT DOES NOT BELONG ON THIS LIST
-     * ---------------------------------
-     * The name `'authorization'` was historically included, on the theory
-     * that an incoming `Authorization:` request header might leak into the
-     * payload. In practice this service never sees request headers — the
-     * caller supplies `$data` explicitly, and no caller passes raw headers.
-     * What does arrive under the key `'authorization'` is the structured
-     * denial payload produced by `LogAuthorizationFailureListener`, which is
-     * built exclusively from `AuthorizationFailureEvent::toSecurityEventData()`
-     * and contains only check_type, check_value, application, resource_type,
-     * resource_id, action, and occurred_at. None of those is a credential.
-     *
-     * The key was removed from this list in v1.0.2 and is deliberately NOT
-     * reinstated by v1.0.3. The recursive filter descends into the
-     * `authorization` payload, finds no sensitive keys at any level, and
-     * returns the payload unchanged.
+     * Sensitive keys are removed recursively and case-insensitively before logging or persistence.
+     * Keep credential, token, MFA, private-key, and secret fields in this deny-list.
      *
      * @var list<string>
      */
@@ -157,7 +90,7 @@ final class SecurityEventService
     ];
 
     /**
-     * Persist a security event independently of the audit feature flag.
+     * Persist security events regardless of the non-security audit feature flag.
      *
      * @param string $eventType
      * @param array<string, mixed> $data
@@ -306,12 +239,7 @@ final class SecurityEventService
         );
     }
 
-    /**
-     * Recursively remove sensitive keys and unsupported objects before persistence.
-     *
-     * @param array<string, mixed> $data
-     * @return array<string, mixed>
-     */
+    /** Recursively filter sensitive keys and unsupported objects before persistence. */
     private function buildEventData(array $data): array
     {
         $sanitized = [];
