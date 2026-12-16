@@ -625,10 +625,7 @@ final class AuthController extends Controller
         return $this->withSsoTokenCookie($response, $request, $result['token']);
     }
 
-    /**
-     * Begin TOTP enrollment for the currently authenticated account.
-     * The authenticator secret is returned only to this authenticated caller.
-     */
+    /** Begin TOTP enrollment for the authenticated account. */
     public function beginTotpEnrollment(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -1357,10 +1354,7 @@ final class AuthController extends Controller
     // Email Verification
     // =========================================================================
 
-    /**
-     * Verify GET /api/verify-email/{id}/{hash}; hash is SHA-1(email) and uses hash_equals.
-     * This GET marks the address verified under the frozen frontend contract.
-     */
+    /** Verify the email via its SHA-1 link hash using a timing-safe comparison. */
     public function verifyEmail(Request $request, string $id, string $hash): JsonResponse
     {
         $user = \MaaleArna\Arna\Core\Auth\Models\User::find($id);
@@ -1447,10 +1441,7 @@ final class AuthController extends Controller
     // Private helpers
     // =========================================================================
 
-    /**
-     * Resolve normalized email identifiers directly or phone identifiers to their account email.
-     * Unknown values return null; usernames are unsupported and phone formatting is not guessed.
-     */
+    /** Resolve normalized email or phone identifiers; unknown values return null. */
     private function resolveLoginEmail(string $identifier): ?string
     {
         $normalized = strtolower(trim($identifier));
