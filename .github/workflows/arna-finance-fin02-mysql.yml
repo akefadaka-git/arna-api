@@ -10,12 +10,9 @@ on:
       - ".github/workflows/arna-finance-fin02-mysql.yml"
       - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionNominationConcurrencyTest.php"
-      - ".github/workflows/arna-a5-mysql-8.0.32-skipped-regressions.yml"
+      - ".github/workflows/arna-a5-mysql-8.0.32-sharded.yml"
   push:
-    branches:
-      - main
-      - a3/fin01-canonical-profile
-      - a3/fin02-gl-integrity-opening-balance
+    branches: [main]
 
 permissions:
   contents: read
