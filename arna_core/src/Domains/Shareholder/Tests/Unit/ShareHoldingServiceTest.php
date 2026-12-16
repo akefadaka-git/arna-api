@@ -692,12 +692,21 @@ final class ShareHoldingServiceTest extends TestCase
             \Illuminate\Support\Facades\DB::purge('mysql');
             $connection = \Illuminate\Support\Facades\DB::connection('mysql');
             $connection->getPdo();
-            $connectionId = (int) $connection->selectOne('SELECT CONNECTION_ID() AS id')->id;
-            file_put_contents($argv[1], (string) $connectionId);
+            $session = $connection->selectOne(
+                'SELECT CONNECTION_ID() AS connection_id, DATABASE() AS database_name,
+                        @@autocommit AS autocommit, @@transaction_isolation AS transaction_isolation'
+            );
+            file_put_contents($argv[1], json_encode([
+                'connection_id' => (int) $session->connection_id,
+                'database_name' => (string) $session->database_name,
+                'autocommit' => (int) $session->autocommit,
+                'transaction_isolation' => (string) $session->transaction_isolation,
+            ], JSON_THROW_ON_ERROR));
             $holding = \MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding::query()->findOrFail((int) $argv[2]);
             $service = new \MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareHoldingService(
                 new \MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareClassService()
             );
+            file_put_contents($argv[1] . '.writer-started', '1');
             $entry = $service->recordEntry($holding, \MaaleArna\Arna\Core\Domains\Shareholder\Enums\HoldingDirection::In, 25, 'transfer_in');
             echo json_encode(['entry_id' => $entry->id, 'before' => (string) $entry->balance_before, 'after' => (string) $entry->balance_after], JSON_THROW_ON_ERROR);
             PHP;
@@ -715,28 +724,78 @@ final class ShareHoldingServiceTest extends TestCase
                 usleep(10000);
             }
             $this->assertFileExists($marker, 'Independent writer did not establish its independent MySQL connection.');
-            $childConnectionId = (int) file_get_contents($marker);
-            $waitDeadline = microtime(true) + 10;
+            $childSession = json_decode((string) file_get_contents($marker), true, 512, JSON_THROW_ON_ERROR);
+            $childConnectionId = (int) ($childSession['connection_id'] ?? 0);
+            $parentSession = $connection->selectOne('SELECT CONNECTION_ID() AS id, DATABASE() AS database_name');
+            $this->assertGreaterThan(0, $childConnectionId, 'Child MySQL CONNECTION_ID() was not positive.');
+            $this->assertNotSame((int) $parentSession->id, $childConnectionId, 'Child writer reused the parent MySQL connection.');
+            $this->assertSame((string) $parentSession->database_name, $childSession['database_name'] ?? null, 'Child writer connected to a different database.');
+            $this->assertSame(1, (int) ($childSession['autocommit'] ?? 0), 'Child writer session autocommit setting was unexpected.');
+            $this->assertFileExists($marker . '.writer-started', 'Child did not reach the ShareHoldingService::recordEntry call.');
+
+            $waitDeadline = microtime(true) + 20;
             $observedRowLockWait = false;
+            $lastSessionDiagnostics = null;
+            $lastWaitDiagnostics = null;
             while (microtime(true) < $waitDeadline) {
-                $wait = DB::selectOne(
-                    'SELECT COUNT(*) AS waiting
+                $wait = $connection->selectOne(
+                    'SELECT waits.REQUESTING_THREAD_ID, requesting.PROCESSLIST_ID AS requesting_connection_id,
+                            requesting.PROCESSLIST_STATE AS requesting_state, requesting.PROCESSLIST_INFO AS requesting_sql,
+                            waits.BLOCKING_THREAD_ID, blocking.PROCESSLIST_ID AS blocking_connection_id,
+                            blocking.PROCESSLIST_STATE AS blocking_state
                      FROM performance_schema.data_lock_waits AS waits
-                     INNER JOIN performance_schema.threads AS threads
-                       ON threads.THREAD_ID = waits.REQUESTING_THREAD_ID
-                     WHERE threads.PROCESSLIST_ID = ?',
+                     INNER JOIN performance_schema.threads AS requesting
+                       ON requesting.THREAD_ID = waits.REQUESTING_THREAD_ID
+                     INNER JOIN performance_schema.threads AS blocking
+                       ON blocking.THREAD_ID = waits.BLOCKING_THREAD_ID
+                     WHERE requesting.PROCESSLIST_ID = ?
+                     LIMIT 1',
                     [$childConnectionId]
                 );
-                if ((int) $wait->waiting > 0) {
+                if ($wait !== null) {
+                    $this->assertSame($childConnectionId, (int) $wait->requesting_connection_id);
+                    $this->assertSame((int) $parentSession->id, (int) $wait->blocking_connection_id, 'Observed lock wait was not blocked by the parent transaction.');
                     $observedRowLockWait = true;
                     break;
                 }
-                if (!proc_get_status($process)['running']) {
-                    break;
+
+                $lastSessionDiagnostics = $connection->selectOne(
+                    'SELECT threads.PROCESSLIST_ID, threads.PROCESSLIST_USER, threads.PROCESSLIST_DB,
+                            threads.PROCESSLIST_COMMAND, threads.PROCESSLIST_STATE, threads.PROCESSLIST_INFO,
+                            trx.TRX_STATE, trx.TRX_STARTED, trx.TRX_QUERY
+                     FROM performance_schema.threads AS threads
+                     LEFT JOIN information_schema.innodb_trx AS trx
+                       ON trx.TRX_MYSQL_THREAD_ID = threads.PROCESSLIST_ID
+                     WHERE threads.PROCESSLIST_ID = ?',
+                    [$childConnectionId]
+                );
+                $lastWaitDiagnostics = $connection->selectOne(
+                    'SELECT COUNT(*) AS total_waits FROM performance_schema.data_lock_waits'
+                );
+
+                $status = proc_get_status($process);
+                if (!$status['running']) {
+                    $stdout = stream_get_contents($pipes[1]);
+                    $stderr = stream_get_contents($pipes[2]);
+                    throw new RuntimeException(
+                        'Independent writer exited before MySQL exposed its row-lock wait. '
+                        . 'exit_code=' . $status['exitcode']
+                        . '; child_session=' . json_encode($childSession)
+                        . '; session_diagnostics=' . json_encode($lastSessionDiagnostics)
+                        . '; total_data_lock_waits=' . json_encode($lastWaitDiagnostics)
+                        . '; stdout=' . $stdout . '; stderr=' . $stderr
+                    );
                 }
                 usleep(20000);
             }
-            $this->assertTrue($observedRowLockWait, 'MySQL did not report the independent writer waiting on the parent-held row lock.');
+
+            $this->assertTrue(
+                $observedRowLockWait,
+                'MySQL did not report the independent writer waiting on the parent-held row lock. '
+                . 'child_session=' . json_encode($childSession)
+                . '; session_diagnostics=' . json_encode($lastSessionDiagnostics)
+                . '; total_data_lock_waits=' . json_encode($lastWaitDiagnostics)
+            );
 
             $first = $this->service->recordEntry($holding->fresh(), HoldingDirection::In, 10, 'transfer_in');
             $this->assertSame('100.0000', (string) $first->balance_before);
