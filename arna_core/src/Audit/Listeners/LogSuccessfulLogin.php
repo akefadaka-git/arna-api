@@ -10,52 +10,10 @@ use MaaleArna\Arna\Core\Audit\Services\AuditService;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use Throwable;
 
-/**
- * Writes successful-login audit records; SecurityEventService separately records the security event.
- *
- * @package MaaleArna\Arna\Core\Audit\Listeners
- */
+/** Writes successful-login audit records separately from security events. */
 final class LogSuccessfulLogin
 {
-    /**
-     * The audit service used to write the trail entry.
-     *
-     * Injected via constructor so tests can substitute a fake. Laravel's
-     * container resolves `AuditService` from `CoreServiceProvider`'s
-     * singleton binding.
-     *
-     * @var AuditService
-     */
-    private AuditService $auditService;
-
-    /**
-     * Create a new listener instance.
-     *
-     * @param AuditService $auditService
-     */
-    public function __construct(AuditService $auditService)
-    {
-        $this->auditService = $auditService;
-    }
-
-    /**
-     * Handle the `Login` event.
-     *
-     * Called by Laravel's event dispatcher immediately after a successful
-     * authentication, whether the login came from this API, a queued job,
-     * an artisan command, or the test harness. The listener does not care
-     * about the transport — only that a ARNA user authenticated.
-     *
-     * The event payload (`Illuminate\Auth\Events\Login`) provides:
-     *
-     *   - $event->guard    : the guard name, e.g. 'api' for Sanctum routes.
-     *   - $event->user     : the authenticated user (a `User` model).
-     *   - $event->remember : whether the "remember me" flag was set.
-     *
-     * @param Login $event
-     *
-     * @return void
-     */
+    /** Record successful authentication for the ARNA user. */
     public function handle(Login $event): void
     {
         try {
