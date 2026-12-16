@@ -160,6 +160,7 @@ jobs:
           exit "${concurrency_status}"
 
       - name: Run complete Finance suite and dividend lifecycle regression on MySQL
+        if: always()
         shell: bash
         run: |
           set +e
