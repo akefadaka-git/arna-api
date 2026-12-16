@@ -20,6 +20,7 @@ on:
       - "composer.lock"
       - "phpunit.xml"
       - ".github/workflows/arna-d08-task-management.yml"
+      - ".github/workflows/full-phpunit.yml"
   push:
     branches:
       - main
