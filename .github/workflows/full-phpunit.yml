@@ -28,9 +28,11 @@ on:
 permissions:
   contents: read
 
+# One running and at most one pending run per workflow/PR. With the default
+# concurrency behavior, a newer pending run replaces an older pending run;
+# cancel-in-progress:false preserves any job already executing.
 concurrency:
-  group: arna-full-phpunit-${{ github.event.pull_request.number || github.event.inputs.target_sha || github.sha }}
-  queue: max
+  group: arna-full-phpunit-${{ github.event.pull_request.number || github.workflow }}
   cancel-in-progress: false
 
 jobs:
@@ -128,7 +130,7 @@ jobs:
           mkdir -p storage/logs
           vendor/bin/phpunit --log-junit storage/logs/phpunit-junit.xml
 
-      - name: Validate complete PHPUnit JUnit evidence
+      - name: Validate complete PHPUnit JUnit evidence and publish skips
         if: always()
         shell: bash
         run: |
@@ -136,13 +138,53 @@ jobs:
           test -s storage/logs/phpunit-junit.xml
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
+
           root = ET.parse("storage/logs/phpunit-junit.xml").getroot()
           cases = list(root.iter("testcase"))
-          failures = [case.attrib.get("name", "") for case in cases if case.find("failure") is not None]
-          errors = [case.attrib.get("name", "") for case in cases if case.find("error") is not None]
+          failures = [case for case in cases if case.find("failure") is not None]
+          errors = [case for case in cases if case.find("error") is not None]
+          skipped = [
+              (case, item)
+              for case in cases
+              for item in case.findall("skipped")
+          ]
+
+          print(
+              "PHPUNIT_EVIDENCE "
+              f"cases={len(cases)} failures={len(failures)} "
+              f"errors={len(errors)} skipped={len(skipped)}"
+          )
+
+          for case, item in skipped:
+              classname = case.attrib.get("classname", "<unknown-class>")
+              name = case.attrib.get("name", "<unknown-test>")
+              reason = item.attrib.get("message", "").strip()
+              detail = (item.text or "").strip()
+              if detail:
+                  reason = f"{reason}: {detail}" if reason else detail
+              if not reason:
+                  reason = "No skip reason was emitted in the JUnit report."
+              reason = " ".join(reason.split())
+              print(f"PHPUNIT_SKIPPED {classname}::{name} | reason: {reason}")
+
           if not cases or failures or errors:
-              raise SystemExit(f"Invalid PHPUnit evidence: cases={len(cases)} failures={failures} errors={errors}")
-          print(f"PHPUNIT_EVIDENCE_PASS cases={len(cases)} failures=0 errors=0")
+              failure_names = [
+                  f"{case.attrib.get('classname', '?')}::{case.attrib.get('name', '?')}"
+                  for case in failures
+              ]
+              error_names = [
+                  f"{case.attrib.get('classname', '?')}::{case.attrib.get('name', '?')}"
+                  for case in errors
+              ]
+              raise SystemExit(
+                  "Invalid PHPUnit evidence: "
+                  f"cases={len(cases)} failures={failure_names} errors={error_names}"
+              )
+
+          print(
+              f"PHPUNIT_EVIDENCE_PASS cases={len(cases)} "
+              f"failures=0 errors=0 skipped={len(skipped)}"
+          )
           PY
 
       - name: Upload full PHPUnit report
