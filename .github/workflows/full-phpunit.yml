@@ -1,4 +1,5 @@
 name: ARNA Full PHPUnit Suite
+# Trigger the final exact-SHA PHPUnit acceptance after the queue and JUnit evidence changes.
 # Exact-SHA acceptance batch refresh: 2026-12-16.
 
 on:
