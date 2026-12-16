@@ -280,6 +280,8 @@ final class GovernanceElectionCandidateService
                     'submitted_at' => $existing->submitted_at,
                     'application_number' => $existing->application_number ?? null,
                     'committee_status' => $existing->committee_status ?? 'received',
+                    'committee_received_at' => $existing->committee_received_at ?? null,
+                    'committee_received_by_name' => $existing->committee_received_by_name ?? null,
                 ];
             }
 
@@ -368,6 +370,8 @@ final class GovernanceElectionCandidateService
                 'submitted_at' => now('UTC')->toDateTimeString(),
                 'application_number' => $applicationNumber,
                 'committee_status' => 'received',
+                'committee_received_at' => now('UTC')->toDateTimeString(),
+                'committee_received_by_name' => $nominatorShareholderId !== null ? (string) ($actor->full_name ?? $actor->name ?? '') : null,
             ];
         });
     }
