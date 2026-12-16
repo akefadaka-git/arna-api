@@ -12,9 +12,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-mysql-8032-${{ inputs.target_sha || github.run_id }}
-  queue: max
+  # Keep active evidence jobs running; a newer pending run supersedes stale pending work.
+  group: arna-mysql-8032-${{ github.event.pull_request.number || github.workflow }}
   cancel-in-progress: false
+
 
 jobs:
   mysql-8032-clean-install:
