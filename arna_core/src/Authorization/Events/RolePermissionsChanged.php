@@ -20,7 +20,11 @@ final class RolePermissionsChanged
     /** Role slug for logging without an additional database lookup. */
     public readonly string $roleSlug;
 
-    /** Complete post-sync permission ID set, normalized to integers. @var array<int, int> */
+    /**
+     * Complete post-sync permission ID set, normalized to integers.
+     *
+     * @var array<int, int>
+     */
     public readonly array $permissionIds;
 
     /** Time the permission mutation completed. */
