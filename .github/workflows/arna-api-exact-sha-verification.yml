@@ -71,7 +71,7 @@ jobs:
           tree="$(git rev-parse HEAD^{tree})"
           test "$actual" = "$TARGET_SHA"
           version="$(mysql --protocol=tcp -h127.0.0.1 -uroot -proot -NBe 'SELECT VERSION()')"
-          [[ "$version" =~ ^8\\.0\\.32([-.+]|$) ]]
+          [[ "$version" =~ ^8\.0\.32([-.+]|$) ]]
           echo "mysql_server_version=$version" >> "$RUNNER_TEMP/arna-exact-sha-metadata.txt"
           {
             echo "target_sha=$TARGET_SHA"
