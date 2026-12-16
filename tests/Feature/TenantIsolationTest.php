@@ -359,9 +359,27 @@ final class TenantIsolationTest extends TestCase
     #[Test]
     public function tenant_context_resolved_from_subdomain(): void
     {
-        $this->markTestSkipped(
-            'Subdomain resolution is covered by TenantResolverTest (unit).'
-        );
+        $tenant = Tenant::factory()->create([
+            'slug' => 'subdomain-regression',
+            'is_active' => true,
+            'name_am' => 'የሙከራ ቴናንት',
+            'name_en' => 'Subdomain Regression Tenant',
+        ]);
+        $user = User::factory()->create(['is_active' => true]);
+        $user->tenants()->attach($tenant->id);
+
+        $this->actingAs($user, 'sanctum');
+
+        $response = $this
+            ->withServerVariables(['HTTP_HOST' => 'subdomain-regression.maalearna.com.et'])
+            ->getJson('/api/tenant-context');
+
+        $response->assertStatus(200);
+        $response->assertJsonPath('success', true);
+        $response->assertJsonPath('data.tenant_id', $tenant->id);
+        $response->assertJsonPath('data.is_member', true);
+        $response->assertJsonPath('data.user_id', $user->id);
+        $response->assertJsonPath('data.resolution_source', 'subdomain');
     }
 
     // =========================================================================
