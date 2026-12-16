@@ -148,6 +148,11 @@ final class HistoricalDividendLifecycleTest extends TestCase
         $this->historical()->approvePayment(
             (int) $tenant->id, (int) $finalPayment->id, (int) $reviewer->id
         );
+        $summary = $this->historical()->summary(
+            (int) $tenant->id, (int) $distribution->id, (int) $items[0]->id
+        );
+        $this->assertNull($summary['effective_entitlement']['net_amount']);
+        $this->assertSame(0, bccomp($summary['payments']['gross_upper_bound_outstanding'], '0.0000', 4));
 
         try {
             $this->historical()->recordPayment(
