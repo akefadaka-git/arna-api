@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Config;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Notifications\Models\PlatformNotification;
+use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderNotificationDeliveryService;
 use MaaleArna\Arna\Core\Tenancy\Middleware\TenantMembershipMiddleware;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
@@ -95,6 +97,26 @@ final class ShareholderLifecycleNotificationsTest extends TestCase
                 ->where('event_key', 'shareholder.registered')
                 ->count(),
         );
+
+        $delivery = DB::table('shareholder_notification_deliveries')
+            ->where('tenant_id', $tenant->id)
+            ->where('recipient_user_id', $operator->id)
+            ->where('event_key', 'shareholder.registered')
+            ->first();
+        $this->assertNotNull($delivery);
+        $this->assertSame('delivered', $delivery->status);
+
+        DB::table('shareholder_notification_deliveries')->where('id', $delivery->id)
+            ->update(['status' => 'failed', 'last_error' => 'synthetic retry test']);
+        $attempted = app(ShareholderNotificationDeliveryService::class)->retryPending(10);
+        $this->assertGreaterThanOrEqual(1, $attempted);
+        $this->assertSame('delivered', DB::table('shareholder_notification_deliveries')
+            ->where('id', $delivery->id)->value('status'));
+        $this->assertSame(5, PlatformNotification::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('user_id', $operator->id)
+            ->where('event_key', 'shareholder.registered')
+            ->count(), 'Outbox replay must not duplicate inbox notifications.');
     }
 
     public function test_linked_self_service_shareholder_receives_portal_deep_link(): void
