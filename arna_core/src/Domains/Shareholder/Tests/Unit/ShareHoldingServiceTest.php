@@ -797,10 +797,17 @@ final class ShareHoldingServiceTest extends TestCase
             $observedLockWait = false;
             do {
                 $transaction = $observerConnection->selectOne(
-                    'SELECT trx_state FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = ?',
-                    [$workerConnectionId],
+                    'SELECT COUNT(*) AS wait_count
+                     FROM performance_schema.data_lock_waits AS waits
+                     INNER JOIN performance_schema.threads AS requesting
+                         ON requesting.THREAD_ID = waits.REQUESTING_THREAD_ID
+                     INNER JOIN performance_schema.threads AS blocking
+                         ON blocking.THREAD_ID = waits.BLOCKING_THREAD_ID
+                     WHERE requesting.PROCESSLIST_ID = ?
+                       AND blocking.PROCESSLIST_ID = ?',
+                    [$workerConnectionId, $parentConnectionId],
                 );
-                if ($transaction !== null && strtoupper((string) $transaction->trx_state) === 'LOCK WAIT') {
+                if ((int) ($transaction->wait_count ?? 0) > 0) {
                     $observedLockWait = true;
                     break;
                 }
