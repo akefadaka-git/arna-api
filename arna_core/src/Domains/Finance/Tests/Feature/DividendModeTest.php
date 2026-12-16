@@ -2,20 +2,20 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Finance\\Tests\\Feature;
+namespace MaaleArna\Arna\Core\Domains\Finance\Tests\Feature;
 
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Validation\\ValidationException;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Domains\\Finance\\Services\\AnnualDividendDistributionService;
-use MaaleArna\\Arna\\Core\\Domains\\Finance\\Services\\GovernancePenaltySettlementService;
-use MaaleArna\\Arna\\Core\\Domains\\Finance\\Services\\JournalEntryService;
-use MaaleArna\\Arna\\Core\\Domains\\Finance\\Services\\JournalSourceReferenceResolverRegistry;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use PHPUnit\\Framework\\Attributes\\Test;
-use Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Domains\Finance\Services\AnnualDividendDistributionService;
+use MaaleArna\Arna\Core\Domains\Finance\Services\GovernancePenaltySettlementService;
+use MaaleArna\Arna\Core\Domains\Finance\Services\JournalEntryService;
+use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceReferenceResolverRegistry;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Tests\TestCase;
 
 final class DividendModeTest extends TestCase
 {
