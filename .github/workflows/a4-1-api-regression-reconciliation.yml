@@ -316,9 +316,18 @@ jobs:
           - shard: unit
             test_path: tests/Unit
             timeout_minutes: 65
-          - shard: feature
+          - shard: feature-1
             test_path: tests/Feature
-            timeout_minutes: 65
+            timeout_minutes: 30
+          - shard: feature-2
+            test_path: tests/Feature
+            timeout_minutes: 30
+          - shard: feature-3
+            test_path: tests/Feature
+            timeout_minutes: 30
+          - shard: feature-4
+            test_path: tests/Feature
+            timeout_minutes: 30
           - shard: organization-hierarchy
             test_path: tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php
             timeout_minutes: 10
@@ -446,6 +455,15 @@ jobs:
           PY
           grep -F "value=\"$DB_DATABASE\"" .phpunit.mysql.a4-1-shard.xml
 
+      - name: Tune disposable MySQL redo capacity for migration-heavy regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SET GLOBAL innodb_redo_log_capacity = 536870912"
+          actual="$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -Nse "SELECT @@innodb_redo_log_capacity")"
+          test "$actual" = "536870912"
+          echo "innodb_redo_log_capacity=$actual" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Migrate fresh isolated shard schema
         shell: bash
         run: |
@@ -481,7 +499,10 @@ jobs:
           }
 
           run_shard() {
-            if [ "$A4_SHARD" = "feature" ]; then
+            if [[ "$A4_SHARD" == feature-* ]]; then
+              local feature_shard_number="${A4_SHARD##*-}"
+              [[ "$feature_shard_number" =~ ^[1-4]$ ]] || return 2
+              local feature_shard_index=$((feature_shard_number - 1))
               mapfile -d '' -t files < <(
                 find tests/Feature -type f -name '*Test.php' \
                   ! -path 'tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php' \
@@ -493,9 +514,15 @@ jobs:
               )
               echo "feature_test_file_count=${#files[@]}"
               test "${#files[@]}" -gt 0 || return 2
-              for file in "${files[@]}"; do
-                run_one_file "$file" || return $?
+              local selected_count=0
+              for index in "${!files[@]}"; do
+                if (( index % 4 == feature_shard_index )); then
+                  selected_count=$((selected_count + 1))
+                  run_one_file "${files[$index]}" || return $?
+                fi
               done
+              echo "feature_selected_file_count=$selected_count"
+              test "$selected_count" -gt 0 || return 2
             elif [ "$A4_SHARD" = "finance" ] || [ "$A4_SHARD" = "wallet" ]; then
               mapfile -d '' -t files < <(find "$A4_TEST_PATH" -type f -name '*Test.php' -print0 | sort -z)
               echo "${A4_SHARD}_test_file_count=${#files[@]}"
