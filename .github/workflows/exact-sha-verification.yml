@@ -112,6 +112,13 @@ jobs:
             echo "SESSION_DRIVER=array"
             echo "QUEUE_CONNECTION=sync"
           } >> .env
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Install locked Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
       - name: Enable trigger creation on disposable MySQL only
