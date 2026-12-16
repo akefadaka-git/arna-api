@@ -23,6 +23,7 @@ on:
 permissions:
   contents: read
 
+# Keep each candidate SHA independent so stale queued PR runs cannot hold the newest evidence gate.
 concurrency:
   group: arna-a4-1-focused-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: false
