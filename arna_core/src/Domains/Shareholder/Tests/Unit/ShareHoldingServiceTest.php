@@ -664,8 +664,8 @@ final class ShareHoldingServiceTest extends TestCase
         if (DB::connection()->getDriverName() !== 'mysql') {
             $this->markTestSkipped('Row-level locking requires MySQL; SQLite does not support SELECT ... FOR UPDATE.');
         }
-        if (!function_exists('pcntl_fork')) {
-            $this->markTestSkipped('Independent MySQL row-lock verification requires pcntl.');
+        if (!function_exists('proc_open')) {
+            $this->markTestSkipped('Independent MySQL row-lock verification requires proc_open.');
         }
 
         $holding = $this->service->findOrCreateHolding($this->shareholder, $this->shareClass);
@@ -681,66 +681,92 @@ final class ShareHoldingServiceTest extends TestCase
 
         $startedPath = tempnam(sys_get_temp_dir(), 'arna-share-lock-ready-');
         $resultPath = tempnam(sys_get_temp_dir(), 'arna-share-lock-result-');
-        if ($startedPath === false || $resultPath === false) {
+        $stdoutPath = tempnam(sys_get_temp_dir(), 'arna-share-lock-stdout-');
+        $stderrPath = tempnam(sys_get_temp_dir(), 'arna-share-lock-stderr-');
+        if (
+            $startedPath === false
+            || $resultPath === false
+            || $stdoutPath === false
+            || $stderrPath === false
+        ) {
             $parentConnection->commit();
             $this->fail('Unable to allocate temporary files for the ShareHolding row-lock test.');
         }
         @unlink($startedPath);
         @unlink($resultPath);
 
-        $workerPid = null;
-        $workerWaited = false;
+        $workerProcess = null;
+        $workerProcessClosed = false;
         try {
-            $workerPid = pcntl_fork();
-            if ($workerPid === -1) {
-                throw new \RuntimeException('Unable to fork the independent ShareHolding MySQL worker.');
+            // Start a clean PHP process rather than forking PHPUnit's live PDO
+            // session. A fork inherits the parent's socket descriptor and PHP
+            // shutdown can send COM_QUIT on that shared server session.
+            $workerScript = <<<'PHP'
+            try {
+                $root = getcwd();
+                require $root.'/vendor/autoload.php';
+                $app = require $root.'/bootstrap/app.php';
+                $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+                \Illuminate\Support\Facades\Event::fake();
+                $workerDb = \Illuminate\Support\Facades\DB::connection();
+                $workerConnectionId = (int) $workerDb->selectOne('SELECT CONNECTION_ID() AS id')->id;
+                file_put_contents(getenv('ARNA_SHAREHOLDING_READY_PATH'), json_encode([
+                    'connection_id' => $workerConnectionId,
+                    'holding_id' => (int) getenv('ARNA_SHAREHOLDING_HOLDING_ID'),
+                ], JSON_THROW_ON_ERROR));
+
+                $workerHolding = \MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding::query()
+                    ->findOrFail((int) getenv('ARNA_SHAREHOLDING_HOLDING_ID'));
+                $entry = (new \MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareHoldingService(
+                    new \MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareClassService()
+                ))->recordEntry(
+                    holding: $workerHolding,
+                    direction: \MaaleArna\Arna\Core\Domains\Shareholder\Enums\HoldingDirection::In,
+                    magnitude: 50,
+                    entryType: 'transfer_in',
+                    createdBy: (int) getenv('ARNA_SHAREHOLDING_ACTOR_ID'),
+                );
+
+                file_put_contents(getenv('ARNA_SHAREHOLDING_RESULT_PATH'), json_encode([
+                    'ok' => true,
+                    'connection_id' => $workerConnectionId,
+                    'balance_before' => (string) $entry->balance_before,
+                    'balance_after' => (string) $entry->balance_after,
+                    'quantity' => (string) $entry->quantity,
+                ], JSON_THROW_ON_ERROR));
+                exit(0);
+            } catch (\Throwable $exception) {
+                file_put_contents(getenv('ARNA_SHAREHOLDING_RESULT_PATH'), json_encode([
+                    'ok' => false,
+                    'error' => $exception::class.': '.$exception->getMessage(),
+                ], JSON_THROW_ON_ERROR));
+                fwrite(STDERR, $exception->__toString().PHP_EOL);
+                exit(1);
             }
+            PHP;
 
-            if ($workerPid === 0) {
-                try {
-                    // Forked children inherit the parent's PDO object. Calling
-                    // DB::purge() on that inherited connection sends COM_QUIT on
-                    // the shared MySQL session and disconnects the parent process.
-                    // Select a fresh named connection instead; all default Eloquent
-                    // and DB facade calls in this child then use its own server session.
-                    $workerConnectionConfig = config('database.connections.mysql');
-                    config([
-                        'database.connections.shareholding_worker' => $workerConnectionConfig,
-                        'database.default' => 'shareholding_worker',
-                    ]);
-                    $workerDb = DB::connection('shareholding_worker');
-                    $workerConnectionId = (int) $workerDb->selectOne('SELECT CONNECTION_ID() AS id')->id;
-                    file_put_contents($startedPath, json_encode([
-                        'connection_id' => $workerConnectionId,
-                        'holding_id' => (int) $holding->id,
-                    ], JSON_THROW_ON_ERROR));
+            $workerEnvironment = getenv();
+            $workerEnvironment['ARNA_SHAREHOLDING_READY_PATH'] = $startedPath;
+            $workerEnvironment['ARNA_SHAREHOLDING_RESULT_PATH'] = $resultPath;
+            $workerEnvironment['ARNA_SHAREHOLDING_HOLDING_ID'] = (string) $holding->id;
+            $workerEnvironment['ARNA_SHAREHOLDING_ACTOR_ID'] = (string) $this->actor->id;
 
-                    $workerHolding = ShareHolding::query()->findOrFail($holding->id);
-                    $entry = (new ShareHoldingService(new ShareClassService()))->recordEntry(
-                        holding: $workerHolding,
-                        direction: HoldingDirection::In,
-                        magnitude: 50,
-                        entryType: 'transfer_in',
-                        createdBy: (int) $this->actor->id,
-                    );
-                    file_put_contents($resultPath, json_encode([
-                        'ok' => true,
-                        'connection_id' => $workerConnectionId,
-                        'balance_before' => (string) $entry->balance_before,
-                        'balance_after' => (string) $entry->balance_after,
-                        'quantity' => (string) $entry->quantity,
-                    ], JSON_THROW_ON_ERROR));
-                    exit(0);
-                } catch (\Throwable $exception) {
-                    file_put_contents($resultPath, json_encode([
-                        'ok' => false,
-                        'error' => $exception::class.': '.$exception->getMessage(),
-                    ], JSON_THROW_ON_ERROR));
-                    exit(1);
-                }
-            }
+            $workerProcess = proc_open(
+                [PHP_BINARY, '-r', $workerScript],
+                [
+                    0 => ['pipe', 'r'],
+                    1 => ['file', $stdoutPath, 'a'],
+                    2 => ['file', $stderrPath, 'a'],
+                ],
+                $workerPipes,
+                base_path(),
+                $workerEnvironment,
+            );
+            $this->assertIsResource($workerProcess, 'The independent ShareHolding worker process must start.');
+            fclose($workerPipes[0]);
 
-            $readyDeadline = microtime(true) + 10;
+            $readyDeadline = microtime(true) + 15;
             while (!is_file($startedPath) && microtime(true) < $readyDeadline) {
                 usleep(10000);
             }
@@ -749,9 +775,9 @@ final class ShareHoldingServiceTest extends TestCase
             $workerConnectionId = (int) $workerReady['connection_id'];
             $this->assertNotSame($parentConnectionId, $workerConnectionId, 'The contender must use a distinct MySQL server session.');
 
-            // Do not infer blocking from elapsed time alone. Confirm MySQL itself
-            // reports the child transaction in LOCK WAIT on the held row.
-            $lockWaitDeadline = microtime(true) + 15;
+            // Confirm that MySQL itself reports the independent writer waiting
+            // on the row lock held by the parent session.
+            $lockWaitDeadline = microtime(true) + 20;
             $observedLockWait = false;
             do {
                 $transaction = $parentConnection->selectOne(
@@ -765,16 +791,22 @@ final class ShareHoldingServiceTest extends TestCase
                 usleep(50000);
             } while (microtime(true) < $lockWaitDeadline);
 
-            // Releasing the parent transaction allows the worker's service call
-            // to proceed and commit its entry against the 100.0000 balance.
+            // Release the row; the worker must then commit against the refreshed
+            // 100.0000 balance and append exactly one ledger entry.
             $parentConnection->commit();
-            pcntl_waitpid($workerPid, $workerStatus);
-            $workerWaited = true;
-            $workerResult = json_decode((string) file_get_contents($resultPath), true, 512, JSON_THROW_ON_ERROR);
+            $workerExitCode = proc_close($workerProcess);
+            $workerProcessClosed = true;
+            $workerResult = is_file($resultPath)
+                ? json_decode((string) file_get_contents($resultPath), true, 512, JSON_THROW_ON_ERROR)
+                : ['ok' => false, 'error' => 'Worker exited without writing its result payload.'];
 
-            $this->assertTrue($observedLockWait, 'MySQL must report the independent writer waiting on the held ShareHolding row.');
-            $this->assertTrue(pcntl_wifexited($workerStatus));
-            $this->assertSame(0, pcntl_wexitstatus($workerStatus), json_encode($workerResult, JSON_UNESCAPED_SLASHES));
+            $this->assertTrue(
+                $observedLockWait,
+                'MySQL must report the independent writer waiting on the held ShareHolding row. Worker: '
+                    .json_encode($workerResult, JSON_UNESCAPED_SLASHES)
+                    .' stderr: '.(string) file_get_contents($stderrPath),
+            );
+            $this->assertSame(0, $workerExitCode, json_encode($workerResult, JSON_UNESCAPED_SLASHES));
             $this->assertTrue($workerResult['ok'] ?? false, json_encode($workerResult, JSON_UNESCAPED_SLASHES));
             $this->assertSame($workerConnectionId, (int) $workerResult['connection_id']);
             $this->assertSame('100.0000', $workerResult['balance_before']);
@@ -792,11 +824,17 @@ final class ShareHoldingServiceTest extends TestCase
             if ($parentConnection->transactionLevel() > 0) {
                 $parentConnection->commit();
             }
-            if (is_int($workerPid) && $workerPid > 0 && !$workerWaited) {
-                pcntl_waitpid($workerPid, $ignoredStatus);
+            if (is_resource($workerProcess) && !$workerProcessClosed) {
+                $status = proc_get_status($workerProcess);
+                if ($status['running']) {
+                    proc_terminate($workerProcess);
+                }
+                proc_close($workerProcess);
             }
             @unlink($startedPath);
             @unlink($resultPath);
+            @unlink($stdoutPath);
+            @unlink($stderrPath);
         }
     }
 }
