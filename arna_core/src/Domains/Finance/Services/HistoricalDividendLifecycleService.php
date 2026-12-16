@@ -139,18 +139,21 @@ final class HistoricalDividendLifecycleService
             }
 
             $effectiveNet = $this->effectiveNet($tenantId, $item);
-            $outstandingNetAtRecord = null;
-            if ($effectiveNet !== null) {
-                $reserved = (string) DB::table('finance_historical_dividend_payments')
-                    ->where('tenant_id', $tenantId)
-                    ->where('distribution_item_id', $itemId)
-                    ->whereIn('status', ['pending', 'approved'])
-                    ->sum('amount');
-                $outstandingNetAtRecord = bcsub($effectiveNet, $reserved, 4);
-                if (bccomp($outstandingNetAtRecord, $amount, 4) < 0) {
-                    throw ValidationException::withMessages(['amount' => 'The payment exceeds the remaining approved historical net entitlement.']);
-                }
+            $reserved = (string) DB::table('finance_historical_dividend_payments')
+                ->where('tenant_id', $tenantId)
+                ->where('distribution_item_id', $itemId)
+                ->whereIn('status', ['pending', 'approved'])
+                ->sum('amount');
+            $paymentCeiling = $effectiveNet ?? bcadd((string) $item->gross_amount, '0', 4);
+            $remainingCeiling = bcsub($paymentCeiling, $reserved, 4);
+            if (bccomp($remainingCeiling, $amount, 4) < 0) {
+                throw ValidationException::withMessages([
+                    'amount' => $effectiveNet === null
+                        ? 'The payment exceeds the historical gross upper bound while net entitlement is unknown.'
+                        : 'The payment exceeds the remaining approved historical net entitlement.',
+                ]);
             }
+            $outstandingNetAtRecord = $effectiveNet === null ? null : $remainingCeiling;
 
             $id = DB::table('finance_historical_dividend_payments')->insertGetId([
                 'tenant_id' => $tenantId,
