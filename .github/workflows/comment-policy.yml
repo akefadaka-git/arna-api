@@ -1,0 +1,57 @@
+name: Concise source comment policy
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "**/*.php"
+      - "**/*.js"
+      - "**/*.jsx"
+      - "**/*.ts"
+      - "**/*.tsx"
+      - "**/*.vue"
+      - "**/*.css"
+      - "**/*.scss"
+      - "**/*.sql"
+      - "**/*.sh"
+      - "**/*.py"
+      - "**/*.go"
+      - "**/*.java"
+      - "**/*.kt"
+      - "**/*.swift"
+      - "**/*.rb"
+      - "scripts/check-comment-policy.py"
+      - ".github/workflows/comment-policy.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  concise-comments:
+    name: Concise comments and numbered sections
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out pull request
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify exact pull request revision
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "checked_out_sha=$actual" >> "$GITHUB_STEP_SUMMARY"
+      - name: Enforce concise added comments
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python scripts/check-comment-policy.py --base "$BASE_SHA" --head "$HEAD_SHA"
