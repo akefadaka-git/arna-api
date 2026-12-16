@@ -58,22 +58,22 @@ final class AuthenticationService
     }
     // Authentication (Login, Logout, Token Refresh)
 
-    /**
- * Verify credentials and tenant membership, complete any supplied MFA challenge,
- * then issue a Sanctum token. Failure events are recorded before exceptions.
- *
- * Inactive and unknown accounts share AUTH_INVALID_CREDENTIALS to prevent
- * account enumeration; an explicit tenant mismatch returns HTTP 403.
- *
- * @param string $email
- * @param string $password
- * @param bool $remember
- * @param int|string|null $tenantId
- * @param string|null $mfaChallengeToken
- * @param string|null $mfaCode TOTP or one-time recovery code
- * @return array{user: User, token?: string, mfa_required?: bool, challenge_token?: string}
- * @throws AuthenticationException
- */
+        /**
+     * Verify credentials and tenant membership, complete any supplied MFA challenge,
+     * then issue a Sanctum token. Failure events are recorded before exceptions.
+     *
+     * Inactive and unknown accounts share AUTH_INVALID_CREDENTIALS to prevent
+     * account enumeration; an explicit tenant mismatch returns HTTP 403.
+     *
+     * @param string $email
+     * @param string $password
+     * @param bool $remember
+     * @param int|string|null $tenantId
+     * @param string|null $mfaChallengeToken
+     * @param string|null $mfaCode TOTP or one-time recovery code
+     * @return array{user: User, token?: string, mfa_required?: bool, challenge_token?: string}
+     * @throws AuthenticationException
+     */
     public function login(
         string $email,
         string $password,
@@ -382,21 +382,21 @@ final class AuthenticationService
     }
     // Registration
 
-    /**
- * Create a user with structured bilingual names or the legacy first-space fallback.
- * Never writes a `name` column; duplicate email raises AUTH_EMAIL_TAKEN (409).
- *
- * Structured fields in $additionalData take precedence; absent fields stay null.
- * The legacy $name is split only when no structured name field is supplied.
- *
- * @param string $name Legacy name, used only without structured name fields
- * @param string $email
- * @param string $password
- * @param array<string, mixed> $additionalData
- * @param int|string|null $tenantId
- * @return User
- * @throws AuthenticationException
- */
+        /**
+     * Create a user with structured bilingual names or the legacy first-space fallback.
+     * Never writes a `name` column; duplicate email raises AUTH_EMAIL_TAKEN (409).
+     *
+     * Structured fields in $additionalData take precedence; absent fields stay null.
+     * The legacy $name is split only when no structured name field is supplied.
+     *
+     * @param string $name Legacy name, used only without structured name fields
+     * @param string $email
+     * @param string $password
+     * @param array<string, mixed> $additionalData
+     * @param int|string|null $tenantId
+     * @return User
+     * @throws AuthenticationException
+     */
     public function register(
         string $name,
         string $email,
@@ -603,21 +603,21 @@ final class AuthenticationService
     }
     // Private helpers
 
-    /**
- * Resolve six bilingual name fields from structured data or the legacy name.
- * Structured values win; otherwise split once into first and father names.
- *
- * @param string $name
- * @param array<string, mixed> $additionalData
- * @return array{
- *     first_name_en: string|null,
- *     first_name_am: string|null,
- *     father_name_en: string|null,
- *     father_name_am: string|null,
- *     grandfather_name_en: string|null,
- *     grandfather_name_am: string|null,
- * }
- */
+        /**
+     * Resolve six bilingual name fields from structured data or the legacy name.
+     * Structured values win; otherwise split once into first and father names.
+     *
+     * @param string $name
+     * @param array<string, mixed> $additionalData
+     * @return array{
+     *     first_name_en: string|null,
+     *     first_name_am: string|null,
+     *     father_name_en: string|null,
+     *     father_name_am: string|null,
+     *     grandfather_name_en: string|null,
+     *     grandfather_name_am: string|null,
+     * }
+     */
     private function resolveNameComponents(string $name, array $additionalData): array
     {
         // ---------------------------------------------------------------------
