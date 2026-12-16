@@ -2,7 +2,7 @@ name: ARNA D08 and Calendar scheduling verification
 
 on:
   push:
-    branches: [main, feat/calendar-dashboard-a3-1-api]
+    branches: [main]
     paths:
       - ".github/workflows/arna-d08-task-management.yml"
       - ".github/workflows/full-phpunit.yml"
@@ -35,6 +35,11 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: arna-d08-mysql-${{ github.event.pull_request.number || github.sha }}
+  queue: max
+  cancel-in-progress: false
 
 jobs:
   d08-task-management:
