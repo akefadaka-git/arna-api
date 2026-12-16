@@ -139,6 +139,13 @@ final class DividendModeTest extends TestCase
         $this->assertSame('37.5000', (string) $item->withholding_amount);
         $this->assertSame('212.5000', (string) $item->net_amount);
         $this->assertSame('250.0000', (string) $calculated->gross_total);
+
+        try {
+            $this->service()->approve((int) $tenant->id, (int) $distribution->id, (int) $reviewer->id);
+            $this->fail('The rate/date/profit attestor must not also be the final distribution approver.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('distribution', $exception->errors());
+        }
     }
 
     #[Test]
