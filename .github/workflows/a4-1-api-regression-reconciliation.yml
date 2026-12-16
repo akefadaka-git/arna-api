@@ -5,6 +5,7 @@ on:
     branches:
       - integration/a4-1-mysql-isolation-finance-shareholder-2026-12-15
       - diagnostics/a4-1-mysql-hang-503b081
+      - diagnostics/a4-1-sqlite-default-2026-12-16
 
 permissions:
   contents: read
@@ -291,7 +292,7 @@ jobs:
           retention-days: 14
 
   full-mysql-regression:
-    name: "PHPUnit regression — ${{ matrix.shard }} — isolated MySQL 8"
+    name: "PHPUnit regression — ${{ matrix.shard }} — SQLite default / opt-in MySQL"
     needs: focused-mysql-acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -340,17 +341,17 @@ jobs:
       APP_ENV: testing
       APP_DEBUG: "false"
       APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      DB_CONNECTION: mysql
+      # Preserve phpunit.xml SQLite default; only hierarchy opts into MySQL 8.
+      DB_CONNECTION: ${{ matrix.shard == 'organization-hierarchy' && 'mysql' || 'sqlite' }}
       DB_HOST: 127.0.0.1
       DB_PORT: "3306"
-      DB_DATABASE: arna_a4_1_${{ matrix.shard }}_ci
+      DB_DATABASE: ${{ matrix.shard == 'organization-hierarchy' && format('arna_a4_1_{0}_ci', matrix.shard) || ':memory:' }}
       DB_USERNAME: root
       DB_PASSWORD: root
       CACHE_STORE: array
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      ARNA_RUN_MYSQL_CONCURRENCY: "1"
       TARGET_SHA: ${{ github.sha }}
       A4_SHARD: ${{ matrix.shard }}
       A4_TEST_PATH: ${{ matrix.test_path }}
@@ -398,30 +399,33 @@ jobs:
           composer validate --no-check-publish
           composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
 
-      - name: Prepare PHPUnit configuration pinned to this shard database
+      - name: Prepare shard PHPUnit configuration without changing the default driver
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
+          if [ "$A4_SHARD" = "organization-hierarchy" ]; then
+            python3 - <<'PY'
           from pathlib import Path
           import os, re
           source = Path("phpunit.xml").read_text()
           source, n1 = re.subn(
               r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
-              r'\1mysql\2', source, count=1
+              lambda m: m.group(1) + "mysql" + m.group(2), source, count=1
           )
           source, n2 = re.subn(
               r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
-              lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2),
-              source, count=1
+              lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2), source, count=1
           )
           if (n1, n2) != (1, 1):
               raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
           Path(".phpunit.mysql.a4-1-shard.xml").write_text(source)
           PY
-          grep -F "value=\"$DB_DATABASE\"" .phpunit.mysql.a4-1-shard.xml
+          else
+            cp phpunit.xml .phpunit.mysql.a4-1-shard.xml
+          fi
 
       - name: Migrate fresh isolated shard schema
+        if: matrix.shard == 'organization-hierarchy'
         shell: bash
         run: |
           set -euo pipefail
@@ -430,6 +434,7 @@ jobs:
       - name: Run shard with live test progress and MySQL sampling
         shell: bash
         env:
+          ARNA_RUN_MYSQL_CONCURRENCY: ${{ matrix.shard == 'organization-hierarchy' && '1' || '0' }}
           ARNA_TEST_DIAGNOSTIC_LOG: ${{ runner.temp }}/a4-1-${{ matrix.shard }}-phases.jsonl
         run: |
           set -uo pipefail
