@@ -157,6 +157,26 @@ final class HistoricalDividendLifecycleTest extends TestCase
     }
 
     #[Test]
+    public function invalid_and_future_actual_payment_dates_are_rejected(): void
+    {
+        [$tenant, $distribution, $maker, , , , $items] = $this->approvedHistoricalFixture();
+
+        foreach (['2025-02-30', today()->addDay()->toDateString()] as $index => $paidOn) {
+            $data = $this->paymentData('HIST-INVALID-DATE-'.$index, '1.0000');
+            $data['paid_on'] = $paidOn;
+
+            try {
+                $this->historical()->recordPayment(
+                    (int) $tenant->id, (int) $distribution->id, (int) $items[1]->id, (int) $maker->id, $data
+                );
+                $this->fail('Invalid or future historical payment dates must be rejected.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('paid_on', $exception->errors());
+            }
+        }
+    }
+
+    #[Test]
     public function maker_cannot_approve_own_historical_payment_or_adjustment_and_duplicate_payment_refs_are_rejected(): void
     {
         [$tenant, $distribution, $maker, $reviewer, , , $items] = $this->approvedHistoricalFixture();
