@@ -29,7 +29,7 @@ return new class extends Migration
             $table->string('committee_status', 32)->default('pending_receipt');
             $table->dateTime('committee_received_at')->nullable();
             $table->foreignId('committee_received_by_user_id')->nullable()
-                ->constrained('users')->restrictOnDelete();
+                ->constrained('users', 'id', 'gov_nom_committee_received_by_fk')->restrictOnDelete();
             $table->string('committee_received_by_name', 160)->nullable();
             $table->text('committee_remarks')->nullable();
             $table->string('committee_head_name', 160)->nullable();
@@ -46,7 +46,7 @@ return new class extends Migration
         Schema::table('governance_election_nomination_submissions', function (Blueprint $table): void {
             $table->dropUnique('gov_nom_application_no_uq');
             $table->dropIndex('gov_nom_committee_status_idx');
-            $table->dropForeign(['committee_received_by_user_id']);
+            $table->dropForeign('gov_nom_committee_received_by_fk');
             $table->dropColumn([
                 'application_number',
                 'nominator_phone',
