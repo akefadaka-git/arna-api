@@ -14,7 +14,7 @@ from validate_phpunit_evidence import (
 class PhpUnitSkipEvidenceParserTest(unittest.TestCase):
     def test_normalizes_php_namespace_separators_to_dotted_form(self):
         self.assertEqual(
-            normalize_classname(r"Tests\\Feature\\ExampleTest"),
+            normalize_classname(r"Tests\Feature\ExampleTest"),
             "Tests.Feature.ExampleTest",
         )
 
@@ -47,7 +47,7 @@ class PhpUnitSkipEvidenceParserTest(unittest.TestCase):
         reasons = parse_console_skip_reasons(console)
         self.assertEqual(
             resolve_skip_reason(
-                r"Tests\\Feature\\ExampleTest",
+                r"Tests\Feature\ExampleTest",
                 "test_mysql_only",
                 "",
                 "",
@@ -83,7 +83,7 @@ class PhpUnitSkipEvidenceParserTest(unittest.TestCase):
         }
         self.assertEqual(
             resolve_skip_reason(
-                r"Tests\\Feature\\ExampleTest",
+                r"Tests\Feature\ExampleTest",
                 "test_mysql_only",
                 "JUnit reason.",
                 "",
