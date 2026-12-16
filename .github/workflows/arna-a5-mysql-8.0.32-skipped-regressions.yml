@@ -1,25 +1,21 @@
 name: ARNA A5 MySQL 8.0.32 skipped-test coverage
 
 on:
-  push:
-    branches:
-      - a5/production-readiness-hardening-20261215
-      - a5/governance-mysql-regression-remediation-20261216
-  pull_request:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/arna-a5-mysql-8.0.32-skipped-regressions.yml"
-      - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php"
-      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionNominationConcurrencyTest.php"
-      - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
+  # Retained as a manual, single-run diagnostic fallback. Automated acceptance
+  # is handled by the parallel sharded workflow below.
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact 40-character SHA for the legacy diagnostic run
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: arna-a5-mysql-skipped-${{ github.ref }}
-  cancel-in-progress: true
+  group: arna-a5-mysql-skipped-manual-${{ inputs.target_sha || github.sha }}
+  cancel-in-progress: false
 
 jobs:
   mysql-skipped-regressions:
