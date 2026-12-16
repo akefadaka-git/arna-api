@@ -609,17 +609,7 @@ final class AuthController extends Controller
             'remember'            => ['sometimes', 'boolean'],
         ]);
 
-        /*
-         * Compose a single-string `name` from the structured fields
-         * when the caller did not send the legacy field.
-         *
-         * Preference order per component follows the ARNA
-         * Amharic-first policy: use Amharic when present, fall back
-         * to English. The order matters — for a user who supplies
-         * both, the Amharic name is what ARNA stores as the primary
-         * display name, and the English name is a secondary
-         * identifier.
-         */
+        // Compose the legacy name using Amharic-first, then English, for each component.
         $structuredName = implode(' ', array_filter([
             $validated['first_name_am']       ?? $validated['first_name_en']       ?? null,
             $validated['father_name_am']      ?? $validated['father_name_en']      ?? null,
@@ -628,15 +618,7 @@ final class AuthController extends Controller
 
         $name = $validated['name'] ?? $structuredName;
 
-        /*
-         * Collect the structured bilingual fields for the service.
-         * These travel inside `additionalData`, which the service
-         * already accepts as an array. Nulls are filtered out so the
-         * service receives only the fields the user actually
-         * supplied — a null `father_name_am` is different from an
-         * empty string `father_name_am`, and the service preserves
-         * that distinction when writing to the database.
-         */
+        // Preserve supplied empty strings; omit only fields whose value is null.
         $additionalData = array_filter([
             'locale'              => $validated['locale']              ?? null,
             'first_name_en'       => $validated['first_name_en']       ?? null,
@@ -655,11 +637,7 @@ final class AuthController extends Controller
             tenantId:       $validated['tenant_id'] ?? null,
         );
 
-        /*
-         * Automatically log the user in after registration. The
-         * `remember` flag mirrors the login endpoint; when omitted
-         * the default (no remember) applies.
-         */
+        // Match login's remember behavior for the registration session.
         $result = $this->authService->login(
             email:    $validated['email'],
             password: $validated['password'],
@@ -892,52 +870,7 @@ final class AuthController extends Controller
     // Password Reset
     // =========================================================================
 
-    /**
-     * Send a password reset link to the given email address.
-     *
-     * The response is neutral — it does not distinguish between an
-     * email that is registered and one that is not. See the class
-     * docblock §"Password reset neutrality".
-     *
-     * -----------------------------------------------------------------------------
-     * Laravel's Password::* status enumeration
-     * -----------------------------------------------------------------------------
-     * The service's sendPasswordResetLink() returns one of Laravel's
-     * Password broker status constants. This controller handles each
-     * as follows:
-     *
-     *   Password::RESET_LINK_SENT      — success. The email was
-     *                                    registered and a reset link
-     *                                    was dispatched. Neutral
-     *                                    response returned.
-     *
-     *   Password::INVALID_USER         — the email was not
-     *                                    registered. Neutral
-     *                                    response returned (identical
-     *                                    to RESET_LINK_SENT from the
-     *                                    client's perspective).
-     *
-     *   Password::RESET_THROTTLED      — the user has requested a
-     *                                    reset too recently. Neutral
-     *                                    response returned. Logged
-     *                                    at WARNING because this is a
-     *                                    signal that either the user
-     *                                    is stuck or an attacker is
-     *                                    probing.
-     *
-     *   Anything else                  — an unexpected broker status
-     *                                    (typically a transport
-     *                                    failure). Neutral response
-     *                                    returned. Logged at WARNING.
-     *
-     * In every case, the HTTP response is 200 with the same body.
-     * The only difference is what gets written to the log.
-     *
-     * @param  Request $request
-     * @return JsonResponse
-     *
-     * @throws ValidationException
-     */
+    /** Issue a recovery challenge without revealing whether the identifier belongs to an account. */
     public function sendPasswordResetLink(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -984,23 +917,7 @@ final class AuthController extends Controller
         ]);
     }
 
-    /**
-     * Reset the user's password using a token.
-     *
-     * The response is neutral — it does not distinguish between an
-     * invalid token and an unknown email. See the class docblock
-     * §"Password reset neutrality".
-     *
-     * Every failure mode produces the same 422 VALIDATION_ERROR with
-     * the same message ("passwords.token"), so the client cannot
-     * distinguish the reason. The Laravel status code is logged at
-     * INFO for operational diagnosis.
-     *
-     * @param  Request $request
-     * @return JsonResponse
-     *
-     * @throws ValidationException
-     */
+    /** Reset a password only after the account's recovery step-up proof is verified. */
     public function resetPassword(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -1774,30 +1691,7 @@ final class AuthController extends Controller
         return null;
     }
 
-    /**
-     * Mask an identifier (email or phone) for safe logging.
-     *
-     * For emails: keep the first two characters of the local part,
-     * replace the rest with asterisks, keep the domain unchanged. A
-     * length of "aa***@example.com" reads as an email in the log
-     * without exposing the local part.
-     *
-     * For phone numbers: keep the last four digits, replace the rest
-     * with asterisks. This is the PCI-DSS-recommended masking for
-     * phone numbers (retain enough to identify, not enough to
-     * contact).
-     *
-     * For anything else (unrecognized identifier shape): return
-     * "***" so nothing about the input leaks.
-     *
-     * The function is deliberately conservative — it would rather
-     * mask too much than mask too little. A support engineer reading
-     * the log gets enough context to correlate events without ever
-     * seeing a raw credential.
-     *
-     * @param  string $identifier
-     * @return string
-     */
+    /** Mask email and phone identifiers before they enter application logs. */
     private function maskIdentifier(string $identifier): string
     {
         $trimmed = trim($identifier);
@@ -1827,21 +1721,10 @@ final class AuthController extends Controller
         return str_repeat('*', strlen($digits) - 4) . substr($digits, -4);
     }
 
-    /**
-     * Attach the revocable Sanctum bearer credential to a parent-domain,
-     * HttpOnly cookie for explicitly trusted first-party SPA origins.
-     *
-     * This does not create a Laravel web session. The cookie is converted
-     * back into a bearer header by the ARNA auth middleware, so the normal
-     * Sanctum token lookup and revoked-token checks remain authoritative.
-     */
+    /** Attach a revocable Sanctum token as an HttpOnly cookie for trusted first-party SPAs. */
     private function withSsoTokenCookie(JsonResponse $response, Request $request, string $token): JsonResponse
     {
-        // The SSO credential is deliberately scoped to the ARNA parent domain.
-        // The request may arrive through a TLS-terminating Plesk reverse proxy,
-        // where Laravel's direct isSecure() check depends on trusted-proxy setup.
-        // Trust only the explicit HTTPS SPA-origin allow-lists and always mark
-        // the credential Secure; never infer trust from forwarded host headers.
+        // Use the configured ARNA cookie domain and trust only allow-listed HTTPS SPA origins.
         $domain = config('session.domain');
         $domain = is_string($domain) && trim($domain) !== ''
             ? $domain
