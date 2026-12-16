@@ -215,7 +215,7 @@ jobs:
           set -euo pipefail
           version="$(mysql --protocol=tcp -h127.0.0.1 -uroot -proot -NBe 'SELECT VERSION()')"
           echo "mysql_server_version=$version" | tee -a "$GITHUB_STEP_SUMMARY"
-          [[ "$version" =~ ^8\\.0\\.32([-.+]|$) ]]
+          [[ "$version" =~ ^8\.0\.32([-.+]|$) ]]
 
       - name: Verify checked-out SHA
         shell: bash
