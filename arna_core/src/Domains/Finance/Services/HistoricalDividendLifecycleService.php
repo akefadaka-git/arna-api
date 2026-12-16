@@ -19,9 +19,9 @@ final class HistoricalDividendLifecycleService
             ->where('status', 'approved')
             ->get();
 
-        $gross = (string) $item->gross_amount;
-        $withholding = $item->withholding_amount === null ? null : (string) $item->withholding_amount;
-        $net = $item->net_amount === null ? null : (string) $item->net_amount;
+        $gross = bcadd((string) $item->gross_amount, '0', 4);
+        $withholding = $item->withholding_amount === null ? null : bcadd((string) $item->withholding_amount, '0', 4);
+        $net = $item->net_amount === null ? null : bcadd((string) $item->net_amount, '0', 4);
 
         foreach ($adjustments as $adjustment) {
             $gross = bcadd($gross, (string) $adjustment->gross_delta, 4);
@@ -40,9 +40,9 @@ final class HistoricalDividendLifecycleService
 
         return [
             'source_entitlement' => [
-                'gross_amount' => (string) $item->historical_original_gross_amount,
-                'withholding_amount' => $item->withholding_amount === null ? null : (string) $item->withholding_amount,
-                'net_amount' => $item->net_amount === null ? null : (string) $item->net_amount,
+                'gross_amount' => bcadd((string) $item->historical_original_gross_amount, '0', 4),
+                'withholding_amount' => $item->withholding_amount === null ? null : bcadd((string) $item->withholding_amount, '0', 4),
+                'net_amount' => $item->net_amount === null ? null : bcadd((string) $item->net_amount, '0', 4),
             ],
             'effective_entitlement' => [
                 'gross_amount' => $gross,
@@ -331,9 +331,9 @@ final class HistoricalDividendLifecycleService
                 ->where('status', 'approved')
                 ->get();
 
-            $beforeGross = (string) $item->gross_amount;
-            $beforeWithholding = $item->withholding_amount === null ? null : (string) $item->withholding_amount;
-            $beforeNet = $item->net_amount === null ? null : (string) $item->net_amount;
+            $beforeGross = bcadd((string) $item->gross_amount, '0', 4);
+            $beforeWithholding = $item->withholding_amount === null ? null : bcadd((string) $item->withholding_amount, '0', 4);
+            $beforeNet = $item->net_amount === null ? null : bcadd((string) $item->net_amount, '0', 4);
 
             foreach ($approved as $entry) {
                 $beforeGross = bcadd($beforeGross, (string) $entry->gross_delta, 4);
@@ -455,7 +455,7 @@ final class HistoricalDividendLifecycleService
             return null;
         }
 
-        $net = (string) $item->net_amount;
+        $net = bcadd((string) $item->net_amount, '0', 4);
         $adjustments = DB::table('finance_historical_dividend_entitlement_adjustments')
             ->where('tenant_id', $tenantId)
             ->where('distribution_item_id', $item->id)
