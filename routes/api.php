@@ -2,72 +2,8 @@
 
 declare(strict_types=1);
 
-/*
-|--------------------------------------------------------------------------
-| ARNA API Routes
-|--------------------------------------------------------------------------
-|
-| This file defines every HTTP route served by the ARNA central API.
-| Routes are grouped into four tiers, each with a distinct trust model:
-|
-|   1. Public routes        – no authentication required.
-|   2. Authenticated routes – require a valid Sanctum token.
-|   3. Diagnostic routes   – authenticated, but explicitly NOT tenant-enforced
-|                             (reports the tenant context for debugging).
-|   4. Tenant-scoped routes – require authentication AND tenant membership.
-|
-| Every response follows the ARNA standard JSON envelope:
-|
-|     Success:  { "success": true,  "data": ... }
-|     Failure:  { "success": false, "error": { "code": ..., "message": ... } }
-|
-| Middleware aliases used below:
-|   - auth:sanctum         – Laravel Sanctum bearer-token authentication.
-|   - tenant.membership    – verifies the authenticated user belongs to the
-|                            resolved tenant (see TenantMembershipMiddleware).
-|   - auth.permission:*    – requires a specific permission slug.
-|   - auth.role:*          – requires a specific role slug.
-|   - auth.application:*   – requires application access.
-|
-| -----------------------------------------------------------------------------
-| Fallback behaviour
-| -----------------------------------------------------------------------------
-| The fallback route throws `NotFoundHttpException` instead of returning its
-| own JSON envelope. This ensures that the canonical error renderer in
-| `bootstrap/app.php` produces the response, so every 404 carries the exact
-| same shape as every other error — including `request_id` and `timestamp`.
-|
-| -----------------------------------------------------------------------------
-| Debug mode
-| -----------------------------------------------------------------------------
-| This file does not control debug mode. Debug mode is controlled by the
-| `APP_DEBUG` environment variable in api.maalearna.com.et/.env:
-|
-|     APP_DEBUG=true    — full stack traces in responses and logs
-|     APP_DEBUG=false   — sanitized errors, no stack traces
-|
-| The ARNA error renderer (bootstrap/app.php) reads APP_DEBUG and shapes
-| the error envelope accordingly. The `request_id` and `timestamp` fields
-| are present in both modes; only the stack trace and internal detail
-| differ. In development, keep APP_DEBUG=true so failed requests produce
-| actionable diagnostics in storage/logs/laravel.log. In production, set
-| it to false.
-|
-| This file preserves the diagnostic routes (/health and /tenant-context)
-| in both modes — they are safe to leave in production and are the first
-| tools to reach for when a request behaves unexpectedly.
-|
-| -----------------------------------------------------------------------------
-| Change Request CR-003a
-| -----------------------------------------------------------------------------
-| The `/health` and `/user` endpoints were previously returning their payload
-| at the top level, violating the envelope contract declared above. Both
-| responses are now wrapped in `{ "success": true, "data": { ... } }`, so
-| consumers can rely on a single, consistent shape across every endpoint.
-|
-| -----------------------------------------------------------------------------
- * Historical changes are recorded in Git.
-*/
+// 01. Public, authenticated, diagnostic, and tenant-scoped API routes.
+// All errors use the canonical renderer; APP_DEBUG controls diagnostic detail.
 
 use Illuminate\Support\Facades\Route;
 use Illuminate\Session\Middleware\StartSession;
@@ -294,21 +230,7 @@ Route::post('/public/file-shares/{token}/download', [\App\Http\Controllers\FileW
 Route::get('/public/file-shares/{token}/download', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShareDownload'])
     ->middleware('throttle:10,1')->name('api.public.file-shares.download');
 
-// =============================================================================
-// 2 & 3. Authenticated Routes – Require a valid Sanctum token
-// =============================================================================
-//
-// This group contains:
-//   - Authentication management (logout, profile, token refresh).
-//   - The current-user summary endpoint.
-//   - The tenant-context diagnostic endpoint, which is deliberately NOT
-//     protected by `tenant.membership`. It reports the resolved tenant
-//     and whether the user is a member, so callers can debug "why can't I
-//     access tenant X?" without ever leaking data from other tenants.
-//
-// Membership enforcement happens on the tenant-scoped group (§4) via the
-// `tenant.membership` middleware, NOT here.
-// =============================================================================
+// 02. Authenticated routes require Sanctum; tenant membership is checked separately.
 
 Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static function (): void {
 
@@ -431,90 +353,15 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static 
     // Current User Summary
     // -------------------------------------------------------------------------
 
-    /**
-     * Authenticated User Summary
-     *
-     * Lightweight endpoint returning basic identity plus tenant / role /
-     * permission slugs. Useful for frontend authorisation heuristics.
-     *
-     * Response follows the ARNA envelope:
-     *   {
-     *     "success": true,
-     *     "data": {
-     *       id, name, email, locale, default_tenant_id,
-     *       tenants, roles, permissions
-     *     }
-     *   }
-     *
-     * The `name` attribute is provided by the `getNameAttribute()` accessor
-     * added in Phase 1 Amendment A4, which projects the composed Ethiopian
-     * full name (Amharic-first, English fallback) from the six underlying
-     * name columns.
-     *
-     * -----------------------------------------------------------------------------
-     * PERMISSIONS — Revision 1.3.1
-     * -----------------------------------------------------------------------------
-     * The `permissions` field is the union of:
-     *
-     *   1. Permissions granted directly to the user
-     *      (`user_has_permissions`, exposed via `$user->permissions`).
-     *
-     *   2. Permissions granted to any role the user holds
-     *      (`user_has_roles` → `role_has_permissions`, exposed via
-     *      `$user->roles[*]->permissions`).
-     *
-     * Both paths are needed. In the current ARNA deployment, path (1) is
-     * always empty — the platform grants permissions exclusively through
-     * roles — but path (1) remains in the merge so that a future direct
-     * grant (an executive override, an emergency elevation) is reflected
-     * without a code change.
-     *
-     * The result is deduplicated and re-indexed so the JSON output is a
-     * plain array of unique slug strings with no gaps.
-     *
-     * WHY THIS IS DONE HERE AND NOT IN THE MODEL:
-     * The User model's `permissions()` relation is documented as "directly
-     * assigned" and is used correctly elsewhere (the AuthorizationService
-     * tests it explicitly as part of `hasPermission()`, falling through to
-     * the roles path on miss). Changing the relation to merge both paths
-     * would break that explicit fall-through. The union is a presentation
-     * concern of this endpoint, so it lives at the endpoint.
-     *
-     * The roles' permissions are eager-loaded via `loadMissing` before the
-     * merge, so the endpoint is two queries rather than one-plus-N.
-     */
+    /** Return the user's identity, tenant memberships, roles, and combined permission slugs. */
     Route::get('/user', static function (Request $request): JsonResponse {
         /** @var User $user */
         $user = $request->user();
 
-        /*
-         * Eager-load tenants, roles-with-permissions, and direct
-         * permissions in one call. `loadMissing` is a no-op for relations
-         * a route middleware has already loaded; otherwise it adds a
-         * single query per relation and one for the nested roles.
-         * permissions. This replaces the implicit lazy loading that the
-         * previous version triggered on `$user->tenants` and
-         * `$user->roles`, and adds `roles.permissions` (the new
-         * dependency introduced by revision 1.3.1).
-         */
+        // Eager-load all response relations to avoid per-user lazy-loading queries.
         $user->loadMissing(['activeTenants', 'roles.permissions', 'permissions']);
 
-        /*
-         * Merge direct grants with role-derived grants, deduplicate by
-         * slug, and re-index. `pluck('slug')` returns a Collection;
-         * `merge(...)` concatenates; `unique()` drops duplicates;
-         * `values()` re-indexes so the JSON output has no gaps.
-         *
-         * The nesting `$user->roles->flatMap->permissions->pluck('slug')`
-         * is Laravel Collection higher-order syntax equivalent to:
-         *
-         *     $user->roles
-         *         ->flatMap(fn ($role) => $role->permissions)
-         *         ->pluck('slug')
-         *
-         * It works because `roles.permissions` was eager-loaded above,
-         * so no lazy loading fires inside the closure.
-         */
+        // Merge direct and role-derived permissions, then deduplicate their slugs.
         $permissionSlugs = $user->permissions
             ->pluck('slug')
             ->merge($user->roles->flatMap->permissions->pluck('slug'))
@@ -542,29 +389,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static 
         ]);
     })->name('api.user');
 
-    // -------------------------------------------------------------------------
-    // Diagnostic: Tenant Context
-    // -------------------------------------------------------------------------
-    //
-    // Intentionally OUTSIDE the `tenant.membership` group.
-    //
-    // Why:
-    //   - `tenant.membership` returns 403 for non-members, which would make
-    //     the diagnostic endpoint useless for debugging membership issues.
-    //   - `tenant.membership` also returns 400 when no tenant is resolved,
-    //     but this endpoint must return 200 with `tenant_id: null` in that
-    //     case so clients can distinguish "no tenant" from "forbidden".
-    //
-    // Security:
-    //   - Still requires `auth:sanctum`, so only authenticated users can
-    //     inspect their own tenant context.
-    //   - Never exposes data from other tenants; only reports the tenant
-    //     resolved for the current request and the caller's own membership.
-    //
-    // The controller (`TenantContextController`) encapsulates the resolution
-    // logic, the `is_member` computation, and the `resolution_source`
-    // detection. See its class documentation for the full contract.
-    // -------------------------------------------------------------------------
+    // 03. Diagnostic route stays outside tenant.membership so non-members can inspect their own resolved context.
 
     Route::get('/tenant-context', [TenantContextController::class, 'show'])
         ->name('api.tenant.context');
@@ -634,26 +459,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->name('review');
     });
 
-// =============================================================================
-// 4. Tenant-Scoped Routes – Require authentication AND tenant membership
-// =============================================================================
-//
-// Every route in this group is protected by two middlewares:
-//   - `auth:sanctum`      – establishes the authenticated user.
-//   - `tenant.membership` – verifies that the user belongs to the tenant
-//                            resolved by the global TenantContextMiddleware.
-//
-// Failure modes:
-//   - No tenant resolved             → 400 TENANT_REQUIRED.
-//   - Tenant resolved, user is not   → 403 TENANT_ACCESS_DENIED.
-//     a member
-//   - Permission check fails         → 403 AUTH_PERMISSION_DENIED.
-//   - Role check fails               → 403 AUTH_ROLE_DENIED.
-//   - Application access fails       → 403 AUTH_APPLICATION_DENIED.
-//
-// All denials are additionally persisted as `security_events` rows via the
-// `AuthorizationFailureEvent` pipeline (see LogAuthorizationFailureListener).
-// =============================================================================
+// 04. Tenant-scoped routes require Sanctum authentication and resolved-tenant membership.
 
 Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])->group(static function (): void {
 
@@ -663,30 +469,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         ->middleware(['auth.permission:dashboard.executive.view', 'throttle:60,1'])
         ->name('api.dashboard.executive-overview');
 
-    // -------------------------------------------------------------------------
-    // Launcher — the caller's launchable application catalog
-    // -------------------------------------------------------------------------
-    //
-    // Returns the applications from the platform_applications registry
-    // that are (a) active, (b) frontend-ready, and (c) reachable by the
-    // authenticated user — i.e. the caller holds the matching
-    // `app.{slug}.access` permission (granted directly or via a role).
-    //
-    // The permission filter runs in the controller, not as route
-    // middleware, because the required permission varies per row. See
-    // ApplicationController's class docblock for the filter semantics
-    // and the reasoning behind the PHP-side check.
-    //
-    // No additional middleware is applied. Application-level
-    // authorization is enforced inside the controller.
-    //
-    // Route name: api.launcher. The frontend's launcher feature
-    // (src/features/launcher/service.ts) fetches this endpoint after
-    // login and after the shell mounts.
-    //
-    // Added in revision 1.3.2 — see the file header for the full
-    // diagnosis of the missing route.
-    // -------------------------------------------------------------------------
+    // Launcher lists active applications the caller can access; row-level permissions are checked by the controller.
 
     Route::get('/launcher', [ApplicationController::class, 'index'])
         ->name('api.launcher');
@@ -716,10 +499,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::post('/{id}/acknowledge', [CommunicationAnnouncementController::class, 'acknowledge'])->whereUuid('id')->name('acknowledge');
     });
 
-    // -------------------------------------------------------------------------
-    // -------------------------------------------------------------------------
-    // People Profile — explicit tenant visibility and tenant-scoped mutations
-    // -------------------------------------------------------------------------
+    // People profiles enforce explicit tenant visibility and tenant-scoped mutations.
 
     Route::prefix('/people')->name('api.people.')->group(static function (): void {
         Route::get('/', [PersonController::class, 'index'])->name('index');
@@ -888,29 +668,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 
 
 
-// =============================================================================
-// 5. Fallback – Delegate to the canonical error renderer
-// =============================================================================
-//
-// The fallback does NOT return its own JSON envelope. Instead, it throws a
-// `NotFoundHttpException` that is caught by the unified renderable callback
-// in `bootstrap/app.php`. This guarantees the response shape is identical to
-// every other error path:
-//
-//     {
-//       "success": false,
-//       "error": {
-//         "code":       "ROUTE_NOT_FOUND",
-//         "message":    "The requested endpoint does not exist.",
-//         "request_id": "<from header or generated>",
-//         "timestamp":  "<ISO 8601>"
-//       }
-//     }
-//
-// Previously, this route returned a hand-rolled envelope which was missing
-// `request_id` and `timestamp`. Delegating to the shared renderer removes
-// the divergence and is covered by `ApiErrorContractTest`.
-// =============================================================================
+// 05. Delegate unknown routes to the canonical renderer for the standard error envelope.
 
 // Admin audit and security investigation — read-only audit trail plus
 // explicitly audited security-event resolution. All reads and writes are tenant-bound.
@@ -1137,11 +895,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
             ->middleware('auth.permission:notification.delivery.view')->name('index');
     });
 
-// Tenant Integration Center — tenant-owned connection metadata and lifecycle.
-// Platform provider registrations remain global; each tenant connection is
-// separately persisted, authorized and audited against the resolved tenant.
-// Exact-SHA A4 contract: route tests cover tenant membership, section read/manage
-// permissions, retry idempotency, and server-resolved tenant isolation.
+// Tenant integration connections are tenant-bound, permission-gated, and audited.
 Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access', 'tenant.membership'])
     ->prefix('tenant/integrations/connections')
     ->name('api.tenant.integrations.connections.')
