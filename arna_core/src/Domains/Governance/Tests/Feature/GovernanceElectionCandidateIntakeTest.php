@@ -881,6 +881,99 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         }
     }
 
+    public function test_director_nomination_form_searches_canonical_people_and_supports_authorised_nominator_selection(): void
+    {
+        $nominator = $this->makeUser('form-nominator');
+        $nominator->phone = '+251911000001';
+        $nominator->address = 'Maale';
+        $nominator->save();
+        $nominatorPerson = $this->makePerson($nominator);
+        $shareholderId = $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+
+        $candidateAccount = $this->makeUser('form-candidate');
+        $candidateAccount->phone = '+251911000002';
+        $candidateAccount->address = 'Addis Ababa';
+        $candidateAccount->save();
+        $candidatePerson = $this->makePerson($candidateAccount);
+
+        $service = app(GovernanceElectionCandidateService::class);
+        $matches = $service->searchNominationCandidates((int) $this->tenant->id, $this->electionId, $this->manager, 'Candidate');
+        $this->assertTrue(collect($matches)->contains(fn ($row) => (int) $row->id === (int) $candidatePerson->id));
+        $nominators = $service->searchNominationShareholders((int) $this->tenant->id, $this->electionId, $this->manager, 'Candidate');
+        $this->assertTrue(collect($nominators)->contains(fn ($row) => (int) $row->shareholder_id === $shareholderId));
+
+        $context = $service->nominationFormContext((int) $this->tenant->id, $this->electionId, $this->manager);
+        $this->assertTrue($context['can_select_nominator']);
+
+        $receipt = $service->submitNomination(
+            (int) $this->tenant->id,
+            $this->electionId,
+            $this->manager,
+            (int) $candidatePerson->id,
+            'director-form-001',
+            null,
+            $shareholderId,
+            [
+                'candidate_phone' => $candidateAccount->phone,
+                'candidate_address' => $candidateAccount->address,
+                'education_level' => 'University degree',
+                'work_experience' => 'Five years of management experience',
+                'candidate_signature' => 'Candidate Test',
+                'nominator_phone' => $nominator->phone,
+                'nominator_signature' => 'Nominator Test',
+            ],
+        );
+
+        $candidate = DB::table('governance_election_candidates')->where('id', $receipt->candidate_id)->first();
+        $stored = DB::table('governance_election_nomination_submissions')->where('id', $receipt->id)->first();
+        $this->assertSame('+251911000002', $candidate->candidate_phone);
+        $this->assertSame('University degree', $candidate->education_level);
+        $this->assertNotNull($candidate->candidate_confirmed_at);
+        $this->assertSame($shareholderId, (int) $stored->nominated_by_shareholder_id);
+        $this->assertSame('received', $stored->committee_status);
+        $this->assertStringStartsWith('ARNA-EL-' . $this->electionId . '-', $stored->application_number);
+        $this->assertSame('Nominator Test', $stored->nominator_signature);
+
+        $updated = $service->updateNominationCommitteeStatus(
+            (int) $this->tenant->id, $this->electionId, (int) $receipt->id,
+            $this->manager, 'evidence_required', 'Please provide qualification evidence.',
+            'Committee Chair', 'Committee Chair',
+        );
+        $this->assertSame('evidence_required', $updated->committee_status);
+        $this->assertSame('Committee Chair', $updated->committee_head_name);
+        $this->assertNotNull($updated->committee_signed_at);
+    }
+
+    public function test_ordinary_shareholder_cannot_search_or_select_another_nominator(): void
+    {
+        $nominator = $this->makeUser('ordinary-nominator');
+        $nominatorPerson = $this->makePerson($nominator);
+        $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+        $other = $this->makeUser('other-nominator');
+        $otherPerson = $this->makePerson($other);
+        $otherShareholderId = $this->makeShareholder($other, $otherPerson, 'individual');
+        $candidate = $this->makePerson($this->makeUser('ordinary-candidate'));
+
+        $service = app(GovernanceElectionCandidateService::class);
+        try {
+            $service->searchNominationShareholders((int) $this->tenant->id, $this->electionId, $nominator, 'Candidate');
+            $this->fail('An ordinary shareholder must not search other nominators.');
+        } catch (AuthorizationException) {
+            $this->assertTrue(true);
+        }
+
+        try {
+            $service->submitNomination(
+                (int) $this->tenant->id, $this->electionId, $nominator,
+                (int) $candidate->id, 'ordinary-forged-nominator-001', null, $otherShareholderId,
+                ['candidate_signature' => 'Candidate Test', 'nominator_phone' => '0911000000', 'nominator_signature' => 'Other Person'],
+            );
+            $this->fail('An ordinary shareholder must not submit on behalf of another shareholder.');
+        } catch (AuthorizationException) {
+            $this->assertTrue(true);
+        }
+    }
+
     private function verifyAuthorityEvidence(Tenant $tenant, User $reviewer, int $electionId, File $document, string $authorityReference): int
     {
         $recorder = $this->makeUser('authority-recorder');
