@@ -36,11 +36,12 @@ final class ShareholderUserLinkControllerTest extends TestCase
     public function test_user_link_lookup_returns_only_active_unlinked_members_of_the_current_tenant(): void
     {
         $linked = User::factory()->create();
+        $representative = User::factory()->create();
         $available = User::factory()->create();
         $inactive = User::factory()->create(['is_active' => false]);
         $foreign = User::factory()->create();
 
-        foreach ([$linked, $available, $inactive] as $user) {
+        foreach ([$linked, $representative, $available, $inactive] as $user) {
             $user->tenants()->attach($this->tenant->id, [
                 'status' => TenantMembership::STATUS_ACTIVE,
                 'joined_at' => now(),
@@ -58,6 +59,14 @@ final class ShareholderUserLinkControllerTest extends TestCase
             'shareholder_type' => 'individual',
             'first_name_am' => 'የተመዘገበ',
             'user_id' => $linked->id,
+            'is_active' => true,
+        ]);
+
+        $companyShareholder = Shareholder::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'shareholder_type' => 'company',
+            'first_name_am' => 'የተወካይ ድርጅት',
+            'representative_user_id' => $representative->id,
             'is_active' => true,
         ]);
 
@@ -80,6 +89,17 @@ final class ShareholderUserLinkControllerTest extends TestCase
 
         $currentProfile->assertOk()
             ->assertJsonFragment(['id' => $linked->id]);
+
+        $currentCompanyProfile = $this->actingAs($this->operator, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $this->tenant->id)
+            ->getJson(route('api.shareholders.user-links.index', [
+                'for_shareholder' => $companyShareholder->id,
+                'search' => 'no-account-will-match',
+            ]));
+
+        $currentCompanyProfile->assertOk()
+            ->assertJsonFragment(['id' => $representative->id])
+            ->assertJsonPath('meta.total', 1);
     }
 
     public function test_user_link_lookup_requires_shareholder_create_or_update_permission(): void
