@@ -1,4 +1,4 @@
-name: ARNA A5 MySQL 8.0.32 sharded skipped-test coverage
+name: ARNA A5 MySQL 8.0.32 exact regression coverage (4 shards)
 
 on:
   pull_request:
@@ -93,9 +93,9 @@ jobs:
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           mkdir -p build
-          printf '%s\\n' "$TARGET_SHA" > build/target-sha.txt
+          printf '%s\n' "$TARGET_SHA" > build/target-sha.txt
           version="$(mysql --protocol=tcp -h127.0.0.1 -uroot -proot -Nse 'SELECT VERSION()')"
-          printf '%s\\n' "$version" | tee build/mysql-version.txt
+          printf '%s\n' "$version" | tee build/mysql-version.txt
           [[ "$version" =~ ^8\.0\.32([-.+]|$) ]]
           mysql --protocol=tcp -h127.0.0.1 -uroot -proot -e 'CREATE DATABASE IF NOT EXISTS arna_online_vote_synthetic CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'
 
