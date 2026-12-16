@@ -21,12 +21,20 @@ use MaaleArna\Arna\Core\Authorization\Models\Role;
  * {domain}.{resource}.{action}; display text supports Amharic and English.
  *
  * @property int $id
+ * @property string|null $name_am
+ * @property string|null $name_en
  * @property string $slug
+ * @property string|null $description_am
+ * @property string|null $description_en
+ * @property string|null $category
  * @property string $scope
  * @property int|null $tenant_id
  * @property int|null $application_id
  * @property bool $is_active
  * @property bool $is_system
+ * @property \\Carbon\\Carbon $created_at
+ * @property \\Carbon\\Carbon $updated_at
+ * @property \\Carbon\\Carbon|null $deleted_at
  * @package MaaleArna\Arna\Core\Authorization\Models
  */
 final class Permission extends Model
