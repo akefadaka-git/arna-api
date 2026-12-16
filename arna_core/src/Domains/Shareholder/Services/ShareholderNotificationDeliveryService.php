@@ -140,6 +140,20 @@ final class ShareholderNotificationDeliveryService
                         }
                     }
 
+                    if ($delivery->audience === 'shareholder'
+                        && $this->authorization->hasPermission('shareholder.view_own', $recipient, (int) $delivery->tenant_id)
+                        && !$this->authorization->hasPermission('shareholder.view', $recipient, (int) $delivery->tenant_id)) {
+                        $stillLinked = DB::table('shareholders')
+                            ->where('tenant_id', (int) $delivery->tenant_id)
+                            ->where('id', (int) $delivery->shareholder_id)
+                            ->where(function ($query) use ($recipient): void {
+                                $query->where('user_id', (int) $recipient->getKey())
+                                    ->orWhere('representative_user_id', (int) $recipient->getKey());
+                            })
+                            ->exists();
+                        $hasAudiencePermission = $hasAudiencePermission && $stillLinked;
+                    }
+
                     if (!$hasInboxPermission || !$hasAudiencePermission) {
                         DB::table('shareholder_notification_deliveries')->where('id', $deliveryId)->update([
                             'status' => 'suppressed',
