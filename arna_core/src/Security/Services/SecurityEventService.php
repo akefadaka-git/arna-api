@@ -10,12 +10,7 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Carbon\Carbon;
 
-/**
- * Records security events independently of the audit feature flag.
- * HTTP tenant attribution comes from verified middleware context; explicit
- * tenant IDs are accepted only from trusted internal callers. Sensitive data
- * is filtered before persistence.
- */
+/** Persist security events independently of the audit flag, using trusted tenant context and filtered payloads. */
 final class SecurityEventService
 {
     // 01. Canonical security event types.
@@ -216,23 +211,15 @@ final class SecurityEventService
             $requestId = request()->header('X-Request-ID');
         }
 
-        // ---------------------------------------------------------------------
-        // Build the persisted event_data payload via the sensitive-key
-        // filter. See `buildEventData()` and the class docblock for the
-        // rationale behind the filter's contents.
-        // ---------------------------------------------------------------------
+        // 08. Filter sensitive values before persisting event_data.
         $eventData = $this->buildEventData($data);
 
-        // ---------------------------------------------------------------------
-        // Generate a default description if none was provided.
-        // ---------------------------------------------------------------------
+        // 09. Resolve the event description.
         if ($description === null) {
             $description = $this->getDefaultDescription($eventType);
         }
 
-        // ---------------------------------------------------------------------
-        // Persist the event and mirror it to the application log.
-        // ---------------------------------------------------------------------
+        // 10. Persist and mirror the event to the application log.
         try {
             $event = new SecurityEvent();
             $event->user_id = $userId;
@@ -248,10 +235,7 @@ final class SecurityEventService
             $event->created_at = Carbon::now();
             $event->save();
 
-            // Also write to the application log for real‑time monitoring.
-            // The log line carries the same identifiers as the DB row so
-            // that a log aggregator and a DB query can be correlated by
-            // event_type + user_id + tenant_id + request_id.
+            // Mirror event identifiers to the application log for correlation.
             Log::channel('stack')->log(
                 $this->mapSeverityToLogLevel($severity),
                 sprintf(
@@ -266,12 +250,7 @@ final class SecurityEventService
 
             return $event;
         } catch (\Throwable $e) {
-            // If the database is unavailable, fall back to logging only.
-            // This preserves the fact that the event occurred even when the
-            // persistent trail cannot be written. The log call uses the
-            // default channel rather than the `stack` channel used above,
-            // because a failure here may indicate the stack channel's
-            // underlying handler is also compromised.
+            // Preserve a log record if database persistence fails.
             Log::error('Failed to log security event to database', [
                 'event_type' => $eventType,
                 'error'      => $e->getMessage(),
@@ -281,12 +260,7 @@ final class SecurityEventService
         }
     }
 
-    /**
-     * Convenience: log a successful login.
-     *
-     * Accepts either a User instance or a scalar user ID so callers do not
-     * have to dereference the model when they already hold its identifier.
-     */
+    /** Record a successful login for a User model or scalar ID. */
     public function logLoginSuccess(User|int $user, array $data = []): ?SecurityEvent
     {
         $userId = $user instanceof User ? $user->id : $user;
@@ -298,13 +272,7 @@ final class SecurityEventService
         );
     }
 
-    /**
-     * Convenience: log a failed login.
-     *
-     * The email is recorded under `email` and the failure reason under
-     * `reason` so that both are available to downstream anomaly detection
-     * without requiring access to the request body.
-     */
+    /** Record a failed login with its attempted email and reason code. */
     public function logLoginFailed(string $email, ?string $reason = null, array $data = []): ?SecurityEvent
     {
         return $this->log(
@@ -315,12 +283,7 @@ final class SecurityEventService
         );
     }
 
-    /**
-     * Convenience: log a logout.
-     *
-     * Accepts either a User instance or a scalar user ID for the same
-     * reason as `logLoginSuccess()`.
-     */
+    /** Record a logout for a User model or scalar ID. */
     public function logLogout(User|int $user, array $data = []): ?SecurityEvent
     {
         $userId = $user instanceof User ? $user->id : $user;
@@ -332,13 +295,7 @@ final class SecurityEventService
         );
     }
 
-    /**
-     * Convenience: log suspicious activity.
-     *
-     * Always critical. The description is caller-supplied because
-     * suspicious activity is domain-specific and cannot be described
-     * from the event type alone.
-     */
+    /** Record suspicious activity at critical severity with a caller-supplied description. */
     public function logSuspiciousActivity(string $description, array $data = []): ?SecurityEvent
     {
         return $this->log(
