@@ -77,19 +77,19 @@ final class AuthorizationService
     // =========================================================================
 
     /**
- * Check direct or role-derived permission grants within tenant and application scope.
- * Null tenant context resolves through arna_tenant_id(); HTTP context is middleware-owned.
- *
- * A null permission tenant/application is global. This service evaluates grants but
- * does not establish tenant membership; tenant.membership middleware enforces that boundary.
- * Results are cached by user, permission, tenant, and application for targeted invalidation.
- *
- * @param string $permissionSlug
- * @param User|null $user
- * @param int|string|null $tenantId
- * @param string|null $applicationSlug
- * @return bool
- */
+     * Check direct or role-derived permission grants within tenant and application scope.
+     * Null tenant context resolves through arna_tenant_id(); HTTP context is middleware-owned.
+     *
+     * A null permission tenant/application is global. This service evaluates grants but
+     * does not establish tenant membership; tenant.membership middleware enforces that boundary.
+     * Results are cached by user, permission, tenant, and application for targeted invalidation.
+     *
+     * @param string $permissionSlug
+     * @param User|null $user
+     * @param int|string|null $tenantId
+     * @param string|null $applicationSlug
+     * @return bool
+     */
     public function hasPermission(
         string $permissionSlug,
         ?User $user = null,
@@ -411,12 +411,12 @@ final class AuthorizationService
     // =========================================================================
 
     /**
- * Delete all tracked permission-result keys for a user, then forget the registry.
- * Call after direct grants, role assignments, role-permission changes, deactivation,
- * deletion, or tenant moves; role changes also require invalidating affected users.
- *
- * @param User $user
- */
+     * Delete all tracked permission-result keys for a user, then forget the registry.
+     * Call after direct grants, role assignments, role-permission changes, deactivation,
+     * deletion, or tenant moves; role changes also require invalidating affected users.
+     *
+     * @param User $user
+     */
     public function clearUserCache(User $user): void
     {
         $registryKey = $this->registryKeyFor($user);
@@ -445,9 +445,9 @@ final class AuthorizationService
     // =========================================================================
 
     /**
- * Reject explicit tenant selectors that differ from middleware-established HTTP context.
- * Non-HTTP jobs retain explicit tenant scope; missing HTTP context fails closed.
- */
+     * Reject explicit tenant selectors that differ from middleware-established HTTP context.
+     * Non-HTTP jobs retain explicit tenant scope; missing HTTP context fails closed.
+     */
     private function explicitTenantMatchesTrustedContext(int|string $tenantId): bool
     {
         try {
@@ -534,11 +534,11 @@ final class AuthorizationService
     }
 
     /**
- * Read tracked per-user cache keys; the registry key itself is excluded and forgotten separately.
- *
- * @param User $user
- * @return array<int, string>
- */
+     * Read tracked per-user cache keys; the registry key itself is excluded and forgotten separately.
+     *
+     * @param User $user
+     * @return array<int, string>
+     */
     private function getUserCacheKeys(User $user): array
     {
         $keys = $this->cache->get($this->registryKeyFor($user), []);
@@ -547,12 +547,12 @@ final class AuthorizationService
     }
 
     /**
- * Register a cache key once; the registry TTL must outlive permission-result entries.
- *
- * @param User $user
- * @param string $cacheKey
- * @return void
- */
+     * Register a cache key once; the registry TTL must outlive permission-result entries.
+     *
+     * @param User $user
+     * @param string $cacheKey
+     * @return void
+     */
     private function addUserCacheKey(User $user, string $cacheKey): void
     {
         $registryKey = $this->registryKeyFor($user);
