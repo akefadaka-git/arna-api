@@ -7,11 +7,7 @@ namespace MaaleArna\Arna\Core\Audit\Traits;
 use MaaleArna\Arna\Core\Audit\Models\AuditLog;
 use Illuminate\Support\Facades\Log;
 
-/**
- * Records audit events with request context and sensitive-field filtering.
- * Tenant attribution uses arna_tenant_id(), which reads verified HTTP
- * middleware context rather than client-supplied tenant input.
- */
+/** Records sanitized audit events using verified tenant middleware context, never client-supplied tenant input. */
 trait LogsAudit
 {
     /**
