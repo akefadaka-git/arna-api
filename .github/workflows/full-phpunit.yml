@@ -87,7 +87,10 @@ jobs:
       - name: Cache Composer downloads
         uses: actions/cache@v4
         with:
-          path: ~/.composer/cache/files
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
           key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
           restore-keys: |
             composer-php83-${{ runner.os }}-
