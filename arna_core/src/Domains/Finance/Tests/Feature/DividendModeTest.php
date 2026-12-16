@@ -115,8 +115,20 @@ final class DividendModeTest extends TestCase
         DB::table('shareholders')->where('id', $shareholders[0])->update(['is_active' => false]);
         $certified = $this->service()->certifyProfit((int) $tenant->id, (int) $distribution->id, (int) $reviewer->id);
         $this->assertSame('automatic_per_share', $certified->dividend_mode);
-        $this->assertSame((int) $reviewer->id, (int) $certified->dividend_per_share_approved_by);
-        $this->assertSame((int) $reviewer->id, (int) $certified->eligibility_date_approved_by);
+        $this->assertNull($certified->dividend_per_share_approved_by);
+        $this->assertNull($certified->eligibility_date_approved_by);
+
+        $rateApproved = $this->service()->approveDividendPerShareRate(
+            (int) $tenant->id, (int) $distribution->id, (int) $reviewer->id
+        );
+        $this->assertSame((int) $reviewer->id, $rateApproved->dividend_per_share_approved_by);
+        $this->assertNotNull($rateApproved->dividend_per_share_approved_at);
+
+        $dateApproved = $this->service()->approveEligibilityDate(
+            (int) $tenant->id, (int) $distribution->id, (int) $reviewer->id
+        );
+        $this->assertSame((int) $reviewer->id, $dateApproved->eligibility_date_approved_by);
+        $this->assertNotNull($dateApproved->eligibility_date_approved_at);
 
         $calculated = $this->service()->snapshotAndCalculate(
             (int) $tenant->id, (int) $distribution->id, (int) $maker->id
