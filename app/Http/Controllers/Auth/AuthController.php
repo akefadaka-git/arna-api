@@ -814,15 +814,7 @@ final class AuthController extends Controller
         try {
             app('auth')->forgetGuards();
         } catch (\Throwable $e) {
-            /*
-             * The forgetGuards() call is a defensive measure that
-             * rarely fails. When it does — typically because the
-             * auth manager has been substituted in a testing or
-             * custom configuration — the logout itself has already
-             * succeeded via the previous two steps. Log at DEBUG
-             * because this is a diagnostic signal, not a failure
-             * that requires intervention.
-             */
+            // Token revocation is complete; guard reset is best-effort.
             Log::debug('Failed to forget auth guards on logout', [
                 'error' => $e->getMessage(),
             ]);
@@ -862,12 +854,7 @@ final class AuthController extends Controller
         $user = $request->user();
 
         if ($user === null) {
-            /*
-             * The auth middleware should have prevented this — a
-             * refresh request without a user never reaches the
-             * controller under normal routing. This branch exists as
-             * a defensive check for route misconfiguration.
-             */
+            // Preserve a safe 401 response if route middleware is misconfigured.
             return response()->json([
                 'success' => false,
                 'error'   => [
@@ -1520,12 +1507,7 @@ final class AuthController extends Controller
             ], 401);
         }
 
-        /*
-         * Load the relationships explicitly. This is a no-op when
-         * they were already loaded (e.g., by a route middleware that
-         * anticipated this endpoint's needs), and a single query
-         * per relationship when they were not.
-         */
+        // 01. Load only relations not already provided by middleware.
         $user->loadMissing(['activeTenants', 'roles', 'permissions']);
 
         return response()->json([
@@ -1679,14 +1661,7 @@ final class AuthController extends Controller
 
         $user = \MaaleArna\Arna\Core\Auth\Models\User::where('email', $validated['email'])->first();
 
-        /*
-         * The `exists:users,email` rule above already guarantees a
-         * user exists, so this branch is unreachable in normal
-         * operation. It is a defensive check: if the rule is ever
-         * removed without changing this branch, the endpoint will
-         * still fail safely with a validation error rather than
-         * throwing a null-pointer exception.
-         */
+        // Keep a safe validation response if the existence rule changes.
         if (!$user) {
             throw ValidationException::withMessages([
                 'email' => ['User not found.'],
@@ -1787,16 +1762,7 @@ final class AuthController extends Controller
             ->first();
 
         if ($user !== null) {
-            /*
-             * Phone resolution succeeded. Log the fact at DEBUG (not
-             * INFO) — the login() method already logs the attempt
-             * with a correlation hash, and this entry is
-             * supplementary diagnostics for support engineers
-             * investigating a specific login failure.
-             *
-             * The phone number is masked in the log so that no raw
-             * contact information appears anywhere in the log file.
-             */
+            // Log only the masked identifier; login attempts are already correlated.
             Log::debug('Login identifier resolved via phone lookup', [
                 'phone_masked' => $this->maskIdentifier($identifier),
                 'user_id'      => $user->id,
