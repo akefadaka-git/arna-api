@@ -13,6 +13,13 @@ use Throwable;
 /** Writes failed-login audit records separately from security events. */
 final class LogFailedLogin
 {
+    private AuditService $auditService;
+
+    public function __construct(AuditService $auditService)
+    {
+        $this->auditService = $auditService;
+    }
+
     /** Record the failure before the authentication exception is rendered. */
     public function handle(FailedLogin $event): void
     {
