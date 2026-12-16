@@ -227,12 +227,10 @@ jobs:
               for line in open("build/sqlite-skipped-test-manifest.txt", encoding="utf-8")
               if line.strip()
           }
-          # Explicitly allow the two tests whose source comments document their
-          # permanent delegation to TenantResolverTest and the separate ShareHolding
-          # feature concurrency suite. All other manifest cases must execute.
+          # Only the TenantIsolation case is permanently delegated to
+          # TenantResolverTest. ShareHolding row-lock coverage now executes here.
           intentional_skips = {
               "Tests.Feature.TenantIsolationTest::tenant_context_resolved_from_subdomain",
-              "MaaleArna.Arna.Core.Domains.Shareholder.Tests.Unit.ShareHoldingServiceTest::test_concurrent_entries_serialize_on_row_lock",
           }
           mysql_skipped = []
           mysql_executed = set()
