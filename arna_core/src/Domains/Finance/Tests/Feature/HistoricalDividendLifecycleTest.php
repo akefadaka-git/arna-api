@@ -1,0 +1,263 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaaleArna\Arna\Core\Domains\Finance\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Domains\Finance\Services\AnnualDividendDistributionService;
+use MaaleArna\Arna\Core\Domains\Finance\Services\GovernancePenaltySettlementService;
+use MaaleArna\Arna\Core\Domains\Finance\Services\HistoricalDividendLifecycleService;
+use MaaleArna\Arna\Core\Domains\Finance\Services\JournalEntryService;
+use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceReferenceResolverRegistry;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Tests\TestCase;
+
+final class HistoricalDividendLifecycleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    #[Test]
+    public function historical_actual_payments_are_separate_partial_append_only_records(): void
+    {
+        [$tenant, $distribution, $maker, $reviewer, $approver, $shareholders, $items] = $this->approvedHistoricalFixture();
+
+        $first = $this->historical()->recordPayment(
+            (int) $tenant->id, (int) $distribution->id, (int) $items[1]->id, (int) $maker->id,
+            $this->paymentData('HIST-PAY-001', '10.0000'),
+        );
+        $this->assertSame('pending', $first->status);
+        $this->assertSame('34.0000', (string) $first->entitlement_net_at_record);
+        $this->assertSame('34.0000', (string) $first->outstanding_net_at_record);
+
+        $approvedFirst = $this->historical()->approvePayment(
+            (int) $tenant->id, (int) $first->id, (int) $reviewer->id
+        );
+        $this->assertSame('approved', $approvedFirst->status);
+        $this->assertSame((int) $reviewer->id, (int) $approvedFirst->approved_by);
+
+        $second = $this->historical()->recordPayment(
+            (int) $tenant->id, (int) $distribution->id, (int) $items[1]->id, (int) $maker->id,
+            $this->paymentData('HIST-PAY-002', '20.0000'),
+        );
+        $approvedSecond = $this->historical()->approvePayment(
+            (int) $tenant->id, (int) $second->id, (int) $approver->id
+        );
+        $this->assertSame('approved', $approvedSecond->status);
+
+        $payments = $this->historical()->listPayments((int) $tenant->id, (int) $distribution->id, (int) $items[1]->id);
+        $this->assertCount(2, $payments);
+        $this->assertSame('30.0000', (string) DB::table('finance_historical_dividend_payments')
+            ->where('tenant_id', $tenant->id)->where('distribution_item_id', $items[1]->id)
+            ->where('status', 'approved')->sum('amount'));
+
+        $unchanged = DB::table('finance_dividend_distribution_items')->where('id', $items[1]->id)->first();
+        $this->assertSame('40.0000', (string) $unchanged->gross_amount);
+        $this->assertSame('40.0000', (string) $unchanged->historical_original_gross_amount);
+        $this->assertSame('34.0000', (string) $unchanged->net_amount);
+
+        $this->assertSame(4, DB::table('finance_historical_dividend_lifecycle_events')
+            ->where('tenant_id', $tenant->id)->count());
+    }
+
+    #[Test]
+    public function historical_payments_with_unknown_net_are_recorded_without_fabricating_entitlement_values(): void
+    {
+        [$tenant, $distribution, $maker, $reviewer, , $shareholders, $items] = $this->approvedHistoricalFixture();
+
+        $payment = $this->historical()->recordPayment(
+            (int) $tenant->id, (int) $distribution->id, (int) $items[0]->id, (int) $maker->id,
+            $this->paymentData('HIST-UNKNOWN-NET-001', '5.0000'),
+        );
+
+        $this->assertNull($payment->entitlement_net_at_record);
+        $this->assertNull($payment->outstanding_net_at_record);
+        $this->assertSame('entitlement_unknown', $payment->reconciliation_status);
+
+        $approved = $this->historical()->approvePayment(
+            (int) $tenant->id, (int) $payment->id, (int) $reviewer->id
+        );
+        $this->assertSame('approved', $approved->status);
+        $this->assertSame('entitlement_unknown', $approved->reconciliation_status);
+
+        $item = DB::table('finance_dividend_distribution_items')->where('id', $items[0]->id)->first();
+        $this->assertNull($item->eligible_share_quantity);
+        $this->assertNull($item->withholding_amount);
+        $this->assertNull($item->net_amount);
+    }
+
+    #[Test]
+    public function historical_adjustments_are_independently_approved_and_preserve_original_amounts(): void
+    {
+        [$tenant, $distribution, $maker, $reviewer, $approver, , $items] = $this->approvedHistoricalFixture();
+
+        $adjustment = $this->historical()->recordAdjustment(
+            (int) $tenant->id, (int) $distribution->id, (int) $items[1]->id, (int) $maker->id,
+            [
+                'gross_delta' => '-5.0000',
+                'withholding_delta' => '-0.7500',
+                'net_delta' => '-4.2500',
+                'reason' => 'Correct source register transcription',
+                'source_reference' => 'CORRECTION-APPROVAL-2016-01',
+                'evidence_reference' => 'SIGNED-BOARD-MINUTE-2016-01',
+            ],
+        );
+
+        $approved = $this->historical()->approveAdjustment(
+            (int) $tenant->id, (int) $adjustment->id, (int) $reviewer->id
+        );
+
+        $this->assertSame('approved', $approved->status);
+        $this->assertSame('40.0000', (string) $approved->before_gross_amount);
+        $this->assertSame('35.0000', (string) $approved->after_gross_amount);
+        $this->assertSame('6.0000', (string) $approved->before_withholding_amount);
+        $this->assertSame('5.2500', (string) $approved->after_withholding_amount);
+        $this->assertSame('34.0000', (string) $approved->before_net_amount);
+        $this->assertSame('29.7500', (string) $approved->after_net_amount);
+
+        $item = DB::table('finance_dividend_distribution_items')->where('id', $items[1]->id)->first();
+        $this->assertSame('40.0000', (string) $item->gross_amount);
+        $this->assertSame('40.0000', (string) $item->historical_original_gross_amount);
+        $this->assertSame('34.0000', (string) $item->net_amount);
+
+        $this->expectException(ValidationException::class);
+        $this->historical()->recordPayment(
+            (int) $tenant->id, (int) $distribution->id, (int) $items[1]->id, (int) $maker->id,
+            $this->paymentData('HIST-OVER-ADJUSTED-NET', '30.0000'),
+        );
+    }
+
+    #[Test]
+    public function maker_cannot_approve_own_historical_payment_or_adjustment_and_duplicate_payment_refs_are_rejected(): void
+    {
+        [$tenant, $distribution, $maker, $reviewer, , , $items] = $this->approvedHistoricalFixture();
+
+        $payment = $this->historical()->recordPayment(
+            (int) $tenant->id, (int) $distribution->id, (int) $items[1]->id, (int) $maker->id,
+            $this->paymentData('HIST-MAKER-CHECK', '5.0000'),
+        );
+
+        try {
+            $this->historical()->approvePayment((int) $tenant->id, (int) $payment->id, (int) $maker->id);
+            $this->fail('A historical payment maker must not approve their own record.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('payment', $exception->errors());
+        }
+
+        $this->expectException(ConflictHttpException::class);
+        $this->historical()->recordPayment(
+            (int) $tenant->id, (int) $distribution->id, (int) $items[1]->id, (int) $reviewer->id,
+            $this->paymentData('HIST-MAKER-CHECK', '1.0000'),
+        );
+    }
+
+    private function approvedHistoricalFixture(): array
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $entityId = (int) DB::table('legal_entities')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'code' => 'HIST-DIV-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Historical Dividend Test Entity',
+            'base_currency' => 'ETB',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $maker = User::factory()->create();
+        $reviewer = User::factory()->create();
+        $approver = User::factory()->create();
+        $shareholders = [];
+        for ($index = 1; $index <= 2; $index++) {
+            $shareholders[] = (int) DB::table('shareholders')->insertGetId([
+                'tenant_id' => $tenant->id,
+                'shareholder_number' => 'SH-HIST-'.bin2hex(random_bytes(4)),
+                'shareholder_type' => 'individual',
+                'first_name_en' => 'Historical '.$index,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $distribution = $this->distributionService()->create(
+            (int) $tenant->id,
+            (int) $maker->id,
+            [
+                'legal_entity_id' => $entityId,
+                'distribution_reference' => 'HIST-'.bin2hex(random_bytes(3)),
+                'financial_year' => '2016 E.C.',
+                'resolution_reference' => 'GA-HIST-2016',
+                'resolution_date' => today()->subYears(2)->subDays(20)->toDateString(),
+                'declared_on' => today()->subYears(2)->subDays(19)->toDateString(),
+                'record_date' => today()->subYears(2)->subDays(5)->toDateString(),
+                'payment_due_on' => today()->subYears(2)->toDateString(),
+                'currency' => 'ETB',
+                'declared_amount' => '100.0000',
+                'allocation_method' => 'pro_rata_shares',
+                'approved_balance_sheet_reference' => 'APPROVED-BS-HIST',
+                'distributable_profit_amount' => '200.0000',
+                'resolution_evidence_reference' => 'GA-EVIDENCE-HIST',
+                'payment_method' => 'bank_transfer',
+                'accounting_framework' => 'ifrs_sme',
+                'dividend_mode' => 'historical_manual',
+            ],
+        );
+
+        $this->distributionService()->certifyProfit((int) $tenant->id, (int) $distribution->id, (int) $reviewer->id);
+        $this->distributionService()->recordHistoricalEntitlements(
+            (int) $tenant->id,
+            (int) $distribution->id,
+            (int) $maker->id,
+            [
+                [
+                    'shareholder_id' => $shareholders[0],
+                    'gross_amount' => '60.0000',
+                    'source_reference' => 'HIST-SOURCE-UNKNOWN',
+                    'evidence_reference' => 'HIST-EVIDENCE-UNKNOWN',
+                ],
+                [
+                    'shareholder_id' => $shareholders[1],
+                    'gross_amount' => '40.0000',
+                    'withholding_amount' => '6.0000',
+                    'net_amount' => '34.0000',
+                    'source_reference' => 'HIST-SOURCE-KNOWN',
+                    'evidence_reference' => 'HIST-EVIDENCE-KNOWN',
+                ],
+            ],
+        );
+        $approved = $this->distributionService()->approveHistoricalEntitlements(
+            (int) $tenant->id, (int) $distribution->id, (int) $approver->id
+        );
+
+        return [$tenant, $approved, $maker, $reviewer, $approver, $shareholders, $approved->items->values()->all()];
+    }
+
+    private function paymentData(string $reference, string $amount): array
+    {
+        return [
+            'payment_reference' => $reference,
+            'source_reference' => 'APPROVED-VOUCHER-'.$reference,
+            'evidence_reference' => 'SCANNED-BANK-RECEIPT-'.$reference,
+            'paid_on' => today()->subYears(2)->toDateString(),
+            'amount' => $amount,
+            'payment_method' => 'bank_transfer',
+        ];
+    }
+
+    private function distributionService(): AnnualDividendDistributionService
+    {
+        $journals = new JournalEntryService(new JournalSourceReferenceResolverRegistry([]));
+        return new AnnualDividendDistributionService(new GovernancePenaltySettlementService($journals));
+    }
+
+    private function historical(): HistoricalDividendLifecycleService
+    {
+        return new HistoricalDividendLifecycleService();
+    }
+}
