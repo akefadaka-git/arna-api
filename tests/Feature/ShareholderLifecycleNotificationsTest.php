@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\Config;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Notifications\Models\PlatformNotification;
+use MaaleArna\Arna\Core\Tenancy\Middleware\TenantMembershipMiddleware;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
+use MaaleArna\Arna\Core\Tenancy\Services\RequestTenantResolver;
+use Tests\TestCase;
+
+final class ShareholderLifecycleNotificationsTest extends TestCase
+{
+    use DatabaseMigrations;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Config::set('arna.tenant.context_resolver', RequestTenantResolver::class);
+        Config::set('arna.tenant.isolation_enabled', true);
+        $this->app['router']->aliasMiddleware('tenant.membership', TenantMembershipMiddleware::class);
+    }
+
+    public function test_registration_notifies_permissioned_shareholder_governance_finance_and_admin_audiences(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $operator = User::factory()->create(['default_tenant_id' => $tenant->id]);
+        $operator->tenants()->attach($tenant->id, [
+            'status' => TenantMembership::STATUS_ACTIVE,
+            'joined_at' => now(),
+        ]);
+
+        foreach ([
+            'shareholder.create',
+            'shareholder.view',
+            'notifications.view',
+            'governance.member.view',
+            'finance.entity.view',
+            'user.list',
+        ] as $slug) {
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug],
+                [
+                    'name_am' => $slug,
+                    'name_en' => $slug,
+                    'description_am' => $slug,
+                    'description_en' => $slug,
+                    'category' => 'test',
+                    'scope' => 'tenant',
+                    'tenant_id' => $tenant->id,
+                    'is_active' => true,
+                    'is_system' => false,
+                ],
+            );
+
+            $operator->permissions()->syncWithoutDetaching([
+                $permission->id => ['assigned_at' => now()],
+            ]);
+        }
+
+        $response = $this->actingAs($operator, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson(route('api.shareholders.store'), [
+                'shareholder_type' => 'individual',
+                'first_name_am' => 'ሙከራ',
+                'father_name_am' => 'ተፈራ',
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.shareholder_number', 'SH-000001');
+
+        foreach (['shareholder', 'governance', 'finance', 'administration'] as $category) {
+            $this->assertDatabaseHas('platform_notifications', [
+                'tenant_id' => $tenant->id,
+                'user_id' => $operator->id,
+                'event_key' => 'shareholder.registered',
+                'category' => $category,
+            ]);
+        }
+
+        $this->assertSame(
+            4,
+            PlatformNotification::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('user_id', $operator->id)
+                ->where('event_key', 'shareholder.registered')
+                ->count(),
+        );
+    }
+
+    public function test_registration_does_not_notify_tenant_members_without_notification_permission(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $operator = User::factory()->create(['default_tenant_id' => $tenant->id]);
+        $observer = User::factory()->create(['default_tenant_id' => $tenant->id]);
+
+        foreach ([$operator, $observer] as $user) {
+            $user->tenants()->attach($tenant->id, [
+                'status' => TenantMembership::STATUS_ACTIVE,
+                'joined_at' => now(),
+            ]);
+        }
+
+        foreach (['shareholder.create', 'shareholder.view'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug],
+                [
+                    'name_am' => $slug,
+                    'name_en' => $slug,
+                    'description_am' => $slug,
+                    'description_en' => $slug,
+                    'category' => 'test',
+                    'scope' => 'tenant',
+                    'tenant_id' => $tenant->id,
+                    'is_active' => true,
+                    'is_system' => false,
+                ],
+            );
+            $operator->permissions()->syncWithoutDetaching([
+                $permission->id => ['assigned_at' => now()],
+            ]);
+        }
+
+        $this->actingAs($operator, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson(route('api.shareholders.store'), [
+                'shareholder_type' => 'individual',
+                'first_name_am' => 'ሙከራ',
+            ])->assertCreated();
+
+        $this->assertSame(
+            0,
+            PlatformNotification::query()->where('tenant_id', $tenant->id)->count(),
+            'A domain permission alone must not bypass the personal notification inbox permission.',
+        );
+    }
+}
