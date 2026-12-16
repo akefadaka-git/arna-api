@@ -987,7 +987,8 @@ final class GovernanceElectionCandidateService
     {
         $this->authorize($actor, $tenantId, 'governance.election.view');
         GovernanceElection::query()->forTenant($tenantId)->whereKey($electionId)->firstOrFail();
-        return GovernanceElectionCandidate::query()->forElection($tenantId, $electionId)
+        $canRecordReceipt = $this->canSelectNominator($tenantId, $electionId, $actor);
+        $candidates = GovernanceElectionCandidate::query()->forElection($tenantId, $electionId)
             ->select(['id', 'tenant_id', 'election_id', 'person_id', 'candidate_phone', 'candidate_address', 'education_level', 'work_experience', 'candidate_signature', 'candidate_signed_date', 'candidate_confirmed_at', 'status', 'consent_status', 'declarations', 'version', 'created_at'])
             ->with([
                 'person:id,public_id,first_name_am,father_name_am,grandfather_name_am,first_name_en,father_name_en,grandfather_name_en',
@@ -999,7 +1000,13 @@ final class GovernanceElectionCandidateService
                 'evidence:id,candidate_id,evidence_type,attached_at',
                 'decisions:id,candidate_id,outcome,rationale,rule_set_version,decided_at',
             ])
-            ->orderBy('id')->get()->all();
+            ->orderBy('id')->get();
+
+        foreach ($candidates as $candidate) {
+            $candidate->setAttribute('can_record_receipt', $canRecordReceipt);
+        }
+
+        return $candidates->all();
     }
 
     private function canUseNominationForm(int $tenantId, int $electionId, User $actor): bool
