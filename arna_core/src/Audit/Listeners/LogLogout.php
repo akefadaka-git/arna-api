@@ -56,20 +56,12 @@ final class LogLogout
         try {
             $user = $event->user;
 
-            // Defensive: the framework's Logout event contract types `$user`
-            // as `Authenticatable`, but we only persist an audit entry when
-            // it is a full ARNA User model. Anything else (unlikely in
-            // production) is skipped silently rather than raising a type
-            // error that would obscure the failure in the log.
+            // Audit only ARNA User instances; ignore other Authenticatable implementations.
             if (!$user instanceof User) {
                 return;
             }
 
-            // Resolve tenant context. The user's default tenant is the
-            // authoritative context for a logout, because logout is a
-            // user-scoped operation, not a request-scoped one. If the user
-            // has no default tenant, fall back to the request's resolved
-            // tenant, which may also be null.
+            // Prefer the user's default tenant; fall back to verified request context.
             $tenantId = $user->default_tenant_id;
             if ($tenantId === null && function_exists('arna_tenant_id')) {
                 $tenantId = arna_tenant_id();
@@ -96,9 +88,7 @@ final class LogLogout
                 requestId: $this->resolveRequestId(),
             );
         } catch (Throwable $e) {
-            // Audit failures must never surface to the client as anything
-            // other than the original logout success. Log and continue; do
-            // not re-throw.
+            // Audit failure must not change the successful logout response.
             Log::error('LogLogout listener failed', [
                 'error'   => $e->getMessage(),
                 'user_id' => $event->user?->getKey(),
@@ -106,20 +96,7 @@ final class LogLogout
         }
     }
 
-    /**
-     * Resolve the request ID for the current request, if available.
-     *
-     * Priority:
-     *   1. `X-Request-ID` header (set by upstream proxies / clients).
-     *   2. `X-Correlation-ID` header (alternative common name).
-     *   3. A freshly generated UUID v4.
-     *
-     * Mirrors the resolution order of `LogSuccessfulLogin` (A6),
-     * `LogFailedLogin` (A7b), and the canonical renderer in
-     * `bootstrap/app.php`.
-     *
-     * @return string
-     */
+    /** Resolve a request correlation ID from headers or generate a UUID. */
     private function resolveRequestId(): string
     {
         $request = request();
