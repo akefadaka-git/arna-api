@@ -75,41 +75,10 @@ final class LogAuthorizationFailureListener
         $this->securityEvents = $securityEvents;
     }
 
-    /**
-     * Handle the event.
-     *
-     * Flow:
-     *   1. Consult the audit flag. If the flag is off, return without
-     *      persisting. The event has already been dispatched by the
-     *      middleware — the middleware's own Log::warning() line and the
-     *      AuthorizationException still fire. Only the audit-trail copy is
-     *      suppressed. See the class docblock §"Revision history" for why
-     *      the gate lives here rather than in the service.
-     *   2. Compute severity, description, and the persistence payload.
-     *   3. Hand off to SecurityEventService::log(), which stores the row
-     *      and mirrors it to the application log.
-     *   4. Swallow any exception from the above so that a failure in the
-     *      audit path never breaks the HTTP request lifecycle.
-     *
-     * @param AuthorizationFailureEvent $event
-     *
-     * @return void
-     */
+    /** Persist the authorization-denial event when the audit listener is enabled. */
     public function handle(AuthorizationFailureEvent $event): void
     {
-        // ---------------------------------------------------------------------
-        // Audit-flag gate.
-        //
-        // When the flag is falsy, this listener does nothing. The
-        // AuthorizationFailureEvent was already dispatched by the
-        // middleware, so any other listener registered against the same
-        // event still runs unaffected. Only the persistence step is
-        // suppressed.
-        //
-        // Default of `true` ensures that a missing configuration key (or a
-        // configuration file that does not yet define the flag) does not
-        // silently disable the audit trail.
-        // ---------------------------------------------------------------------
+        // The audit flag gates this listener's persistence copy; default to enabled.
         if (!config('arna.features.audit_enabled', true)) {
             return;
         }
@@ -127,11 +96,7 @@ final class LogAuthorizationFailureListener
                 description: $description,
             );
         } catch (\Throwable $e) {
-            // The listener must never break the request lifecycle.
-            // If anything goes wrong here (unexpected type, DB issue, etc.),
-            // we log a diagnostic and continue. SecurityEventService::log()
-            // already has its own internal try/catch, but we add a second
-            // layer to be safe against programming errors above it.
+            // Logging failures must never interrupt the authorization response.
             Log::error('Failed to persist authorization failure security event', [
                 'error'      => $e->getMessage(),
                 'check_type' => $event->checkType,
@@ -172,27 +137,9 @@ final class LogAuthorizationFailureListener
     }
 
     /**
-     * Build the structured data payload stored in the `security_events.event_data`
-     * JSON column and passed to the log context.
-     *
-     * The `authorization` key contains the structured denial context; the
-     * top-level keys are consumed by SecurityEventService to populate the
-     * dedicated columns (`user_id`, `tenant_id`, `ip_address`, etc.).
-     *
-     * Both the top-level array and the nested `authorization` array are
-     * filtered through the same rule: drop any entry whose value is `null`
-     * or the empty string. This guarantees the persisted JSON contains only
-     * keys that carry meaningful values, matching the contract asserted by
-     * AuthorizationFailureEventTest — a denial for which `action` and
-     * `resource_type` are not applicable must not persist those keys at all
-     * (not persist them with a null value).
-     *
-     * The `occurred_at` key is always a non-empty string produced by
-     * `DateTimeInterface::format(DateTimeInterface::ATOM)` and therefore
-     * survives both filters unconditionally.
+     * Build the denial payload; omit null and empty-string values at both levels.
      *
      * @param AuthorizationFailureEvent $event
-     *
      * @return array<string, mixed>
      */
     private function buildEventData(AuthorizationFailureEvent $event): array
@@ -218,17 +165,7 @@ final class LogAuthorizationFailureListener
         );
     }
 
-    /**
-     * Build a human-readable description for the security event.
-     *
-     * The description intentionally avoids any sensitive value and stays
-     * stable across languages — localization is applied at display time,
-     * not at persistence time.
-     *
-     * @param AuthorizationFailureEvent $event
-     *
-     * @return string
-     */
+    /** Build a stable, non-sensitive event description for later localization. */
     private function buildDescription(AuthorizationFailureEvent $event): string
     {
         $parts = [$event->description()];
