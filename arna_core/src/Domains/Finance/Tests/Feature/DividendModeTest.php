@@ -142,6 +142,70 @@ final class DividendModeTest extends TestCase
     }
 
     #[Test]
+    public function automatic_per_share_ignores_share_class_weights_and_uses_actual_eligible_shares(): void
+    {
+        [$tenant, $entityId, $maker, $reviewer, $approver, $shareholders, $firstClassId] = $this->baseFixture(true);
+        $secondClassId = (int) DB::table('share_classes')->insertGetId([
+            'code' => 'DIVMODE2'.bin2hex(random_bytes(3)), 'name_en' => 'Second Dividend Mode Class',
+            'par_value' => '10000.0000', 'currency' => 'ETB', 'is_active' => true,
+            'is_treasury_eligible' => false, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $distribution = $this->service()->create((int) $tenant->id, (int) $maker->id, $this->distributionData(
+            $entityId, 'DIV-AUTO-UNWEIGHTED', '2020 E.C.', '100.0000', 'automatic_per_share'
+        ) + [
+            'dividend_per_share_amount' => '1.0000',
+            'dividend_per_share_evidence_reference' => 'GA-RATE-UNWEIGHTED',
+            'eligibility_date_evidence_reference' => 'GA-DATE-UNWEIGHTED',
+        ]);
+
+        foreach ([[$firstClassId, 20000], [$secondClassId, 5000]] as [$classId, $weightBps]) {
+            $weight = $this->service()->requestShareClassWeight(
+                (int) $tenant->id, (int) $distribution->id, (int) $classId,
+                (int) $maker->id, (int) $weightBps, 'GA-CLASS-WEIGHT-'.$classId
+            );
+            $this->service()->approveShareClassWeight(
+                (int) $tenant->id, (int) $distribution->id, (int) $weight->id, (int) $reviewer->id
+            );
+        }
+
+        foreach ([$firstClassId, $secondClassId] as $classId) {
+            $holdingId = (int) DB::table('share_holdings')->insertGetId([
+                'shareholder_id' => $shareholders[0], 'share_class_id' => $classId,
+                'current_quantity' => '50.0000', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('share_holding_entries')->insert([
+                'share_holding_id' => $holdingId, 'entry_type' => 'allocation',
+                'quantity' => '50.0000', 'balance_before' => '0.0000', 'balance_after' => '50.0000',
+                'reference_type' => 'DividendModeTest', 'reference_id' => (string) $holdingId,
+                'description' => 'Unweighted per-share calculation fixture',
+                'occurred_at' => today()->subDays(6)->startOfDay(), 'created_by' => $maker->id,
+                'reversed_entry_id' => null, 'created_at' => now(),
+            ]);
+        }
+
+        $this->service()->assessRecipientTax((int) $tenant->id, (int) $distribution->id, $shareholders[0], (int) $reviewer->id, [
+            'recipient_type' => 'individual', 'tax_residency' => 'resident',
+            'treatment' => 'statutory', 'withholding_rate_bps' => 1500,
+            'legal_basis' => 'Applicable statutory dividend withholding',
+            'effective_from' => '2025-08-07',
+        ]);
+        $this->service()->certifyProfit((int) $tenant->id, (int) $distribution->id, (int) $reviewer->id);
+        $this->service()->approveDividendPerShareRate((int) $tenant->id, (int) $distribution->id, (int) $reviewer->id);
+        $this->service()->approveEligibilityDate((int) $tenant->id, (int) $distribution->id, (int) $reviewer->id);
+
+        $calculated = $this->service()->snapshotAndCalculate(
+            (int) $tenant->id, (int) $distribution->id, (int) $maker->id
+        );
+        $item = $calculated->items->firstWhere('shareholder_id', $shareholders[0]);
+
+        $this->assertSame('100.0000', (string) $item->eligible_share_quantity);
+        $this->assertSame('100.0000', (string) $item->weighted_share_quantity);
+        $this->assertSame('100.0000', (string) $item->gross_amount);
+        $this->assertSame('100.0000', (string) $calculated->gross_total);
+    }
+
+    #[Test]
     public function automatic_mode_rejects_unapproved_rate_and_manual_mode_rejects_automatic_calculation(): void
     {
         [$tenant, $entityId, $maker, $reviewer, $approver, $shareholders] = $this->baseFixture();
