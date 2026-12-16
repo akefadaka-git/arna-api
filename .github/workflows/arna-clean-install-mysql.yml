@@ -61,7 +61,6 @@ on:
       - "tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php"
       - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php"
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionNominationConcurrencyTest.php"
-      - ".github/workflows/arna-a5-mysql-8.0.32-skipped-regressions.yml"
       - ".github/workflows/arna-a5-mysql-8.0.32-sharded.yml"
       - "arna_core/src/Domains/Organization/**"
       - "app/Http/Controllers/PersonController.php"
@@ -1010,6 +1009,7 @@ jobs:
           path: |
             clean-install-evidence.txt
             migration-status.txt
+            ${{ runner.temp }}/focused-boundary-mysql.xml
             arna-a4-synthetic-backup.sql
             arna-a4-backup-sha256.txt
             arna-a4-source-manifest.txt
