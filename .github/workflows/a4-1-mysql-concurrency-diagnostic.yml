@@ -97,11 +97,11 @@ jobs:
           import os, re
           source = Path("phpunit.xml").read_text()
           source, n1 = re.subn(
-              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
-              r'\\1mysql\\2', source, count=1
+              r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1mysql\\2', source, count=1
           )
           source, n2 = re.subn(
-              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
               lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2),
               source, count=1
           )
@@ -193,7 +193,7 @@ jobs:
                   lines.append(f"junit_status=invalid error={exc}")
           else:
               lines.append("junit_status=missing")
-          summary = "\\n".join(lines) + "\\n"
+          summary = "\n".join(lines) + "\n"
           (temp / "a4-1-org-concurrency-evidence.txt").write_text(summary)
           print(summary)
           if phases:
