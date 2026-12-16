@@ -480,7 +480,7 @@ final class GovernanceElectionCandidateService
         ?string $remarks,
         string $committeeHeadName,
         string $committeeSignature,
-        string $committeeSignedDate,
+        ?string $committeeSignedDate = null,
     ): object {
         if (!$this->canSelectNominator($tenantId, $electionId, $actor)) {
             throw new AuthorizationException('Election committee authority is required to update the committee receipt.');
