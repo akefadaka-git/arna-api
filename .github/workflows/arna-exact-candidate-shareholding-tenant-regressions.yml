@@ -1,0 +1,171 @@
+name: ARNA exact-candidate ShareHolding and tenant regressions
+on:
+  push:
+    branches: [a5/exact-candidate-shareholding-tenant-regression-20261216]
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/arna-exact-candidate-shareholding-tenant-regressions.yml"
+      - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php"
+      - "tests/Feature/TenantIsolationTest.php"
+permissions:
+  contents: read
+concurrency:
+  group: arna-exact-candidate-regressions-${ github.ref }
+  cancel-in-progress: false
+jobs:
+  mysql-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_exact_candidate_regressions
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "true"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      APP_URL: http://api.maalearna.test
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_exact_candidate_regressions
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: single
+      LOG_LEVEL: debug
+    steps:
+      - name: Check out immutable candidate source
+        uses: actions/checkout@v4
+        with:
+          ref: b319c27f3a995630c042acafbaddd094ac21e98d
+          path: candidate
+          persist-credentials: false
+      - name: Check out regression harness
+        uses: actions/checkout@v4
+        with:
+          ref: ${ github.sha }
+          path: harness
+          persist-credentials: false
+      - name: Assert exact candidate and record harness identity
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = "b319c27f3a995630c042acafbaddd094ac21e98d"
+          mkdir -p candidate/build
+          git -C candidate rev-parse HEAD | tee candidate/build/target-sha.txt
+          git -C harness rev-parse HEAD | tee candidate/build/harness-sha.txt
+          printf 'event=%s\nworkflow_sha=%s\n' "$GITHUB_EVENT_NAME" "$GITHUB_SHA" > candidate/build/workflow-context.txt
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pcntl, pdo, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          coverage: none
+      - name: Install candidate locked dependencies
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress
+          composer audit --locked
+      - name: Apply reviewed test-only overlays
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          install -D ../harness/arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php
+          install -D ../harness/tests/Feature/TenantIsolationTest.php tests/Feature/TenantIsolationTest.php
+          sha256sum arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php tests/Feature/TenantIsolationTest.php | tee build/test-overlay-sha256.txt
+          php -r 'exit(extension_loaded("pcntl") && extension_loaded("pdo_mysql") ? 0 : 1);'
+      - name: Assert disposable MySQL is 8.0.32
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          php -r '$p=new PDO("mysql:host=".getenv("DB_HOST").";port=".getenv("DB_PORT").";dbname=".getenv("DB_DATABASE"),getenv("DB_USERNAME"),getenv("DB_PASSWORD")); $v=(string)$p->query("SELECT VERSION()")->fetchColumn(); file_put_contents("build/mysql-server-version.txt",$v.PHP_EOL); if (!preg_match("/^8\\.0\\.32(?:[-.+]|$)/",$v)) exit(1); echo $v,PHP_EOL;'
+      - name: Generate MySQL PHPUnit configuration
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          tree = ET.parse("phpunit.xml")
+          values = {"DB_CONNECTION":"mysql","DB_HOST":"127.0.0.1","DB_PORT":"3306","DB_DATABASE":"arna_exact_candidate_regressions","DB_USERNAME":"root","DB_PASSWORD":"root"}
+          found = set()
+          for node in tree.getroot().iter("env"):
+              name = node.get("name")
+              if name in values:
+                  node.set("value", values[name]); node.set("force", "true"); found.add(name)
+          if found != set(values): raise SystemExit(f"Missing DB PHPUnit env declarations: {sorted(set(values)-found)}")
+          tree.write("phpunit.mysql.xml", encoding="utf-8", xml_declaration=True)
+          PY
+      - name: Run ShareHolding two-connection row-lock test
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force -vvv 2>&1 | tee build/shareholding-migrate.log
+          timeout --signal=TERM --kill-after=10s 180s vendor/bin/phpunit --configuration phpunit.mysql.xml arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php --filter='test_concurrent_entries_serialize_on_row_lock' --log-junit=build/shareholding-row-lock.junit.xml 2>&1 | tee build/shareholding-row-lock.log
+      - name: Run tenant subdomain HTTP feature test
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force -vvv 2>&1 | tee build/tenant-migrate.log
+          timeout --signal=TERM --kill-after=10s 120s vendor/bin/phpunit --configuration phpunit.mysql.xml tests/Feature/TenantIsolationTest.php --filter='tenant_context_resolved_from_subdomain' --log-junit=build/tenant-subdomain.junit.xml 2>&1 | tee build/tenant-subdomain.log
+      - name: Assert both exact identities executed with no skips
+        if: always()
+        working-directory: candidate
+        run: |
+          python3 - <<'PY'
+          import glob,json,sys,xml.etree.ElementTree as ET
+          expected={"MaaleArna.Arna.Core.Domains.Shareholder.Tests.Unit.ShareHoldingServiceTest::test_concurrent_entries_serialize_on_row_lock","Tests.Feature.TenantIsolationTest::tenant_context_resolved_from_subdomain"}
+          seen=set(); skipped=[]; failures=[]; errors=[]
+          for path in glob.glob("build/*.junit.xml"):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  name=f"{case.get('classname','')}::{case.get('name','')}"; seen.add(name)
+                  if case.find("skipped") is not None: skipped.append(name)
+                  if case.find("failure") is not None: failures.append(name)
+                  if case.find("error") is not None: errors.append(name)
+          report={"expected":sorted(expected),"seen":sorted(seen),"missing":sorted(expected-seen),"skipped":skipped,"failures":failures,"errors":errors}
+          open("build/identity-junit-audit.json","w").write(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,indent=2))
+          if seen != expected or skipped or failures or errors: sys.exit(1)
+          PY
+      - name: Capture MySQL server, lock, and Laravel diagnostics
+        if: always()
+        working-directory: candidate
+        run: |
+          mkdir -p build/diagnostics
+          docker ps -a --no-trunc > build/diagnostics/docker-state.txt 2>&1 || true
+          docker stats --no-stream > build/diagnostics/docker-stats.txt 2>&1 || true
+          CID="$(docker ps -aq --filter 'ancestor=mysql:8.0.32' | head -n1)"
+          if [ -n "$CID" ]; then
+            docker logs --timestamps "$CID" > build/diagnostics/mysql-container.log 2>&1 || true
+            docker inspect "$CID" > build/diagnostics/mysql-container-inspect.json 2>&1 || true
+          fi
+          mysqladmin --connect-timeout=3 -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" status > build/diagnostics/mysqladmin-status.txt 2>&1 || true
+          mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" -e "SHOW FULL PROCESSLIST; SHOW ENGINE INNODB STATUS\G; SHOW GLOBAL STATUS LIKE 'Threads_connected'; SHOW GLOBAL STATUS LIKE 'Aborted_connects';" > build/diagnostics/mysql-session-diagnostics.txt 2>&1 || true
+          mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" -e "SELECT * FROM performance_schema.data_lock_waits\G" > build/diagnostics/mysql-data-lock-waits.txt 2>&1 || true
+          mysql -h "$DB_HOST" -P "$DB_PORT" -u"$DB_USERNAME" -p"$DB_PASSWORD" -e "SELECT * FROM information_schema.innodb_trx\G" > build/diagnostics/mysql-innodb-transactions.txt 2>&1 || true
+          cp storage/logs/laravel.log build/diagnostics/laravel.log 2>/dev/null || true
+          php artisan migrate:status > build/diagnostics/migration-status.txt 2>&1 || true
+          git rev-parse HEAD > build/diagnostics/post-test-candidate-head.txt
+          test "$(cat build/diagnostics/post-test-candidate-head.txt)" = "b319c27f3a995630c042acafbaddd094ac21e98d"
+      - name: Upload complete regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-exact-candidate-mysql-regressions-${ github.run_id }
+          path: |
+            candidate/build/
+            candidate/storage/logs/laravel.log
+            candidate/phpunit.mysql.xml
+          if-no-files-found: warn
+          retention-days: 30
