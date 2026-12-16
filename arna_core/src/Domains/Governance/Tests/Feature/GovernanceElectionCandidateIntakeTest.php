@@ -1200,4 +1200,48 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertSame('received', $confirmed->committee_status);
     }
 
+    public function test_form02_reconciles_legacy_auto_received_nomination_as_pending_until_committee_action(): void
+    {
+        $nominator = $this->makeUser('form02-legacy-nominator');
+        $nominatorPerson = $this->makePerson($nominator);
+        $shareholderId = $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+        $candidatePerson = $this->makePerson($this->makeUser('form02-legacy-candidate'));
+        $service = app(GovernanceElectionCandidateService::class);
+        $submission = $service->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $this->manager,
+            (int) $candidatePerson->id, 'form02-legacy-auto-001', null, $shareholderId,
+        );
+
+        $legacyReceivedAt = '2026-01-01 00:00:00';
+        DB::table('governance_election_nomination_submissions')->where('id', $submission->id)->update([
+            'committee_status' => 'received',
+            'committee_received_at' => $legacyReceivedAt,
+            'committee_received_by_user_id' => $this->manager->id,
+            'committee_received_by_name' => 'Legacy automatic receipt',
+        ]);
+
+        $retry = $service->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $this->manager,
+            (int) $candidatePerson->id, 'form02-legacy-auto-001', null, $shareholderId,
+        );
+        $this->assertSame('pending_receipt', $retry->committee_status);
+        $this->assertNull($retry->committee_received_at);
+
+        $rows = $service->listCandidates((int) $this->tenant->id, $this->electionId, $this->manager);
+        $candidate = collect($rows)->firstWhere('id', (int) $submission->candidate_id);
+        $nomination = $candidate->nominations->first();
+        $this->assertSame('pending_receipt', $nomination->committee_status);
+        $this->assertNull($nomination->committee_received_at);
+        $this->assertNull($nomination->committee_received_by_name);
+
+        $recorded = $service->updateNominationCommitteeStatus(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->id,
+            $this->manager, 'received', null, 'Committee Chair', 'Committee Chair',
+            now('Africa/Addis_Ababa')->toDateString(),
+        );
+        $this->assertSame('received', $recorded->committee_status);
+        $this->assertNotSame($legacyReceivedAt, (string) $recorded->committee_received_at);
+        $this->assertSame((int) $this->manager->id, (int) $recorded->committee_received_by_user_id);
+    }
+
 }
