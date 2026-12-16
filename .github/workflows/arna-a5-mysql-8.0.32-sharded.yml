@@ -29,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-a5-mysql-sharded-${{ github.event.pull_request.number || github.workflow }}
+  group: arna-a5-mysql-sharded-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
