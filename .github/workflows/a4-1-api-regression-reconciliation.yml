@@ -448,7 +448,7 @@ jobs:
               )
               echo "feature_test_file_count=${#files[@]}"
               test "${#files[@]}" -gt 0 || return 2
-              timeout --signal=TERM --kill-after=20s 65m \
+              timeout --signal=TERM --kill-after=20s "${A4_TEST_TIMEOUT_MINUTES}m" \
                 vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1-shard.xml" \
                   --debug --display-errors \
                   --exclude-group=isolated-shareholder-migration \
@@ -457,7 +457,7 @@ jobs:
                   --log-junit="$RUNNER_TEMP/a4-1-$A4_SHARD.xml" \
                   "${files[@]}"
             else
-              timeout --signal=TERM --kill-after=20s 65m \
+              timeout --signal=TERM --kill-after=20s "${A4_TEST_TIMEOUT_MINUTES}m" \
                 vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1-shard.xml" \
                   --debug --display-errors \
                   --exclude-group=isolated-shareholder-migration \
