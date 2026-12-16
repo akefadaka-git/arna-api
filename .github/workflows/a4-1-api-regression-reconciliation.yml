@@ -494,10 +494,12 @@ jobs:
       - name: Validate JUnit and report skipped and slow tests
         if: always()
         shell: bash
+        env:
+          ARNA_TEST_DIAGNOSTIC_LOG: ${{ runner.temp }}/a4-1-${{ matrix.shard }}-phases.jsonl
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import os, xml.etree.ElementTree as ET
+          import os, json, xml.etree.ElementTree as ET
           temp = Path(os.environ["RUNNER_TEMP"])
           report = temp / f"a4-1-{os.environ['A4_SHARD']}.xml"
           lines = [
