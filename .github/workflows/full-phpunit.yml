@@ -149,7 +149,6 @@ jobs:
           name: arna-full-phpunit-${{ env.TARGET_SHA }}
           path: |
             storage/logs/phpunit-junit.xml
-            storage/logs/affected-*.xml
             .phpunit.cache/
           if-no-files-found: warn
           retention-days: 14
