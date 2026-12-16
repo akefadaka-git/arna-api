@@ -5,6 +5,14 @@ on:
     branches:
       - a5/production-readiness-hardening-20261215
       - a5/governance-mysql-regression-remediation-20261216
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/arna-a5-mysql-8.0.32-skipped-regressions.yml"
+      - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionNominationConcurrencyTest.php"
+      - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
 
 permissions:
   contents: read
