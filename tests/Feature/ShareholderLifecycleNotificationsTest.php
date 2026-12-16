@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Config;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -32,6 +33,8 @@ final class ShareholderLifecycleNotificationsTest extends TestCase
 
     public function test_registration_notifies_permissioned_shareholder_governance_finance_and_admin_audiences(): void
     {
+        $this->assertArrayHasKey('shareholder:retry-notification-deliveries', Artisan::all());
+
         $tenant = Tenant::factory()->create();
         $operator = User::factory()->create(['default_tenant_id' => $tenant->id]);
         $operator->tenants()->attach($tenant->id, [
