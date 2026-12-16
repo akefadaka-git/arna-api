@@ -218,15 +218,20 @@ final class LoginIdentifierResolverTest extends TestCase
             'tenant_id', 'wallet_id', 'account_number', 'is_active', 'deleted_at',
         ]));
 
-        $schema = Schema::partialMock();
-        $schema->shouldReceive('hasColumn')
-            ->twice()
-            ->with('employees', 'deleted_at')
-            ->andReturn(false);
-        $schema->shouldReceive('hasColumns')
-            ->twice()
-            ->with('wallets', ['id', 'tenant_id', 'shareholder_id', 'is_active'])
-            ->andReturn(false);
+        // Mock the Schema facade methods used by the resolver without
+        // partially mocking the live schema builder (which requires a
+        // database connection and can become detached under Mockery).
+        Schema::shouldReceive('hasTable')->andReturn(true);
+        Schema::shouldReceive('hasColumns')
+            ->andReturnUsing(
+                static fn (string $table, array $columns): bool => $table !== 'wallets'
+            );
+        Schema::shouldReceive('hasColumn')
+            ->andReturnUsing(
+                static fn (string $table, string $column): bool => ! (
+                    $table === 'employees' && $column === 'deleted_at'
+                )
+            );
 
         $this->assertNull($this->resolver->resolve('EMP-000001', $this->tenant->id));
         $this->assertNull($this->resolver->resolve('WAL-000001', $this->tenant->id));
