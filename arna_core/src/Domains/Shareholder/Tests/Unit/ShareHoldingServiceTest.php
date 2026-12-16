@@ -6,6 +6,7 @@ namespace MaaleArna\Arna\Core\Domains\Shareholder\Tests\Unit;
 
 use Tests\Support\DatabaseMigrationsWithoutRollback;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Shareholder\Enums\HoldingDirection;
@@ -671,15 +672,83 @@ final class ShareHoldingServiceTest extends TestCase
         $holding = $this->service->findOrCreateHolding($this->shareholder, $this->shareClass);
         $this->service->recordEntry($holding, HoldingDirection::In, 100, 'subscription');
 
-        // Under MySQL, the service uses SELECT ... FOR UPDATE inside the
-        // transaction. A parallel connection would block on the row until
-        // the first transaction committed. Exercising this in a single
-        // PHPUnit process requires spawning a second connection, which
-        // is beyond the scope of this unit suite. The feature test suite
-        // (2A.47) exercises the same scenario through HTTP.
-        $this->markTestSkipped(
-            'Concurrency simulation requires a separate process or connection. '
-            . 'Covered by the feature suite at 2A.47.'
-        );
+        $this->assertSame('mysql', DB::connection()->getDriverName(), 'This row-lock test must execute on MySQL.');
+        $this->assertTrue(function_exists('proc_open'), 'A separate PHP process is required to prove row-lock contention.');
+
+        $holding = $this->service->findOrCreateHolding($this->shareholder, $this->shareClass);
+        $this->service->recordEntry($holding, HoldingDirection::In, 100, 'subscription');
+
+        $connection = DB::connection();
+        $connection->beginTransaction();
+        $marker = tempnam(sys_get_temp_dir(), 'arna-shareholding-start-');
+        $process = null;
+        $pipes = [];
+        try {
+            $locked = ShareHolding::query()->whereKey($holding->id)->lockForUpdate()->firstOrFail();
+            $this->assertSame('100.0000', (string) $locked->current_quantity);
+
+            $script = <<<'PHP'
+            require getcwd().'/vendor/autoload.php';
+            $app = require getcwd().'/bootstrap/app.php';
+            $kernel = $app->make(\\Illuminate\\Contracts\\Console\\Kernel::class);
+            $kernel->bootstrap();
+            \\Illuminate\\Support\\Facades\\DB::purge('mysql');
+            file_put_contents($argv[1], 'started');
+            $holding = \\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Models\\ShareHolding::query()->findOrFail((int) $argv[2]);
+            $service = new \\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Services\\ShareHoldingService(
+                new \\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Services\\ShareClassService()
+            );
+            $entry = $service->recordEntry($holding, \\MaaleArna\\Arna\\Core\\Domains\\Shareholder\\Enums\\HoldingDirection::In, 25, 'transfer_in');
+            echo json_encode(['entry_id' => $entry->id, 'before' => (string) $entry->balance_before, 'after' => (string) $entry->balance_after], JSON_THROW_ON_ERROR);
+            PHP;
+            $process = proc_open(
+                [PHP_BINARY, '-r', $script, $marker, (string) $holding->id],
+                [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes,
+                base_path(),
+                getenv()
+            );
+            $this->assertIsResource($process, 'Could not start independent ShareHolding writer.');
+            fclose($pipes[0]);
+            $deadline = microtime(true) + 10;
+            while (!is_file($marker) && microtime(true) < $deadline) {
+                usleep(10000);
+            }
+            $this->assertFileExists($marker, 'Independent writer did not reach its pre-lock marker.');
+            usleep(300000);
+            $this->assertTrue(proc_get_status($process)['running'], 'Independent writer completed while the parent held SELECT FOR UPDATE.');
+
+            $first = $this->service->recordEntry($holding->fresh(), HoldingDirection::In, 10, 'transfer_in');
+            $this->assertSame('100.0000', (string) $first->balance_before);
+            $this->assertSame('110.0000', (string) $first->balance_after);
+            $connection->commit();
+
+            $stdout = stream_get_contents($pipes[1]);
+            $stderr = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $exit = proc_close($process);
+            $process = null;
+            $this->assertSame(0, $exit, 'Independent writer failed: '.$stderr.' '.$stdout);
+            $result = json_decode($stdout, true, 512, JSON_THROW_ON_ERROR);
+            $this->assertSame('110.0000', $result['before']);
+            $this->assertSame('135.0000', $result['after']);
+
+            $holding->refresh();
+            $this->assertSame('135.0000', $holding->current_quantity);
+            $entries = ShareHoldingEntry::query()->where('share_holding_id', $holding->id)->orderBy('id')->get();
+            $this->assertCount(3, $entries);
+            $this->assertSame(['100.0000', '110.0000', '135.0000'], $entries->pluck('balance_after')->map(fn ($v) => (string) $v)->all());
+            $this->assertSame(['0.0000', '100.0000', '110.0000'], $entries->pluck('balance_before')->map(fn ($v) => (string) $v)->all());
+            $this->assertTrue($entries->every(fn (ShareHoldingEntry $entry): bool => $entry->satisfiesBalanceInvariant()));
+        } finally {
+            if ($connection->transactionLevel() > 0) $connection->rollBack();
+            if (is_resource($process)) {
+                proc_terminate($process);
+                foreach ($pipes as $pipe) if (is_resource($pipe)) fclose($pipe);
+                proc_close($process);
+            }
+            if (is_file($marker)) @unlink($marker);
+        }
     }
 }
