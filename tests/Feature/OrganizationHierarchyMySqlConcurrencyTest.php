@@ -27,6 +27,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             $this->markTestSkipped('Requires the dedicated MySQL concurrency workflow, curl, and pcntl.');
         }
 
+        $this->diagnostic('fixture_setup_started');
         $suffix = bin2hex(random_bytes(5));
         $tenant = Tenant::query()->create([
             'name_am' => 'የድርጅት ተያያዥነት ሙከራ',
@@ -78,6 +79,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             'assigned_by' => $actor->getKey(),
         ]);
         $token = $actor->createToken('organization-hierarchy-concurrency')->plainTextToken;
+        $this->diagnostic('fixtures_ready', ['tenant_id' => $tenant->getKey()]);
 
         // A is the company root. B is a division and C is a branch under A.
         // Worker one changes B from division to branch. Worker two moves C
@@ -162,6 +164,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             ."require ".var_export(public_path('index.php'), true).";\n";
         file_put_contents($routerPath, $routerScript);
 
+        $this->diagnostic('http_server_starting', ['port' => $port]);
         $server = proc_open(
             [PHP_BINARY, '-d', 'variables_order=EGPCS', '-S', '127.0.0.1:'.$port, '-t', public_path(), $routerPath],
             $descriptors,
@@ -188,8 +191,11 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         }
 
         try {
+            $this->diagnostic('http_server_wait_started');
             $this->waitForHttpServer($port, $logPath);
+            $this->diagnostic('http_server_ready');
             DB::disconnect();
+            $this->diagnostic('parent_db_disconnected');
             $children = [];
 
             foreach ([0, 1] as $index) {
@@ -199,6 +205,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 }
 
                 if ($pid === 0) {
+                    $this->diagnostic('worker_started', ['worker' => $index]);
                     DB::purge();
                     $deadline = microtime(true) + 10;
                     while (! file_exists($release) && microtime(true) < $deadline) {
@@ -215,8 +222,10 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                         ? ['unit_type' => 'branch', 'reason' => 'Concurrent type change regression']
                         : ['parent_id' => $divisionId, 'reason' => 'Concurrent reparent regression'];
                     try {
+                        $this->diagnostic('worker_request_started', ['worker' => $index, 'request_id' => $requestId]);
                         $result = $this->sendUpdate($port, $token, (int) $tenant->getKey(), $targetId, $payload, $requestId);
                         file_put_contents($resultPaths[$index], json_encode($result, JSON_THROW_ON_ERROR));
+                        $this->diagnostic('worker_request_completed', ['worker' => $index, 'status' => $result['status']]);
                         exit(0);
                     } catch (\Throwable $exception) {
                         file_put_contents($resultPaths[$index], json_encode([
@@ -236,11 +245,14 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             // Both independent OS processes are released together. Each HTTP
             // request reaches a separate PHP built-in-server worker and uses a
             // fresh database connection, so this exercises the real controller.
+            $this->diagnostic('workers_released', ['pids' => $children]);
             file_put_contents($release, 'go');
             $exitCodes = [];
             foreach ($children as $pid) {
+                $this->diagnostic('waiting_for_worker', ['pid' => $pid]);
                 pcntl_waitpid($pid, $status);
                 $exitCodes[] = pcntl_wifexited($status) ? pcntl_wexitstatus($status) : 99;
+                $this->diagnostic('worker_reaped', ['pid' => $pid, 'exit_code' => end($exitCodes)]);
             }
             $outcomes = array_map(
                 static function (string $resultPath): array|string {
@@ -274,6 +286,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                     true,
                 ),
             ));
+            $this->diagnostic('worker_results_collected', ['exit_codes' => $exitCodes, 'statuses' => $statuses]);
             $diagnostics = 'Parent logging channel: '.json_encode($parentLogChannel)
                 .' HTTP outcomes (complete response bodies and request IDs): '.json_encode($outcomes, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
                 .' Raw child prepend probe log: '.$rawDriverLog
@@ -289,6 +302,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 'child_worker_database_drivers' => $driverRecords,
             ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR).PHP_EOL);
 
+            $this->diagnostic('concurrency_evidence_emitted');
             foreach ($outcomes as $outcome) {
                 if (is_array($outcome) && (int) ($outcome['status'] ?? 0) >= 500) {
                     $this->assertStringContainsString(
@@ -309,8 +323,11 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             $this->assertCount(1, array_filter($statuses, static fn (string $value): bool => $value === '200'), $diagnostics);
             $this->assertCount(1, array_filter($statuses, static fn (string $value): bool => $value === '409'), 'Exactly one incompatible concurrent mutation must be rejected. '.$diagnostics);
 
+            $this->diagnostic('post_request_state_read_started');
             $division = OrganizationUnit::query()->findOrFail($divisionId);
+            $this->diagnostic('division_state_read_completed');
             $branch = OrganizationUnit::query()->findOrFail($branchId);
+            $this->diagnostic('branch_state_read_completed');
             if ((int) $branch->parent_id === (int) $division->getKey()) {
                 $this->assertSame('division', $division->unit_type, 'A branch cannot remain beneath a parent changed to branch.');
             } else {
@@ -318,6 +335,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 $this->assertSame($companyId, (int) $branch->parent_id, 'Rejected reparenting must leave the branch under the company.');
             }
 
+            $this->diagnostic('final_invariant_query_started');
             $this->assertSame(0, DB::table('organization_units as child')
                 ->join('organization_units as parent', 'parent.id', '=', 'child.parent_id')
                 ->where('child.tenant_id', $tenant->getKey())
@@ -325,12 +343,19 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 ->where('parent.id', $divisionId)
                 ->where('parent.unit_type', 'branch')
                 ->count(), 'A branch must never remain beneath a parent concurrently changed to branch.');
+            $this->diagnostic('final_invariant_query_completed');
         } finally {
+            $this->diagnostic('finally_started');
             if (is_resource($server)) {
+                $this->diagnostic('server_terminate_started');
                 proc_terminate($server);
+                $this->diagnostic('server_proc_close_started');
                 proc_close($server);
+                $this->diagnostic('server_proc_close_completed');
             }
+            $this->diagnostic('parent_db_purge_started');
             DB::purge();
+            $this->diagnostic('parent_db_purge_completed');
             // Audit events are intentionally append-only and reference the
             // tenant with RESTRICT; this disposable CI test leaves its uniquely
             // named fixture intact rather than bypassing audit immutability.
@@ -342,7 +367,24 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             @unlink($driverProbePath);
             @unlink($driverLogPath);
             @unlink($routerPath);
+            $this->diagnostic('cleanup_completed');
         }
+    }
+
+    private function diagnostic(string $phase, array $context = []): void
+    {
+        $path = getenv('ARNA_TEST_DIAGNOSTIC_LOG');
+        if (! is_string($path) || $path === '') {
+            return;
+        }
+
+        $record = [
+            'timestamp_utc' => gmdate('c'),
+            'pid' => getmypid(),
+            'phase' => $phase,
+            'context' => $context,
+        ];
+        file_put_contents($path, json_encode($record, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR).PHP_EOL, FILE_APPEND | LOCK_EX);
     }
 
     private function insertUnit(int $tenantId, ?int $parentId, string $code, string $type, int $actorId): int
