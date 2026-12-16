@@ -289,11 +289,12 @@ final class ShareholderServiceProvider extends ServiceProvider
     {
         $this->loadDomainTranslations();
         $this->registerPolicies();
-        $this->registerEventListeners();
 
         if (!$this->isDomainEnabled()) {
             return;
         }
+
+        $this->registerEventListeners();
 
         if ($this->app->runningInConsole()) {
             $this->commands([RetryShareholderNotificationDeliveries::class]);
