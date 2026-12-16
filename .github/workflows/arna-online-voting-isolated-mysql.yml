@@ -5,7 +5,7 @@ name: ARNA isolated online voting MySQL lifecycle
 
 on:
   push:
-    branches: [a3/online-voting-isolated, a3/board-election-current-main-integration]
+    branches: [main]
     paths:
       - "arna_core/src/Domains/Governance/Tests/Database/Migrations/2026_12_05_100000_create_governance_online_voting_test_tables.php"
       - "arna_core/src/Domains/Governance/Services/GovernanceOnlineVotingTestService.php"
