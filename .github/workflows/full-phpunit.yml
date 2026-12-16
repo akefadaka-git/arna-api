@@ -130,7 +130,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p storage/logs
-          vendor/bin/phpunit --log-junit storage/logs/phpunit-junit.xml
+          vendor/bin/phpunit --display-skipped --log-junit storage/logs/phpunit-junit.xml 2>&1 | tee storage/logs/phpunit-console.log
 
       - name: Validate complete PHPUnit JUnit evidence and publish skips
         if: always()
@@ -139,7 +139,9 @@ jobs:
           set -euo pipefail
           test -s storage/logs/phpunit-junit.xml
           python3 - <<'PY'
+          import re
           import xml.etree.ElementTree as ET
+          from pathlib import Path
 
           root = ET.parse("storage/logs/phpunit-junit.xml").getroot()
           cases = list(root.iter("testcase"))
@@ -151,25 +153,62 @@ jobs:
               for item in case.findall("skipped")
           ]
 
+          console_lines = Path("storage/logs/phpunit-console.log").read_text(
+              encoding="utf-8", errors="replace"
+          ).splitlines()
+          console_reasons = {}
+          for index, line in enumerate(console_lines):
+              match = re.match(r"^\\s*\\d+\\)\\s+(.+::\\S+)\\s*$", line)
+              if not match:
+                  continue
+              identity = match.group(1).strip()
+              details = []
+              for following in console_lines[index + 1:]:
+                  candidate = following.strip()
+                  if (
+                      not candidate
+                      or re.match(r"^\\d+\\)\\s+", candidate)
+                      or candidate.startswith(("There was ", "There were ", "OK", "FAILURES!", "ERRORS!", "Tests:"))
+                  ):
+                      break
+                  details.append(candidate)
+              if details:
+                  console_reasons[identity] = " ".join(details)
+
           print(
               "PHPUNIT_EVIDENCE "
               f"cases={len(cases)} failures={len(failures)} "
               f"errors={len(errors)} skipped={len(skipped)}"
           )
 
+          missing_reasons = []
           for case, item in skipped:
               classname = case.attrib.get("classname", "<unknown-class>")
               name = case.attrib.get("name", "<unknown-test>")
+              identity = f"{classname}::{name}"
               reason = item.attrib.get("message", "").strip()
               detail = (item.text or "").strip()
               if detail:
                   reason = f"{reason}: {detail}" if reason else detail
               if not reason:
-                  reason = "No skip reason was emitted in the JUnit report."
+                  reason = console_reasons.get(identity, "")
+              if not reason:
+                  matches = [
+                      value for key, value in console_reasons.items()
+                      if key.endswith(f"::{name}") and (
+                          key.startswith(classname + "::")
+                          or classname.endswith(key.split("::", 1)[0])
+                      )
+                  ]
+                  if len(matches) == 1:
+                      reason = matches[0]
               reason = " ".join(reason.split())
-              print(f"PHPUNIT_SKIPPED {classname}::{name} | reason: {reason}")
+              if not reason:
+                  missing_reasons.append(identity)
+                  reason = "MISSING: PHPUnit supplied no skip reason in JUnit or console output."
+              print(f"PHPUNIT_SKIPPED {identity} | reason: {reason}")
 
-          if not cases or failures or errors:
+          if not cases or failures or errors or missing_reasons:
               failure_names = [
                   f"{case.attrib.get('classname', '?')}::{case.attrib.get('name', '?')}"
                   for case in failures
@@ -180,12 +219,13 @@ jobs:
               ]
               raise SystemExit(
                   "Invalid PHPUnit evidence: "
-                  f"cases={len(cases)} failures={failure_names} errors={error_names}"
+                  f"cases={len(cases)} failures={failure_names} "
+                  f"errors={error_names} missing_skip_reasons={missing_reasons}"
               )
 
           print(
               f"PHPUNIT_EVIDENCE_PASS cases={len(cases)} "
-              f"failures=0 errors=0 skipped={len(skipped)}"
+              f"failures=0 errors=0 skipped={len(skipped)} reasons=complete"
           )
           PY
 
@@ -196,6 +236,7 @@ jobs:
           name: arna-full-phpunit-${{ env.TARGET_SHA }}
           path: |
             storage/logs/phpunit-junit.xml
+            storage/logs/phpunit-console.log
             .phpunit.cache/
           if-no-files-found: warn
           retention-days: 14
