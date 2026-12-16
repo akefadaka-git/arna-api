@@ -45,12 +45,18 @@ final class ShareholderUserLinkController extends Controller
             ? (int) $validated['for_shareholder']
             : null;
 
+        $currentShareholder = null;
         if ($forShareholderId !== null) {
-            Shareholder::query()
+            $currentShareholder = Shareholder::query()
                 ->where('tenant_id', $tenantId)
                 ->whereKey($forShareholderId)
                 ->firstOrFail();
         }
+
+        $currentLinkedIds = array_values(array_filter([
+            $currentShareholder?->user_id === null ? null : (int) $currentShareholder->user_id,
+            $currentShareholder?->representative_user_id === null ? null : (int) $currentShareholder->representative_user_id,
+        ]));
 
         $alreadyLinked = Shareholder::query()
             ->where('tenant_id', $tenantId)
@@ -95,10 +101,25 @@ final class ShareholderUserLinkController extends Controller
             ->orderBy('id')
             ->paginate((int) ($validated['per_page'] ?? 20));
 
+        $directory = $users->getCollection();
+        if ($currentLinkedIds !== []) {
+            $currentLinkedUsers = User::query()
+                ->whereIn('id', $currentLinkedIds)
+                ->where('is_active', true)
+                ->whereHas('memberships', static function ($query) use ($tenantId): void {
+                    $query->where('tenant_id', $tenantId)
+                        ->where('status', TenantMembership::STATUS_ACTIVE);
+                })
+                ->get();
+            $directory = $directory->concat($currentLinkedUsers)->unique('id')->values();
+        }
+
+        $total = max($users->total(), $directory->count());
+
         return response()->json([
             'success' => true,
             'data' => [
-                'items' => $users->getCollection()->map(static fn (User $user): array => [
+                'items' => $directory->map(static fn (User $user): array => [
                     'id' => (int) $user->getKey(),
                     'display_name' => (string) $user->display_name,
                     'email' => (string) $user->email,
@@ -108,8 +129,8 @@ final class ShareholderUserLinkController extends Controller
             'meta' => [
                 'current_page' => $users->currentPage(),
                 'per_page' => $users->perPage(),
-                'total' => $users->total(),
-                'last_page' => $users->lastPage(),
+                'total' => $total,
+                'last_page' => (int) ceil($total / max(1, $users->perPage())),
             ],
         ]);
     }
