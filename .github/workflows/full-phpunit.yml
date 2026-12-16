@@ -21,6 +21,7 @@ on:
       - "phpunit.xml"
       - ".github/workflows/arna-d08-task-management.yml"
       - ".github/workflows/full-phpunit.yml"
+      - ".github/workflows/arna-a5-mysql-8.0.32-sharded.yml"
   push:
     branches:
       - main
