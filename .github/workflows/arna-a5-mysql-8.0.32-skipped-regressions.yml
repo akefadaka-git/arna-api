@@ -51,6 +51,8 @@ jobs:
       ARNA_MYSQL_DATABASE: arna_a5_mysql_skip_tests
       ARNA_MYSQL_USERNAME: root
       ARNA_MYSQL_PASSWORD: root
+      ONLINE_VOTE_MYSQL_TEST: 'true'
+      ONLINE_VOTE_MYSQL_DATABASE: arna_a5_mysql_skip_tests
     steps:
       - name: Check out exact pushed SHA
         uses: actions/checkout@v4
