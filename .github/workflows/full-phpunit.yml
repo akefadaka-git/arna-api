@@ -158,7 +158,7 @@ jobs:
           ).splitlines()
           console_reasons = {}
           for index, line in enumerate(console_lines):
-              match = re.match(r"^\\s*\\d+\\)\\s+(.+::\\S+)\\s*$", line)
+              match = re.match(r"^\s*\d+\)\s+(.+::\S+)\s*$", line)
               if not match:
                   continue
               identity = match.group(1).strip()
@@ -167,7 +167,7 @@ jobs:
                   candidate = following.strip()
                   if (
                       not candidate
-                      or re.match(r"^\\d+\\)\\s+", candidate)
+                      or re.match(r"^\d+\)\s+", candidate)
                       or candidate.startswith(("There was ", "There were ", "OK", "FAILURES!", "ERRORS!", "Tests:"))
                   ):
                       break
