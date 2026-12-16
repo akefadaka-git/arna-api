@@ -137,6 +137,7 @@ jobs:
             "arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php"
             "arna_core/src/Domains/Finance/Tests/Feature/FinanceOpeningBalanceIntegrityTest.php"
             "arna_core/src/Domains/Shareholder/Tests/Feature/ShareholderRegistryTest.php"
+            "tests/Feature/ShareholderLifecycleNotificationsTest.php"
             "arna_core/src/Domains/Loan/Tests/Feature/LoanApprovalTest.php"
             "arna_core/src/Domains/Loan/Tests/Feature/LoanDisbursementTest.php"
             "arna_core/src/Domains/Wallet/Tests/Feature/AllocationTest.php"
