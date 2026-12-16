@@ -22,11 +22,7 @@ use MaaleArna\Arna\Core\Auth\Services\AdaptiveStepUpService;
 use MaaleArna\Arna\Core\Exceptions\AuthenticationException;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 
-/**
- * Handles authentication, registration, password reset and token lifecycle.
- * Login identifiers are resolved tenant-safely; password-reset responses stay
- * neutral to prevent account enumeration. Sensitive values are never logged.
- */
+/** Tenant-safe authentication, recovery, MFA, device-session, and token endpoints. */
 final class AuthController extends Controller
 {
     private const SSO_COOKIE_NAME = 'arna_sso_token';
@@ -205,11 +201,7 @@ final class AuthController extends Controller
         return $mobileSession !== null ? $response : $this->withSsoTokenCookie($response, $request, $result['token']);
     }
 
-    /**
-     * Request an OTP for returning-user login. The response is deliberately
-     * indistinguishable for unknown, inactive, first-login, or undeliverable
-     * accounts to prevent account enumeration.
-     */
+    /** Request a login OTP with an account-enumeration-neutral response. */
     public function requestLoginOtp(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -267,10 +259,7 @@ final class AuthController extends Controller
         ]);
     }
 
-    /**
-     * Authenticate a returning user with OTP or Google Authenticator alone.
-     * First-time authentication is always routed through password login.
-     */
+    /** Authenticate returning users with OTP or TOTP; first login requires a password. */
     public function loginWithAuthenticator(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -360,10 +349,7 @@ final class AuthController extends Controller
         return $mobileSession !== null ? $response : $this->withSsoTokenCookie($response, $request, $token);
     }
 
-    /**
-     * Resume an already recognized Android device with its enrolled PIN.
-     * First authentication always goes through the password login endpoint.
-     */
+    /** Resume a recognized Android device with its enrolled PIN. */
     public function loginWithPin(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -442,10 +428,7 @@ final class AuthController extends Controller
         return response()->json(['success' => true, 'data' => ['revoked' => true]]);
     }
 
-    /**
-     * Issue a short-lived OTP challenge for a registered sensitive action.
-     * Delivery is restricted to an already verified email address or phone.
-     */
+    /** Issue a short-lived step-up challenge to a verified recovery channel. */
     public function requestStepUpChallenge(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -478,10 +461,7 @@ final class AuthController extends Controller
         return response()->json(['success' => true, 'data' => $challenge]);
     }
 
-    /**
-     * Verify OTP or Google Authenticator proof and issue a single-use grant.
-     * Critical operations additionally require a password or recognized PIN.
-     */
+    /** Verify step-up proof and issue a single-use grant for the requested action. */
     public function verifyStepUpChallenge(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -533,10 +513,7 @@ final class AuthController extends Controller
         ]);
     }
 
-    /**
-     * Enroll a PIN only for the currently authenticated Android device.
-     * The route requires an identity_change step-up grant before this runs.
-     */
+    /** Enroll a PIN for the authenticated device after identity-change step-up. */
     public function enrollDevicePin(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -563,27 +540,11 @@ final class AuthController extends Controller
     }
 
     /**
-     * Register a new user.
+     * Register with bilingual names and automatically establish the first session.
+     * Duplicate-email conflicts remain the authentication service's 409 contract.
      *
-     * Accepts Ethiopian bilingual name components directly (see the
-     * class docblock) and forwards them to the authentication
-     * service. The legacy single-string `name` field remains accepted
-     * for backward compatibility.
-     *
-     * On success, the user is automatically logged in. The optional
-     * `remember` flag is honored for that auto-login, matching the
-     * login endpoint's behavior.
-     *
-     * Duplicate email detection is delegated to the service layer;
-     * this controller deliberately omits `unique:users,email` so the
-     * service can raise the contract-specific 409 AUTH_EMAIL_TAKEN
-     * error.
-     *
-     * @param  Request $request
-     * @return JsonResponse
-     *
-     * @throws ValidationException       when input is missing or malformed
-     * @throws AuthenticationException   when the email is already taken
+     * @throws ValidationException
+     * @throws AuthenticationException
      */
     public function register(Request $request): JsonResponse
     {
@@ -755,25 +716,7 @@ final class AuthController extends Controller
     // Logout / Refresh
     // =========================================================================
 
-    /**
-     * Log out the currently authenticated user.
-     *
-     * Performs three redundant deletions for reliability:
-     *   1. Explicit ID-based deletion of the incoming bearer token.
-     *   2. Bulk revocation (and cache blacklisting) via the service.
-     *   3. Clearing of the auth guard cache.
-     *
-     * The redundancy is deliberate. Each of the three mechanisms has
-     * failed in production Laravel deployments at some point in the
-     * past: the ID-based deletion fails if the token format changes;
-     * the service revocation fails if the user object is stale; the
-     * guard-cache clear fails if the auth manager has been swapped.
-     * Any one of the three succeeding is enough to log the user out
-     * cleanly. All three run in the same request.
-     *
-     * @param  Request $request
-     * @return JsonResponse
-     */
+    /** Revoke the active session, clear auth guards, and expire the shared SSO cookie. */
     public function logout(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -810,23 +753,7 @@ final class AuthController extends Controller
         return $this->expireSsoTokenCookie($response, $request);
     }
 
-    /**
-     * Refresh the user's authentication token.
-     *
-     * Revokes the incoming bearer token and every other token, then
-     * issues a fresh one. The old token becomes unusable
-     * immediately.
-     *
-     * The endpoint is idempotent — calling it twice in succession
-     * produces two different tokens, both valid, with the second
-     * one being the only valid one after the second call returns.
-     * The frontend uses this endpoint when the current token is
-     * nearing its expiration (SANCTUM_TOKEN_EXPIRATION, default 7
-     * days).
-     *
-     * @param  Request $request
-     * @return JsonResponse
-     */
+    /** Rotate the authenticated user's bearer credential. */
     public function refreshToken(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -979,14 +906,7 @@ final class AuthController extends Controller
         ]);
     }
 
-    /**
-     * Issue a one-time Laravel password-broker token for another account.
-     *
-     * This is deliberately restricted to a platform super-administrator and
-     * a target-bound critical-action grant (two distinct factors). The token
-     * is returned once to the administrator for secure out-of-band delivery;
-     * it is never logged or sent to an unverified contact channel.
-     */
+    /** Issue a one-time recovery token to a super-admin with target-bound step-up proof. */
     public function issueAdministratorRecoveryToken(Request $request, string $userId): JsonResponse
     {
         $validated = $request->validate([
@@ -1064,10 +984,7 @@ final class AuthController extends Controller
         ]);
     }
 
-    /**
-     * Redeem an administrator-issued, expiring Laravel password-broker token.
-     * The broker enforces token hashing, expiry and single use.
-     */
+    /** Redeem an expiring, single-use administrator recovery token. */
     public function completeAdministratorRecovery(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -1138,10 +1055,7 @@ final class AuthController extends Controller
         ]);
     }
 
-    /**
-     * Start a self-service login-identity change after checking the proposed
-     * value and binding the step-up challenge to its normalized hash.
-     */
+    /** Start an identity change with step-up proof bound to the normalized new value. */
     public function requestIdentityChangeChallenge(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -1242,11 +1156,7 @@ final class AuthController extends Controller
         ]);
     }
 
-    /**
-     * Apply an email, username or mobile-number change only after the
-     * matching OTP/TOTP grant has been consumed. Employee, shareholder and
-     * wallet identifiers remain controlled by their owning domains.
-     */
+    /** Apply a verified identity change; employee, shareholder, and wallet IDs stay domain-owned. */
     public function changeIdentity(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -1364,10 +1274,7 @@ final class AuthController extends Controller
         }
     }
 
-    /**
-     * Resolve only a verified recovery identifier class: email or phone.
-     * Employee, shareholder and wallet identifiers are not recovery channels.
-     */
+    /** Resolve recovery accounts by email or phone only. */
     private function resolveRecoveryUser(string $identifier): ?CoreUser
     {
         $identifier = trim($identifier);
@@ -1388,27 +1295,7 @@ final class AuthController extends Controller
     // Profile
     // =========================================================================
 
-    /**
-     * Get the currently authenticated user's profile.
-     *
-     * Returns the FULL user record — unlike the `->only([...])`
-     * projection that login() and register() return, this endpoint
-     * includes tenants, roles, and permissions. The frontend's
-     * auth service calls this endpoint immediately after login to
-     * fill in the fields the login response omitted.
-     *
-     * The relationships are explicitly loaded here. The original
-     * implementation assumed the caller had pre-loaded them; if
-     * they had not, Laravel's lazy loading would trigger N+1
-     * queries and the response would still contain the data — but
-     * on a database that disallows lazy loading
-     * (`Model::preventLazyLoading()`), the response would silently
-     * return empty arrays instead of the real relationships. The
-     * explicit load removes that ambiguity.
-     *
-     * @param  Request $request
-     * @return JsonResponse
-     */
+    /** Return the authenticated profile with tenant, role, and permission relations loaded. */
     public function profile(Request $request): JsonResponse
     {
         /** @var \MaaleArna\Arna\Core\Auth\Models\User|null $user */
@@ -1471,26 +1358,8 @@ final class AuthController extends Controller
     // =========================================================================
 
     /**
-     * Verify the user's email address using a verification token.
-     *
-     * The verification link's shape is:
-     *     /api/verify-email/{id}/{hash}
-     *
-     * The `id` is the user's primary key. The `hash` is
-     * `sha1(user.email)` — Laravel's `MustVerifyEmail` trait uses
-     * SHA-1 here, not SHA-256, because the value is a verification
-     * token, not a credential. It is compared with `hash_equals`
-     * for timing-attack resistance.
-     *
-     * This endpoint is a GET that mutates state (it marks the email
-     * verified). That is unusual REST, but it is the frozen contract
-     * that the frontend expects. See the frontend's
-     * VerifyEmailPanel.vue docblock for the client-side handling.
-     *
-     * @param  Request $request
-     * @param  string  $id
-     * @param  string  $hash
-     * @return JsonResponse
+     * Verify GET /api/verify-email/{id}/{hash}; hash is SHA-1(email) and uses hash_equals.
+     * This GET marks the address verified under the frozen frontend contract.
      */
     public function verifyEmail(Request $request, string $id, string $hash): JsonResponse
     {
@@ -1506,17 +1375,7 @@ final class AuthController extends Controller
             ], 404);
         }
 
-        /*
-         * hash_equals is the timing-safe comparison Laravel
-         * recommends for token comparison. A naive `===` would leak
-         * the correct hash byte-by-byte under a sufficiently
-         * determined attacker with network access to the endpoint.
-         *
-         * The order of arguments matters for the timing guarantee:
-         * the known value (the user's expected hash) comes first,
-         * the user-supplied value second. This is what Laravel's own
-         * EmailVerificationRequest does.
-         */
+        // Use timing-safe comparison with the expected hash as the first argument.
         if (!hash_equals(sha1($user->getEmailForVerification()), $hash)) {
             return response()->json([
                 'success' => false,
@@ -1550,26 +1409,7 @@ final class AuthController extends Controller
         ]);
     }
 
-    /**
-     * Resend the email verification link.
-     *
-     * Unlike the password-reset endpoints, this endpoint DOES
-     * validate `exists:users,email`. The reason: the verification
-     * flow has no analogous "check your inbox and spam folder"
-     * neutral copy — a user who submits an unregistered email here
-     * has no way to distinguish "we sent it but it did not arrive"
-     * from "we did not send it because the account does not exist".
-     * The 422 is the correct feedback.
-     *
-     * If the design team decides to make this endpoint neutral for
-     * consistency, the change is coordinated with the frontend's
-     * VerifyEmailResend.vue — a separate CR.
-     *
-     * @param  Request $request
-     * @return JsonResponse
-     *
-     * @throws ValidationException
-     */
+    /** Resend verification email; unknown addresses return validation errors, unlike neutral recovery. */
     public function resendVerificationEmail(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -1608,64 +1448,14 @@ final class AuthController extends Controller
     // =========================================================================
 
     /**
-     * Resolve a login identifier to the email address the auth
-     * service expects.
-     *
-     * Returns:
-     *   · the identifier unchanged when it is a valid email format
-     *     (after normalization — see below);
-     *   · the email of the user whose `phone` column matches the
-     *     identifier, when the identifier is not an email;
-     *   · null when neither matches.
-     *
-     * Username is NOT supported. The `users` table has no
-     * `username` column; adding one is a CR. When that CR lands,
-     * this method gains a third branch above the `phone` lookup.
-     *
-     * A null return is not an error — the caller (login()) passes
-     * the raw identifier through to the service, which produces its
-     * standard AUTH_INVALID_CREDENTIALS envelope. The client cannot
-     * distinguish "identifier matched no user" from "identifier
-     * matched a user but the password was wrong."
-     *
-     * -----------------------------------------------------------------------------
-     * Normalization
-     * -----------------------------------------------------------------------------
-     * The identifier is normalized to lowercase and trimmed before
-     * format checking. Two reasons:
-     *
-     *   1. Email addresses are case-insensitive per RFC 5321. A user
-     *      who registered as "user@example.com" and later types
-     *      "User@Example.com" must be able to log in. MySQL's default
-     *      collation (utf8mb4_unicode_ci) is case-insensitive, so the
-     *      database lookup would work either way — but the resolver's
-     *      in-PHP comparison against a hardcoded format must also
-     *      accept the mixed-case form.
-     *
-     *   2. Phone numbers do not have case, but they frequently have
-     *      surrounding whitespace from copy-paste. Trimming is
-     *      necessary for the phone lookup to match.
-     *
-     * The phone lookup does NOT normalize the phone number itself
-     * (stripping spaces, adding country code). That normalization is
-     * the responsibility of whatever process wrote the phone number
-     * to the database in the first place, and it is not the login
-     * resolver's job to guess the intended format.
-     *
-     * @param  string $identifier
-     * @return string|null
+     * Resolve normalized email identifiers directly or phone identifiers to their account email.
+     * Unknown values return null; usernames are unsupported and phone formatting is not guessed.
      */
     private function resolveLoginEmail(string $identifier): ?string
     {
         $normalized = strtolower(trim($identifier));
 
-        /*
-         * Empty identifier after trimming — the caller's validation
-         * required a non-empty string, but " " (whitespace) passes
-         * that rule and becomes "" here. Return null so the service
-         * produces its standard invalid-credentials envelope rather
-         * than looking up an empty email.
-         */
+        // Reject identifiers that become empty after trimming.
         if ($normalized === '') {
             return null;
         }
@@ -1706,12 +1496,7 @@ final class AuthController extends Controller
             return $visible . str_repeat('*', max(0, strlen($local) - 2)) . '@' . $domain;
         }
 
-        /*
-         * Not an email — assume a phone number. Retain the last four
-         * digits and mask everything before that. A phone number
-         * shorter than four digits is masked entirely, which is the
-         * correct conservative behavior.
-         */
+        // For phone identifiers, expose only the last four digits.
         $digits = preg_replace('/\D/', '', $trimmed) ?? '';
 
         if (strlen($digits) < 4) {
@@ -1757,11 +1542,7 @@ final class AuthController extends Controller
      */
     private function expireSsoTokenCookie(JsonResponse $response, Request $request): JsonResponse
     {
-        // The SSO credential is deliberately scoped to the ARNA parent domain.
-        // The request may arrive through a TLS-terminating Plesk reverse proxy,
-        // where Laravel's direct isSecure() check depends on trusted-proxy setup.
-        // Trust only the explicit HTTPS SPA-origin allow-lists and always mark
-        // the credential Secure; never infer trust from forwarded host headers.
+        // Use the ARNA parent domain and trust only allow-listed HTTPS SPA origins.
         $domain = config('session.domain');
         $domain = is_string($domain) && trim($domain) !== ''
             ? $domain
@@ -1787,30 +1568,7 @@ final class AuthController extends Controller
         ));
     }
 
-    /**
-     * Delete the incoming bearer token from the
-     * `personal_access_tokens` table, identified by the ID prefix of
-     * the token's `{id}|{plainText}` format.
-     *
-     * Sanctum's personal access tokens are stored hashed in the
-     * database. The plaintext the client holds is
-     * `{token_id}|{random_string}`. The `{token_id}` half is a
-     * primary key lookup, which is dramatically faster than the
-     * hash-based lookup that would otherwise be needed.
-     *
-     * This method tries the ID-based path first. If the token does
-     * not contain a pipe (unusual — Sanctum always produces tokens
-     * with the pipe), it falls back to a SHA-256 hash lookup of the
-     * whole bearer string.
-     *
-     * Returns true when a row was deleted, false otherwise. The
-     * caller (logout) does not depend on the return value — the
-     * service's bulk revocation is the primary mechanism — but the
-     * boolean is useful for the log entry.
-     *
-     * @param  Request $request
-     * @return bool
-     */
+    /** Delete the incoming Sanctum token by ID prefix, with a SHA-256 hash fallback. */
     private function deleteIncomingBearerToken(Request $request): bool
     {
         $bearer = $request->bearerToken();
@@ -1834,12 +1592,7 @@ final class AuthController extends Controller
             }
         }
 
-        /*
-         * Fallback: the token did not contain a numeric ID prefix.
-         * This is unusual — Sanctum always emits `{id}|{plain}` —
-         * but a corrupted or manually-constructed token could reach
-         * this branch. Delete by hash.
-         */
+        // Fall back to the stored SHA-256 token hash when no numeric prefix is present.
         $hashed = hash('sha256', $bearer);
         $deleted = PersonalAccessToken::where('token', $hashed)->delete();
 
