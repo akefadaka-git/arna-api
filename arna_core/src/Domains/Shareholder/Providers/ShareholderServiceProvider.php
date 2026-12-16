@@ -10,11 +10,13 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use App\Console\Commands\RetryShareholderNotificationDeliveries;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\CertificateIssued;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareHoldingChanged;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareholderRegistered;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareholderUpdated;
 use MaaleArna\Arna\Core\Domains\Shareholder\Listeners\AuditShareholderEvent;
+use MaaleArna\Arna\Core\Domains\Shareholder\Listeners\NotifyShareholderLifecycleEvent;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareCertificate;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareClass;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding;
@@ -287,10 +289,15 @@ final class ShareholderServiceProvider extends ServiceProvider
     {
         $this->loadDomainTranslations();
         $this->registerPolicies();
-        $this->registerEventListeners();
 
         if (!$this->isDomainEnabled()) {
             return;
+        }
+
+        $this->registerEventListeners();
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([RetryShareholderNotificationDeliveries::class]);
         }
 
         $this->loadDomainMigrations();
@@ -411,6 +418,8 @@ final class ShareholderServiceProvider extends ServiceProvider
     {
         Event::listen(ShareholderRegistered::class, AuditShareholderEvent::class);
         Event::listen(ShareholderUpdated::class,    AuditShareholderEvent::class);
+        Event::listen(ShareholderRegistered::class, NotifyShareholderLifecycleEvent::class);
+        Event::listen(ShareholderUpdated::class,    NotifyShareholderLifecycleEvent::class);
         Event::listen(ShareHoldingChanged::class,   AuditShareholderEvent::class);
         Event::listen(CertificateIssued::class,     AuditShareholderEvent::class);
     }
