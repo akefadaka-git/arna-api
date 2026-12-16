@@ -372,7 +372,9 @@ jobs:
           status=0
           php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql-migrate.log" || status=$?
           if [ "$status" -eq 0 ]; then
-            vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --display-errors --testdox --exclude-group=isolated-shareholder-migration --exclude-group=isolated-default-seeder --exclude-group=isolated-finance-mysql --exclude-group=isolated-mysql-concurrency --log-junit="$RUNNER_TEMP/a4-1-full-mysql.xml" 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql.log" || status=$?
+            mkdir -p storage/logs
+            : > storage/logs/laravel.log
+            LOG_CHANNEL=single vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --display-errors --testdox --exclude-group=isolated-shareholder-migration --exclude-group=isolated-default-seeder --exclude-group=isolated-finance-mysql --exclude-group=isolated-mysql-concurrency --log-junit="$RUNNER_TEMP/a4-1-full-mysql.xml" 2>&1 | tee "$RUNNER_TEMP/a4-1-full-mysql.log" || status=$?
           fi
           if [ "$status" -ne 0 ]; then
             echo "Full MySQL regression failed (exit=$status); collecting database diagnostics."
@@ -380,10 +382,13 @@ jobs:
             mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" > "$RUNNER_TEMP/a4-1-full-mysql-innodb-status.txt" 2>&1 || true
             exit "$status"
           fi
-          if grep -Fq "Unable to create configured logger" "$RUNNER_TEMP/a4-1-full-mysql.log"; then
+          if grep -Fq "Unable to create configured logger" "$RUNNER_TEMP/a4-1-full-mysql.log" || grep -Fq "Unable to create configured logger" storage/logs/laravel.log; then
             echo "Laravel emergency logger fallback detected in full MySQL regression."
             exit 1
           fi
+          test -f storage/logs/laravel.log
+          cp storage/logs/laravel.log "$RUNNER_TEMP/a4-1-full-mysql-laravel.log"
+          echo "Laravel log captured: $(wc -c < storage/logs/laravel.log) bytes; emergency fallback entries: 0"
 
       - name: Validate JUnit and report every skipped test
         if: always()
