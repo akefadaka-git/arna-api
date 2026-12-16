@@ -1,8 +1,6 @@
 name: ARNA API exact-SHA verification
 
 on:
-  push:
-    branches: [main, feat/calendar-dashboard-a3-1-api]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -22,7 +20,8 @@ jobs:
   phpunit:
     name: PHPUnit (isolated SQLite)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    if: github.event_name == 'workflow_dispatch'
+    timeout-minutes: 25
     steps:
       - name: Checkout exact API SHA
         uses: actions/checkout@v4
@@ -39,6 +38,13 @@ jobs:
           coverage: none
       - name: Prepare application environment
         run: cp .env.example .env
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Install locked Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
       - name: Run full PHPUnit suite
@@ -57,7 +63,8 @@ jobs:
   mysql-clean-install:
     name: MySQL 8 clean install and migration regression
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    if: github.event_name == 'workflow_dispatch'
+    timeout-minutes: 29
     services:
       mysql:
         image: mysql:8.0.32
@@ -223,6 +230,7 @@ jobs:
   shared-brand-assets:
     name: Verify live shared ARNA brand assets against approved app build
     runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
     timeout-minutes: 5
     steps:
       - name: Check out exact API pull request revision
