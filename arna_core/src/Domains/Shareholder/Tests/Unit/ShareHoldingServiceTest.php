@@ -698,10 +698,17 @@ final class ShareHoldingServiceTest extends TestCase
 
             if ($workerPid === 0) {
                 try {
-                    // Drop the inherited PDO handle and establish a new server
-                    // session; the worker must not reuse the parent's transaction.
-                    DB::purge();
-                    $workerDb = DB::connection();
+                    // Forked children inherit the parent's PDO object. Calling
+                    // DB::purge() on that inherited connection sends COM_QUIT on
+                    // the shared MySQL session and disconnects the parent process.
+                    // Select a fresh named connection instead; all default Eloquent
+                    // and DB facade calls in this child then use its own server session.
+                    $workerConnectionConfig = config('database.connections.mysql');
+                    config([
+                        'database.connections.shareholding_worker' => $workerConnectionConfig,
+                        'database.default' => 'shareholding_worker',
+                    ]);
+                    $workerDb = DB::connection('shareholding_worker');
                     $workerConnectionId = (int) $workerDb->selectOne('SELECT CONNECTION_ID() AS id')->id;
                     file_put_contents($startedPath, json_encode([
                         'connection_id' => $workerConnectionId,
