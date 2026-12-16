@@ -20,6 +20,9 @@ on:
       - "composer.lock"
       - "phpunit.xml"
       - ".github/workflows/arna-d08-task-management.yml"
+      - ".github/workflows/full-phpunit.yml"
+      - ".github/workflows/arna-dividend-lifecycle-mysql.yml"
+      - "docs/finance/ARNA-HISTORICAL-DIVIDEND-MIGRATION-SAFETY.md"
   push:
     branches:
       - main
