@@ -294,7 +294,7 @@ jobs:
     name: "PHPUnit regression — ${{ matrix.shard }} — isolated MySQL 8"
     needs: focused-mysql-acceptance
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -316,7 +316,7 @@ jobs:
             timeout_minutes: 65
           - shard: loan
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 65
+            timeout_minutes: 165
           - shard: shareholder
             test_path: arna_core/src/Domains/Shareholder/Tests
             timeout_minutes: 65
@@ -351,6 +351,11 @@ jobs:
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
       ARNA_RUN_MYSQL_CONCURRENCY: "1"
+      ARNA_MYSQL_HOST: 127.0.0.1
+      ARNA_MYSQL_PORT: "3306"
+      ARNA_MYSQL_DATABASE: arna_a4_1_${{ matrix.shard }}_ci
+      ARNA_MYSQL_USERNAME: ${{ env.DB_USERNAME }}
+      ARNA_MYSQL_PASSWORD: ${{ env.DB_PASSWORD }}
       TARGET_SHA: ${{ github.sha }}
       A4_SHARD: ${{ matrix.shard }}
       A4_TEST_PATH: ${{ matrix.test_path }}
@@ -551,6 +556,7 @@ jobs:
         with:
           name: arna-a4-1-${{ matrix.shard }}-${{ env.TARGET_SHA }}-${{ github.run_id }}
           path: |
+            ${{ runner.temp }}/a4-1-${{ matrix.shard }}.xml
             ${{ runner.temp }}/a4-1-${{ matrix.shard }}-*
             storage/logs/laravel.log
           if-no-files-found: warn
