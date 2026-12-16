@@ -51,12 +51,12 @@ permissions:
 
 jobs:
   register-evidence:
-    name: Shareholder register evidence persistence (MySQL 8)
+    name: Shareholder lifecycle and register evidence (MySQL 8.0.32)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_shareholder_register_test
@@ -68,12 +68,19 @@ jobs:
           --health-timeout=5s
           --health-retries=10
     steps:
-      - name: Check out source
+      - name: Check out exact source SHA
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
       - name: Verify exact checked-out source SHA
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
-          echo "Verified source SHA: $(git rev-parse HEAD)"
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SHA"
+          echo "Verified source SHA: $actual"
       - name: Create runner-local environment file
         run: touch .env
       - name: Set up PHP 8.3
@@ -87,6 +94,9 @@ jobs:
         run: composer validate --no-check-publish
       - name: Install locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Assert exact MySQL 8.0.32 server version
+        run: |
+          php -r '$pdo = new PDO("mysql:host=127.0.0.1;port=3306;dbname=arna_shareholder_register_test", "root", "root"); $version = (string) $pdo->query("SELECT VERSION()")->fetchColumn(); echo "MySQL server version: {$version}" . PHP_EOL; if (!str_starts_with($version, "8.0.32")) { fwrite(STDERR, "Expected MySQL 8.0.32 exactly." . PHP_EOL); exit(1); }'
       - name: Lint register evidence source and migration
         run: |
           php -l arna_core/src/Domains/Shareholder/Database/Migrations/2026_12_01_000001_create_shareholder_register_evidence_tables.php
