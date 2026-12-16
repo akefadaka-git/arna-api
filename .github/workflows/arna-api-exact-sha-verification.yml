@@ -12,8 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-api-exact-sha-${{ inputs.target_sha || github.run_id }}
-  queue: max
+  group: arna-api-exact-sha-${{ github.event.pull_request.number || github.workflow }}
   cancel-in-progress: false
 
 jobs:
