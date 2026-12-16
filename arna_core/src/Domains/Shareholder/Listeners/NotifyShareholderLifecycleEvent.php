@@ -111,6 +111,10 @@ final class NotifyShareholderLifecycleEvent
                     $permissions,
                     $tenantId,
                 ): bool {
+                    if (!$this->authorization->hasPermission('notifications.view', $user, $tenantId)) {
+                        return false;
+                    }
+
                     if ($audience === 'shareholder' && in_array((int) $user->getKey(), $linkedUserIds, true)) {
                         return true;
                     }
