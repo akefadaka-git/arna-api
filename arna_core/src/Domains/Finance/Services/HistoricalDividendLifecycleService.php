@@ -61,6 +61,9 @@ final class HistoricalDividendLifecycleService
                 'outstanding_amount' => $net === null
                     ? null
                     : bcsub(bcsub($net, $approvedPayments, 4), $pendingPayments, 4),
+                'gross_upper_bound_outstanding' => $net === null
+                    ? bcsub(bcsub($gross, $approvedPayments, 4), $pendingPayments, 4)
+                    : null,
                 'entitlement_status' => $net === null ? 'unknown' : 'bounded',
             ],
         ];
