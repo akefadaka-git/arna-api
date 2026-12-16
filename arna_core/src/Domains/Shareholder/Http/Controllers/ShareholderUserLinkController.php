@@ -102,6 +102,7 @@ final class ShareholderUserLinkController extends Controller
             ->paginate((int) ($validated['per_page'] ?? 20));
 
         $directory = $users->getCollection();
+        $total = $users->total();
         if ($currentLinkedIds !== []) {
             $currentLinkedUsers = User::query()
                 ->whereIn('id', $currentLinkedIds)
@@ -111,10 +112,12 @@ final class ShareholderUserLinkController extends Controller
                         ->where('status', TenantMembership::STATUS_ACTIVE);
                 })
                 ->get();
+            $pageIds = $directory->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+            $total += $currentLinkedUsers->reject(
+                static fn (User $user): bool => in_array((int) $user->getKey(), $pageIds, true),
+            )->count();
             $directory = $directory->concat($currentLinkedUsers)->unique('id')->values();
         }
-
-        $total = max($users->total(), $directory->count());
 
         return response()->json([
             'success' => true,
