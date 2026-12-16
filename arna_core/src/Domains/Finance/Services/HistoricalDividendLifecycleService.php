@@ -61,14 +61,15 @@ final class HistoricalDividendLifecycleService
             }
 
             $effectiveNet = $this->effectiveNet($tenantId, $item);
+            $outstandingNetAtRecord = null;
             if ($effectiveNet !== null) {
                 $reserved = (string) DB::table('finance_historical_dividend_payments')
                     ->where('tenant_id', $tenantId)
                     ->where('distribution_item_id', $itemId)
                     ->whereIn('status', ['pending', 'approved'])
                     ->sum('amount');
-                $remaining = bcsub($effectiveNet, $reserved, 4);
-                if (bccomp($remaining, $amount, 4) < 0) {
+                $outstandingNetAtRecord = bcsub($effectiveNet, $reserved, 4);
+                if (bccomp($outstandingNetAtRecord, $amount, 4) < 0) {
                     throw ValidationException::withMessages(['amount' => 'The payment exceeds the remaining approved historical net entitlement.']);
                 }
             }
@@ -84,6 +85,8 @@ final class HistoricalDividendLifecycleService
                 'evidence_reference' => $evidenceReference,
                 'paid_on' => (string) $data['paid_on'],
                 'amount' => $amount,
+                'entitlement_net_at_record' => $effectiveNet,
+                'outstanding_net_at_record' => $outstandingNetAtRecord,
                 'currency' => 'ETB',
                 'payment_method' => (string) $data['payment_method'],
                 'status' => 'pending',
@@ -139,6 +142,8 @@ final class HistoricalDividendLifecycleService
                     'status' => 'approved',
                     'approved_by' => $actorId,
                     'approved_at' => now(),
+                    'reviewed_by' => $actorId,
+                    'reviewed_at' => now(),
                     'reconciliation_status' => $effectiveNet === null ? 'entitlement_unknown' : 'entitlement_bounded',
                     'updated_at' => now(),
                 ]);
@@ -162,7 +167,7 @@ final class HistoricalDividendLifecycleService
             }
 
             DB::table('finance_historical_dividend_payments')->where('tenant_id', $tenantId)->where('id', $paymentId)
-                ->update(['status' => 'rejected', 'approved_by' => $actorId, 'approved_at' => now(),
+                ->update(['status' => 'rejected', 'reviewed_by' => $actorId, 'reviewed_at' => now(),
                     'decision_reason' => trim($reason), 'updated_at' => now()]);
             $this->event($tenantId, 'payment', $paymentId, $actorId, 'payment.rejected', ['reason' => trim($reason)]);
 
@@ -254,41 +259,63 @@ final class HistoricalDividendLifecycleService
                 ->where('status', 'approved')
                 ->get();
 
-            $gross = (string) $item->gross_amount;
-            $withholding = $item->withholding_amount === null ? null : (string) $item->withholding_amount;
-            $net = $item->net_amount === null ? null : (string) $item->net_amount;
+            $beforeGross = (string) $item->gross_amount;
+            $beforeWithholding = $item->withholding_amount === null ? null : (string) $item->withholding_amount;
+            $beforeNet = $item->net_amount === null ? null : (string) $item->net_amount;
 
-            foreach ($approved->push($adjustment) as $entry) {
-                $gross = bcadd($gross, (string) $entry->gross_delta, 4);
-                if ($withholding !== null && $net !== null) {
+            foreach ($approved as $entry) {
+                $beforeGross = bcadd($beforeGross, (string) $entry->gross_delta, 4);
+                if ($beforeWithholding !== null && $beforeNet !== null) {
                     if ($entry->withholding_delta === null || $entry->net_delta === null) {
                         throw ConflictHttpException('An approved adjustment has incomplete tax deltas.');
                     }
-                    $withholding = bcadd($withholding, (string) $entry->withholding_delta, 4);
-                    $net = bcadd($net, (string) $entry->net_delta, 4);
+                    $beforeWithholding = bcadd($beforeWithholding, (string) $entry->withholding_delta, 4);
+                    $beforeNet = bcadd($beforeNet, (string) $entry->net_delta, 4);
                 }
             }
 
-            if (bccomp($gross, '0.0000', 4) < 0
-                || ($withholding !== null && bccomp($withholding, '0.0000', 4) < 0)
-                || ($net !== null && bccomp($net, '0.0000', 4) < 0)
-                || ($withholding !== null && $net !== null && bccomp(bcadd($withholding, $net, 4), $gross, 4) !== 0)) {
+            $afterGross = bcadd($beforeGross, (string) $adjustment->gross_delta, 4);
+            $afterWithholding = $beforeWithholding === null
+                ? null
+                : bcadd($beforeWithholding, (string) $adjustment->withholding_delta, 4);
+            $afterNet = $beforeNet === null
+                ? null
+                : bcadd($beforeNet, (string) $adjustment->net_delta, 4);
+
+            if (bccomp($afterGross, '0.0000', 4) < 0
+                || ($afterWithholding !== null && bccomp($afterWithholding, '0.0000', 4) < 0)
+                || ($afterNet !== null && bccomp($afterNet, '0.0000', 4) < 0)
+                || ($afterWithholding !== null && $afterNet !== null
+                    && bccomp(bcadd($afterWithholding, $afterNet, 4), $afterGross, 4) !== 0)) {
                 throw ValidationException::withMessages(['adjustment' => 'The approved adjustment would create a negative or unreconciled entitlement balance.']);
             }
 
-            if ($net !== null) {
+            if ($afterNet !== null) {
                 $payments = (string) DB::table('finance_historical_dividend_payments')
                     ->where('tenant_id', $tenantId)
                     ->where('distribution_item_id', $adjustment->distribution_item_id)
                     ->whereIn('status', ['pending', 'approved'])
                     ->sum('amount');
-                if (bccomp($payments, $net, 4) > 0) {
+                if (bccomp($payments, $afterNet, 4) > 0) {
                     throw ConflictHttpException('The adjustment would reduce the approved net entitlement below already recorded payments.');
                 }
             }
 
             DB::table('finance_historical_dividend_entitlement_adjustments')->where('tenant_id', $tenantId)->where('id', $adjustmentId)
-                ->update(['status' => 'approved', 'approved_by' => $actorId, 'approved_at' => now(), 'updated_at' => now()]);
+                ->update([
+                    'status' => 'approved',
+                    'approved_by' => $actorId,
+                    'approved_at' => now(),
+                    'reviewed_by' => $actorId,
+                    'reviewed_at' => now(),
+                    'before_gross_amount' => $beforeGross,
+                    'after_gross_amount' => $afterGross,
+                    'before_withholding_amount' => $beforeWithholding,
+                    'after_withholding_amount' => $afterWithholding,
+                    'before_net_amount' => $beforeNet,
+                    'after_net_amount' => $afterNet,
+                    'updated_at' => now(),
+                ]);
 
             $this->event($tenantId, 'adjustment', $adjustmentId, $actorId, 'adjustment.approved', [
                 'gross_delta' => (string) $adjustment->gross_delta,
@@ -310,7 +337,7 @@ final class HistoricalDividendLifecycleService
             }
 
             DB::table('finance_historical_dividend_entitlement_adjustments')->where('tenant_id', $tenantId)->where('id', $adjustmentId)
-                ->update(['status' => 'rejected', 'approved_by' => $actorId, 'approved_at' => now(),
+                ->update(['status' => 'rejected', 'reviewed_by' => $actorId, 'reviewed_at' => now(),
                     'decision_reason' => trim($reason), 'updated_at' => now()]);
             $this->event($tenantId, 'adjustment', $adjustmentId, $actorId, 'adjustment.rejected', ['reason' => trim($reason)]);
 
