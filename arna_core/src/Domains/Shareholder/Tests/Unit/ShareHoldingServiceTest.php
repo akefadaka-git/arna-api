@@ -659,6 +659,10 @@ final class ShareHoldingServiceTest extends TestCase
      * separate MySQL session, then commits against the refreshed balance.
      * SQLite is deliberately skipped because it does not implement FOR UPDATE.
      */
+    /**
+     * Uses a clean PHP worker process so the contender never inherits the
+     * PHPUnit process's live PDO socket; both server sessions remain independent.
+     */
     public function test_concurrent_entries_serialize_on_row_lock(): void
     {
         if (DB::connection()->getDriverName() !== 'mysql') {
