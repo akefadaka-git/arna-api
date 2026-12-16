@@ -279,7 +279,7 @@ final class GovernanceElectionCandidateService
                     'source_reference' => $existing->source_reference,
                     'submitted_at' => $existing->submitted_at,
                     'application_number' => $existing->application_number ?? null,
-                    'committee_status' => $existing->committee_status ?? 'received',
+                    'committee_status' => $existing->committee_status ?? 'pending_receipt',
                     'committee_received_at' => $existing->committee_received_at ?? null,
                     'committee_received_by_name' => $existing->committee_received_by_name ?? null,
                 ];
@@ -332,10 +332,10 @@ final class GovernanceElectionCandidateService
                 'nominator_signature' => isset($form['nominator_signature']) ? trim((string) $form['nominator_signature']) : null,
                 'nominator_signed_date' => $form['nominator_signed_date'] ?? null,
                 'nominator_signed_at' => isset($form['nominator_signed_date']) ? now('UTC') : null,
-                'committee_status' => $nominatorShareholderId !== null ? 'received' : 'pending_receipt',
-                'committee_received_at' => $nominatorShareholderId !== null ? now('UTC') : null,
-                'committee_received_by_user_id' => $nominatorShareholderId !== null ? (int) $actor->getAuthIdentifier() : null,
-                'committee_received_by_name' => $nominatorShareholderId !== null ? (string) ($actor->full_name ?? $actor->name ?? '') : null,
+                'committee_status' => 'pending_receipt',
+                'committee_received_at' => null,
+                'committee_received_by_user_id' => null,
+                'committee_received_by_name' => null,
                 'submitted_at' => now('UTC'),
                 'created_at' => now('UTC'),
                 'updated_at' => now('UTC'),
@@ -348,7 +348,7 @@ final class GovernanceElectionCandidateService
             $this->appendNominationEvent($tenantId, $electionId, (int) $candidate->id, $submissionId, 'submitted', $actor, [
                 'payload_digest' => $payloadDigest,
                 'application_number' => $applicationNumber,
-                'committee_status' => 'received',
+                'committee_status' => 'pending_receipt',
                 'rule_set_version' => $window->rule_set_version,
                 'rule_set_digest' => $window->rule_set_digest,
             ]);
@@ -369,9 +369,9 @@ final class GovernanceElectionCandidateService
                 'source_reference' => $sourceReference,
                 'submitted_at' => now('UTC')->toDateTimeString(),
                 'application_number' => $applicationNumber,
-                'committee_status' => 'received',
-                'committee_received_at' => now('UTC')->toDateTimeString(),
-                'committee_received_by_name' => $nominatorShareholderId !== null ? (string) ($actor->full_name ?? $actor->name ?? '') : null,
+                'committee_status' => 'pending_receipt',
+                'committee_received_at' => null,
+                'committee_received_by_name' => null,
             ];
         });
     }
@@ -485,7 +485,7 @@ final class GovernanceElectionCandidateService
         if (!$this->canSelectNominator($tenantId, $electionId, $actor)) {
             throw new AuthorizationException('Election committee authority is required to update the committee receipt.');
         }
-        if (!in_array($status, ['received', 'evidence_required', 'ineligible', 'approved_for_election'], true)) {
+        if (!in_array($status, ['received', 'evidence_required', 'not_accepted', 'ineligible', 'approved_for_election'], true)) {
             throw ValidationException::withMessages(['committee_status' => 'Unsupported committee status.']);
         }
         return DB::transaction(function () use ($tenantId, $electionId, $submissionId, $actor, $status, $remarks, $committeeHeadName, $committeeSignature, $committeeSignedDate): object {
@@ -517,7 +517,7 @@ final class GovernanceElectionCandidateService
                 'updated_at' => now('UTC'),
             ]);
             $this->appendNominationEvent($tenantId, $electionId, (int) $submission->candidate_id, $submissionId, 'committee_status.updated', $actor, [
-                'from_status' => $submission->committee_status ?? 'received',
+                'from_status' => $submission->committee_status ?? 'pending_receipt',
                 'to_status' => $status,
                 'remarks' => $remarks,
             ]);
@@ -971,7 +971,8 @@ final class GovernanceElectionCandidateService
             ->select(['id', 'tenant_id', 'election_id', 'person_id', 'candidate_phone', 'candidate_address', 'education_level', 'work_experience', 'candidate_signature', 'candidate_signed_date', 'candidate_confirmed_at', 'status', 'consent_status', 'declarations', 'version', 'created_at'])
             ->with([
                 'person:id,public_id,first_name_am,father_name_am,grandfather_name_am,first_name_en,father_name_en,grandfather_name_en',
-                'nominations:id,candidate_id,status,self_nomination,submission_channel,source_reference,statement,submitted_at,application_number,nominator_phone,nominator_signature,nominator_signed_date,nominator_signed_at,committee_status,committee_received_at,committee_received_by_user_id,committee_received_by_name,committee_remarks,committee_head_name,committee_signature,committee_signed_date,committee_signed_at',
+                'nominations:id,candidate_id,nominated_by_shareholder_id,status,self_nomination,submission_channel,source_reference,statement,submitted_at,application_number,nominator_phone,nominator_signature,nominator_signed_date,nominator_signed_at,committee_status,committee_received_at,committee_received_by_user_id,committee_received_by_name,committee_remarks,committee_head_name,committee_signature,committee_signed_date,committee_signed_at',
+                'nominations.nominator' => static fn ($query) => $query->where('tenant_id', $tenantId)->with('person:id,first_name_am,father_name_am,grandfather_name_am,first_name_en,father_name_en,grandfather_name_en'),
                 'nominations.events:id,nomination_submission_id,sequence,event_type,payload,occurred_at',
                 'evidence:id,candidate_id,evidence_type,attached_at',
                 'decisions:id,candidate_id,outcome,rationale,rule_set_version,decided_at',
