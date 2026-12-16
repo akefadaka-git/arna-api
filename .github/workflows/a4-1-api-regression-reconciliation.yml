@@ -505,9 +505,9 @@ jobs:
 
           if not report.is_file() or report.stat().st_size == 0:
               reason = "JUnit report was not produced or is empty. PHPUnit may have been cancelled or timed out before finalizing XML; inspect the debug PHPUnit log for the last completed test."
-              output.write_text("\\n".join(header + [reason]) + "\\n", encoding="utf-8")
+              output.write_text("\n".join(header + [reason]) + "\n", encoding="utf-8")
               with summary_path.open("a", encoding="utf-8") as stream:
-                  stream.write("\\n" + output.read_text(encoding="utf-8"))
+                  stream.write("\n" + output.read_text(encoding="utf-8"))
               print("failure_evidence_records=0 (JUnit unavailable; no test failures inferred)")
               raise SystemExit(0)
 
@@ -515,9 +515,9 @@ jobs:
               root = ET.parse(report).getroot()
           except ET.ParseError as exc:
               reason = f"JUnit report is incomplete or malformed: {type(exc).__name__}: {exc}. No individual test failures can be asserted from this file."
-              output.write_text("\\n".join(header + [reason]) + "\\n", encoding="utf-8")
+              output.write_text("\n".join(header + [reason]) + "\n", encoding="utf-8")
               with summary_path.open("a", encoding="utf-8") as stream:
-                  stream.write("\\n" + output.read_text(encoding="utf-8"))
+                  stream.write("\n" + output.read_text(encoding="utf-8"))
               print("failure_evidence_records=0 (invalid JUnit; inspect PHPUnit log)")
               raise SystemExit(0)
 
