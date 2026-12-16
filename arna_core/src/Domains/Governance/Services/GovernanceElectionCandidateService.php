@@ -958,7 +958,7 @@ final class GovernanceElectionCandidateService
             ->select(['id', 'tenant_id', 'election_id', 'person_id', 'candidate_phone', 'candidate_address', 'education_level', 'work_experience', 'candidate_signature', 'candidate_signed_date', 'candidate_confirmed_at', 'status', 'consent_status', 'declarations', 'version', 'created_at'])
             ->with([
                 'person:id,public_id,first_name_am,father_name_am,grandfather_name_am,first_name_en,father_name_en,grandfather_name_en',
-                'nominations:id,candidate_id,status,self_nomination,submission_channel,source_reference,statement,submitted_at,application_number,nominator_phone,nominator_signature,nominator_signed_at,committee_status,committee_received_at,committee_received_by_user_id,committee_remarks,committee_head_name,committee_signature,committee_signed_at',
+                'nominations:id,candidate_id,status,self_nomination,submission_channel,source_reference,statement,submitted_at,application_number,nominator_phone,nominator_signature,nominator_signed_date,nominator_signed_at,committee_status,committee_received_at,committee_received_by_user_id,committee_received_by_name,committee_remarks,committee_head_name,committee_signature,committee_signed_date,committee_signed_at',
                 'nominations.events:id,nomination_submission_id,sequence,event_type,payload,occurred_at',
                 'evidence:id,candidate_id,evidence_type,attached_at',
                 'decisions:id,candidate_id,outcome,rationale,rule_set_version,decided_at',
