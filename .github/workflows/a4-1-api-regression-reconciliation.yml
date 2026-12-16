@@ -24,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-a4-1-focused-${{ github.event.pull_request.number || github.sha }}
+  group: arna-a4-1-focused-${{ github.event.pull_request.number || github.workflow }}
   cancel-in-progress: false
 
 jobs:
