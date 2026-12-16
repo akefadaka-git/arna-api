@@ -218,14 +218,12 @@ final class LoginIdentifierResolverTest extends TestCase
             'tenant_id', 'wallet_id', 'account_number', 'is_active', 'deleted_at',
         ]));
 
-        Schema::partialMock()
-            ->shouldReceive('hasColumn')
+        $schema = Schema::partialMock();
+        $schema->shouldReceive('hasColumn')
             ->twice()
             ->with('employees', 'deleted_at')
             ->andReturn(false);
-
-        Schema::partialMock()
-            ->shouldReceive('hasColumns')
+        $schema->shouldReceive('hasColumns')
             ->twice()
             ->with('wallets', ['id', 'tenant_id', 'shareholder_id', 'is_active'])
             ->andReturn(false);
