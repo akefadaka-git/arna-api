@@ -19,6 +19,7 @@ on:
       - "arna_core/src/Domains/Finance/Tests/Feature/Dividend*Test.php"
       - "arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendLifecycleTest.php"
       - "tests/Feature/DividendLifecycleMySqlRegressionTest.php"
+      - "docs/finance/ARNA-HISTORICAL-DIVIDEND-MIGRATION-SAFETY.md"
       - "composer.json"
       - "composer.lock"
 
