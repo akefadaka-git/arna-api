@@ -40,10 +40,10 @@ jobs:
   d08-task-management:
     name: D08 and Calendar tenant/lifecycle tests (MySQL)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 29
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_d08_test
@@ -74,6 +74,16 @@ jobs:
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
 
+      - name: Cache Composer vendor and downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Install locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
