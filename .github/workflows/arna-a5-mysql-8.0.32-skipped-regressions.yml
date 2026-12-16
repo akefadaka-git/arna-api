@@ -55,6 +55,10 @@ jobs:
       ARNA_MYSQL_PASSWORD: root
       ONLINE_VOTE_MYSQL_TEST: 'true'
       ONLINE_VOTE_MYSQL_DATABASE: arna_a5_mysql_skip_tests
+      ONLINE_VOTE_MYSQL_HOST: 127.0.0.1
+      ONLINE_VOTE_MYSQL_PORT: 3306
+      ONLINE_VOTE_MYSQL_USERNAME: root
+      ONLINE_VOTE_MYSQL_PASSWORD: root
     steps:
       - name: Check out exact pushed SHA
         uses: actions/checkout@v4
