@@ -610,12 +610,9 @@ final class AuthenticationService
      * @param string $name
      * @param array<string, mixed> $additionalData
      * @return array{
-     *     first_name_en: string|null,
-     *     first_name_am: string|null,
-     *     father_name_en: string|null,
-     *     father_name_am: string|null,
-     *     grandfather_name_en: string|null,
-     *     grandfather_name_am: string|null,
+     *     first_name_en: string|null, first_name_am: string|null,
+     *     father_name_en: string|null, father_name_am: string|null,
+     *     grandfather_name_en: string|null, grandfather_name_am: string|null,
      * }
      */
     private function resolveNameComponents(string $name, array $additionalData): array
