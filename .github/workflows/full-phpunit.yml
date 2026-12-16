@@ -51,7 +51,7 @@ jobs:
   full-phpunit:
     name: Full PHPUnit (Unit, Feature, Domain)
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 25
     # Use phpunit.xml's hermetic SQLite in-memory default for the full suite.
     # MySQL-specific integration and clean-install checks run in their dedicated workflows.
     env:
