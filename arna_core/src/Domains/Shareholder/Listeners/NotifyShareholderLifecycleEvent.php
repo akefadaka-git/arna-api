@@ -9,7 +9,7 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareholderRegistered;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareholderUpdated;
-use MaaleArna\Arna\Core\Notifications\Services\NotificationService;
+use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderNotificationDeliveryService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use Throwable;
@@ -58,7 +58,7 @@ final class NotifyShareholderLifecycleEvent
     ];
 
     public function __construct(
-        private readonly NotificationService $notifications,
+        private readonly ShareholderNotificationDeliveryService $deliveries,
         private readonly AuthorizationService $authorization,
     ) {
     }
@@ -163,7 +163,7 @@ final class NotifyShareholderLifecycleEvent
                     ));
 
                     if ($workspaceRecipients !== []) {
-                        $this->notifications->publish($tenant, $workspaceRecipients, [
+                        $this->enqueue($tenant, (int) $shareholder->getKey(), $workspaceRecipients, [
                             'event_key' => $eventKey,
                             'category' => $audience,
                             'priority' => $registered ? 'normal' : 'high',
@@ -175,7 +175,7 @@ final class NotifyShareholderLifecycleEvent
                         ]);
                     }
                     if ($portalRecipients !== []) {
-                        $this->notifications->publish($tenant, $portalRecipients, [
+                        $this->enqueue($tenant, (int) $shareholder->getKey(), $portalRecipients, [
                             'event_key' => $eventKey,
                             'category' => $audience,
                             'priority' => $registered ? 'normal' : 'high',
@@ -190,7 +190,7 @@ final class NotifyShareholderLifecycleEvent
                     continue;
                 }
 
-                $this->notifications->publish($tenant, $recipients, [
+                $this->enqueue($tenant, (int) $shareholder->getKey(), $recipients, [
                     'event_key' => $eventKey,
                     'category' => $audience,
                     'priority' => $registered ? 'normal' : 'high',
@@ -215,6 +215,17 @@ final class NotifyShareholderLifecycleEvent
                 'exception' => $exception::class,
                 'message' => $exception->getMessage(),
             ]);
+        }
+    }
+
+    /**
+     * @param list<User> $recipients
+     * @param array<string,mixed> $payload
+     */
+    private function enqueue(Tenant $tenant, int $shareholderId, array $recipients, array $payload): void
+    {
+        foreach ($recipients as $recipient) {
+            $this->deliveries->enqueueAndDeliver($tenant, $shareholderId, $recipient, $payload);
         }
     }
 
