@@ -25,7 +25,6 @@ final class HistoricalDividendLifecycleService
         $net = $item->net_amount === null ? null : bcadd((string) $item->net_amount, '0', 4);
 
         foreach ($adjustments as $adjustment) {
-            $gross = bcadd($gross, (string) $adjustment->gross_delta, 4);
             if ($withholding !== null && $net !== null) {
                 $withholding = bcadd($withholding, (string) $adjustment->withholding_delta, 4);
                 $net = bcadd($net, (string) $adjustment->net_delta, 4);
