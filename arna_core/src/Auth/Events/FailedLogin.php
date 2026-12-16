@@ -6,11 +6,7 @@ namespace MaaleArna\Arna\Core\Auth\Events;
 
 use Illuminate\Foundation\Events\Dispatchable;
 
-/**
- * Failed-login event emitted before AuthenticationService denies authentication.
- * Carries primitive audit context only; passwords, User models, and request objects are excluded.
- * Email and attempted tenant remain available for correlation; SecurityEventService writes the security record.
- */
+/** Primitive-only failed-login event; excludes passwords, User models, and request objects. */
 final class FailedLogin
 {
     use Dispatchable;
