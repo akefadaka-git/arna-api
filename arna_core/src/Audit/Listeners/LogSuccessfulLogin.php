@@ -61,18 +61,12 @@ final class LogSuccessfulLogin
         try {
             $user = $event->user;
 
-            // Defensive: the framework's Login event contract types `$user`
-            // as `Authenticatable`, but we only persist an audit entry when
-            // it is a full ARNA User model. Anything else (unlikely in
-            // production) is skipped silently rather than raising a type
-            // error that would obscure the failure in the log.
+            // Audit only ARNA User instances; ignore other Authenticatable implementations.
             if (!$user instanceof User) {
                 return;
             }
 
-            // Write the audit entry. The AuditService resolves IP, user
-            // agent, and (if not supplied) tenant context from the current
-            // request, so we only need to provide what is event-specific.
+            // Record login-specific metadata; request metadata is supplied below.
             $this->auditService->log(
                 action: 'auth.login.succeeded',
                 data: [
@@ -93,11 +87,7 @@ final class LogSuccessfulLogin
                 requestId: $this->resolveRequestId(),
             );
         } catch (Throwable $e) {
-            // Audit failures must never break login. Log and continue.
-            // We deliberately do not re-throw, because doing so would
-            // cause a successful authentication to appear as an error to
-            // the client, contradicting the security-event record that
-            // already exists for the same login.
+            // Audit failure must not turn a successful authentication into an error.
             Log::error('LogSuccessfulLogin listener failed', [
                 'error'   => $e->getMessage(),
                 'user_id' => $event->user?->getKey(),
@@ -105,21 +95,7 @@ final class LogSuccessfulLogin
         }
     }
 
-    /**
-     * Resolve the request ID for the current request, if available.
-     *
-     * Priority:
-     *   1. `X-Request-ID` header (set by upstream proxies / clients).
-     *   2. `X-Correlation-ID` header (alternative common name).
-     *   3. A freshly generated UUID v4.
-     *
-     * This mirrors the resolution order used by the canonical error
-     * renderer in `bootstrap/app.php` (`arna_resolve_request_id()`), so
-     * audit entries and error responses produced during the same request
-     * share the same `request_id`.
-     *
-     * @return string
-     */
+    /** Resolve the shared request correlation ID or generate a UUID. */
     private function resolveRequestId(): string
     {
         $request = request();
