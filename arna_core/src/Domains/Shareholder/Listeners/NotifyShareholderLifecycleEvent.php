@@ -141,6 +141,54 @@ final class NotifyShareholderLifecycleEvent
                 }
 
                 [$title, $body] = $this->localizedMessage($audience, $registered, (string) $shareholder->shareholder_number);
+                $resourceRef = [
+                    'type' => 'shareholder',
+                    'id' => (int) $shareholder->getKey(),
+                    'domain' => 'shareholder',
+                    'shareholder_id' => (int) $shareholder->getKey(),
+                    'shareholder_number' => (string) $shareholder->shareholder_number,
+                ];
+
+                if ($audience === 'shareholder') {
+                    $portalRecipients = array_values(array_filter(
+                        $recipients,
+                        fn (User $user): bool => in_array((int) $user->getKey(), $linkedUserIds, true)
+                            && $this->authorization->hasPermission('shareholder.view_own', $user, $tenantId)
+                            && !$this->authorization->hasPermission('shareholder.view', $user, $tenantId),
+                    ));
+                    $portalIds = array_map(static fn (User $user): int => (int) $user->getKey(), $portalRecipients);
+                    $workspaceRecipients = array_values(array_filter(
+                        $recipients,
+                        static fn (User $user): bool => !in_array((int) $user->getKey(), $portalIds, true),
+                    ));
+
+                    if ($workspaceRecipients !== []) {
+                        $this->notifications->publish($tenant, $workspaceRecipients, [
+                            'event_key' => $eventKey,
+                            'category' => $audience,
+                            'priority' => $registered ? 'normal' : 'high',
+                            'title' => $title,
+                            'body' => $body,
+                            'action_route_name' => 'shareholder-detail',
+                            'resource_ref' => $resourceRef,
+                            'dedupe_key' => 'shd:' . $fingerprint . ':shareholder:workspace',
+                        ]);
+                    }
+                    if ($portalRecipients !== []) {
+                        $this->notifications->publish($tenant, $portalRecipients, [
+                            'event_key' => $eventKey,
+                            'category' => $audience,
+                            'priority' => $registered ? 'normal' : 'high',
+                            'title' => $title,
+                            'body' => $body,
+                            'action_route_name' => 'portal-my-holdings',
+                            'resource_ref' => $resourceRef,
+                            'dedupe_key' => 'shd:' . $fingerprint . ':shareholder:portal',
+                        ]);
+                    }
+
+                    continue;
+                }
 
                 $this->notifications->publish($tenant, $recipients, [
                     'event_key' => $eventKey,
@@ -149,15 +197,10 @@ final class NotifyShareholderLifecycleEvent
                     'title' => $title,
                     'body' => $body,
                     'action_route_name' => self::ACTION_ROUTES[$audience] ?? null,
-                    'resource_ref' => [
-                        'type' => 'shareholder',
-                        'id' => (int) $shareholder->getKey(),
-                        'domain' => 'shareholder',
-                        'shareholder_id' => (int) $shareholder->getKey(),
-                        'shareholder_number' => (string) $shareholder->shareholder_number,
-                    ],
+                    'resource_ref' => $resourceRef,
                     'dedupe_key' => 'shd:' . $fingerprint . ':' . $audience,
                 ]);
+
             }
         } catch (Throwable $exception) {
             // The shareholder transaction has already committed. Notification
