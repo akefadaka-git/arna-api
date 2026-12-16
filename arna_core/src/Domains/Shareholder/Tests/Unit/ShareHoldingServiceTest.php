@@ -693,7 +693,10 @@ final class ShareHoldingServiceTest extends TestCase
             $kernel = $app->make(\Illuminate\Contracts\Console\Kernel::class);
             $kernel->bootstrap();
             \Illuminate\Support\Facades\DB::purge('mysql');
-            file_put_contents($argv[1], 'started');
+            $connection = \Illuminate\Support\Facades\DB::connection('mysql');
+            $connection->getPdo();
+            $connectionId = (int) $connection->selectOne('SELECT CONNECTION_ID() AS id')->id;
+            file_put_contents($argv[1], (string) $connectionId);
             $holding = \MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding::query()->findOrFail((int) $argv[2]);
             $service = new \MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareHoldingService(
                 new \MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareClassService()
@@ -714,9 +717,29 @@ final class ShareHoldingServiceTest extends TestCase
             while (!is_file($marker) && microtime(true) < $deadline) {
                 usleep(10000);
             }
-            $this->assertFileExists($marker, 'Independent writer did not reach its pre-lock marker.');
-            usleep(300000);
-            $this->assertTrue(proc_get_status($process)['running'], 'Independent writer completed while the parent held SELECT FOR UPDATE.');
+            $this->assertFileExists($marker, 'Independent writer did not establish its independent MySQL connection.');
+            $childConnectionId = (int) file_get_contents($marker);
+            $waitDeadline = microtime(true) + 10;
+            $observedRowLockWait = false;
+            while (microtime(true) < $waitDeadline) {
+                $wait = DB::selectOne(
+                    'SELECT COUNT(*) AS waiting
+                     FROM performance_schema.data_lock_waits AS waits
+                     INNER JOIN performance_schema.threads AS threads
+                       ON threads.THREAD_ID = waits.REQUESTING_THREAD_ID
+                     WHERE threads.PROCESSLIST_ID = ?',
+                    [$childConnectionId]
+                );
+                if ((int) $wait->waiting > 0) {
+                    $observedRowLockWait = true;
+                    break;
+                }
+                if (!proc_get_status($process)['running']) {
+                    break;
+                }
+                usleep(20000);
+            }
+            $this->assertTrue($observedRowLockWait, 'MySQL did not report the independent writer waiting on the parent-held row lock.');
 
             $first = $this->service->recordEntry($holding->fresh(), HoldingDirection::In, 10, 'transfer_in');
             $this->assertSame('100.0000', (string) $first->balance_before);
