@@ -1,0 +1,212 @@
+name: ARNA A4.1 MySQL concurrency hang diagnosis
+
+on:
+  push:
+    branches:
+      - diagnostics/a4-1-mysql-hang-503b081
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-a4-1-mysql-diagnostic-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  organization-hierarchy-concurrency:
+    name: Organization hierarchy concurrency — instrumented MySQL 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_a4_1_org_concurrency_diagnostic
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_a4_1_org_concurrency_diagnostic
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      ARNA_RUN_MYSQL_CONCURRENCY: "1"
+      TARGET_SHA: ${{ github.sha }}
+      ARNA_TEST_DIAGNOSTIC_LOG: ${{ runner.temp }}/a4-1-org-concurrency-phases.jsonl
+    steps:
+      - name: Check out and assert exact diagnostic SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Record exact-SHA and MySQL environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          {
+            echo "requested_sha=$TARGET_SHA"
+            echo "checked_out_sha=$actual"
+            echo "tree_sha=$(git rev-parse HEAD^{tree})"
+            echo "workflow_sha=$GITHUB_WORKFLOW_SHA"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "database=$DB_DATABASE"
+            echo "mysql_version=$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -Nse 'SELECT VERSION()')"
+          } | tee "$RUNNER_TEMP/a4-1-org-concurrency-metadata.txt"
+          cat "$RUNNER_TEMP/a4-1-org-concurrency-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+
+      - name: Prepare PHPUnit configuration for disposable MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          source = Path("phpunit.xml").read_text()
+          source, n1 = re.subn(
+              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              r'\\1mysql\\2', source, count=1
+          )
+          source, n2 = re.subn(
+              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2),
+              source, count=1
+          )
+          if (n1, n2) != (1, 1):
+              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
+          Path(".phpunit.mysql.a4-1-diagnostic.xml").write_text(source)
+          PY
+          grep -F "value=\"$DB_DATABASE\"" .phpunit.mysql.a4-1-diagnostic.xml
+
+      - name: Migrate fresh isolated schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-org-concurrency-migrate.log"
+
+      - name: Run instrumented concurrency test with live MySQL sampling
+        shell: bash
+        run: |
+          set -uo pipefail
+          : > "$ARNA_TEST_DIAGNOSTIC_LOG"
+          test_log="$RUNNER_TEMP/a4-1-org-concurrency-phpunit.log"
+          db_log="$RUNNER_TEMP/a4-1-org-concurrency-mysql-samples.log"
+          : > "$test_log"
+          : > "$db_log"
+
+          timeout --signal=TERM --kill-after=20s 8m \
+            vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1-diagnostic.xml" \
+              --debug --display-errors \
+              --log-junit="$RUNNER_TEMP/a4-1-org-concurrency.xml" \
+              tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php \
+              > "$test_log" 2>&1 &
+          test_pid=$!
+          last_line=0
+          sample=0
+          while kill -0 "$test_pid" 2>/dev/null; do
+            current_line=$(wc -l < "$test_log" 2>/dev/null || echo 0)
+            if [ "$current_line" -gt "$last_line" ]; then
+              sed -n "$((last_line + 1)),${current_line}p" "$test_log"
+              last_line="$current_line"
+            fi
+            {
+              echo "===== sample=$sample utc=$(date -u +%FT%TZ) ====="
+              mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW FULL PROCESSLIST" 2>&1 || true
+              if [ $((sample % 4)) -eq 0 ]; then
+                mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" 2>&1 || true
+              fi
+            } >> "$db_log"
+            sample=$((sample + 1))
+            sleep 15
+          done
+          set +e
+          wait "$test_pid"
+          status=$?
+          set -e
+          current_line=$(wc -l < "$test_log" 2>/dev/null || echo 0)
+          if [ "$current_line" -gt "$last_line" ]; then
+            sed -n "$((last_line + 1)),${current_line}p" "$test_log"
+          fi
+          echo "phpunit_exit_code=$status"
+          echo "diagnostic_phase_count=$(wc -l < "$ARNA_TEST_DIAGNOSTIC_LOG")"
+          tail -n 30 "$ARNA_TEST_DIAGNOSTIC_LOG" || true
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW FULL PROCESSLIST" > "$RUNNER_TEMP/a4-1-org-concurrency-final-processlist.txt" 2>&1 || true
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" > "$RUNNER_TEMP/a4-1-org-concurrency-final-innodb.txt" 2>&1 || true
+          exit "$status"
+
+      - name: Validate JUnit and summarize final phase
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, json, xml.etree.ElementTree as ET
+          temp = Path(os.environ["RUNNER_TEMP"])
+          lines = [
+              f"requested_sha={os.environ['TARGET_SHA']}",
+              f"checked_out_sha={os.popen('git rev-parse HEAD').read().strip()}",
+          ]
+          phase_file = Path(os.environ["ARNA_TEST_DIAGNOSTIC_LOG"])
+          phases = [json.loads(line) for line in phase_file.read_text().splitlines() if line.strip()] if phase_file.exists() else []
+          lines.append(f"phase_count={len(phases)}")
+          lines.append(f"last_phase={phases[-1]['phase'] if phases else 'none'}")
+          report = temp / "a4-1-org-concurrency.xml"
+          if report.exists():
+              try:
+                  root = ET.parse(report).getroot()
+                  cases = list(root.iter("testcase"))
+                  lines.append(f"junit_status=valid cases={len(cases)} failures={sum(len(c.findall('failure')) for c in cases)} errors={sum(len(c.findall('error')) for c in cases)} skipped={sum(len(c.findall('skipped')) for c in cases)}")
+              except ET.ParseError as exc:
+                  lines.append(f"junit_status=invalid error={exc}")
+          else:
+              lines.append("junit_status=missing")
+          summary = "\\n".join(lines) + "\\n"
+          (temp / "a4-1-org-concurrency-evidence.txt").write_text(summary)
+          print(summary)
+          if phases:
+              print(json.dumps(phases[-12:], indent=2))
+          PY
+
+      - name: Upload diagnostic logs, JUnit and database snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-a4-1-org-concurrency-diagnostic-${{ env.TARGET_SHA }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/a4-1-org-concurrency-*
+            ${{ runner.temp }}/a4-1-org-concurrency*.xml
+          if-no-files-found: warn
+          retention-days: 14
