@@ -37,17 +37,13 @@ The current D12 KYC field matrix is not approved. Do not add national ID, passpo
 
 ## 3. Cross-domain event contract
 
-Shareholder lifecycle events are emitted after the owning transaction commits and carry tenant ID, shareholder ID/number, event ID, event type, changed-field names, actor ID, occurred-at timestamp and correlation ID. Event payloads must not include credentials, identity-document bytes, bank details or unnecessary personal data.
+Shareholder registration and profile-update events are dispatched only after the owning transaction commits. The existing audit listener persists tenant, authenticated actor, before/after values and request/correlation ID. The notification outbox persists the event key, shareholder reference, audience, recipient, idempotency key, attempt/error state and delivery timestamp. Event and notification payloads must not include credentials, identity-document bytes, bank details or unnecessary personal data.
 
-Required event families:
+A3.2 delivers cross-domain inbox notifications for:
 - `shareholder.registered`
 - `shareholder.profile.updated`
-- `shareholder.representative.changed`
-- `shareholder.status.changed`
-- `shareholder.holding.changed`
-- `shareholder.certificate.issued`
-- `shareholder.register_evidence.submitted`
-- `shareholder.register_evidence.decided`
+
+Existing holding-change and certificate-issuance events continue through the Shareholder audit listener; expanding their notification audiences requires separate event-specific acceptance tests so high-volume ledger activity is not broadcast indiscriminately.
 
 Consumers:
 - **Governance:** receive identity/holding-change signals for authorized reconciliation. Governance remains responsible for record-date snapshots, proxy/meeting/election eligibility and legal decisions. No live event may rewrite a frozen snapshot.
