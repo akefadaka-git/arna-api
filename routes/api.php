@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-// 01. Public, authenticated, diagnostic, and tenant-scoped API routes.
-// All errors use the canonical renderer; APP_DEBUG controls diagnostic detail.
+// 01. Public, authenticated, diagnostic, and tenant-scoped routes use the standard JSON envelope.
+// Errors use the canonical renderer; APP_DEBUG controls diagnostic detail.
 
 use Illuminate\Support\Facades\Route;
 use Illuminate\Session\Middleware\StartSession;
