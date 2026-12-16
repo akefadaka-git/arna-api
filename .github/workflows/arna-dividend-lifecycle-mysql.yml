@@ -84,6 +84,16 @@ jobs:
           tools: composer:v2
           coverage: none
 
+      - name: Cache Composer vendor and downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
 
