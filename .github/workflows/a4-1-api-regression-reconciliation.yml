@@ -251,7 +251,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import os, xml.etree.ElementTree as ET
+          import os, json, xml.etree.ElementTree as ET
           temp = Path(os.environ["RUNNER_TEMP"])
           stage = os.environ["A4_STAGE"]
           reports = sorted(temp.glob(f"a4-1-{stage}*.xml"))
@@ -301,18 +301,28 @@ jobs:
         include:
           - shard: unit
             test_path: tests/Unit
+            timeout_minutes: 65
           - shard: feature
             test_path: tests/Feature
+            timeout_minutes: 65
+          - shard: organization-hierarchy
+            test_path: tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php
+            timeout_minutes: 10
           - shard: finance
             test_path: arna_core/src/Domains/Finance/Tests
+            timeout_minutes: 65
           - shard: governance
             test_path: arna_core/src/Domains/Governance/Tests
+            timeout_minutes: 65
           - shard: loan
             test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 65
           - shard: shareholder
             test_path: arna_core/src/Domains/Shareholder/Tests
+            timeout_minutes: 65
           - shard: wallet
             test_path: arna_core/src/Domains/Wallet/Tests
+            timeout_minutes: 65
     services:
       mysql:
         image: mysql:8.0
@@ -344,6 +354,7 @@ jobs:
       TARGET_SHA: ${{ github.sha }}
       A4_SHARD: ${{ matrix.shard }}
       A4_TEST_PATH: ${{ matrix.test_path }}
+      A4_TEST_TIMEOUT_MINUTES: ${{ matrix.timeout_minutes }}
     steps:
       - name: Check out and assert exact shard SHA
         uses: actions/checkout@v4
@@ -418,9 +429,12 @@ jobs:
 
       - name: Run shard with live test progress and MySQL sampling
         shell: bash
+        env:
+          ARNA_TEST_DIAGNOSTIC_LOG: ${{ runner.temp }}/a4-1-${{ matrix.shard }}-phases.jsonl
         run: |
           set -uo pipefail
           log="$RUNNER_TEMP/a4-1-$A4_SHARD-phpunit.log"
+          : > "$ARNA_TEST_DIAGNOSTIC_LOG"
           db_log="$RUNNER_TEMP/a4-1-$A4_SHARD-mysql-samples.log"
           : > "$log"
           : > "$db_log"
@@ -492,7 +506,12 @@ jobs:
               f"shard={os.environ['A4_SHARD']}",
               f"database={os.environ['DB_DATABASE']}",
               f"test_path={os.environ['A4_TEST_PATH']}",
+              f"test_timeout_minutes={os.environ['A4_TEST_TIMEOUT_MINUTES']}",
           ]
+          phase_file = Path(os.environ["ARNA_TEST_DIAGNOSTIC_LOG"])
+          phases = [json.loads(line) for line in phase_file.read_text().splitlines() if line.strip()] if phase_file.exists() else []
+          lines.append(f"phase_count={len(phases)}")
+          lines.append(f"last_phase={phases[-1]['phase'] if phases else 'none'}")
           skipped, durations = [], []
           if report.exists():
               try:
