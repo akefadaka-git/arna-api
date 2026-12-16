@@ -1123,7 +1123,14 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $candidateRows = $service->listCandidates((int) $this->tenant->id, $this->electionId, $this->manager);
         $candidate = collect($candidateRows)->firstWhere('id', (int) $submission->candidate_id);
         $nomination = $candidate->nominations->first();
+        $this->assertTrue($candidate->can_record_receipt);
         $this->assertSame((int) $nominatorPerson->id, (int) $nomination->nominator->person->id);
+
+        $viewer = $this->makeUser('form02-read-only-viewer');
+        $this->grant($viewer, 'governance.election.view');
+        $viewerRows = $service->listCandidates((int) $this->tenant->id, $this->electionId, $viewer);
+        $viewerCandidate = collect($viewerRows)->firstWhere('id', (int) $submission->candidate_id);
+        $this->assertFalse($viewerCandidate->can_record_receipt);
     }
 
     public function test_form02_evidence_required_application_can_only_be_confirmed_after_evidence_is_attached(): void
