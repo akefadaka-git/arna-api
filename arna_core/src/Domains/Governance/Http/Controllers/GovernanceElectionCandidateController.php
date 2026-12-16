@@ -85,8 +85,10 @@ final class GovernanceElectionCandidateController extends Controller
             'education_level' => ['nullable', 'string', 'max:160'],
             'work_experience' => ['nullable', 'string', 'max:5000'],
             'candidate_signature' => ['required', 'string', 'min:2', 'max:160'],
+            'candidate_signed_date' => ['required', 'date_format:Y-m-d'],
             'nominator_phone' => ['required', 'string', 'max:20'],
             'nominator_signature' => ['required', 'string', 'min:2', 'max:160'],
+            'nominator_signed_date' => ['required', 'date_format:Y-m-d'],
             'idempotency_key' => ['required', 'string', 'max:100'],
             'statement' => ['nullable', 'string', 'max:10000'],
         ]);
@@ -96,8 +98,10 @@ final class GovernanceElectionCandidateController extends Controller
             'education_level' => $data['education_level'] ?? null,
             'work_experience' => $data['work_experience'] ?? null,
             'candidate_signature' => $data['candidate_signature'],
+            'candidate_signed_date' => $data['candidate_signed_date'],
             'nominator_phone' => $data['nominator_phone'],
             'nominator_signature' => $data['nominator_signature'],
+            'nominator_signed_date' => $data['nominator_signed_date'],
         ];
         $submission = $service->submitNomination(
             $this->tenantId(),
@@ -119,11 +123,12 @@ final class GovernanceElectionCandidateController extends Controller
             'committee_remarks' => ['nullable', 'string', 'max:4000'],
             'committee_head_name' => ['required', 'string', 'min:2', 'max:160'],
             'committee_signature' => ['required', 'string', 'min:2', 'max:160'],
+            'committee_signed_date' => ['required', 'date_format:Y-m-d'],
         ]);
         $result = $service->updateNominationCommitteeStatus(
             $this->tenantId(), $election, $submission, $this->actor($request),
             $data['committee_status'], $data['committee_remarks'] ?? null,
-            $data['committee_head_name'], $data['committee_signature'],
+            $data['committee_head_name'], $data['committee_signature'], $data['committee_signed_date'],
         );
         return response()->json(['success' => true, 'data' => $result]);
     }
