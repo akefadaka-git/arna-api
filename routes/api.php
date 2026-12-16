@@ -406,6 +406,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
     });
 
 // 04. Tenant-scoped routes require Sanctum authentication and resolved-tenant membership.
+// Authorization denials flow through AuthorizationFailureEvent to the security-event listener.
 
 Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])->group(static function (): void {
 
