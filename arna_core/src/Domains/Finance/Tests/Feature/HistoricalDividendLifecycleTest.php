@@ -136,6 +136,14 @@ final class HistoricalDividendLifecycleTest extends TestCase
             $this->assertTrue(true);
         }
 
+        $summary = $this->historical()->summary(
+            (int) $tenant->id, (int) $distribution->id, (int) $items[1]->id
+        );
+        $this->assertSame('40.0000', $summary['source_entitlement']['gross_amount']);
+        $this->assertSame('35.0000', $summary['effective_entitlement']['gross_amount']);
+        $this->assertSame('29.7500', $summary['effective_entitlement']['net_amount']);
+        $this->assertSame('29.7500', $summary['payments']['outstanding_amount']);
+
         $item = DB::table('finance_dividend_distribution_items')->where('id', $items[1]->id)->first();
         $this->assertSame('40.0000', (string) $item->gross_amount);
         $this->assertSame('40.0000', (string) $item->historical_original_gross_amount);
