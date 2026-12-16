@@ -46,6 +46,22 @@ final class HistoricalDividendLifecycleService
             $sourceReference = trim((string) ($data['source_reference'] ?? ''));
             $evidenceReference = trim((string) ($data['evidence_reference'] ?? ''));
             $amount = $this->positiveMoney((string) ($data['amount'] ?? '0'));
+            $paymentMethod = trim((string) ($data['payment_method'] ?? ''));
+            $paidOn = trim((string) ($data['paid_on'] ?? ''));
+
+            if (!in_array($paymentMethod, [
+                'bank_transfer',
+                'account_payee_cheque',
+                'account_payee_bank_draft',
+                'nbe_authorized_payment',
+                'cash',
+                'other',
+            ], true)) {
+                throw ValidationException::withMessages(['payment_method' => 'Choose a supported historical payment instrument.']);
+            }
+            if ($paidOn === '' || $paidOn > today()->toDateString()) {
+                throw ValidationException::withMessages(['paid_on' => 'The actual historical payment date is required and cannot be in the future.']);
+            }
 
             if ($reference === '' || $sourceReference === '' || $evidenceReference === '') {
                 throw ValidationException::withMessages(['payment' => 'Payment reference, approved/source reference and supporting evidence are mandatory.']);
@@ -83,12 +99,12 @@ final class HistoricalDividendLifecycleService
                 'payment_reference' => $reference,
                 'source_reference' => $sourceReference,
                 'evidence_reference' => $evidenceReference,
-                'paid_on' => (string) $data['paid_on'],
+                'paid_on' => $paidOn,
                 'amount' => $amount,
                 'entitlement_net_at_record' => $effectiveNet,
                 'outstanding_net_at_record' => $outstandingNetAtRecord,
                 'currency' => 'ETB',
-                'payment_method' => (string) $data['payment_method'],
+                'payment_method' => $paymentMethod,
                 'status' => 'pending',
                 'reconciliation_status' => $effectiveNet === null ? 'entitlement_unknown' : 'entitlement_bounded',
                 'created_by' => $actorId,
@@ -101,7 +117,7 @@ final class HistoricalDividendLifecycleService
                 'distribution_item_id' => $itemId,
                 'shareholder_id' => (int) $item->shareholder_id,
                 'amount' => $amount,
-                'paid_on' => (string) $data['paid_on'],
+                'paid_on' => $paidOn,
                 'payment_reference' => $reference,
                 'entitlement_known' => $effectiveNet !== null,
             ]);
