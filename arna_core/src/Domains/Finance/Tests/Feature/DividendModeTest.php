@@ -94,7 +94,6 @@ final class DividendModeTest extends TestCase
             'eligibility_date_evidence_reference' => 'GA-ELIGIBILITY-DATE-2019',
         ]);
 
-        DB::table('shareholders')->where('id', $shareholders[0])->update(['is_active' => false]);
         $holdingId = (int) DB::table('share_holdings')->insertGetId([
             'shareholder_id' => $shareholders[0], 'share_class_id' => $classId,
             'current_quantity' => '100.0000', 'created_at' => now(), 'updated_at' => now(),
@@ -113,6 +112,7 @@ final class DividendModeTest extends TestCase
             'legal_basis' => 'Applicable statutory dividend withholding',
             'effective_from' => '2025-08-07',
         ]);
+        DB::table('shareholders')->where('id', $shareholders[0])->update(['is_active' => false]);
         $certified = $this->service()->certifyProfit((int) $tenant->id, (int) $distribution->id, (int) $reviewer->id);
         $this->assertSame('automatic_per_share', $certified->dividend_mode);
         $this->assertSame((int) $reviewer->id, (int) $certified->dividend_per_share_approved_by);
