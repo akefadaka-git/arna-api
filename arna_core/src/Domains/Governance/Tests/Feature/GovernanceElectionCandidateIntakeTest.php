@@ -164,6 +164,9 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             ->where('candidate_id', $first->candidate_id)->count());
         $this->assertSame('intake_pending', DB::table('governance_election_candidates')
             ->where('id', $first->candidate_id)->value('status'));
+        $this->assertSame('pending_receipt', $receipt->committee_status);
+        $this->assertNull($receipt->committee_received_at);
+        $this->assertNull($receipt->committee_received_by_user_id);
 
         try {
             $service->submitNomination(
