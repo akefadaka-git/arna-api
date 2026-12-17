@@ -1,0 +1,260 @@
+name: ARNA disposable MySQL Loan snapshot restore proof
+
+on:
+  push:
+    branches:
+      - proof/loan-snapshot-restore-308458a
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-loan-snapshot-proof-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  snapshot-restore-proof:
+    name: Disposable MySQL snapshot, restore and Loan regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 190
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_loan_snapshot_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_loan_snapshot_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: single
+      SOURCE_CODE_SHA: 308458a59db1892b69498910bd33e70a43aa7495
+      ARNA_LOAN_SNAPSHOT_FILE: ${{ github.workspace }}/.tmp/loan-baseline.sql
+    steps:
+      - name: Check out exact proof commit and verify source ancestry
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Assert proof commit contains the exact PR source
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          git merge-base --is-ancestor "$SOURCE_CODE_SHA" "$actual"
+          test "$(git rev-parse "$SOURCE_CODE_SHA:tests/Concerns/LoanDatabaseMigrations.php")" = "$(git rev-parse HEAD:tests/Concerns/LoanDatabaseMigrations.php)"
+          {
+            echo "proof_commit=$actual"
+            echo "source_code_sha=$SOURCE_CODE_SHA"
+            echo "source_trait_blob=$(git rev-parse "$SOURCE_CODE_SHA:tests/Concerns/LoanDatabaseMigrations.php")"
+            echo "proof_trait_blob=$(git rev-parse HEAD:tests/Concerns/LoanDatabaseMigrations.php)"
+            echo "database=$DB_DATABASE"
+            echo "mysql_version=$(mysql --version)"
+          } | tee proof-metadata.txt
+          cat proof-metadata.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          php artisan key:generate --force
+
+      - name: Prepare isolated MySQL PHPUnit configuration
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          source = Path("phpunit.xml").read_text()
+          source, n1 = re.subn(
+              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              r'\\1mysql\\2', source, count=1
+          )
+          source, n2 = re.subn(
+              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2),
+              source, count=1
+          )
+          if (n1, n2) != (1, 1):
+              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
+          Path(".phpunit.mysql.loan-snapshot.xml").write_text(source)
+          PY
+
+      - name: Build migration baseline and snapshot full disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp
+          php artisan migrate:fresh --force
+          MYSQL_PWD="$DB_PASSWORD" mysqldump --protocol=tcp --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" \
+            --single-transaction --routines --triggers --events --hex-blob --order-by-primary \
+            --add-drop-table --add-drop-database --skip-dump-date --set-gtid-purged=OFF \
+            --databases "$DB_DATABASE" > "$ARNA_LOAN_SNAPSHOT_FILE"
+          test -s "$ARNA_LOAN_SNAPSHOT_FILE"
+          sha256sum "$ARNA_LOAN_SNAPSHOT_FILE" | tee baseline.sha256
+          cp "$ARNA_LOAN_SNAPSHOT_FILE" .tmp/baseline-before.sql
+          echo "baseline_dump_bytes=$(wc -c < "$ARNA_LOAN_SNAPSHOT_FILE")" | tee -a proof-metadata.txt
+
+      - name: Prove committed afterCommit callback and restore exact baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > .tmp/after-commit-proof.php <<'PHP'
+          <?php
+          require __DIR__.'/../vendor/autoload.php';
+          $app = require __DIR__.'/../bootstrap/app.php';
+          $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
+          Illuminate\\Support\\Facades\\DB::statement(
+              'CREATE TABLE snapshot_restore_probe (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, marker VARCHAR(80) NOT NULL) ENGINE=InnoDB'
+          );
+          $callbackRan = false;
+          Illuminate\\Support\\Facades\\DB::transaction(function () use (&$callbackRan): void {
+              Illuminate\\Support\\Facades\\DB::table('snapshot_restore_probe')->insert(['marker' => 'committed-before-restore']);
+              Illuminate\\Support\\Facades\\DB::afterCommit(function () use (&$callbackRan): void {
+                  $callbackRan = true;
+              });
+          });
+          if (! $callbackRan) {
+              fwrite(STDERR, "afterCommit callback did not execute after the real commit\\n");
+              exit(1);
+          }
+          file_put_contents(__DIR__.'/after-commit-result.txt', "real_commit=passed\\nafter_commit_callback=passed\\n");
+          PHP
+          php .tmp/after-commit-proof.php
+          grep -Fx "after_commit_callback=passed" .tmp/after-commit-result.txt
+          MYSQL_PWD="$DB_PASSWORD" mysql --protocol=tcp --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" < "$ARNA_LOAN_SNAPSHOT_FILE"
+          MYSQL_PWD="$DB_PASSWORD" mysqldump --protocol=tcp --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" \
+            --single-transaction --routines --triggers --events --hex-blob --order-by-primary \
+            --add-drop-table --add-drop-database --skip-dump-date --set-gtid-purged=OFF \
+            --databases "$DB_DATABASE" > .tmp/baseline-after-restore.sql
+          cmp .tmp/baseline-before.sql .tmp/baseline-after-restore.sql
+          probe_count="$(MYSQL_PWD="$DB_PASSWORD" mysql --protocol=tcp --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" -Nse \
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB_DATABASE' AND table_name='snapshot_restore_probe'")"
+          test "$probe_count" = "0"
+          sha256sum .tmp/baseline-after-restore.sql | tee restored.sha256
+          echo "baseline_fingerprint=identical" | tee -a proof-metadata.txt
+          echo "probe_table_removed=passed" | tee -a proof-metadata.txt
+          cat .tmp/after-commit-result.txt >> proof-metadata.txt
+
+      - name: Apply ephemeral snapshot restore adapter to test runner only
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("tests/Concerns/LoanDatabaseMigrations.php")
+          source = path.read_text()
+          old = """    public function runDatabaseMigrations(): void
+              {
+                  $this->artisan('migrate:fresh');
+              }"""
+          new = r'''    public function runDatabaseMigrations(): void
+              {
+                  \\Illuminate\\Support\\Facades\\DB::purge();
+                  $dump = getenv('ARNA_LOAN_SNAPSHOT_FILE');
+                  if (! is_string($dump) || ! is_file($dump)) {
+                      throw new \\RuntimeException('Loan snapshot proof dump is missing.');
+                  }
+                  $host = getenv('DB_HOST') ?: '127.0.0.1';
+                  $port = getenv('DB_PORT') ?: '3306';
+                  $user = getenv('DB_USERNAME') ?: 'root';
+                  $password = getenv('DB_PASSWORD') ?: '';
+                  $command = 'MYSQL_PWD='.escapeshellarg($password)
+                      .' mysql --protocol=tcp --host='.escapeshellarg($host)
+                      .' --port='.escapeshellarg($port)
+                      .' --user='.escapeshellarg($user)
+                      .' < '.escapeshellarg($dump);
+                  exec($command.' 2>&1', $output, $status);
+                  if ($status !== 0) {
+                      throw new \\RuntimeException('Loan snapshot restore failed: '.implode("\\n", $output));
+                  }
+                  \\Illuminate\\Support\\Facades\\DB::purge();
+              }'''
+          if source.count(old) != 1:
+              raise SystemExit("Expected the original LoanDatabaseMigrations method exactly once; refusing to patch.")
+          path.write_text(source.replace(old, new))
+          PY
+          php -l tests/Concerns/LoanDatabaseMigrations.php
+          git diff --check
+          git diff -- tests/Concerns/LoanDatabaseMigrations.php > .tmp/ephemeral-trait-diff.txt
+          test -s .tmp/ephemeral-trait-diff.txt
+          echo "committed_fixture_modified=false" | tee -a proof-metadata.txt
+          echo "runner_only_adapter=installed" | tee -a proof-metadata.txt
+
+      - name: Run complete Loan regression on restored MySQL baseline
+        shell: bash
+        timeout-minutes: 175
+        run: |
+          set -o pipefail
+          vendor/bin/phpunit --configuration=".phpunit.mysql.loan-snapshot.xml" --colors=never \
+            --log-junit=.tmp/loan-snapshot-junit.xml \
+            arna_core/src/Domains/Loan/Tests 2>&1 | tee .tmp/loan-snapshot-phpunit.log
+
+      - name: Validate Loan snapshot regression and report timing
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f .tmp/loan-snapshot-junit.xml ]; then
+            python3 - <<'PY'
+            import xml.etree.ElementTree as ET
+            root = ET.parse(".tmp/loan-snapshot-junit.xml").getroot()
+            suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
+            tests = sum(int(s.attrib.get("tests", 0)) for s in suites)
+            failures = sum(int(s.attrib.get("failures", 0)) for s in suites)
+            errors = sum(int(s.attrib.get("errors", 0)) for s in suites)
+            skipped = sum(int(s.attrib.get("skipped", 0)) for s in suites)
+            seconds = sum(float(s.attrib.get("time", 0)) for s in suites)
+            with open("proof-metadata.txt", "a") as f:
+                f.write(f"loan_tests={tests}\\nloan_failures={failures}\\nloan_errors={errors}\\nloan_skipped={skipped}\\nloan_phpunit_seconds={seconds:.3f}\\n")
+            print(f"Loan JUnit: tests={tests} failures={failures} errors={errors} skipped={skipped} time={seconds:.3f}s")
+            if tests != 666 or failures or errors or skipped:
+                raise SystemExit("Loan snapshot regression did not meet the 666/0/0/0 acceptance target.")
+            PY
+          fi
+          cat proof-metadata.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload disposable proof evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-loan-snapshot-proof-${{ github.sha }}-${{ github.run_id }}
+          path: |
+            proof-metadata.txt
+            baseline.sha256
+            restored.sha256
+            .tmp/after-commit-result.txt
+            .tmp/ephemeral-trait-diff.txt
+            .tmp/loan-snapshot-junit.xml
+            .tmp/loan-snapshot-phpunit.log
+          if-no-files-found: warn
+          retention-days: 14
