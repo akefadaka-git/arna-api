@@ -97,13 +97,13 @@ final class GovernanceElectionFinalCandidateListApprovalTest extends TestCase
 
         $candidateService = app(GovernanceElectionCandidateService::class);
         $submission = $candidateService->submitNomination(
-            (int) $this->tenant->id, $this->electionId, $nominator,
+            (int) $this->tenant->id, $this->electionId, $this->manager,
             (int) $candidate->id, 'form04-nomination-001', 'Candidate nomination statement.', $shareholderId,
         );
 
         $excludedCandidate = $this->makePerson($this->makeUser('form04-not-yet-eligible'));
         $excludedSubmission = $candidateService->submitNomination(
-            (int) $this->tenant->id, $this->electionId, $nominator,
+            (int) $this->tenant->id, $this->electionId, $this->manager,
             (int) $excludedCandidate->id, 'form04-nomination-002', 'Candidate awaiting consent and review.', $shareholderId,
         );
         $candidateAccount = User::query()->findOrFail((int) $candidate->user_id);
