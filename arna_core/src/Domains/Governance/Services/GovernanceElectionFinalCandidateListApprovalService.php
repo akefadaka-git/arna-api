@@ -33,7 +33,14 @@ final class GovernanceElectionFinalCandidateListApprovalService
 
         return [
             'approval' => $approval ? $this->decodeApproval($approval) : null,
-            'eligible_candidates' => $this->currentEligibleCandidates($tenantId, $electionId),
+            'eligible_candidates' => array_values(array_filter(
+                $this->currentCandidateRegisterSnapshot($tenantId, $electionId),
+                static fn (array $row): bool => $row['included'] === true
+            )),
+            'excluded_candidates' => array_values(array_filter(
+                $this->currentCandidateRegisterSnapshot($tenantId, $electionId),
+                static fn (array $row): bool => $row['included'] === false
+            )),
             'latest_version' => $approval ? (int) $approval->version : 0,
         ];
     }
@@ -148,7 +155,15 @@ final class GovernanceElectionFinalCandidateListApprovalService
                 throw new ConflictHttpException('Open or unresolved candidate objections and appeals prevent final-list approval.');
             }
 
-            $candidateSnapshot = $this->currentEligibleCandidates($tenantId, $electionId, true);
+            $candidateRegisterSnapshot = $this->currentCandidateRegisterSnapshot($tenantId, $electionId, true);
+            $candidateSnapshot = array_values(array_filter(
+                $candidateRegisterSnapshot,
+                static fn (array $row): bool => $row['included'] === true
+            ));
+            $excludedSnapshot = array_values(array_filter(
+                $candidateRegisterSnapshot,
+                static fn (array $row): bool => $row['included'] === false
+            ));
             if ($candidateSnapshot === []) {
                 throw new ConflictHttpException('No candidates have a current, recorded eligible decision.');
             }
@@ -208,6 +223,7 @@ final class GovernanceElectionFinalCandidateListApprovalService
                     'version' => (int) $window->version, 'closed_at' => (string) $window->closed_at,
                 ])->sortBy('type')->values()->all(),
                 'candidates' => $candidateSnapshot,
+                'excluded_candidates' => $excludedSnapshot,
             ];
             $snapshotDigest = hash('sha256', json_encode($snapshotPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
             $version = $currentVersion + 1;
@@ -245,22 +261,31 @@ final class GovernanceElectionFinalCandidateListApprovalService
         }, 3);
     }
 
-    private function currentEligibleCandidates(int $tenantId, int $electionId, bool $lock = false): array
+    private function currentCandidateRegisterSnapshot(int $tenantId, int $electionId, bool $lock = false): array
     {
         $latest = DB::table('governance_election_candidate_decisions')
             ->select('candidate_id', DB::raw('MAX(aggregate_version) as latest_version'))
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)->groupBy('candidate_id');
+        $firstNomination = DB::table('governance_election_nomination_submissions')
+            ->select('candidate_id', DB::raw('MIN(id) as first_nomination_id'))
+            ->where('tenant_id', $tenantId)->where('election_id', $electionId)->groupBy('candidate_id');
 
         $query = DB::table('governance_election_candidates as candidate')
-            ->joinSub($latest, 'latest_decision', function ($join): void {
+            ->join('people as person', 'person.id', '=', 'candidate.person_id')
+            ->leftJoinSub($latest, 'latest_decision', function ($join): void {
                 $join->on('latest_decision.candidate_id', '=', 'candidate.id');
             })
-            ->join('governance_election_candidate_decisions as decision', function ($join): void {
+            ->leftJoin('governance_election_candidate_decisions as decision', function ($join): void {
                 $join->on('decision.candidate_id', '=', 'candidate.id')
                     ->on('decision.aggregate_version', '=', 'latest_decision.latest_version');
             })
+            ->leftJoinSub($firstNomination, 'first_nomination', function ($join): void {
+                $join->on('first_nomination.candidate_id', '=', 'candidate.id');
+            })
+            ->leftJoin('governance_election_nomination_submissions as nomination', function ($join): void {
+                $join->on('nomination.id', '=', 'first_nomination.first_nomination_id');
+            })
             ->where('candidate.tenant_id', $tenantId)->where('candidate.election_id', $electionId)
-            ->where('candidate.status', 'eligible')->where('decision.outcome', 'eligible')
             ->orderBy('candidate.id');
         if ($lock) {
             $query->lockForUpdate();
@@ -268,16 +293,33 @@ final class GovernanceElectionFinalCandidateListApprovalService
 
         return $query->get([
             'candidate.id as candidate_id', 'candidate.person_id', 'candidate.version as candidate_version',
-            'decision.id as eligibility_decision_id', 'decision.aggregate_version as eligibility_version',
+            'candidate.status as candidate_status', 'person.public_id as person_public_id',
+            'person.first_name_am', 'person.father_name_am', 'person.grandfather_name_am',
+            'nomination.application_number',
+            'decision.id as eligibility_decision_id', 'decision.outcome as eligibility_outcome',
+            'decision.rationale as eligibility_rationale', 'decision.aggregate_version as eligibility_version',
             'decision.decided_at as eligibility_decided_at',
-        ])->map(static fn (object $row): array => [
-            'candidate_id' => (int) $row->candidate_id,
-            'person_id' => (int) $row->person_id,
-            'candidate_version' => (int) $row->candidate_version,
-            'eligibility_decision_id' => (int) $row->eligibility_decision_id,
-            'eligibility_version' => (int) $row->eligibility_version,
-            'eligibility_decided_at' => (string) $row->eligibility_decided_at,
-        ])->all();
+        ])->map(static function (object $row): array {
+            $included = $row->candidate_status === 'eligible' && $row->eligibility_outcome === 'eligible';
+            return [
+                'candidate_id' => (int) $row->candidate_id,
+                'person_id' => (int) $row->person_id,
+                'candidate_version' => (int) $row->candidate_version,
+                'candidate_status' => (string) $row->candidate_status,
+                'person_public_id' => $row->person_public_id,
+                'first_name_am' => $row->first_name_am,
+                'father_name_am' => $row->father_name_am,
+                'grandfather_name_am' => $row->grandfather_name_am,
+                'application_number' => $row->application_number,
+                'eligibility_decision_id' => $row->eligibility_decision_id === null ? null : (int) $row->eligibility_decision_id,
+                'eligibility_outcome' => $row->eligibility_outcome,
+                'eligibility_rationale' => $row->eligibility_rationale,
+                'eligibility_version' => $row->eligibility_version === null ? null : (int) $row->eligibility_version,
+                'eligibility_decided_at' => $row->eligibility_decided_at,
+                'included' => $included,
+                'exclusion_reason' => $included ? null : ($row->eligibility_rationale ?: ($row->eligibility_outcome ?: $row->candidate_status)),
+            ];
+        })->all();
     }
 
     private function decodeApproval(object $approval): object
