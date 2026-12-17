@@ -10,6 +10,8 @@ on:
       - arna_core/src/Authorization/**
       - arna_core/src/Authorization/Services/DataScopePolicyResolver.php
       - database/migrations/*access_control*
+      - database/seeders/Data/PermissionCatalogue.php
+      - database/seeders/Data/RolePermissionGrants.php
       - routes/api.php
       - tests/Feature/AccessControlManagementApiTest.php
       - tests/Feature/EffectivePermissionResolverTest.php
@@ -87,6 +89,8 @@ jobs:
           php -l arna_core/src/Authorization/Services/EffectivePermissionResolver.php
           php -l arna_core/src/Authorization/Services/DataScopePolicyResolver.php
           php -l database/migrations/2026_12_17_000001_add_access_control_management_tables.php
+          php -l database/seeders/Data/PermissionCatalogue.php
+          php -l database/seeders/Data/RolePermissionGrants.php
           php -l routes/api.php
           php -l tests/Feature/AccessControlManagementApiTest.php
           php -l tests/Feature/EffectivePermissionResolverTest.php
