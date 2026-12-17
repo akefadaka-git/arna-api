@@ -1,0 +1,70 @@
+name: ARNA Form 04 skip-delegation gate (exact SHA)
+
+on:
+  push:
+    branches:
+      - feat/form-04-final-candidate-list-approval
+    paths:
+      - ".github/workflows/arna-form04-skip-delegation-exact-sha.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-form04-skip-delegation-exact-sha
+  cancel-in-progress: false
+
+jobs:
+  skip-delegation:
+    name: Validate corrected skip delegation only
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TARGET_SHA: ea2a2e5bb6a03692959bfa246f14772203319d78
+    steps:
+      - name: Check out requested immutable source SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+
+      - name: Verify exact SHA and Feature 1 delegation
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          python3 - <<'PY'
+          from pathlib import Path
+
+          expected = (
+              r"feature-1|Tests\Feature\TenantIsolationTest::tenant_context_resolved_from_subdomain|"
+              "Subdomain resolution is covered by TenantResolverTest (unit)."
+          )
+          rows = Path(".github/a4-1-skip-allowlist.txt").read_text().splitlines()
+          feature = Path("tests/Feature/TenantIsolationTest.php").read_text()
+          unit = Path("tests/Unit/TenantResolverTest.php").read_text()
+
+          if expected not in rows:
+              raise SystemExit("FAIL: expected Feature 1 allowlist delegation is missing or differs.")
+          if any(
+              row.startswith("feature-4|Tests\\Feature\\TenantIsolationTest::tenant_context_resolved_from_subdomain|")
+              for row in rows
+          ):
+              raise SystemExit("FAIL: stale Feature 4 allowlist delegation remains.")
+          if "public function tenant_context_resolved_from_subdomain" not in feature:
+              raise SystemExit("FAIL: delegated feature test method is missing.")
+          if "Subdomain resolution is covered by TenantResolverTest (unit)." not in feature:
+              raise SystemExit("FAIL: feature test skip reason differs from allowlist.")
+          if "function test_resolve_from_subdomain" not in unit:
+              raise SystemExit("FAIL: delegated unit coverage is missing.")
+
+          print("PASS: exact SHA, Feature 1 allowlist assignment, stale Feature 4 removal, and delegated unit coverage verified.")
+          PY
+          {
+            echo "## Form 04 skip-delegation gate"
+            echo "- Requested source SHA: $TARGET_SHA"
+            echo "- Checked-out source SHA: $actual"
+            echo "- Scope: skip-delegation assertion only"
+            echo "- Existing successful MySQL stages reused; no database or PHPUnit suite rerun."
+          } >> "$GITHUB_STEP_SUMMARY"
