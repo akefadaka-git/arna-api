@@ -244,6 +244,12 @@ final class GovernanceElectionCandidateService
                 && (int) ($nominator->person_id ?? 0) === $candidatePersonId
                 && (int) ($nominator->user_id ?? 0) === (int) $actor->getAuthIdentifier()
                 && (int) ($person->user_id ?? 0) === (int) $actor->getAuthIdentifier();
+            $physicalFormFileId = isset($form['physical_form_file_id']) ? (int) $form['physical_form_file_id'] : null;
+            if (!$selfNomination && (!$physicalFormFileId || $physicalFormFileId < 1)) {
+                throw ValidationException::withMessages([
+                    'physical_form_file_id' => 'A completed physical nomination form must be uploaded when an authorized user or committee member nominates on behalf of a shareholder.',
+                ]);
+            }
 
             $key = hash('sha256', trim($idempotencyKey));
             $submissionChannel = 'electronic';
@@ -312,7 +318,6 @@ final class GovernanceElectionCandidateService
                 $candidate->work_experience = trim((string) ($form['work_experience'] ?? '')) ?: null;
                 $candidate->candidate_signature = trim((string) ($form['candidate_signature'] ?? ''));
                 $candidate->candidate_signed_date = $form['candidate_signed_date'] ?? now('Africa/Addis_Ababa')->toDateString();
-                $candidate->candidate_confirmed_at = now('UTC');
                 if (!$candidateWasCreated) {
                     $candidate->version = (int) $candidate->version + 1;
                 }
@@ -346,6 +351,9 @@ final class GovernanceElectionCandidateService
                 'created_at' => now('UTC'),
                 'updated_at' => now('UTC'),
             ]);
+            if ($physicalFormFileId !== null) {
+                $this->attachEvidenceRecord($tenantId, $electionId, $candidate, $actor, $physicalFormFileId, 'nomination_form');
+            }
             $applicationNumber = sprintf('ARNA-EL-%d-%06d', $electionId, $submissionId);
             DB::table('governance_election_nomination_submissions')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)->where('id', $submissionId)
@@ -398,7 +406,6 @@ final class GovernanceElectionCandidateService
                 $join->on('access.person_id', '=', 'person.id')
                     ->where('access.tenant_id', '=', $tenantId)->where('access.status', '=', 'active');
             })
-            ->leftJoin('users as account', 'account.id', '=', 'person.user_id')
             ->where('person.status', 'active')->whereNull('person.deleted_at')
             ->where(function ($query) use ($like): void {
                 foreach (['first_name_am', 'father_name_am', 'grandfather_name_am', 'first_name_en', 'father_name_en', 'grandfather_name_en', 'public_id'] as $column) {
@@ -408,7 +415,6 @@ final class GovernanceElectionCandidateService
             ->select([
                 'person.id', 'person.public_id', 'person.first_name_am', 'person.father_name_am', 'person.grandfather_name_am',
                 'person.first_name_en', 'person.father_name_en', 'person.grandfather_name_en',
-                'account.phone', 'account.address',
             ])
             ->orderBy('person.first_name_am')->limit(12)->get()->all();
     }
@@ -488,9 +494,6 @@ final class GovernanceElectionCandidateService
         string $committeeSignature,
         ?string $committeeSignedDate = null,
     ): object {
-        if (!$this->canSelectNominator($tenantId, $electionId, $actor)) {
-            throw new AuthorizationException('Election committee authority is required to update the committee receipt.');
-        }
         if (!in_array($status, ['received', 'evidence_required', 'not_accepted', 'ineligible', 'approved_for_election'], true)) {
             throw ValidationException::withMessages(['committee_status' => 'Unsupported committee status.']);
         }
@@ -500,6 +503,16 @@ final class GovernanceElectionCandidateService
                 ->lockForUpdate()->first();
             if (!$submission) {
                 throw new NotFoundHttpException('Nomination application not found.');
+            }
+            $candidate = GovernanceElectionCandidate::query()->forElection($tenantId, $electionId)
+                ->whereKey((int) $submission->candidate_id)->firstOrFail();
+            $this->committeeSecurity->assertMayDecide($tenantId, $electionId, (int) $candidate->person_id, $actor);
+            if (!$submission->self_nomination
+                && !DB::table('governance_election_candidate_evidence')
+                    ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+                    ->where('candidate_id', (int) $submission->candidate_id)
+                    ->where('evidence_type', 'nomination_form')->exists()) {
+                throw new ConflictHttpException('A physical nomination form must be attached before the Election Committee can record receipt.');
             }
             $currentStatus = (string) ($submission->committee_status ?? 'pending_receipt');
             $hasCommitteeReceiptEvent = DB::table('governance_election_nomination_events')
@@ -601,6 +614,9 @@ final class GovernanceElectionCandidateService
             $candidate->consent_method = $method;
             $candidate->consented_at = now('UTC');
             $candidate->consented_by = (int) $actor->getAuthIdentifier();
+            if ($method === 'direct') {
+                $candidate->candidate_confirmed_at = now('UTC');
+            }
             $candidate->status = 'eligibility_pending';
             $candidate->version = (int) $candidate->version + 1;
             $candidate->save();
