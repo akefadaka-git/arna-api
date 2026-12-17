@@ -6,6 +6,8 @@ namespace MaaleArna\Arna\Core\Authorization\Services;
 
 use Illuminate\Contracts\Cache\Repository as CacheContract;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -166,7 +168,7 @@ final class AuthorizationService
         $tenantId      = $tenantId ?? arna_tenant_id();
         $applicationId = $applicationSlug
             ? $this->resolveApplicationId($applicationSlug)
-            : null;
+            : $this->resolvePermissionApplicationId($permissionSlug);
 
         // Build the fully-qualified cache key for this specific check.
         // Every dimension of the check appears in the key, so different
@@ -231,8 +233,13 @@ final class AuthorizationService
             // permissions matches the requested slug, subject to the same
             // tenant and application scoping rules as Path A.
             // ------------------------------------------------------------
-            return $user->roles()
-                ->where('is_active', true)
+            return $this->applyRoleAssignmentScope(
+                $user->roles()->where('is_active', true),
+                $user,
+                $tenantId,
+                $applicationId,
+                true
+            )
                 ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
                     $query->where('slug', $permissionSlug)
                         ->where('is_active', true)
@@ -307,8 +314,13 @@ final class AuthorizationService
             ? $this->resolveApplicationId($applicationSlug)
             : null;
 
-        return $user->roles()
-            ->where('slug', $roleSlug)
+        return $this->applyRoleAssignmentScope(
+            $user->roles()->where('slug', $roleSlug),
+            $user,
+            $tenantId,
+            $applicationId,
+            false
+        )
             ->where('is_active', true)
             ->when(
                 $tenantId !== null,
@@ -606,6 +618,75 @@ final class AuthorizationService
      *
      * @return User|null
      */
+    /**
+     * Apply effective assignment validity and scope to legacy role-derived grants.
+     * The compatibility branch permits old pivot-only records only when no
+     * first-class assignment record exists for that user/role pair.
+     */
+    private function applyRoleAssignmentScope(
+        $query,
+        User $user,
+        int|string|null $tenantId,
+        ?int $applicationId,
+        bool $permissionCheck
+    ) {
+        if (!Schema::hasTable('user_role_assignments')) {
+            return $query;
+        }
+
+        $assignments = DB::table('user_role_assignments as ura')
+            ->join('roles as assignment_role', 'assignment_role.id', '=', 'ura.role_id')
+            ->where('ura.user_id', $user->id)
+            ->where('ura.status', 'active')
+            ->whereNull('ura.revoked_at')
+            ->where(function ($q): void {
+                $q->whereNull('ura.starts_at')->orWhere('ura.starts_at', '<=', now());
+            })
+            ->where(function ($q): void {
+                $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now());
+            })
+            ->when($tenantId === null, fn ($q) => $q->whereNull('ura.tenant_id'))
+            ->when($tenantId !== null, fn ($q) => $q->where(function ($scope) use ($tenantId): void {
+                $scope->whereNull('ura.tenant_id')->orWhere('ura.tenant_id', $tenantId);
+            }))
+            ->when($applicationId !== null, fn ($q) => $q->where(function ($scope) use ($applicationId): void {
+                $scope->whereNull('ura.application_id')->orWhere('ura.application_id', $applicationId);
+            }))
+            ->when($permissionCheck && $applicationId === null, fn ($q) => $q->whereNull('ura.application_id'))
+            ->where(function ($q) use ($applicationId): void {
+                $q->where('assignment_role.slug', '!=', 'platform_admin');
+                if ($applicationId !== null) {
+                    $q->orWhere('ura.application_id', $applicationId);
+                }
+            })
+            ->select('ura.role_id');
+
+        return $query->where(function ($scope) use ($assignments, $user): void {
+            $scope->whereIn('roles.id', $assignments)
+                ->orWhereNotExists(function ($legacy) use ($user): void {
+                    $legacy->selectRaw('1')
+                        ->from('user_role_assignments as legacy_assignment')
+                        ->whereColumn('legacy_assignment.role_id', 'roles.id')
+                        ->where('legacy_assignment.user_id', $user->id);
+                });
+        });
+    }
+
+    private function resolvePermissionApplicationId(string $permissionSlug): ?int
+    {
+        if (str_starts_with($permissionSlug, 'app.') && str_ends_with($permissionSlug, '.access')) {
+            $applicationSlug = substr($permissionSlug, 4, -7);
+            return $this->resolveApplicationId($applicationSlug);
+        }
+
+        $cacheKey = sprintf('auth:permission_app_id:%s', $permissionSlug);
+
+        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use ($permissionSlug): ?int {
+            $applicationId = Permission::where('slug', $permissionSlug)->value('application_id');
+            return $applicationId === null ? null : (int) $applicationId;
+        });
+    }
+
     private function resolveUser(?User $user): ?User
     {
         return $user ?? auth()->user();
