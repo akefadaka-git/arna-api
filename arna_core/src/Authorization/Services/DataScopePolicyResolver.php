@@ -46,11 +46,18 @@ final class DataScopePolicyResolver
         if (!$permissionId) {
             return false;
         }
+        $permissionTenantId = DB::table('permissions')->where('id', $permissionId)->value('tenant_id');
+        if ($permissionTenantId !== null && (int) $permissionTenantId !== $tenantId) {
+            return false;
+        }
 
         $roleIds = DB::table('user_has_roles as ur')
             ->join('roles as r', 'r.id', '=', 'ur.role_id')
             ->where('ur.user_id', $user->id)
             ->where('r.is_active', true)->whereNull('r.deleted_at')
+            ->where(function ($q) use ($tenantId): void {
+                $q->whereNull('r.tenant_id')->orWhere('r.tenant_id', $tenantId);
+            })
             ->whereNull('ur.revoked_at')
             ->where(function ($q) use ($tenantId): void {
                 $q->whereNull('ur.tenant_id')->orWhere('ur.tenant_id', $tenantId);
