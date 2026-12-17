@@ -668,6 +668,16 @@ final class AuthorizationService
                     ->orWhere(fn ($q) => $q->where('ura.scope_type', 'position')->whereNotNull('ura.tenant_id')->whereNotNull('ura.position_id'))
                     ->orWhere(fn ($q) => $q->where('ura.scope_type', 'committee')->whereNotNull('ura.tenant_id')->whereNotNull('ura.committee_id')->whereNotNull('ura.mandate'));
             })
+            ->where(function ($roleScope): void {
+                $roleScope->where(fn ($q) => $q->where('assignment_role.slug', 'super_admin')->where('ura.scope_type', 'platform'))
+                    ->orWhere(fn ($q) => $q->where('assignment_role.slug', 'platform_admin')->where('ura.scope_type', 'application'))
+                    ->orWhere(fn ($q) => $q->where('assignment_role.slug', 'manager')->where('ura.scope_type', 'department'))
+                    ->orWhere(fn ($q) => $q->whereIn('assignment_role.slug', ['finance_manager', 'cashier'])->where('ura.scope_type', 'financial_entity'))
+                    ->orWhere(fn ($q) => $q->where('assignment_role.slug', 'hr_manager')->where('ura.scope_type', 'hr_unit'))
+                    ->orWhere(fn ($q) => $q->where('assignment_role.slug', 'committee')->where('ura.scope_type', 'committee'))
+                    ->orWhere(fn ($q) => $q->whereNotIn('assignment_role.slug', ['super_admin', 'platform_admin', 'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee'])
+                        ->whereColumn('ura.scope_type', 'assignment_role.scope'));
+            })
             ->when($tenantId === null, fn ($q) => $q->whereNull('ura.tenant_id'))
             ->when($tenantId !== null, fn ($q) => $q->where(function ($scope) use ($tenantId): void {
                 $scope->whereNull('ura.tenant_id')->orWhere('ura.tenant_id', $tenantId);
