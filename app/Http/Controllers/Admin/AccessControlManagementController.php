@@ -153,7 +153,7 @@ final class AccessControlManagementController extends Controller
                 DB::table('user_has_roles')->updateOrInsert(
                     ['user_id' => $target->id, 'role_id' => $role->id],
                     [
-                        'tenant_id' => $tenantId,
+                        'tenant_id' => $role->scope === 'tenant' ? $tenantId : null,
                         'assigned_at' => now(),
                         'assigned_by' => $request->user()->id,
                         'starts_at' => $input['starts_at'] ?? null,
@@ -228,7 +228,7 @@ final class AccessControlManagementController extends Controller
         $override = DB::table('user_permission_overrides')->where('id', $overrideId)->whereNull('revoked_at')->first();
         abort_unless($override, 404);
         $tenantId = arna_tenant_id();
-        abort_if($tenantId !== null && $override->tenant_id !== null && (int) $override->tenant_id !== (int) $tenantId, 404);
+        abort_if($tenantId !== null && ($override->tenant_id === null || (int) $override->tenant_id !== (int) $tenantId), 404);
 
         $input = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
         DB::transaction(function () use ($request, $override, $input): void {
@@ -265,6 +265,10 @@ final class AccessControlManagementController extends Controller
         $overrides = DB::table('user_permission_overrides as o')
             ->join('permissions as p', 'p.id', '=', 'o.permission_id')
             ->where('o.user_id', $target->id)->whereNull('o.revoked_at')
+            ->when($tenantId === null, fn ($q) => $q->whereNull('o.tenant_id'),
+                fn ($q) => $q->where(fn ($scope) => $scope->whereNull('o.tenant_id')->orWhere('o.tenant_id', $tenantId)))
+            ->where(fn ($q) => $q->whereNull('o.starts_at')->orWhere('o.starts_at', '<=', now()))
+            ->where(fn ($q) => $q->whereNull('o.expires_at')->orWhere('o.expires_at', '>', now()))
             ->select('o.id', 'p.slug', 'o.effect', 'o.reason', 'o.starts_at', 'o.expires_at', 'o.tenant_id')
             ->get();
 
@@ -360,17 +364,19 @@ final class AccessControlManagementController extends Controller
         }
 
         $input = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+        $role = Role::query()->findOrFail($roleId);
+        $assignmentTenantId = $role->scope === 'tenant' ? $tenantId : null;
         $assignment = DB::table('user_has_roles')->where('user_id', $target->id)
             ->where('role_id', $roleId)
-            ->when($tenantId === null, fn ($q) => $q->whereNull('tenant_id'),
-                fn ($q) => $q->where('tenant_id', $tenantId))
+            ->when($assignmentTenantId === null, fn ($q) => $q->whereNull('tenant_id'),
+                fn ($q) => $q->where('tenant_id', $assignmentTenantId))
             ->whereNull('revoked_at')->first();
         abort_unless($assignment, 404);
 
-        DB::transaction(function () use ($request, $target, $roleId, $tenantId, $input): void {
+        DB::transaction(function () use ($request, $target, $roleId, $assignmentTenantId, $tenantId, $input): void {
             DB::table('user_has_roles')->where('user_id', $target->id)->where('role_id', $roleId)
-                ->when($tenantId === null, fn ($q) => $q->whereNull('tenant_id'),
-                    fn ($q) => $q->where('tenant_id', $tenantId))
+                ->when($assignmentTenantId === null, fn ($q) => $q->whereNull('tenant_id'),
+                    fn ($q) => $q->where('tenant_id', $assignmentTenantId))
                 ->update([
                     'revoked_at' => now(),
                     'revoked_by' => $request->user()->id,
