@@ -1120,10 +1120,14 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
 
         Route::get('/permissions', [$controller, 'permissions'])
             ->middleware('auth.permission:platform.applications.read')->name('permissions.index');
+        Route::post('/permissions', [$controller, 'createPermission'])
+            ->middleware('auth.permission:platform.applications.manage')->name('permissions.store');
         Route::get('/roles', [$controller, 'roles'])
             ->middleware('auth.permission:platform.applications.read')->name('roles.index');
         Route::post('/roles', [$controller, 'storeRole'])
             ->middleware('auth.permission:platform.applications.manage')->name('roles.store');
+        Route::patch('/roles/{roleId}', [$controller, 'updateRole'])
+            ->whereNumber('roleId')->middleware('auth.permission:platform.applications.manage')->name('roles.update');
         Route::put('/roles/{roleId}/permissions', [$controller, 'updateRolePermissions'])
             ->whereNumber('roleId')->middleware('auth.permission:platform.applications.manage')->name('roles.permissions.update');
 
@@ -1131,10 +1135,15 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->whereNumber('userId')->middleware('auth.permission:platform.applications.read')->name('users.access');
         Route::put('/users/{userId}/roles', [$controller, 'assignRoles'])
             ->whereNumber('userId')->middleware('auth.permission:platform.applications.manage')->name('users.roles.assign');
+        Route::delete('/users/{userId}/roles/{roleId}', [$controller, 'revokeRoleAssignment'])
+            ->whereNumber('userId')->whereNumber('roleId')
+            ->middleware('auth.permission:platform.applications.manage')->name('users.roles.revoke');
         Route::post('/users/{userId}/overrides', [$controller, 'createOverride'])
             ->whereNumber('userId')->middleware('auth.permission:platform.applications.manage')->name('users.overrides.store');
         Route::delete('/overrides/{overrideId}', [$controller, 'revokeOverride'])
             ->whereNumber('overrideId')->middleware('auth.permission:platform.applications.manage')->name('overrides.revoke');
+        Route::get('/audit', [$controller, 'audit'])
+            ->middleware('auth.permission:platform.applications.read')->name('audit.index');
     });
 
 // Tenant-scoped Administration monitoring and notification delivery operations.
