@@ -89,33 +89,41 @@ final class GovernanceElectionCandidateController extends Controller
             'nominator_phone' => ['sometimes', 'string', 'max:20'],
             'nominator_signature' => ['sometimes', 'string', 'min:2', 'max:160'],
             'nominator_signed_date' => ['sometimes', 'date_format:Y-m-d'],
+            'physical_form_file_id' => ['sometimes', 'integer', 'min:1'],
             'idempotency_key' => ['required', 'string', 'max:100'],
             'statement' => ['nullable', 'string', 'max:10000'],
         ]);
-        $formFields = ['candidate_signature', 'candidate_signed_date', 'nominator_phone', 'nominator_signature', 'nominator_signed_date'];
-        $hasFormFields = count(array_intersect($formFields, array_keys($request->all()))) > 0;
-        $legacySelfNomination = !$hasFormFields && !isset($data['nominator_shareholder_id']);
-        if (!$legacySelfNomination) {
+        $isProxySubmission = isset($data['nominator_shareholder_id']);
+        $hasCandidateForm = isset($data['candidate_signature']) || isset($data['candidate_signed_date']);
+        if ($isProxySubmission) {
             $formData = $request->validate([
                 'candidate_signature' => ['required', 'string', 'min:2', 'max:160'],
                 'candidate_signed_date' => ['required', 'date_format:Y-m-d'],
                 'nominator_phone' => ['required', 'string', 'max:20'],
                 'nominator_signature' => ['required', 'string', 'min:2', 'max:160'],
                 'nominator_signed_date' => ['required', 'date_format:Y-m-d'],
+                'physical_form_file_id' => ['required', 'integer', 'min:1'],
+            ]);
+            $data = array_merge($data, $formData);
+        } elseif ($hasCandidateForm) {
+            $formData = $request->validate([
+                'candidate_signature' => ['required', 'string', 'min:2', 'max:160'],
+                'candidate_signed_date' => ['required', 'date_format:Y-m-d'],
             ]);
             $data = array_merge($data, $formData);
         }
 
-        $form = $legacySelfNomination ? [] : [
+        $form = (!$isProxySubmission && !$hasCandidateForm) ? [] : [
             'candidate_phone' => $data['candidate_phone'] ?? null,
             'candidate_address' => $data['candidate_address'] ?? null,
             'education_level' => $data['education_level'] ?? null,
             'work_experience' => $data['work_experience'] ?? null,
-            'candidate_signature' => $data['candidate_signature'],
-            'candidate_signed_date' => $data['candidate_signed_date'],
-            'nominator_phone' => $data['nominator_phone'],
-            'nominator_signature' => $data['nominator_signature'],
-            'nominator_signed_date' => $data['nominator_signed_date'],
+            'candidate_signature' => $data['candidate_signature'] ?? '',
+            'candidate_signed_date' => $data['candidate_signed_date'] ?? null,
+            'nominator_phone' => $data['nominator_phone'] ?? null,
+            'nominator_signature' => $data['nominator_signature'] ?? null,
+            'nominator_signed_date' => $data['nominator_signed_date'] ?? null,
+            'physical_form_file_id' => $data['physical_form_file_id'] ?? null,
         ];
         $submission = $service->submitNomination(
             $this->tenantId(),
