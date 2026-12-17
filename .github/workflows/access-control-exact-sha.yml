@@ -1,0 +1,108 @@
+name: ARNA access-control exact-SHA regression
+
+on:
+  push:
+    branches:
+      - a3/access-control-management-20261217
+    paths:
+      - app/Http/Controllers/Admin/AccessControlManagementController.php
+      - app/Http/Controllers/ApplicationController.php
+      - arna_core/src/Authorization/**
+      - database/migrations/*access_control*
+      - routes/api.php
+      - tests/Feature/AccessControlManagementApiTest.php
+      - tests/Feature/EffectivePermissionResolverTest.php
+      - .github/workflows/access-control-exact-sha.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-access-control-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  access-control:
+    name: PHP lint, MySQL migration and authorization tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_access_control_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_access_control_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    steps:
+      - name: Check out exact pushed SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify exact source SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "verified_sha=$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pdo_mysql, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: PHP syntax lint
+        run: |
+          set -euo pipefail
+          php -l app/Http/Controllers/Admin/AccessControlManagementController.php
+          php -l app/Http/Controllers/ApplicationController.php
+          php -l arna_core/src/Authorization/Policies/AccessControlPolicy.php
+          php -l arna_core/src/Authorization/Services/AuthorizationService.php
+          php -l arna_core/src/Authorization/Services/EffectivePermissionResolver.php
+          php -l database/migrations/2026_12_17_000001_add_access_control_management_tables.php
+          php -l routes/api.php
+          php -l tests/Feature/AccessControlManagementApiTest.php
+          php -l tests/Feature/EffectivePermissionResolverTest.php
+
+      - name: Install locked dependencies
+        run: |
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          php artisan key:generate --force
+
+      - name: Run clean MySQL migrations
+        run: php artisan migrate:fresh --force
+
+      - name: Run effective permission resolver tests
+        run: vendor/bin/phpunit tests/Feature/EffectivePermissionResolverTest.php
+
+      - name: Run access-control API tests
+        run: vendor/bin/phpunit tests/Feature/AccessControlManagementApiTest.php
+
+      - name: Run existing application access boundary tests
+        run: vendor/bin/phpunit tests/Feature/ApplicationAccessRouteBoundaryTest.php
