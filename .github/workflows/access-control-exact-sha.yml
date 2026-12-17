@@ -98,6 +98,9 @@ jobs:
       - name: Run clean MySQL migrations
         run: php artisan migrate:fresh --force
 
+      - name: Verify access-control route registration
+        run: php artisan route:list --path=admin/access --except-vendor
+
       - name: Run effective permission resolver tests
         run: vendor/bin/phpunit tests/Feature/EffectivePermissionResolverTest.php
 
