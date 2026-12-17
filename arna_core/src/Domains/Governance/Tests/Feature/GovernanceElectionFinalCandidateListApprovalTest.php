@@ -104,10 +104,12 @@ final class GovernanceElectionFinalCandidateListApprovalTest extends TestCase
         $candidateService->recordConsent((int) $this->tenant->id, $this->electionId, (int) $submission->candidate_id, $candidateAccount, 'direct');
 
         $qualification = $this->makePublishedFile($this->manager, "%PDF-1.4\nQualification evidence\n");
-        $candidateRow = $candidateService->attachEvidence(
+        $evidence = $candidateService->attachEvidence(
             (int) $this->tenant->id, $this->electionId, (int) $submission->candidate_id,
             $this->manager, (int) $qualification->id, 'qualification',
         );
+        $candidateId = (int) $submission->candidate_id;
+        $candidateVersion = (int) DB::table('governance_election_candidates')->where('id', $candidateId)->value('version');
 
         $committee = $this->makeUser('form04-committee');
         $committeePerson = $this->makePerson($committee);
@@ -119,9 +121,9 @@ final class GovernanceElectionFinalCandidateListApprovalTest extends TestCase
         $this->appointCommitteeMember($nominator, $nominatorPerson);
 
         $candidateService->decideEligibility(
-            (int) $this->tenant->id, $this->electionId, (int) $candidateRow->id,
-            $committee, (int) $candidateRow->version, 'eligible',
-            'Candidate evidence was checked against the approved rules.', [(int) $candidateRow->evidence()->first()->id],
+            (int) $this->tenant->id, $this->electionId, $candidateId,
+            $committee, $candidateVersion, 'eligible',
+            'Candidate evidence was checked against the approved rules.', [(int) $evidence->id],
         );
 
         $candidateService->closeNominationWindow(
@@ -155,7 +157,7 @@ final class GovernanceElectionFinalCandidateListApprovalTest extends TestCase
             'nomination_closure_reference' => 'NOM-CLOSE-001',
             'eligibility_reference' => 'FORM03-REGISTER-001',
             'cases_reference' => 'CASE-CLOSURE-001',
-            'candidate_ids' => [(int) $candidateRow->id],
+            'candidate_ids' => [$candidateId],
             'attestations' => [
                 'eligibility_verified' => true,
                 'cases_resolved' => true,
