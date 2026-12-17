@@ -166,6 +166,26 @@ try {
         'nominated_by_shareholder_id' => 100,
     ]);
 
+    $nullNominatorRowId = DB::table('governance_election_nomination_submissions')->insertGetId([
+        'tenant_id' => 7,
+        'election_id' => 8,
+        'candidate_id' => 10,
+        'nominated_by_shareholder_id' => null,
+    ]);
+
+    $rollbackBlockedByNull = false;
+    try {
+        $migration->down();
+    } catch (RuntimeException $exception) {
+        $rollbackBlockedByNull = str_contains($exception->getMessage(), 'authorized-user nominations exist');
+    }
+
+    if (!$rollbackBlockedByNull) {
+        throw new RuntimeException('Rollback did not protect authorized-user nominations with a NULL shareholder reference.');
+    }
+
+    DB::table('governance_election_nomination_submissions')->where('id', $nullNominatorRowId)->delete();
+
     $migration->down();
     $assertSchema(false);
     $assertConstraintsRejectInvalidRows();
