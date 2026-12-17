@@ -31,14 +31,16 @@ final class GovernanceElectionFinalCandidateListApprovalService
         $approval = DB::table('governance_election_final_candidate_list_approvals')
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)->orderByDesc('version')->first();
 
+        $candidateRegisterSnapshot = $this->currentCandidateRegisterSnapshot($tenantId, $electionId);
+
         return [
             'approval' => $approval ? $this->decodeApproval($approval) : null,
             'eligible_candidates' => array_values(array_filter(
-                $this->currentCandidateRegisterSnapshot($tenantId, $electionId),
+                $candidateRegisterSnapshot,
                 static fn (array $row): bool => $row['included'] === true
             )),
             'excluded_candidates' => array_values(array_filter(
-                $this->currentCandidateRegisterSnapshot($tenantId, $electionId),
+                $candidateRegisterSnapshot,
                 static fn (array $row): bool => $row['included'] === false
             )),
             'latest_version' => $approval ? (int) $approval->version : 0,
