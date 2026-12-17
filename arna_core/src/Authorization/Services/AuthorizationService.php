@@ -655,7 +655,7 @@ final class AuthorizationService
                 $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now());
             })
             ->where(function ($scope): void {
-                $scope->where('ura.scope_type', 'platform')
+                $scope->where(fn ($q) => $q->where('ura.scope_type', 'platform')->whereNull('ura.tenant_id')->whereNull('ura.application_id'))
                     ->orWhere(fn ($q) => $q->where('ura.scope_type', 'tenant')->whereNotNull('ura.tenant_id'))
                     ->orWhere(fn ($q) => $q->where('ura.scope_type', 'application')->whereNotNull('ura.application_id'))
                     ->orWhere(fn ($q) => $q->where('ura.scope_type', 'department')->whereNotNull('ura.tenant_id')->whereNotNull('ura.department_id'))
