@@ -92,7 +92,7 @@ final class UserRoleAssignment extends Model
                     || Carbon::parse($mandate['ends_at'])->lte(now())) {
                     return false;
                 }
-            } catch (\\Throwable) {
+            } catch (\Throwable) {
                 return false;
             }
         }
