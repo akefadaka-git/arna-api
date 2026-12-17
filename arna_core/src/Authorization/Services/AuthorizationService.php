@@ -660,6 +660,7 @@ final class AuthorizationService
                 $q->where('ura.scope_type', '!=', 'committee')
                     ->orWhere(function ($mandate) use ($now): void {
                         $mandate->whereNotNull('ura.mandate->authority')
+                            ->where('ura.mandate->authority', '!=', '')
                             ->whereNotNull('ura.mandate->starts_at')
                             ->where('ura.mandate->starts_at', '<=', $now)
                             ->whereNotNull('ura.mandate->ends_at')
