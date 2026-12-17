@@ -260,13 +260,15 @@ final class GovernanceElectionCandidateService
                 && $nominator->shareholder_type === 'individual'
                 && (int) ($nominator->person_id ?? 0) === $candidatePersonId
                 && (int) ($person->user_id ?? 0) === (int) $actor->getAuthIdentifier();
+            $requiresPhysicalForm = !$shareholderDirectSubmission
+                || $this->canSelectNominator($tenantId, $electionId, $actor);
             $physicalFormFileId = isset($form['physical_form_file_id']) ? (int) $form['physical_form_file_id'] : null;
-            if (!$shareholderDirectSubmission && (!$physicalFormFileId || $physicalFormFileId < 1)) {
+            if ($requiresPhysicalForm && (!$physicalFormFileId || $physicalFormFileId < 1)) {
                 throw ValidationException::withMessages([
                     'physical_form_file_id' => 'A completed physical nomination form must be uploaded when an authorized user or committee member nominates on behalf of a shareholder.',
                 ]);
             }
-            if (!$shareholderDirectSubmission && (
+            if ($requiresPhysicalForm && (
                 trim((string) ($form['candidate_signature'] ?? '')) === ''
                 || empty($form['candidate_signed_date'])
                 || trim((string) ($form['nominator_signature'] ?? '')) === ''
