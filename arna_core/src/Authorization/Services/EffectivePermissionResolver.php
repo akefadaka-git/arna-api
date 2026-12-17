@@ -53,9 +53,9 @@ final class EffectivePermissionResolver
             }
         }
 
-        // Explicit user denials take precedence over all ordinary grants.
+        // A denial is absolute among user overrides, independent of insertion order.
         if (Schema::hasTable('user_permission_overrides')) {
-            $override = DB::table('user_permission_overrides')
+            $activeOverrides = DB::table('user_permission_overrides')
                 ->where('user_id', $user->id)
                 ->where('permission_id', $permission->id)
                 ->whereNull('revoked_at')
@@ -71,15 +71,13 @@ final class EffectivePermissionResolver
                 })
                 ->where(function ($query): void {
                     $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
-                })
-                ->orderByDesc('id')
-                ->first();
+                });
 
-            if ($override && $override->effect === 'deny') {
+            if ((clone $activeOverrides)->where('effect', 'deny')->exists()) {
                 return false;
             }
 
-            if ($override && $override->effect === 'allow') {
+            if ((clone $activeOverrides)->where('effect', 'allow')->exists()) {
                 return true;
             }
         }
