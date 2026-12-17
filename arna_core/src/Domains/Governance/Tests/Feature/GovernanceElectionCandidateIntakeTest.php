@@ -1005,7 +1005,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $physicalForm = $this->makePublishedAuthorityFile(
             $this->tenant,
             $this->manager,
-            "%PDF-1.4\\nSigned physical nomination form\\n",
+            "%PDF-1.4\nSigned physical nomination form\n",
         );
 
         $receipt = $service->submitNomination(
