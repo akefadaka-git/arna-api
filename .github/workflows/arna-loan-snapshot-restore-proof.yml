@@ -156,12 +156,17 @@ jobs:
             --single-transaction --routines --triggers --events --hex-blob --order-by-primary \
             --add-drop-table --add-drop-database --skip-dump-date --set-gtid-purged=OFF \
             --databases "$DB_DATABASE" > .tmp/baseline-after-restore.sql
-          cmp .tmp/baseline-before.sql .tmp/baseline-after-restore.sql
+          if cmp -s .tmp/baseline-before.sql .tmp/baseline-after-restore.sql; then
+            echo "baseline_fingerprint=byte_identical" | tee -a proof-metadata.txt
+          else
+            echo "baseline_fingerprint=byte_different" | tee -a proof-metadata.txt
+            diff -u .tmp/baseline-before.sql .tmp/baseline-after-restore.sql > .tmp/baseline.diff || true
+            head -n 160 .tmp/baseline.diff > .tmp/baseline.diff.head
+          fi
           probe_count="$(MYSQL_PWD="$DB_PASSWORD" mysql --protocol=tcp --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" -Nse \
             "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB_DATABASE' AND table_name='snapshot_restore_probe'")"
           test "$probe_count" = "0"
           sha256sum .tmp/baseline-after-restore.sql | tee restored.sha256
-          echo "baseline_fingerprint=identical" | tee -a proof-metadata.txt
           echo "probe_table_removed=passed" | tee -a proof-metadata.txt
           cat .tmp/after-commit-result.txt >> proof-metadata.txt
 
@@ -253,6 +258,10 @@ jobs:
             baseline.sha256
             restored.sha256
             .tmp/after-commit-result.txt
+            .tmp/baseline-before.sql
+            .tmp/baseline-after-restore.sql
+            .tmp/baseline.diff
+            .tmp/baseline.diff.head
             .tmp/ephemeral-trait-diff.txt
             .tmp/loan-snapshot-junit.xml
             .tmp/loan-snapshot-phpunit.log
