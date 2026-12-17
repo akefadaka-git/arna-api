@@ -109,6 +109,73 @@ jobs:
           Path(".phpunit.mysql.loan-snapshot.xml").write_text(source)
           PY
 
+      - name: Create semantic schema and data fingerprint utility
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp
+          cat > .tmp/semantic-fingerprint.php <<'PHP'
+          <?php
+          $db = getenv('DB_DATABASE');
+          $pdo = new PDO(
+              'mysql:host='.getenv('DB_HOST').';port='.getenv('DB_PORT').';dbname='.$db,
+              getenv('DB_USERNAME'),
+              getenv('DB_PASSWORD'),
+              [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_NUM]
+          );
+          $query = static function (string $sql) use ($pdo, $db): array {
+              $stmt = $pdo->prepare($sql);
+              $stmt->execute([$db]);
+              return $stmt->fetchAll();
+          };
+          $parts = [
+              'tables' => 'SELECT TABLE_NAME,TABLE_TYPE,ENGINE,ROW_FORMAT,TABLE_COLLATION,CREATE_OPTIONS,TABLE_COMMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA=? ORDER BY TABLE_NAME',
+              'columns' => 'SELECT TABLE_NAME,COLUMN_NAME,ORDINAL_POSITION,COLUMN_DEFAULT,IS_NULLABLE,DATA_TYPE,COLUMN_TYPE,CHARACTER_SET_NAME,COLLATION_NAME,EXTRA,GENERATION_EXPRESSION,COLUMN_COMMENT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=? ORDER BY TABLE_NAME,ORDINAL_POSITION',
+              'indexes' => 'SELECT TABLE_NAME,INDEX_NAME,NON_UNIQUE,SEQ_IN_INDEX,COLUMN_NAME,COLLATION,SUB_PART,NULLABLE,INDEX_TYPE,COMMENT,INDEX_COMMENT FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=? ORDER BY TABLE_NAME,INDEX_NAME,SEQ_IN_INDEX',
+              'constraints' => 'SELECT TABLE_NAME,CONSTRAINT_NAME,CONSTRAINT_TYPE,IS_DEFERRABLE,INITIALLY_DEFERRED FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=? ORDER BY TABLE_NAME,CONSTRAINT_NAME',
+              'constraint_columns' => 'SELECT TABLE_NAME,CONSTRAINT_NAME,COLUMN_NAME,ORDINAL_POSITION,POSITION_IN_UNIQUE_CONSTRAINT,REFERENCED_TABLE_SCHEMA,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=? ORDER BY TABLE_NAME,CONSTRAINT_NAME,ORDINAL_POSITION',
+              'triggers' => 'SELECT TRIGGER_NAME,EVENT_MANIPULATION,EVENT_OBJECT_TABLE,ACTION_ORDER,ACTION_CONDITION,ACTION_STATEMENT,ACTION_ORIENTATION,ACTION_TIMING,DEFINER,SQL_MODE FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=? ORDER BY TRIGGER_NAME',
+              'routines' => 'SELECT ROUTINE_NAME,ROUTINE_TYPE,DATA_TYPE,ROUTINE_DEFINITION,SQL_MODE,SECURITY_TYPE FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA=? ORDER BY ROUTINE_NAME,ROUTINE_TYPE',
+              'events' => 'SELECT EVENT_NAME,DEFINER,TIME_ZONE,EVENT_DEFINITION,STATUS,ON_COMPLETION FROM information_schema.EVENTS WHERE EVENT_SCHEMA=? ORDER BY EVENT_NAME',
+          ];
+          $schemaHash = hash_init('sha256');
+          foreach ($parts as $name => $sql) {
+              hash_update($schemaHash, $name."\n");
+              foreach ($query($sql) as $row) {
+                  hash_update($schemaHash, json_encode($row, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE)."\n");
+              }
+          }
+          $tables = $query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_TYPE='BASE TABLE' ORDER BY TABLE_NAME");
+          $dataHash = hash_init('sha256');
+          $tableRows = [];
+          foreach ($tables as [$table]) {
+              $quoted = chr(96).str_replace(chr(96), chr(96).chr(96), $table).chr(96);
+              $rows = $pdo->query("SELECT * FROM ".$quoted)->fetchAll(PDO::FETCH_NUM);
+              $encoded = [];
+              foreach ($rows as $row) {
+                  $values = array_map(static fn($v) => $v === null ? null : base64_encode((string) $v), $row);
+                  $encoded[] = json_encode($values, JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);
+              }
+              sort($encoded, SORT_STRING);
+              $tableHash = hash_init('sha256');
+              foreach ($encoded as $row) {
+                  hash_update($tableHash, $row."\n");
+              }
+              $digest = hash_final($tableHash);
+              $count = count($encoded);
+              $tableRows[$table] = ['rows' => $count, 'sha256' => $digest];
+              hash_update($dataHash, $table."\0".$count."\0".$digest."\n");
+          }
+          echo json_encode([
+              'database' => $db,
+              'table_count' => count($tables),
+              'schema_fingerprint' => hash_final($schemaHash),
+              'data_fingerprint' => hash_final($dataHash),
+              'tables' => $tableRows,
+          ], JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE).PHP_EOL;
+          PHP
+          php -l .tmp/semantic-fingerprint.php
+
       - name: Build migration baseline and snapshot full disposable database
         shell: bash
         run: |
@@ -123,6 +190,8 @@ jobs:
           sha256sum "$ARNA_LOAN_SNAPSHOT_FILE" | tee baseline.sha256
           cp "$ARNA_LOAN_SNAPSHOT_FILE" .tmp/baseline-before.sql
           echo "baseline_dump_bytes=$(wc -c < "$ARNA_LOAN_SNAPSHOT_FILE")" | tee -a proof-metadata.txt
+          php .tmp/semantic-fingerprint.php > baseline.semantic.json
+          echo "baseline_semantic_fingerprint=$(php -r '$j=json_decode(file_get_contents("baseline.semantic.json"),true); echo $j["schema_fingerprint"].":".$j["data_fingerprint"];')" | tee -a proof-metadata.txt
 
       - name: Prove committed afterCommit callback and restore exact baseline
         shell: bash
@@ -163,6 +232,25 @@ jobs:
             diff -u .tmp/baseline-before.sql .tmp/baseline-after-restore.sql > .tmp/baseline.diff || true
             head -n 160 .tmp/baseline.diff > .tmp/baseline.diff.head
           fi
+          php .tmp/semantic-fingerprint.php > restored.semantic.json
+          python3 - <<'PY'
+          import json
+          before = json.load(open("baseline.semantic.json"))
+          after = json.load(open("restored.semantic.json"))
+          same_schema = before["schema_fingerprint"] == after["schema_fingerprint"]
+          same_data = before["data_fingerprint"] == after["data_fingerprint"]
+          print(f"semantic_schema_equal={same_schema}")
+          print(f"semantic_data_equal={same_data}")
+          print(f"semantic_table_count_before={before['table_count']} after={after['table_count']}")
+          if not same_schema or not same_data or before["table_count"] != after["table_count"]:
+              left, right = before["tables"], after["tables"]
+              for name in sorted(set(left) | set(right)):
+                  if left.get(name) != right.get(name):
+                      print(f"table_data_mismatch={name}: before={left.get(name)} after={right.get(name)}")
+              raise SystemExit("Semantic snapshot restoration mismatch; refusing to run Loan benchmark.")
+          with open("proof-metadata.txt", "a") as f:
+              f.write("semantic_schema_equivalence=passed\nsemantic_data_equivalence=passed\n")
+          PY
           probe_count="$(MYSQL_PWD="$DB_PASSWORD" mysql --protocol=tcp --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" -Nse \
             "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB_DATABASE' AND table_name='snapshot_restore_probe'")"
           test "$probe_count" = "0"
@@ -256,6 +344,8 @@ jobs:
           path: |
             proof-metadata.txt
             baseline.sha256
+            baseline.semantic.json
+            restored.semantic.json
             restored.sha256
             .tmp/after-commit-result.txt
             .tmp/baseline-before.sql
