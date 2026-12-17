@@ -147,6 +147,8 @@ jobs:
       - name: Run isolated acceptance suite
         shell: bash
         env:
+          # Pass the matrix's disposable schema credentials to tests that open
+          # their own named MySQL connections instead of Laravel's default.
           ARNA_RUN_MYSQL_CONCURRENCY: "1"
           ARNA_MYSQL_HOST: 127.0.0.1
           ARNA_MYSQL_PORT: "3306"
