@@ -210,7 +210,7 @@ final class PolicyV2RoleGrantContractTest extends TestCase
         self::assertIsString($service);
         self::assertStringContainsString('$isCommonEntry = $permissionCheck && in_array($permissionSlug, $commonEntryPermissions, true);', $service);
         self::assertStringContainsString("where('ura.application_id', \$platformApplicationId)", $service);
-        self::assertStringContainsString("if ($isCommonEntry)", $service);
+        self::assertStringContainsString('if ($isCommonEntry)', $service);
         self::assertStringNotContainsString("'dashboard.executive.view',", $service);
     }
 
