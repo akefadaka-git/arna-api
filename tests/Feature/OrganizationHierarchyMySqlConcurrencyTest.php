@@ -88,8 +88,9 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         $divisionId = $this->insertUnit((int) $tenant->getKey(), $companyId, 'DIV-'.$suffix, 'division', (int) $actor->getKey());
         $branchId = $this->insertUnit((int) $tenant->getKey(), $companyId, 'BR-'.$suffix, 'branch', (int) $actor->getKey());
 
-        // PHPUnit deliberately uses the null logger. The child HTTP server
-        // receives its own environment below; do not mutate the parent process.
+        // Capture the actual PHPUnit parent logger (the CI job uses `single`).
+        // The child HTTP server receives its own environment below; do not
+        // assume the parent logger is null or mutate its configuration.
         $parentLogChannel = config('logging.default');
         $this->assertIsString($parentLogChannel, 'The PHPUnit parent process must have a resolved logging channel.');
 
