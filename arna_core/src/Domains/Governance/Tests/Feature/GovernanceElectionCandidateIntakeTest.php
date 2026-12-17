@@ -933,7 +933,9 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertSame('University degree', $candidate->education_level);
         $this->assertNotNull($candidate->candidate_confirmed_at);
         $this->assertSame($shareholderId, (int) $stored->nominated_by_shareholder_id);
-        $this->assertSame('received', $stored->committee_status);
+        $this->assertSame('pending_receipt', $stored->committee_status);
+        $this->assertNull($stored->committee_received_at);
+        $this->assertNull($stored->committee_received_by_user_id);
         $this->assertStringStartsWith('ARNA-EL-' . $this->electionId . '-', $stored->application_number);
         $this->assertSame('Nominator Test', $stored->nominator_signature);
 
@@ -1090,4 +1092,156 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         );
         $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
     }
+    public function test_form02_records_not_accepted_receipt_only_after_committee_action_and_exposes_nominator_identity(): void
+    {
+        $nominator = $this->makeUser('form02-nominator');
+        $nominatorPerson = $this->makePerson($nominator);
+        $shareholderId = $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+        $candidatePerson = $this->makePerson($this->makeUser('form02-candidate'));
+
+        $service = app(GovernanceElectionCandidateService::class);
+        $submission = $service->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $this->manager,
+            (int) $candidatePerson->id, 'form02-not-accepted-001', null, $shareholderId,
+        );
+
+        $stored = DB::table('governance_election_nomination_submissions')->where('id', $submission->id)->first();
+        $this->assertSame('pending_receipt', $stored->committee_status);
+        $this->assertNull($stored->committee_received_at);
+        $this->assertNull($stored->committee_received_by_user_id);
+
+        $updated = $service->updateNominationCommitteeStatus(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->id,
+            $this->manager, 'not_accepted', 'The application was not accepted at intake.',
+            'Committee Chair', 'Committee Chair', now('Africa/Addis_Ababa')->toDateString(),
+        );
+
+        $this->assertSame('not_accepted', $updated->committee_status);
+        $this->assertNotNull($updated->committee_received_at);
+        $this->assertSame((int) $this->manager->id, (int) $updated->committee_received_by_user_id);
+
+        try {
+            $service->updateNominationCommitteeStatus(
+                (int) $this->tenant->id, $this->electionId, (int) $submission->id,
+                $this->manager, 'received', null, 'Committee Chair', 'Committee Chair',
+                now('Africa/Addis_Ababa')->toDateString(),
+            );
+            $this->fail('A not-accepted receipt must be immutable.');
+        } catch (ConflictHttpException) {
+            $this->assertSame('not_accepted', DB::table('governance_election_nomination_submissions')
+                ->where('id', $submission->id)->value('committee_status'));
+        }
+
+        $candidateRows = $service->listCandidates((int) $this->tenant->id, $this->electionId, $this->manager);
+        $candidate = collect($candidateRows)->firstWhere('id', (int) $submission->candidate_id);
+        $nomination = $candidate->nominations->first();
+        $this->assertTrue($candidate->can_record_receipt);
+        $this->assertSame((int) $nominatorPerson->id, (int) $nomination->nominator->person->id);
+
+        $viewer = $this->makeUser('form02-read-only-viewer');
+        $this->grant($viewer, 'governance.election.view');
+        $viewerRows = $service->listCandidates((int) $this->tenant->id, $this->electionId, $viewer);
+        $viewerCandidate = collect($viewerRows)->firstWhere('id', (int) $submission->candidate_id);
+        $this->assertFalse($viewerCandidate->can_record_receipt);
+    }
+
+    public function test_form02_evidence_required_application_can_only_be_confirmed_after_evidence_is_attached(): void
+    {
+        $nominator = $this->makeUser('form02-evidence-nominator');
+        $nominatorPerson = $this->makePerson($nominator);
+        $shareholderId = $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+        $candidatePerson = $this->makePerson($this->makeUser('form02-evidence-candidate'));
+        $service = app(GovernanceElectionCandidateService::class);
+        $submission = $service->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $this->manager,
+            (int) $candidatePerson->id, 'form02-evidence-001', null, $shareholderId,
+        );
+        $service->updateNominationCommitteeStatus(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->id,
+            $this->manager, 'evidence_required', 'Please provide qualification evidence.',
+            'Committee Chair', 'Committee Chair', now('Africa/Addis_Ababa')->toDateString(),
+        );
+
+        try {
+            $service->updateNominationCommitteeStatus(
+                (int) $this->tenant->id, $this->electionId, (int) $submission->id,
+                $this->manager, 'received', null, 'Committee Chair', 'Committee Chair',
+                now('Africa/Addis_Ababa')->toDateString(),
+            );
+            $this->fail('Receipt confirmation must require the requested supporting evidence.');
+        } catch (ConflictHttpException) {
+            $this->assertSame('evidence_required', DB::table('governance_election_nomination_submissions')
+                ->where('id', $submission->id)->value('committee_status'));
+        }
+
+        $file = File::query()->create([
+            'user_id' => $this->manager->id,
+            'tenant_id' => $this->tenant->id,
+            'original_name' => 'form02-qualification.pdf',
+            'name' => 'form02-qualification-' . uniqid() . '.pdf',
+            'mime_type' => 'application/pdf',
+            'extension' => 'pdf',
+            'size' => 128,
+            'path' => 'tenant_' . $this->tenant->id . '/form02-qualification.pdf',
+            'disk' => 'local',
+            'version' => 1,
+            'status' => 'published',
+            'is_public' => false,
+        ]);
+        $service->attachEvidence(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->candidate_id,
+            $this->manager, (int) $file->id, 'qualification',
+        );
+        $confirmed = $service->updateNominationCommitteeStatus(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->id,
+            $this->manager, 'received', null, 'Committee Chair', 'Committee Chair',
+            now('Africa/Addis_Ababa')->toDateString(),
+        );
+        $this->assertSame('received', $confirmed->committee_status);
+    }
+
+    public function test_form02_reconciles_legacy_auto_received_nomination_as_pending_until_committee_action(): void
+    {
+        $nominator = $this->makeUser('form02-legacy-nominator');
+        $nominatorPerson = $this->makePerson($nominator);
+        $shareholderId = $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+        $candidatePerson = $this->makePerson($this->makeUser('form02-legacy-candidate'));
+        $service = app(GovernanceElectionCandidateService::class);
+        $submission = $service->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $this->manager,
+            (int) $candidatePerson->id, 'form02-legacy-auto-001', null, $shareholderId,
+        );
+
+        $legacyReceivedAt = '2026-01-01 00:00:00';
+        DB::table('governance_election_nomination_submissions')->where('id', $submission->id)->update([
+            'committee_status' => 'received',
+            'committee_received_at' => $legacyReceivedAt,
+            'committee_received_by_user_id' => $this->manager->id,
+            'committee_received_by_name' => 'Legacy automatic receipt',
+        ]);
+
+        $retry = $service->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $this->manager,
+            (int) $candidatePerson->id, 'form02-legacy-auto-001', null, $shareholderId,
+        );
+        $this->assertSame('pending_receipt', $retry->committee_status);
+        $this->assertNull($retry->committee_received_at);
+
+        $rows = $service->listCandidates((int) $this->tenant->id, $this->electionId, $this->manager);
+        $candidate = collect($rows)->firstWhere('id', (int) $submission->candidate_id);
+        $nomination = $candidate->nominations->first();
+        $this->assertSame('pending_receipt', $nomination->committee_status);
+        $this->assertNull($nomination->committee_received_at);
+        $this->assertNull($nomination->committee_received_by_name);
+
+        $recorded = $service->updateNominationCommitteeStatus(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->id,
+            $this->manager, 'received', null, 'Committee Chair', 'Committee Chair',
+            now('Africa/Addis_Ababa')->toDateString(),
+        );
+        $this->assertSame('received', $recorded->committee_status);
+        $this->assertNotSame($legacyReceivedAt, (string) $recorded->committee_received_at);
+        $this->assertSame((int) $this->manager->id, (int) $recorded->committee_received_by_user_id);
+    }
+
 }

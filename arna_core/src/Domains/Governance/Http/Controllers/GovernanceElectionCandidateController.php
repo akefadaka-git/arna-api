@@ -133,16 +133,18 @@ final class GovernanceElectionCandidateController extends Controller
     public function updateCommitteeStatus(Request $request, int $election, int $submission, GovernanceElectionCandidateService $service): JsonResponse
     {
         $data = $request->validate([
-            'committee_status' => ['required', 'in:received,evidence_required,ineligible,approved_for_election'],
+            'committee_status' => ['required', 'in:received,evidence_required,not_accepted,ineligible,approved_for_election'],
             'committee_remarks' => ['nullable', 'string', 'max:4000'],
-            'committee_head_name' => ['required', 'string', 'min:2', 'max:160'],
+            'committee_head_name' => ['sometimes', 'nullable', 'string', 'min:2', 'max:160'],
             'committee_signature' => ['required', 'string', 'min:2', 'max:160'],
             'committee_signed_date' => ['required', 'date_format:Y-m-d'],
         ]);
+        $actor = $this->actor($request);
         $result = $service->updateNominationCommitteeStatus(
-            $this->tenantId(), $election, $submission, $this->actor($request),
+            $this->tenantId(), $election, $submission, $actor,
             $data['committee_status'], $data['committee_remarks'] ?? null,
-            $data['committee_head_name'], $data['committee_signature'], $data['committee_signed_date'],
+            $data['committee_head_name'] ?? (string) ($actor->full_name ?? $actor->name ?? ''),
+            $data['committee_signature'], $data['committee_signed_date'],
         );
         return response()->json(['success' => true, 'data' => $result]);
     }

@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Domains\Governance\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 
 final class GovernanceElectionNominationSubmission extends Model
 {
@@ -22,6 +23,11 @@ final class GovernanceElectionNominationSubmission extends Model
     public function candidate(): BelongsTo
     {
         return $this->belongsTo(GovernanceElectionCandidate::class, 'candidate_id');
+    }
+
+    public function nominator(): BelongsTo
+    {
+        return $this->belongsTo(Shareholder::class, 'nominated_by_shareholder_id');
     }
 
     public function events(): HasMany
