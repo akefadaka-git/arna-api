@@ -53,6 +53,7 @@ jobs:
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
       LOG_CHANNEL: single
+      ARNA_RUN_MYSQL_CONCURRENCY: "1"
       TARGET_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - name: Check out and verify exact PR head
