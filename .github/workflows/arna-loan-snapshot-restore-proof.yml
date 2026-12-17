@@ -1,4 +1,4 @@
-name: ARNA disposable MySQL Loan snapshot restore proof
+name: ARNA disposable MySQL Loan snapshot restore proof # diagnostic rerun
 
 on:
   push:
