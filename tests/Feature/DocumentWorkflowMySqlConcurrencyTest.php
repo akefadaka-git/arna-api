@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\Group;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Documents\Contracts\DocumentWorkflowAuthorizer;
 use MaaleArna\Arna\Core\Domains\Documents\Services\DocumentWorkflowAggregateService;
@@ -16,6 +17,7 @@ use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\TestCase;
 
+#[Group('isolated-mysql-concurrency')]
 final class DocumentWorkflowMySqlConcurrencyTest extends TestCase
 {
     public function test_two_independent_mysql_sessions_can_issue_one_workflow_only_once(): void
