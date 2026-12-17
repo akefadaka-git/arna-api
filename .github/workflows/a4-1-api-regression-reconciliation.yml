@@ -34,6 +34,14 @@ jobs:
             database: arna_a4_1_governance_ci
           - stage: dashboard-admin-sequence
             database: arna_a4_1_dashboard_admin_ci
+          - stage: document-workflow-concurrency
+            database: arna_a4_1_document_concurrency_ci
+          - stage: person-identity-concurrency
+            database: arna_a4_1_person_identity_ci
+          - stage: finance-ledger-concurrency
+            database: arna_a4_1_finance_ledger_ci
+          - stage: dividend-lifecycle-concurrency
+            database: arna_a4_1_dividend_concurrency_ci
     services:
       mysql:
         image: mysql:8.0
@@ -181,6 +189,27 @@ jobs:
                   tests/Feature/AdminMonitoringApiContractTest.php \
                   tests/Feature/AdminMonitoringExecutorTest.php \
                   tests/Feature/AdminPlatformDomainInventoryTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-combined.log" || status=$?
+                ;;
+              document-workflow-concurrency)
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE.xml" \
+                  tests/Feature/DocumentWorkflowMySqlConcurrencyTest.php 2>&1 | tee "$log" || status=$?
+                ;;
+              person-identity-concurrency)
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE.xml" \
+                  tests/Feature/PersonIdentityMySqlConcurrencyTest.php 2>&1 | tee "$log" || status=$?
+                ;;
+              finance-ledger-concurrency)
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE.xml" \
+                  arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerConcurrencyTest.php 2>&1 | tee "$log" || status=$?
+                ;;
+              dividend-lifecycle-concurrency)
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                  --group=isolated-finance-mysql \
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE.xml" \
+                  tests/Feature/DividendLifecycleMySqlRegressionTest.php 2>&1 | tee "$log" || status=$?
                 ;;
               *)
                 echo "Unknown acceptance stage: $A4_STAGE" | tee "$log"
