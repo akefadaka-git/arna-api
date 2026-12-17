@@ -120,7 +120,13 @@ final class AccessControlManagementController extends Controller
         ]);
 
         $target = User::query()->findOrFail($userId);
-        $roles = Role::query()->whereIn('id', $input['role_ids'])->where('is_active', true)->get();
+        $roles = Role::query()->whereIn('id', $input['role_ids'])->where('is_active', true)
+            ->where(function ($query) use ($tenantId): void {
+                $query->where('scope', 'platform');
+                if ($tenantId !== null) {
+                    $query->orWhere(fn ($tenant) => $tenant->where('scope', 'tenant')->where('tenant_id', $tenantId));
+                }
+            })->get();
         abort_if($roles->count() !== count($input['role_ids']), 422, 'One or more roles are unavailable.');
 
         $tenantId = arna_tenant_id();
