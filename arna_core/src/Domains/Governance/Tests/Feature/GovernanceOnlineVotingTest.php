@@ -50,7 +50,7 @@ final class GovernanceOnlineVotingTest extends TestCase
             'vote_weight_basis' => 'eligible_shares', 'ballot_secrecy' => 'secret',
             'status' => 'authorized', 'rule_set_version' => 'synthetic-v1',
             'rule_set_digest' => str_repeat('a', 64), 'timezone' => 'Africa/Addis_Ababa',
-            'scheduled_start_at' => now()->subMinute(), 'version' => 1,
+            'scheduled_start_at' => now('UTC')->subMinute()->format('Y-m-d H:i:s'), 'version' => 1,
             'created_at' => now(), 'updated_at' => now(),
         ]);
         DB::table('governance_election_entitlement_claims')->insert([
@@ -160,7 +160,7 @@ final class GovernanceOnlineVotingTest extends TestCase
     public function test_credentials_are_rejected_before_the_scheduled_start(): void
     {
         DB::table('governance_elections')->where('id', $this->electionId)
-            ->update(['scheduled_start_at' => now()->addMinute()]);
+            ->update(['scheduled_start_at' => now('UTC')->addMinute()->format('Y-m-d H:i:s')]);
         $this->expectException(ConflictHttpException::class);
         app(GovernanceOnlineVotingTestService::class)->issueCredential(
             $this->tenantId, $this->electionId, $this->shareholderId
@@ -172,7 +172,7 @@ final class GovernanceOnlineVotingTest extends TestCase
         $service = app(GovernanceOnlineVotingTestService::class);
         $issued = $service->issueCredential($this->tenantId, $this->electionId, $this->shareholderId);
         DB::table('governance_elections')->where('id', $this->electionId)
-            ->update(['scheduled_end_at' => now()->subSecond()]);
+            ->update(['scheduled_end_at' => now('UTC')->subSecond()->format('Y-m-d H:i:s')]);
         $this->expectException(ConflictHttpException::class);
         $service->cast($this->tenantId, $this->electionId, $issued['credential'], str_repeat('w', 24), [11]);
     }

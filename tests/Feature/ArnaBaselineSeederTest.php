@@ -7,10 +7,9 @@ namespace Tests\Feature;
 use Database\Seeders\ArnaCoreSeeder;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceChartOfAccountsSeeder;
-use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductRulesPolicySeeder;
-use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use Database\Seeders\RolePermissionSeeder;
@@ -24,25 +23,56 @@ final class ArnaBaselineSeederTest extends TestCase
             $this->markTestSkipped('This integration test requires the disposable MySQL clean-install database.');
         }
 
-        // This integration test can run after other MySQL feature tests have
-        // inserted independent loan products or policies. Capture the baseline
-        // and assert that the production initializer adds exactly its catalogue
-        // rows without deleting or overwriting those existing records.
-        $existingNonCatalogueLoanProductCount = DB::table('loan_products')
-            ->whereNotIn('code', LoanProductsSeeder::PRODUCT_CODES)
-            ->count();
-        $existingLoanRulesPolicyCount = DB::table('versioned_policies')
-            ->where('policy_type', 'loan_product_rules')
-            ->count();
-        $hasActiveLoanRulesPolicy = DB::table('versioned_policies')
-            ->where('policy_type', 'loan_product_rules')
-            ->whereNull('effective_until')
-            ->where('effective_from', '<=', now())
-            ->exists();
-        $expectedLoanRulesPolicyCount = $existingLoanRulesPolicyCount
-            + ($hasActiveLoanRulesPolicy ? 0 : 1);
+        // Reuse a bootstrap identity created by the test harness when present.
+        // A stable username/email match must resolve to one row; ambiguous identities
+        // are a fixture failure rather than a duplicate insert or silent account merge.
+        $legacyEmail = 'superadmin@maalearna.com.et';
+        $legacySuperAdminPassword = Hash::make('existing-super-admin-password');
+        $legacyMatches = DB::table('users')
+            ->where('email', $legacyEmail)
+            ->orWhere('username', 'superadmin')
+            ->get();
+        $this->assertLessThanOrEqual(
+            1,
+            $legacyMatches->count(),
+            'The legacy bootstrap email and username must not identify different user records.'
+        );
+
+        if ($legacyMatches->isNotEmpty()) {
+            $legacySuperAdmin = $legacyMatches->first();
+            $this->assertNull(
+                $legacySuperAdmin->deleted_at ?? null,
+                'A soft-deleted bootstrap identity must be explicitly reconciled before this test.'
+            );
+            $legacySuperAdminId = (int) $legacySuperAdmin->id;
+            DB::table('users')->where('id', $legacySuperAdminId)->update([
+                'username' => 'superadmin',
+                'email' => $legacyEmail,
+                'is_active' => false,
+                'password' => $legacySuperAdminPassword,
+                'updated_at' => now(),
+            ]);
+        } else {
+            $legacySuperAdminId = DB::table('users')->insertGetId([
+                'username' => 'superadmin',
+                'email' => $legacyEmail,
+                'first_name_am' => 'ሲስተም',
+                'first_name_en' => 'System',
+                'father_name_am' => 'አስተዳዳሪ',
+                'father_name_en' => 'Administrator',
+                'locale' => 'am',
+                'is_active' => false,
+                'password' => $legacySuperAdminPassword,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
 
         // The production default entry point must create the canonical legal entity itself.
+        // Verify owner-controlled bootstrap mailboxes are honored on a fresh install.
+        config()->set('app.bootstrap_admin_emails.super_admin', 'a5-super-admin@example.test');
+        config()->set('app.bootstrap_admin_emails.platform_admin', 'a5-platform-admin@example.test');
+
         // Execute the exact Laravel default db:seed entry point.
         $defaultExitCode = Artisan::call('db:seed', ['--force' => true]);
         $this->assertSame(0, $defaultExitCode, Artisan::output());
@@ -54,16 +84,19 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertSame(1, DB::table('finance_entity_profiles')->where('profile_status', 'setup_required')->where('tax_profile_status', 'unconfigured')->where('approval_status', 'pending')->count());
         $this->assertSame(0, DB::table('journal_entries')->count(), 'First-install bootstrap must not create opening balances or journals.');
         $this->assertSame(0, DB::table('journal_lines')->count(), 'First-install bootstrap must not create journal lines.');
-
-        $expectedLoanProductCount = $existingNonCatalogueLoanProductCount
-            + (Tenant::query()->count() * count(LoanProductsSeeder::PRODUCT_CODES));
         $this->assertSame(102, DB::table('users')->count());
+        $this->assertSame(1, DB::table('users')->where('email', 'a5-super-admin@example.test')->count());
+        $reconciledSuperAdmin = DB::table('users')->where('username', 'superadmin')->first();
+        $this->assertSame($legacySuperAdminId, (int) $reconciledSuperAdmin->id);
+        $this->assertSame($legacySuperAdminPassword, $reconciledSuperAdmin->password);
+        $this->assertSame(0, (int) $reconciledSuperAdmin->is_active, 'Mailbox rotation must not reactivate a disabled bootstrap account.');
+        $this->assertSame(1, DB::table('users')->where('email', 'a5-platform-admin@example.test')->count());
         $this->assertSame(100, DB::table('shareholders')->count());
         $this->assertGreaterThan(0, DB::table('corporate_site_pages')->where('status', 'draft')->count());
         $this->assertSame(0, DB::table('corporate_site_pages')->where('status', 'published')->count());
         $this->assertSame(2, DB::table('share_classes')->count());
-        $this->assertSame($expectedLoanProductCount, DB::table('loan_products')->count());
-        $this->assertSame($expectedLoanRulesPolicyCount, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
+        $this->assertSame(0, DB::table('loan_products')->count());
+        $this->assertSame(0, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
         $this->assertGreaterThan(0, DB::table('ledger_accounts')->count());
 
         // Re-run the core initializer independently to retain direct coverage
@@ -80,8 +113,8 @@ final class ArnaBaselineSeederTest extends TestCase
         $this->assertGreaterThan(0, DB::table('roles')->count());
         $this->assertSame(2, DB::table('share_classes')->count());
         $this->assertGreaterThan(0, DB::table('ledger_accounts')->count());
-        $this->assertSame($expectedLoanProductCount, DB::table('loan_products')->count());
-        $this->assertSame($expectedLoanRulesPolicyCount, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
+        $this->assertSame(0, DB::table('loan_products')->count());
+        $this->assertSame(0, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
 
         // Re-run the additive production initializer to prove idempotency
         // against the canonical user and shareholder source records.
@@ -154,33 +187,18 @@ final class ArnaBaselineSeederTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        // Verify each controlled financial seeder independently and twice.
+        // Verify the controlled Finance chart seeder independently and twice; loan catalogues remain disabled.
         $this->runSeeder(FinanceChartOfAccountsSeeder::class);
         $coaSnapshot = $this->tableSnapshot('ledger_accounts');
         $this->assertNotSame('', $coaSnapshot);
         $this->runSeeder(FinanceChartOfAccountsSeeder::class);
         $this->assertSame($coaSnapshot, $this->tableSnapshot('ledger_accounts'));
 
-        $this->runSeeder(LoanProductsSeeder::class);
-        $this->assertSame($expectedLoanProductCount, DB::table('loan_products')->count());
+        // Loan products and financial terms are intentionally absent from the default production seed.
+        $this->assertSame(0, DB::table('loan_products')->count());
+        $this->assertSame(0, DB::table('versioned_policies')->where('policy_type', 'loan_product_rules')->count());
 
-        // The first policy-seeder run intentionally attaches the active
-        // policy version to products that do not yet have one. Capture the
-        // stable product baseline only after that expected initialization.
-        $this->runSeeder(LoanProductRulesPolicySeeder::class);
-        $this->assertSame(0, DB::table('loan_products')->whereNull('product_rules_policy_version_id')->count());
-        $productSnapshot = $this->tableSnapshot('loan_products');
-        $policySnapshot = $this->tableSnapshot('versioned_policies');
-        $this->assertSame($expectedLoanRulesPolicyCount, DB::table('versioned_policies')
-            ->where('policy_type', 'loan_product_rules')->count());
 
-        // Subsequent runs must be idempotent: neither seeder may mutate
-        // already-created products or the existing policy version.
-        $this->runSeeder(LoanProductsSeeder::class);
-        $this->runSeeder(LoanProductRulesPolicySeeder::class);
-        $this->assertSame($productSnapshot, $this->tableSnapshot('loan_products'));
-        $this->assertSame($policySnapshot, $this->tableSnapshot('versioned_policies'));
-        $this->assertSame(0, DB::table('loan_products')->whereNull('product_rules_policy_version_id')->count());
 
         $this->assertSame(102, DB::table('users')->count());
         $this->assertSame(100, DB::table('shareholders')->count());
@@ -221,7 +239,7 @@ final class ArnaBaselineSeederTest extends TestCase
     {
         $output = $this->runSeeder(\Database\Seeders\DatabaseSeeder::class);
         $this->assertStringContainsString(
-            'ARNA complete database initialization finished: all registered production seeders executed in dependency order; fixtures excluded.',
+            'ARNA production initialization finished: approved core, share-class and Finance references executed; demo fixtures and retired loan catalogue/policy seeders excluded.',
             $output,
         );
     }

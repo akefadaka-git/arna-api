@@ -10,8 +10,6 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceChartOfAccountsSeeder;
-use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductRulesPolicySeeder;
-use MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder;
 use MaaleArna\Arna\Core\Domains\Shareholder\Database\Seeders\ShareClassSeeder;
 use RuntimeException;
 
@@ -19,9 +17,10 @@ use RuntimeException;
  * Complete ARNA production database initialization entry point.
  *
  * php artisan db:seed --force executes every registered production seeder
- * through dependency-ordered orchestrators. Demo/test fixtures are excluded.
- * Required schema is checked before initialization. The canonical legal entity
- * is bootstrapped after the tenant baseline and verified before Finance catalogues.
+ * through dependency-ordered orchestrators. Demo/test fixtures and retired
+ * hard-coded loan catalogue/policy seeders are excluded. Required schema is
+ * checked before initialization. The canonical legal entity is bootstrapped
+ * before Finance catalogues.
  */
 final class DatabaseSeeder extends Seeder
 {
@@ -31,8 +30,6 @@ final class DatabaseSeeder extends Seeder
     private const EXPECTED_INITIALIZATION_ORDER = [
         ArnaCoreSeeder::class,
         ShareClassSeeder::class,
-        LoanProductsSeeder::class,
-        LoanProductRulesPolicySeeder::class,
         FinanceChartOfAccountsSeeder::class,
     ];
 
@@ -56,17 +53,17 @@ final class DatabaseSeeder extends Seeder
         $this->call(ArnaCoreSeeder::class);
         $this->assertRequiredSourceRecordsExist();
 
-        // Controlled domain catalogues follow their dependencies:
-        // share classes; loan products; versioned lending policy; then CoA.
+        // Approved reference catalogues follow their dependencies. Loan
+        // products and financial terms are deliberately not seeded: their
+        // legacy static seeders now fail closed pending the approved,
+        // tenant-scoped versioned configuration workflow.
         $this->call([
             ShareClassSeeder::class,
-            LoanProductsSeeder::class,
-            LoanProductRulesPolicySeeder::class,
             FinanceChartOfAccountsSeeder::class,
         ]);
 
         $this->command?->info(
-            'ARNA complete database initialization finished: all registered production seeders executed in dependency order; fixtures excluded.'
+            'ARNA production initialization finished: approved core, share-class and Finance references executed; demo fixtures and retired loan catalogue/policy seeders excluded.'
         );
     }
 

@@ -20,6 +20,7 @@ on:
     # Include active stacked implementation bases so exact-head MySQL gates run on their PRs.
     branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry]
     paths:
+      - ".github/workflows/arna-form01-clean-install-exact-sha.yml"
       - ".github/workflows/arna-clean-install-mysql.yml"
       - ".github/workflows/arna-a4-synthetic-backup-restore.yml"
       - "bootstrap/app.php"
@@ -719,8 +720,9 @@ jobs:
           test "${users}" -eq 102
           test "${shareholders}" -eq 100
           test "${share_classes}" -eq 2
-          test "${loan_products}" -eq 3
-          test "${loan_policies}" -eq 1
+          # Static loan catalogue/policy seeders are retired; tenant-scoped versioned configuration is separate.
+          test "${loan_products}" -eq 0
+          test "${loan_policies}" -eq 0
           test "${ledger_accounts}" -gt 0
 
       - name: Verify complete seeder repeatability and Owner grant preservation on MySQL

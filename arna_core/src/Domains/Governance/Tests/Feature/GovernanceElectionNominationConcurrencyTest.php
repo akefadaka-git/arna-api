@@ -149,11 +149,20 @@ final class GovernanceElectionNominationConcurrencyTest extends TestCase
                     Auth::login($actor);
                     file_put_contents($readyPath, 'ready');
 
-                    $deadline = microtime(true) + 15;
-                    while (!file_exists($gate) && microtime(true) < $deadline) {
+                    // A child may cache a negative stat result before the parent
+                    // publishes the gate. Clear PHP's stat cache on every poll so
+                    // both independent processes observe the same release signal.
+                    $deadline = microtime(true) + 60;
+                    $startSignal = null;
+                    while (microtime(true) < $deadline) {
+                        clearstatcache(true, $gate);
+                        if (is_file($gate)) {
+                            $startSignal = file_get_contents($gate);
+                            break;
+                        }
                         usleep(1000);
                     }
-                    if (!file_exists($gate) || file_get_contents($gate) !== 'go') {
+                    if ($startSignal !== 'go') {
                         throw new \RuntimeException('Concurrent worker did not receive the shared start signal.');
                     }
 
@@ -189,11 +198,15 @@ final class GovernanceElectionNominationConcurrencyTest extends TestCase
 
         // Do not release the race until both independent workers have connected,
         // authenticated, and confirmed they are waiting at the barrier.
-        $readyDeadline = microtime(true) + 15;
-        $bothReady = file_exists($readyPaths[0]) && file_exists($readyPaths[1]);
+        $readyDeadline = microtime(true) + 60;
+        $bothReady = false;
         while (!$bothReady && microtime(true) < $readyDeadline) {
-            usleep(1000);
-            $bothReady = file_exists($readyPaths[0]) && file_exists($readyPaths[1]);
+            clearstatcache(true, $readyPaths[0]);
+            clearstatcache(true, $readyPaths[1]);
+            $bothReady = is_file($readyPaths[0]) && is_file($readyPaths[1]);
+            if (!$bothReady) {
+                usleep(1000);
+            }
         }
         file_put_contents($gate, $bothReady ? 'go' : 'abort');
         $workerStatuses = [];
@@ -216,8 +229,17 @@ final class GovernanceElectionNominationConcurrencyTest extends TestCase
             }
         }
 
-        $this->assertTrue($bothReady, 'Both independent workers must be waiting before the race is released.');
-        $this->assertSame([['exited' => true, 'exit_code' => 0], ['exited' => true, 'exit_code' => 0]], $workerStatuses);
+        $workerDiagnostics = json_encode([
+            'both_workers_ready' => $bothReady,
+            'worker_statuses' => $workerStatuses,
+            'worker_results' => $workerResults,
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $this->assertTrue($bothReady, 'Both independent workers must be waiting before the race is released. '.$workerDiagnostics);
+        $this->assertSame(
+            [['exited' => true, 'exit_code' => 0], ['exited' => true, 'exit_code' => 0]],
+            $workerStatuses,
+            'Both nomination workers must complete successfully; child exception payloads: '.$workerDiagnostics,
+        );
         $outcomes = array_column($workerResults, 'outcome');
         sort($outcomes);
         $this->assertSame(['accepted', 'conflict'], $outcomes, 'Distinct idempotency keys must still collide on the shareholder/candidate uniqueness rule.');
