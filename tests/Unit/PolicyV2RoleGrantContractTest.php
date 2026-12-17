@@ -7,6 +7,8 @@ namespace Tests\Unit;
 use Database\Seeders\Data\RoleCatalogue;
 use Database\Seeders\Data\RolePermissionGrants;
 use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceRoleCatalogue;
+use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinancePermissionCatalogue;
+use Database\Seeders\Data\PermissionCatalogue;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment;
 use PHPUnit\Framework\Attributes\Test;
@@ -54,7 +56,33 @@ final class PolicyV2RoleGrantContractTest extends TestCase
         }
 
         self::assertNotContains('task.view_all', RolePermissionGrants::MAP['manager']);
+        self::assertNotContains('app.hr.access', RolePermissionGrants::MAP['manager']);
+        self::assertNotContains('file.share', RolePermissionGrants::MAP['tenant_admin']);
         self::assertNotContains('user.list', RolePermissionGrants::MAP['manager']);
+    }
+
+    #[Test]
+    public function every_common_application_entry_permission_exists_in_a_seeded_catalogue(): void
+    {
+        $slugs = array_merge(
+            array_column(PermissionCatalogue::ROWS, 'slug'),
+            array_column(FinancePermissionCatalogue::ROWS, 'slug'),
+        );
+
+        foreach (RolePermissionGrants::COMMON_APP_ENTRY as $permission) {
+            self::assertContains($permission, $slugs, "Missing permission catalogue row: {$permission}");
+        }
+    }
+
+    #[Test]
+    public function launcher_api_uses_central_authorization_and_returns_readiness_separately(): void
+    {
+        $controller = file_get_contents(base_path('app/Http/Controllers/ApplicationController.php'));
+
+        self::assertIsString($controller);
+        self::assertStringContainsString('getAccessibleApplications($user)', $controller);
+        self::assertStringContainsString("'is_frontend_ready' => $application->is_frontend_ready", $controller);
+        self::assertStringNotContainsString("->filter(static fn (PlatformApplication $application): bool => (bool) $application->is_frontend_ready)", $controller);
     }
 
     #[Test]
