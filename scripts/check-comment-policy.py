@@ -45,7 +45,7 @@ def check(diff: str) -> list[str]:
         meaningful = [line for line in block if line and not DOC_TAG.match(line) and not DIRECTIVE.search(line)]
         if any(len(line) > 140 for line in meaningful):
             failures.append(f"{path}: comment line exceeds 140 characters")
-        if len(meaningful) > 3 and not any(DOC_TAG.match(line) for line in block):
+        if len(meaningful) > 3:
             failures.append(f"{path}: {len(meaningful)} consecutive prose comment lines; keep comments to 1-3 brief lines")
         block.clear()
 
