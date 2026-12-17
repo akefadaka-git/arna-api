@@ -25,16 +25,14 @@ $serveCorporateSite = static function () {
     return response()->view('welcome', [], 503);
 };
 
-// Temporary, token-protected account recovery interface. Remove this route group
-// and its controller/views after the recovery operation is complete.
+// Temporary token-protected recovery routes; remove after the recovery operation closes.
 Route::prefix('temporary-account-recovery')->name('temporary-account-recovery.')->group(static function (): void {
     Route::get('/', [TemporaryAccountRecoveryController::class, 'show'])->middleware('throttle:10,1')->name('show');
     Route::post('/', [TemporaryAccountRecoveryController::class, 'recover'])->middleware('throttle:5,10')->name('store');
     Route::get('/complete', [TemporaryAccountRecoveryController::class, 'complete'])->name('complete');
 });
 
-// Serve the corporate Vue SPA when installed; otherwise show the branded API
-// service landing page. Unknown /api/* requests always retain the JSON 404 contract.
+// Serve the corporate SPA when installed; preserve canonical JSON 404s for unknown API routes.
 Route::get('/', $serveCorporateSite)->name('corporate-site.home');
 Route::fallback(static function (Request $request) use ($serveCorporateSite) {
     if ($request->is('api') || $request->is('api/*')) {

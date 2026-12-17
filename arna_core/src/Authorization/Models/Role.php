@@ -15,27 +15,16 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Auth\Models\User;
 
-/**
- * RBAC role model with platform, tenant and application scopes.
- * Names and descriptions are stored in Amharic and English.
- */
+/** RBAC role with platform, tenant, and application scopes. */
 final class Role extends Model
 {
     use SoftDeletes;
     use HasFactory;
 
-    /**
-     * The table associated with the model.
-     *
-     * @var string
-     */
+    /** @var string */
     protected $table = 'roles';
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var list<string>
-     */
+    /** @var list<string> */
     protected $fillable = [
         'name_am',
         'name_en',
@@ -48,11 +37,7 @@ final class Role extends Model
         'is_active',
     ];
 
-    /**
-     * The attributes that should be cast.
-     *
-     * @var array<string, string>
-     */
+    /** @var array<string, string> */
     protected $casts = [
         'is_active'  => 'boolean',
         'created_at' => 'datetime',
@@ -116,12 +101,7 @@ final class Role extends Model
         )->withPivot('assigned_at', 'assigned_by');
     }
 
-    /**
-     * Assign a permission to this role.
-     *
-     * @param string|Permission $permission The permission slug or instance.
-     * @return self
-     */
+    /** Assign a permission by slug or model instance. */
     public function givePermissionTo(string|Permission $permission): self
     {
         $permissionId = $permission instanceof Permission
@@ -135,12 +115,7 @@ final class Role extends Model
         return $this;
     }
 
-    /**
-     * Revoke a permission from this role.
-     *
-     * @param string|Permission $permission The permission slug or instance.
-     * @return self
-     */
+    /** Revoke a permission by slug or model instance. */
     public function revokePermissionTo(string|Permission $permission): self
     {
         $permissionId = $permission instanceof Permission
@@ -154,37 +129,18 @@ final class Role extends Model
         return $this;
     }
 
-    /**
-     * Check if the role has a specific permission.
-     *
-     * @param string $permissionSlug
-     * @return bool
-     */
+    /** Check whether this role has the given permission slug. */
     public function hasPermission(string $permissionSlug): bool
     {
         return $this->permissions()->where('slug', $permissionSlug)->exists();
     }
 
     /**
-     * Sync permissions for this role.
+     * Normalize permission IDs, slugs, and models before syncing the pivot.
+     * Dispatch RolePermissionsChanged after every successful sync, even when
+     * the set is unchanged; do not dispatch when sync throws.
      *
-     * Accepts a mixed array of permission IDs, permission slugs, and/or
-     * `Permission` instances, normalises them to a flat list of integer
-     * IDs, and syncs the `role_has_permissions` pivot to that list.
-     *
-     * After a successful sync, a `RolePermissionsChanged` event is
-     * dispatched so that any registered listener can invalidate the
-     * authorization caches of every user who holds this role. See the
-     * class docblock §"Revision history" for the rationale.
-     *
-     * The event is dispatched UNCONDITIONALLY after the sync returns —
-     * including when the resulting permission set is identical to the
-     * previous one — to avoid a pre-read query and a race window. The
-     * event is NOT dispatched if `sync()` throws, because no successful
-     * mutation occurred.
-     *
-     * @param array<int|string> $permissions Array of permission IDs or slugs.
-     * @return self
+     * @param array<int|string> $permissions
      */
     public function syncPermissions(array $permissions): self
     {
@@ -200,10 +156,7 @@ final class Role extends Model
 
         $this->permissions()->sync($permissionIds);
 
-        // Announce the mutation so registered listeners can invalidate
-        // any cached authorization answers belonging to the users who
-        // hold this role. The event is inert until a listener is
-        // registered against it (see D-11d).
+        // Notify listeners to invalidate authorization caches for role holders.
         RolePermissionsChanged::dispatch(
             roleId: $this->id,
             roleSlug: $this->slug,

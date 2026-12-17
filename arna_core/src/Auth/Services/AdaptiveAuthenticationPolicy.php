@@ -4,13 +4,7 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Auth\Services;
 
-/**
- * Central policy catalogue for ARNA adaptive authentication.
- *
- * This class is deliberately side-effect free. Controllers and domain
- * workflows must call it before authorizing an operation; it does not
- * itself verify credentials, issue sessions, or grant permissions.
- */
+/** Side-effect-free catalogue of authentication factors required for each operation. */
 final class AdaptiveAuthenticationPolicy
 {
     public const PASSWORD = 'password';
@@ -118,12 +112,7 @@ final class AdaptiveAuthenticationPolicy
         return $this->singleFactor(self::STANDARD, $authenticators, false);
     }
 
-    /**
-     * Whether one authenticator is an eligible member of the returned policy.
-     *
-     * Critical operations still require successful proof from both distinct
-     * factor groups; this method only checks eligibility of one submitted factor.
-     */
+    /** Check factor eligibility; critical operations still require proof from both factor groups. */
     public function acceptsAuthenticator(
         string $authenticator,
         string $action,

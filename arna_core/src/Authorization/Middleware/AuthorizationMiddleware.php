@@ -11,57 +11,14 @@ use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Events\AuthorizationFailureEvent;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
 
-/**
- * AuthorizationMiddleware
+/** Enforces permission, role, and application checks through route aliases.
  *
- * Single middleware that enforces permission, role, and application-access
- * requirements on routes. It is bound to three aliases in `bootstrap/app.php`:
+ * Accepts either a value inferred from the alias or an explicit type and value.
+ * Service calls use named arguments to preserve parameter intent.
  *
- *     'auth.permission'   => AuthorizationMiddleware::class
- *     'auth.role'         => AuthorizationMiddleware::class
- *     'auth.application'  => AuthorizationMiddleware::class
- *
- * -----------------------------------------------------------------------------
- * Calling conventions
- * -----------------------------------------------------------------------------
- * Two forms are supported:
- *
- *   1. Single-parameter form (used by every route in this project):
- *
- *          ->middleware('auth.permission:finance.transaction.create')
- *          ->middleware('auth.role:admin')
- *          ->middleware('auth.application:finance')
- *
- *      The type is inferred from the route's own middleware alias.
- *
- *   2. Two-parameter form (explicit, for advanced use):
- *
- *          ->middleware('auth.permission:permission,finance.transaction.create')
- *
- * -----------------------------------------------------------------------------
- * Named arguments for AuthorizationService
- * -----------------------------------------------------------------------------
- * The service calls use **named arguments**. This is deliberate — it is
- * resilient against parameter re-ordering in `AuthorizationService` and it
- * fails loudly on rename rather than silently passing the wrong value.
- *
- * -----------------------------------------------------------------------------
- * Failure handling
- * -----------------------------------------------------------------------------
- * On any denial, the middleware:
- *   1. Emits an `AuthorizationFailureEvent` via the global `event()` helper
- *      so the platform's security listener can persist a `security_events`
- *      row.
- *   2. Emits a `Log::warning` line for real-time operational visibility.
- *   3. Throws an `AuthorizationException` that the canonical error renderer
- *      converts into the standard JSON envelope.
- *
- * NOTE ON DISPATCH: `AuthorizationFailureEvent` uses the `Dispatchable`
- * trait, whose static `dispatch()` method calls `new static(...$arguments)`.
- * Passing an already-constructed event instance to `::dispatch()` therefore
- * makes PHP try to construct a *second* event with the first as `$userId`.
- * The correct pattern is to use the global `event()` helper, which accepts
- * a fully-constructed instance.
+ * Denials emit AuthorizationFailureEvent, log a warning, then throw the
+ * canonical AuthorizationException. Use event() for an existing event object:
+ * Dispatchable::dispatch() treats arguments as constructor parameters.
  *
  * @package MaaleArna\Arna\Core\Authorization\Middleware
  */
@@ -105,9 +62,7 @@ final class AuthorizationMiddleware
      */
     public function handle(Request $request, Closure $next, string ...$params): mixed
     {
-        // ---------------------------------------------------------------------
-        // 1. Normalize parameters.
-        // ---------------------------------------------------------------------
+        // 1. Normalize middleware parameters.
         if (count($params) >= 2) {
             [$type, $value] = $params;
         } elseif (count($params) === 1) {
@@ -129,9 +84,7 @@ final class AuthorizationMiddleware
             );
         }
 
-        // ---------------------------------------------------------------------
         // 2. Resolve the authenticated user.
-        // ---------------------------------------------------------------------
         $user = auth()->user();
 
         if (!$user) {
@@ -148,9 +101,7 @@ final class AuthorizationMiddleware
             );
         }
 
-        // ---------------------------------------------------------------------
-        // 3. Perform the check (named arguments — see class docblock).
-        // ---------------------------------------------------------------------
+        // 3. Check permission, role, or application access.
         $tenantId = arna_tenant_id();
         $applicationSlug = $this->resolveApplicationSlug($request);
 
@@ -178,9 +129,7 @@ final class AuthorizationMiddleware
             return $next($request);
         }
 
-        // ---------------------------------------------------------------------
-        // 4. Denied — audit, log, throw.
-        // ---------------------------------------------------------------------
+        // 4. Emit denial event, log, and reject the request.
         $this->emitFailureEvent(
             type: $type,
             value: $value,
@@ -203,9 +152,7 @@ final class AuthorizationMiddleware
         );
     }
 
-    // =========================================================================
-    // Private helpers
-    // =========================================================================
+    // Private helpers.
 
     /**
      * Infer the check type from the route's middleware alias.
@@ -280,9 +227,7 @@ final class AuthorizationMiddleware
                 action:       $action,
             ));
         } catch (\Throwable $e) {
-            // The middleware must never break the request lifecycle
-            // because of an audit failure. Log and continue; the
-            // AuthorizationException below still drives the response.
+            // Audit-event failure must not replace the authorization denial.
             Log::error('Failed to emit AuthorizationFailureEvent', [
                 'error'      => $e->getMessage(),
                 'check_type' => $type,

@@ -107,10 +107,7 @@ final class TenantMembershipService
                     'updated_at' => now(),
                 ]);
 
-            // Persist the security event on the same database transaction as
-            // the membership state change. SecurityEventService deliberately
-            // returns null when persistence fails; treating that as fatal here
-            // prevents an unrecorded lifecycle transition from committing.
+            // Require the security event to persist before the membership transaction can commit.
             $event = $this->securityEvents->log(
                 'tenant.membership.status_changed',
                 [
