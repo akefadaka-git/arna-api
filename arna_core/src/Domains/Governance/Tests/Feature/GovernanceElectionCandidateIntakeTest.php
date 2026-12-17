@@ -270,6 +270,81 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $emptyResponse->assertOk()->assertJsonCount(0, 'data');
     }
 
+    public function test_nomination_candidate_search_never_returns_phone_or_address(): void
+    {
+        $shareholder = $this->makeUser('private-search-shareholder');
+        $shareholderPerson = $this->makePerson($shareholder);
+        $this->makeShareholder($shareholder, $shareholderPerson, 'individual');
+        $candidateAccount = $this->makeUser('private-search-candidate');
+        $candidatePerson = $this->makePerson($candidateAccount);
+        DB::table('users')->where('id', $candidateAccount->id)->update([
+            'phone' => '+251911000001',
+            'address' => 'Private residential address',
+        ]);
+
+        $results = app(GovernanceElectionCandidateService::class)->searchNominationCandidates(
+            (int) $this->tenant->id, $this->electionId, $shareholder, 'Candidate',
+        );
+
+        $candidate = collect($results)->firstWhere('id', (int) $candidatePerson->id);
+        $this->assertNotNull($candidate);
+        $this->assertArrayNotHasKey('phone', (array) $candidate);
+        $this->assertArrayNotHasKey('address', (array) $candidate);
+    }
+
+    public function test_authorized_non_shareholder_nomination_requires_physical_form_and_candidate_consent_is_separate(): void
+    {
+        $candidateAccount = $this->makeUser('authorized-user-candidate');
+        $candidatePerson = $this->makePerson($candidateAccount);
+        $physicalForm = $this->makePublishedAuthorityFile(
+            $this->tenant,
+            $this->manager,
+            "%PDF-1.4\\nSigned director nomination form\\n",
+        );
+        $service = app(GovernanceElectionCandidateService::class);
+
+        try {
+            $service->submitNomination(
+                (int) $this->tenant->id, $this->electionId, $this->manager,
+                (int) $candidatePerson->id, 'authorized-nomination-missing-form',
+            );
+            $this->fail('An authorized user nomination must include the completed physical form.');
+        } catch (\\Illuminate\\Validation\\ValidationException $exception) {
+            $this->assertArrayHasKey('physical_form_file_id', $exception->errors());
+        }
+
+        $submission = $service->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $this->manager,
+            (int) $candidatePerson->id, 'authorized-nomination-with-form', 'Committee-submitted nomination.',
+            null,
+            [
+                'candidate_signature' => 'Candidate signed',
+                'candidate_signed_date' => now()->toDateString(),
+                'nominator_signature' => 'Authorized submitter signed',
+                'nominator_signed_date' => now()->toDateString(),
+                'physical_form_file_id' => (int) $physicalForm->id,
+            ],
+        );
+
+        $this->assertNull($submission->nominated_by_shareholder_id);
+        $this->assertFalse((bool) $submission->self_nomination);
+        $this->assertSame(1, DB::table('governance_election_candidate_evidence')
+            ->where('tenant_id', $this->tenant->id)
+            ->where('candidate_id', $submission->candidate_id)
+            ->where('file_id', $physicalForm->id)
+            ->where('evidence_type', 'nomination_form')
+            ->count());
+        $this->assertNull(DB::table('governance_election_candidates')
+            ->where('id', $submission->candidate_id)->value('candidate_confirmed_at'));
+
+        $consented = $service->recordConsent(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->candidate_id,
+            $candidateAccount, 'direct',
+        );
+        $this->assertSame('accepted', $consented->consent_status);
+        $this->assertNotNull($consented->candidate_confirmed_at);
+    }
+
     public function test_mysql_unique_indexes_reject_duplicate_nomination_receipts(): void
     {
         $nominator = $this->makeUser('unique-index-nominator');
