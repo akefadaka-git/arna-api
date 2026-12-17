@@ -640,6 +640,7 @@ final class AuthorizationService
         $commonEntryPermissions = [
             'app.app.access', 'app.launcher.access', 'app.portal.access',
             'app.finance.access', 'app.arna.access', 'notifications.view', 'announcement.view',
+            'user.profile.view', 'dashboard.executive.view',
         ];
         $isCommonEntry = $permissionCheck && in_array($permissionSlug, $commonEntryPermissions, true);
 
@@ -657,7 +658,9 @@ final class AuthorizationService
             ->where(function ($scope): void {
                 $scope->where(fn ($q) => $q->where('ura.scope_type', 'platform')->whereNull('ura.tenant_id')->whereNull('ura.application_id'))
                     ->orWhere(fn ($q) => $q->where('ura.scope_type', 'tenant')->whereNotNull('ura.tenant_id'))
-                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'application')->whereNotNull('ura.application_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'application')->whereNotNull('ura.application_id')->where(function ($tenantScope) use ($user): void {
+                        $tenantScope->where('assignment_role.slug', 'platform_admin')->orWhereNotNull('ura.tenant_id');
+                    }))
                     ->orWhere(fn ($q) => $q->where('ura.scope_type', 'department')->whereNotNull('ura.tenant_id')->whereNotNull('ura.department_id'))
                     ->orWhere(fn ($q) => $q->where('ura.scope_type', 'financial_entity')->whereNotNull('ura.tenant_id')->whereNotNull('ura.financial_entity_id'))
                     ->orWhere(fn ($q) => $q->where('ura.scope_type', 'hr_unit')->whereNotNull('ura.tenant_id')->whereNotNull('ura.hr_unit_id'))
@@ -721,7 +724,46 @@ final class AuthorizationService
 
         return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use ($permissionSlug): ?int {
             $applicationId = Permission::where('slug', $permissionSlug)->value('application_id');
-            return $applicationId === null ? null : (int) $applicationId;
+            if ($applicationId !== null) {
+                return (int) $applicationId;
+            }
+
+            // Domain permissions are associated with their owning platform even
+            // when an older catalogue row has no explicit application_id.
+            $applicationPrefixes = [
+                'finance.' => 'finance',
+                'hr.' => 'hr',
+                'people.' => 'hr',
+                'calendar.' => 'calendar',
+                'task.' => 'app',
+                'documents.' => 'app',
+                'governance.' => 'app',
+                'shareholder.' => 'portal',
+                'wallet.' => 'finance',
+                'loan.' => 'finance',
+                'file.' => 'app',
+                'organization.' => 'app',
+                'platform.access.' => 'admin',
+                'public-content.' => 'admin',
+                'user.' => 'admin',
+                'role.' => 'admin',
+                'permission.' => 'admin',
+                'application.' => 'admin',
+                'audit.' => 'admin',
+                'announcement.' => 'admin',
+                'security.' => 'admin',
+            ];
+            if ($permissionSlug === 'audit.view') {
+                return $this->resolveApplicationId('admin');
+            }
+
+            foreach ($applicationPrefixes as $prefix => $applicationSlug) {
+                if (str_starts_with($permissionSlug, $prefix)) {
+                    return $this->resolveApplicationId($applicationSlug);
+                }
+            }
+
+            return null;
         });
     }
 
