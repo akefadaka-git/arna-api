@@ -1034,7 +1034,8 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $stored = DB::table('governance_election_nomination_submissions')->where('id', $receipt->id)->first();
         $this->assertSame('+251911000002', $candidate->candidate_phone);
         $this->assertSame('University degree', $candidate->education_level);
-        $this->assertNotNull($candidate->candidate_confirmed_at);
+        $this->assertSame('pending', $candidate->consent_status);
+        $this->assertNull($candidate->candidate_confirmed_at);
         $this->assertSame($shareholderId, (int) $stored->nominated_by_shareholder_id);
         $this->assertSame('pending_receipt', $stored->committee_status);
         $this->assertNull($stored->committee_received_at);
