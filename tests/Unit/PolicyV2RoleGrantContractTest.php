@@ -88,6 +88,17 @@ final class PolicyV2RoleGrantContractTest extends TestCase
     }
 
     #[Test]
+    public function role_grant_reconciliation_dispatches_cache_invalidation_after_additions_and_revocations(): void
+    {
+        $seeder = file_get_contents(base_path('database/seeders/RolePermissionSeeder.php'));
+
+        self::assertIsString($seeder);
+        self::assertStringContainsString('RolePermissionsChanged::dispatch(', $seeder);
+        self::assertStringContainsString('syncWithoutDetaching($permissionIds)', $seeder);
+        self::assertStringContainsString('permissions()->detach(', $seeder);
+    }
+
+    #[Test]
     public function the_reconciler_revokes_policy_v2_prohibited_legacy_grants(): void
     {
         self::assertContains('file.view', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['manager']);
