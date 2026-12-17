@@ -19,6 +19,7 @@ final class AccessControlManagementController extends Controller
 {
     public function permissions(Request $request): JsonResponse
     {
+        $this->ensurePolicy($request, 'view');
         $data = Permission::query()
             ->when($request->string('search')->isNotEmpty(), function ($query) use ($request): void {
                 $term = '%' . trim((string) $request->string('search')) . '%';
@@ -33,6 +34,7 @@ final class AccessControlManagementController extends Controller
 
     public function roles(Request $request): JsonResponse
     {
+        $this->ensurePolicy($request, 'view');
         $data = Role::query()->withCount(['permissions', 'users'])
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%' . trim((string) $request->input('search')) . '%';
@@ -47,6 +49,7 @@ final class AccessControlManagementController extends Controller
 
     public function storeRole(Request $request): JsonResponse
     {
+        $this->ensurePolicy($request, 'manage');
         $input = $request->validate([
             'slug' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9][a-z0-9._-]*$/', 'unique:roles,slug'],
             'name_am' => ['nullable', 'string', 'max:150'],
@@ -77,6 +80,7 @@ final class AccessControlManagementController extends Controller
 
     public function updateRolePermissions(Request $request, int $roleId): JsonResponse
     {
+        $this->ensurePolicy($request, 'manage');
         $input = $request->validate([
             'permission_ids' => ['required', 'array', 'max:500'],
             'permission_ids.*' => ['integer', 'distinct', 'exists:permissions,id'],
@@ -105,6 +109,7 @@ final class AccessControlManagementController extends Controller
 
     public function assignRoles(Request $request, int $userId): JsonResponse
     {
+        $this->ensurePolicy($request, 'manage');
         $input = $request->validate([
             'role_ids' => ['required', 'array', 'min:1', 'max:50'],
             'role_ids.*' => ['integer', 'distinct', 'exists:roles,id'],
@@ -151,6 +156,7 @@ final class AccessControlManagementController extends Controller
 
     public function createOverride(Request $request, int $userId): JsonResponse
     {
+        $this->ensurePolicy($request, 'manage');
         abort_unless(Schema::hasTable('user_permission_overrides'), 503, 'Access override storage is unavailable.');
 
         $input = $request->validate([
@@ -198,6 +204,7 @@ final class AccessControlManagementController extends Controller
 
     public function revokeOverride(Request $request, int $overrideId): JsonResponse
     {
+        $this->ensurePolicy($request, 'manage');
         $override = DB::table('user_permission_overrides')->where('id', $overrideId)->whereNull('revoked_at')->first();
         abort_unless($override, 404);
         $tenantId = arna_tenant_id();
@@ -223,6 +230,7 @@ final class AccessControlManagementController extends Controller
 
     public function userAccess(Request $request, int $userId): JsonResponse
     {
+        $this->ensurePolicy($request, 'view');
         $target = User::query()->findOrFail($userId);
         $tenantId = arna_tenant_id();
         if ($tenantId !== null) {
@@ -249,6 +257,16 @@ final class AccessControlManagementController extends Controller
         return $this->ok(['user' => [
             'id' => $target->id, 'name' => $target->display_name, 'email' => $target->email,
         ], 'roles' => $roles, 'overrides' => $overrides, 'effective_permissions' => $effective]);
+    }
+
+    private function ensurePolicy(Request $request, string $ability): void
+    {
+        $policy = app(AccessControlPolicy::class);
+        $allowed = $ability === 'manage'
+            ? $policy->manage($request->user())
+            : $policy->view($request->user());
+
+        abort_unless($allowed, 403, 'You are not authorized to manage access control.');
     }
 
     private function assertTenantMember(User $target, int $tenantId): void
