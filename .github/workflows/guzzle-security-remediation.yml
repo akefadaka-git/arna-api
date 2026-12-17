@@ -1,6 +1,13 @@
 name: ARNA Guzzle security remediation
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "composer.json"
+      - "composer.lock"
+      - ".github/workflows/guzzle-security-remediation.yml"
   push:
     branches:
       - feat/form-04-final-candidate-list-approval
