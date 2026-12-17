@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Authorization\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
@@ -74,6 +75,26 @@ final class UserRoleAssignment extends Model
         if (($this->starts_at !== null && $this->starts_at->gt(now()))
             || ($this->expires_at !== null && $this->expires_at->lte(now()))) {
             return false;
+        }
+
+        if ($this->scope_type === 'committee') {
+            $mandate = $this->mandate;
+            if (!is_array($mandate)
+                || !is_string($mandate['authority'] ?? null)
+                || trim($mandate['authority']) === ''
+                || !is_string($mandate['starts_at'] ?? null)
+                || !is_string($mandate['ends_at'] ?? null)) {
+                return false;
+            }
+
+            try {
+                if (Carbon::parse($mandate['starts_at'])->gt(now())
+                    || Carbon::parse($mandate['ends_at'])->lte(now())) {
+                    return false;
+                }
+            } catch (\\Throwable) {
+                return false;
+            }
         }
 
         $roleScopeIsValid = match ($role->slug) {
