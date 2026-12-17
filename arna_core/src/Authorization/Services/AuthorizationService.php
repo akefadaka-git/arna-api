@@ -696,7 +696,8 @@ final class AuthorizationService
                         }
                     }
                 });
-            })            ->select('ura.role_id');
+            })
+            ->select('ura.role_id');
 
         return $query->where(function ($scope) use ($assignments, $user): void {
             $scope->whereIn('roles.id', $assignments)
