@@ -88,6 +88,11 @@ final class GovernanceElectionFinalCandidateListApprovalService
             $minutesReference, $resolutionNumber, $authorityReference, $nominationClosureReference,
             $eligibilityReference, $casesReference, $candidateIds, $attestations, $rationale
         ): object {
+            // Serialize against committee conflict/recusal/security mutations, then lock the election aggregate.
+            $tenant = DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first(['id']);
+            if (!$tenant) {
+                throw new AuthorizationException('The resolved tenant is no longer active.');
+            }
             $election = DB::table('governance_elections')->where('tenant_id', $tenantId)
                 ->where('id', $electionId)->lockForUpdate()->first();
             if (!$election) {
@@ -133,14 +138,17 @@ final class GovernanceElectionFinalCandidateListApprovalService
                 }
             }
 
-            $unresolvedCases = DB::table('governance_election_candidate_cases')
+            $caseRecords = DB::table('governance_election_candidate_cases')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)
-                ->whereNotIn('status', ['upheld', 'dismissed'])->count();
-            if ($unresolvedCases > 0) {
+                ->orderBy('id')->lockForUpdate()->get(['id', 'status']);
+            $unresolvedCases = $caseRecords->contains(
+                static fn (object $case): bool => !in_array($case->status, ['upheld', 'dismissed'], true)
+            );
+            if ($unresolvedCases) {
                 throw new ConflictHttpException('Open or unresolved candidate objections and appeals prevent final-list approval.');
             }
 
-            $candidateSnapshot = $this->currentEligibleCandidates($tenantId, $electionId);
+            $candidateSnapshot = $this->currentEligibleCandidates($tenantId, $electionId, true);
             if ($candidateSnapshot === []) {
                 throw new ConflictHttpException('No candidates have a current, recorded eligible decision.');
             }
@@ -237,13 +245,13 @@ final class GovernanceElectionFinalCandidateListApprovalService
         }, 3);
     }
 
-    private function currentEligibleCandidates(int $tenantId, int $electionId): array
+    private function currentEligibleCandidates(int $tenantId, int $electionId, bool $lock = false): array
     {
         $latest = DB::table('governance_election_candidate_decisions')
             ->select('candidate_id', DB::raw('MAX(aggregate_version) as latest_version'))
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)->groupBy('candidate_id');
 
-        return DB::table('governance_election_candidates as candidate')
+        $query = DB::table('governance_election_candidates as candidate')
             ->joinSub($latest, 'latest_decision', function ($join): void {
                 $join->on('latest_decision.candidate_id', '=', 'candidate.id');
             })
@@ -253,19 +261,23 @@ final class GovernanceElectionFinalCandidateListApprovalService
             })
             ->where('candidate.tenant_id', $tenantId)->where('candidate.election_id', $electionId)
             ->where('candidate.status', 'eligible')->where('decision.outcome', 'eligible')
-            ->orderBy('candidate.id')
-            ->get([
-                'candidate.id as candidate_id', 'candidate.person_id', 'candidate.version as candidate_version',
-                'decision.id as eligibility_decision_id', 'decision.aggregate_version as eligibility_version',
-                'decision.decided_at as eligibility_decided_at',
-            ])->map(static fn (object $row): array => [
-                'candidate_id' => (int) $row->candidate_id,
-                'person_id' => (int) $row->person_id,
-                'candidate_version' => (int) $row->candidate_version,
-                'eligibility_decision_id' => (int) $row->eligibility_decision_id,
-                'eligibility_version' => (int) $row->eligibility_version,
-                'eligibility_decided_at' => (string) $row->eligibility_decided_at,
-            ])->all();
+            ->orderBy('candidate.id');
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        return $query->get([
+            'candidate.id as candidate_id', 'candidate.person_id', 'candidate.version as candidate_version',
+            'decision.id as eligibility_decision_id', 'decision.aggregate_version as eligibility_version',
+            'decision.decided_at as eligibility_decided_at',
+        ])->map(static fn (object $row): array => [
+            'candidate_id' => (int) $row->candidate_id,
+            'person_id' => (int) $row->person_id,
+            'candidate_version' => (int) $row->candidate_version,
+            'eligibility_decision_id' => (int) $row->eligibility_decision_id,
+            'eligibility_version' => (int) $row->eligibility_version,
+            'eligibility_decided_at' => (string) $row->eligibility_decided_at,
+        ])->all();
     }
 
     private function decodeApproval(object $approval): object
