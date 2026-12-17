@@ -67,12 +67,9 @@ final class AuthorizationService
     // =========================================================================
 
     /**
-     * Check direct or role-derived permission grants within tenant and application scope.
-     * Null tenant context resolves through arna_tenant_id(); HTTP context is middleware-owned.
-     *
-     * A null permission tenant/application is global. This service evaluates grants but
-     * does not establish tenant membership; tenant.membership middleware enforces that boundary.
-     * Results are cached by user, permission, tenant, and application for targeted invalidation.
+     * Evaluate direct and role-derived grants within trusted tenant and optional application scope.
+     * Null tenant resolves via arna_tenant_id(); HTTP context and tenant membership remain middleware-owned.
+     * Null permission tenant/application is global; results are cached by user, permission, tenant, and application.
      *
      * @param string $permissionSlug
      * @param User|null $user
