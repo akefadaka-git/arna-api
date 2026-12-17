@@ -1116,7 +1116,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
     ->prefix('admin/access')
     ->name('api.admin.access.')
     ->group(static function (): void {
-        $controller = \\App\\Http\\Controllers\\Admin\\AccessControlManagementController::class;
+        $controller = \App\Http\Controllers\Admin\AccessControlManagementController::class;
 
         Route::get('/permissions', [$controller, 'permissions'])
             ->middleware('auth.permission:platform.applications.read')->name('permissions.index');
