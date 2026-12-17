@@ -11,6 +11,7 @@
 - `user_role_assignments` is a child scope/effectivity record for that canonical assignment. It does not define a second role catalogue or replace the pivot.
 - The extension carries tenant, application, department, financial entity, HR unit, governance body, position and committee/mandate context, effective dates, status, assigner, revoker, reason and approval reference.
 - Legacy role pivots are backfilled. Platform administrators without an explicit platform assignment, managers without a department, Finance Manager/Cashier roles without a financial entity, HR managers without an HR unit, and committee members without an active committee mandate are suspended pending scope reconciliation.
+- The role-grant seeder remains additive for domain-owned grants, then detaches a narrow, explicit Policy v2 deny-list (for example, President/Board Administration access, Manager tenant-wide task/user/file grants, and Cashier journal/report/approval grants). Unrelated domain pivots are preserved.
 - Direct permission grants and deny overrides are not introduced by this work package. The existing direct-grant path remains a separately controlled capability.
 
 ## Application entry versus authority
