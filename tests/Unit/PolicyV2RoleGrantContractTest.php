@@ -192,8 +192,24 @@ final class PolicyV2RoleGrantContractTest extends TestCase
         $committee->setRelation('role', $committeeRole);
         self::assertFalse($committee->isEffective());
 
+        $committee->mandate = ['authority' => 'election-review', 'starts_at' => '2020-01-01', 'ends_at' => '2021-01-01'];
+        self::assertFalse($committee->isEffective());
+
+        $committee->mandate = ['authority' => 'election-review', 'starts_at' => '2027-01-01', 'ends_at' => '2027-12-31'];
+        self::assertFalse($committee->isEffective());
+
         $committee->mandate = ['authority' => 'election-review', 'starts_at' => '2026-01-01', 'ends_at' => '2026-12-31'];
         self::assertTrue($committee->isEffective());
+    }
+
+    #[Test]
+    public function platform_admin_permission_checks_match_the_exact_application_assignment(): void
+    {
+        $service = file_get_contents(base_path('arna_core/src/Authorization/Services/AuthorizationService.php'));
+
+        self::assertIsString($service);
+        self::assertStringContainsString("where('ura.application_id', $platformApplicationId)", $service);
+        self::assertStringNotContainsString("orWhere('assignment_role.slug', 'platform_admin');", $service);
     }
 
     #[Test]
