@@ -28,6 +28,8 @@ return new class extends Migration
             $table->unsignedBigInteger('scope_id')->nullable();
             $table->unsignedBigInteger('department_id')->nullable()->index();
             $table->unsignedBigInteger('financial_entity_id')->nullable()->index();
+            $table->unsignedBigInteger('financial_account_id')->nullable()->index();
+            $table->unsignedBigInteger('financial_period_id')->nullable()->index();
             $table->unsignedBigInteger('hr_unit_id')->nullable()->index();
             $table->unsignedBigInteger('governance_body_id')->nullable()->index();
             $table->unsignedBigInteger('position_id')->nullable()->index();
@@ -67,14 +69,25 @@ return new class extends Migration
         }
 
         foreach ($query->get() as $row) {
-            $tenantId = $row->tenant_id ?? ($row->default_tenant_id ?? null);
-            $scopeType = in_array($row->scope, ['platform', 'tenant', 'application', 'department', 'governance_body', 'committee'], true)
-                ? $row->scope
-                : 'tenant';
+            $tenantId = in_array($row->slug, ['super_admin', 'platform_admin'], true)
+                ? null
+                : ($row->tenant_id ?? ($row->default_tenant_id ?? null));
             $applicationId = $row->application_id;
-            $status = in_array($row->slug, ['platform_admin', 'committee'], true) && $applicationId === null
-                ? 'suspended'
-                : 'active';
+            $scopeType = match ($row->slug) {
+                'platform_admin' => 'application',
+                'manager' => 'department',
+                'finance_manager', 'cashier' => 'financial_entity',
+                'hr_manager' => 'hr_unit',
+                'committee' => 'committee',
+                default => in_array($row->scope, ['platform', 'tenant', 'application', 'department', 'governance_body', 'position'], true)
+                    ? $row->scope
+                    : 'tenant',
+            };
+            $status = match ($row->slug) {
+                'platform_admin' => $applicationId === null ? 'suspended' : 'active',
+                'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee' => 'suspended',
+                default => 'active',
+            };
 
             DB::table('user_role_assignments')->insert([
                 'user_id' => $row->user_id,
