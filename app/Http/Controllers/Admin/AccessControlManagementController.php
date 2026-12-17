@@ -47,7 +47,7 @@ final class AccessControlManagementController extends Controller
                 }
             }
             $application->save();
-            $this->audit($request, 'application.updated', 'application', (string) $application->id,
+            $this->recordAudit($request, 'application.updated', 'application', (string) $application->id,
                 $before, $application->only(['is_active', 'is_frontend_ready', 'readiness_evidence']),
                 $input['reason']);
         });
@@ -116,7 +116,7 @@ final class AccessControlManagementController extends Controller
                 'application_id' => $scope === 'application' ? $input['application_id'] : null,
                 'is_active' => true,
             ]);
-            $this->audit($request, 'role.created', 'role', (string) $role->id, null, $role->only([
+            $this->recordAudit($request, 'role.created', 'role', (string) $role->id, null, $role->only([
                 'slug', 'name_am', 'name_en', 'scope', 'is_active',
             ]), $input['reason']);
             return $role;
@@ -158,7 +158,7 @@ final class AccessControlManagementController extends Controller
 
         DB::transaction(function () use ($role, $input, $request, $before): void {
             $role->syncPermissions($input['permission_ids']);
-            $this->audit($request, 'role.permissions.updated', 'role', (string) $role->id,
+            $this->recordAudit($request, 'role.permissions.updated', 'role', (string) $role->id,
                 ['permission_ids' => $before],
                 ['permission_ids' => array_values(array_map('intval', $input['permission_ids']))],
                 $input['reason'], $input['approval_reference'] ?? null);
@@ -180,6 +180,7 @@ final class AccessControlManagementController extends Controller
         ]);
 
         $target = User::query()->findOrFail($userId);
+        $tenantId = arna_tenant_id();
         $roles = Role::query()->whereIn('id', $input['role_ids'])->where('is_active', true)
             ->where(function ($query) use ($tenantId): void {
                 $query->where('scope', 'platform');
@@ -191,7 +192,6 @@ final class AccessControlManagementController extends Controller
             })->get();
         abort_if($roles->count() !== count($input['role_ids']), 422, 'One or more roles are unavailable.');
 
-        $tenantId = arna_tenant_id();
         if ($tenantId !== null) {
             $this->assertTenantMember($target, (int) $tenantId);
         }
@@ -213,7 +213,7 @@ final class AccessControlManagementController extends Controller
                     ],
                 );
             }
-            $this->audit($request, 'user.roles.assigned', 'user', (string) $target->id,
+            $this->recordAudit($request, 'user.roles.assigned', 'user', (string) $target->id,
                 null, ['role_ids' => $roles->modelKeys(), 'tenant_id' => $tenantId],
                 $input['reason'], $input['approval_reference'] ?? null, $tenantId);
         });
@@ -260,7 +260,7 @@ final class AccessControlManagementController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
-            $this->audit($request, 'user.permission.override.created', 'user_permission_override', (string) $id,
+            $this->recordAudit($request, 'user.permission.override.created', 'user_permission_override', (string) $id,
                 null, ['user_id' => $target->id, 'permission_id' => $permission->id, 'effect' => $input['effect']],
                 $input['reason'], $input['approval_reference'] ?? null, $tenantId);
             return $id;
@@ -283,7 +283,7 @@ final class AccessControlManagementController extends Controller
             DB::table('user_permission_overrides')->where('id', $override->id)->update([
                 'revoked_at' => now(), 'revoked_by' => $request->user()->id, 'updated_at' => now(),
             ]);
-            $this->audit($request, 'user.permission.override.revoked', 'user_permission_override',
+            $this->recordAudit($request, 'user.permission.override.revoked', 'user_permission_override',
                 (string) $override->id, ['effect' => $override->effect], ['revoked' => true], $input['reason'],
                 null, $override->tenant_id);
         });
@@ -367,7 +367,7 @@ final class AccessControlManagementController extends Controller
                 'is_active' => true,
                 'is_system' => false,
             ]);
-            $this->audit($request, 'permission.created', 'permission', (string) $permission->id,
+            $this->recordAudit($request, 'permission.created', 'permission', (string) $permission->id,
                 null, $permission->only(['slug', 'scope', 'tenant_id', 'application_id']),
                 $input['reason'], null, $tenantId);
             return $permission;
@@ -396,7 +396,7 @@ final class AccessControlManagementController extends Controller
         DB::transaction(function () use ($role, $input, $request, $before): void {
             $role->fill(collect($input)->except(['reason'])->all());
             $role->save();
-            $this->audit($request, 'role.updated', 'role', (string) $role->id, $before,
+            $this->recordAudit($request, 'role.updated', 'role', (string) $role->id, $before,
                 $role->only(['name_en', 'name_am', 'description_en', 'description_am', 'is_active']),
                 $input['reason']);
         });
@@ -432,7 +432,7 @@ final class AccessControlManagementController extends Controller
                     'revoked_by' => $request->user()->id,
                     'reason' => $input['reason'],
                 ]);
-            $this->audit($request, 'user.role.revoked', 'user', (string) $target->id,
+            $this->recordAudit($request, 'user.role.revoked', 'user', (string) $target->id,
                 ['role_id' => $roleId], ['revoked' => true], $input['reason'], null, $tenantId);
         });
 
@@ -497,7 +497,7 @@ final class AccessControlManagementController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
-            $this->audit($request, 'data_scope.created', 'access_data_scope_policy', (string) $id,
+            $this->recordAudit($request, 'data_scope.created', 'access_data_scope_policy', (string) $id,
                 null, ['permission_id' => $input['permission_id'], 'subject_type' => $input['subject_type'],
                     'subject_id' => $input['subject_id'], 'scope' => $input['scope'], 'effect' => $input['effect'] ?? 'allow'],
                 $input['reason'], null, $tenantId);
@@ -521,7 +521,7 @@ final class AccessControlManagementController extends Controller
             DB::table('access_data_scope_policies')->where('id', $policy->id)->update([
                 'revoked_at' => now(), 'revoked_by' => $request->user()->id, 'updated_at' => now(),
             ]);
-            $this->audit($request, 'data_scope.revoked', 'access_data_scope_policy', (string) $policy->id,
+            $this->recordAudit($request, 'data_scope.revoked', 'access_data_scope_policy', (string) $policy->id,
                 ['scope' => $policy->scope, 'effect' => $policy->effect], ['revoked' => true],
                 $input['reason'], null, $tenantId);
         });
@@ -559,7 +559,7 @@ final class AccessControlManagementController extends Controller
             ->where('tenant_id', $tenantId)->where('status', 'active')->exists(), 404);
     }
 
-    private function audit(
+    private function recordAudit(
         Request $request,
         string $action,
         string $targetType,
