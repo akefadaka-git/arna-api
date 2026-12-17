@@ -208,7 +208,7 @@ final class PolicyV2RoleGrantContractTest extends TestCase
         $service = file_get_contents(base_path('arna_core/src/Authorization/Services/AuthorizationService.php'));
 
         self::assertIsString($service);
-        self::assertStringContainsString("where('ura.application_id', $platformApplicationId)", $service);
+        self::assertStringContainsString("where('ura.application_id', \$platformApplicationId)", $service);
         self::assertStringNotContainsString("orWhere('assignment_role.slug', 'platform_admin');", $service);
     }
 
