@@ -1002,6 +1002,12 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $context = $service->nominationFormContext((int) $this->tenant->id, $this->electionId, $this->manager);
         $this->assertTrue($context['can_select_nominator']);
 
+        $physicalForm = $this->makePublishedAuthorityFile(
+            $this->tenant,
+            $this->manager,
+            "%PDF-1.4\\nSigned physical nomination form\\n",
+        );
+
         $receipt = $service->submitNomination(
             (int) $this->tenant->id,
             $this->electionId,
@@ -1016,8 +1022,11 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
                 'education_level' => 'University degree',
                 'work_experience' => 'Five years of management experience',
                 'candidate_signature' => 'Candidate Test',
+                'candidate_signed_date' => now()->toDateString(),
                 'nominator_phone' => $nominator->phone,
                 'nominator_signature' => 'Nominator Test',
+                'nominator_signed_date' => now()->toDateString(),
+                'physical_form_file_id' => (int) $physicalForm->id,
             ],
         );
 
