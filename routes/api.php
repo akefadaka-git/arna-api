@@ -669,14 +669,15 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     // -------------------------------------------------------------------------
     //
     // Returns the applications from the platform_applications registry
-    // that are (a) active, (b) frontend-ready, and (c) reachable by the
-    // authenticated user — i.e. the caller holds the matching
+    // that are (a) active and (b) reachable by the authenticated user —
+    // i.e. the caller holds the matching
     // `app.{slug}.access` permission (granted directly or via a role).
     //
     // The permission filter runs in the controller, not as route
     // middleware, because the required permission varies per row. See
     // ApplicationController's class docblock for the filter semantics
-    // and the reasoning behind the PHP-side check.
+    // Readiness is returned separately so the UI can render authorized,
+    // not-yet-ready applications as disabled tiles.
     //
     // No additional middleware is applied. Application-level
     // authorization is enforced inside the controller.
