@@ -71,13 +71,28 @@ jobs:
           php-version: "8.3"
           extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pcntl, pdo, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
           coverage: none
-      - name: Install candidate locked dependencies
+      - name: Validate and install candidate locked dependencies
         working-directory: candidate
         run: |
           set -euo pipefail
           composer validate --strict
           composer install --no-interaction --prefer-dist --no-progress
-          composer audit --locked
+      - name: Audit locked dependencies (advisories reported separately)
+        if: always()
+        continue-on-error: true
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          set +e
+          composer audit --locked --format=plain 2>&1 | tee build/composer-audit.txt
+          audit_status=${PIPESTATUS[0]}
+          set -e
+          printf '%s\\n' "$audit_status" > build/composer-audit-exit-code.txt
+          if [ "$audit_status" -ne 0 ]; then
+            echo "::warning::Composer audit reported dependency security advisories; see composer-audit.txt and composer-audit-exit-code.txt. Regression execution is independent of this audit result."
+          fi
+          exit "$audit_status"
       - name: Apply reviewed test-only overlays
         working-directory: candidate
         run: |
