@@ -97,8 +97,7 @@ final class AuthorizationService
      * pivot) or indirectly (via any role the user holds, through `roles.permissions`).
      * Both paths are considered. The method returns true if either path matches.
      *
-     * Tenant scoping:
-     *   When `$tenantId` is supplied and non-null, the check matches
+     * Tenant scoping:     *   When `$tenantId` is supplied and non-null, the check matches
      *   permissions whose `tenant_id` equals that value OR whose
      *   `tenant_id` is NULL. A NULL tenant on a permission means "global"
      *   — it applies in every tenant. A non-NULL tenant means "scoped to
@@ -197,7 +196,6 @@ final class AuthorizationService
         if (!$user) {
             return false;
         }
-
         // Keep role checks aligned with permission checks: an explicit
         // tenant must not bypass the trusted tenant context.
         if ($tenantId !== null && !$this->explicitTenantMatchesTrustedContext($tenantId)) {
@@ -210,22 +208,22 @@ final class AuthorizationService
             : null;
 
         return $user->roles()
-            ->where('slug', $roleSlug)
-            ->where('is_active', true)
+            ->where('roles.slug', $roleSlug)
+            ->where('roles.is_active', true)
             ->when(
                 $tenantId !== null,
                 function ($query) use ($tenantId) {
                     $query->where(function ($q) use ($tenantId) {
-                        $q->where('tenant_id', $tenantId)
-                            ->orWhereNull('tenant_id');
+                        $q->where('roles.tenant_id', $tenantId)
+                            ->orWhereNull('roles.tenant_id');
                     });
                 },
-                fn ($query) => $query->whereNull('tenant_id')
+                fn ($query) => $query->whereNull('roles.tenant_id')
             )
             ->when($applicationId !== null, function ($query) use ($applicationId) {
                 $query->where(function ($q) use ($applicationId) {
-                    $q->where('application_id', $applicationId)
-                        ->orWhereNull('application_id');
+                    $q->where('roles.application_id', $applicationId)
+                        ->orWhereNull('roles.application_id');
                 });
             })
             ->exists();
@@ -298,7 +296,6 @@ final class AuthorizationService
         }
 
         $tenantId = $tenantId ?? arna_tenant_id();
-
         $applications = PlatformApplication::where('is_active', true)->get();
 
         return $applications->filter(function (PlatformApplication $application) use ($user, $tenantId) {
@@ -397,8 +394,7 @@ final class AuthorizationService
      *   - Moving a user between tenants.
      *
      * Invalidation algorithm:
-     *
-     *   1. Read the registry of cache keys for this user.
+     *     *   1. Read the registry of cache keys for this user.
      *   2. Delete every key in the registry in one `deleteMultiple` call.
      *   3. Forget the registry key itself, so it does not accumulate stale
      *      entries over time.
@@ -497,8 +493,7 @@ final class AuthorizationService
 
     /**
      * Resolve the user instance to check against.
-     *
-     * When null, falls back to the currently authenticated user via
+     *     * When null, falls back to the currently authenticated user via
      * `auth()->user()`. Returns null if no user is authenticated and none
      * was provided. Callers of the public methods treat a null return as
      * "deny everything" — the standard fail-closed behaviour for
@@ -518,105 +513,3 @@ final class AuthorizationService
      * the result.
      *
      * Application slugs are effectively immutable in ARNA. Caching the
-     * lookup avoids one DB round trip on every permission check that scopes
-     * to an application. The cache key is NOT registered with the user
-     * registry, because the application-ID mapping is not user-specific —
-     * it is shared across every check. Invalidation of these entries is the
-     * responsibility of `clearApplicationCache()`.
-     *
-     * Returns null if no application exists with that slug. A null
-     * application ID passed into `hasPermission()` means "no application
-     * scoping", which is not equivalent to "any application" — the caller
-     * should decide how to interpret an unknown slug.
-     *
-     * @param string $slug
-     *
-     * @return int|null
-     */
-    private function resolveApplicationId(string $slug): ?int
-    {
-        $cacheKey = sprintf('auth:app_id:%s', $slug);
-
-        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use ($slug) {
-            return PlatformApplication::where('slug', $slug)->value('id');
-        });
-    }
-
-    /**
-     * Build the cache key of the per-user invalidation registry.
-     *
-     * Format: `auth:user_keys:{userId}`. One registry per user.
-     *
-     * @param User $user
-     *
-     * @return string
-     */
-    private function registryKeyFor(User $user): string
-    {
-        return sprintf('auth:user_keys:%d', $user->id);
-    }
-
-    /**
-     * Read the registry of cache keys belonging to a user.
-     *
-     * Returns an empty array if the registry does not exist (i.e. this user
-     * has never had a permission check performed against them, or their
-     * registry has already been cleared).
-     *
-     * The registry key itself is NOT included in the returned array. This is
-     * a deliberate difference from the pre-A5 version of this method, which
-     * appended the registry key into the list of keys to delete. Including
-     * it was harmless but blurred the separation of concerns between
-     * "these are the tracked keys" and "this is the registry"; the new
-     * version keeps them distinct and lets `clearUserCache()` explicitly
-     * forget the registry after deleting the tracked keys.
-     *
-     * @param User $user
-     *
-     * @return array<int, string>
-     */
-    private function getUserCacheKeys(User $user): array
-    {
-        $keys = $this->cache->get($this->registryKeyFor($user), []);
-
-        return is_array($keys) ? array_values($keys) : [];
-    }
-
-    /**
-     * Register a cache key in the user's invalidation registry.
-     *
-     * Idempotent: if the key is already present in the registry, nothing is
-     * written. This keeps the hot path cheap — a repeated `hasPermission()`
-     * call for the same (user, permission, tenant, application) tuple does
-     * exactly one cache read (for the registry) and one cache read (for the
-     * boolean result), and zero writes.
-     *
-     * If the registry does not yet exist, it is created with a single-entry
-     * list. If it exists but is not an array (possible if something else
-     * wrote to the same key), it is overwritten with a fresh array — this
-     * is defensive against cache-key collisions but should never trigger
-     * given the `auth:` namespace prefix.
-     *
-     * TTL is REGISTRY_DURATION (longer than CACHE_DURATION) so the registry
-     * always outlives the keys it tracks.
-     *
-     * @param User   $user
-     * @param string $cacheKey
-     *
-     * @return void
-     */
-    private function addUserCacheKey(User $user, string $cacheKey): void
-    {
-        $registryKey = $this->registryKeyFor($user);
-        $keys        = $this->cache->get($registryKey, []);
-
-        if (!is_array($keys)) {
-            $keys = [];
-        }
-
-        if (!in_array($cacheKey, $keys, true)) {
-            $keys[] = $cacheKey;
-            $this->cache->put($registryKey, array_values($keys), self::REGISTRY_DURATION);
-        }
-    }
-}

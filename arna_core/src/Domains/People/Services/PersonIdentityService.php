@@ -97,8 +97,7 @@ final class PersonIdentityService
                 'linked_user_id' => $userId,
                 'reason' => $reason,
             ]);
-            return $person->refresh();
-        });
+            return $person->refresh();        });
     }
 
     public function unlinkAccount(int $tenantId, int $personId, User $actor, string $reason): Person
@@ -197,8 +196,7 @@ final class PersonIdentityService
             $this->assertPersonTenantAccess($tenantId, $person);
             $this->assertDomainLinkAvailable($employee->person_id ?? null, $personId);
             $this->assertDomainUserConsistency($person, $employee->user_id ?? null);
-            if ((bool) ($employee->is_active ?? false)) {
-                $otherActiveEmployee = DB::table('employees')->where('tenant_id', $tenantId)
+            if ((bool) ($employee->is_active ?? false)) {                $otherActiveEmployee = DB::table('employees')->where('tenant_id', $tenantId)
                     ->where('person_id', $personId)->where('is_active', true)->whereNull('deleted_at')
                     ->where('id', '<>', $employeeId)->exists();
                 if ($otherActiveEmployee) {
@@ -297,8 +295,7 @@ final class PersonIdentityService
             }
 
             $fields = [
-                'first_name_am', 'father_name_am', 'grandfather_name_am',
-                'first_name_en', 'father_name_en', 'grandfather_name_en',
+                'first_name_am', 'father_name_am', 'grandfather_name_am',                'first_name_en', 'father_name_en', 'grandfather_name_en',
             ];
             $before = $person->only($fields);
             foreach ($fields as $field) {
@@ -398,7 +395,6 @@ final class PersonIdentityService
             if ($existing) {
                 return;
             }
-
             DB::table('person_document_links')->insert([
                 'tenant_id' => $tenantId,
                 'person_id' => $personId,
@@ -466,7 +462,7 @@ final class PersonIdentityService
             ->exists();
 
         $viaRole = $actor->roles()
-            ->whereNull('tenant_id')
+            ->whereNull('roles.tenant_id')
             ->whereHas('permissions', function ($query): void {
                 $query->where('slug', 'people.tenant-access.manage')
                     ->where('scope', 'global')
@@ -497,8 +493,7 @@ final class PersonIdentityService
             $this->assertPersonTenantAccess($tenantId, $person);
             DB::table('shareholders')->where('tenant_id', $tenantId)->where('id', $shareholderId)
                 ->update(['person_id' => null, 'updated_at' => now()]);
-            $this->recordEvent('person.shareholder_unlinked', $tenantId, $actor, $person, [
-                'shareholder_id' => $shareholderId,
+            $this->recordEvent('person.shareholder_unlinked', $tenantId, $actor, $person, [                'shareholder_id' => $shareholderId,
                 'reason' => $reason,
             ]);
         });
@@ -569,7 +564,7 @@ final class PersonIdentityService
             ->exists();
 
         $viaRole = $actor->roles()
-            ->where('tenant_id', $tenantId)
+            ->where('roles.tenant_id', $tenantId)
             ->whereHas('permissions', function ($query) use ($tenantId): void {
                 // Permission definitions are shared catalogue rows with a
                 // null tenant_id; the assigned Role carries the tenant scope.
@@ -597,8 +592,7 @@ final class PersonIdentityService
             ->whereNull('tenant_id')
             ->whereHas('permissions', function ($query): void {
                 $query->where('slug', 'people.account-link.manage')
-                    ->where('scope', 'global')
-                    ->where('is_active', true);
+                    ->where('scope', 'global')                    ->where('is_active', true);
             })
             ->exists();
 
