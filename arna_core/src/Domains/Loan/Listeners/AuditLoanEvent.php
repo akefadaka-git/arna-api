@@ -212,7 +212,7 @@ use Throwable;
  * The payload shape
  * =============================================================================
  * Every audit record is written through
- * `AuditService::log(eventType: ..., data: [...])`. The `data` array for
+ * `AuditService::log(action: ..., data: [...])`. The `data` array for
  * each event follows a consistent shape:
  *
  *   - Identity (present on every event):
@@ -231,7 +231,7 @@ use Throwable;
  *     ISO 8601 strings; identifiers are integers.
  *
  * The `AuditService::log()` call uses named arguments
- * (`eventType:`, `data:`) so that a reader at the call site sees the
+ * (`action:`, `data:`) so that a reader at the call site sees the
  * intent at a glance. The service's other parameters (if any) are
  * supplied by the service's own configuration; this listener does not
  * override them.
@@ -296,7 +296,7 @@ final class AuditLoanEvent
      * Constructor.
      *
      * One dependency: the Core `AuditService`, which owns the persisted
-     * audit log table and exposes the `log(eventType:, data:)` entry
+     * audit log table and exposes the `log(action:, data:)` entry
      * point. The service is resolved by the container; no explicit
      * binding is required beyond the Core Audit provider's own
      * registration.
@@ -410,7 +410,7 @@ final class AuditLoanEvent
     private function auditApplicationSubmitted(LoanApplicationSubmitted $event): void
     {
         $this->auditService->log(
-            eventType: 'loan.application.submitted',
+            action: 'loan.application.submitted',
             data: [
                 'tenant_id'       => $event->tenantId(),
                 'loan_id'         => $event->loanId(),
@@ -432,7 +432,7 @@ final class AuditLoanEvent
     private function auditApproved(LoanApproved $event): void
     {
         $this->auditService->log(
-            eventType: 'loan.approved',
+            action: 'loan.approved',
             data: [
                 'tenant_id'                => $event->tenantId(),
                 'loan_id'                  => $event->loanId(),
@@ -456,7 +456,7 @@ final class AuditLoanEvent
     private function auditRejected(LoanRejected $event): void
     {
         $this->auditService->log(
-            eventType: 'loan.rejected',
+            action: 'loan.rejected',
             data: [
                 'tenant_id'        => $event->tenantId(),
                 'loan_id'          => $event->loanId(),
@@ -479,7 +479,7 @@ final class AuditLoanEvent
     private function auditDisbursed(LoanDisbursed $event): void
     {
         $this->auditService->log(
-            eventType: 'loan.disbursed',
+            action: 'loan.disbursed',
             data: [
                 'tenant_id'            => $event->tenantId(),
                 'loan_id'              => $event->loanId(),
@@ -503,7 +503,7 @@ final class AuditLoanEvent
     private function auditRepaymentRecorded(LoanRepaymentRecorded $event): void
     {
         $this->auditService->log(
-            eventType: 'loan.repayment.recorded',
+            action: 'loan.repayment.recorded',
             data: [
                 'tenant_id'                 => $event->tenantId(),
                 'loan_id'                   => $event->loanId(),
@@ -533,7 +533,7 @@ final class AuditLoanEvent
     private function auditInstallmentSettled(LoanInstallmentSettled $event): void
     {
         $this->auditService->log(
-            eventType: 'loan.installment.settled',
+            action: 'loan.installment.settled',
             data: [
                 'tenant_id'          => $event->tenantId(),
                 'loan_id'            => $event->loanId(),
@@ -560,7 +560,7 @@ final class AuditLoanEvent
     private function auditEnteredArrears(LoanEnteredArrears $event): void
     {
         $this->auditService->log(
-            eventType: 'loan.entered_arrears',
+            action: 'loan.entered_arrears',
             data: [
                 'tenant_id'           => $event->tenantId(),
                 'loan_id'             => $event->loanId(),
@@ -588,7 +588,7 @@ final class AuditLoanEvent
     private function auditPenaltyRecorded(LoanPenaltyRecorded $event): void
     {
         $this->auditService->log(
-            eventType: 'loan.penalty.recorded',
+            action: 'loan.penalty.recorded',
             data: [
                 'tenant_id'           => $event->tenantId(),
                 'loan_id'             => $event->loanId(),
@@ -618,7 +618,7 @@ final class AuditLoanEvent
     private function auditRestructured(LoanRestructured $event): void
     {
         $this->auditService->log(
-            eventType: 'loan.restructured',
+            action: 'loan.restructured',
             data: [
                 'tenant_id'                   => $event->tenantId(),
                 'loan_id'                     => $event->loanId(),
@@ -650,7 +650,7 @@ final class AuditLoanEvent
     private function auditWrittenOff(LoanWrittenOff $event): void
     {
         $this->auditService->log(
-            eventType: 'loan.written_off',
+            action: 'loan.written_off',
             data: [
                 'tenant_id'                               => $event->tenantId(),
                 'loan_id'                                 => $event->loanId(),
@@ -680,7 +680,7 @@ final class AuditLoanEvent
     private function auditSettled(LoanSettled $event): void
     {
         $this->auditService->log(
-            eventType: 'loan.settled',
+            action: 'loan.settled',
             data: [
                 'tenant_id'                 => $event->tenantId(),
                 'loan_id'                   => $event->loanId(),
@@ -710,7 +710,7 @@ final class AuditLoanEvent
     private function auditClosed(LoanClosed $event): void
     {
         $this->auditService->log(
-            eventType: 'loan.closed',
+            action: 'loan.closed',
             data: [
                 'tenant_id'        => $event->tenantId(),
                 'loan_id'          => $event->loanId(),
@@ -734,7 +734,7 @@ final class AuditLoanEvent
     private function auditCollateralReleased(LoanCollateralReleased $event): void
     {
         $this->auditService->log(
-            eventType: 'loan.collateral.released',
+            action: 'loan.collateral.released',
             data: [
                 'tenant_id'        => $event->tenantId(),
                 'loan_id'          => $event->loanId(),
