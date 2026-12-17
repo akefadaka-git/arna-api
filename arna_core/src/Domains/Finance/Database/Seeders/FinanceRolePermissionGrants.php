@@ -19,7 +19,6 @@ final class FinanceRolePermissionGrants
         'manager' => ['app.finance.access'],
         'finance_manager' => [
             'app.finance.access',
-            'file.upload', 'file.download', 'file.view', 'file.list',
             'user.profile.view',
             'finance.entity.view', 'finance.entity.manage',
             'finance.account.view', 'finance.account.manage',
@@ -41,7 +40,6 @@ final class FinanceRolePermissionGrants
         'president' => ['app.finance.access'],
         'cashier' => [
             'app.finance.access', 'user.profile.view',
-            'file.view', 'file.list', 'file.download', 'file.upload',
             'finance.governance_settlement.execute',
         ],
         'ceo' => ['app.finance.access'],
