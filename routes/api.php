@@ -1111,6 +1111,32 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.deliveries.retry')->name('integrations.deliveries.retry');
     });
 
+// Central access-control administration. Every mutation is permission-gated and audited.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access'])
+    ->prefix('admin/access')
+    ->name('api.admin.access.')
+    ->group(static function (): void {
+        $controller = \\App\\Http\\Controllers\\Admin\\AccessControlManagementController::class;
+
+        Route::get('/permissions', [$controller, 'permissions'])
+            ->middleware('auth.permission:platform.applications.read')->name('permissions.index');
+        Route::get('/roles', [$controller, 'roles'])
+            ->middleware('auth.permission:platform.applications.read')->name('roles.index');
+        Route::post('/roles', [$controller, 'storeRole'])
+            ->middleware('auth.permission:platform.applications.manage')->name('roles.store');
+        Route::put('/roles/{roleId}/permissions', [$controller, 'updateRolePermissions'])
+            ->whereNumber('roleId')->middleware('auth.permission:platform.applications.manage')->name('roles.permissions.update');
+
+        Route::get('/users/{userId}/access', [$controller, 'userAccess'])
+            ->whereNumber('userId')->middleware('auth.permission:platform.applications.read')->name('users.access');
+        Route::put('/users/{userId}/roles', [$controller, 'assignRoles'])
+            ->whereNumber('userId')->middleware('auth.permission:platform.applications.manage')->name('users.roles.assign');
+        Route::post('/users/{userId}/overrides', [$controller, 'createOverride'])
+            ->whereNumber('userId')->middleware('auth.permission:platform.applications.manage')->name('users.overrides.store');
+        Route::delete('/overrides/{overrideId}', [$controller, 'revokeOverride'])
+            ->whereNumber('overrideId')->middleware('auth.permission:platform.applications.manage')->name('overrides.revoke');
+    });
+
 // Tenant-scoped Administration monitoring and notification delivery operations.
 Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
     ->prefix('admin/monitoring')
