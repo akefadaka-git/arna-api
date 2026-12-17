@@ -105,6 +105,9 @@ jobs:
       - name: Verify access-control route registration
         run: php artisan route:list --path=admin/access --except-vendor
 
+      - name: Verify migrated access-control schema
+        run: php artisan migrate:status --no-ansi
+
       - name: Run effective permission resolver tests
         run: vendor/bin/phpunit tests/Feature/EffectivePermissionResolverTest.php
 
