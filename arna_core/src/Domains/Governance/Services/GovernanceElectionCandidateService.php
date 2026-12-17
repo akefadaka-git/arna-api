@@ -1161,9 +1161,7 @@ final class GovernanceElectionCandidateService
 
     private function resolveSelectedNominator(int $tenantId, int $electionId, User $actor, int $shareholderId): object
     {
-        if (!$this->canSelectNominator($tenantId, $electionId, $actor)) {
-            throw new AuthorizationException('Only an authorised election administrator or active committee member may nominate on behalf of a shareholder.');
-        }
+        $maySelectOtherShareholders = $this->canSelectNominator($tenantId, $electionId, $actor);
         $nominator = DB::table('shareholders as shareholder')
             ->join('people as person', 'person.id', '=', 'shareholder.person_id')
             ->join('person_tenant_accesses as access', function ($join) use ($tenantId): void {
@@ -1176,6 +1174,9 @@ final class GovernanceElectionCandidateService
             ->first(['shareholder.*']);
         if (!$nominator) {
             throw ValidationException::withMessages(['nominator_shareholder_id' => 'Select an active individual shareholder in this tenant.']);
+        }
+        if (!$maySelectOtherShareholders && (int) ($nominator->user_id ?? 0) !== (int) $actor->getAuthIdentifier()) {
+            throw new AuthorizationException('A shareholder may select only their own shareholder identity; selecting another shareholder requires election authority.');
         }
         return $nominator;
     }
