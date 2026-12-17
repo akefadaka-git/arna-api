@@ -1,0 +1,135 @@
+name: ARNA targeted regression remediation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/a4-1-skip-allowlist.txt"
+      - ".github/workflows/arna-audit-listener-targeted.yml"
+      - "arna_core/src/Domains/Loan/Listeners/AuditLoanEvent.php"
+      - "arna_core/src/Domains/Wallet/Listeners/AuditWalletEvent.php"
+      - "tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php"
+      - "tests/Feature/TenantIsolationTest.php"
+      - "tests/Feature/DomainAuditListenerTest.php"
+      - "tests/Unit/TenantResolverTest.php"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-targeted-remediation-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+jobs:
+  affected-tests:
+    name: Affected tests — MySQL 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_targeted_remediation_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_targeted_remediation_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: single
+      TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Check out and verify exact PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          php artisan key:generate --force
+
+      - name: Prepare PHPUnit configuration for isolated MySQL database
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          source = Path("phpunit.xml").read_text()
+          source, n1 = re.subn(
+              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              r'\\1mysql\\2', source, count=1
+          )
+          source, n2 = re.subn(
+              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2),
+              source, count=1
+          )
+          if (n1, n2) != (1, 1):
+              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
+          Path(".phpunit.mysql.targeted.xml").write_text(source)
+          PY
+
+      - name: Verify exact SHA and run only affected tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          {
+            echo "requested_sha=$TARGET_SHA"
+            echo "checked_out_sha=$actual"
+            echo "tree_sha=$(git rev-parse HEAD^{tree})"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "database=$DB_DATABASE"
+            echo "test_scope=TenantResolverTest,TenantIsolationTest,OrganizationHierarchyMySqlConcurrencyTest,DomainAuditListenerTest"
+          } | tee "$RUNNER_TEMP/targeted-evidence.txt"
+          timeout 12m vendor/bin/phpunit \
+            --configuration .phpunit.mysql.targeted.xml \
+            --log-junit "$RUNNER_TEMP/targeted-junit.xml" \
+            tests/Unit/TenantResolverTest.php \
+            tests/Feature/TenantIsolationTest.php \
+            tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php \
+            tests/Feature/DomainAuditListenerTest.php
+          cat "$RUNNER_TEMP/targeted-evidence.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload targeted test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-targeted-remediation-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/targeted-evidence.txt
+            ${{ runner.temp }}/targeted-junit.xml
+            storage/logs/laravel.log
+          if-no-files-found: warn
+          retention-days: 7
