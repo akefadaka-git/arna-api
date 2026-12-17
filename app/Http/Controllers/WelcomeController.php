@@ -65,9 +65,9 @@ final class WelcomeController
             ->orderByDesc('a.published_at')
             ->limit(10)
             ->get([
-                'a.id', 'a.reference', 'a.title', 'a.content_locale',
+                'a.id', 'a.reference', 'a.title', 'a.content', 'a.content_locale',
                 'a.priority', 'a.published_at', 'a.expires_at',
-                'a.requires_acknowledgement',
+                'a.requires_acknowledgement', 'ar.read_at', 'ar.acknowledged_at',
             ])
             ->map(static function ($item): array {
                 $title = is_string($item->title)
@@ -78,7 +78,10 @@ final class WelcomeController
                     'id' => (string) $item->id,
                     'reference' => $item->reference,
                     'title' => is_array($title) ? $title : ['am' => (string) $item->title],
-                    'locale' => $item->content_locale,
+                    'content' => (string) $item->content,
+                    'content_locale' => $item->content_locale,
+                    'read_at' => $item->read_at,
+                    'acknowledged_at' => $item->acknowledged_at,
                     'priority' => $item->priority,
                     'published_at' => $item->published_at,
                     'expires_at' => $item->expires_at,
