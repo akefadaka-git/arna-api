@@ -84,6 +84,7 @@ use App\Http\Controllers\Account\AccountPreferencesController;
 use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
+use App\Http\Controllers\WelcomeController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\TenantContextController;
 use App\Http\Controllers\PublicCertificateVerificationController;
@@ -690,6 +691,11 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 
     Route::get('/launcher', [ApplicationController::class, 'index'])
         ->name('api.launcher');
+
+    // Shared authenticated Welcome feed. The enclosing route group enforces
+    // Sanctum authentication, password-change completion and active tenancy.
+    Route::get('/welcome', [WelcomeController::class, 'show'])
+        ->name('api.welcome');
 
     // Central notification inbox: active tenant membership is enforced by
     // this enclosing group; the service additionally scopes every record
