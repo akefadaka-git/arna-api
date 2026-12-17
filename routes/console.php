@@ -364,7 +364,7 @@ Schedule::command('calendar:dispatch-reminders --limit=100')->everyMinute()->wit
  * Remove this command after the production lookup divergence is identified.
  */
 Artisan::command('arna:diagnose-admin-login-lookup', function (): int {
-    $email = 'admin@maalearna.com.et';
+    $email = (string) config('app.bootstrap_admin_emails.platform_admin', 'admin@maalearna.com.et');
 
     try {
         $userModel = new User();
@@ -424,7 +424,7 @@ Artisan::command('arna:diagnose-admin-login-lookup', function (): int {
  * relation and emits identifiers only as booleans/IDs, never as raw values.
  */
 Artisan::command('arna:diagnose-login-resolver {identifier? : Login identifier; defaults to the production admin email} {--tenant= : Explicit tenant ID}', function (): int {
-    $identifier = trim((string) ($this->argument('identifier') ?: 'admin@maalearna.com.et'));
+    $identifier = trim((string) ($this->argument('identifier') ?: config('app.bootstrap_admin_emails.platform_admin', 'admin@maalearna.com.et')));
     $tenantOption = $this->option('tenant');
     $tenantId = $tenantOption === null || $tenantOption === '' ? null : filter_var($tenantOption, FILTER_VALIDATE_INT);
 
@@ -468,8 +468,9 @@ Artisan::command('arna:diagnose-login-resolver {identifier? : Login identifier; 
  * the existing single-use, expiring password-reset notification; it never
  * accepts or prints a password and never writes credentials directly.
  */
-Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com.et : Target account email} {--show-link : Print a one-time reset URL instead of sending email}', function (): int {
-    $email = strtolower(trim((string) $this->option('email')));
+Artisan::command('arna:request-admin-password-reset {--email= : Target account email} {--show-link : Print a one-time reset URL instead of sending email}', function (): int {
+    $emailOption = trim((string) $this->option('email'));
+    $email = strtolower($emailOption !== '' ? $emailOption : (string) config('app.bootstrap_admin_emails.platform_admin', 'admin@maalearna.com.et'));
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255) {
         $this->error('A valid target email is required. No account was changed.');
         return self::INVALID;
@@ -515,6 +516,11 @@ Artisan::command('arna:request-admin-password-reset {--email=admin@maalearna.com
     }
 
     if ((bool) $this->option('show-link')) {
+        if (! config('app.temporary_account_recovery_enabled', false)) {
+            $this->error('Temporary account recovery is disabled. Enable ARNA_ENABLE_TEMPORARY_ACCOUNT_RECOVERY only for an explicitly approved, time-bounded recovery operation. No token was generated.');
+            return self::FAILURE;
+        }
+
         try {
             // Laravel stores only a hash of this broker token and enforces the
             // configured expiry and one-time use when the reset is completed.

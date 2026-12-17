@@ -1,4 +1,6 @@
 name: ARNA Full PHPUnit Suite
+# Exact-SHA full-suite acceptance. The candidate branch push trigger lets the
+# repository run this suite without a manual workflow_dispatch operation.
 
 on:
   workflow_dispatch:
@@ -20,38 +22,31 @@ on:
       - "composer.lock"
       - "phpunit.xml"
       - ".github/workflows/arna-d08-task-management.yml"
+      - ".github/workflows/full-phpunit.yml"
+      - ".github/workflows/arna-a5-mysql-8.0.32-sharded.yml"
+      - ".github/scripts/validate_phpunit_evidence.py"
+      - ".github/scripts/tests/test_validate_phpunit_evidence.py"
   push:
     branches:
       - main
-      - feat/finance-phase01-foundation
-      - feat/files-management-api-a3.2
-      - feat/calendar-dashboard-a3-1-api
-    paths:
-      - ".github/workflows/full-phpunit.yml"
-      - ".github/workflows/arna-d08-task-management.yml"
-      - "arna_core/**"
-      - "app/**"
-      - "tests/**"
-      - "database/**"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
-      - "config/**"
+      - a5/governance-mysql-regression-remediation-20261216
 
 permissions:
   contents: read
 
+# Preserve an active run. A newer candidate push can replace one pending run.
 concurrency:
-  group: arna-full-phpunit-${{ github.event.inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+  group: arna-full-phpunit-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
   full-phpunit:
+    # Do not exclude PR #360: this is its required full-suite acceptance gate.
     name: Full PHPUnit (Unit, Feature, Domain)
     runs-on: ubuntu-latest
-    timeout-minutes: 360
-    # Use phpunit.xml's hermetic SQLite in-memory default for the full suite.
-    # MySQL-specific integration and clean-install checks run in their dedicated workflows.
+    timeout-minutes: 25
+    # Full suite uses phpunit.xml's hermetic SQLite default; MySQL integration
+    # and clean-install acceptance remain in their dedicated workflows.
     env:
       TARGET_SHA: ${{ github.event.inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -96,6 +91,16 @@ jobs:
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
 
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-php83-${{ runner.os }}-
       - name: Install locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress --no-scripts
 
@@ -123,38 +128,27 @@ jobs:
             exit 1
           fi
 
-      - name: Run affected regression suites first
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p storage/logs
-          test_files=(
-            "tests/Unit/TenantContextServiceTest.php"
-            "tests/Feature/CalendarAppointmentBookingTest.php"
-            "tests/Feature/CalendarHttpAuthorizationTest.php"
-            "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
-            "tests/Feature/DocumentsWorkflowAuthorizationCatalogueTest.php"
-            "arna_core/src/Domains/Finance/Tests/Feature/FinanceGeneralLedgerTest.php"
-            "arna_core/src/Domains/Finance/Tests/Feature/FinanceOpeningBalanceIntegrityTest.php"
-            "arna_core/src/Domains/Shareholder/Tests/Feature/ShareholderRegistryTest.php"
-            "arna_core/src/Domains/Loan/Tests/Feature/LoanApprovalTest.php"
-            "arna_core/src/Domains/Loan/Tests/Feature/LoanDisbursementTest.php"
-            "arna_core/src/Domains/Wallet/Tests/Feature/AllocationTest.php"
-            "arna_core/src/Domains/Wallet/Tests/Feature/PaymentTest.php"
-            "arna_core/src/Domains/Wallet/Tests/Feature/WalletTest.php"
-          )
-          for test_file in "${test_files[@]}"; do
-            suite_name="$(basename "$test_file" .php)"
-            echo "Running affected suite: $test_file"
-            vendor/bin/phpunit "$test_file" --log-junit "storage/logs/affected-${suite_name}.xml"
-          done
-
       - name: Run complete PHPUnit suite
         shell: bash
         run: |
           set -o pipefail
           mkdir -p storage/logs
-          vendor/bin/phpunit --log-junit storage/logs/phpunit-junit.xml
+          vendor/bin/phpunit --display-skipped --log-junit storage/logs/phpunit-junit.xml 2>&1 | tee storage/logs/phpunit-console.log
+
+      - name: Test PHPUnit evidence parser namespace normalization
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s .github/scripts/tests -p 'test_*.py' -v
+
+      - name: Validate complete PHPUnit JUnit evidence and publish skips
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s storage/logs/phpunit-junit.xml
+          test -s storage/logs/phpunit-console.log
+          python3 .github/scripts/validate_phpunit_evidence.py
 
       - name: Upload full PHPUnit report
         if: always()
@@ -163,7 +157,7 @@ jobs:
           name: arna-full-phpunit-${{ env.TARGET_SHA }}
           path: |
             storage/logs/phpunit-junit.xml
-            storage/logs/affected-*.xml
+            storage/logs/phpunit-console.log
             .phpunit.cache/
           if-no-files-found: warn
           retention-days: 14

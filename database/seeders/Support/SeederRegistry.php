@@ -54,17 +54,15 @@ final class SeederRegistry
 
         $definitions = [
             \Database\Seeders\DatabaseSeeder::class => self::entry(
-                'platform', 'Laravel default entry point; executes the complete registered ARNA production initialization.',
+                'platform', 'Laravel default entry point; executes approved ARNA production initialization references.',
                 [], [
                     \Database\Seeders\ArnaCoreSeeder::class,
                     \MaaleArna\Arna\Core\Domains\Shareholder\Database\Seeders\ShareClassSeeder::class,
-                    \MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder::class,
-                    \MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductRulesPolicySeeder::class,
                     \MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceChartOfAccountsSeeder::class,
                 ], 'authoritative_initialization', 'orchestrator_only',
-                [], 'Delegates to every production seeder in dependency order; no direct table writes.', 'high',
-                'Repeatable initialization; existing credentials, published content, posted financial history and operator-managed loan products are preserved according to each seeder contract.',
-                'Owner authorization is required for the configured share-class, lending-policy and system chart catalogues. Active legal-entity source records are required for finance CoA.', $controlled
+                [], 'Delegates to approved production references in dependency order; no direct table writes.', 'high',
+                'Repeatable initialization; existing credentials, published content and posted financial history are preserved. No loan products or financial terms are activated.',
+                'Owner authorization is required for share-class and system chart catalogues. Loan products and policies remain excluded until the tenant-scoped versioned configuration workflow is implemented and approved. Active legal-entity source records are required for Finance CoA.', $controlled
             ),
             \Database\Seeders\ArnaBaselineSeeder::class => self::entry(
                 'platform', 'Coordinates safe tenant, application, permission, role and domain RBAC reference data.',
@@ -274,18 +272,16 @@ final class SeederRegistry
                 'Repeatable upsert can overwrite legal/economic settings on existing share classes.', 'Owner approval and reconciliation against operative Articles/resolutions required.', $controlled
             ),
             \MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder::class => self::entry(
-                'loan', 'Seeds tenant-scoped loan product reference definitions.',
-                ['loan_products'], [\Database\Seeders\TenantSeeder::class], 'domain_reference', 'controlled_reference',
-                ['loan_products.tenant_id+code'], 'Creates missing products; current implementation preserves existing operator-edited product rows.', 'high',
-                'Insert-only for existing product rows; new rows use code-defined bounds and terms.', 'Owner approval of product catalogue and lending terms required.', $controlled
+                'loan', 'Retired fail-closed legacy seeder; loan products must be created through the tenant-scoped configuration workflow.',
+                [], [], 'domain_reference', 'controlled_reference',
+                [], 'Throws LogicException before any database write; no static product catalogue is applied.', 'none',
+                'No writes; invocation fails closed until the approved configurable workflow is available.', 'Owner approval is required for each tenant-scoped product catalogue; use the versioned configuration workflow.', $controlled
             ),
             \MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductRulesPolicySeeder::class => self::entry(
-                'loan', 'Creates a versioned loan rules policy and attaches it to products lacking a policy version.',
-                ['versioned_policies', 'loan_products'], [
-                    \MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder::class,
-                ], 'domain_reference', 'controlled_reference',
-                ['versioned_policies.policy_type+version'], 'Creates policy version and updates null product policy references.', 'critical',
-                'Idempotent policy-version initialization; attaches the active policy to unconfigured products.', 'Explicit Owner/Board approval of interest, penalty and lending policy values required.', $controlled
+                'loan', 'Retired fail-closed legacy seeder; lending terms must be database-configurable, versioned and approved before activation.',
+                [], [], 'domain_reference', 'controlled_reference',
+                [], 'Throws LogicException before any database write; no default interest, grace or penalty terms are applied.', 'none',
+                'No writes; invocation fails closed until the approved versioned policy workflow is available.', 'Explicit Owner/Board approval is required for every tenant-specific interest, arrears and penalty policy.', $controlled
             ),
             \MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceChartOfAccountsSeeder::class => self::entry(
                 'finance', 'Seeds canonical system chart-of-accounts rows for each active legal entity after preflight.',
@@ -354,11 +350,8 @@ final class SeederRegistry
                 'arna_core/src/Domains/Shareholder/Database/Migrations/2026_10_21_000001_reconcile_existing_shareholder_numbers.php',
             ],
             \MaaleArna\Arna\Core\Domains\Shareholder\Database\Seeders\ShareClassSeeder::class => ['arna_core/src/Domains/Shareholder/Database/Migrations/2026_09_11_000001_create_share_classes_table.php'],
-            \MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder::class => ['arna_core/src/Domains/Loan/Database/Migrations/2026_09_12_200010_create_loan_products_table.php'],
-            \MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductRulesPolicySeeder::class => [
-                'arna_core/src/Policy/Database/Migrations/2026_09_11_100001_create_versioned_policies_table.php',
-                'arna_core/src/Domains/Loan/Database/Migrations/2026_09_12_200010_create_loan_products_table.php',
-            ],
+            \MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductsSeeder::class => [],
+            \MaaleArna\Arna\Core\Domains\Loan\Database\Seeders\LoanProductRulesPolicySeeder::class => [],
             \MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceChartOfAccountsSeeder::class => [
                 'arna_core/src/Domains/Finance/Database/Migrations/2026_10_28_000003_create_financial_ledger_foundation.php',
                 'arna_core/src/Domains/Finance/Database/Migrations/2026_10_28_120000_add_canonical_coa_metadata_to_ledger_accounts.php',

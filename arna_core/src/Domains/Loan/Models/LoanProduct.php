@@ -105,19 +105,19 @@ final class LoanProduct extends Model
      * The attributes that are mass assignable.
      *
      * The list is authoritative for the model's `create()` and `update()`
-     * call sites, both of which are the `LoanProductService` (a future
-     * administrative service; the current Phase 2C freeze does not include
-     * a product-management endpoint — products are seeded or created by
-     * administrative scripts). A controller that attempts to mass-assign
-     * an unlisted column receives no error and no effect; the missing key
-     * simply is not written.
+     * call sites, both of which belong to the approved tenant-scoped
+     * configuration workflow. The legacy static product seeder is retired;
+     * product creation requires explicit owner approval and must not embed
+     * catalogue terms in source code. A controller that attempts to
+     * mass-assign an unlisted column receives no error and no effect; the
+     * missing key simply is not written.
      *
      * `tenant_id` IS mass-assignable (since v1.0.1 — see the class
      * docblock §"Revision history"). The column is NOT NULL by the
      * migration A.8 and is a mandatory part of every product's identity
-     * under the Extra 1 tenant-scope freeze. The creating service
-     * (or the test fixture, or the seeder) supplies it from the request
-     * context; Eloquent's `create()` method then writes it.
+     * under the Extra 1 tenant-scope freeze. The approved creating service
+     * (or a test fixture) supplies it from the request context; Eloquent's
+     * `create()` method then writes it.
      *
      * `id` is NOT mass-assignable: it is auto-assigned by the database.
      * `created_at` and `updated_at` are NOT mass-assignable: Eloquent

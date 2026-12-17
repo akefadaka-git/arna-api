@@ -105,7 +105,7 @@ final class AuditWalletEvent
     private function handleWalletOpened(WalletOpened $event): void
     {
         $this->auditService->log(
-            eventType: 'wallet.opened',
+            action: 'wallet.opened',
             data: [
                 'wallet_id'      => $event->walletId(),
                 'tenant_id'      => $event->tenantId(),
@@ -126,7 +126,7 @@ final class AuditWalletEvent
     private function handleObligationRecorded(ObligationRecorded $event): void
     {
         $this->auditService->log(
-            eventType: 'wallet.obligation.recorded',
+            action: 'wallet.obligation.recorded',
             data: [
                 'obligation_id' => $event->obligationId(),
                 'wallet_id'     => $event->walletId(),
@@ -147,7 +147,7 @@ final class AuditWalletEvent
     private function handlePaymentReceived(PaymentReceived $event): void
     {
         $this->auditService->log(
-            eventType: 'wallet.payment.received',
+            action: 'wallet.payment.received',
             data: [
                 'payment_id' => $event->paymentId(),
                 'wallet_id'  => $event->walletId(),
@@ -168,7 +168,7 @@ final class AuditWalletEvent
     private function handlePaymentAllocated(PaymentAllocated $event): void
     {
         $this->auditService->log(
-            eventType: 'wallet.payment.allocated',
+            action: 'wallet.payment.allocated',
             data: [
                 'allocation_id' => $event->allocationId(),
                 'wallet_id'     => $event->walletId(),
@@ -196,7 +196,7 @@ final class AuditWalletEvent
     private function handlePaymentAllocationReversed(PaymentAllocationReversed $event): void
     {
         $this->auditService->log(
-            eventType: 'wallet.payment.allocation_reversed',
+            action: 'wallet.payment.allocation_reversed',
             data: [
                 'reversal_id'     => $event->reversalId(),
                 'allocation_id'   => $event->allocationId(),
@@ -222,7 +222,7 @@ final class AuditWalletEvent
     private function handleWalletAdjusted(WalletAdjusted $event): void
     {
         $this->auditService->log(
-            eventType: 'wallet.adjusted',
+            action: 'wallet.adjusted',
             data: [
                 'entry_id'        => $event->entryId(),
                 'wallet_id'       => $event->walletId(),
@@ -247,7 +247,7 @@ final class AuditWalletEvent
     private function handleWalletEntryReversed(WalletEntryReversed $event): void
     {
         $this->auditService->log(
-            eventType: 'wallet.entry.reversed',
+            action: 'wallet.entry.reversed',
             data: [
                 'entry_id'          => $event->entryId(),
                 'reversed_entry_id' => $event->reversedEntryId(),

@@ -53,8 +53,15 @@ final class AdminUserSeeder extends Seeder
          * as the `assignedBy` value for the platform administrator's
          * role attachment below.
          */
-        $superAdmin = $this->upsert(BootstrapUsers::SUPER_ADMIN, $tenant);
-        $admin      = $this->upsert(BootstrapUsers::PLATFORM_ADMIN, $tenant);
+        $superAdminDefinition = $this->configuredDefinition(BootstrapUsers::SUPER_ADMIN, 'super_admin');
+        $platformAdminDefinition = $this->configuredDefinition(BootstrapUsers::PLATFORM_ADMIN, 'platform_admin');
+
+        if (strcasecmp($superAdminDefinition['email'], $platformAdminDefinition['email']) === 0) {
+            throw new RuntimeException('ARNA bootstrap super-administrator and platform-administrator mailboxes must be different.');
+        }
+
+        $superAdmin = $this->upsert($superAdminDefinition, $tenant);
+        $admin = $this->upsert($platformAdminDefinition, $tenant);
 
         /*
          * Attach both admins to the tenant and to their roles. The
@@ -171,7 +178,28 @@ final class AdminUserSeeder extends Seeder
     }
 
     /**
-     * Upsert one admin user by email.
+     * Resolve and validate the owner-configured mailbox for a bootstrap account.
+     *
+     * @param array<string, mixed> $definition
+     * @return array<string, mixed>
+     */
+    private function configuredDefinition(array $definition, string $key): array
+    {
+        $email = trim((string) config("app.bootstrap_admin_emails.{$key}", $definition['email']));
+
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new RuntimeException(
+                "ARNA bootstrap {$key} email must be configured as a valid, monitored mailbox before first-install seeding."
+            );
+        }
+
+        $definition['email'] = $email;
+
+        return $definition;
+    }
+
+    /**
+     * Upsert one admin user by either stable unique login identifier.
      *
      * The two-step pattern — firstOrNew + fill + direct password
      * assignment + save — matches the source method. See the class
@@ -196,8 +224,31 @@ final class AdminUserSeeder extends Seeder
          * and save handle both the insert and the update paths with
          * the same code.
          */
+        // Bootstrap identity is stable across owner-controlled mailbox rotation.
+        // Match either unique identifier so a changed configured email updates
+        // the existing account instead of attempting a duplicate username insert.
+        $matches = User::withTrashed()
+            ->where(function ($query) use ($definition): void {
+                $query->where('email', $definition['email'])
+                    ->orWhere('username', $definition['username']);
+            })
+            ->get();
+
+        if ($matches->count() > 1) {
+            throw new RuntimeException(
+                "ARNA bootstrap {$definition['username']} identity conflicts: email and username resolve to different user records."
+            );
+        }
+
         /** @var User $user */
-        $user = User::firstOrNew(['email' => $definition['email']]);
+        $user = $matches->first() ?? new User();
+
+        if ($user->trashed()) {
+            throw new RuntimeException(
+                "ARNA bootstrap {$definition['username']} identity is soft-deleted; reconcile it explicitly before seeding."
+            );
+        }
+
         $isNew = ! $user->exists;
 
         /*
@@ -210,6 +261,7 @@ final class AdminUserSeeder extends Seeder
          * complete the application's normal verification process.
          */
         $fill = [
+            'email'               => $definition['email'],
             'username'            => $definition['username'],
             'first_name_am'       => $definition['first_name_am'],
             'first_name_en'       => $definition['first_name_en'],

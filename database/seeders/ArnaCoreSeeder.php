@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
-use Database\Seeders\Data\BootstrapUsers;
 use Database\Seeders\Data\ShareholderRegister;
 use Database\Seeders\Data\TenantProfile;
 use Illuminate\Database\Seeder;
@@ -89,6 +88,6 @@ final class ArnaCoreSeeder extends Seeder
         $this->command?->line('Total canonical user identities: ' . (2 + $expectedShareholders));
         $this->command?->line('Existing passwords, email-verification state, login audit fields and disabled account states are preserved.');
         $this->command?->line('No credentials are printed.');
-        $this->command?->line('Administrator source records: ' . BootstrapUsers::SUPER_ADMIN['email'] . ', ' . BootstrapUsers::PLATFORM_ADMIN['email']);
+        $this->command?->line('Administrator source records: ' . $admins['super']->email . ', ' . $admins['admin']->email);
     }
 }

@@ -353,27 +353,56 @@ final class LoanApprovalServiceTest extends TestCase
         // check, depending on the exact code path.
         //
         // ------------------------------------------------------------------
-        // FK enforcement — read this before editing.
+        // FK enforcement — keep this driver-aware.
         // ------------------------------------------------------------------
         // `loans.loan_product_id` carries an FK to `loan_products.id`.
-        // SQLite rejects any INSERT/UPDATE that would create a dangling
-        // reference. To construct the defect this test exercises, the
-        // single UPDATE that points the loan at a non-existent product
-        // runs with `PRAGMA foreign_keys = OFF`; the pragma is restored
-        // to `ON` immediately after, so every other statement in this
-        // test (and every subsequent test) runs with the FK intact.
+        // This test deliberately creates one dangling reference to verify
+        // the service's integrity-defect handling. SQLite exposes FK
+        // enforcement through PRAGMA; MySQL exposes it per session through
+        // FOREIGN_KEY_CHECKS. Capture and restore the original session
+        // setting so the test does not leak altered connection state.
         //
         // See the class docblock §"Revision history (1.0.3)" item (b).
         // ------------------------------------------------------------------
         $loan = $this->makeLoanInState(LoanStatus::UnderReview);
 
-        DB::statement('PRAGMA foreign_keys = OFF');
+        $connection = DB::connection();
+        $driver = $connection->getDriverName();
+
+        if ($driver === 'sqlite') {
+            $foreignKeysWereEnabled = (int) $connection->selectOne('PRAGMA foreign_keys')->foreign_keys;
+            $disableForeignKeys = static fn () => $connection->statement('PRAGMA foreign_keys = OFF');
+            $restoreForeignKeys = static fn () => $connection->statement(
+                'PRAGMA foreign_keys = ' . ($foreignKeysWereEnabled === 1 ? 'ON' : 'OFF')
+            );
+        } elseif ($driver === 'mysql') {
+            $foreignKeysWereEnabled = (int) $connection->selectOne(
+                'SELECT @@SESSION.FOREIGN_KEY_CHECKS AS enabled'
+            )->enabled;
+            $disableForeignKeys = static fn () => $connection->statement('SET SESSION FOREIGN_KEY_CHECKS = 0');
+            $restoreForeignKeys = static fn () => $connection->statement(
+                'SET SESSION FOREIGN_KEY_CHECKS = ' . ($foreignKeysWereEnabled === 1 ? '1' : '0')
+            );
+        } else {
+            throw new LogicException("Unsupported database driver for FK fixture: {$driver}");
+        }
+
+        $disableForeignKeys();
         try {
             $loan->loan_product_id = 999999;
             $loan->save();
         } finally {
-            DB::statement('PRAGMA foreign_keys = ON');
+            $restoreForeignKeys();
         }
+
+        $foreignKeysAfterRestore = $driver === 'sqlite'
+            ? (int) $connection->selectOne('PRAGMA foreign_keys')->foreign_keys
+            : (int) $connection->selectOne('SELECT @@SESSION.FOREIGN_KEY_CHECKS AS enabled')->enabled;
+        $this->assertSame(
+            $foreignKeysWereEnabled,
+            $foreignKeysAfterRestore,
+            'The test must restore the connection’s original foreign-key enforcement setting.'
+        );
 
         $this->expectException(LogicException::class);
 

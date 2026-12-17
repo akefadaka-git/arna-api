@@ -143,7 +143,7 @@ final class CalendarReminderDispatcher
                         if (empty($occurrence['starts_at'])) {
                             continue;
                         }
-                        $actualStart = new DateTimeImmutable($occurrence['starts_at']);
+                        $actualStart = new DateTimeImmutable($occurrence['starts_at'], new DateTimeZone('UTC'));
                     }
 
                     $actualStartUtc = $actualStart->setTimezone(new DateTimeZone('UTC'));
