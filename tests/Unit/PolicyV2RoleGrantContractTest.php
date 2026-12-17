@@ -203,13 +203,15 @@ final class PolicyV2RoleGrantContractTest extends TestCase
     }
 
     #[Test]
-    public function platform_admin_permission_checks_match_the_exact_application_assignment(): void
+    public function platform_admin_keeps_common_app_entry_but_privileged_permissions_are_application_scoped(): void
     {
         $service = file_get_contents(base_path('arna_core/src/Authorization/Services/AuthorizationService.php'));
 
         self::assertIsString($service);
+        self::assertStringContainsString('$isCommonEntry = $permissionCheck && in_array($permissionSlug, $commonEntryPermissions, true);', $service);
         self::assertStringContainsString("where('ura.application_id', \$platformApplicationId)", $service);
-        self::assertStringNotContainsString("orWhere('assignment_role.slug', 'platform_admin');", $service);
+        self::assertStringContainsString("if ($isCommonEntry)", $service);
+        self::assertStringNotContainsString("'dashboard.executive.view',", $service);
     }
 
     #[Test]
