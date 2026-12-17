@@ -96,11 +96,11 @@ jobs:
           import os, re
           source = Path("phpunit.xml").read_text()
           source, n1 = re.subn(
-              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
-              r'\\1mysql\\2', source, count=1
+              r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1mysql\2', source, count=1
           )
           source, n2 = re.subn(
-              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
               lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2),
               source, count=1
           )
@@ -132,22 +132,22 @@ jobs:
           <?php
           require __DIR__.'/../vendor/autoload.php';
           $app = require __DIR__.'/../bootstrap/app.php';
-          $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
-          Illuminate\\Support\\Facades\\DB::statement(
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          Illuminate\Support\Facades\DB::statement(
               'CREATE TABLE snapshot_restore_probe (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, marker VARCHAR(80) NOT NULL) ENGINE=InnoDB'
           );
           $callbackRan = false;
-          Illuminate\\Support\\Facades\\DB::transaction(function () use (&$callbackRan): void {
-              Illuminate\\Support\\Facades\\DB::table('snapshot_restore_probe')->insert(['marker' => 'committed-before-restore']);
-              Illuminate\\Support\\Facades\\DB::afterCommit(function () use (&$callbackRan): void {
+          Illuminate\Support\Facades\DB::transaction(function () use (&$callbackRan): void {
+              Illuminate\Support\Facades\DB::table('snapshot_restore_probe')->insert(['marker' => 'committed-before-restore']);
+              Illuminate\Support\Facades\DB::afterCommit(function () use (&$callbackRan): void {
                   $callbackRan = true;
               });
           });
           if (! $callbackRan) {
-              fwrite(STDERR, "afterCommit callback did not execute after the real commit\\n");
+              fwrite(STDERR, "afterCommit callback did not execute after the real commit\n");
               exit(1);
           }
-          file_put_contents(__DIR__.'/after-commit-result.txt', "real_commit=passed\\nafter_commit_callback=passed\\n");
+          file_put_contents(__DIR__.'/after-commit-result.txt', "real_commit=passed\nafter_commit_callback=passed\n");
           PHP
           php .tmp/after-commit-proof.php
           grep -Fx "after_commit_callback=passed" .tmp/after-commit-result.txt
@@ -174,31 +174,31 @@ jobs:
           path = Path("tests/Concerns/LoanDatabaseMigrations.php")
           source = path.read_text()
           old = """    public function runDatabaseMigrations(): void
-              {
-                  $this->artisan('migrate:fresh');
-              }"""
+    {
+        $this->artisan('migrate:fresh');
+    }"""
           new = r'''    public function runDatabaseMigrations(): void
-              {
-                  \\Illuminate\\Support\\Facades\\DB::purge();
-                  $dump = getenv('ARNA_LOAN_SNAPSHOT_FILE');
-                  if (! is_string($dump) || ! is_file($dump)) {
-                      throw new \\RuntimeException('Loan snapshot proof dump is missing.');
-                  }
-                  $host = getenv('DB_HOST') ?: '127.0.0.1';
-                  $port = getenv('DB_PORT') ?: '3306';
-                  $user = getenv('DB_USERNAME') ?: 'root';
-                  $password = getenv('DB_PASSWORD') ?: '';
-                  $command = 'MYSQL_PWD='.escapeshellarg($password)
-                      .' mysql --protocol=tcp --host='.escapeshellarg($host)
-                      .' --port='.escapeshellarg($port)
-                      .' --user='.escapeshellarg($user)
-                      .' < '.escapeshellarg($dump);
-                  exec($command.' 2>&1', $output, $status);
-                  if ($status !== 0) {
-                      throw new \\RuntimeException('Loan snapshot restore failed: '.implode("\\n", $output));
-                  }
-                  \\Illuminate\\Support\\Facades\\DB::purge();
-              }'''
+    {
+        \Illuminate\Support\Facades\DB::purge();
+        $dump = getenv('ARNA_LOAN_SNAPSHOT_FILE');
+        if (! is_string($dump) || ! is_file($dump)) {
+            throw new \RuntimeException('Loan snapshot proof dump is missing.');
+        }
+        $host = getenv('DB_HOST') ?: '127.0.0.1';
+        $port = getenv('DB_PORT') ?: '3306';
+        $user = getenv('DB_USERNAME') ?: 'root';
+        $password = getenv('DB_PASSWORD') ?: '';
+        $command = 'MYSQL_PWD='.escapeshellarg($password)
+            .' mysql --protocol=tcp --host='.escapeshellarg($host)
+            .' --port='.escapeshellarg($port)
+            .' --user='.escapeshellarg($user)
+            .' < '.escapeshellarg($dump);
+        exec($command.' 2>&1', $output, $status);
+        if ($status !== 0) {
+            throw new \RuntimeException('Loan snapshot restore failed: '.implode("\n", $output));
+        }
+        \Illuminate\Support\Facades\DB::purge();
+    }'''
           if source.count(old) != 1:
               raise SystemExit("Expected the original LoanDatabaseMigrations method exactly once; refusing to patch.")
           path.write_text(source.replace(old, new))
@@ -235,7 +235,7 @@ jobs:
             skipped = sum(int(s.attrib.get("skipped", 0)) for s in suites)
             seconds = sum(float(s.attrib.get("time", 0)) for s in suites)
             with open("proof-metadata.txt", "a") as f:
-                f.write(f"loan_tests={tests}\\nloan_failures={failures}\\nloan_errors={errors}\\nloan_skipped={skipped}\\nloan_phpunit_seconds={seconds:.3f}\\n")
+                f.write(f"loan_tests={tests}\nloan_failures={failures}\nloan_errors={errors}\nloan_skipped={skipped}\nloan_phpunit_seconds={seconds:.3f}\n")
             print(f"Loan JUnit: tests={tests} failures={failures} errors={errors} skipped={skipped} time={seconds:.3f}s")
             if tests != 666 or failures or errors or skipped:
                 raise SystemExit("Loan snapshot regression did not meet the 666/0/0/0 acceptance target.")
