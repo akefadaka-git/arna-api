@@ -260,6 +260,16 @@ final class GovernanceElectionCandidateService
                     'physical_form_file_id' => 'A completed physical nomination form must be uploaded when an authorized user or committee member nominates on behalf of a shareholder.',
                 ]);
             }
+            if (!$selfNomination && (
+                trim((string) ($form['candidate_signature'] ?? '')) === ''
+                || empty($form['candidate_signed_date'])
+                || trim((string) ($form['nominator_signature'] ?? '')) === ''
+                || empty($form['nominator_signed_date'])
+            )) {
+                throw ValidationException::withMessages([
+                    'physical_form_file_id' => 'The uploaded physical nomination form must include candidate and nominator signatures and dates.',
+                ]);
+            }
 
             $key = hash('sha256', trim($idempotencyKey));
             $submissionChannel = 'electronic';
@@ -324,7 +334,7 @@ final class GovernanceElectionCandidateService
             }
             $duplicate = $duplicateQuery->exists();
             if ($duplicate) {
-                throw new ConflictHttpException('This shareholder has already submitted a nomination for this candidate. Use the correction or withdrawal process.');
+                throw new ConflictHttpException('This nominator has already submitted a nomination for this candidate. Use the correction or withdrawal process.');
             }
 
             if ($form !== []) {
