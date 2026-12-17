@@ -10,6 +10,7 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Finance\Services\AnnualDividendDistributionService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\DividendReinvestmentService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\TestCase;
@@ -79,6 +80,7 @@ final class DividendLifecycleMySqlRegressionTest extends TestCase
     }
 
     #[Test]
+    #[Group('isolated-finance-mysql')]
     public function mysql_cancellation_and_posting_serialize_on_the_distribution_row(): void
     {
         if (DB::connection()->getDriverName() !== 'mysql' || ! function_exists('pcntl_fork')) {
