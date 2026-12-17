@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -220,4 +221,68 @@ final class AuthorizationServiceTest extends TestCase
         $this->expectException(AuthorizationException::class);
         $this->service->requirePermission('files.upload', null);
     }
+    #[Test]
+    public function an_expired_first_class_role_assignment_cannot_authorize_a_permission(): void
+    {
+        $role = Role::create([
+            'slug' => 'expired-assignment-role',
+            'name' => 'Expired assignment role',
+            'scope' => 'platform',
+            'is_active' => true,
+        ]);
+        $permission = Permission::factory()->create([
+            'slug' => 'assignment.expired.test',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id);
+        $this->user->roles()->attach($role->id);
+
+        DB::table('user_role_assignments')->insert([
+            'user_id' => $this->user->id,
+            'role_id' => $role->id,
+            'scope_type' => 'platform',
+            'status' => 'active',
+            'starts_at' => now()->subDay(),
+            'expires_at' => now()->subMinute(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->assertFalse($this->service->hasPermission('assignment.expired.test', $this->user));
+    }
+
+    #[Test]
+    public function an_active_first_class_role_assignment_can_authorize_a_global_permission(): void
+    {
+        $role = Role::create([
+            'slug' => 'active-assignment-role',
+            'name' => 'Active assignment role',
+            'scope' => 'platform',
+            'is_active' => true,
+        ]);
+        $permission = Permission::factory()->create([
+            'slug' => 'assignment.active.test',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id);
+        $this->user->roles()->attach($role->id);
+
+        DB::table('user_role_assignments')->insert([
+            'user_id' => $this->user->id,
+            'role_id' => $role->id,
+            'scope_type' => 'platform',
+            'status' => 'active',
+            'starts_at' => now()->subDay(),
+            'expires_at' => now()->addDay(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->assertTrue($this->service->hasPermission('assignment.active.test', $this->user));
+    }
+
 }
