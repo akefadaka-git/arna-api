@@ -19,6 +19,9 @@ return new class extends Migration
             $table->id();
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
             $table->foreignId('role_id')->constrained('roles')->cascadeOnDelete();
+            // Scope records extend the canonical user_has_roles pivot; they do not replace it.
+            $table->foreign(['user_id', 'role_id'], 'user_role_assignment_canonical_pivot_fk')
+                ->references(['user_id', 'role_id'])->on('user_has_roles')->cascadeOnDelete();
             $table->unsignedBigInteger('tenant_id')->nullable()->index();
             $table->unsignedBigInteger('application_id')->nullable()->index();
             $table->string('scope_type', 40)->default('tenant');
@@ -44,7 +47,7 @@ return new class extends Migration
             $table->index(['user_id', 'role_id', 'scope_type', 'scope_id'], 'user_role_assignment_scope_lookup');
         });
 
-        // Preserve existing user-role assignments as permanent active assignments,
+        // Preserve existing canonical user_has_roles assignments as scope records,
         // except platform administrators and committee members whose missing
         // platform/committee mandate must be explicitly completed.
         if (!Schema::hasTable('user_has_roles') || !Schema::hasTable('roles')) {
