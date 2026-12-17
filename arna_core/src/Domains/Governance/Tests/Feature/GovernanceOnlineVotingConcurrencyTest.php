@@ -8,8 +8,10 @@ use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceOnlineVotingTestService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
+#[Group('isolated-mysql-concurrency')]
 final class GovernanceOnlineVotingConcurrencyTest extends TestCase
 {
     private int $tenantId;
