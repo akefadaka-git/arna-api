@@ -20,27 +20,13 @@ final class ApplicationController extends Controller
     {
 
         $user = $request->user();
-        $user->loadMissing(['permissions', 'roles.permissions']);
+        $authorization = app(AuthorizationService::class);
 
-        $permissionSlugs = array_flip(
-            $user->permissions
-                ->pluck('slug')
-                ->merge($user->roles->flatMap->permissions->pluck('slug'))
-                ->unique()
-                ->values()
-                ->all()
-        );
-
-        $applications = PlatformApplication::query()
-            ->where('is_active', true)
-            ->where('is_frontend_ready', true)
-            ->orderBy('display_order')
-            ->get();
-
-        $launchable = $applications
-            ->filter(function (PlatformApplication $application) use ($permissionSlugs): bool {
-                return isset($permissionSlugs['app.' . $application->slug . '.access']);
-            })
+        // The central service evaluates active grants and the trusted tenant
+        // context. Readiness is a separate deployment-state filter, not a grant.
+        $launchable = $authorization->getAccessibleApplications($user)
+            ->filter(static fn (PlatformApplication $application): bool => (bool) $application->is_frontend_ready)
+            ->sortBy('display_order')
             ->values();
 
         return response()->json([
