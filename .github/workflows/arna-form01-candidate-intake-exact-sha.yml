@@ -129,6 +129,10 @@ jobs:
         id: fresh_migrations
         run: php artisan migrate --force -vvv
 
+      - name: Verify MySQL nomination migration rollback and constraints
+        id: nomination_migration_rollback
+        run: ARNA_MIGRATION_PROBE=1 php scripts/verify-governance-nomination-migration-rollback.php
+
       - name: Run Module 2 candidate intake and eligibility tests on MySQL
         id: module2_tests
         run: php artisan test --compact arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCandidateIntakeTest.php
