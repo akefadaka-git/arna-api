@@ -684,19 +684,10 @@ final class AuthorizationService
             }))
             ->when($permissionCheck, function ($q) use ($applicationId, $isCommonEntry): void {
                 $q->where(function ($scope) use ($applicationId, $isCommonEntry): void {
-                    $scope->where(function ($nonPlatform) use ($applicationId, $isCommonEntry): void {
-                        $nonPlatform->where('assignment_role.slug', '!=', 'platform_admin');
-                        if (!$isCommonEntry) {
-                            if ($applicationId === null) {
-                                $nonPlatform->whereNull('ura.application_id');
-                            } else {
-                                $nonPlatform->where(function ($appScope) use ($applicationId): void {
-                                    $appScope->whereNull('ura.application_id')->orWhere('ura.application_id', $applicationId);
-                                });
-                            }
-                        }
-                    });
-
+                    // Non-platform roles are bounded by their tenant/domain scope
+                    // and role grants. Only platform_admin is application-assignment
+                    // restricted; common app entry is available across all apps.
+                    $scope->where('assignment_role.slug', '!=', 'platform_admin');
                     if ($isCommonEntry) {
                         $scope->orWhere('assignment_role.slug', 'platform_admin');
                     } else {
