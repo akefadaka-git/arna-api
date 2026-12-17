@@ -36,7 +36,7 @@ final class RolePermissionSeeder extends Seeder
         'board' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
         'president' => ['app.admin.access', 'role.list', 'permission.list', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
         'secretary' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'ceo' => ['file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'ceo' => ['role.list', 'permission.list', 'user.list', 'user.create', 'user.update', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
         'coo' => ['app.admin.access'],
         'auditor' => ['app.admin.access'],
         'committee' => ['app.admin.access'],
