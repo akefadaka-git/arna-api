@@ -27,7 +27,7 @@ final class RolePermissionSeeder extends Seeder
      */
     public const POLICY_V2_REVOKED_GRANTS = [
         'platform_admin' => ['file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'tenant_admin' => ['file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'tenant_admin' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
         'manager' => ['task.view_all', 'user.list', 'app.hr.access', 'app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
         'finance_manager' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
         'cashier' => ['app.admin.access', 'finance.journal.post', 'finance.report.view', 'finance.account.manage', 'finance.period.manage', 'finance.governance_settlement.approve', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
