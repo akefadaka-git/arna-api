@@ -66,21 +66,41 @@ final class UserRoleAssignment extends Model
 
     public function isEffective(): bool
     {
-        return $this->status === 'active'
-            && $this->revoked_at === null
-            && ($this->starts_at === null || $this->starts_at->lte(now()))
-            && ($this->expires_at === null || $this->expires_at->gt(now()))
-            && match ($this->scope_type) {
-                'platform' => true,
-                'tenant' => $this->tenant_id !== null,
-                'application' => $this->application_id !== null && ($this->role?->slug === 'platform_admin' || $this->tenant_id !== null),
-                'department' => $this->tenant_id !== null && $this->department_id !== null,
-                'financial_entity' => $this->tenant_id !== null && $this->financial_entity_id !== null,
-                'hr_unit' => $this->tenant_id !== null && $this->hr_unit_id !== null,
-                'governance_body' => $this->tenant_id !== null && $this->governance_body_id !== null,
-                'position' => $this->tenant_id !== null && $this->position_id !== null,
-                'committee' => $this->tenant_id !== null && $this->committee_id !== null && $this->mandate !== null,
-                default => false,
-            };
-    }
-}
+        $role = $this->role;
+        if ($role === null || $this->status !== 'active' || $this->revoked_at !== null) {
+            return false;
+        }
+
+        if (($this->starts_at !== null && $this->starts_at->gt(now()))
+            || ($this->expires_at !== null && $this->expires_at->lte(now()))) {
+            return false;
+        }
+
+        $roleScopeIsValid = match ($role->slug) {
+            'super_admin' => $this->scope_type === 'platform',
+            'platform_admin' => $this->scope_type === 'application' && $this->application_id !== null,
+            'manager' => $this->scope_type === 'department' && $this->department_id !== null,
+            'finance_manager', 'cashier' => $this->scope_type === 'financial_entity' && $this->financial_entity_id !== null,
+            'hr_manager' => $this->scope_type === 'hr_unit' && $this->hr_unit_id !== null,
+            'committee' => $this->scope_type === 'committee' && $this->committee_id !== null && $this->mandate !== null,
+            default => $this->scope_type === $role->scope,
+        };
+
+        if (!$roleScopeIsValid) {
+            return false;
+        }
+
+        return match ($this->scope_type) {
+            'platform' => $this->tenant_id === null && $this->application_id === null,
+            'tenant' => $this->tenant_id !== null,
+            'application' => $this->application_id !== null
+                && ($role->slug === 'platform_admin' || $this->tenant_id !== null),
+            'department' => $this->tenant_id !== null && $this->department_id !== null,
+            'financial_entity' => $this->tenant_id !== null && $this->financial_entity_id !== null,
+            'hr_unit' => $this->tenant_id !== null && $this->hr_unit_id !== null,
+            'governance_body' => $this->tenant_id !== null && $this->governance_body_id !== null,
+            'position' => $this->tenant_id !== null && $this->position_id !== null,
+            'committee' => $this->tenant_id !== null && $this->committee_id !== null && $this->mandate !== null,
+            default => false,
+        };
+    }}
