@@ -653,11 +653,13 @@ final class AuthorizationService
                 $scope->whereNull('ura.application_id')->orWhere('ura.application_id', $applicationId);
             }))
             ->when($permissionCheck && $applicationId === null, fn ($q) => $q->whereNull('ura.application_id'))
-            ->where(function ($q) use ($applicationId): void {
-                $q->where('assignment_role.slug', '!=', 'platform_admin');
-                if ($applicationId !== null) {
-                    $q->orWhere('ura.application_id', $applicationId);
-                }
+            ->when($permissionCheck, function ($q) use ($applicationId): void {
+                $q->where(function ($scope) use ($applicationId): void {
+                    $scope->where('assignment_role.slug', '!=', 'platform_admin');
+                    if ($applicationId !== null) {
+                        $scope->orWhere('ura.application_id', $applicationId);
+                    }
+                });
             })
             ->select('ura.role_id');
 
