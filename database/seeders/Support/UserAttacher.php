@@ -94,7 +94,9 @@ final class UserAttacher
         if (\Illuminate\Support\Facades\Schema::hasTable('user_role_assignments')) {
             $tenantId = $role->scope === 'platform' ? null : ($role->tenant_id ?? $user->default_tenant_id);
             $scopeType = $role->slug === 'platform_admin' ? 'application' : ($role->scope ?: 'tenant');
-            $status = in_array($role->slug, ['platform_admin', 'committee'], true) ? 'suspended' : 'active';
+            $status = $role->slug === 'committee' || ($role->slug === 'platform_admin' && $role->application_id === null)
+                ? 'suspended'
+                : 'active';
             \MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment::query()->firstOrCreate(
                 [
                     'user_id' => $user->id,
