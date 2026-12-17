@@ -7,10 +7,11 @@ namespace MaaleArna\Arna\Core\Authorization\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
 /**
- * First-class, time-bounded and scope-bound assignment of a role to a user.
- * The legacy user_has_roles pivot remains as a compatibility relation only.
+ * Scope/effectivity extension for the canonical user_has_roles assignment.
+ * The pivot remains the source of role membership; this record constrains it.
  */
 final class UserRoleAssignment extends Model
 {
@@ -68,6 +69,18 @@ final class UserRoleAssignment extends Model
         return $this->status === 'active'
             && $this->revoked_at === null
             && ($this->starts_at === null || $this->starts_at->lte(now()))
-            && ($this->expires_at === null || $this->expires_at->gt(now()));
+            && ($this->expires_at === null || $this->expires_at->gt(now()))
+            && match ($this->scope_type) {
+                'platform' => true,
+                'tenant' => $this->tenant_id !== null,
+                'application' => $this->application_id !== null,
+                'department' => $this->tenant_id !== null && $this->department_id !== null,
+                'financial_entity' => $this->tenant_id !== null && $this->financial_entity_id !== null,
+                'hr_unit' => $this->tenant_id !== null && $this->hr_unit_id !== null,
+                'governance_body' => $this->tenant_id !== null && $this->governance_body_id !== null,
+                'position' => $this->tenant_id !== null && $this->position_id !== null,
+                'committee' => $this->tenant_id !== null && $this->committee_id !== null && $this->mandate !== null,
+                default => false,
+            };
     }
 }
