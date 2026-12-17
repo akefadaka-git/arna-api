@@ -226,8 +226,13 @@ final class GovernanceElectionCandidateService
                 try {
                     $nominator = $this->resolveNominator($tenantId, $actor);
                 } catch (AuthorizationException $exception) {
-                    if (!$this->canSelectNominator($tenantId, $electionId, $actor) || empty($form['physical_form_file_id'])) {
+                    if (!$this->canSelectNominator($tenantId, $electionId, $actor)) {
                         throw $exception;
+                    }
+                    if (empty($form['physical_form_file_id'])) {
+                        throw ValidationException::withMessages([
+                            'physical_form_file_id' => 'Authorized-user nominations require the completed physical nomination form.',
+                        ]);
                     }
                     $nominator = null;
                 }
