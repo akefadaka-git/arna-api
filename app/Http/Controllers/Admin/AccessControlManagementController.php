@@ -22,7 +22,7 @@ final class AccessControlManagementController extends Controller
     {
         $this->ensurePolicy($request, 'view');
         $data = Permission::query()
-            ->when($request->string('search')->isNotEmpty(), function ($query) use ($request): void {
+            ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%' . trim((string) $request->string('search')) . '%';
                 $query->where(fn ($q) => $q->where('slug', 'like', $term)
                     ->orWhere('name_en', 'like', $term)->orWhere('name_am', 'like', $term));
@@ -277,6 +277,125 @@ final class AccessControlManagementController extends Controller
         return $this->ok(['user' => [
             'id' => $target->id, 'name' => $target->display_name, 'email' => $target->email,
         ], 'roles' => $roles, 'overrides' => $overrides, 'effective_permissions' => $effective]);
+    }
+
+    public function createPermission(Request $request): JsonResponse
+    {
+        $this->ensurePolicy($request, 'manage');
+        $tenantId = arna_tenant_id();
+        abort_unless($tenantId !== null, 422, 'Custom permissions must be created inside a tenant context.');
+
+        $input = $request->validate([
+            'slug' => ['required', 'string', 'max:150', 'regex:/^custom\\.[a-z0-9][a-z0-9._-]*$/', 'unique:permissions,slug'],
+            'name_en' => ['required', 'string', 'max:150'],
+            'name_am' => ['nullable', 'string', 'max:150'],
+            'description_en' => ['nullable', 'string', 'max:255'],
+            'description_am' => ['nullable', 'string', 'max:255'],
+            'category' => ['nullable', 'string', 'max:100'],
+            'scope' => ['required', Rule::in(['tenant', 'application'])],
+            'application_id' => ['nullable', 'integer', 'exists:platform_applications,id'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ]);
+        abort_if($input['scope'] === 'application' && empty($input['application_id']), 422,
+            'Application-scoped permissions require an application.');
+
+        $permission = DB::transaction(function () use ($input, $tenantId, $request): Permission {
+            $permission = Permission::query()->create([
+                'slug' => $input['slug'],
+                'name_en' => $input['name_en'],
+                'name_am' => $input['name_am'] ?? null,
+                'description_en' => $input['description_en'] ?? null,
+                'description_am' => $input['description_am'] ?? null,
+                'category' => $input['category'] ?? 'custom',
+                'scope' => $input['scope'],
+                'tenant_id' => $tenantId,
+                'application_id' => $input['application_id'] ?? null,
+                'is_active' => true,
+                'is_system' => false,
+            ]);
+            $this->audit($request, 'permission.created', 'permission', (string) $permission->id,
+                null, $permission->only(['slug', 'scope', 'tenant_id', 'application_id']),
+                $input['reason'], null, $tenantId);
+            return $permission;
+        });
+
+        return $this->ok($permission, 201);
+    }
+
+    public function updateRole(Request $request, int $roleId): JsonResponse
+    {
+        $this->ensurePolicy($request, 'manage');
+        $role = Role::query()->findOrFail($roleId);
+        abort_if(in_array($role->slug, ['super_admin', 'platform_admin'], true), 403,
+            'Protected platform roles cannot be edited through this endpoint.');
+
+        $input = $request->validate([
+            'name_en' => ['sometimes', 'required', 'string', 'max:150'],
+            'name_am' => ['nullable', 'string', 'max:150'],
+            'description_en' => ['nullable', 'string', 'max:255'],
+            'description_am' => ['nullable', 'string', 'max:255'],
+            'is_active' => ['sometimes', 'boolean'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $before = $role->only(['name_en', 'name_am', 'description_en', 'description_am', 'is_active']);
+        DB::transaction(function () use ($role, $input, $request, $before): void {
+            $role->fill(collect($input)->except(['reason'])->all());
+            $role->save();
+            $this->audit($request, 'role.updated', 'role', (string) $role->id, $before,
+                $role->only(['name_en', 'name_am', 'description_en', 'description_am', 'is_active']),
+                $input['reason']);
+        });
+
+        return $this->ok($role->fresh());
+    }
+
+    public function revokeRoleAssignment(Request $request, int $userId, int $roleId): JsonResponse
+    {
+        $this->ensurePolicy($request, 'manage');
+        $target = User::query()->findOrFail($userId);
+        $tenantId = arna_tenant_id();
+        if ($tenantId !== null) {
+            $this->assertTenantMember($target, (int) $tenantId);
+        }
+
+        $input = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+        $assignment = DB::table('user_has_roles')->where('user_id', $target->id)
+            ->where('role_id', $roleId)
+            ->when($tenantId === null, fn ($q) => $q->whereNull('tenant_id'),
+                fn ($q) => $q->where('tenant_id', $tenantId))
+            ->whereNull('revoked_at')->first();
+        abort_unless($assignment, 404);
+
+        DB::transaction(function () use ($request, $target, $roleId, $tenantId, $input): void {
+            DB::table('user_has_roles')->where('user_id', $target->id)->where('role_id', $roleId)
+                ->when($tenantId === null, fn ($q) => $q->whereNull('tenant_id'),
+                    fn ($q) => $q->where('tenant_id', $tenantId))
+                ->update([
+                    'revoked_at' => now(),
+                    'revoked_by' => $request->user()->id,
+                    'reason' => $input['reason'],
+                ]);
+            $this->audit($request, 'user.role.revoked', 'user', (string) $target->id,
+                ['role_id' => $roleId], ['revoked' => true], $input['reason'], null, $tenantId);
+        });
+
+        app(AuthorizationService::class)->clearUserCache($target);
+        return $this->ok(['user_id' => $target->id, 'role_id' => $roleId, 'revoked' => true]);
+    }
+
+    public function audit(Request $request): JsonResponse
+    {
+        $this->ensurePolicy($request, 'view');
+        $tenantId = arna_tenant_id();
+        $data = DB::table('access_control_audits')
+            ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
+            ->when($request->filled('action'), fn ($query) => $query->where('action', $request->input('action')))
+            ->when($request->filled('target_type'), fn ($query) => $query->where('target_type', $request->input('target_type')))
+            ->orderByDesc('id')
+            ->paginate(min(max((int) $request->input('per_page', 50), 1), 100));
+
+        return $this->ok($data);
     }
 
     private function ensurePolicy(Request $request, string $ability): void
