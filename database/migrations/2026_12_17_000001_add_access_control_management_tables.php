@@ -43,6 +43,26 @@ return new class extends Migration
             $table->index(['user_id', 'permission_id', 'tenant_id', 'revoked_at'], 'user_permission_override_lookup');
         });
 
+        Schema::create('access_data_scope_policies', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('permission_id')->constrained('permissions')->cascadeOnDelete();
+            $table->unsignedBigInteger('tenant_id')->index();
+            $table->enum('subject_type', ['user', 'role']);
+            $table->unsignedBigInteger('subject_id');
+            $table->enum('scope', ['own', 'assigned', 'department', 'tenant', 'organization']);
+            $table->enum('effect', ['allow', 'deny'])->default('allow');
+            $table->json('conditions')->nullable();
+            $table->string('reason', 1000);
+            $table->timestamp('starts_at')->nullable();
+            $table->timestamp('expires_at')->nullable()->index();
+            $table->timestamp('revoked_at')->nullable()->index();
+            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamps();
+            $table->index(['tenant_id', 'subject_type', 'subject_id'], 'access_scope_subject_lookup');
+            $table->index(['permission_id', 'scope', 'effect'], 'access_scope_permission_lookup');
+        });
+
         Schema::create('access_control_audits', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('actor_id')->nullable()->constrained('users')->nullOnDelete();
@@ -70,6 +90,7 @@ return new class extends Migration
         });
 
         Schema::dropIfExists('access_control_audits');
+        Schema::dropIfExists('access_data_scope_policies');
         Schema::dropIfExists('user_permission_overrides');
 
         Schema::table('user_has_roles', function (Blueprint $table): void {
