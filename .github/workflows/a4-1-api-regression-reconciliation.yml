@@ -7,6 +7,7 @@ on:
       - diagnostics/a4-1-mysql-hang-503b081
       - diagnostics/a4-1-sqlite-default-2026-12-16
       - diagnostics/a4-1-mysql-skip-coverage-2026-12-16
+      - diagnostics/a4-1-mysql-skip-coverage-retry-2026-12-17
 
 permissions:
   contents: read
