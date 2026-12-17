@@ -17,7 +17,7 @@ on:
       - ".github/workflows/guzzle-security-remediation.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: arna-guzzle-security-remediation-${{ github.sha }}
@@ -41,7 +41,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          persist-credentials: false
 
       - name: Assert exact checkout
         shell: bash
@@ -91,6 +90,21 @@ jobs:
         run: |
           set -euo pipefail
           vendor/bin/phpunit --log-junit "$RUNNER_TEMP/phpunit-junit.xml"
+
+      - name: Commit generated Composer lock on feature-branch push
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- composer.lock; then
+            echo "composer.lock already matches the verified dependency resolution."
+          else
+            git add composer.lock
+            git commit -m "fix(deps): lock patched Guzzle 7.19.1"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
 
       - name: Upload generated Composer lock and test report
         if: always()
