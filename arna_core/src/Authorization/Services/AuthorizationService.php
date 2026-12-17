@@ -238,7 +238,8 @@ final class AuthorizationService
                 $user,
                 $tenantId,
                 $applicationId,
-                true
+                true,
+                $permissionSlug
             )
                 ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
                     $query->where('slug', $permissionSlug)
@@ -319,7 +320,8 @@ final class AuthorizationService
             $user,
             $tenantId,
             $applicationId,
-            false
+            false,
+            null
         )
             ->where('is_active', true)
             ->when(
@@ -628,11 +630,18 @@ final class AuthorizationService
         User $user,
         int|string|null $tenantId,
         ?int $applicationId,
-        bool $permissionCheck
+        bool $permissionCheck,
+        ?string $permissionSlug
     ) {
         if (!Schema::hasTable('user_role_assignments')) {
             return $query;
         }
+
+        $commonEntryPermissions = [
+            'app.app.access', 'app.launcher.access', 'app.portal.access',
+            'app.finance.access', 'app.arna.access', 'notifications.view', 'announcement.view',
+        ];
+        $isCommonEntry = $permissionCheck && in_array($permissionSlug, $commonEntryPermissions, true);
 
         $assignments = DB::table('user_role_assignments as ura')
             ->join('roles as assignment_role', 'assignment_role.id', '=', 'ura.role_id')
@@ -649,15 +658,23 @@ final class AuthorizationService
             ->when($tenantId !== null, fn ($q) => $q->where(function ($scope) use ($tenantId): void {
                 $scope->whereNull('ura.tenant_id')->orWhere('ura.tenant_id', $tenantId);
             }))
-            ->when($applicationId !== null, fn ($q) => $q->where(function ($scope) use ($applicationId): void {
+            ->when(!$isCommonEntry && $applicationId !== null, fn ($q) => $q->where(function ($scope) use ($applicationId): void {
                 $scope->whereNull('ura.application_id')->orWhere('ura.application_id', $applicationId);
             }))
-            ->when($permissionCheck && $applicationId === null, fn ($q) => $q->whereNull('ura.application_id'))
-            ->when($permissionCheck, function ($q) use ($applicationId): void {
-                $q->where(function ($scope) use ($applicationId): void {
+            ->when($permissionCheck && !$isCommonEntry && $applicationId === null, fn ($q) => $q->whereNull('ura.application_id'))
+            ->when($permissionCheck, function ($q) use ($applicationId, $isCommonEntry): void {
+                $q->where(function ($scope) use ($applicationId, $isCommonEntry): void {
                     $scope->where('assignment_role.slug', '!=', 'platform_admin');
-                    if ($applicationId !== null) {
-                        $scope->orWhere('ura.application_id', $applicationId);
+                    if ($isCommonEntry) {
+                        $scope->orWhere('assignment_role.slug', 'platform_admin');
+                    } else {
+                        $platformApplicationId = $applicationId ?? $this->resolveApplicationId('admin');
+                        if ($platformApplicationId !== null) {
+                            $scope->orWhere(function ($platformScope) use ($platformApplicationId): void {
+                                $platformScope->where('assignment_role.slug', 'platform_admin')
+                                    ->where('ura.application_id', $platformApplicationId);
+                            });
+                        }
                     }
                 });
             })
