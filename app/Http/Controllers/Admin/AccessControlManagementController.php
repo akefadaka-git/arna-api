@@ -186,6 +186,8 @@ final class AccessControlManagementController extends Controller
                 if ($tenantId !== null) {
                     $query->orWhere(fn ($tenant) => $tenant->where('scope', 'tenant')->where('tenant_id', $tenantId));
                 }
+                $query->orWhere(fn ($application) => $application->where('scope', 'application')
+                    ->whereHas('application', fn ($app) => $app->where('is_active', true)));
             })->get();
         abort_if($roles->count() !== count($input['role_ids']), 422, 'One or more roles are unavailable.');
 
@@ -305,7 +307,7 @@ final class AccessControlManagementController extends Controller
 
         $roles = DB::table('user_has_roles as ur')->join('roles as r', 'r.id', '=', 'ur.role_id')
             ->where('ur.user_id', $target->id)->whereNull('ur.revoked_at')
-            ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'ur.starts_at', 'ur.expires_at', 'ur.tenant_id')
+            ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'r.application_id', 'ur.starts_at', 'ur.expires_at', 'ur.tenant_id')
             ->get();
 
         $overrides = DB::table('user_permission_overrides as o')
@@ -477,6 +479,8 @@ final class AccessControlManagementController extends Controller
         } else {
             $role = Role::query()->whereKey($input['subject_id'])->where('is_active', true)->firstOrFail();
             abort_if($role->scope === 'tenant' && (int) $role->tenant_id !== (int) $tenantId, 404);
+            abort_if($role->scope === 'application' && $permission->application_id !== null
+                && (int) $permission->application_id !== (int) $role->application_id, 404);
         }
 
         $id = DB::transaction(function () use ($request, $input, $tenantId): int {
