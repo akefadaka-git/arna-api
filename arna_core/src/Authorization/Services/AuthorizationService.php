@@ -658,7 +658,7 @@ final class AuthorizationService
             ->where(function ($scope): void {
                 $scope->where(fn ($q) => $q->where('ura.scope_type', 'platform')->whereNull('ura.tenant_id')->whereNull('ura.application_id'))
                     ->orWhere(fn ($q) => $q->where('ura.scope_type', 'tenant')->whereNotNull('ura.tenant_id'))
-                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'application')->whereNotNull('ura.application_id')->where(function ($tenantScope) use ($user): void {
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'application')->whereNotNull('ura.application_id')->where(function ($tenantScope): void {
                         $tenantScope->where('assignment_role.slug', 'platform_admin')->orWhereNotNull('ura.tenant_id');
                     }))
                     ->orWhere(fn ($q) => $q->where('ura.scope_type', 'department')->whereNotNull('ura.tenant_id')->whereNotNull('ura.department_id'))
