@@ -61,8 +61,8 @@ jobs:
       - name: Prepare Laravel environment
         run: touch .env
 
-      - name: Validate existing Composer manifest
-        run: composer validate --no-check-publish
+      - name: Validate Composer manifest before lock refresh
+        run: composer validate --no-check-publish --no-check-lock
 
       - name: Resolve patched Guzzle within the existing 7.x major
         shell: bash
