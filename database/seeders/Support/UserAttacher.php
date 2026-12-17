@@ -90,5 +90,27 @@ final class UserAttacher
             'assigned_at' => now(),
             'assigned_by' => $assignedBy?->id,
         ]);
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('user_role_assignments')) {
+            $tenantId = $role->scope === 'platform' ? null : ($role->tenant_id ?? $user->default_tenant_id);
+            $scopeType = $role->slug === 'platform_admin' ? 'application' : ($role->scope ?: 'tenant');
+            $status = in_array($role->slug, ['platform_admin', 'committee'], true) ? 'suspended' : 'active';
+            \MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment::query()->firstOrCreate(
+                [
+                    'user_id' => $user->id,
+                    'role_id' => $role->id,
+                    'tenant_id' => $tenantId,
+                    'application_id' => $role->application_id,
+                    'scope_type' => $scopeType,
+                    'scope_id' => $scopeType === 'tenant' ? $tenantId : $role->application_id,
+                ],
+                [
+                    'status' => $status,
+                    'starts_at' => now(),
+                    'assigned_by' => $assignedBy?->id,
+                    'reason' => 'Created by the canonical idempotent seeder.',
+                ],
+            );
+        }
     }
 }
