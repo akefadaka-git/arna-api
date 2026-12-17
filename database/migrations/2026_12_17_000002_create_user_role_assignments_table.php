@@ -50,8 +50,8 @@ return new class extends Migration
         });
 
         // Preserve existing canonical user_has_roles assignments as scope records,
-        // except platform administrators and committee members whose missing
-        // platform/committee mandate must be explicitly completed.
+        // scope-sensitive roles are suspended until their required assignment
+        // dimensions (platform, department, financial entity, HR unit, mandate) exist.
         if (!Schema::hasTable('user_has_roles') || !Schema::hasTable('roles')) {
             return;
         }
