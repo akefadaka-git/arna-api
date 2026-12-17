@@ -50,6 +50,19 @@ final class UserRoleAssignment extends Model
         return $this->belongsTo(User::class, 'revoked_by');
     }
 
+    protected static function booted(): void
+    {
+        $invalidate = static function (self $assignment): void {
+            $user = $assignment->user()->first();
+            if ($user !== null) {
+                app(AuthorizationService::class)->clearUserCache($user);
+            }
+        };
+
+        static::saved($invalidate);
+        static::deleted($invalidate);
+    }
+
     public function isEffective(): bool
     {
         return $this->status === 'active'
