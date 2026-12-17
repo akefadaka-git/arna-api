@@ -17,8 +17,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-targeted-remediation-${{ github.event.pull_request.head.sha }}
-  cancel-in-progress: false
+  group: arna-targeted-remediation-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   affected-tests:
