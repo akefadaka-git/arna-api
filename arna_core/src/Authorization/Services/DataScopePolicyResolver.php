@@ -35,6 +35,12 @@ final class DataScopePolicyResolver
             return false;
         }
 
+        $membership = DB::table('tenant_memberships')->where('user_id', $user->id)
+            ->where('tenant_id', $tenantId)->where('status', 'active')->exists();
+        if (!$membership) {
+            return false;
+        }
+
         $permissionId = DB::table('permissions')->where('slug', $permissionSlug)
             ->where('is_active', true)->whereNull('deleted_at')->value('id');
         if (!$permissionId) {
