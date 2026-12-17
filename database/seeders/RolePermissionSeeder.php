@@ -6,6 +6,7 @@ namespace Database\Seeders;
 
 use Database\Seeders\Data\RolePermissionGrants;
 use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
+use MaaleArna\Arna\Core\Authorization\Events\RolePermissionsChanged;
 use Illuminate\Database\Seeder;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -103,6 +104,11 @@ final class RolePermissionSeeder extends Seeder
             }
 
             $roles[$roleSlug]->permissions()->syncWithoutDetaching($permissionIds);
+            RolePermissionsChanged::dispatch(
+                roleId: $roles[$roleSlug]->id,
+                roleSlug: $roles[$roleSlug]->slug,
+                permissionIds: $permissionIds,
+            );
         }
 
         $this->reconcilePolicyV2DeniedGrants($roles, $permissions);
@@ -131,6 +137,11 @@ final class RolePermissionSeeder extends Seeder
 
             if ($permissionIds !== []) {
                 $roles[$roleSlug]->permissions()->detach(array_values(array_unique($permissionIds)));
+                RolePermissionsChanged::dispatch(
+                    roleId: $roles[$roleSlug]->id,
+                    roleSlug: $roles[$roleSlug]->slug,
+                    permissionIds: array_values(array_unique($permissionIds)),
+                );
             }
         }
     }
