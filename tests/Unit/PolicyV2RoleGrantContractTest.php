@@ -6,6 +6,8 @@ namespace Tests\Unit;
 
 use Database\Seeders\Data\RoleCatalogue;
 use Database\Seeders\Data\RolePermissionGrants;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -69,4 +71,97 @@ final class PolicyV2RoleGrantContractTest extends TestCase
         self::assertNotContains('finance.report.view', RolePermissionGrants::MAP['cashier']);
         self::assertContains('finance.governance_settlement.execute', RolePermissionGrants::MAP['cashier']);
     }
+    #[Test]
+    public function a_manager_role_requires_a_department_assignment_not_a_tenant_wide_assignment(): void
+    {
+        $role = new Role();
+        $role->slug = 'manager';
+        $role->scope = 'tenant';
+
+        $tenantWide = new UserRoleAssignment([
+            'tenant_id' => 17,
+            'scope_type' => 'tenant',
+            'status' => 'active',
+        ]);
+        $tenantWide->setRelation('role', $role);
+        self::assertFalse($tenantWide->isEffective());
+
+        $departmentScoped = new UserRoleAssignment([
+            'tenant_id' => 17,
+            'department_id' => 4,
+            'scope_type' => 'department',
+            'status' => 'active',
+        ]);
+        $departmentScoped->setRelation('role', $role);
+        self::assertTrue($departmentScoped->isEffective());
+    }
+
+    #[Test]
+    public function finance_hr_and_committee_roles_require_their_specific_scope_bindings(): void
+    {
+        $financeRole = new Role();
+        $financeRole->slug = 'finance_manager';
+        $financeRole->scope = 'application';
+        $finance = new UserRoleAssignment([
+            'tenant_id' => 17,
+            'application_id' => 3,
+            'financial_entity_id' => 8,
+            'scope_type' => 'financial_entity',
+            'status' => 'active',
+        ]);
+        $finance->setRelation('role', $financeRole);
+        self::assertTrue($finance->isEffective());
+
+        $hrRole = new Role();
+        $hrRole->slug = 'hr_manager';
+        $hrRole->scope = 'application';
+        $hr = new UserRoleAssignment([
+            'tenant_id' => 17,
+            'application_id' => 4,
+            'hr_unit_id' => 6,
+            'scope_type' => 'hr_unit',
+            'status' => 'active',
+        ]);
+        $hr->setRelation('role', $hrRole);
+        self::assertTrue($hr->isEffective());
+
+        $committeeRole = new Role();
+        $committeeRole->slug = 'committee';
+        $committeeRole->scope = 'tenant';
+        $committee = new UserRoleAssignment([
+            'tenant_id' => 17,
+            'committee_id' => 9,
+            'scope_type' => 'committee',
+            'status' => 'active',
+        ]);
+        $committee->setRelation('role', $committeeRole);
+        self::assertFalse($committee->isEffective());
+
+        $committee->mandate = ['authority' => 'election-review', 'starts_at' => '2026-01-01', 'ends_at' => '2026-12-31'];
+        self::assertTrue($committee->isEffective());
+    }
+
+    #[Test]
+    public function platform_admin_requires_an_explicit_application_assignment(): void
+    {
+        $role = new Role();
+        $role->slug = 'platform_admin';
+        $role->scope = 'platform';
+
+        $unscoped = new UserRoleAssignment([
+            'scope_type' => 'application',
+            'status' => 'active',
+        ]);
+        $unscoped->setRelation('role', $role);
+        self::assertFalse($unscoped->isEffective());
+
+        $scoped = new UserRoleAssignment([
+            'application_id' => 5,
+            'scope_type' => 'application',
+            'status' => 'active',
+        ]);
+        $scoped->setRelation('role', $role);
+        self::assertTrue($scoped->isEffective());
+    }
+
 }
