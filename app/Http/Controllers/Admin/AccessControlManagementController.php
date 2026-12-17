@@ -18,6 +18,43 @@ use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
 final class AccessControlManagementController extends Controller
 {
+    public function updateApplication(Request $request, int $applicationId): JsonResponse
+    {
+        $this->ensurePolicy($request, 'manage');
+        $application = \\MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication::query()->findOrFail($applicationId);
+        $input = $request->validate([
+            'is_active' => ['sometimes', 'boolean'],
+            'is_frontend_ready' => ['sometimes', 'boolean'],
+            'readiness_evidence' => ['required_if:is_frontend_ready,true', 'nullable', 'string', 'max:500'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $before = $application->only(['is_active', 'is_frontend_ready', 'readiness_evidence']);
+        DB::transaction(function () use ($application, $input, $request, $before): void {
+            if (array_key_exists('is_active', $input)) {
+                $application->is_active = $input['is_active'];
+            }
+            if (array_key_exists('is_frontend_ready', $input)) {
+                $application->is_frontend_ready = $input['is_frontend_ready'];
+                if ($input['is_frontend_ready']) {
+                    $application->setAttribute('readiness_evidence', $input['readiness_evidence']);
+                    $application->setAttribute('readiness_verified_at', now());
+                    $application->setAttribute('readiness_verified_by', $request->user()->id);
+                } else {
+                    $application->setAttribute('readiness_evidence', null);
+                    $application->setAttribute('readiness_verified_at', null);
+                    $application->setAttribute('readiness_verified_by', null);
+                }
+            }
+            $application->save();
+            $this->audit($request, 'application.updated', 'application', (string) $application->id,
+                $before, $application->only(['is_active', 'is_frontend_ready', 'readiness_evidence']),
+                $input['reason']);
+        });
+
+        return $this->ok($application->fresh());
+    }
+
     public function permissions(Request $request): JsonResponse
     {
         $this->ensurePolicy($request, 'view');
