@@ -40,6 +40,7 @@ final class PolicyV2RoleGrantContractTest extends TestCase
             }
         }
 
+        self::assertNotContains('app.admin.access', RolePermissionGrants::MAP['tenant_admin']);
         self::assertNotContains('app.admin.access', RolePermissionGrants::MAP['president']);
         self::assertNotContains('app.admin.access', RolePermissionGrants::MAP['board']);
         self::assertNotContains('app.admin.access', RolePermissionGrants::MAP['coo']);
