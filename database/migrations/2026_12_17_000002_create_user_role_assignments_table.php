@@ -22,8 +22,8 @@ return new class extends Migration
             // Scope records extend the canonical user_has_roles pivot; they do not replace it.
             $table->foreign(['user_id', 'role_id'], 'user_role_assignment_canonical_pivot_fk')
                 ->references(['user_id', 'role_id'])->on('user_has_roles')->cascadeOnDelete();
-            $table->unsignedBigInteger('tenant_id')->nullable()->index();
-            $table->unsignedBigInteger('application_id')->nullable()->index();
+            $table->foreignId('tenant_id')->nullable()->constrained('tenants')->nullOnDelete();
+            $table->foreignId('application_id')->nullable()->constrained('platform_applications')->nullOnDelete();
             $table->string('scope_type', 40)->default('tenant');
             $table->unsignedBigInteger('scope_id')->nullable();
             $table->unsignedBigInteger('department_id')->nullable()->index();
@@ -37,8 +37,8 @@ return new class extends Migration
             $table->timestamp('starts_at')->nullable();
             $table->timestamp('expires_at')->nullable()->index();
             $table->timestamp('revoked_at')->nullable()->index();
-            $table->unsignedBigInteger('assigned_by')->nullable();
-            $table->unsignedBigInteger('revoked_by')->nullable();
+            $table->foreignId('assigned_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
             $table->string('reason', 1000)->nullable();
             $table->string('approval_reference', 150)->nullable();
             $table->timestamps();
