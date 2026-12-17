@@ -1,6 +1,18 @@
 name: ARNA targeted regression remediation
 
 on:
+  push:
+    branches:
+      - a5/governance-mysql-regression-remediation-20261216
+    paths:
+      - ".github/a4-1-skip-allowlist.txt"
+      - ".github/workflows/arna-audit-listener-targeted.yml"
+      - "arna_core/src/Domains/Loan/Listeners/AuditLoanEvent.php"
+      - "arna_core/src/Domains/Wallet/Listeners/AuditWalletEvent.php"
+      - "tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php"
+      - "tests/Feature/TenantIsolationTest.php"
+      - "tests/Feature/DomainAuditListenerTest.php"
+      - "tests/Unit/TenantResolverTest.php"
   pull_request:
     branches: [main]
     paths:
@@ -17,7 +29,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-targeted-remediation-pr-${{ github.event.pull_request.number }}
+  group: arna-targeted-remediation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -54,7 +66,7 @@ jobs:
       MAIL_MAILER: array
       LOG_CHANNEL: single
       ARNA_RUN_MYSQL_CONCURRENCY: "1"
-      TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+      TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Check out and verify exact PR head
         uses: actions/checkout@v4
