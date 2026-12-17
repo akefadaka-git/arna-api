@@ -10,9 +10,9 @@ use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
 /**
- * Returns active, frontend-ready applications accessible to the current user.
- * Tenant membership is enforced by route middleware; access includes direct
- * and role-derived permissions. The response is the launcher API envelope.
+ * Returns every active application the current user is authorized to enter.
+ * Readiness remains a separate presentation state so authorized-but-not-ready
+ * applications can be displayed as disabled, non-actionable launcher tiles.
  */
 final class ApplicationController extends Controller
 {
@@ -23,10 +23,10 @@ final class ApplicationController extends Controller
         $user = $request->user();
         $authorization = app(AuthorizationService::class);
 
-        // The central service evaluates active grants and the trusted tenant
-        // context. Readiness is a separate deployment-state filter, not a grant.
+        // The central service evaluates active grants and trusted tenant scope.
+        // Do not hide authorized-but-not-ready apps: the UI must show them as unavailable.
         $launchable = $authorization->getAccessibleApplications($user)
-            ->filter(static fn (PlatformApplication $application): bool => (bool) $application->is_frontend_ready)
+            ->reject(static fn (PlatformApplication $application): bool => $application->slug === 'launcher')
             ->sortBy('display_order')
             ->values();
 
