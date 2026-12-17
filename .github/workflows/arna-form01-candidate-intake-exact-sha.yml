@@ -13,6 +13,7 @@ on:
       - "arna_core/src/Domains/Shareholder/**"
       - "arna_core/src/Files/**"
       - "scripts/phase0-authorization-audit.py"
+      - "scripts/verify-governance-nomination-migration-rollback.php"
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
