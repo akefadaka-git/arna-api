@@ -18,13 +18,17 @@ final class AccessControlManagementApiTest extends TestCase
     {
         $expected = [
             'api.admin.access.permissions.index' => 'platform.applications.read',
+            'api.admin.access.permissions.store' => 'platform.applications.manage',
             'api.admin.access.roles.index' => 'platform.applications.read',
             'api.admin.access.roles.store' => 'platform.applications.manage',
+            'api.admin.access.roles.update' => 'platform.applications.manage',
             'api.admin.access.roles.permissions.update' => 'platform.applications.manage',
             'api.admin.access.users.access' => 'platform.applications.read',
             'api.admin.access.users.roles.assign' => 'platform.applications.manage',
+            'api.admin.access.users.roles.revoke' => 'platform.applications.manage',
             'api.admin.access.users.overrides.store' => 'platform.applications.manage',
             'api.admin.access.overrides.revoke' => 'platform.applications.manage',
+            'api.admin.access.audit.index' => 'platform.applications.read',
         ];
 
         foreach ($expected as $name => $permission) {
@@ -35,6 +39,16 @@ final class AccessControlManagementApiTest extends TestCase
             $this->assertContains('auth.permission:app.admin.access', $middleware);
             $this->assertContains('auth.permission:' . $permission, $middleware);
         }
+    }
+
+    public function test_launcher_is_authenticated_and_tenant_scoped_but_not_gated_by_launcher_permission(): void
+    {
+        $route = Route::getRoutes()->getByName('api.launcher');
+        $this->assertNotNull($route);
+        $middleware = $route->gatherMiddleware();
+        $this->assertContains('auth:sanctum', $middleware);
+        $this->assertContains('tenant.membership', $middleware);
+        $this->assertNotContains('auth.permission:app.launcher.access', $middleware);
     }
 
     public function test_role_catalogue_endpoint_requires_management_read_authority(): void
