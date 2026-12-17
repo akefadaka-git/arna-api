@@ -235,7 +235,7 @@ jobs:
           skipped = sum(int(s.attrib.get("skipped", 0)) for s in suites)
           seconds = sum(float(s.attrib.get("time", 0)) for s in suites)
           with open("proof-metadata.txt", "a") as f:
-              f.write(f"loan_tests={tests}\\nloan_failures={failures}\\nloan_errors={errors}\\nloan_skipped={skipped}\\nloan_phpunit_seconds={seconds:.3f}\\n")
+              f.write(f"loan_tests={tests}\nloan_failures={failures}\nloan_errors={errors}\nloan_skipped={skipped}\nloan_phpunit_seconds={seconds:.3f}\n")
           print(f"Loan JUnit: tests={tests} failures={failures} errors={errors} skipped={skipped} time={seconds:.3f}s")
           if tests != 666 or failures or errors or skipped:
               raise SystemExit("Loan snapshot regression did not meet the 666/0/0/0 acceptance target.")
