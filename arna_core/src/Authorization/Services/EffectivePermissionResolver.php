@@ -36,8 +36,8 @@ final class EffectivePermissionResolver
             return false;
         }
 
-        if ($tenantId !== null && $permission->tenant_id !== null
-            && (int) $permission->tenant_id !== (int) $tenantId) {
+        if ($permission->tenant_id !== null
+            && ($tenantId === null || (int) $permission->tenant_id !== (int) $tenantId)) {
             return false;
         }
 
@@ -93,6 +93,9 @@ final class EffectivePermissionResolver
             return true;
         }
 
+        $applicationId = $applicationSlug === null ? null : DB::table('platform_applications')
+            ->where('slug', $applicationSlug)->where('is_active', true)->whereNull('deleted_at')->value('id');
+
         $roleGrant = DB::table('user_has_roles as ur')
             ->join('roles as r', 'r.id', '=', 'ur.role_id')
             ->join('role_has_permissions as rhp', 'rhp.role_id', '=', 'r.id')
@@ -100,6 +103,11 @@ final class EffectivePermissionResolver
             ->where('rhp.permission_id', $permission->id)
             ->where('r.is_active', true)
             ->whereNull('r.deleted_at')
+            ->when($applicationId !== null, function ($query) use ($applicationId): void {
+                $query->where(function ($scope) use ($applicationId): void {
+                    $scope->whereNull('r.application_id')->orWhere('r.application_id', $applicationId);
+                });
+            })
             ->where(function ($query) use ($tenantId): void {
                 if ($tenantId === null) {
                     $query->whereNull('r.tenant_id')->whereNull('ur.tenant_id');
