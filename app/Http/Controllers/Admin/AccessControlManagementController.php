@@ -21,7 +21,7 @@ final class AccessControlManagementController extends Controller
     public function updateApplication(Request $request, int $applicationId): JsonResponse
     {
         $this->ensurePolicy($request, 'manage');
-        $application = \\MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication::query()->findOrFail($applicationId);
+        $application = \MaaleArna\Arna\Core\Authorization\Models\PlatformApplication::query()->findOrFail($applicationId);
         $input = $request->validate([
             'is_active' => ['sometimes', 'boolean'],
             'is_frontend_ready' => ['sometimes', 'boolean'],
