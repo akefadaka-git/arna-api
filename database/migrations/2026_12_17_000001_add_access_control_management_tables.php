@@ -10,6 +10,12 @@ return new class extends Migration
 {
     public function up(): void
     {
+        Schema::table('platform_applications', function (Blueprint $table): void {
+            $table->string('readiness_evidence', 500)->nullable();
+            $table->timestamp('readiness_verified_at')->nullable();
+            $table->unsignedBigInteger('readiness_verified_by')->nullable();
+        });
+
         Schema::table('user_has_roles', function (Blueprint $table): void {
             $table->unsignedBigInteger('tenant_id')->nullable()->after('role_id')->index();
             $table->timestamp('starts_at')->nullable()->after('assigned_by');
@@ -59,6 +65,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        Schema::table('platform_applications', function (Blueprint $table): void {
+            $table->dropColumn(['readiness_evidence', 'readiness_verified_at', 'readiness_verified_by']);
+        });
+
         Schema::dropIfExists('access_control_audits');
         Schema::dropIfExists('user_permission_overrides');
 
