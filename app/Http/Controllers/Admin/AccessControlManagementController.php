@@ -438,6 +438,93 @@ final class AccessControlManagementController extends Controller
         return $this->ok(['user_id' => $target->id, 'role_id' => $roleId, 'revoked' => true]);
     }
 
+    public function dataScopePolicies(Request $request): JsonResponse
+    {
+        $this->ensurePolicy($request, 'view');
+        $tenantId = arna_tenant_id();
+        abort_unless($tenantId !== null, 422, 'A tenant context is required.');
+        $data = DB::table('access_data_scope_policies as p')
+            ->join('permissions as permission', 'permission.id', '=', 'p.permission_id')
+            ->where('p.tenant_id', $tenantId)
+            ->whereNull('p.revoked_at')
+            ->select('p.*', 'permission.slug as permission_slug')
+            ->orderByDesc('p.id')
+            ->paginate(min(max((int) $request->input('per_page', 50), 1), 100));
+        return $this->ok($data);
+    }
+
+    public function createDataScopePolicy(Request $request): JsonResponse
+    {
+        $this->ensurePolicy($request, 'manage');
+        $tenantId = arna_tenant_id();
+        abort_unless($tenantId !== null, 422, 'A tenant context is required.');
+
+        $input = $request->validate([
+            'permission_id' => ['required', 'integer', 'exists:permissions,id'],
+            'subject_type' => ['required', Rule::in(['user', 'role'])],
+            'subject_id' => ['required', 'integer'],
+            'scope' => ['required', Rule::in(['own', 'assigned', 'department', 'tenant', 'organization'])],
+            'effect' => ['sometimes', Rule::in(['allow', 'deny'])],
+            'expires_at' => ['nullable', 'date', 'after:now'],
+            'reason' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $permission = Permission::query()->findOrFail($input['permission_id']);
+        abort_if($permission->tenant_id !== null && (int) $permission->tenant_id !== (int) $tenantId, 404);
+        if ($input['subject_type'] === 'user') {
+            $subject = User::query()->findOrFail($input['subject_id']);
+            $this->assertTenantMember($subject, (int) $tenantId);
+        } else {
+            $role = Role::query()->whereKey($input['subject_id'])->where('is_active', true)->firstOrFail();
+            abort_if($role->scope === 'tenant' && (int) $role->tenant_id !== (int) $tenantId, 404);
+        }
+
+        $id = DB::transaction(function () use ($request, $input, $tenantId): int {
+            $id = DB::table('access_data_scope_policies')->insertGetId([
+                'permission_id' => $input['permission_id'],
+                'tenant_id' => $tenantId,
+                'subject_type' => $input['subject_type'],
+                'subject_id' => $input['subject_id'],
+                'scope' => $input['scope'],
+                'effect' => $input['effect'] ?? 'allow',
+                'reason' => $input['reason'],
+                'expires_at' => $input['expires_at'] ?? null,
+                'created_by' => $request->user()->id,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $this->audit($request, 'data_scope.created', 'access_data_scope_policy', (string) $id,
+                null, ['permission_id' => $input['permission_id'], 'subject_type' => $input['subject_type'],
+                    'subject_id' => $input['subject_id'], 'scope' => $input['scope'], 'effect' => $input['effect'] ?? 'allow'],
+                $input['reason'], null, $tenantId);
+            return $id;
+        });
+
+        return $this->ok(['data_scope_policy_id' => $id], 201);
+    }
+
+    public function revokeDataScopePolicy(Request $request, int $policyId): JsonResponse
+    {
+        $this->ensurePolicy($request, 'manage');
+        $tenantId = arna_tenant_id();
+        abort_unless($tenantId !== null, 422, 'A tenant context is required.');
+        $policy = DB::table('access_data_scope_policies')->where('id', $policyId)
+            ->where('tenant_id', $tenantId)->whereNull('revoked_at')->first();
+        abort_unless($policy, 404);
+        $input = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+
+        DB::transaction(function () use ($request, $policy, $input, $tenantId): void {
+            DB::table('access_data_scope_policies')->where('id', $policy->id)->update([
+                'revoked_at' => now(), 'revoked_by' => $request->user()->id, 'updated_at' => now(),
+            ]);
+            $this->audit($request, 'data_scope.revoked', 'access_data_scope_policy', (string) $policy->id,
+                ['scope' => $policy->scope, 'effect' => $policy->effect], ['revoked' => true],
+                $input['reason'], null, $tenantId);
+        });
+
+        return $this->ok(['data_scope_policy_id' => $policyId, 'revoked' => true]);
+    }
+
     public function audit(Request $request): JsonResponse
     {
         $this->ensurePolicy($request, 'view');
