@@ -57,17 +57,26 @@ final class AccessControlManagementController extends Controller
             'name_en' => ['required', 'string', 'max:150'],
             'description_am' => ['nullable', 'string', 'max:255'],
             'description_en' => ['nullable', 'string', 'max:255'],
+            'scope' => ['sometimes', Rule::in(['platform', 'tenant', 'application'])],
+            'application_id' => ['nullable', 'integer', 'exists:platform_applications,id'],
             'reason' => ['required', 'string', 'max:1000'],
         ]);
+        $scope = $input['scope'] ?? 'platform';
+        $tenantId = arna_tenant_id();
+        abort_if($scope === 'tenant' && $tenantId === null, 422, 'Tenant-scoped roles require a tenant context.');
+        abort_if($scope === 'application' && empty($input['application_id']), 422,
+            'Application-scoped roles require an application.');
 
-        $role = DB::transaction(function () use ($input, $request): Role {
+        $role = DB::transaction(function () use ($input, $request, $scope, $tenantId): Role {
             $role = Role::query()->create([
                 'slug' => $input['slug'],
                 'name_am' => $input['name_am'] ?? null,
                 'name_en' => $input['name_en'],
                 'description_am' => $input['description_am'] ?? null,
                 'description_en' => $input['description_en'] ?? null,
-                'scope' => 'platform',
+                'scope' => $scope,
+                'tenant_id' => $scope === 'tenant' ? $tenantId : null,
+                'application_id' => $scope === 'application' ? $input['application_id'] : null,
                 'is_active' => true,
             ]);
             $this->audit($request, 'role.created', 'role', (string) $role->id, null, $role->only([
