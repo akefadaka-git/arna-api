@@ -654,17 +654,36 @@ final class AuthorizationService
             ->where(function ($q): void {
                 $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now());
             })
+            ->where(function ($scope): void {
+                $scope->where('ura.scope_type', 'platform')
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'tenant')->whereNotNull('ura.tenant_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'application')->whereNotNull('ura.application_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'department')->whereNotNull('ura.tenant_id')->whereNotNull('ura.department_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'financial_entity')->whereNotNull('ura.tenant_id')->whereNotNull('ura.financial_entity_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'hr_unit')->whereNotNull('ura.tenant_id')->whereNotNull('ura.hr_unit_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'governance_body')->whereNotNull('ura.tenant_id')->whereNotNull('ura.governance_body_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'position')->whereNotNull('ura.tenant_id')->whereNotNull('ura.position_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'committee')->whereNotNull('ura.tenant_id')->whereNotNull('ura.committee_id')->whereNotNull('ura.mandate'));
+            })
             ->when($tenantId === null, fn ($q) => $q->whereNull('ura.tenant_id'))
             ->when($tenantId !== null, fn ($q) => $q->where(function ($scope) use ($tenantId): void {
                 $scope->whereNull('ura.tenant_id')->orWhere('ura.tenant_id', $tenantId);
             }))
-            ->when(!$isCommonEntry && $applicationId !== null, fn ($q) => $q->where(function ($scope) use ($applicationId): void {
-                $scope->whereNull('ura.application_id')->orWhere('ura.application_id', $applicationId);
-            }))
-            ->when($permissionCheck && !$isCommonEntry && $applicationId === null, fn ($q) => $q->whereNull('ura.application_id'))
             ->when($permissionCheck, function ($q) use ($applicationId, $isCommonEntry): void {
                 $q->where(function ($scope) use ($applicationId, $isCommonEntry): void {
-                    $scope->where('assignment_role.slug', '!=', 'platform_admin');
+                    $scope->where(function ($nonPlatform) use ($applicationId, $isCommonEntry): void {
+                        $nonPlatform->where('assignment_role.slug', '!=', 'platform_admin');
+                        if (!$isCommonEntry) {
+                            if ($applicationId === null) {
+                                $nonPlatform->whereNull('ura.application_id');
+                            } else {
+                                $nonPlatform->where(function ($appScope) use ($applicationId): void {
+                                    $appScope->whereNull('ura.application_id')->orWhere('ura.application_id', $applicationId);
+                                });
+                            }
+                        }
+                    });
+
                     if ($isCommonEntry) {
                         $scope->orWhere('assignment_role.slug', 'platform_admin');
                     } else {
@@ -677,8 +696,7 @@ final class AuthorizationService
                         }
                     }
                 });
-            })
-            ->select('ura.role_id');
+            })            ->select('ura.role_id');
 
         return $query->where(function ($scope) use ($assignments, $user): void {
             $scope->whereIn('roles.id', $assignments)
