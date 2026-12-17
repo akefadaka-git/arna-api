@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Domains\Shareholder\Tests\Unit;
 
 use Tests\Support\DatabaseMigrationsWithoutRollback;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -661,25 +662,119 @@ final class ShareHoldingServiceTest extends TestCase
      */
     public function test_concurrent_entries_serialize_on_row_lock(): void
     {
-        if (config('database.default') === 'sqlite') {
+        if (config('database.default') === 'sqlite'
+            || getenv('ARNA_RUN_MYSQL_CONCURRENCY') !== '1'
+            || ! function_exists('pcntl_fork')) {
             $this->markTestSkipped(
-                'Row-level locking requires MySQL; SQLite does not support SELECT ... FOR UPDATE. '
-                . 'Run this suite against a MySQL test database to exercise D16-R6.'
+                'Row-level lock acceptance requires the dedicated MySQL concurrency workflow and pcntl.'
             );
         }
 
         $holding = $this->service->findOrCreateHolding($this->shareholder, $this->shareClass);
         $this->service->recordEntry($holding, HoldingDirection::In, 100, 'subscription');
+        $holdingId = (int) $holding->getKey();
 
-        // Under MySQL, the service uses SELECT ... FOR UPDATE inside the
-        // transaction. A parallel connection would block on the row until
-        // the first transaction committed. Exercising this in a single
-        // PHPUnit process requires spawning a second connection, which
-        // is beyond the scope of this unit suite. The feature test suite
-        // (2A.47) exercises the same scenario through HTTP.
-        $this->markTestSkipped(
-            'Concurrency simulation requires a separate process or connection. '
-            . 'Covered by the feature suite at 2A.47.'
-        );
+        $connectionConfig = config('database.connections.mysql');
+        config([
+            'database.connections.shareholding_lock_parent' => $connectionConfig,
+            'database.connections.shareholding_lock_worker' => $connectionConfig,
+        ]);
+        DB::purge('shareholding_lock_parent');
+        DB::purge('shareholding_lock_worker');
+
+        $readyFile = tempnam(sys_get_temp_dir(), 'arna-shareholding-ready-');
+        $resultFile = tempnam(sys_get_temp_dir(), 'arna-shareholding-result-');
+        @unlink($readyFile);
+        @unlink($resultFile);
+        $pid = null;
+        $parentDb = DB::connection('shareholding_lock_parent');
+
+        try {
+            $parentDb->beginTransaction();
+            $parentDb->table('share_holdings')->where('id', $holdingId)->lockForUpdate()->first();
+            $parentConnectionId = (int) $parentDb->selectOne('SELECT CONNECTION_ID() AS id')->id;
+
+            $pid = pcntl_fork();
+            if ($pid === -1) {
+                throw new \\RuntimeException('Unable to fork shareholding row-lock worker.');
+            }
+
+            if ($pid === 0) {
+                try {
+                    DB::purge('shareholding_lock_worker');
+                    DB::setDefaultConnection('shareholding_lock_worker');
+                    $workerDb = DB::connection();
+                    $workerConnectionId = (int) $workerDb->selectOne('SELECT CONNECTION_ID() AS id')->id;
+                    file_put_contents($readyFile, (string) $workerConnectionId);
+                    $workerHolding = ShareHolding::query()->findOrFail($holdingId);
+                    $workerService = new ShareHoldingService(new ShareClassService());
+                    $workerService->recordEntry(
+                        $workerHolding,
+                        HoldingDirection::In,
+                        25,
+                        'subscription',
+                        description: 'Independent MySQL row-lock acceptance worker',
+                    );
+                    file_put_contents($resultFile, 'success:'.$workerConnectionId);
+                    exit(0);
+                } catch (\\Throwable $exception) {
+                    file_put_contents($resultFile, 'error:'.get_class($exception).':'.$exception->getMessage());
+                    exit(1);
+                }
+            }
+
+            $readyDeadline = microtime(true) + 10;
+            while (! is_file($readyFile) && microtime(true) < $readyDeadline) {
+                usleep(10000);
+            }
+            $this->assertFileExists($readyFile, 'Worker must establish an independent MySQL connection.');
+
+            $workerConnectionId = (int) trim((string) file_get_contents($readyFile));
+            $waitingDeadline = microtime(true) + 10;
+            $waitingCount = 0;
+            do {
+                $row = $parentDb->selectOne(
+                    'SELECT COUNT(DISTINCT requested.THREAD_ID) AS waiting_count
+                     FROM performance_schema.data_lock_waits AS waits
+                     INNER JOIN performance_schema.data_locks AS requested
+                       ON requested.ENGINE_LOCK_ID = waits.REQUESTING_ENGINE_LOCK_ID
+                     WHERE requested.OBJECT_SCHEMA = DATABASE()
+                       AND requested.OBJECT_NAME = ?
+                       AND requested.LOCK_STATUS = ?',
+                    ['share_holdings', 'WAITING'],
+                );
+                $waitingCount = (int) ($row->waiting_count ?? 0);
+                if ($waitingCount >= 1) {
+                    break;
+                }
+                usleep(20000);
+            } while (microtime(true) < $waitingDeadline);
+
+            $parentDb->commit();
+            pcntl_waitpid($pid, $waitStatus);
+            $pid = null;
+
+            $this->assertGreaterThan(0, $workerConnectionId);
+            $this->assertNotSame($parentConnectionId, $workerConnectionId, 'Worker must use a separate MySQL server session.');
+            $this->assertSame(1, $waitingCount, 'Worker must be observed waiting on the locked share_holding row.');
+            $this->assertFileExists($resultFile);
+            $this->assertStringStartsWith('success:', (string) file_get_contents($resultFile));
+
+            DB::setDefaultConnection('shareholding_lock_parent');
+            $this->assertSame('125.0000', (string) $parentDb->table('share_holdings')->where('id', $holdingId)->value('current_quantity'));
+            $this->assertSame(2, $parentDb->table('share_holding_entries')->where('share_holding_id', $holdingId)->count());
+        } finally {
+            if ($parentDb->transactionLevel() > 0) {
+                $parentDb->rollBack();
+            }
+            if ($pid !== null) {
+                pcntl_waitpid($pid, $waitStatus);
+            }
+            DB::setDefaultConnection('mysql');
+            DB::purge('shareholding_lock_parent');
+            DB::purge('shareholding_lock_worker');
+            @unlink($readyFile);
+            @unlink($resultFile);
+        }
     }
 }

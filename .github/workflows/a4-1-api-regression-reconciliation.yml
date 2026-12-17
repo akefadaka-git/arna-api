@@ -148,6 +148,17 @@ jobs:
         shell: bash
         env:
           ARNA_RUN_MYSQL_CONCURRENCY: "1"
+          ARNA_MYSQL_HOST: 127.0.0.1
+          ARNA_MYSQL_PORT: "3306"
+          ARNA_MYSQL_DATABASE: ${{ matrix.database }}
+          ARNA_MYSQL_USERNAME: root
+          ARNA_MYSQL_PASSWORD: root
+          ONLINE_VOTE_MYSQL_TEST: "1"
+          ONLINE_VOTE_MYSQL_HOST: 127.0.0.1
+          ONLINE_VOTE_MYSQL_PORT: "3306"
+          ONLINE_VOTE_MYSQL_DATABASE: ${{ matrix.database }}
+          ONLINE_VOTE_MYSQL_USERNAME: root
+          ONLINE_VOTE_MYSQL_PASSWORD: root
         run: |
           set -uo pipefail
           mkdir -p "$RUNNER_TEMP"
@@ -260,15 +271,33 @@ jobs:
                   tests/Feature/TenantIsolationTest.php
                   tests/Feature/TenantMembershipMySqlConcurrencyTest.php
                 )
+                overall_status=0
                 for test_file in "${feature_files[@]}"; do
-                  [ "$status" -eq 0 ] || break
-                  test -f "$test_file" || { echo "Missing expected MySQL coverage file: $test_file"; status=2; break; }
                   test_name="$(basename "$test_file" .php)"
-                  php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name-migrate.log" || { status=$?; break; }
-                  vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
-                    --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name.xml" \
-                    "$test_file" 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name.log" || status=$?
+                  file_status=0
+                  if [ ! -f "$test_file" ]; then
+                    echo "Missing expected MySQL coverage file: $test_file" | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name.log"
+                    file_status=2
+                  else
+                    # Always attempt every file. A failed migration/test is recorded,
+                    # but must not suppress later independent acceptance evidence.
+                    php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name-migrate.log" || file_status=$?
+                    if [ "$file_status" -eq 0 ]; then
+                      vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
+                        --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name.xml" \
+                        "$test_file" 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name.log" || file_status=$?
+                    else
+                      echo "NOT RUN: migration failed for $test_file (exit=$file_status)" | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-$test_name.log"
+                    fi
+                  fi
+                  if [ "$file_status" -ne 0 ]; then
+                    echo "FEATURE_FILE_RESULT=$test_file exit=$file_status" | tee -a "$RUNNER_TEMP/a4-1-$A4_STAGE-results.txt"
+                    overall_status=1
+                  else
+                    echo "FEATURE_FILE_RESULT=$test_file exit=0" | tee -a "$RUNNER_TEMP/a4-1-$A4_STAGE-results.txt"
+                  fi
                 done
+                status=$overall_status
                 ;;
               finance-mysql-coverage)
                 vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \

@@ -26,9 +26,9 @@ final class GovernanceMeetingLifecycleMySqlConcurrencyTest extends TestCase
         $mysql = config('database.connections.mysql');
         $mysql['host'] = getenv('ARNA_MYSQL_HOST') ?: '127.0.0.1';
         $mysql['port'] = getenv('ARNA_MYSQL_PORT') ?: '3306';
-        $mysql['database'] = getenv('ARNA_MYSQL_DATABASE') ?: 'arna_ci';
-        $mysql['username'] = getenv('ARNA_MYSQL_USERNAME') ?: 'arna_ci';
-        $mysql['password'] = getenv('ARNA_MYSQL_PASSWORD') ?: 'arna_ci_password';
+        $mysql['database'] = getenv('ARNA_MYSQL_DATABASE') ?: (string) config('database.connections.mysql.database');
+        $mysql['username'] = getenv('ARNA_MYSQL_USERNAME') ?: (string) config('database.connections.mysql.username');
+        $mysql['password'] = getenv('ARNA_MYSQL_PASSWORD') ?: (string) config('database.connections.mysql.password');
         config(['database.connections.governance_concurrency_mysql' => $mysql]);
         DB::setDefaultConnection('governance_concurrency_mysql');
         DB::purge('governance_concurrency_mysql');
