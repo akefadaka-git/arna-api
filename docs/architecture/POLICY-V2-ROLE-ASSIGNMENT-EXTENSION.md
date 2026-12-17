@@ -10,7 +10,7 @@
 - `user_has_roles` remains the canonical user-to-role membership pivot. A scoped assignment row cannot exist without its matching canonical pivot pair.
 - `user_role_assignments` is a child scope/effectivity record for that canonical assignment. It does not define a second role catalogue or replace the pivot.
 - The extension carries tenant, application, department, financial entity, HR unit, governance body, position and committee/mandate context, effective dates, status, assigner, revoker, reason and approval reference.
-- Legacy role pivots are backfilled. Platform administrators without an explicit application assignment and committee members without an active committee mandate are suspended pending scope reconciliation.
+- Legacy role pivots are backfilled. Platform administrators without an explicit platform assignment, managers without a department, Finance Manager/Cashier roles without a financial entity, HR managers without an HR unit, and committee members without an active committee mandate are suspended pending scope reconciliation.
 - Direct permission grants and deny overrides are not introduced by this work package. The existing direct-grant path remains a separately controlled capability.
 
 ## Application entry versus authority
