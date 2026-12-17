@@ -20,18 +20,8 @@ use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
 final class AuthorizationService
 {
     /**
-     * Cache duration for permission and application-ID lookups, in seconds.
-     *
-     * Five minutes is a deliberate compromise:
-     *
-     *   - Long enough that the DB load from permission checks is negligible
-     *     under normal traffic.
-     *   - Short enough that even if a caller forgets to invoke
-     *     `clearUserCache()` after a mutation, the stale value self-corrects
-     *     within a bounded window.
-     *
-     * Correct callers always call `clearUserCache()` after mutation, so in
-     * practice the TTL is only a safety net.
+     * Cache permission and application-ID lookups for five minutes.
+     * Mutations should call `clearUserCache()`; the TTL bounds stale entries if invalidation is missed.
      *
      * @var int
      */
