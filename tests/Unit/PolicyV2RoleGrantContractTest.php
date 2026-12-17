@@ -9,6 +9,7 @@ use Database\Seeders\Data\RolePermissionGrants;
 use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceRoleCatalogue;
 use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinancePermissionCatalogue;
 use Database\Seeders\Data\PermissionCatalogue;
+use Database\Seeders\RolePermissionSeeder;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment;
 use PHPUnit\Framework\Attributes\Test;
@@ -83,6 +84,16 @@ final class PolicyV2RoleGrantContractTest extends TestCase
         self::assertStringContainsString('getAccessibleApplications($user)', $controller);
         self::assertStringContainsString("'is_frontend_ready' => $application->is_frontend_ready", $controller);
         self::assertStringNotContainsString("->filter(static fn (PlatformApplication $application): bool => (bool) $application->is_frontend_ready)", $controller);
+    }
+
+    #[Test]
+    public function the_reconciler_revokes_policy_v2_prohibited_legacy_grants(): void
+    {
+        self::assertContains('file.view', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['manager']);
+        self::assertContains('app.admin.access', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['president']);
+        self::assertContains('app.admin.access', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['board']);
+        self::assertContains('finance.journal.post', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['cashier']);
+        self::assertContains('role.list', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['ceo']);
     }
 
     #[Test]
