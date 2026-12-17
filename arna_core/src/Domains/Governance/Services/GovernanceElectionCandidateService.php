@@ -220,9 +220,18 @@ final class GovernanceElectionCandidateService
                 throw new ConflictHttpException('Nomination rule-set evidence has changed; intake is blocked.');
             }
 
-            $nominator = $nominatorShareholderId !== null
-                ? $this->resolveSelectedNominator($tenantId, $electionId, $actor, $nominatorShareholderId)
-                : $this->resolveNominator($tenantId, $actor);
+            if ($nominatorShareholderId !== null) {
+                $nominator = $this->resolveSelectedNominator($tenantId, $electionId, $actor, $nominatorShareholderId);
+            } else {
+                try {
+                    $nominator = $this->resolveNominator($tenantId, $actor);
+                } catch (AuthorizationException $exception) {
+                    if (!$this->canSelectNominator($tenantId, $electionId, $actor) || empty($form['physical_form_file_id'])) {
+                        throw $exception;
+                    }
+                    $nominator = null;
+                }
+            }
             $person = DB::table('people')->where('id', $candidatePersonId)->where('status', 'active')
                 ->whereNull('deleted_at')->lockForUpdate()->first();
             if (!$person || !DB::table('person_tenant_accesses')->where('person_id', $candidatePersonId)
@@ -240,7 +249,8 @@ final class GovernanceElectionCandidateService
                 throw ValidationException::withMessages(['candidate_person_id' => 'A legal entity cannot be registered as a natural-person candidate.']);
             }
 
-            $selfNomination = $nominator->shareholder_type === 'individual'
+            $selfNomination = $nominator !== null
+                && $nominator->shareholder_type === 'individual'
                 && (int) ($nominator->person_id ?? 0) === $candidatePersonId
                 && (int) ($nominator->user_id ?? 0) === (int) $actor->getAuthIdentifier()
                 && (int) ($person->user_id ?? 0) === (int) $actor->getAuthIdentifier();
@@ -258,7 +268,7 @@ final class GovernanceElectionCandidateService
                 'tenant_id' => $tenantId,
                 'election_id' => $electionId,
                 'candidate_person_id' => $candidatePersonId,
-                'nominator_shareholder_id' => (int) $nominator->id,
+                'nominator_shareholder_id' => $nominator !== null ? (int) $nominator->id : null,
                 'submitted_by_user_id' => (int) $actor->getAuthIdentifier(),
                 'self_nomination' => $selfNomination,
                 'submission_channel' => $submissionChannel,
@@ -284,7 +294,7 @@ final class GovernanceElectionCandidateService
                 return (object) [
                     'id' => (int) $existing->id,
                     'candidate_id' => (int) $existing->candidate_id,
-                    'nominated_by_shareholder_id' => (int) $existing->nominated_by_shareholder_id,
+                    'nominated_by_shareholder_id' => $existing->nominated_by_shareholder_id !== null ? (int) $existing->nominated_by_shareholder_id : null,
                     'status' => $existing->status,
                     'self_nomination' => (bool) $existing->self_nomination,
                     'submission_channel' => $existing->submission_channel,
@@ -304,9 +314,15 @@ final class GovernanceElectionCandidateService
             $candidateWasCreated = $candidate->wasRecentlyCreated;
             $candidate = GovernanceElectionCandidate::query()->whereKey($candidate->id)->lockForUpdate()->firstOrFail();
 
-            $duplicate = DB::table('governance_election_nomination_submissions')->where('tenant_id', $tenantId)
-                ->where('election_id', $electionId)->where('candidate_id', $candidate->id)
-                ->where('nominated_by_shareholder_id', $nominator->id)->exists();
+            $duplicateQuery = DB::table('governance_election_nomination_submissions')->where('tenant_id', $tenantId)
+                ->where('election_id', $electionId)->where('candidate_id', $candidate->id);
+            if ($nominator !== null) {
+                $duplicateQuery->where('nominated_by_shareholder_id', $nominator->id);
+            } else {
+                $duplicateQuery->whereNull('nominated_by_shareholder_id')
+                    ->where('submitted_by_user_id', (int) $actor->getAuthIdentifier());
+            }
+            $duplicate = $duplicateQuery->exists();
             if ($duplicate) {
                 throw new ConflictHttpException('This shareholder has already submitted a nomination for this candidate. Use the correction or withdrawal process.');
             }
@@ -328,7 +344,7 @@ final class GovernanceElectionCandidateService
                 'tenant_id' => $tenantId,
                 'election_id' => $electionId,
                 'candidate_id' => $candidate->id,
-                'nominated_by_shareholder_id' => $nominator->id,
+                'nominated_by_shareholder_id' => $nominator?->id,
                 'submitted_by_user_id' => $actor->getAuthIdentifier(),
                 'self_nomination' => $selfNomination,
                 'status' => 'submitted',
@@ -368,7 +384,7 @@ final class GovernanceElectionCandidateService
             ]);
             $this->appendCandidateEvent($tenantId, $electionId, (int) $candidate->id, 'nomination.submitted', $actor, [
                 'nomination_submission_id' => $submissionId,
-                'nominated_by_shareholder_id' => (int) $nominator->id,
+                'nominated_by_shareholder_id' => $nominator !== null ? (int) $nominator->id : null,
                 'self_nomination' => $selfNomination,
                 'submission_channel' => $submissionChannel,
                 'source_reference' => $sourceReference,
@@ -376,7 +392,7 @@ final class GovernanceElectionCandidateService
             return (object) [
                 'id' => $submissionId,
                 'candidate_id' => (int) $candidate->id,
-                'nominated_by_shareholder_id' => (int) $nominator->id,
+                'nominated_by_shareholder_id' => $nominator !== null ? (int) $nominator->id : null,
                 'status' => 'submitted',
                 'self_nomination' => $selfNomination,
                 'submission_channel' => $submissionChannel,
