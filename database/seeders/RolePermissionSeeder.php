@@ -19,6 +19,30 @@ use RuntimeException;
 final class RolePermissionSeeder extends Seeder
 {
     /**
+     * Exact legacy grants that Policy v2 explicitly revokes. The seeder
+     * remains additive for domain-owned grants, then detaches only these
+     * prohibited role grants so other domain workflows are preserved.
+     *
+     * @var array<string, list<string>>
+     */
+    public const POLICY_V2_REVOKED_GRANTS = [
+        'platform_admin' => ['file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'tenant_admin' => ['file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'manager' => ['task.view_all', 'user.list', 'app.hr.access', 'app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'finance_manager' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'cashier' => ['app.admin.access', 'finance.journal.post', 'finance.report.view', 'finance.account.manage', 'finance.period.manage', 'finance.governance_settlement.approve', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'hr_manager' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'shareholder' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'board' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'president' => ['app.admin.access', 'role.list', 'permission.list', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'secretary' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'ceo' => ['file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'coo' => ['app.admin.access'],
+        'auditor' => ['app.admin.access'],
+        'committee' => ['app.admin.access'],
+    ];
+
+    /**
      * Resolve each role's grant spec and sync it to the role's
      * permission pivot.
      *
@@ -79,6 +103,35 @@ final class RolePermissionSeeder extends Seeder
             }
 
             $roles[$roleSlug]->permissions()->syncWithoutDetaching($permissionIds);
+        }
+
+        $this->reconcilePolicyV2DeniedGrants($roles, $permissions);
+    }
+
+    /**
+     * Detach only explicitly prohibited legacy role grants, preserving all
+     * unrelated domain-owned permission pivots.
+     *
+     * @param array<string, Role> $roles
+     * @param array<string, Permission> $permissions
+     */
+    private function reconcilePolicyV2DeniedGrants(array $roles, array $permissions): void
+    {
+        foreach (self::POLICY_V2_REVOKED_GRANTS as $roleSlug => $deniedSlugs) {
+            if (!isset($roles[$roleSlug])) {
+                continue;
+            }
+
+            $permissionIds = [];
+            foreach ($deniedSlugs as $slug) {
+                if (isset($permissions[$slug])) {
+                    $permissionIds[] = (int) $permissions[$slug]->id;
+                }
+            }
+
+            if ($permissionIds !== []) {
+                $roles[$roleSlug]->permissions()->detach(array_values(array_unique($permissionIds)));
+            }
         }
     }
 
