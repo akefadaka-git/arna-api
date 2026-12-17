@@ -1144,6 +1144,12 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->whereNumber('userId')->middleware('auth.permission:platform.applications.manage')->name('users.overrides.store');
         Route::delete('/overrides/{overrideId}', [$controller, 'revokeOverride'])
             ->whereNumber('overrideId')->middleware('auth.permission:platform.applications.manage')->name('overrides.revoke');
+        Route::get('/data-scopes', [$controller, 'dataScopePolicies'])
+            ->middleware('auth.permission:platform.applications.read')->name('data-scopes.index');
+        Route::post('/data-scopes', [$controller, 'createDataScopePolicy'])
+            ->middleware('auth.permission:platform.applications.manage')->name('data-scopes.store');
+        Route::delete('/data-scopes/{policyId}', [$controller, 'revokeDataScopePolicy'])
+            ->whereNumber('policyId')->middleware('auth.permission:platform.applications.manage')->name('data-scopes.revoke');
         Route::get('/audit', [$controller, 'audit'])
             ->middleware('auth.permission:platform.applications.read')->name('audit.index');
     });
