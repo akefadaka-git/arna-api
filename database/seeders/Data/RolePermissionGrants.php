@@ -72,6 +72,11 @@ final class RolePermissionGrants
         'super_admin'     => ['*', ...self::COMMON_APP_ENTRY],
         'platform_admin'  => [
             ...self::COMMON_APP_ENTRY,
+            'platform.access.read', 'platform.access.applications.manage',
+            'platform.access.permissions.read', 'platform.access.permissions.manage',
+            'platform.access.roles.read', 'platform.access.roles.manage',
+            'platform.access.assignments.read', 'platform.access.assignments.manage',
+            'platform.access.overrides.manage', 'platform.access.audit.read',
             'scope:global', 'scope:tenant',
             'app.admin.access', 'app.app.access', 'app.launcher.access', 'app.calendar.access',
             // Platform administrators are the authorized owners of the corporate public-content lifecycle.
@@ -79,6 +84,10 @@ final class RolePermissionGrants
         ],
         'tenant_admin'    => [
             ...self::COMMON_APP_ENTRY,
+            'platform.access.read', 'platform.access.permissions.read',
+            'platform.access.roles.read', 'platform.access.roles.manage',
+            'platform.access.assignments.read', 'platform.access.assignments.manage',
+            'platform.access.overrides.manage', 'platform.access.audit.read',
             'scope:tenant',
             'app.portal.access', 'app.calendar.access', ...FinanceRolePermissionGrants::MAP['tenant_admin'], 'app.hr.access',
             'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
