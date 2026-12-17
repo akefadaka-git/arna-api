@@ -16,12 +16,12 @@ final class AccessControlPolicy
 
     public function view(User $user): bool
     {
-        return $this->authorization->hasPermission('platform.applications.read', $user);
+        return $this->authorization->hasPermission('platform.access.read', $user);
     }
 
     public function manage(User $user): bool
     {
-        return $this->authorization->hasPermission('platform.applications.manage', $user);
+        return $this->authorization->hasPermission('platform.access.manage', $user);
     }
 
     public function manageAssignments(User $user): bool
