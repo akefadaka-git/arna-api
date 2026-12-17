@@ -102,7 +102,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
             2 => ['file', $logPath, 'a'],
         ];
         // This environment array is passed only to proc_open's child server.
-        // The PHPUnit parent remains on its existing LOG_CHANNEL=null setting.
+        // The PHPUnit parent retains its captured logging configuration.
         $databaseConnection = (string) config('database.default');
         $databaseConfig = (array) config('database.connections.'.$databaseConnection, []);
 
