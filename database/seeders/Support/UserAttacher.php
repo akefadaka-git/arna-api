@@ -115,7 +115,11 @@ final class UserAttacher
                     'tenant_id' => $tenantId,
                     'application_id' => $role->application_id,
                     'scope_type' => $scopeType,
-                    'scope_id' => $scopeType === 'tenant' ? $tenantId : $role->application_id,
+                    'scope_id' => match ($scopeType) {
+                        'tenant' => $tenantId,
+                        'application' => $role->application_id,
+                        default => null,
+                    },
                 ],
                 [
                     'status' => $status,
