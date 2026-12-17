@@ -92,11 +92,22 @@ final class UserAttacher
         ]);
 
         if (\Illuminate\Support\Facades\Schema::hasTable('user_role_assignments')) {
-            $tenantId = $role->scope === 'platform' ? null : ($role->tenant_id ?? $user->default_tenant_id);
-            $scopeType = $role->slug === 'platform_admin' ? 'application' : ($role->scope ?: 'tenant');
-            $status = $role->slug === 'committee' || ($role->slug === 'platform_admin' && $role->application_id === null)
-                ? 'suspended'
-                : 'active';
+            $tenantId = in_array($role->slug, ['super_admin', 'platform_admin'], true)
+                ? null
+                : ($role->tenant_id ?? $user->default_tenant_id);
+            $scopeType = match ($role->slug) {
+                'platform_admin' => 'application',
+                'manager' => 'department',
+                'finance_manager', 'cashier' => 'financial_entity',
+                'hr_manager' => 'hr_unit',
+                'committee' => 'committee',
+                default => $role->scope ?: 'tenant',
+            };
+            $status = match ($role->slug) {
+                'platform_admin' => $role->application_id === null ? 'suspended' : 'active',
+                'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee' => 'suspended',
+                default => 'active',
+            };
             \MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment::query()->firstOrCreate(
                 [
                     'user_id' => $user->id,
