@@ -92,7 +92,10 @@ final class DividendTaxComplianceTest extends TestCase
 
     private function fixture(): array
     {
-        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $tenant = Tenant::factory()->create([
+            'is_active' => true,
+            'domain' => 'dividend-tax-'.bin2hex(random_bytes(8)).'.test',
+        ]);
         $entityId = (int) DB::table('legal_entities')->insertGetId([
             'tenant_id' => $tenant->id, 'code' => 'DIV-TAX',
             'name_en' => 'Dividend Tax Entity', 'base_currency' => 'ETB',
