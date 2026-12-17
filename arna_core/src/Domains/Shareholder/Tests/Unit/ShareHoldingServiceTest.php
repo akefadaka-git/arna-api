@@ -678,6 +678,11 @@ final class ShareHoldingServiceTest extends TestCase
         $connection = DB::connection();
         $connection->beginTransaction();
         $marker = tempnam(sys_get_temp_dir(), 'arna-shareholding-start-');
+        if ($marker === false) {
+            $this->fail('Could not allocate an independent ShareHolding writer marker path.');
+        }
+        // tempnam() creates the file; remove it so existence means the child has published complete metadata.
+        @unlink($marker);
         $process = null;
         $pipes = [];
         try {
@@ -696,12 +701,16 @@ final class ShareHoldingServiceTest extends TestCase
                 'SELECT CONNECTION_ID() AS connection_id, DATABASE() AS database_name,
                         @@autocommit AS autocommit, @@transaction_isolation AS transaction_isolation'
             );
-            file_put_contents($argv[1], json_encode([
+            $metadataPath = $argv[1] . '.tmp';
+            file_put_contents($metadataPath, json_encode([
                 'connection_id' => (int) $session->connection_id,
                 'database_name' => (string) $session->database_name,
                 'autocommit' => (int) $session->autocommit,
                 'transaction_isolation' => (string) $session->transaction_isolation,
-            ], JSON_THROW_ON_ERROR));
+            ], JSON_THROW_ON_ERROR), LOCK_EX);
+            if (! rename($metadataPath, $argv[1])) {
+                throw new RuntimeException('Could not atomically publish independent writer session metadata.');
+            }
             $holding = \MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding::query()->findOrFail((int) $argv[2]);
             $service = new \MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareHoldingService(
                 new \MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareClassService()
@@ -828,6 +837,7 @@ final class ShareHoldingServiceTest extends TestCase
                 proc_close($process);
             }
             if (is_file($marker)) @unlink($marker);
+            if (is_file($marker . '.tmp')) @unlink($marker . '.tmp');
         }
     }
 }
