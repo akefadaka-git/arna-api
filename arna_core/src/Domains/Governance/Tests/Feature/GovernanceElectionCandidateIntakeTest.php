@@ -328,7 +328,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
                 (int) $candidatePerson->id, 'authorized-nomination-missing-form',
             );
             $this->fail('An authorized user nomination must include the completed physical form.');
-        } catch (\\Illuminate\\Validation\\ValidationException $exception) {
+        } catch (\Illuminate\Validation\ValidationException $exception) {
             $this->assertArrayHasKey('physical_form_file_id', $exception->errors());
         }
 
