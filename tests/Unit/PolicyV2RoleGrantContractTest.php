@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use Database\Seeders\Data\RoleCatalogue;
 use Database\Seeders\Data\RolePermissionGrants;
+use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceRoleCatalogue;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment;
 use PHPUnit\Framework\Attributes\Test;
@@ -16,7 +17,10 @@ final class PolicyV2RoleGrantContractTest extends TestCase
     #[Test]
     public function the_policy_v2_role_catalogue_contains_the_required_operational_roles(): void
     {
-        $roles = array_keys(RoleCatalogue::ROWS);
+        $roles = array_values(array_unique([
+            ...array_keys(RoleCatalogue::ROWS),
+            ...array_keys(FinanceRoleCatalogue::ROWS),
+        ]));
 
         foreach (['super_admin', 'platform_admin', 'tenant_admin', 'manager', 'finance_manager', 'hr_manager', 'shareholder', 'board', 'president', 'secretary', 'cashier', 'ceo', 'coo', 'auditor', 'committee'] as $slug) {
             self::assertContains($slug, $roles);
