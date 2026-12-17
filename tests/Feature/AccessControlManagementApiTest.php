@@ -18,6 +18,10 @@ final class AccessControlManagementApiTest extends TestCase
     {
         $expected = [
             'api.admin.access.permissions.index' => 'platform.applications.read',
+            'api.admin.access.applications.update' => 'platform.applications.manage',
+            'api.admin.access.data-scopes.index' => 'platform.applications.read',
+            'api.admin.access.data-scopes.store' => 'platform.applications.manage',
+            'api.admin.access.data-scopes.revoke' => 'platform.applications.manage',
             'api.admin.access.permissions.store' => 'platform.applications.manage',
             'api.admin.access.roles.index' => 'platform.applications.read',
             'api.admin.access.roles.store' => 'platform.applications.manage',
