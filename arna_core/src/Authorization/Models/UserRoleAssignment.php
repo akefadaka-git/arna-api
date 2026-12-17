@@ -103,4 +103,5 @@ final class UserRoleAssignment extends Model
             'committee' => $this->tenant_id !== null && $this->committee_id !== null && $this->mandate !== null,
             default => false,
         };
-    }}
+    }
+}
