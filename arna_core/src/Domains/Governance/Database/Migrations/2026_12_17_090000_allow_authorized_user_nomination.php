@@ -12,19 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('governance_election_nomination_submissions', function (Blueprint $table): void {
-            $table->dropForeign('gov_nom_shareholder_fk');
-            $table->dropUnique('gov_nom_holder_candidate_uq');
-            $table->dropColumn('nominated_by_shareholder_id');
-        });
-
-        Schema::table('governance_election_nomination_submissions', function (Blueprint $table): void {
-            $table->unsignedBigInteger('nominated_by_shareholder_id')->nullable();
-            $table->unique(
-                ['tenant_id', 'election_id', 'candidate_id', 'nominated_by_shareholder_id'],
-                'gov_nom_holder_candidate_uq',
-            );
-            $table->foreign(['tenant_id', 'nominated_by_shareholder_id'], 'gov_nom_shareholder_fk')
-                ->references(['tenant_id', 'id'])->on('shareholders')->restrictOnDelete();
+            $table->unsignedBigInteger('nominated_by_shareholder_id')->nullable()->change();
         });
     }
 
@@ -35,19 +23,7 @@ return new class extends Migration
         }
 
         Schema::table('governance_election_nomination_submissions', function (Blueprint $table): void {
-            $table->dropForeign('gov_nom_shareholder_fk');
-            $table->dropUnique('gov_nom_holder_candidate_uq');
-            $table->dropColumn('nominated_by_shareholder_id');
-        });
-
-        Schema::table('governance_election_nomination_submissions', function (Blueprint $table): void {
-            $table->unsignedBigInteger('nominated_by_shareholder_id');
-            $table->unique(
-                ['tenant_id', 'election_id', 'candidate_id', 'nominated_by_shareholder_id'],
-                'gov_nom_holder_candidate_uq',
-            );
-            $table->foreign(['tenant_id', 'nominated_by_shareholder_id'], 'gov_nom_shareholder_fk')
-                ->references(['tenant_id', 'id'])->on('shareholders')->restrictOnDelete();
+            $table->unsignedBigInteger('nominated_by_shareholder_id')->nullable(false)->change();
         });
     }
 };
