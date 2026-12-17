@@ -311,6 +311,8 @@ final class AccessControlManagementController extends Controller
         ]);
         abort_if($input['scope'] === 'application' && empty($input['application_id']), 422,
             'Application-scoped permissions require an application.');
+        abort_unless(str_starts_with($input['slug'], 'custom.' . $tenantId . '.'), 422,
+            'Custom permission slugs must be namespaced to the current tenant.');
 
         $permission = DB::transaction(function () use ($input, $tenantId, $request): Permission {
             $permission = Permission::query()->create([
