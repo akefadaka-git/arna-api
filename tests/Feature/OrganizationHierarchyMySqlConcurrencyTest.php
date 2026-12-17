@@ -88,11 +88,10 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
         $divisionId = $this->insertUnit((int) $tenant->getKey(), $companyId, 'DIV-'.$suffix, 'division', (int) $actor->getKey());
         $branchId = $this->insertUnit((int) $tenant->getKey(), $companyId, 'BR-'.$suffix, 'branch', (int) $actor->getKey());
 
-        // Capture the actual PHPUnit parent logger (the CI job uses `single`).
-        // The child HTTP server receives its own environment below; do not
-        // assume the parent logger is null or mutate its configuration.
+        // Capture the actual PHPUnit parent logger. Some CI jobs intentionally leave
+        // LOG_CHANNEL unset, so Laravel may resolve this value to null; the
+        // invariant is that child-server setup must not mutate the parent value.
         $parentLogChannel = config('logging.default');
-        $this->assertIsString($parentLogChannel, 'The PHPUnit parent process must have a resolved logging channel.');
 
         $port = random_int(19000, 24000);
         $logPath = tempnam(sys_get_temp_dir(), 'arna-org-server-');
