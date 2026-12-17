@@ -15,7 +15,7 @@ name: ARNA Form 01 clean-install MySQL exact-SHA revalidation
 
 on:
   push:
-    branches: [a3/director-nomination-form-20261216]
+    branches: [a3/director-nomination-form-20261216, a5/governance-mysql-regression-remediation-20261216]
   pull_request:
     # Include active stacked implementation bases so exact-head MySQL gates run on their PRs.
     branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry]
