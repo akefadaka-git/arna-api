@@ -8,10 +8,12 @@ on:
       - app/Http/Controllers/Admin/AccessControlManagementController.php
       - app/Http/Controllers/ApplicationController.php
       - arna_core/src/Authorization/**
+      - arna_core/src/Authorization/Services/DataScopePolicyResolver.php
       - database/migrations/*access_control*
       - routes/api.php
       - tests/Feature/AccessControlManagementApiTest.php
       - tests/Feature/EffectivePermissionResolverTest.php
+      - tests/Feature/DataScopePolicyResolverTest.php
       - .github/workflows/access-control-exact-sha.yml
 
 permissions:
@@ -83,10 +85,12 @@ jobs:
           php -l arna_core/src/Authorization/Policies/AccessControlPolicy.php
           php -l arna_core/src/Authorization/Services/AuthorizationService.php
           php -l arna_core/src/Authorization/Services/EffectivePermissionResolver.php
+          php -l arna_core/src/Authorization/Services/DataScopePolicyResolver.php
           php -l database/migrations/2026_12_17_000001_add_access_control_management_tables.php
           php -l routes/api.php
           php -l tests/Feature/AccessControlManagementApiTest.php
           php -l tests/Feature/EffectivePermissionResolverTest.php
+          php -l tests/Feature/DataScopePolicyResolverTest.php
 
       - name: Install locked dependencies
         run: |
@@ -103,6 +107,9 @@ jobs:
 
       - name: Run effective permission resolver tests
         run: vendor/bin/phpunit tests/Feature/EffectivePermissionResolverTest.php
+
+      - name: Run data-scope policy tests
+        run: vendor/bin/phpunit tests/Feature/DataScopePolicyResolverTest.php
 
       - name: Run access-control API tests
         run: vendor/bin/phpunit tests/Feature/AccessControlManagementApiTest.php
