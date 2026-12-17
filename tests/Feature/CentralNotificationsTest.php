@@ -259,4 +259,32 @@ final class CentralNotificationsTest extends TestCase
         ]);
     }
 
+
+    public function test_welcome_feed_returns_only_the_authenticated_recipients_notifications(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $recipient = User::factory()->create();
+        $otherUser = User::factory()->create();
+        $recipient->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+        $otherUser->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+
+        app(NotificationService::class)->publish($tenant, [$recipient, $otherUser], [
+            'event_key' => 'welcome.feed.test',
+            'category' => 'system',
+            'title' => ['am' => 'የWelcome ሙከራ', 'en' => 'Welcome feed test'],
+            'dedupe_key' => 'welcome-feed-recipient-scope',
+        ]);
+
+        $response = $this->actingAs($recipient, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/welcome');
+
+        $response->assertOk()
+            ->assertJsonPath('data.notifications.unread_count', 1)
+            ->assertJsonPath('data.notifications.items.0.title.en', 'Welcome feed test')
+            ->assertJsonPath('data.notifications.items.0.event_key', 'welcome.feed.test')
+            ->assertHeader('Cache-Control', 'private, no-store');
+    }
+
+
 }
