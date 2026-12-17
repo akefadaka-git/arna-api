@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Services\EffectivePermissionResolver;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use Tests\TestCase;
+
+final class EffectivePermissionResolverTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_permission_is_inherited_from_an_active_role(): void
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::factory()->create(['is_active' => true, 'scope' => 'platform', 'tenant_id' => null]);
+        $permission = Permission::factory()->create([
+            'slug' => 'access.test.view', 'is_active' => true,
+            'scope' => 'global', 'tenant_id' => null, 'application_id' => null,
+        ]);
+
+        DB::table('user_has_roles')->insert([
+            'user_id' => $user->id, 'role_id' => $role->id,
+            'assigned_at' => now(), 'assigned_by' => $user->id,
+        ]);
+        DB::table('role_has_permissions')->insert([
+            'role_id' => $role->id, 'permission_id' => $permission->id,
+            'assigned_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->assertTrue(app(EffectivePermissionResolver::class)->allows($permission->slug, $user));
+    }
+
+    public function test_active_user_denial_overrides_role_grant(): void
+    {
+        $this->assertTrue(Schema::hasTable('user_permission_overrides'));
+
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::factory()->create(['is_active' => true, 'scope' => 'platform', 'tenant_id' => null]);
+        $permission = Permission::factory()->create([
+            'slug' => 'access.test.restricted', 'is_active' => true,
+            'scope' => 'global', 'tenant_id' => null, 'application_id' => null,
+        ]);
+
+        DB::table('user_has_roles')->insert([
+            'user_id' => $user->id, 'role_id' => $role->id,
+            'assigned_at' => now(), 'assigned_by' => $user->id,
+        ]);
+        DB::table('role_has_permissions')->insert([
+            'role_id' => $role->id, 'permission_id' => $permission->id,
+            'assigned_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('user_permission_overrides')->insert([
+            'user_id' => $user->id, 'permission_id' => $permission->id,
+            'tenant_id' => null, 'effect' => 'deny', 'reason' => 'Test denial',
+            'assigned_by' => $user->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->assertFalse(app(EffectivePermissionResolver::class)->allows($permission->slug, $user));
+    }
+
+    public function test_expired_role_assignment_is_ignored(): void
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::factory()->create(['is_active' => true, 'scope' => 'platform', 'tenant_id' => null]);
+        $permission = Permission::factory()->create([
+            'slug' => 'access.test.expired', 'is_active' => true,
+            'scope' => 'global', 'tenant_id' => null, 'application_id' => null,
+        ]);
+
+        DB::table('user_has_roles')->insert([
+            'user_id' => $user->id, 'role_id' => $role->id,
+            'assigned_at' => now(), 'assigned_by' => $user->id,
+            'expires_at' => now()->subMinute(),
+        ]);
+        DB::table('role_has_permissions')->insert([
+            'role_id' => $role->id, 'permission_id' => $permission->id,
+            'assigned_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->assertFalse(app(EffectivePermissionResolver::class)->allows($permission->slug, $user));
+    }
+
+    public function test_inactive_user_never_receives_permission(): void
+    {
+        $user = User::factory()->create(['is_active' => false]);
+        $permission = Permission::factory()->create([
+            'slug' => 'access.test.inactive', 'is_active' => true,
+            'scope' => 'global', 'tenant_id' => null, 'application_id' => null,
+        ]);
+        $user->permissions()->attach($permission->id, ['assigned_at' => now(), 'assigned_by' => $user->id]);
+
+        $this->assertFalse(app(EffectivePermissionResolver::class)->allows($permission->slug, $user));
+    }
+}
