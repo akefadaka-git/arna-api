@@ -6,6 +6,8 @@ namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
@@ -300,6 +302,43 @@ final class CentralNotificationsTest extends TestCase
             'dedupe_key' => 'welcome-feed-recipient-scope',
         ]);
 
+        $insertAnnouncement = function (User $target, string $reference, ?string $expiresAt, ?string $deliveredAt) use ($tenant): void {
+            $announcementId = (string) Str::uuid();
+            $now = now();
+            DB::table('communication_announcements')->insert([
+                'id' => $announcementId,
+                'tenant_id' => $tenant->id,
+                'created_by' => $target->id,
+                'reference' => $reference,
+                'title' => json_encode(['am' => 'ማስታወቂያ', 'en' => 'Company update'], JSON_THROW_ON_ERROR),
+                'content' => 'Welcome content body',
+                'content_locale' => 'en',
+                'priority' => 'normal',
+                'status' => 'published',
+                'requires_acknowledgement' => true,
+                'published_at' => $now,
+                'expires_at' => $expiresAt,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            DB::table('communication_announcement_recipients')->insert([
+                'id' => (string) Str::uuid(),
+                'announcement_id' => $announcementId,
+                'tenant_id' => $tenant->id,
+                'user_id' => $target->id,
+                'delivered_at' => $deliveredAt,
+                'read_at' => null,
+                'acknowledged_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        };
+
+        $insertAnnouncement($recipient, 'ANN-WELCOME-1', null, now()->toDateTimeString());
+        $insertAnnouncement($recipient, 'ANN-EXPIRED', now()->subDay()->toDateTimeString(), now()->toDateTimeString());
+        $insertAnnouncement($recipient, 'ANN-NOT-DELIVERED', null, null);
+        $insertAnnouncement($otherUser, 'ANN-OTHER-USER', null, now()->toDateTimeString());
+
         $response = $this->actingAs($recipient, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $tenant->id)
             ->getJson('/api/welcome');
@@ -308,6 +347,11 @@ final class CentralNotificationsTest extends TestCase
             ->assertJsonPath('data.notifications.unread_count', 1)
             ->assertJsonPath('data.notifications.items.0.title.en', 'Welcome feed test')
             ->assertJsonPath('data.notifications.items.0.event_key', 'welcome.feed.test')
+            ->assertJsonCount(1, 'data.updates')
+            ->assertJsonPath('data.updates.0.reference', 'ANN-WELCOME-1')
+            ->assertJsonPath('data.updates.0.content', 'Welcome content body')
+            ->assertJsonPath('data.updates.0.content_locale', 'en')
+            ->assertJsonPath('data.updates.0.acknowledged_at', null)
             ->assertHeader('Cache-Control', 'private, no-store');
     }
 
