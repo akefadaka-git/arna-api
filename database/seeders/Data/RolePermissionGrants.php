@@ -129,7 +129,7 @@ final class RolePermissionGrants
             'app.portal.access', ...FinanceRolePermissionGrants::MAP['president'],
             'user.profile.view',
             'announcement.view', 'announcement.approve', 'announcement.publish',
-            'role.list', 'permission.list', 'dashboard.executive.view',
+            'dashboard.executive.view',
         ],
         'secretary'       => [
             ...self::COMMON_APP_ENTRY,
