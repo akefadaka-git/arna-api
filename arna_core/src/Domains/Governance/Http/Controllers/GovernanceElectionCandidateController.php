@@ -93,7 +93,7 @@ final class GovernanceElectionCandidateController extends Controller
             'idempotency_key' => ['required', 'string', 'max:100'],
             'statement' => ['nullable', 'string', 'max:10000'],
         ]);
-        $isProxySubmission = isset($data['nominator_shareholder_id']);
+        $isProxySubmission = isset($data['nominator_shareholder_id']) || isset($data['physical_form_file_id']);
         $hasCandidateForm = isset($data['candidate_signature']) || isset($data['candidate_signed_date']);
         if ($isProxySubmission) {
             $formData = $request->validate([
