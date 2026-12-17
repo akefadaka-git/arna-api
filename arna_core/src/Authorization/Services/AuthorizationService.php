@@ -637,13 +637,6 @@ final class AuthorizationService
             return $query;
         }
 
-        $commonEntryPermissions = [
-            'app.app.access', 'app.launcher.access', 'app.portal.access',
-            'app.finance.access', 'app.arna.access', 'notifications.view', 'announcement.view',
-            'user.profile.view', 'dashboard.executive.view',
-        ];
-        $isCommonEntry = $permissionCheck && in_array($permissionSlug, $commonEntryPermissions, true);
-
         $assignments = DB::table('user_role_assignments as ura')
             ->join('roles as assignment_role', 'assignment_role.id', '=', 'ura.role_id')
             ->where('ura.user_id', $user->id)
@@ -682,22 +675,19 @@ final class AuthorizationService
             ->when($tenantId !== null, fn ($q) => $q->where(function ($scope) use ($tenantId): void {
                 $scope->whereNull('ura.tenant_id')->orWhere('ura.tenant_id', $tenantId);
             }))
-            ->when($permissionCheck, function ($q) use ($applicationId, $isCommonEntry): void {
-                $q->where(function ($scope) use ($applicationId, $isCommonEntry): void {
-                    // Non-platform roles are bounded by their tenant/domain scope
-                    // and role grants. Only platform_admin is application-assignment
-                    // restricted; common app entry is available across all apps.
+            ->when($permissionCheck, function ($q) use ($applicationId): void {
+                // A platform administrator is effective only for the exact
+                // application assigned to that user. Common app-entry grants
+                // must not turn one platform assignment into cross-platform
+                // authority.
+                $platformApplicationId = $applicationId ?? $this->resolveApplicationId('admin');
+                $q->where(function ($scope) use ($platformApplicationId): void {
                     $scope->where('assignment_role.slug', '!=', 'platform_admin');
-                    if ($isCommonEntry) {
-                        $scope->orWhere('assignment_role.slug', 'platform_admin');
-                    } else {
-                        $platformApplicationId = $applicationId ?? $this->resolveApplicationId('admin');
-                        if ($platformApplicationId !== null) {
-                            $scope->orWhere(function ($platformScope) use ($platformApplicationId): void {
-                                $platformScope->where('assignment_role.slug', 'platform_admin')
-                                    ->where('ura.application_id', $platformApplicationId);
-                            });
-                        }
+                    if ($platformApplicationId !== null) {
+                        $scope->orWhere(function ($platformScope) use ($platformApplicationId): void {
+                            $platformScope->where('assignment_role.slug', 'platform_admin')
+                                ->where('ura.application_id', $platformApplicationId);
+                        });
                     }
                 });
             })
