@@ -1,6 +1,6 @@
 name: ARNA Full PHPUnit Suite
-# Final exact-SHA acceptance trigger; skip inventory is emitted from every JUnit testcase.
-# Exact-SHA acceptance batch refresh: 2026-12-16.
+# Exact-SHA full-suite acceptance. The candidate branch push trigger lets the
+# repository run this suite without a manual workflow_dispatch operation.
 
 on:
   workflow_dispatch:
@@ -27,26 +27,26 @@ on:
       - ".github/scripts/validate_phpunit_evidence.py"
       - ".github/scripts/tests/test_validate_phpunit_evidence.py"
   push:
-    branches: [main]
+    branches:
+      - main
+      - a5/governance-mysql-regression-remediation-20261216
 
 permissions:
   contents: read
 
-# One running and at most one pending run per workflow/PR. With the default
-# concurrency behavior, a newer pending run replaces an older pending run;
-# cancel-in-progress:false preserves any job already executing.
+# Preserve an active run. A newer candidate push can replace one pending run.
 concurrency:
   group: arna-full-phpunit-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
   full-phpunit:
-    if: github.event_name != 'pull_request' || github.event.pull_request.number != 360
+    # Do not exclude PR #360: this is its required full-suite acceptance gate.
     name: Full PHPUnit (Unit, Feature, Domain)
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # Use phpunit.xml's hermetic SQLite in-memory default for the full suite.
-    # MySQL-specific integration and clean-install checks run in their dedicated workflows.
+    # Full suite uses phpunit.xml's hermetic SQLite default; MySQL integration
+    # and clean-install acceptance remain in their dedicated workflows.
     env:
       TARGET_SHA: ${{ github.event.inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
     steps:
