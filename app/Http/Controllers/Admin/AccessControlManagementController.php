@@ -96,6 +96,19 @@ final class AccessControlManagementController extends Controller
         abort_if($permissions->count() !== count($input['permission_ids']), 422);
         abort_if($permissions->contains(fn (Permission $permission): bool => !$permission->is_active), 422,
             'Inactive permissions cannot be assigned.');
+        abort_if($role->scope === 'platform' && $permissions->contains(
+            fn (Permission $permission): bool => $permission->tenant_id !== null
+        ), 422, 'Tenant-scoped permissions cannot be assigned to a platform role.');
+        if ($role->scope === 'tenant') {
+            abort_if($permissions->contains(fn (Permission $permission): bool =>
+                $permission->tenant_id !== null && (int) $permission->tenant_id !== (int) $role->tenant_id
+            ), 422, 'A role cannot receive permissions from another tenant.');
+        }
+        if ($role->scope === 'application') {
+            abort_if($permissions->contains(fn (Permission $permission): bool =>
+                $permission->application_id !== null && (int) $permission->application_id !== (int) $role->application_id
+            ), 422, 'An application role cannot receive permissions from another application.');
+        }
 
         DB::transaction(function () use ($role, $input, $request, $before): void {
             $role->syncPermissions($input['permission_ids']);
