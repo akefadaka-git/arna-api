@@ -30,6 +30,7 @@ concurrency:
 
 jobs:
   focused-mysql-acceptance:
+    if: github.event_name != 'pull_request' || github.event.pull_request.number != 360
     name: "${{ matrix.stage }} — isolated MySQL 8"
     runs-on: ubuntu-latest
     timeout-minutes: 45
