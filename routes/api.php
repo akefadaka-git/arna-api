@@ -1119,39 +1119,39 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         $controller = \App\Http\Controllers\Admin\AccessControlManagementController::class;
 
         Route::patch('/applications/{applicationId}', [$controller, 'updateApplication'])
-            ->whereNumber('applicationId')->middleware('auth.permission:platform.applications.manage')->name('applications.update');
+            ->whereNumber('applicationId')->middleware('auth.permission:platform.access.manage')->name('applications.update');
         Route::get('/permissions', [$controller, 'permissions'])
-            ->middleware('auth.permission:platform.applications.read')->name('permissions.index');
+            ->middleware('auth.permission:platform.access.read')->name('permissions.index');
         Route::post('/permissions', [$controller, 'createPermission'])
-            ->middleware('auth.permission:platform.applications.manage')->name('permissions.store');
+            ->middleware('auth.permission:platform.access.manage')->name('permissions.store');
         Route::get('/roles', [$controller, 'roles'])
-            ->middleware('auth.permission:platform.applications.read')->name('roles.index');
+            ->middleware('auth.permission:platform.access.read')->name('roles.index');
         Route::post('/roles', [$controller, 'storeRole'])
-            ->middleware('auth.permission:platform.applications.manage')->name('roles.store');
+            ->middleware('auth.permission:platform.access.manage')->name('roles.store');
         Route::patch('/roles/{roleId}', [$controller, 'updateRole'])
-            ->whereNumber('roleId')->middleware('auth.permission:platform.applications.manage')->name('roles.update');
+            ->whereNumber('roleId')->middleware('auth.permission:platform.access.manage')->name('roles.update');
         Route::put('/roles/{roleId}/permissions', [$controller, 'updateRolePermissions'])
-            ->whereNumber('roleId')->middleware('auth.permission:platform.applications.manage')->name('roles.permissions.update');
+            ->whereNumber('roleId')->middleware('auth.permission:platform.access.manage')->name('roles.permissions.update');
 
         Route::get('/users/{userId}/access', [$controller, 'userAccess'])
-            ->whereNumber('userId')->middleware('auth.permission:platform.applications.read')->name('users.access');
+            ->whereNumber('userId')->middleware('auth.permission:platform.access.read')->name('users.access');
         Route::put('/users/{userId}/roles', [$controller, 'assignRoles'])
-            ->whereNumber('userId')->middleware('auth.permission:platform.applications.manage')->name('users.roles.assign');
+            ->whereNumber('userId')->middleware('auth.permission:platform.access.manage')->name('users.roles.assign');
         Route::delete('/users/{userId}/roles/{roleId}', [$controller, 'revokeRoleAssignment'])
             ->whereNumber('userId')->whereNumber('roleId')
-            ->middleware('auth.permission:platform.applications.manage')->name('users.roles.revoke');
+            ->middleware('auth.permission:platform.access.manage')->name('users.roles.revoke');
         Route::post('/users/{userId}/overrides', [$controller, 'createOverride'])
-            ->whereNumber('userId')->middleware('auth.permission:platform.applications.manage')->name('users.overrides.store');
+            ->whereNumber('userId')->middleware('auth.permission:platform.access.manage')->name('users.overrides.store');
         Route::delete('/overrides/{overrideId}', [$controller, 'revokeOverride'])
-            ->whereNumber('overrideId')->middleware('auth.permission:platform.applications.manage')->name('overrides.revoke');
+            ->whereNumber('overrideId')->middleware('auth.permission:platform.access.manage')->name('overrides.revoke');
         Route::get('/data-scopes', [$controller, 'dataScopePolicies'])
-            ->middleware('auth.permission:platform.applications.read')->name('data-scopes.index');
+            ->middleware('auth.permission:platform.access.read')->name('data-scopes.index');
         Route::post('/data-scopes', [$controller, 'createDataScopePolicy'])
-            ->middleware('auth.permission:platform.applications.manage')->name('data-scopes.store');
+            ->middleware('auth.permission:platform.access.manage')->name('data-scopes.store');
         Route::delete('/data-scopes/{policyId}', [$controller, 'revokeDataScopePolicy'])
-            ->whereNumber('policyId')->middleware('auth.permission:platform.applications.manage')->name('data-scopes.revoke');
+            ->whereNumber('policyId')->middleware('auth.permission:platform.access.manage')->name('data-scopes.revoke');
         Route::get('/audit', [$controller, 'audit'])
-            ->middleware('auth.permission:platform.applications.read')->name('audit.index');
+            ->middleware('auth.permission:platform.access.read')->name('audit.index');
     });
 
 // Tenant-scoped Administration monitoring and notification delivery operations.
