@@ -100,6 +100,12 @@ final class GovernanceElectionFinalCandidateListApprovalTest extends TestCase
             (int) $this->tenant->id, $this->electionId, $nominator,
             (int) $candidate->id, 'form04-nomination-001', 'Candidate nomination statement.', $shareholderId,
         );
+
+        $excludedCandidate = $this->makePerson($this->makeUser('form04-not-yet-eligible'));
+        $excludedSubmission = $candidateService->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $nominator,
+            (int) $excludedCandidate->id, 'form04-nomination-002', 'Candidate awaiting consent and review.', $shareholderId,
+        );
         $candidateAccount = User::query()->findOrFail((int) $candidate->user_id);
         $candidateService->recordConsent((int) $this->tenant->id, $this->electionId, (int) $submission->candidate_id, $candidateAccount, 'direct');
 
@@ -184,7 +190,8 @@ final class GovernanceElectionFinalCandidateListApprovalTest extends TestCase
             ->actingAs($committee, 'sanctum')
             ->postJson('/api/governance/elections/' . $this->electionId . '/final-candidate-list-approval', $payload);
         $response->assertCreated()->assertJsonPath('success', true)->assertJsonPath('data.decision', 'approved')
-            ->assertJsonPath('data.version', 1)->assertJsonPath('data.recorded_by_user_id', (int) $committee->id);
+            ->assertJsonPath('data.version', 1)->assertJsonPath('data.recorded_by_user_id', (int) $committee->id)
+            ->assertJsonPath('data.candidate_snapshot.excluded_candidates.0.candidate_id', (int) $excludedSubmission->candidate_id);
 
         $this->assertSame(1, DB::table('governance_election_final_candidate_list_approvals')->count());
         $this->assertSame(1, DB::table('governance_election_committee_security_events')
@@ -194,7 +201,8 @@ final class GovernanceElectionFinalCandidateListApprovalTest extends TestCase
         $read = $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)
             ->actingAs($committee, 'sanctum')
             ->getJson('/api/governance/elections/' . $this->electionId . '/final-candidate-list-approval');
-        $read->assertOk()->assertJsonPath('data.latest_version', 1)->assertJsonPath('data.approval.decision', 'approved');
+        $read->assertOk()->assertJsonPath('data.latest_version', 1)->assertJsonPath('data.approval.decision', 'approved')
+            ->assertJsonPath('data.excluded_candidates.0.candidate_id', (int) $excludedSubmission->candidate_id);
 
         $chain = app(\MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityService::class)
             ->verifySecurityEventChain((int) $this->tenant->id, $this->electionId);
