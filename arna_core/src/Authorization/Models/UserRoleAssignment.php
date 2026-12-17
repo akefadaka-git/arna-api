@@ -19,7 +19,7 @@ final class UserRoleAssignment extends Model
 
     protected $fillable = [
         'user_id', 'role_id', 'tenant_id', 'application_id', 'scope_type', 'scope_id',
-        'department_id', 'financial_entity_id', 'hr_unit_id', 'governance_body_id',
+        'department_id', 'financial_entity_id', 'financial_account_id', 'financial_period_id', 'hr_unit_id', 'governance_body_id',
         'position_id', 'committee_id', 'mandate', 'status', 'starts_at', 'expires_at',
         'revoked_at', 'assigned_by', 'revoked_by', 'reason', 'approval_reference',
     ];
@@ -73,7 +73,7 @@ final class UserRoleAssignment extends Model
             && match ($this->scope_type) {
                 'platform' => true,
                 'tenant' => $this->tenant_id !== null,
-                'application' => $this->application_id !== null,
+                'application' => $this->application_id !== null && ($this->role?->slug === 'platform_admin' || $this->tenant_id !== null),
                 'department' => $this->tenant_id !== null && $this->department_id !== null,
                 'financial_entity' => $this->tenant_id !== null && $this->financial_entity_id !== null,
                 'hr_unit' => $this->tenant_id !== null && $this->hr_unit_id !== null,
