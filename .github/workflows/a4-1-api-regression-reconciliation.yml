@@ -6,6 +6,7 @@ on:
       - integration/a4-1-mysql-isolation-finance-shareholder-2026-12-15
       - fix/a4-1-full-mysql-fixture-lifecycle-2026-12-15
       - fix/a4-1-junit-failure-inventory-2026-12-16
+      - fix/a4-1-isolate-mysql-fixtures-2026-12-17
   pull_request:
     branches:
       - integration/a4-1-mysql-isolation-finance-shareholder-2026-12-15
