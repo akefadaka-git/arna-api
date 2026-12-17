@@ -174,31 +174,31 @@ jobs:
           path = Path("tests/Concerns/LoanDatabaseMigrations.php")
           source = path.read_text()
           old = """    public function runDatabaseMigrations(): void
-    {
-        $this->artisan('migrate:fresh');
-    }"""
+              {
+                  $this->artisan('migrate:fresh');
+              }"""
           new = r'''    public function runDatabaseMigrations(): void
-    {
-        \Illuminate\Support\Facades\DB::purge();
-        $dump = getenv('ARNA_LOAN_SNAPSHOT_FILE');
-        if (! is_string($dump) || ! is_file($dump)) {
-            throw new \RuntimeException('Loan snapshot proof dump is missing.');
-        }
-        $host = getenv('DB_HOST') ?: '127.0.0.1';
-        $port = getenv('DB_PORT') ?: '3306';
-        $user = getenv('DB_USERNAME') ?: 'root';
-        $password = getenv('DB_PASSWORD') ?: '';
-        $command = 'MYSQL_PWD='.escapeshellarg($password)
-            .' mysql --protocol=tcp --host='.escapeshellarg($host)
-            .' --port='.escapeshellarg($port)
-            .' --user='.escapeshellarg($user)
-            .' < '.escapeshellarg($dump);
-        exec($command.' 2>&1', $output, $status);
-        if ($status !== 0) {
-            throw new \RuntimeException('Loan snapshot restore failed: '.implode("\n", $output));
-        }
-        \Illuminate\Support\Facades\DB::purge();
-    }'''
+              {
+                  \\Illuminate\\Support\\Facades\\DB::purge();
+                  $dump = getenv('ARNA_LOAN_SNAPSHOT_FILE');
+                  if (! is_string($dump) || ! is_file($dump)) {
+                      throw new \\RuntimeException('Loan snapshot proof dump is missing.');
+                  }
+                  $host = getenv('DB_HOST') ?: '127.0.0.1';
+                  $port = getenv('DB_PORT') ?: '3306';
+                  $user = getenv('DB_USERNAME') ?: 'root';
+                  $password = getenv('DB_PASSWORD') ?: '';
+                  $command = 'MYSQL_PWD='.escapeshellarg($password)
+                      .' mysql --protocol=tcp --host='.escapeshellarg($host)
+                      .' --port='.escapeshellarg($port)
+                      .' --user='.escapeshellarg($user)
+                      .' < '.escapeshellarg($dump);
+                  exec($command.' 2>&1', $output, $status);
+                  if ($status !== 0) {
+                      throw new \\RuntimeException('Loan snapshot restore failed: '.implode("\\n", $output));
+                  }
+                  \\Illuminate\\Support\\Facades\\DB::purge();
+              }'''
           if source.count(old) != 1:
               raise SystemExit("Expected the original LoanDatabaseMigrations method exactly once; refusing to patch.")
           path.write_text(source.replace(old, new))
