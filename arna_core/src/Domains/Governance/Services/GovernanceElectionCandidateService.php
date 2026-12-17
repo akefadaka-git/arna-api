@@ -1054,7 +1054,7 @@ final class GovernanceElectionCandidateService
     {
         $this->authorize($actor, $tenantId, 'governance.election.view');
         GovernanceElection::query()->forTenant($tenantId)->whereKey($electionId)->firstOrFail();
-        $canRecordReceipt = $this->canSelectNominator($tenantId, $electionId, $actor);
+        $canRecordReceipt = $this->canReviewNomination($tenantId, $electionId, $actor);
         $candidates = GovernanceElectionCandidate::query()->forElection($tenantId, $electionId)
             ->select(['id', 'tenant_id', 'election_id', 'person_id', 'candidate_phone', 'candidate_address', 'education_level', 'work_experience', 'candidate_signature', 'candidate_signed_date', 'candidate_confirmed_at', 'status', 'consent_status', 'declarations', 'version', 'created_at'])
             ->with([
@@ -1108,6 +1108,28 @@ final class GovernanceElectionCandidateService
             ->where('shareholder.is_active', true)->whereNull('shareholder.deleted_at')
             ->where('shareholder.user_id', (int) $actor->getAuthIdentifier())
             ->where('person.status', 'active')->whereNull('person.deleted_at')->exists();
+    }
+
+    private function canReviewNomination(int $tenantId, int $electionId, User $actor): bool
+    {
+        if (!$this->authorization->hasPermission(
+            permissionSlug: 'governance.election.committee.decide',
+            user: $actor,
+            tenantId: $tenantId,
+        )) {
+            return false;
+        }
+        return DB::table('governance_election_committee_members as member')
+            ->join('governance_elections as election', function ($join): void {
+                $join->on('election.tenant_id', '=', 'member.tenant_id')
+                    ->on('election.id', '=', 'member.election_id')
+                    ->on('election.authority_evidence_id', '=', 'member.appointment_evidence_id');
+            })
+            ->where('member.tenant_id', $tenantId)->where('member.election_id', $electionId)
+            ->where('member.user_id', (int) $actor->getAuthIdentifier())
+            ->where('member.status', 'active')->where('member.member_role', 'committee_member')
+            ->where('election.status', 'authorized')->whereNotNull('election.authority_verified_at')
+            ->exists();
     }
 
     private function canSelectNominator(int $tenantId, int $electionId, User $actor): bool
