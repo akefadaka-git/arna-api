@@ -696,7 +696,7 @@ final class ShareHoldingServiceTest extends TestCase
 
             $pid = pcntl_fork();
             if ($pid === -1) {
-                throw new \\RuntimeException('Unable to fork shareholding row-lock worker.');
+                throw new \RuntimeException('Unable to fork shareholding row-lock worker.');
             }
 
             if ($pid === 0) {
@@ -717,7 +717,7 @@ final class ShareHoldingServiceTest extends TestCase
                     );
                     file_put_contents($resultFile, 'success:'.$workerConnectionId);
                     exit(0);
-                } catch (\\Throwable $exception) {
+                } catch (\Throwable $exception) {
                     file_put_contents($resultFile, 'error:'.get_class($exception).':'.$exception->getMessage());
                     exit(1);
                 }
