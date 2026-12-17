@@ -11,12 +11,7 @@ use RuntimeException;
 
 final class PhoneVerificationService
 {
-    /**
-     * Create a short-lived challenge for the user's currently stored phone.
-     *
-     * The returned code is intended only for a trusted delivery adapter. It
-     * must never be included in an API response, log, or persisted in plaintext.
-     */
+    /** Create a short-lived challenge; expose plaintext only to trusted delivery and never log or persist it. */
     public function issue(User $user): string
     {
         if (! $user->is_active || $user->trashed()) {
@@ -72,10 +67,7 @@ final class PhoneVerificationService
             ->update(['consumed_at' => now(), 'updated_at' => now()]);
     }
 
-    /**
-     * Verify the code against the latest unconsumed challenge for the current
-     * phone value. A code is single-use and bounded by expiry and attempt count.
-     */
+    /** Verify the latest challenge for the current phone; enforce expiry, attempt limits, and single use. */
     public function verify(User $user, string $code): bool
     {
         if (! preg_match('/^\d{6}$/', $code) || ! $user->is_active || $user->trashed()) {

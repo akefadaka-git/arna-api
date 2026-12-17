@@ -1,0 +1,48 @@
+name: Source comment inventory
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "**/*.php"
+      - "**/*.js"
+      - "**/*.jsx"
+      - "**/*.ts"
+      - "**/*.tsx"
+      - "**/*.vue"
+      - "**/*.css"
+      - "**/*.scss"
+      - "**/*.sql"
+      - "**/*.sh"
+      - "**/*.py"
+      - "scripts/audit-comment-inventory.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    name: Inventory long source comments
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out exact revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate comment inventory
+        run: python scripts/audit-comment-inventory.py | tee "$GITHUB_STEP_SUMMARY"
+      - name: Upload inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-comment-inventory-${{ github.sha }}
+          path: comment-inventory.md
+          if-no-files-found: error
+          retention-days: 14
