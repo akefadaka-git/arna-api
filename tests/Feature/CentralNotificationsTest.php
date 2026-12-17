@@ -30,6 +30,30 @@ final class CentralNotificationsTest extends TestCase
         $this->app['router']->aliasMiddleware('tenant.membership', TenantMembershipMiddleware::class);
     }
 
+    private function grantWelcomeAccess(User $user, Tenant $tenant): void
+    {
+        foreach ([
+            'app.app.access' => ['category' => 'app_access', 'scope' => 'application', 'tenant_id' => null],
+            'announcement.view' => ['category' => 'announcements', 'scope' => 'tenant', 'tenant_id' => $tenant->id],
+        ] as $slug => $attributes) {
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug],
+                [
+                    'name_am' => $slug,
+                    'name_en' => $slug,
+                    ...$attributes,
+                    'is_active' => true,
+                    'is_system' => false,
+                ],
+            );
+            $user->permissions()->syncWithoutDetaching([
+                $permission->id => ['assigned_at' => now()],
+            ]);
+        }
+
+        $this->grantNotificationView($user, $tenant);
+    }
+
     private function grantNotificationView(User $user, Tenant $tenant): void
     {
         $permission = Permission::query()->firstOrCreate(
@@ -267,6 +291,7 @@ final class CentralNotificationsTest extends TestCase
         $otherUser = User::factory()->create();
         $recipient->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
         $otherUser->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+        $this->grantWelcomeAccess($recipient, $tenant);
 
         app(NotificationService::class)->publish($tenant, [$recipient, $otherUser], [
             'event_key' => 'welcome.feed.test',
