@@ -128,7 +128,7 @@ final class RolePermissionGrants
             'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update',
             'task.view', 'task.create', 'task.update',
             'app.portal.access', 'user.profile.view', 'announcement.view', 'announcement.manage',
-            'file.view', 'file.list', 'file.download', 'file.upload', 'file.update', 'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
+            'announcement.view',
         ],
         'cashier'         => [...self::COMMON_APP_ENTRY, ...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
         'ceo'             => [
