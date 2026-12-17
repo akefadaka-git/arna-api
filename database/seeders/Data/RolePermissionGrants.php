@@ -100,7 +100,7 @@ final class RolePermissionGrants
             'task.view', 'task.create', 'task.update', 'task.assign',
             'user.profile.view',
              'file.folder.view', 'file.tag.view', 'file.tag.assign', 'file.favorite', 'announcement.view',
-            ...FinanceRolePermissionGrants::MAP['manager'], 'app.hr.access', 'app.portal.access',
+            ...FinanceRolePermissionGrants::MAP['manager'], 'app.portal.access',
         ],
         'finance_manager' => [...self::COMMON_APP_ENTRY, ...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.executive.view',
             'task.view', 'task.create', 'task.update'],
