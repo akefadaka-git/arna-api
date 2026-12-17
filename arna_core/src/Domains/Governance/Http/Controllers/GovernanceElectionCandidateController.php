@@ -93,9 +93,9 @@ final class GovernanceElectionCandidateController extends Controller
             'idempotency_key' => ['required', 'string', 'max:100'],
             'statement' => ['nullable', 'string', 'max:10000'],
         ]);
-        $isProxySubmission = isset($data['nominator_shareholder_id']) || isset($data['physical_form_file_id']);
+        $hasPhysicalForm = isset($data['physical_form_file_id']);
         $hasCandidateForm = isset($data['candidate_signature']) || isset($data['candidate_signed_date']);
-        if ($isProxySubmission) {
+        if ($hasPhysicalForm) {
             $formData = $request->validate([
                 'candidate_signature' => ['required', 'string', 'min:2', 'max:160'],
                 'candidate_signed_date' => ['required', 'date_format:Y-m-d'],
@@ -113,7 +113,7 @@ final class GovernanceElectionCandidateController extends Controller
             $data = array_merge($data, $formData);
         }
 
-        $form = (!$isProxySubmission && !$hasCandidateForm) ? [] : [
+        $form = (!$hasPhysicalForm && !$hasCandidateForm) ? [] : [
             'candidate_phone' => $data['candidate_phone'] ?? null,
             'candidate_address' => $data['candidate_address'] ?? null,
             'education_level' => $data['education_level'] ?? null,
