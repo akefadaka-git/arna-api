@@ -249,18 +249,19 @@ final class GovernanceElectionCandidateService
                 throw ValidationException::withMessages(['candidate_person_id' => 'A legal entity cannot be registered as a natural-person candidate.']);
             }
 
-            $selfNomination = $nominator !== null
+            $shareholderDirectSubmission = $nominator !== null
+                && (int) ($nominator->user_id ?? 0) === (int) $actor->getAuthIdentifier();
+            $selfNomination = $shareholderDirectSubmission
                 && $nominator->shareholder_type === 'individual'
                 && (int) ($nominator->person_id ?? 0) === $candidatePersonId
-                && (int) ($nominator->user_id ?? 0) === (int) $actor->getAuthIdentifier()
                 && (int) ($person->user_id ?? 0) === (int) $actor->getAuthIdentifier();
             $physicalFormFileId = isset($form['physical_form_file_id']) ? (int) $form['physical_form_file_id'] : null;
-            if (!$selfNomination && (!$physicalFormFileId || $physicalFormFileId < 1)) {
+            if (!$shareholderDirectSubmission && (!$physicalFormFileId || $physicalFormFileId < 1)) {
                 throw ValidationException::withMessages([
                     'physical_form_file_id' => 'A completed physical nomination form must be uploaded when an authorized user or committee member nominates on behalf of a shareholder.',
                 ]);
             }
-            if (!$selfNomination && (
+            if (!$shareholderDirectSubmission && (
                 trim((string) ($form['candidate_signature'] ?? '')) === ''
                 || empty($form['candidate_signed_date'])
                 || trim((string) ($form['nominator_signature'] ?? '')) === ''
@@ -533,7 +534,12 @@ final class GovernanceElectionCandidateService
             $candidate = GovernanceElectionCandidate::query()->forElection($tenantId, $electionId)
                 ->whereKey((int) $submission->candidate_id)->firstOrFail();
             $this->committeeSecurity->assertMayDecide($tenantId, $electionId, (int) $candidate->person_id, $actor);
-            if (!$submission->self_nomination
+            $nominatorUserId = $submission->nominated_by_shareholder_id !== null
+                ? DB::table('shareholders')->where('tenant_id', $tenantId)
+                    ->where('id', (int) $submission->nominated_by_shareholder_id)->value('user_id')
+                : null;
+            $proxySubmission = (int) ($nominatorUserId ?? 0) !== (int) $submission->submitted_by_user_id;
+            if ($proxySubmission
                 && !DB::table('governance_election_candidate_evidence')
                     ->where('tenant_id', $tenantId)->where('election_id', $electionId)
                     ->where('candidate_id', (int) $submission->candidate_id)
