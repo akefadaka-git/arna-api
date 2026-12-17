@@ -648,6 +648,17 @@ final class AuthorizationService
             ->where(function ($q): void {
                 $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now());
             })
+            ->where(function ($q): void {
+                $now = now()->toIso8601String();
+                $q->where('ura.scope_type', '!=', 'committee')
+                    ->orWhere(function ($mandate) use ($now): void {
+                        $mandate->whereNotNull('ura.mandate->authority')
+                            ->whereNotNull('ura.mandate->starts_at')
+                            ->where('ura.mandate->starts_at', '<=', $now)
+                            ->whereNotNull('ura.mandate->ends_at')
+                            ->where('ura.mandate->ends_at', '>', $now);
+                    });
+            })
             ->where(function ($scope): void {
                 $scope->where(fn ($q) => $q->where('ura.scope_type', 'platform')->whereNull('ura.tenant_id')->whereNull('ura.application_id'))
                     ->orWhere(fn ($q) => $q->where('ura.scope_type', 'tenant')->whereNotNull('ura.tenant_id'))
