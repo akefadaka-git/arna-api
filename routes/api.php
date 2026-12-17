@@ -1118,6 +1118,8 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
     ->group(static function (): void {
         $controller = \App\Http\Controllers\Admin\AccessControlManagementController::class;
 
+        Route::patch('/applications/{applicationId}', [$controller, 'updateApplication'])
+            ->whereNumber('applicationId')->middleware('auth.permission:platform.applications.manage')->name('applications.update');
         Route::get('/permissions', [$controller, 'permissions'])
             ->middleware('auth.permission:platform.applications.read')->name('permissions.index');
         Route::post('/permissions', [$controller, 'createPermission'])
