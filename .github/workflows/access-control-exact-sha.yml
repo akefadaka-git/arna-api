@@ -8,6 +8,8 @@ on:
       - app/Http/Controllers/Admin/AccessControlManagementController.php
       - app/Http/Controllers/ApplicationController.php
       - arna_core/src/Authorization/**
+      - arna_core/src/Auth/Models/User.php
+      - arna_core/src/Domains/People/Services/PersonIdentityService.php
       - arna_core/src/Authorization/Services/DataScopePolicyResolver.php
       - database/migrations/*access_control*
       - database/seeders/Data/PermissionCatalogue.php
@@ -84,6 +86,8 @@ jobs:
           set -euo pipefail
           php -l app/Http/Controllers/Admin/AccessControlManagementController.php
           php -l app/Http/Controllers/ApplicationController.php
+          php -l arna_core/src/Auth/Models/User.php
+          php -l arna_core/src/Domains/People/Services/PersonIdentityService.php
           php -l arna_core/src/Authorization/Policies/AccessControlPolicy.php
           php -l arna_core/src/Authorization/Services/AuthorizationService.php
           php -l arna_core/src/Authorization/Services/EffectivePermissionResolver.php
