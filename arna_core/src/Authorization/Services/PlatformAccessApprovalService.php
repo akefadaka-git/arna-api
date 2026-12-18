@@ -227,6 +227,11 @@ final class PlatformAccessApprovalService
             $this->audit($assignment->tenant_id, (int) $approver->id, 'platform.access.approved',
                 $assignment->subject_type, (int) $assignment->subject_id, (int) $assignment->application_id,
                 'Independent second-person approval', $challengeUuid, ['status' => 'active']);
+            TenantAccessAssignmentChanged::dispatch(
+                $assignment->tenant_id === null ? (int) $challenge->trust_tenant_id : (int) $assignment->tenant_id,
+                $assignment->subject_type,
+                (int) $assignment->subject_id,
+            );
             return $assignment->fresh();
         });
     }
@@ -272,6 +277,10 @@ final class PlatformAccessApprovalService
         };
         if (!$valid) {
             throw ValidationException::withMessages(['subject_id' => 'The target subject is invalid or outside the selected tenant.']);
+        }
+        if ($type === PlatformAccessAssignment::SUBJECT_USER && $tenantId !== null
+            && !DB::table('tenant_memberships')->where('tenant_id', $tenantId)->where('user_id', $id)->where('status', 'active')->exists()) {
+            throw ValidationException::withMessages(['subject_id' => 'A tenant-scoped user assignment requires active membership in that tenant.']);
         }
         if ($tenantId !== null && !DB::table('tenants')->where('id', $tenantId)->where('is_active', true)->exists()) {
             throw ValidationException::withMessages(['tenant_id' => 'The target tenant is unavailable.']);
