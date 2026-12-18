@@ -82,7 +82,7 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         $assignment = PlatformAccessAssignment::query()->findOrFail($challenge['assignment_id']);
         self::assertSame(PlatformAccessAssignment::STATUS_PENDING, $assignment->status);
         self::assertFalse($assignment->isEffective());
-        $authorization = app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class);
+        $authorization = app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class);
         $applicationSlug = (string) DB::table('platform_applications')->where('id', $this->applicationId)->value('slug');
         self::assertFalse($authorization->canAccessApplication($applicationSlug, $this->recipient));
 
