@@ -28,7 +28,7 @@ final class PlatformAccessAssignmentTest extends BaseTestCase
         self::assertFalse($assignment->isEffective());
     }
 
-    public function test_active_platform_access_requires_approver_and_challenge_reference(): void
+    public function test_active_metadata_without_a_consumed_signed_challenge_is_not_effective(): void
     {
         $assignment = new PlatformAccessAssignment([
             'status' => PlatformAccessAssignment::STATUS_ACTIVE,
@@ -36,7 +36,7 @@ final class PlatformAccessAssignmentTest extends BaseTestCase
             'approval_reference' => 'owner-challenge:one-use:abc123',
         ]);
 
-        self::assertTrue($assignment->isEffective());
+        self::assertFalse($assignment->isEffective());
     }
 
     public function test_revoked_and_out_of_window_platform_access_is_not_effective(): void
