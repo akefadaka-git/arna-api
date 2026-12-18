@@ -61,7 +61,7 @@ final class AuthorizationService
      *
      * @var int
      */
-    private const REGISTRY_DURATION = 600;
+    private const USER_CACHE_VERSION_DURATION = 86400;
 
     /**
      * The cache repository instance.
@@ -170,26 +170,18 @@ final class AuthorizationService
             ? $this->resolveApplicationId($applicationSlug)
             : $this->resolvePermissionApplicationId($permissionSlug);
 
-        // Build the fully-qualified cache key for this specific check.
-        // Every dimension of the check appears in the key, so different
-        // contexts (same user, different tenant) never collide.
+        // A monotonically increasing per-user generation makes old cache
+        // entries unreachable after invalidation. Unlike a read/modify/write
+        // key registry, increment is atomic on supported Laravel cache stores.
+        $cacheVersion = $this->userCacheVersion($user);
         $cacheKey = sprintf(
-            'auth:permission:%d:%s:%s:%s',
+            'auth:permission:%d:v%d:%s:%s:%s',
             $user->id,
+            $cacheVersion,
             $permissionSlug,
             $tenantId ?: 'null',
             $applicationId ?: 'null'
         );
-
-        // Register the key BEFORE the remember() call. Two reasons:
-        //   1. If the closure throws (e.g. DB error), the key was still
-        //      tracked, so an invalidation later will still attempt to
-        //      remove it — harmless if it never got written.
-        //   2. The registry is consulted by addUserCacheKey() to decide
-        //      whether a write is needed; registering first means the very
-        //      first check on a cold cache performs one write, subsequent
-        //      checks on the same key perform zero writes.
-        $this->addUserCacheKey($user, $cacheKey);
 
         return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
             $user,
@@ -906,14 +898,9 @@ final class AuthorizationService
      */
     public function clearUserCache(User $user): void
     {
-        $registryKey = $this->registryKeyFor($user);
-        $keys        = $this->getUserCacheKeys($user);
-
-        if (!empty($keys)) {
-            $this->cache->deleteMultiple($keys);
-        }
-
-        $this->cache->forget($registryKey);
+        $versionKey = $this->versionKeyFor($user);
+        $this->cache->add($versionKey, 1, self::USER_CACHE_VERSION_DURATION);
+        $this->cache->increment($versionKey);
     }
 
     /**
@@ -1198,81 +1185,24 @@ final class AuthorizationService
         });
     }
 
-    /**
-     * Build the cache key of the per-user invalidation registry.
-     *
-     * Format: `auth:user_keys:{userId}`. One registry per user.
-     *
-     * @param User $user
-     *
-     * @return string
-     */
-    private function registryKeyFor(User $user): string
+    /** Return the cache generation key for one user. */
+    private function versionKeyFor(User $user): string
     {
-        return sprintf('auth:user_keys:%d', $user->id);
+        return sprintf('auth:user_version:%d', $user->id);
     }
 
     /**
-     * Read the registry of cache keys belonging to a user.
+     * Initialize and read the user's cache generation.
      *
-     * Returns an empty array if the registry does not exist (i.e. this user
-     * has never had a permission check performed against them, or their
-     * registry has already been cleared).
-     *
-     * The registry key itself is NOT included in the returned array. This is
-     * a deliberate difference from the pre-A5 version of this method, which
-     * appended the registry key into the list of keys to delete. Including
-     * it was harmless but blurred the separation of concerns between
-     * "these are the tracked keys" and "this is the registry"; the new
-     * version keeps them distinct and lets `clearUserCache()` explicitly
-     * forget the registry after deleting the tracked keys.
-     *
-     * @param User $user
-     *
-     * @return array<int, string>
+     * The generation key outlives permission entries. An in-flight request
+     * that writes under an older generation after invalidation cannot make
+     * that value visible to later authorization checks.
      */
-    private function getUserCacheKeys(User $user): array
+    private function userCacheVersion(User $user): int
     {
-        $keys = $this->cache->get($this->registryKeyFor($user), []);
+        $versionKey = $this->versionKeyFor($user);
+        $this->cache->add($versionKey, 1, self::USER_CACHE_VERSION_DURATION);
 
-        return is_array($keys) ? array_values($keys) : [];
-    }
-
-    /**
-     * Register a cache key in the user's invalidation registry.
-     *
-     * Idempotent: if the key is already present in the registry, nothing is
-     * written. This keeps the hot path cheap — a repeated `hasPermission()`
-     * call for the same (user, permission, tenant, application) tuple does
-     * exactly one cache read (for the registry) and one cache read (for the
-     * boolean result), and zero writes.
-     *
-     * If the registry does not yet exist, it is created with a single-entry
-     * list. If it exists but is not an array (possible if something else
-     * wrote to the same key), it is overwritten with a fresh array — this
-     * is defensive against cache-key collisions but should never trigger
-     * given the `auth:` namespace prefix.
-     *
-     * TTL is REGISTRY_DURATION (longer than CACHE_DURATION) so the registry
-     * always outlives the keys it tracks.
-     *
-     * @param User   $user
-     * @param string $cacheKey
-     *
-     * @return void
-     */
-    private function addUserCacheKey(User $user, string $cacheKey): void
-    {
-        $registryKey = $this->registryKeyFor($user);
-        $keys        = $this->cache->get($registryKey, []);
-
-        if (!is_array($keys)) {
-            $keys = [];
-        }
-
-        if (!in_array($cacheKey, $keys, true)) {
-            $keys[] = $cacheKey;
-            $this->cache->put($registryKey, array_values($keys), self::REGISTRY_DURATION);
-        }
+        return (int) $this->cache->get($versionKey, 1);
     }
 }
