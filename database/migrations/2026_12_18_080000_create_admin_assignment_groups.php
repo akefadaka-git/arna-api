@@ -132,6 +132,7 @@ return new class extends Migration
             $table->foreignId('granted_by')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('approved_by')->nullable()->constrained('users')->nullOnDelete();
             $table->string('approval_reference', 128)->nullable();
+            $table->dateTime('owner_signature_verified_at')->nullable();
             $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
             $table->string('status', 16)->default('pending');
             $table->text('reason');
