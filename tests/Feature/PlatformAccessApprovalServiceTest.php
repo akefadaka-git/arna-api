@@ -22,6 +22,7 @@ final class PlatformAccessApprovalServiceTest extends TestCase
     private User $requester;
     private User $owner;
     private User $approver;
+    private User $recipient;
     private int $trustTenantId;
     private int $applicationId;
     private string $keyId = 'platform-owner-approval-test-key';
@@ -35,6 +36,7 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         $this->requester = User::factory()->create(['is_active' => true]);
         $this->owner = User::factory()->create(['is_active' => true]);
         $this->approver = User::factory()->create(['is_active' => true]);
+        $this->recipient = User::factory()->create(['is_active' => true]);
 
         $this->grantPlatformPermission($this->requester, 'platform.access.assignments.request');
         $this->grantPlatformPermission($this->owner, 'platform.access.assignments.owner_sign');
@@ -73,13 +75,15 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         $service = app(PlatformAccessApprovalService::class);
         $challenge = $service->request(
             $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
-            PlatformAccessAssignment::SUBJECT_USER, (int) $this->approver->id, null,
+            PlatformAccessAssignment::SUBJECT_USER, (int) $this->recipient->id, null,
             $this->applicationId, 'Grant Admin Console application access'
         );
 
         $assignment = PlatformAccessAssignment::query()->findOrFail($challenge['assignment_id']);
         self::assertSame(PlatformAccessAssignment::STATUS_PENDING, $assignment->status);
         self::assertFalse($assignment->isEffective());
+        $authorization = app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class);
+        self::assertFalse($authorization->canAccessApplication('admin-approval-test-'.'missing', $this->recipient));
 
         $signature = sodium_crypto_sign_detached($challenge['canonical_payload'], $this->secretKey);
         $service->recordOwnerSignature(
@@ -98,6 +102,8 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         self::assertSame($challenge['challenge_uuid'], $approved->approval_reference);
         self::assertNotNull($approved->owner_signature_verified_at);
         self::assertTrue($approved->isEffective());
+        $authorization->clearUserCache($this->recipient);
+        self::assertTrue($authorization->canAccessApplication(DB::table('platform_applications')->where('id', $this->applicationId)->value('slug'), $this->recipient));
         $this->assertDatabaseHas('platform_access_approval_challenges', [
             'challenge_uuid' => $challenge['challenge_uuid'],
             'status' => 'consumed',
