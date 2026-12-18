@@ -149,7 +149,7 @@ final class TenantAccessManagementController extends Controller
     public function roles(Request $request): JsonResponse
     {
         $filters = $request->validate(['search' => ['sometimes','string','max:160'], 'per_page' => ['sometimes','integer','min:1','max:100']]);
-        $query = Role::query()->where('scope','tenant')->where('tenant_id',$this->tenantId())->where('is_active',true)->withCount(['permissions' => fn ($q) => $q->where('permissions.scope', 'tenant')->where(fn ($scope) => $scope->whereNull('permissions.tenant_id')->orWhere('permissions.tenant_id', $this->tenantId()))]);
+        $query = Role::query()->where('scope','tenant')->where('tenant_id',$this->tenantId())->where('is_active',true)->withCount(['permissions' => fn ($q) => $q->where('permissions.scope', 'tenant')->where('permissions.is_active', true)->where(fn ($scope) => $scope->whereNull('permissions.tenant_id')->orWhere('permissions.tenant_id', $this->tenantId()))]);
         if (!empty($filters['search'])) {
             $term = '%'.addcslashes($filters['search'], '%_\\').'%';
             $query->where(fn ($q) => $q->where('name_en', 'like', $term)->orWhere('name_am', 'like', $term)->orWhere('slug', 'like', $term));
@@ -159,7 +159,7 @@ final class TenantAccessManagementController extends Controller
 
     public function showRole(int $roleId): JsonResponse
     {
-        $role = $this->tenantRole($roleId); $role->load(['permissions' => fn($q)=>$q->where('permissions.scope','tenant')->where(fn($scope)=>$scope->whereNull('permissions.tenant_id')->orWhere('permissions.tenant_id',$this->tenantId()))]);
+        $role = $this->tenantRole($roleId); $role->load(['permissions' => fn($q)=>$q->where('permissions.scope','tenant')->where('permissions.is_active',true)->where(fn($scope)=>$scope->whereNull('permissions.tenant_id')->orWhere('permissions.tenant_id',$this->tenantId()))]);
         return $this->ok($role);
     }
 
