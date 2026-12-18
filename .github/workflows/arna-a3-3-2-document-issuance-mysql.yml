@@ -93,6 +93,9 @@ jobs:
       - name: Install locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
+      - name: PHP syntax-check nomination migration rollback probe
+        run: php -l scripts/verify-governance-nomination-migration-rollback.php
+
       - name: Lint changed document PHP files
         shell: bash
         run: |
