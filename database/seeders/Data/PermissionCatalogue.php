@@ -42,6 +42,8 @@ final class PermissionCatalogue
         ['slug' => 'permission.create', 'name_am' => 'ፈቃድ መፍጠር',        'name_en' => 'Create Permission',  'category' => 'permission', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'permission.update', 'name_am' => 'ፈቃድ ማዘመን',        'name_en' => 'Update Permission',  'category' => 'permission', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'permission.delete', 'name_am' => 'ፈቃድ መሰረዝ',        'name_en' => 'Delete Permission',  'category' => 'permission', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'platform.access.read',   'name_am' => 'የመዳረሻ ቁጥጥር ማየት', 'name_en' => 'View Access Control', 'category' => 'access_control', 'scope' => 'global', 'is_system' => true],
+        ['slug' => 'platform.access.manage', 'name_am' => 'የመዳረሻ ቁጥጥር ማስተዳደር', 'name_en' => 'Manage Access Control', 'category' => 'access_control', 'scope' => 'global', 'is_system' => true],
         ['slug' => 'app.portal.access',   'name_am' => 'ፖርታል መድረስ',               'name_en' => 'Access Portal',   'category' => 'app_access', 'scope' => 'application', 'is_system' => false],
         ['slug' => 'app.hr.access',       'name_am' => 'የሰው ሀብት መድረስ',           'name_en' => 'Access HR',       'category' => 'app_access', 'scope' => 'application', 'is_system' => false],
         ['slug' => 'app.admin.access',    'name_am' => 'አስተዳደር መድረስ',              'name_en' => 'Access Admin',    'category' => 'app_access', 'scope' => 'application', 'is_system' => true],

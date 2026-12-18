@@ -15,7 +15,7 @@ name: ARNA Form 01 clean-install MySQL exact-SHA revalidation
 
 on:
   push:
-    branches: [a3/director-nomination-form-20261216]
+    branches: [a3/director-nomination-form-20261216, a5/governance-mysql-regression-remediation-20261216]
   pull_request:
     # Include active stacked implementation bases so exact-head MySQL gates run on their PRs.
     branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry]
@@ -143,7 +143,7 @@ jobs:
     timeout-minutes: 30
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_migration_test
@@ -247,6 +247,12 @@ jobs:
             echo "Composer install failed (attempt $attempt); retrying after transient package-host errors."
             sleep $((attempt * 10))
           done
+      - name: Record and enforce MySQL server version from SQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql -h 127.0.0.1 -uroot -proot -Nse "SELECT VERSION()" | tee mysql-server-version.txt
+          grep -Eq '^8\.0\.32([-.+]|$)' mysql-server-version.txt
       - name: Run centralized error diagnostics unit tests
         run: php artisan test --compact tests/Unit/ErrorDiagnosticEngineTest.php
 
@@ -735,6 +741,43 @@ jobs:
           DB_PASSWORD: root
         run: php artisan test --compact tests/Feature/ArnaBaselineSeederTest.php
 
+      - name: Generate isolated clean-install MySQL JUnit evidence
+        id: clean_install_junit
+        continue-on-error: true
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        shell: bash
+        run: |
+          set -uo pipefail
+          overall_status=0
+          run_isolated_suite() {
+            local database="$1"
+            local test_file="$2"
+            local report_file="$3"
+            echo "Preparing independent clean database: ${database}"
+            if ! mysql -h 127.0.0.1 -uroot -proot -e "DROP DATABASE IF EXISTS \`${database}\`; CREATE DATABASE \`${database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"; then
+              echo "::error::Could not create isolated database ${database}."
+              overall_status=1
+              return 0
+            fi
+            if ! DB_DATABASE="${database}" php artisan migrate --force -vvv; then
+              echo "::error::Migrations failed for isolated database ${database}."
+              overall_status=1
+              return 0
+            fi
+            if ! DB_DATABASE="${database}" vendor/bin/phpunit --log-junit "${report_file}" "${test_file}"; then
+              echo "::error::JUnit suite failed: ${test_file}"
+              overall_status=1
+            fi
+          }
+          mkdir -p storage/logs
+          run_isolated_suite arna_junit_prerequisite_test tests/Feature/DefaultSeederPrerequisiteTest.php storage/logs/clean-install-prerequisite-junit.xml
+          run_isolated_suite arna_junit_baseline_test tests/Feature/ArnaBaselineSeederTest.php storage/logs/clean-install-baseline-junit.xml
+          exit "${overall_status}"
       - name: Verify Organization tables after fresh migration and seed
         shell: bash
         run: |
@@ -956,6 +999,13 @@ jobs:
             echo "Expected SHA: ${{ steps.target.outputs.expected_sha }}"
             git rev-parse HEAD
             php --version
+            if [ -f mysql-server-version.txt ]; then
+              echo "MySQL server version (SQL SELECT VERSION()):"
+              cat mysql-server-version.txt
+            else
+              echo "MySQL server version evidence: MISSING"
+            fi
+            echo "MySQL client version:"
             mysql --version
             echo "Migration status:"
             cat migration-status.txt
@@ -969,6 +1019,9 @@ jobs:
           path: |
             clean-install-evidence.txt
             migration-status.txt
+            mysql-server-version.txt
+            storage/logs/clean-install-prerequisite-junit.xml
+            storage/logs/clean-install-baseline-junit.xml
             arna-a4-synthetic-backup.sql
             arna-a4-backup-sha256.txt
             arna-a4-source-manifest.txt
@@ -976,3 +1029,9 @@ jobs:
             arna-a4-restore-evidence.txt
           if-no-files-found: warn
           retention-days: 14
+      - name: Enforce isolated JUnit acceptance after evidence upload
+        if: ${{ steps.clean_install_junit.outcome == 'failure' }}
+        shell: bash
+        run: |
+          echo "One or more isolated first-install JUnit suites failed; evidence artifact was uploaded for inspection."
+          exit 1
