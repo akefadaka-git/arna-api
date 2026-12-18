@@ -17,6 +17,8 @@ on:
     branches: [integration/arna-unified-release-api]
     paths:
       - "app/Http/Controllers/Admin/TenantAccessManagementController.php"
+      - "arna_core/src/Tenancy/Services/TenantGroupLifecycleService.php"
+      - "tests/Feature/AdminScopedAssignmentLifecycleTest.php"
       - "app/Http/Requests/Admin/TenantAccessManagementRequest.php"
       - "routes/api.php"
       - "tests/Feature/AdminTenantAccessHttpTest.php"
