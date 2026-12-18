@@ -128,22 +128,28 @@ final class AdminScopedAssignmentLifecycleTest extends TestCase
     #[Test]
     public function assignment_and_audit_insert_roll_back_as_one_transaction(): void
     {
-        if (DB::getDriverName() === 'mysql') {
-            DB::unprepared('CREATE TRIGGER fail_access_assignment_audit BEFORE INSERT ON access_assignment_events FOR EACH ROW SIGNAL SQLSTATE \'45000\' SET MESSAGE_TEXT = \'audit sink unavailable\'');
-        } else {
-            DB::unprepared("CREATE TRIGGER fail_access_assignment_audit BEFORE INSERT ON access_assignment_events BEGIN SELECT RAISE(ABORT, 'audit sink unavailable'); END");
-        }
+        $rejectAuditWrites = true;
+        DB::connection()->beforeExecuting(function (string $query) use (&$rejectAuditWrites): void {
+            $normalized = strtolower(ltrim($query));
+            if ($rejectAuditWrites
+                && str_starts_with($normalized, 'insert')
+                && str_contains($normalized, 'access_assignment_events')) {
+                throw new \\RuntimeException('audit sink unavailable');
+            }
+        });
+
         try {
             $this->lifecycle->createGroup($this->tenantA, $this->actorA, [
                 'name' => 'Must Roll Back', 'slug' => 'must-roll-back',
             ]);
             $this->fail('The audit failure must abort the group mutation.');
-        } catch (QueryException) {
+        } catch (\\RuntimeException $exception) {
+            self::assertSame('audit sink unavailable', $exception->getMessage());
             $this->assertDatabaseMissing('tenant_groups', [
                 'tenant_id' => $this->tenantA->id, 'slug' => 'must-roll-back',
             ]);
         } finally {
-            DB::unprepared('DROP TRIGGER IF EXISTS fail_access_assignment_audit');
+            $rejectAuditWrites = false;
         }
     }
 
