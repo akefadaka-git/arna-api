@@ -37,6 +37,7 @@ final class TenantGroupLifecycleService
             'updated_by' => $actor->id,
         ]));
 
+        $this->recordAudit((int) $tenant->id, (int) $actor->id, 'group.created', 'group', (int) $group->id, 'tenant', (int) $tenant->id, 'Created tenant group', $group->only(['name', 'slug', 'is_active']));
         TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'group', (int) $group->id);
 
         return $group;
@@ -74,6 +75,7 @@ final class TenantGroupLifecycleService
             return $membership;
         });
 
+        $this->recordAudit((int) $tenant->id, (int) $actor->id, 'group.member.added', 'user', (int) $user->id, 'group', (int) $group->id, 'Added tenant group member', $membership->only(['status', 'joined_at']));
         TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'user', (int) $user->id);
 
         return $membership;
@@ -104,6 +106,7 @@ final class TenantGroupLifecycleService
             ])->save();
         });
 
+        $this->recordAudit((int) $tenant->id, (int) $actor->id, 'group.member.revoked', 'user', (int) $user->id, 'group', (int) $group->id, trim($reason), ['status' => 'revoked']);
         TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'user', (int) $user->id);
     }
 
@@ -142,6 +145,8 @@ final class TenantGroupLifecycleService
             ])
         );
 
+        $this->recordAudit((int) $tenant->id, (int) $actor->id, 'group.role.assigned', 'group', (int) $group->id, 'role', (int) $role->id, trim($reason), $assignment->only(['status', 'starts_at', 'ends_at']));
+        $this->recordAudit((int) $tenant->id, (int) $actor->id, 'group.permission.granted', 'group', (int) $group->id, 'permission', (int) $permission->id, trim($reason), $assignment->only(['scope_type', 'scope_id']));
         TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'group', (int) $group->id);
 
         return $assignment;
@@ -188,6 +193,8 @@ final class TenantGroupLifecycleService
             ])
         );
 
+        $this->recordAudit((int) $tenant->id, (int) $actor->id, 'user.permission.granted', 'user', (int) $subject->id, 'permission', (int) $permission->id, trim($reason), $assignment->only(['scope_type', 'scope_id']));
+        $this->recordAudit((int) $tenant->id, (int) $actor->id, 'user.role.assigned', 'user', (int) $subject->id, 'role', (int) $role->id, trim($reason), $assignment->only(['status']));
         TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'user', (int) $subject->id);
 
         return $assignment;
@@ -249,6 +256,8 @@ final class TenantGroupLifecycleService
             'reason' => trim($reason),
         ]));
 
+        $this->recordAudit((int) $tenant->id, (int) $actor->id, 'tenant.role.policy.assigned', 'tenant', (int) $tenant->id, 'role', (int) $role->id, trim($reason), $assignment->only(['status']));
+        $this->recordAudit((int) $tenant->id, (int) $actor->id, 'tenant.permission.policy.assigned', 'tenant', (int) $tenant->id, 'permission', (int) $permission->id, trim($reason), $assignment->only(['status']));
         TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'tenant', (int) $tenant->id);
 
         return $assignment;
@@ -318,6 +327,32 @@ final class TenantGroupLifecycleService
                 'permission_id' => 'Only active tenant-scoped permissions and valid scopes may be assigned by a tenant administrator.',
             ]);
         }
+    }
+
+    private function recordAudit(
+        int $tenantId,
+        int $actorId,
+        string $action,
+        string $subjectType,
+        int $subjectId,
+        string $targetType,
+        int $targetId,
+        string $reason,
+        array $afterState,
+    ): void {
+        DB::table('access_assignment_events')->insert([
+            'tenant_id' => $tenantId,
+            'actor_id' => $actorId,
+            'action' => $action,
+            'subject_type' => $subjectType,
+            'subject_id' => $subjectId,
+            'target_type' => $targetType,
+            'target_id' => $targetId,
+            'request_id' => request()->headers->get('X-Request-ID'),
+            'reason' => $reason,
+            'after_state' => json_encode($afterState, JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+        ]);
     }
 
     private function tenantForGroup(TenantGroup $group): Tenant
