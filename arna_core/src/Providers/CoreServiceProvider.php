@@ -271,6 +271,12 @@ final class CoreServiceProvider extends ServiceProvider
             InvalidateAuthorizationCacheListener::class
         );
 
+        // Assignment changes are emitted only after their transaction commits.
+        Event::listen(
+            TenantAccessAssignmentChanged::class,
+            InvalidateTenantAccessAssignmentCache::class
+        );
+
         // ---------------------------------------------------------------------
         // Authentication audit trail (Phase 1 Amendment A9)
         // ---------------------------------------------------------------------
