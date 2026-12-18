@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Tenancy\Events\TenantAccessAssignmentChanged;
 
 final class TenantGroup extends Model
 {
@@ -21,6 +22,17 @@ final class TenantGroup extends Model
     ];
 
     protected $casts = ['is_active' => 'boolean'];
+
+    protected static function booted(): void
+    {
+        static::deleted(function (self $group): void {
+            TenantAccessAssignmentChanged::dispatch(
+                (int) $group->tenant_id,
+                'group',
+                (int) $group->id,
+            );
+        });
+    }
 
     public function tenant(): BelongsTo
     {
