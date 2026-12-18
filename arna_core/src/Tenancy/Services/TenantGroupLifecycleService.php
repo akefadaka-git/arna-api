@@ -122,7 +122,8 @@ final class TenantGroupLifecycleService
         $this->authorizeTenantMutation($tenant, $actor);
 
         if (!$group->is_active || !$role->is_active || $role->scope !== 'tenant'
-            || (int) $role->tenant_id !== (int) $tenant->id) {
+            || (int) $role->tenant_id !== (int) $tenant->id
+            || $role->permissions()->where('scope', '!=', 'tenant')->exists()) {
             throw ValidationException::withMessages([
                 'role_id' => 'Only active roles owned by the same tenant can be assigned to a tenant group.',
             ]);
@@ -163,20 +164,9 @@ final class TenantGroupLifecycleService
     ): ScopedPermissionAssignment {
         $this->authorizeTenantMutation($tenant, $actor, self::MANAGE_OVERRIDES);
 
-        if ($permission->scope !== 'tenant'
-            || ($permission->tenant_id !== null && (int) $permission->tenant_id !== (int) $tenant->id)) {
-            throw ValidationException::withMessages([
-                'permission_id' => 'Tenant administrators may grant only tenant-scoped permissions within this tenant.',
-            ]);
-        }
+        $this->assertTenantPermission($tenant, $permission, $scopeType, $scopeId);
 
-        if (!in_array($scopeType, ['tenant', 'resource'], true)
-            || ($scopeType === 'tenant' && $scopeId !== (int) $tenant->id)
-            || ($scopeType === 'resource' && $scopeId === null)) {
-            throw ValidationException::withMessages(['scope' => 'The requested permission scope is invalid.']);
-        }
-
-        if (!$subject->memberships()->where('tenant_id', $tenant->id)->where('status', 'active')->exists()) {
+        if (!$subject->is_active || !$subject->memberships()->where('tenant_id', $tenant->id)->where('status', 'active')->exists()) {
             throw ValidationException::withMessages(['user_id' => 'The target user is not an active tenant member.']);
         }
 
@@ -212,7 +202,8 @@ final class TenantGroupLifecycleService
         if (!$subject->is_active
             || !$subject->memberships()->where('tenant_id', $tenant->id)->where('status', 'active')->exists()
             || !$role->is_active || $role->scope !== 'tenant'
-            || (int) $role->tenant_id !== (int) $tenant->id) {
+            || (int) $role->tenant_id !== (int) $tenant->id
+            || $role->permissions()->where('scope', '!=', 'tenant')->exists()) {
             throw ValidationException::withMessages([
                 'role_id' => 'The user and role must both belong to this active tenant.',
             ]);
