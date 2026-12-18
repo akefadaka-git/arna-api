@@ -70,6 +70,42 @@ final class PlatformAccessApprovalServiceTest extends TestCase
     }
 
     #[Test]
+    public function tenant_scoped_assignment_rejects_owner_trust_from_another_tenant(): void
+    {
+        $targetTenant = \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant::factory()->create(['is_active' => true]);
+        DB::table('tenant_memberships')->insert([
+            'tenant_id' => $targetTenant->id,
+            'user_id' => $this->recipient->id,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        try {
+            app(PlatformAccessApprovalService::class)->request(
+                $this->requester,
+                $this->trustTenantId,
+                (int) $this->owner->id,
+                $this->keyId,
+                PlatformAccessAssignment::SUBJECT_USER,
+                (int) $this->recipient->id,
+                (int) $targetTenant->id,
+                $this->applicationId,
+                'Attempt cross-tenant Owner trust',
+            );
+            self::fail('A tenant-scoped grant must not use Owner trust from another tenant.');
+        } catch (\\Illuminate\\Auth\\Access\\AuthorizationException $exception) {
+            self::assertStringContainsString('target tenant', $exception->getMessage());
+            $this->assertDatabaseMissing('platform_access_assignments', [
+                'tenant_id' => $targetTenant->id,
+                'subject_type' => PlatformAccessAssignment::SUBJECT_USER,
+                'subject_id' => $this->recipient->id,
+                'application_id' => $this->applicationId,
+            ]);
+        }
+    }
+
+    #[Test]
     public function platform_access_requires_owner_signature_then_a_distinct_second_approver(): void
     {
         $service = app(PlatformAccessApprovalService::class);
