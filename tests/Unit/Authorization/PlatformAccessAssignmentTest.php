@@ -6,9 +6,9 @@ namespace Tests\Unit\Authorization;
 
 use Carbon\Carbon;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformAccessAssignment;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase as BaseTestCase;
 
-final class PlatformAccessAssignmentTest extends TestCase
+final class PlatformAccessAssignmentTest extends BaseTestCase
 {
     protected function tearDown(): void
     {
