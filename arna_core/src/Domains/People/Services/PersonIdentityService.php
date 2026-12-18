@@ -589,7 +589,8 @@ final class PersonIdentityService
             ->exists();
 
         $viaRole = $actor->roles()
-            ->whereNull('tenant_id')
+            ->whereNull('roles.tenant_id')
+            ->whereNull('user_has_roles.tenant_id')
             ->whereHas('permissions', function ($query): void {
                 $query->where('slug', 'people.account-link.manage')
                     ->where('scope', 'global')                    ->where('is_active', true);
