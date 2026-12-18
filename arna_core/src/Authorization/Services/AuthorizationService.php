@@ -657,7 +657,7 @@ final class AuthorizationService
             return false;
         }
 
-        $roleIds = $this->effectiveRoleIdsForUser($user, $tenantId);
+        $roleIds = $this->effectiveRoleIdsForUser($user, $tenantId, $applicationId);
         if ($roleIds === []) {
             return false;
         }
