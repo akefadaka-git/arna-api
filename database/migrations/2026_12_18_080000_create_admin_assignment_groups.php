@@ -21,6 +21,7 @@ return new class extends Migration
             $table->unsignedBigInteger('target_id')->nullable();
             $table->string('approval_reference', 128)->nullable();
             $table->dateTime('owner_signature_verified_at')->nullable();
+            $table->dateTime('owner_signature_verified_at')->nullable();
             $table->string('request_id', 128)->nullable();
             $table->text('reason')->nullable();
             $table->json('before_state')->nullable();
@@ -168,6 +169,14 @@ return new class extends Migration
             $table->index(['owner_signer_id', 'status'], 'paac_owner_status_ix');
         });
 
+        if (DB::getDriverName() === 'mysql') {
+            DB::unprepared("CREATE TRIGGER access_assignment_events_no_update BEFORE UPDATE ON access_assignment_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Access assignment audit events are append-only'");
+            DB::unprepared("CREATE TRIGGER access_assignment_events_no_delete BEFORE DELETE ON access_assignment_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Access assignment audit events are append-only'");
+        } elseif (DB::getDriverName() === 'sqlite') {
+            DB::unprepared("CREATE TRIGGER access_assignment_events_no_update BEFORE UPDATE ON access_assignment_events BEGIN SELECT RAISE(ABORT, 'Access assignment audit events are append-only'); END");
+            DB::unprepared("CREATE TRIGGER access_assignment_events_no_delete BEFORE DELETE ON access_assignment_events BEGIN SELECT RAISE(ABORT, 'Access assignment audit events are append-only'); END");
+        }
+
         Schema::create('tenant_policy_assignments', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
@@ -189,6 +198,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (DB::getDriverName() === 'mysql' || DB::getDriverName() === 'sqlite') {
+            DB::unprepared('DROP TRIGGER IF EXISTS access_assignment_events_no_update');
+            DB::unprepared('DROP TRIGGER IF EXISTS access_assignment_events_no_delete');
+        }
         Schema::dropIfExists('platform_access_approval_challenges');
         Schema::dropIfExists('tenant_policy_assignments');
         Schema::dropIfExists('platform_access_assignments');
