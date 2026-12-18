@@ -46,6 +46,7 @@ final class PlatformAccessApprovalService
             throw new AuthorizationException('An active requester and a separate Owner signer are required.');
         }
         $this->assertSubject($subjectType, $subjectId, $tenantId, $applicationId);
+        $this->assertTrustTenantForTarget($trustTenantId, $tenantId);
         $application = DB::table('platform_applications')->where('id', $applicationId)->where('is_active', true)->first();
         if ($application === null) {
             throw ValidationException::withMessages(['application_id' => 'The target application is unavailable.']);
@@ -156,6 +157,7 @@ final class PlatformAccessApprovalService
                 (string) DB::table('document_signing_keys')->where('id', $challenge->signing_key_id)->value('key_id')
             );
             $assignment = PlatformAccessAssignment::query()->whereKey($challenge->assignment_id)->firstOrFail();
+            $this->assertTrustTenantForTarget((int) $challenge->trust_tenant_id, $assignment->tenant_id === null ? null : (int) $assignment->tenant_id);
             if ($assignment->status !== PlatformAccessAssignment::STATUS_PENDING) {
                 throw new AuthorizationException('The platform access request is no longer pending.');
             }
@@ -224,6 +226,7 @@ final class PlatformAccessApprovalService
             }
 
             $assignment = PlatformAccessAssignment::query()->whereKey($challenge->assignment_id)->lockForUpdate()->firstOrFail();
+            $this->assertTrustTenantForTarget((int) $challenge->trust_tenant_id, $assignment->tenant_id === null ? null : (int) $assignment->tenant_id);
             if ($assignment->status !== PlatformAccessAssignment::STATUS_PENDING) {
                 throw new AuthorizationException('The platform access request is no longer pending.');
             }
@@ -339,6 +342,17 @@ final class PlatformAccessApprovalService
             throw new AuthorizationException('The signing key trust record is not backed by an active Owner authority.');
         }
         return $key;
+    }
+
+    /**
+     * Tenant-scoped grants must be signed with a key trusted in that same tenant.
+     * Platform-wide grants retain their separately governed platform signing trust.
+     */
+    private function assertTrustTenantForTarget(int $trustTenantId, ?int $targetTenantId): void
+    {
+        if ($targetTenantId !== null && $trustTenantId !== $targetTenantId) {
+            throw new AuthorizationException('The Owner signing key must be trusted in the target tenant.');
+        }
     }
 
     private function assertSubject(string $type, int $id, ?int $tenantId, int $applicationId): void
