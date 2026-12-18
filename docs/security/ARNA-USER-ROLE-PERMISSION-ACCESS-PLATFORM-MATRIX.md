@@ -130,3 +130,65 @@ There is no generic `employee` or separate `cfo` role in the current role catalo
 - [ ] Complete workflow logs, JUnit, skipped-test inventory and artifacts are inspected.
 
 **No production migration, seeding, merge to main or deployment is authorized by this document.**
+
+
+## 9. Admin Console assignment and delegation contract
+
+The Admin Console at `admin.maalearna.com.et` is the supported management surface for identity, tenant membership, groups, roles, permissions and application access. The API is authoritative. No administrator may edit authorization by direct database access or by changing frontend state.
+
+### Assignment targets and supported operations
+
+| Target | Roles | Platform/application access | Individual permissions | Required scope |
+|---|---|---|---|---|
+| One user | Assign/revoke scoped role memberships | Grant/revoke scoped application access | Grant/revoke explicitly scoped direct permission assignment | User must be an active member of the target tenant for tenant-scoped changes |
+| Group | Assign/revoke roles to the tenant group; members inherit while active | Assign platform access through scoped group policy | Assign scoped permission bundle to the group | Group and all memberships are tenant-bound |
+| Role | Define role's permission set and application-entry grants | Configure app/platform grants on the role | Add/remove permission catalogue entries | Tenant roles only for tenant admins; system/platform roles are owner-controlled |
+| Tenant | Assign tenant default role bundles and tenant-wide scoped access policy to active members | Enable/disable tenant-available platforms, subject to global platform readiness | Apply tenant-scoped permission bundles through tenant policy/managed role assignment | Only that tenant; no global/system permissions or cross-tenant effects |
+
+The interface must support both one-target and bulk assignment with a preview of affected users, effective grants, scope and expiry before confirmation. Tenant-level assignments apply only to active tenant members; suspended/revoked memberships do not gain access. Removing a tenant default or group assignment must recalculate effective access without deleting a user's independent valid assignment.
+
+### Effective access and precedence
+
+Effective access is the union of valid grants from (a) active role memberships, (b) active group-to-role/permission assignments, (c) tenant default role/policy assignments, and (d) explicit scoped user assignments, intersected with active account, tenant membership, platform readiness, role status, time validity and resource ownership/audience policies. A deny, suspended membership, revoked assignment, expired grant, inactive role, unavailable platform or failed policy check blocks access. No grant at one layer bypasses another layer's checks.
+
+Direct permission grants to users/groups/tenants must use a first-class assignment record carrying subject type/id, tenant, permission, scope, grantor, reason, validity window and revocation metadata. Do not use an unscoped legacy user-permission pivot for tenant grants. If this scoped assignment primitive is not implemented and tested, the UI must not expose direct permission assignment; offer role/bundle assignment instead and clearly show its inherited source.
+
+### Administration and privilege ceiling
+
+- Tenant administrators may manage only their tenant's users, groups, tenant roles, tenant permissions and tenant-available applications.
+- They cannot create, modify, assign or revoke platform/global/system roles, system permissions, cross-tenant memberships, or platform readiness.
+- An actor may grant only permissions and roles within their own delegable grant ceiling. A role assignment is rejected if any permission in the role exceeds that ceiling.
+- Tenant-wide assignment, bulk high-impact changes, role permission expansion, platform access changes, and privileged role changes require the established one-use, replay-resistant Owner-signed approval challenge binding actor, tenant, target set, action, exact role/permission set, reason and expiry; two-person approval applies where required by the security policy.
+- A challenge is single-use and target-bound. Any change to the target, grant set, reason, tenant or expiry invalidates it. No client-supplied tenant identifier may widen the authenticated tenant context.
+- Every create/update/assign/revoke/expire/bulk operation is atomic and emits immutable audit and security events with before/after effective grants, actor, approver, tenant, target, reason and correlation ID. Cache invalidation is synchronous or otherwise guaranteed before the mutation is reported successful.
+
+### Group and tenant lifecycle
+
+- Groups are first-class tenant-scoped resources with name, description, status, owner, membership and audit history. A user may belong to multiple groups within a tenant; cross-tenant group membership is forbidden.
+- Group membership changes are audited and immediately recalculate inherited authorization.
+- Tenant-wide role bundles are policy assignments, not an unrestricted permanent grant to every future or external identity. They apply to active memberships according to the policy's effective dates and eligibility conditions.
+- The Admin Console must show assignment provenance: direct user, group, role, tenant policy, and inherited permission path. It must show why access is granted or denied and provide a safe revocation path.
+- Deleting a role, group or permission referenced by active assignments is blocked or handled through an explicit migration/revocation workflow; no silent orphaning.
+
+### Admin Console screens and API capabilities required
+
+1. Identity directory and individual user detail: memberships, group membership, assigned roles, direct scoped grants, effective access, expiry and audit history.
+2. Group directory and group detail: create/update/deactivate, membership management, role/permission bundle assignment and affected-member preview.
+3. Role catalogue and role editor: role scope, platform/application entry, page/action permissions, delegation ceiling and assigned principals.
+4. Permission catalogue: read-only canonical permission definitions, scope/category/system flag and usage; system permission definitions are not tenant-editable.
+5. Platform/application registry: platform readiness, tenant availability and role/user/group access assignments, with global readiness controlled only by platform authority.
+6. Tenant administration: tenant defaults, active-member targeting, bulk impact preview, approval challenge and effective-access report.
+7. Audit and access investigation: immutable assignment history, effective permission explanation, denied decisions and export under dedicated audit permissions.
+
+### Required API operations and acceptance tests
+
+- List/search users, groups, roles, permissions, applications and tenants with server-side scope filters.
+- Create/update/deactivate groups and add/remove group members with tenant isolation.
+- Assign/revoke roles and scoped permission bundles to user, group, role and tenant targets.
+- Assign/revoke application access to user, group, role and tenant targets while respecting global readiness.
+- Preview effective access and bulk impact before mutation.
+- Enforce grant ceiling, Owner challenge, two-person approval, atomic audit/security logging, cache invalidation and expiry/revocation.
+- Test allow and deny paths for all four target types, mixed-tenant IDs, suspended/revoked members, nested or overlapping group/role grants, privilege escalation, stale cache, replayed/expired challenge, system permissions, Board exclusions, shareholder boundaries and unavailable platform entries.
+- Frontend tests must prove the Admin Console hides unavailable actions but backend tests must independently prove that forged requests are denied.
+
+**Current implementation status:** the historical Admin foundation candidate provides tenant identity/membership, tenant roles, role permission editing and per-user tenant-role assignment. It does not yet demonstrate first-class groups, group assignment, tenant-wide policy assignment, scoped direct user/group/tenant permission grants, or complete platform-access assignment workflows. These are required implementation gaps, not assumed capabilities.
