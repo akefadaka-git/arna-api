@@ -31,6 +31,7 @@ on:
     branches:
       - main
       - a5/governance-mysql-regression-remediation-20261216
+      - integration/arna-unified-release-api
 
 permissions:
   contents: read
