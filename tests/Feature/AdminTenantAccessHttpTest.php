@@ -266,6 +266,15 @@ final class AdminTenantAccessHttpTest extends TestCase
         $role->permissions()->attach($inactivePermission->id, ['assigned_at' => now()]);
 
         $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/roles/'.$role->id)
+            ->assertOk()
+            ->assertJsonMissing(['slug' => $inactivePermission->slug]);
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/roles?search='.rawurlencode('Role With Inactive Permission'))
+            ->assertOk()
+            ->assertJsonPath('data.data.0.permissions_count', 0);
+
+        $this->withHeaders($this->tenantHeaders())
             ->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
                 'role_id' => $role->id,
                 'reason' => 'Reject inactive permission role',
