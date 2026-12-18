@@ -273,6 +273,9 @@ final class PlatformAccessApprovalService
                     ->where('role_id', $assignment->subject_id)->where('status', 'active')->whereNull('revoked_at')
                     ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
                     ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))->exists())
+                || ($assignment->tenant_id !== null && DB::table('tenant_policy_assignments')
+                    ->where('tenant_id', $assignment->tenant_id)->where('assignment_type', 'role')
+                    ->where('role_id', $assignment->subject_id)->where('status', 'active')->whereNull('revoked_at')->exists())
                 || ($assignment->tenant_id !== null && DB::table('tenant_group_role_assignments as tgra')
                     ->join('tenant_group_memberships as tgm', function ($join): void {
                         $join->on('tgm.tenant_id', '=', 'tgra.tenant_id')->on('tgm.group_id', '=', 'tgra.group_id');
