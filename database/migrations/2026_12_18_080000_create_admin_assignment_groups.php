@@ -43,6 +43,23 @@ return new class extends Migration
             $table->index(['tenant_id', 'group_id', 'status'], 'tgm_group_status_ix');
         });
 
+        Schema::create('tenant_user_role_assignments', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
+            $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
+            $table->foreignId('role_id')->constrained('roles')->restrictOnDelete();
+            $table->foreignId('assigned_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('status', 16)->default('active');
+            $table->text('reason');
+            $table->dateTime('starts_at')->nullable();
+            $table->dateTime('ends_at')->nullable();
+            $table->dateTime('revoked_at')->nullable();
+            $table->timestamps();
+            $table->index(['tenant_id', 'user_id', 'status'], 'tura_user_status_ix');
+            $table->index(['tenant_id', 'role_id', 'status'], 'tura_role_status_ix');
+        });
+
         Schema::create('tenant_group_role_assignments', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
@@ -81,6 +98,25 @@ return new class extends Migration
             $table->index(['scope_type', 'scope_id', 'application_id'], 'spa_scope_target_ix');
         });
 
+        Schema::create('platform_access_assignments', function (Blueprint $table): void {
+            $table->id();
+            $table->string('subject_type', 16);
+            $table->unsignedBigInteger('subject_id');
+            $table->unsignedBigInteger('application_id');
+            $table->foreignId('granted_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('approved_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('approval_reference', 128)->nullable();
+            $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('status', 16)->default('pending');
+            $table->text('reason');
+            $table->dateTime('starts_at')->nullable();
+            $table->dateTime('ends_at')->nullable();
+            $table->dateTime('revoked_at')->nullable();
+            $table->timestamps();
+            $table->index(['subject_type', 'subject_id', 'status'], 'paa_subject_status_ix');
+            $table->index(['application_id', 'status'], 'paa_application_status_ix');
+        });
+
         Schema::create('tenant_policy_assignments', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
@@ -103,8 +139,10 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('tenant_policy_assignments');
+        Schema::dropIfExists('platform_access_assignments');
         Schema::dropIfExists('scoped_permission_assignments');
         Schema::dropIfExists('tenant_group_role_assignments');
+        Schema::dropIfExists('tenant_user_role_assignments');
         Schema::dropIfExists('tenant_group_memberships');
         Schema::dropIfExists('tenant_groups');
     }
