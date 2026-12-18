@@ -42,9 +42,12 @@ on:
 permissions:
   contents: read
 
-# Preserve an active run. A newer candidate push can replace one pending run.
+# Isolate each tested candidate. workflow_run's github.sha is the default-branch
+# SHA, so use the triggering workflow's head_sha or distinct candidates collide.
+# Queue duplicate runs for the same candidate rather than replacing a pending run.
 concurrency:
-  group: arna-full-phpunit-${{ github.event.pull_request.head.sha || github.sha }}
+  group: arna-full-phpunit-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
+  queue: max
   cancel-in-progress: false
 
 jobs:
