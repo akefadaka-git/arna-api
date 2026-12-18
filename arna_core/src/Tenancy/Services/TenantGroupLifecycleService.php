@@ -1,0 +1,218 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaaleArna\\Arna\\Core\\Tenancy\\Services;
+
+use Illuminate\\Auth\\Access\\AuthorizationException;
+use Illuminate\\Database\\Eloquent\\ModelNotFoundException;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Validation\\ValidationException;
+use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
+use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
+use MaaleArna\\Arna\\Core\\Authorization\\Models\\Role;
+use MaaleArna\\Arna\\Core\\Authorization\\Models\\ScopedPermissionAssignment;
+use MaaleArna\\Arna\\Core\\Tenancy\\Events\\TenantAccessAssignmentChanged;
+use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
+use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantGroup;
+use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantGroupMembership;
+use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantGroupRoleAssignment;
+
+final class TenantGroupLifecycleService
+{
+    private const MANAGE_ASSIGNMENTS = 'platform.access.assignments.manage';
+    private const MANAGE_OVERRIDES = 'platform.access.overrides.manage';
+
+    public function createGroup(Tenant $tenant, User $actor, array $attributes): TenantGroup
+    {
+        $this->authorizeTenantMutation($tenant, $actor);
+
+        $group = DB::transaction(fn (): TenantGroup => TenantGroup::query()->create([
+            'tenant_id' => $tenant->id,
+            'name' => trim((string) $attributes['name']),
+            'slug' => trim((string) $attributes['slug']),
+            'description' => $attributes['description'] ?? null,
+            'is_active' => true,
+            'created_by' => $actor->id,
+            'updated_by' => $actor->id,
+        ]));
+
+        TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'group', (int) $group->id);
+
+        return $group;
+    }
+
+    public function addMember(TenantGroup $group, User $user, User $actor): TenantGroupMembership
+    {
+        $tenant = $this->tenantForGroup($group);
+        $this->authorizeTenantMutation($tenant, $actor);
+
+        if (!$group->is_active || !$user->is_active
+            || !$user->memberships()->where('tenant_id', $tenant->id)
+                ->where('status', 'active')->exists()) {
+            throw ValidationException::withMessages([
+                'user_id' => 'The user must be active and have an active membership in this tenant.',
+            ]);
+        }
+
+        $membership = DB::transaction(function () use ($group, $user, $actor, $tenant): TenantGroupMembership {
+            $membership = TenantGroupMembership::query()->lockForUpdate()->firstOrNew([
+                'tenant_id' => $tenant->id,
+                'group_id' => $group->id,
+                'user_id' => $user->id,
+            ]);
+            $membership->fill([
+                'added_by' => $actor->id,
+                'revoked_by' => null,
+                'status' => TenantGroupMembership::STATUS_ACTIVE,
+                'joined_at' => now(),
+                'revoked_at' => null,
+                'revocation_reason' => null,
+            ]);
+            $membership->save();
+
+            return $membership;
+        });
+
+        TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'user', (int) $user->id);
+
+        return $membership;
+    }
+
+    public function revokeMember(TenantGroup $group, User $user, User $actor, string $reason): void
+    {
+        $tenant = $this->tenantForGroup($group);
+        $this->authorizeTenantMutation($tenant, $actor);
+
+        DB::transaction(function () use ($group, $user, $actor, $tenant, $reason): void {
+            $membership = TenantGroupMembership::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('group_id', $group->id)
+                ->where('user_id', $user->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($membership === null || $membership->status !== TenantGroupMembership::STATUS_ACTIVE) {
+                throw (new ModelNotFoundException())->setModel(TenantGroupMembership::class);
+            }
+
+            $membership->forceFill([
+                'status' => TenantGroupMembership::STATUS_REVOKED,
+                'revoked_by' => $actor->id,
+                'revoked_at' => now(),
+                'revocation_reason' => trim($reason),
+            ])->save();
+        });
+
+        TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'user', (int) $user->id);
+    }
+
+    public function assignRoleToGroup(
+        TenantGroup $group,
+        Role $role,
+        User $actor,
+        string $reason,
+        ?\\DateTimeInterface $startsAt = null,
+        ?\\DateTimeInterface $endsAt = null,
+    ): TenantGroupRoleAssignment {
+        $tenant = $this->tenantForGroup($group);
+        $this->authorizeTenantMutation($tenant, $actor);
+
+        if (!$group->is_active || !$role->is_active || $role->scope !== 'tenant'
+            || (int) $role->tenant_id !== (int) $tenant->id) {
+            throw ValidationException::withMessages([
+                'role_id' => 'Only active roles owned by the same tenant can be assigned to a tenant group.',
+            ]);
+        }
+
+        if ($endsAt !== null && $startsAt !== null && $endsAt <= $startsAt) {
+            throw ValidationException::withMessages(['ends_at' => 'The end time must be later than the start time.']);
+        }
+
+        $assignment = DB::transaction(fn (): TenantGroupRoleAssignment =>
+            TenantGroupRoleAssignment::query()->create([
+                'tenant_id' => $tenant->id,
+                'group_id' => $group->id,
+                'role_id' => $role->id,
+                'assigned_by' => $actor->id,
+                'status' => 'active',
+                'reason' => trim($reason),
+                'starts_at' => $startsAt,
+                'ends_at' => $endsAt,
+            ])
+        );
+
+        TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'group', (int) $group->id);
+
+        return $assignment;
+    }
+
+    public function grantScopedPermissionToUser(
+        Tenant $tenant,
+        User $subject,
+        Permission $permission,
+        User $actor,
+        string $scopeType,
+        ?int $scopeId,
+        string $reason,
+    ): ScopedPermissionAssignment {
+        $this->authorizeTenantMutation($tenant, $actor, self::MANAGE_OVERRIDES);
+
+        if ($permission->scope !== 'tenant'
+            || ($permission->tenant_id !== null && (int) $permission->tenant_id !== (int) $tenant->id)) {
+            throw ValidationException::withMessages([
+                'permission_id' => 'Tenant administrators may grant only tenant-scoped permissions within this tenant.',
+            ]);
+        }
+
+        if (!in_array($scopeType, ['tenant', 'resource'], true)
+            || ($scopeType === 'tenant' && $scopeId !== (int) $tenant->id)
+            || ($scopeType === 'resource' && $scopeId === null)) {
+            throw ValidationException::withMessages(['scope' => 'The requested permission scope is invalid.']);
+        }
+
+        if (!$subject->memberships()->where('tenant_id', $tenant->id)->where('status', 'active')->exists()) {
+            throw ValidationException::withMessages(['user_id' => 'The target user is not an active tenant member.']);
+        }
+
+        $assignment = DB::transaction(fn (): ScopedPermissionAssignment =>
+            ScopedPermissionAssignment::query()->create([
+                'tenant_id' => $tenant->id,
+                'subject_type' => ScopedPermissionAssignment::SUBJECT_USER,
+                'subject_id' => $subject->id,
+                'permission_id' => $permission->id,
+                'scope_type' => $scopeType,
+                'scope_id' => $scopeId,
+                'granted_by' => $actor->id,
+                'reason' => trim($reason),
+            ])
+        );
+
+        TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'user', (int) $subject->id);
+
+        return $assignment;
+    }
+
+    private function tenantForGroup(TenantGroup $group): Tenant
+    {
+        $tenant = Tenant::query()->whereKey($group->tenant_id)->where('is_active', true)->first();
+
+        if ($tenant === null || $group->trashed()) {
+            throw (new ModelNotFoundException())->setModel(Tenant::class);
+        }
+
+        return $tenant;
+    }
+
+    private function authorizeTenantMutation(Tenant $tenant, User $actor, string $permission = self::MANAGE_ASSIGNMENTS): void
+    {
+        $isMember = $actor->is_active
+            && $tenant->is_active
+            && $actor->memberships()->where('tenant_id', $tenant->id)
+                ->where('status', 'active')->exists();
+
+        if (!$isMember || !$actor->hasPermission($permission, (int) $tenant->id)) {
+            throw new AuthorizationException('You are not authorized to manage access assignments in this tenant.');
+        }
+    }
+}
