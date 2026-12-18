@@ -190,3 +190,5 @@ jobs:
             .phpunit.cache/
           if-no-files-found: warn
           retention-days: 14
+
+# PR synchronization: base workflow resolves the acceptance target from this branch name.
