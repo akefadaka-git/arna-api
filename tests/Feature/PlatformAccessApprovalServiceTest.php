@@ -213,7 +213,7 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         try {
             $service->approve($this->approver, $challenge['challenge_uuid']);
             self::fail('Approval must reject a pending assignment that differs from the signed payload.');
-        } catch (\\Illuminate\\Auth\\Access\\AuthorizationException $exception) {
+        } catch (\Illuminate\Auth\Access\AuthorizationException $exception) {
             self::assertStringContainsString('no longer matches', $exception->getMessage());
             $this->assertDatabaseHas('platform_access_assignments', [
                 'id' => $challenge['assignment_id'], 'status' => 'pending',
@@ -229,7 +229,7 @@ final class PlatformAccessApprovalServiceTest extends TestCase
     #[Test]
     public function tenant_scoped_user_group_and_role_access_requires_current_tenant_membership(): void
     {
-        $authorization = app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class);
+        $authorization = app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class);
         $applicationSlug = (string) DB::table('platform_applications')->where('id', $this->applicationId)->value('slug');
         $this->activateRecipientMembership();
 
@@ -245,7 +245,7 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         self::assertFalse($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
 
         $this->activateRecipientMembership();
-        $group = \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantGroup::query()->create([
+        $group = \MaaleArna\Arna\Core\Tenancy\Models\TenantGroup::query()->create([
             'tenant_id' => $this->trustTenantId, 'name' => 'Approval Group',
             'slug' => 'approval-group-'.bin2hex(random_bytes(4)), 'is_active' => true,
             'created_by' => $this->requester->id,
@@ -310,7 +310,7 @@ final class PlatformAccessApprovalServiceTest extends TestCase
                 $this->applicationId, 'Attempt cross-application role grant'
             );
             self::fail('A role owned by another application must not be assigned to this application.');
-        } catch (\\Illuminate\\Validation\\ValidationException) {
+        } catch (\Illuminate\Validation\ValidationException) {
             $this->assertDatabaseMissing('platform_access_assignments', [
                 'subject_type' => 'role', 'subject_id' => $scopedRole->id, 'application_id' => $this->applicationId,
             ]);
@@ -333,7 +333,7 @@ final class PlatformAccessApprovalServiceTest extends TestCase
             $this->applicationId, 'Try to grant access to another app'
         );
         $this->signAndApprove($challenge);
-        $authorization = app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class);
+        $authorization = app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class);
         $authorization->clearUserCache($this->recipient);
         $applicationSlug = (string) DB::table('platform_applications')->where('id', $this->applicationId)->value('slug');
         self::assertFalse($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
