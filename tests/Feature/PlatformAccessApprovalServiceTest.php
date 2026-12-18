@@ -241,7 +241,6 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         $this->signAndApprove($userChallenge);
         self::assertTrue($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
         $this->revokeRecipientMembership();
-        $authorization->clearUserCache($this->recipient);
         self::assertFalse($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
         DB::table('platform_access_assignments')->where('id', $userChallenge['assignment_id'])
             ->update(['status' => 'revoked', 'revoked_at' => now()]);
@@ -289,7 +288,6 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         $this->signAndApprove($roleChallenge);
         self::assertTrue($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
         $this->revokeRecipientMembership();
-        $authorization->clearUserCache($this->recipient);
         self::assertFalse($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
     }
 
