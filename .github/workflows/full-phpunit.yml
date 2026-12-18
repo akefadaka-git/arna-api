@@ -104,6 +104,33 @@ jobs:
           test "${actual_sha}" = "${TARGET_SHA}"
           echo "tested_sha=${actual_sha}" >> "$GITHUB_OUTPUT"
 
+      # The application checkout remains pinned to TARGET_SHA. For this PR
+      # acceptance only, overlay the separately reviewed regression-test file
+      # from the PR head so a test-harness-only fix does not change app SHA.
+      - name: Check out focused test-harness revision
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: .test-harness-source
+          sparse-checkout: |
+            tests/Feature/AdminTenantAccessHttpTest.php
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Apply focused test-harness overlay
+        if: github.event_name == 'pull_request'
+        env:
+          TEST_HARNESS_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .test-harness-source/tests/Feature/AdminTenantAccessHttpTest.php tests/Feature/AdminTenantAccessHttpTest.php
+          echo "Application acceptance SHA: ${TARGET_SHA}"
+          echo "Test-harness source SHA: ${TEST_HARNESS_SHA}"
+          sha256sum tests/Feature/AdminTenantAccessHttpTest.php
+
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
