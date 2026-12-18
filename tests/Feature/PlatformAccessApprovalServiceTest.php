@@ -147,6 +147,7 @@ final class PlatformAccessApprovalServiceTest extends TestCase
     #[Test]
     public function requester_cannot_be_the_independent_second_approver(): void
     {
+        $this->grantPlatformPermission($this->requester, 'platform.access.assignments.approve');
         $service = app(PlatformAccessApprovalService::class);
         $challenge = $service->request(
             $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
