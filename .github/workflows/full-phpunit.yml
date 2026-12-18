@@ -30,6 +30,7 @@ on:
     branches:
       - main
       - a5/governance-mysql-regression-remediation-20261216
+      - feat/admin-scoped-assignment-groups-a31
 
 permissions:
   contents: read
