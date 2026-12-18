@@ -23,6 +23,7 @@ on:
       - "arna_core/src/Listeners/InvalidateTenantAccessAssignmentCache.php"
       - "arna_core/src/Providers/CoreServiceProvider.php"
       - ".github/workflows/admin-assignment-a31.yml"
+      - "tests/Feature/CentralNotificationsTest.php"
       - ".github/workflows/full-phpunit.yml"
       - "database/seeders/Data/RolePermissionGrants.php"
       - "arna_core/src/Domains/Finance/Database/Seeders/FinanceRolePermissionGrants.php"
