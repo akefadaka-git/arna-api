@@ -118,11 +118,11 @@ jobs:
           import os, re
           source = Path("phpunit.xml").read_text()
           source, n1 = re.subn(
-              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
-              r'\\1mysql\\2', source, count=1
+              r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1mysql\2', source, count=1
           )
           source, n2 = re.subn(
-              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
               lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2),
               source, count=1
           )
@@ -170,7 +170,7 @@ jobs:
           done
           echo "loan_test_file_count=${#files[@]}"
           echo "loan_selected_file_count=${#selected_files[@]}"
-          printf 'selected_file=%s\\n' "${selected_files[@]}" | tee "$RUNNER_TEMP/a4-1-loan-5-recovery-selected-files.txt"
+          printf 'selected_file=%s\n' "${selected_files[@]}" | tee "$RUNNER_TEMP/a4-1-loan-5-recovery-selected-files.txt"
           test "${#selected_files[@]}" -gt 0
 
           timeout --signal=TERM --kill-after=20s "${A4_TEST_TIMEOUT_MINUTES}m" \
@@ -246,7 +246,7 @@ jobs:
                           allowed[test_id] = reason
                   observed = set()
                   for test in tests:
-                      class_name = test.attrib.get("classname", "?").replace(".", "\\\\")
+                      class_name = test.attrib.get("classname", "?").replace(".", "\\")
                       test_id = f"{class_name}::{test.attrib.get('name','?')}"
                       for item in test.findall("skipped"):
                           observed.add(test_id)
