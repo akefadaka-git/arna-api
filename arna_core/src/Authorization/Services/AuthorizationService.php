@@ -381,9 +381,18 @@ final class AuthorizationService
             return false;
         }
 
-        $permissionSlug = sprintf('app.%s.access', $applicationSlug);
+        if ($tenantId !== null && !$this->explicitTenantMatchesTrustedContext($tenantId)) {
+            return false;
+        }
 
-        return $this->hasPermission($permissionSlug, $user, $tenantId, $applicationSlug);
+        $permissionSlug = sprintf('app.%s.access', $applicationSlug);
+        if ($this->hasPermission($permissionSlug, $user, $tenantId, $applicationSlug)) {
+            return true;
+        }
+
+        $resolvedTenantId = $tenantId ?? arna_tenant_id();
+
+        return $this->hasApprovedPlatformAccessAssignment($user, (int) $application->id, $resolvedTenantId);
     }
 
     /**
@@ -415,8 +424,116 @@ final class AuthorizationService
 
         return $applications->filter(function (PlatformApplication $application) use ($user, $tenantId) {
             $permissionSlug = sprintf('app.%s.access', $application->slug);
-            return $this->hasPermission($permissionSlug, $user, $tenantId, $application->slug);
+            return $this->canAccessApplication($application->slug, $user, $tenantId);
         })->values();
+    }
+
+
+    /**
+     * Resolve a platform application grant only when its Owner-signed
+     * challenge was independently approved and consumed. These records are
+     * additive to the canonical app.{slug}.access permission path.
+     */
+    private function hasApprovedPlatformAccessAssignment(User $user, int $applicationId, int|string|null $tenantId): bool
+    {
+        $cacheKey = sprintf(
+            'auth:platform_access_assignment:%d:%d:%s',
+            $user->id,
+            $applicationId,
+            $tenantId ?: 'null',
+        );
+        $this->addUserCacheKey($user, $cacheKey);
+
+        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use ($user, $applicationId, $tenantId): bool {
+            $query = DB::table('platform_access_assignments as paa')
+                ->where('paa.application_id', $applicationId)
+                ->where('paa.status', 'active')
+                ->whereNotNull('paa.approved_by')
+                ->whereColumn('paa.approved_by', '!=', 'paa.granted_by')
+                ->whereNotNull('paa.approval_reference')
+                ->whereNotNull('paa.owner_signature_verified_at')
+                ->whereNull('paa.revoked_at')
+                ->where(function ($q): void {
+                    $q->whereNull('paa.starts_at')->orWhere('paa.starts_at', '<=', now());
+                })
+                ->where(function ($q): void {
+                    $q->whereNull('paa.ends_at')->orWhere('paa.ends_at', '>', now());
+                })
+                ->whereExists(function ($challenge): void {
+                    $challenge->selectRaw('1')->from('platform_access_approval_challenges as pac')
+                        ->whereColumn('pac.assignment_id', 'paa.id')
+                        ->whereColumn('pac.challenge_uuid', 'paa.approval_reference')
+                        ->whereColumn('pac.requester_id', 'paa.granted_by')
+                        ->whereColumn('pac.approved_by', 'paa.approved_by')
+                        ->whereColumn('pac.owner_signer_id', '!=', 'pac.requester_id')
+                        ->whereColumn('pac.owner_signer_id', '!=', 'pac.approved_by')
+                        ->whereNotNull('pac.owner_signed_at')
+                        ->whereNotNull('pac.consumed_at')
+                        ->where('pac.status', 'consumed');
+                })
+                ->where(function ($subjects) use ($user, $tenantId): void {
+                    $subjects->where(function ($q) use ($user, $tenantId): void {
+                        $q->where('paa.subject_type', 'user')->where('paa.subject_id', $user->id)
+                            ->where(function ($scope) use ($tenantId): void {
+                                $scope->whereNull('paa.tenant_id');
+                                if ($tenantId !== null) {
+                                    $scope->orWhere('paa.tenant_id', $tenantId);
+                                }
+                            });
+                    });
+
+                    $subjects->orWhere(function ($q) use ($user, $tenantId): void {
+                        $q->where('paa.subject_type', 'role')
+                            ->whereExists(function ($roles) use ($user, $tenantId): void {
+                                $roles->selectRaw('1')->from('user_has_roles as uhr')
+                                    ->join('roles', 'roles.id', '=', 'uhr.role_id')
+                                    ->whereColumn('uhr.role_id', 'paa.subject_id')
+                                    ->where('uhr.user_id', $user->id)
+                                    ->where('roles.is_active', true)
+                                    ->where(function ($scope) use ($tenantId): void {
+                                        $scope->where(function ($global): void {
+                                            $global->where('roles.scope', 'platform')->whereNull('roles.tenant_id')
+                                                ->whereNull('paa.tenant_id');
+                                        });
+                                        if ($tenantId !== null) {
+                                            $scope->orWhere(function ($tenant) use ($tenantId): void {
+                                                $tenant->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId)
+                                                    ->where('paa.tenant_id', $tenantId);
+                                            });
+                                        }
+                                    });
+                            });
+                    });
+
+                    if ($tenantId !== null) {
+                        $subjects->orWhere(function ($q) use ($user, $tenantId): void {
+                            $q->where('paa.subject_type', 'group')->where('paa.tenant_id', $tenantId)
+                                ->whereExists(function ($members) use ($user, $tenantId): void {
+                                    $members->selectRaw('1')->from('tenant_group_memberships as tgm')
+                                        ->join('tenant_groups as tg', 'tg.id', '=', 'tgm.group_id')
+                                        ->whereColumn('tgm.group_id', 'paa.subject_id')
+                                        ->where('tgm.tenant_id', $tenantId)
+                                        ->where('tgm.user_id', $user->id)
+                                        ->where('tgm.status', 'active')
+                                        ->where('tg.is_active', true);
+                                });
+                        });
+                        $subjects->orWhere(function ($q) use ($user, $tenantId): void {
+                            $q->where('paa.subject_type', 'tenant')
+                                ->where('paa.subject_id', $tenantId)
+                                ->where('paa.tenant_id', $tenantId)
+                                ->whereExists(function ($members) use ($user, $tenantId): void {
+                                    $members->selectRaw('1')->from('tenant_memberships as tm')
+                                        ->where('tm.tenant_id', $tenantId)
+                                        ->where('tm.user_id', $user->id)
+                                        ->where('tm.status', 'active');
+                                });
+                        });
+                    }
+                });
+
+            return $query->exists();
+        });
     }
 
     // =========================================================================
