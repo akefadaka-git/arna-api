@@ -696,14 +696,15 @@ final class AuthorizationService
             : ($membership === null
                 ? 'missing'
                 : hash('sha256', (string) $membership->status.'|'.(string) $membership->updated_at));
+        $cacheVersion = $this->userCacheVersion($user);
         $cacheKey = sprintf(
-            'auth:platform_access_assignment:%d:%d:%s:%s',
+            'auth:platform_access_assignment:%d:v%d:%d:%s:%s',
             $user->id,
+            $cacheVersion,
             $applicationId,
             $tenantId ?: 'null',
             $membershipFingerprint,
         );
-        $this->addUserCacheKey($user, $cacheKey);
 
         return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use ($user, $applicationId, $tenantId, $effectiveRoleIds): bool {
             $query = DB::table('platform_access_assignments as paa')
