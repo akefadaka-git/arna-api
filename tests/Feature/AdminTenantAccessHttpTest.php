@@ -70,6 +70,25 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
     #[Test]
+    public function role_detail_does_not_expose_permissions_owned_by_another_tenant(): void
+    {
+        $role = Role::query()->create([
+            'name_en'=>'Tenant A Role','slug'=>'tenant-a-detail-role-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $foreignPermission = Permission::query()->create([
+            'name_en'=>'Tenant B Private Permission','slug'=>'tenant-b-private-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantB->id,'is_active'=>true,
+        ]);
+        $role->permissions()->attach($foreignPermission->id,['assigned_at'=>now()]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/roles/'.$role->id)
+            ->assertOk()
+            ->assertJsonMissing(['slug'=>$foreignPermission->slug]);
+    }
+
+    #[Test]
     public function direct_user_role_assignment_rejects_a_foreign_tenant_role(): void
     {
         $foreignRole=Role::query()->create(['name_en'=>'Foreign Role','slug'=>'foreign-role-'.bin2hex(random_bytes(3)),'scope'=>'tenant','tenant_id'=>$this->tenantB->id,'is_active'=>true]);

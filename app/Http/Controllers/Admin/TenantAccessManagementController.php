@@ -49,7 +49,7 @@ final class TenantAccessManagementController extends Controller
     public function showUser(int $userId): JsonResponse
     {
         $user = $this->tenantUser($userId);
-        return $this->ok(['user' => $this->userResource($user), 'roles' => DB::table('tenant_user_role_assignments as a')->join('roles as r', 'r.id', '=', 'a.role_id')->where('a.tenant_id', $this->tenantId())->where('a.user_id', $userId)->where('a.status', 'active')->whereNull('r.deleted_at')->select('a.id as assignment_id', 'r.id', 'r.name_en', 'r.name_am', 'r.slug', 'a.reason', 'a.starts_at', 'a.ends_at')->get(), 'permissions' => ScopedPermissionAssignment::query()->where('tenant_id', $this->tenantId())->where('subject_type', 'user')->where('subject_id', $userId)->whereNull('revoked_at')->get(['id','permission_id','scope_type','scope_id','reason','starts_at','ends_at'])]);
+        return $this->ok(['user' => $this->userResource($user), 'roles' => DB::table('tenant_user_role_assignments as a')->join('roles as r', 'r.id', '=', 'a.role_id')->where('a.tenant_id', $this->tenantId())->where('a.user_id', $userId)->where('a.status', 'active')->where('r.scope', 'tenant')->where('r.tenant_id', $this->tenantId())->whereNull('r.deleted_at')->select('a.id as assignment_id', 'r.id', 'r.name_en', 'r.name_am', 'r.slug', 'a.reason', 'a.starts_at', 'a.ends_at')->get(), 'permissions' => ScopedPermissionAssignment::query()->where('tenant_id', $this->tenantId())->where('subject_type', 'user')->where('subject_id', $userId)->whereNull('revoked_at')->get(['id','permission_id','scope_type','scope_id','reason','starts_at','ends_at'])]);
     }
 
     public function groups(Request $request): JsonResponse
@@ -71,7 +71,7 @@ final class TenantAccessManagementController extends Controller
     public function showGroup(int $groupId): JsonResponse
     {
         $group = $this->tenantGroup($groupId);
-        return $this->ok(['group' => $group, 'members' => DB::table('tenant_group_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.tenant_id', $this->tenantId())->where('m.group_id', $groupId)->where('m.status', 'active')->orderBy('u.id')->get(['u.id','u.name','u.email','m.joined_at']), 'roles' => DB::table('tenant_group_role_assignments as a')->join('roles as r', 'r.id', '=', 'a.role_id')->where('a.tenant_id', $this->tenantId())->where('a.group_id', $groupId)->where('a.status', 'active')->whereNull('r.deleted_at')->get(['a.id as assignment_id','r.id','r.name_en','r.name_am','r.slug','a.reason','a.starts_at','a.ends_at']), 'permissions' => ScopedPermissionAssignment::query()->where('tenant_id', $this->tenantId())->where('subject_type', 'group')->where('subject_id', $groupId)->whereNull('revoked_at')->get(['id','permission_id','scope_type','scope_id','reason'])]);
+        return $this->ok(['group' => $group, 'members' => DB::table('tenant_group_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')->where('m.tenant_id', $this->tenantId())->where('m.group_id', $groupId)->where('m.status', 'active')->orderBy('u.id')->get(['u.id','u.name','u.email','m.joined_at']), 'roles' => DB::table('tenant_group_role_assignments as a')->join('roles as r', 'r.id', '=', 'a.role_id')->where('a.tenant_id', $this->tenantId())->where('a.group_id', $groupId)->where('a.status', 'active')->where('r.scope', 'tenant')->where('r.tenant_id', $this->tenantId())->whereNull('r.deleted_at')->get(['a.id as assignment_id','r.id','r.name_en','r.name_am','r.slug','a.reason','a.starts_at','a.ends_at']), 'permissions' => ScopedPermissionAssignment::query()->where('tenant_id', $this->tenantId())->where('subject_type', 'group')->where('subject_id', $groupId)->whereNull('revoked_at')->get(['id','permission_id','scope_type','scope_id','reason'])]);
     }
 
     public function deactivateGroup(TenantAccessManagementRequest $request, int $groupId): JsonResponse
@@ -121,7 +121,7 @@ final class TenantAccessManagementController extends Controller
         $tenantId = $this->tenantId();
         return $this->ok([
             'roles' => DB::table('tenant_user_role_assignments as a')->join('roles as r', 'r.id', '=', 'a.role_id')
-                ->where('a.tenant_id', $tenantId)->where('a.user_id', $userId)->where('a.status', 'active')->whereNull('r.deleted_at')
+                ->where('a.tenant_id', $tenantId)->where('a.user_id', $userId)->where('a.status', 'active')->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)->whereNull('r.deleted_at')
                 ->get(['a.id as assignment_id','r.id as role_id','r.name_en','r.name_am','r.slug','a.reason','a.starts_at','a.ends_at']),
             'permissions' => ScopedPermissionAssignment::query()->where('tenant_id', $tenantId)->where('subject_type', 'user')
                 ->where('subject_id', $userId)->whereNull('revoked_at')
