@@ -1,0 +1,287 @@
+name: ARNA Form 04 Loan-5 recovery (exact source SHA)
+
+on:
+  push:
+    branches:
+      - feat/form-04-final-candidate-list-approval
+    paths:
+      - ".github/workflows/arna-form04-loan5-recovery-exact-sha.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-form04-loan5-recovery-exact-sha
+  cancel-in-progress: false
+
+jobs:
+  loan-5:
+    name: PHPUnit regression — loan-5 — isolated MySQL 8 (extended recovery)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_a4_1_loan_5_recovery_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_a4_1_loan_5_recovery_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: single
+      ARNA_RUN_MYSQL_CONCURRENCY: "1"
+      ARNA_MYSQL_HOST: 127.0.0.1
+      ARNA_MYSQL_PORT: "3306"
+      ARNA_MYSQL_DATABASE: arna_a4_1_loan_5_recovery_ci
+      ARNA_MYSQL_USERNAME: root
+      ARNA_MYSQL_PASSWORD: root
+      ONLINE_VOTE_MYSQL_TEST: "true"
+      ONLINE_VOTE_MYSQL_HOST: 127.0.0.1
+      ONLINE_VOTE_MYSQL_PORT: "3306"
+      ONLINE_VOTE_MYSQL_DATABASE: arna_a4_1_loan_5_recovery_ci
+      ONLINE_VOTE_MYSQL_USERNAME: root
+      ONLINE_VOTE_MYSQL_PASSWORD: root
+      TARGET_SHA: ea2a2e5bb6a03692959bfa246f14772203319d78
+      A4_SHARD: loan-5
+      A4_TEST_PATH: arna_core/src/Domains/Loan/Tests
+      A4_TEST_TIMEOUT_MINUTES: "120"
+      COMPOSER_PROCESS_TIMEOUT: "0"
+      COMPOSER_NO_INTERACTION: "1"
+      COMPOSER_NO_AUDIT: "1"
+    steps:
+      - name: Check out and assert immutable application source SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Record exact-SHA recovery metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          {
+            echo "requested_sha=$TARGET_SHA"
+            echo "checked_out_sha=$actual"
+            echo "tree_sha=$(git rev-parse HEAD^{tree})"
+            echo "workflow_trigger_sha=$GITHUB_SHA"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "shard=$A4_SHARD"
+            echo "database=$DB_DATABASE"
+            echo "timeout_minutes=$A4_TEST_TIMEOUT_MINUTES"
+          } | tee "$RUNNER_TEMP/a4-1-loan-5-recovery-metadata.txt"
+          cat "$RUNNER_TEMP/a4-1-loan-5-recovery-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate and install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+
+      - name: Prepare PHPUnit configuration pinned to isolated recovery database
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          source = Path("phpunit.xml").read_text()
+          source, n1 = re.subn(
+              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              r'\\1mysql\\2', source, count=1
+          )
+          source, n2 = re.subn(
+              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2),
+              source, count=1
+          )
+          if (n1, n2) != (1, 1):
+              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
+          Path(".phpunit.mysql.a4-1-shard.xml").write_text(source)
+          PY
+          grep -F "value=\"$DB_DATABASE\"" .phpunit.mysql.a4-1-shard.xml
+
+      - name: Increase disposable MySQL redo capacity for migration-heavy shard
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SET GLOBAL innodb_redo_log_capacity = 536870912"
+          actual="$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -Nse "SELECT @@innodb_redo_log_capacity")"
+          test "$actual" = "536870912"
+          echo "innodb_redo_log_capacity=$actual" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Migrate fresh isolated Loan-5 schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-loan-5-recovery-migrate.log"
+
+      - name: Run only Loan-5 with extended timeout and live MySQL diagnostics
+        shell: bash
+        env:
+          ARNA_TEST_DIAGNOSTIC_LOG: ${{ runner.temp }}/a4-1-loan-5-recovery-phases.jsonl
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/a4-1-loan-5-recovery-phpunit.log"
+          db_log="$RUNNER_TEMP/a4-1-loan-5-recovery-mysql-samples.log"
+          junit="$RUNNER_TEMP/a4-1-loan-5-recovery.xml"
+          : > "$log"
+          : > "$db_log"
+          : > "$ARNA_TEST_DIAGNOSTIC_LOG"
+
+          mapfile -d '' -t files < <(find "$A4_TEST_PATH" -type f -name '*Test.php' -print0 | sort -z)
+          test "${#files[@]}" -gt 0
+          selected_files=()
+          for index in "${!files[@]}"; do
+            if (( index % 8 == 4 )); then
+              selected_files+=("${files[$index]}")
+            fi
+          done
+          echo "loan_test_file_count=${#files[@]}"
+          echo "loan_selected_file_count=${#selected_files[@]}"
+          printf 'selected_file=%s\\n' "${selected_files[@]}" | tee "$RUNNER_TEMP/a4-1-loan-5-recovery-selected-files.txt"
+          test "${#selected_files[@]}" -gt 0
+
+          timeout --signal=TERM --kill-after=20s "${A4_TEST_TIMEOUT_MINUTES}m" \
+            vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1-shard.xml" \
+              --debug --display-errors \
+              --exclude-group=isolated-shareholder-migration \
+              --exclude-group=isolated-finance-mysql \
+              --exclude-group=isolated-mysql-clean-install \
+              --log-junit="$junit" \
+              "${selected_files[@]}" 2>&1 | tee "$log" &
+          test_pid=$!
+          sample=0
+          while kill -0 "$test_pid" 2>/dev/null; do
+            {
+              echo "===== sample=$sample utc=$(date -u +%FT%TZ) shard=$A4_SHARD ====="
+              mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW FULL PROCESSLIST" 2>&1 || true
+              if [ $((sample % 4)) -eq 0 ]; then
+                mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" 2>&1 || true
+              fi
+            } >> "$db_log"
+            sample=$((sample + 1))
+            sleep 30
+          done
+          set +e
+          wait "$test_pid"
+          status=$?
+          set -e
+          echo "shard_exit_code=$status"
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW FULL PROCESSLIST" > "$RUNNER_TEMP/a4-1-loan-5-recovery-final-processlist.txt" 2>&1 || true
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" > "$RUNNER_TEMP/a4-1-loan-5-recovery-final-innodb.txt" 2>&1 || true
+          exit "$status"
+
+      - name: Validate JUnit, skip allowlist and exact-SHA evidence
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, sys, xml.etree.ElementTree as ET
+          temp = Path(os.environ["RUNNER_TEMP"])
+          report = temp / "a4-1-loan-5-recovery.xml"
+          lines = [
+              f"requested_sha={os.environ['TARGET_SHA']}",
+              f"checked_out_sha={os.popen('git rev-parse HEAD').read().strip()}",
+              f"shard={os.environ['A4_SHARD']}",
+              f"timeout_minutes={os.environ['A4_TEST_TIMEOUT_MINUTES']}",
+          ]
+          failures = errors = skipped = cases = 0
+          violations = []
+          if not report.is_file():
+              violations.append("JUnit report missing or incomplete")
+          else:
+              try:
+                  root = ET.parse(report).getroot()
+                  tests = list(root.iter("testcase"))
+                  cases = len(tests)
+                  failures = sum(len(t.findall("failure")) for t in tests)
+                  errors = sum(len(t.findall("error")) for t in tests)
+                  skipped = sum(len(t.findall("skipped")) for t in tests)
+                  allowed = {}
+                  for number, raw in enumerate(Path(".github/a4-1-skip-allowlist.txt").read_text().splitlines(), 1):
+                      row = raw.strip()
+                      if not row or row.startswith("#"):
+                          continue
+                      parts = [part.strip() for part in row.split("|", 2)]
+                      if len(parts) != 3:
+                          violations.append(f"malformed skip allowlist row {number}")
+                          continue
+                      shard, test_id, reason = parts
+                      if shard == "loan-5":
+                          if test_id in allowed:
+                              violations.append(f"duplicate skip allowlist entry: {test_id}")
+                          allowed[test_id] = reason
+                  observed = set()
+                  for test in tests:
+                      class_name = test.attrib.get("classname", "?").replace(".", "\\\\")
+                      test_id = f"{class_name}::{test.attrib.get('name','?')}"
+                      for item in test.findall("skipped"):
+                          observed.add(test_id)
+                          reason = (item.attrib.get("message") or (item.text or "")).strip()
+                          if not reason:
+                              violations.append(f"{test_id}: skipped without reason")
+                          elif allowed.get(test_id) != reason:
+                              violations.append(f"{test_id}: skip reason missing or differs from allowlist")
+                  stale = sorted(set(allowed) - observed)
+                  if stale:
+                      violations.append("stale skip allowlist entries: " + ", ".join(stale))
+              except (ET.ParseError, OSError) as exc:
+                  violations.append(f"invalid JUnit: {type(exc).__name__}: {exc}")
+          lines.extend([
+              f"junit_cases={cases}",
+              f"junit_failures={failures}",
+              f"junit_errors={errors}",
+              f"junit_skipped={skipped}",
+              f"skip_allowlist_status={'passed' if not violations else 'failed'}",
+          ])
+          lines.extend(f"validation_error={item}" for item in violations)
+          summary = "\\n".join(lines) + "\\n"
+          (temp / "a4-1-loan-5-recovery-evidence.txt").write_text(summary)
+          print(summary)
+          if violations or failures or errors:
+              sys.exit(1)
+          PY
+
+      - name: Upload Loan-5 recovery logs, JUnit and MySQL diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-a4-1-loan-5-recovery-ea2a2e5bb6a03692959bfa246f14772203319d78-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/a4-1-loan-5-recovery-*
+            storage/logs/laravel.log
+          if-no-files-found: warn
+          retention-days: 14
