@@ -51,7 +51,8 @@ final class AdminTenantAccessHttpTest extends TestCase
     {
         $response=$this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/groups');
         $response->assertOk()->assertJsonPath('success',true);
-        self::assertStringContainsString('private', (string) $response->headers->get('Cache-Control'));\n        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        self::assertStringContainsString('private', (string) $response->headers->get('Cache-Control'));
+        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
 
         $created=$this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups',[
             'name'=>'Operations Group','slug'=>'operations-group','tenant_id'=>$this->tenantB->id,'created_by'=>$this->member->id,
