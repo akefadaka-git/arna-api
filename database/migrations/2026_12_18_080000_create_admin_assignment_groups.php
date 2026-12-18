@@ -10,6 +10,25 @@ return new class extends Migration
 {
     public function up(): void
     {
+        Schema::create('access_assignment_events', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->nullable()->constrained('tenants')->restrictOnDelete();
+            $table->foreignId('actor_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('action', 32);
+            $table->string('subject_type', 16);
+            $table->unsignedBigInteger('subject_id');
+            $table->string('target_type', 24)->nullable();
+            $table->unsignedBigInteger('target_id')->nullable();
+            $table->string('approval_reference', 128)->nullable();
+            $table->string('request_id', 128)->nullable();
+            $table->text('reason')->nullable();
+            $table->json('before_state')->nullable();
+            $table->json('after_state')->nullable();
+            $table->timestamp('created_at')->useCurrent();
+            $table->index(['tenant_id', 'created_at'], 'aae_tenant_created_ix');
+            $table->index(['subject_type', 'subject_id', 'created_at'], 'aae_subject_created_ix');
+        });
+
         Schema::create('tenant_groups', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
@@ -145,5 +164,6 @@ return new class extends Migration
         Schema::dropIfExists('tenant_user_role_assignments');
         Schema::dropIfExists('tenant_group_memberships');
         Schema::dropIfExists('tenant_groups');
+        Schema::dropIfExists('access_assignment_events');
     }
 };
