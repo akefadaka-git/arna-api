@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -283,6 +284,42 @@ final class AuthorizationServiceTest extends TestCase
         ]);
 
         $this->assertTrue($this->service->hasPermission('assignment.active.test', $this->user));
+    
+    #[Test]
+    public function cache_generation_makes_late_writes_from_an_invalidated_generation_unreachable(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'cache.generation.probe',
+            'scope' => 'global',
+            'tenant_id' => null,
+        ]);
+        $this->user->permissions()->attach($permission->id);
+
+        self::assertTrue($this->service->hasPermission($permission->slug, $this->user));
+
+        $versionKey = 'auth:user_version:'.$this->user->id;
+        $oldVersion = (int) Cache::get($versionKey);
+        $this->user->permissions()->detach($permission->id);
+        $this->service->clearUserCache($this->user);
+
+        $newVersion = (int) Cache::get($versionKey);
+        self::assertGreaterThan($oldVersion, $newVersion);
+
+        // Simulate an in-flight request writing its stale result after invalidation.
+        $lateOldGenerationKey = sprintf(
+            'auth:permission:%d:v%d:%s:null:null',
+            $this->user->id,
+            $oldVersion,
+            $permission->slug,
+        );
+        Cache::put($lateOldGenerationKey, true, 300);
+
+        self::assertFalse(
+            $this->service->hasPermission($permission->slug, $this->user),
+            'A late cache write under an old generation must not be visible after invalidation.',
+        );
     }
+
+}
 
 }
