@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\TenantAccessManagementRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
@@ -97,7 +98,7 @@ final class TenantAccessManagementController extends Controller
     public function assignRoleToGroup(TenantAccessManagementRequest $request, int $groupId): JsonResponse
     {
         $data = $request->validated(); $group = $this->tenantGroup($groupId); $role = $this->tenantRole((int) $data['role_id']);
-        $assignment = $this->lifecycle->assignRoleToGroup($group, $role, $request->user(), $data['reason'], $data['starts_at'] ?? null, $data['ends_at'] ?? null);
+        $assignment = $this->lifecycle->assignRoleToGroup($group, $role, $request->user(), $data['reason'], isset($data['starts_at']) ? Carbon::parse($data['starts_at']) : null, isset($data['ends_at']) ? Carbon::parse($data['ends_at']) : null);
         return $this->ok($assignment->only(['id','tenant_id','group_id','role_id','status','reason','starts_at','ends_at']), 201);
     }
 
