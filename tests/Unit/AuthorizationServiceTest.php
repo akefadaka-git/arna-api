@@ -309,12 +309,21 @@ final class AuthorizationServiceTest extends TestCase
 
         // Simulate an in-flight request writing its stale result after invalidation.
         $resolvedTenantId = arna_tenant_id();
+        $membership = $resolvedTenantId === null ? null : DB::table('tenant_memberships')
+            ->where('tenant_id', $resolvedTenantId)->where('user_id', $this->user->id)
+            ->first(['status', 'updated_at']);
+        $membershipFingerprint = $resolvedTenantId === null
+            ? 'global'
+            : ($membership === null
+                ? 'missing'
+                : hash('sha256', (string) $membership->status.'|'.(string) $membership->updated_at));
         $lateOldGenerationKey = sprintf(
-            'auth:permission:%d:v%d:%s:%s:null',
+            'auth:permission:%d:v%d:%s:%s:null:%s',
             $this->user->id,
             $oldVersion,
             $permission->slug,
             $resolvedTenantId ?: 'null',
+            $membershipFingerprint,
         );
         Cache::put($lateOldGenerationKey, true, 300);
 
