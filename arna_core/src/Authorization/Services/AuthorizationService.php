@@ -430,12 +430,74 @@ final class AuthorizationService
 
 
     /**
+     * Collect active role memberships from the legacy pivot and the new
+     * tenant-scoped user, group and tenant policy assignment records.
+     *
+     * @return list<int>
+     */
+    private function effectiveRoleIdsForUser(User $user, int|string|null $tenantId): array
+    {
+        $scope = function ($query) use ($tenantId): void {
+            $query->where(function ($global): void {
+                $global->where('roles.scope', 'platform')->whereNull('roles.tenant_id');
+            });
+            if ($tenantId !== null) {
+                $query->orWhere(function ($tenant) use ($tenantId): void {
+                    $tenant->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId);
+                });
+            }
+        };
+
+        $ids = $user->roles()->where('roles.is_active', true)->where($scope)->pluck('roles.id')->all();
+
+        if ($tenantId !== null) {
+            $now = now();
+            $ids = array_merge($ids, DB::table('tenant_user_role_assignments as tura')
+                ->join('roles', 'roles.id', '=', 'tura.role_id')
+                ->where('tura.tenant_id', $tenantId)->where('tura.user_id', $user->id)
+                ->where('tura.status', 'active')->whereNull('tura.revoked_at')
+                ->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId)->where('roles.is_active', true)
+                ->where(fn ($q) => $q->whereNull('tura.starts_at')->orWhere('tura.starts_at', '<=', $now))
+                ->where(fn ($q) => $q->whereNull('tura.ends_at')->orWhere('tura.ends_at', '>', $now))
+                ->pluck('tura.role_id')->all());
+
+            $ids = array_merge($ids, DB::table('tenant_group_role_assignments as tgra')
+                ->join('tenant_group_memberships as tgm', function ($join): void {
+                    $join->on('tgm.tenant_id', '=', 'tgra.tenant_id')->on('tgm.group_id', '=', 'tgra.group_id');
+                })
+                ->join('tenant_groups as tg', function ($join): void {
+                    $join->on('tg.tenant_id', '=', 'tgra.tenant_id')->on('tg.id', '=', 'tgra.group_id');
+                })
+                ->join('roles', 'roles.id', '=', 'tgra.role_id')
+                ->where('tgra.tenant_id', $tenantId)->where('tgm.user_id', $user->id)
+                ->where('tgra.status', 'active')->whereNull('tgra.revoked_at')
+                ->where('tgm.status', 'active')->where('tg.is_active', true)
+                ->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId)->where('roles.is_active', true)
+                ->where(fn ($q) => $q->whereNull('tgra.starts_at')->orWhere('tgra.starts_at', '<=', $now))
+                ->where(fn ($q) => $q->whereNull('tgra.ends_at')->orWhere('tgra.ends_at', '>', $now))
+                ->pluck('tgra.role_id')->all());
+
+            $ids = array_merge($ids, DB::table('tenant_policy_assignments as tpa')
+                ->join('roles', 'roles.id', '=', 'tpa.role_id')
+                ->where('tpa.tenant_id', $tenantId)->where('tpa.assignment_type', 'role')
+                ->where('tpa.status', 'active')->whereNull('tpa.revoked_at')
+                ->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId)->where('roles.is_active', true)
+                ->where(fn ($q) => $q->whereNull('tpa.starts_at')->orWhere('tpa.starts_at', '<=', $now))
+                ->where(fn ($q) => $q->whereNull('tpa.ends_at')->orWhere('tpa.ends_at', '>', $now))
+                ->pluck('tpa.role_id')->all());
+        }
+
+        return array_values(array_unique(array_map('intval', $ids)));
+    }
+
+    /**
      * Resolve a platform application grant only when its Owner-signed
      * challenge was independently approved and consumed. These records are
      * additive to the canonical app.{slug}.access permission path.
      */
     private function hasApprovedPlatformAccessAssignment(User $user, int $applicationId, int|string|null $tenantId): bool
     {
+        $effectiveRoleIds = $this->effectiveRoleIdsForUser($user, $tenantId);
         $cacheKey = sprintf(
             'auth:platform_access_assignment:%d:%d:%s',
             $user->id,
@@ -444,7 +506,7 @@ final class AuthorizationService
         );
         $this->addUserCacheKey($user, $cacheKey);
 
-        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use ($user, $applicationId, $tenantId): bool {
+        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use ($user, $applicationId, $tenantId, $effectiveRoleIds): bool {
             $query = DB::table('platform_access_assignments as paa')
                 ->where('paa.application_id', $applicationId)
                 ->where('paa.status', 'active')
@@ -482,28 +544,18 @@ final class AuthorizationService
                             });
                     });
 
-                    $subjects->orWhere(function ($q) use ($user, $tenantId): void {
-                        $q->where('paa.subject_type', 'role')
-                            ->whereExists(function ($roles) use ($user, $tenantId): void {
-                                $roles->selectRaw('1')->from('user_has_roles as uhr')
-                                    ->join('roles', 'roles.id', '=', 'uhr.role_id')
-                                    ->whereColumn('uhr.role_id', 'paa.subject_id')
-                                    ->where('uhr.user_id', $user->id)
-                                    ->where('roles.is_active', true)
-                                    ->where(function ($scope) use ($tenantId): void {
-                                        $scope->where(function ($global): void {
-                                            $global->where('roles.scope', 'platform')->whereNull('roles.tenant_id')
-                                                ->whereNull('paa.tenant_id');
-                                        });
-                                        if ($tenantId !== null) {
-                                            $scope->orWhere(function ($tenant) use ($tenantId): void {
-                                                $tenant->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId)
-                                                    ->where('paa.tenant_id', $tenantId);
-                                            });
-                                        }
-                                    });
-                            });
-                    });
+                    if ($effectiveRoleIds !== []) {
+                        $subjects->orWhere(function ($q) use ($effectiveRoleIds, $tenantId): void {
+                            $q->where('paa.subject_type', 'role')
+                                ->whereIn('paa.subject_id', $effectiveRoleIds)
+                                ->where(function ($scope) use ($tenantId): void {
+                                    $scope->whereNull('paa.tenant_id');
+                                    if ($tenantId !== null) {
+                                        $scope->orWhere('paa.tenant_id', $tenantId);
+                                    }
+                                });
+                        });
+                    }
 
                     if ($tenantId !== null) {
                         $subjects->orWhere(function ($q) use ($user, $tenantId): void {
