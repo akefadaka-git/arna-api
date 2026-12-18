@@ -2,21 +2,21 @@
 
 declare(strict_types=1);
 
-namespace App\\Http\\Controllers\\Admin;
+namespace App\Http\Controllers\Admin;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Http\\Requests\\Admin\\TenantAccessManagementRequest;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Role;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\ScopedPermissionAssignment;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantGroup;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantGroupRoleAssignment;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantGroupLifecycleService;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\TenantAccessManagementRequest;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Models\ScopedPermissionAssignment;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantGroupRoleAssignment;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantGroupLifecycleService;
 
 final class TenantAccessManagementController extends Controller
 {
@@ -40,7 +40,7 @@ final class TenantAccessManagementController extends Controller
         $tenantId = $this->tenantId();
         $query = User::query()->where('is_active', true)->whereHas('memberships', fn ($q) => $q->where('tenant_id', $tenantId)->where('status', 'active'));
         if (!empty($filters['search'])) {
-            $term = '%'.addcslashes($filters['search'], '%_\\\\').'%';
+            $term = '%'.addcslashes($filters['search'], '%_\\').'%';
             $query->where(fn ($q) => $q->where('email', 'like', $term)->orWhere('name', 'like', $term));
         }
         return $this->ok($query->orderBy('id')->paginate($filters['per_page'] ?? 25)->through(fn (User $u) => $this->userResource($u)));
@@ -56,7 +56,7 @@ final class TenantAccessManagementController extends Controller
     {
         $filters = $request->validate(['search' => ['sometimes', 'string', 'max:160'], 'per_page' => ['sometimes', 'integer', 'min:1', 'max:100']]);
         $query = TenantGroup::query()->where('tenant_id', $this->tenantId())->withCount(['activeMemberships', 'activeRoleAssignments']);
-        if (!empty($filters['search'])) $query->where(fn ($q) => $q->where('name', 'like', '%'.addcslashes($filters['search'], '%_\\\\').'%')->orWhere('slug', 'like', '%'.addcslashes($filters['search'], '%_\\\\').'%'));
+        if (!empty($filters['search'])) $query->where(fn ($q) => $q->where('name', 'like', '%'.addcslashes($filters['search'], '%_\\').'%')->orWhere('slug', 'like', '%'.addcslashes($filters['search'], '%_\\').'%'));
         return $this->ok($query->orderBy('name')->paginate($filters['per_page'] ?? 25));
     }
 

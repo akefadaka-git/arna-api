@@ -1200,7 +1200,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     ->prefix('admin/tenant-access')
     ->name('api.admin.tenant-access.')
     ->group(static function (): void {
-        $controller = \\App\\Http\\Controllers\\Admin\\TenantAccessManagementController::class;
+        $controller = \App\Http\Controllers\Admin\TenantAccessManagementController::class;
 
         Route::get('/overview', [$controller, 'overview'])->middleware('auth.permission:platform.access.assignments.read')->name('overview');
         Route::get('/users', [$controller, 'users'])->middleware('auth.permission:platform.access.assignments.read')->name('users.index');
