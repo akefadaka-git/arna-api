@@ -128,11 +128,11 @@ final class AdminScopedAssignmentLifecycleTest extends TestCase
     #[Test]
     public function assignment_and_audit_insert_roll_back_as_one_transaction(): void
     {
-        if (DB::getDriverName() !== 'sqlite') {
-            $this->markTestSkipped('The failure-injection trigger is SQLite-specific.');
+        if (DB::getDriverName() === 'mysql') {
+            DB::unprepared('CREATE TRIGGER fail_access_assignment_audit BEFORE INSERT ON access_assignment_events FOR EACH ROW SIGNAL SQLSTATE \'45000\' SET MESSAGE_TEXT = \'audit sink unavailable\'');
+        } else {
+            DB::unprepared("CREATE TRIGGER fail_access_assignment_audit BEFORE INSERT ON access_assignment_events BEGIN SELECT RAISE(ABORT, 'audit sink unavailable'); END");
         }
-
-        DB::unprepared("CREATE TRIGGER fail_access_assignment_audit BEFORE INSERT ON access_assignment_events BEGIN SELECT RAISE(ABORT, 'audit sink unavailable'); END");
         try {
             $this->lifecycle->createGroup($this->tenantA, $this->actorA, [
                 'name' => 'Must Roll Back', 'slug' => 'must-roll-back',
@@ -168,6 +168,70 @@ final class AdminScopedAssignmentLifecycleTest extends TestCase
         $listener->handle(new TenantAccessAssignmentChanged((int) $this->tenantA->id, 'group', (int) $group->id));
 
         self::assertTrue($authorization->hasPermission($permission->slug, $this->memberA, null, null));
+    }
+
+    #[Test]
+    public function first_class_tenant_roles_and_permission_grants_are_effective_only_inside_their_tenant(): void
+    {
+        $group = $this->lifecycle->createGroup($this->tenantA, $this->actorA, [
+            'name' => 'Permission Evaluation Group', 'slug' => 'permission-evaluation-group',
+        ]);
+        $this->lifecycle->addMember($group, $this->memberA, $this->actorA);
+
+        $makeRole = function (string $slug, string $permissionSlug): Role {
+            $role = Role::query()->create([
+                'name_en' => $slug, 'slug' => $slug.'-'.bin2hex(random_bytes(4)),
+                'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+            ]);
+            $permission = Permission::query()->create([
+                'name_en' => $permissionSlug, 'slug' => $permissionSlug,
+                'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+            ]);
+            $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+            return $role;
+        };
+
+        $userRole = $makeRole('User Role', 'a31.user-role.'.bin2hex(random_bytes(3)));
+        $groupRole = $makeRole('Group Role', 'a31.group-role.'.bin2hex(random_bytes(3)));
+        $tenantRole = $makeRole('Tenant Policy Role', 'a31.tenant-role.'.bin2hex(random_bytes(3)));
+        $this->lifecycle->assignRoleToUser($this->tenantA, $this->memberA, $userRole, $this->actorA, 'user role test');
+        $this->lifecycle->assignRoleToGroup($group, $groupRole, $this->actorA, 'group role test');
+        $this->lifecycle->assignTenantRolePolicy($this->tenantA, $tenantRole, $this->actorA, 'tenant role policy test');
+
+        $userPermission = Permission::query()->create([
+            'name_en' => 'Scoped User Permission', 'slug' => 'a31.scoped-user.'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $groupPermission = Permission::query()->create([
+            'name_en' => 'Scoped Group Permission', 'slug' => 'a31.scoped-group.'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $tenantPermission = Permission::query()->create([
+            'name_en' => 'Tenant Policy Permission', 'slug' => 'a31.scoped-tenant.'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $this->lifecycle->grantScopedPermissionToUser(
+            $this->tenantA, $this->memberA, $userPermission, $this->actorA,
+            'tenant', (int) $this->tenantA->id, 'user direct scoped permission'
+        );
+        $this->lifecycle->grantScopedPermissionToGroup(
+            $group, $groupPermission, $this->actorA,
+            'tenant', (int) $this->tenantA->id, 'group direct scoped permission'
+        );
+        $this->lifecycle->grantTenantPermissionPolicy(
+            $this->tenantA, $tenantPermission, $this->actorA, 'tenant permission policy'
+        );
+
+        $authorization = app(AuthorizationService::class);
+        foreach ([$userRole, $groupRole, $tenantRole] as $role) {
+            $permissionSlug = (string) $role->permissions()->value('slug');
+            self::assertTrue($authorization->hasPermission($permissionSlug, $this->memberA, $this->tenantA->id));
+            self::assertFalse($authorization->hasPermission($permissionSlug, $this->memberA, $this->tenantB->id));
+        }
+        foreach ([$userPermission, $groupPermission, $tenantPermission] as $permission) {
+            self::assertTrue($authorization->hasPermission($permission->slug, $this->memberA, $this->tenantA->id));
+            self::assertFalse($authorization->hasPermission($permission->slug, $this->memberA, $this->tenantB->id));
+        }
     }
 
     private function attachTenantMember(Tenant $tenant, User $user): void
