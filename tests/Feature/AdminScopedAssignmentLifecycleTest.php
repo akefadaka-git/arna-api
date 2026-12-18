@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -173,6 +174,56 @@ final class AdminScopedAssignmentLifecycleTest extends TestCase
         $listener->handle(new TenantAccessAssignmentChanged((int) $this->tenantA->id, 'group', (int) $group->id));
 
         self::assertTrue($authorization->hasPermission($permission->slug, $this->memberA, null, null));
+    }
+
+    #[Test]
+    public function soft_deleting_a_group_emits_cache_invalidation_for_its_members(): void
+    {
+        $group = $this->lifecycle->createGroup($this->tenantA, $this->actorA, [
+            'name' => 'Soft Delete Cache Group',
+            'slug' => 'soft-delete-cache-group',
+        ]);
+        $this->lifecycle->addMember($group, $this->memberA, $this->actorA);
+
+        $role = Role::query()->create([
+            'name_en' => 'Soft Delete Cache Role',
+            'slug' => 'soft-delete-cache-role-'.bin2hex(random_bytes(4)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $permission = Permission::query()->create([
+            'name_en' => 'Soft Delete Cache Permission',
+            'slug' => 'soft-delete.cache.'.bin2hex(random_bytes(4)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->lifecycle->assignRoleToGroup($group, $role, $this->actorA, 'Cache invalidation test');
+
+        $authorization = app(AuthorizationService::class);
+        self::assertTrue($authorization->hasPermission($permission->slug, $this->memberA, $this->tenantA->id));
+
+        Event::fake([TenantAccessAssignmentChanged::class]);
+        $group->delete();
+
+        Event::assertDispatched(TenantAccessAssignmentChanged::class, fn ($event): bool =>
+            $event->tenantId === (int) $this->tenantA->id
+            && $event->subjectType === 'group'
+            && $event->subjectId === (int) $group->id
+        );
+
+        // Event delivery is after-commit; invoke the listener directly because
+        // RefreshDatabase keeps this test inside an outer transaction.
+        app(InvalidateTenantAccessAssignmentCache::class)->handle(
+            new TenantAccessAssignmentChanged((int) $this->tenantA->id, 'group', (int) $group->id)
+        );
+        self::assertFalse($authorization->hasPermission(
+            $permission->slug,
+            $this->memberA,
+            $this->tenantA->id,
+        ));
     }
 
     #[Test]
