@@ -151,7 +151,7 @@ final class TenantAccessManagementController extends Controller
         $filters = $request->validate(['search' => ['sometimes','string','max:160'], 'per_page' => ['sometimes','integer','min:1','max:100']]);
         $query = Role::query()->where('scope','tenant')->where('tenant_id',$this->tenantId())->where('is_active',true)->withCount(['permissions' => fn ($q) => $q->where('permissions.scope', 'tenant')->where(fn ($scope) => $scope->whereNull('permissions.tenant_id')->orWhere('permissions.tenant_id', $this->tenantId()))]);
         if (!empty($filters['search'])) {
-            $term = '%'.addcslashes($filters['search'], '%_\\\\').'%';
+            $term = '%'.addcslashes($filters['search'], '%_\\').'%';
             $query->where(fn ($q) => $q->where('name_en', 'like', $term)->orWhere('name_am', 'like', $term)->orWhere('slug', 'like', $term));
         }
         return $this->ok($query->orderBy('name_en')->paginate($filters['per_page'] ?? 25));
@@ -168,7 +168,7 @@ final class TenantAccessManagementController extends Controller
         $filters = $request->validate(['search' => ['sometimes','string','max:160'], 'per_page' => ['sometimes','integer','min:1','max:100']]);
         $query = Permission::query()->where('scope','tenant')->where(function($q){$q->whereNull('tenant_id')->orWhere('tenant_id',$this->tenantId());})->where('is_active',true);
         if (!empty($filters['search'])) {
-            $term = '%'.addcslashes($filters['search'], '%_\\\\').'%';
+            $term = '%'.addcslashes($filters['search'], '%_\\').'%';
             $query->where(fn ($q) => $q->where('name_en', 'like', $term)->orWhere('name_am', 'like', $term)->orWhere('slug', 'like', $term));
         }
         return $this->ok($query->orderBy('slug')->paginate($filters['per_page'] ?? 25));
