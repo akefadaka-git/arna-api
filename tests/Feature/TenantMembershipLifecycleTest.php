@@ -184,6 +184,10 @@ final class TenantMembershipLifecycleTest extends TestCase
             && $event->subjectType === 'user'
             && $event->subjectId === (int) $member->id
         );
+        self::assertFalse(
+            $authorization->hasPermission($permission->slug, $member, $tenant->id),
+            'The membership fingerprint must reject a cached tenant-role grant even before listener delivery.',
+        );
         $listener->handle(new TenantAccessAssignmentChanged((int) $tenant->id, 'user', (int) $member->id));
         self::assertFalse($authorization->hasPermission($permission->slug, $member, $tenant->id));
 
