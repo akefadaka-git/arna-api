@@ -186,7 +186,7 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         );
         $service->approve($this->approver, $challenge['challenge_uuid']);
 
-        $authorization = app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class);
+        $authorization = app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class);
         $authorization->clearUserCache($this->recipient);
         $applicationSlug = (string) DB::table('platform_applications')->where('id', $this->applicationId)->value('slug');
         self::assertTrue($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
