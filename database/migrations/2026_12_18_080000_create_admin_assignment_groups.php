@@ -156,6 +156,7 @@ return new class extends Migration
             $table->foreignId('owner_signer_id')->constrained('users')->restrictOnDelete();
             $table->char('challenge_hash', 64);
             $table->char('payload_sha256', 64);
+            $table->text('canonical_payload_encrypted');
             $table->text('signature_base64')->nullable();
             $table->dateTime('owner_signed_at')->nullable();
             $table->dateTime('expires_at');
