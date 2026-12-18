@@ -119,16 +119,163 @@ final class TenantAccessManagementController extends Controller
     {
         $this->tenantUser($userId);
         $tenantId = $this->tenantId();
+        $now = now();
+
+        $roles = collect();
+
+        $directRoles = DB::table('tenant_user_role_assignments as a')
+            ->join('roles as r', 'r.id', '=', 'a.role_id')
+            ->where('a.tenant_id', $tenantId)->where('a.user_id', $userId)
+            ->where('a.status', 'active')->whereNull('a.revoked_at')
+            ->where(fn ($q) => $q->whereNull('a.starts_at')->orWhere('a.starts_at', '<=', $now))
+            ->where(fn ($q) => $q->whereNull('a.ends_at')->orWhere('a.ends_at', '>', $now))
+            ->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)
+            ->where('r.is_active', true)->whereNull('r.deleted_at')
+            ->get(['a.id as assignment_id', 'a.role_id', 'r.name_en', 'r.name_am', 'r.slug', 'a.reason', 'a.starts_at', 'a.ends_at']);
+        foreach ($directRoles as $role) {
+            $roles->push((array) $role + ['source_type' => 'user', 'source_id' => $userId]);
+        }
+
+        $groupRoles = DB::table('tenant_group_role_assignments as a')
+            ->join('tenant_group_memberships as m', function ($join): void {
+                $join->on('m.tenant_id', '=', 'a.tenant_id')->on('m.group_id', '=', 'a.group_id');
+            })
+            ->join('tenant_groups as g', function ($join): void {
+                $join->on('g.tenant_id', '=', 'a.tenant_id')->on('g.id', '=', 'a.group_id');
+            })
+            ->join('roles as r', 'r.id', '=', 'a.role_id')
+            ->where('a.tenant_id', $tenantId)->where('m.user_id', $userId)
+            ->where('a.status', 'active')->whereNull('a.revoked_at')
+            ->where('m.status', 'active')->where('g.is_active', true)->whereNull('g.deleted_at')
+            ->where(fn ($q) => $q->whereNull('a.starts_at')->orWhere('a.starts_at', '<=', $now))
+            ->where(fn ($q) => $q->whereNull('a.ends_at')->orWhere('a.ends_at', '>', $now))
+            ->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)
+            ->where('r.is_active', true)->whereNull('r.deleted_at')
+            ->get(['a.id as assignment_id', 'a.group_id as source_id', 'a.role_id', 'r.name_en', 'r.name_am', 'r.slug', 'a.reason', 'a.starts_at', 'a.ends_at']);
+        foreach ($groupRoles as $role) {
+            $roles->push((array) $role + ['source_type' => 'group']);
+        }
+
+        $policyRoles = DB::table('tenant_policy_assignments as a')
+            ->join('roles as r', 'r.id', '=', 'a.role_id')
+            ->where('a.tenant_id', $tenantId)->where('a.assignment_type', 'role')
+            ->where('a.status', 'active')->whereNull('a.revoked_at')
+            ->where(fn ($q) => $q->whereNull('a.starts_at')->orWhere('a.starts_at', '<=', $now))
+            ->where(fn ($q) => $q->whereNull('a.ends_at')->orWhere('a.ends_at', '>', $now))
+            ->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)
+            ->where('r.is_active', true)->whereNull('r.deleted_at')
+            ->get(['a.id as assignment_id', 'a.id as source_id', 'a.role_id', 'r.name_en', 'r.name_am', 'r.slug', 'a.reason', 'a.starts_at', 'a.ends_at']);
+        foreach ($policyRoles as $role) {
+            $roles->push((array) $role + ['source_type' => 'tenant_policy']);
+        }
+
+        // Legacy role pivots remain an authorization source. Their scope extension
+        // is tenant-filtered so stale or suspended assignments are not reported.
+        $legacyRoles = DB::table('user_has_roles as pivot')
+            ->join('roles as r', 'r.id', '=', 'pivot.role_id')
+            ->join('user_role_assignments as a', function ($join) use ($tenantId, $userId): void {
+                $join->on('a.user_id', '=', 'pivot.user_id')->on('a.role_id', '=', 'pivot.role_id')
+                    ->where('a.tenant_id', '=', $tenantId)->where('a.scope_type', '=', 'tenant');
+            })
+            ->where('pivot.user_id', $userId)->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)
+            ->where('r.is_active', true)->whereNull('r.deleted_at')
+            ->where('a.status', 'active')->whereNull('a.revoked_at')
+            ->where(fn ($q) => $q->whereNull('a.starts_at')->orWhere('a.starts_at', '<=', $now))
+            ->where(fn ($q) => $q->whereNull('a.expires_at')->orWhere('a.expires_at', '>', $now))
+            ->get(['a.id as assignment_id', 'pivot.role_id', 'r.name_en', 'r.name_am', 'r.slug', 'a.reason', 'a.starts_at', 'a.expires_at as ends_at']);
+        foreach ($legacyRoles as $role) {
+            $roles->push((array) $role + ['source_type' => 'legacy_user_role', 'source_id' => $userId]);
+        }
+
+        $permissions = collect();
+        $roleIds = $roles->pluck('role_id')->unique()->values();
+        if ($roleIds->isNotEmpty()) {
+            $rolePermissions = DB::table('role_has_permissions as pivot')
+                ->join('roles as r', 'r.id', '=', 'pivot.role_id')
+                ->join('permissions as p', 'p.id', '=', 'pivot.permission_id')
+                ->whereIn('pivot.role_id', $roleIds)
+                ->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)->where('r.is_active', true)->whereNull('r.deleted_at')
+                ->where('p.scope', 'tenant')->where('p.is_active', true)->whereNull('p.deleted_at')
+                ->where(fn ($q) => $q->whereNull('p.tenant_id')->orWhere('p.tenant_id', $tenantId))
+                ->get(['pivot.role_id', 'p.id as permission_id', 'p.name_en', 'p.name_am', 'p.slug', 'p.application_id']);
+            foreach ($rolePermissions as $permission) {
+                foreach ($roles->where('role_id', $permission->role_id) as $source) {
+                    $permissions->push([
+                        'source_type' => 'role',
+                        'source_id' => $source['source_id'] ?? $source['assignment_id'],
+                        'role_id' => (int) $permission->role_id,
+                        'permission_id' => (int) $permission->permission_id,
+                        'name_en' => $permission->name_en,
+                        'name_am' => $permission->name_am,
+                        'slug' => $permission->slug,
+                        'application_id' => $permission->application_id,
+                    ]);
+                }
+            }
+        }
+
+        $scopedGrants = DB::table('scoped_permission_assignments as a')
+            ->join('permissions as p', 'p.id', '=', 'a.permission_id')
+            ->where('a.tenant_id', $tenantId)->where('a.scope_type', 'tenant')->where('a.scope_id', $tenantId)
+            ->whereNull('a.revoked_at')
+            ->where(fn ($q) => $q->whereNull('a.starts_at')->orWhere('a.starts_at', '<=', $now))
+            ->where(fn ($q) => $q->whereNull('a.ends_at')->orWhere('a.ends_at', '>', $now))
+            ->where('p.scope', 'tenant')->where('p.is_active', true)->whereNull('p.deleted_at')
+            ->where(fn ($q) => $q->whereNull('p.tenant_id')->orWhere('p.tenant_id', $tenantId))
+            ->where(function ($subject) use ($userId, $tenantId): void {
+                $subject->where(fn ($q) => $q->where('a.subject_type', 'user')->where('a.subject_id', $userId))
+                    ->orWhere(fn ($q) => $q->where('a.subject_type', 'group')
+                        ->whereExists(function ($membership) use ($userId, $tenantId): void {
+                            $membership->selectRaw('1')->from('tenant_group_memberships as m')
+                                ->join('tenant_groups as g', function ($join): void {
+                                    $join->on('g.id', '=', 'm.group_id')->on('g.tenant_id', '=', 'm.tenant_id');
+                                })
+                                ->whereColumn('m.group_id', 'a.subject_id')->where('m.tenant_id', $tenantId)
+                                ->where('m.user_id', $userId)->where('m.status', 'active')
+                                ->where('g.is_active', true)->whereNull('g.deleted_at');
+                        }));
+            })
+            ->get(['a.id as assignment_id', 'a.subject_type', 'a.subject_id', 'p.id as permission_id', 'p.name_en', 'p.name_am', 'p.slug', 'p.application_id', 'a.scope_type', 'a.scope_id', 'a.reason', 'a.starts_at', 'a.ends_at']);
+        foreach ($scopedGrants as $grant) {
+            $permissions->push([
+                'source_type' => $grant->subject_type,
+                'source_id' => (int) $grant->subject_id,
+                'assignment_id' => (int) $grant->assignment_id,
+                'permission_id' => (int) $grant->permission_id,
+                'name_en' => $grant->name_en,
+                'name_am' => $grant->name_am,
+                'slug' => $grant->slug,
+                'application_id' => $grant->application_id,
+                'scope_type' => $grant->scope_type,
+                'scope_id' => (int) $grant->scope_id,
+                'reason' => $grant->reason,
+                'starts_at' => $grant->starts_at,
+                'ends_at' => $grant->ends_at,
+            ]);
+        }
+
+        $policyPermissions = DB::table('tenant_policy_assignments as a')
+            ->join('permissions as p', 'p.id', '=', 'a.permission_id)
+            ->where('a.tenant_id', $tenantId)->where('a.assignment_type', 'permission')
+            ->where('a.status', 'active')->whereNull('a.revoked_at')
+            ->where(fn ($q) => $q->whereNull('a.starts_at')->orWhere('a.starts_at', '<=', $now))
+            ->where(fn ($q) => $q->whereNull('a.ends_at')->orWhere('a.ends_at', '>', $now))
+            ->where('p.scope', 'tenant')->where('p.is_active', true)->whereNull('p.deleted_at')
+            ->where(fn ($q) => $q->whereNull('p.tenant_id')->orWhere('p.tenant_id', $tenantId))
+            ->get(['a.id as assignment_id', 'a.id as source_id', 'p.id as permission_id', 'p.name_en', 'p.name_am', 'p.slug', 'p.application_id', 'a.reason']);
+        foreach ($policyPermissions as $permission) {
+            $permissions->push((array) $permission + ['source_type' => 'tenant_policy']);
+        }
+
+        $groups = DB::table('tenant_group_memberships as m')->join('tenant_groups as g', 'g.id', '=', 'm.group_id')
+            ->where('m.tenant_id', $tenantId)->where('m.user_id', $userId)->where('m.status', 'active')
+            ->where('g.is_active', true)->whereNull('g.deleted_at')
+            ->orderBy('g.id')->get(['g.id', 'g.name', 'g.slug', 'm.joined_at']);
+
         return $this->ok([
-            'roles' => DB::table('tenant_user_role_assignments as a')->join('roles as r', 'r.id', '=', 'a.role_id')
-                ->where('a.tenant_id', $tenantId)->where('a.user_id', $userId)->where('a.status', 'active')->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)->whereNull('r.deleted_at')
-                ->get(['a.id as assignment_id','r.id as role_id','r.name_en','r.name_am','r.slug','a.reason','a.starts_at','a.ends_at']),
-            'permissions' => ScopedPermissionAssignment::query()->where('tenant_id', $tenantId)->where('subject_type', 'user')
-                ->where('subject_id', $userId)->whereNull('revoked_at')
-                ->get(['id','permission_id','scope_type','scope_id','reason','starts_at','ends_at']),
-            'groups' => DB::table('tenant_group_memberships as m')->join('tenant_groups as g', 'g.id', '=', 'm.group_id')
-                ->where('m.tenant_id', $tenantId)->where('m.user_id', $userId)->where('m.status', 'active')
-                ->where('g.is_active', true)->whereNull('g.deleted_at')->get(['g.id','g.name','g.slug','m.joined_at']),
+            'roles' => $roles->values(),
+            'permissions' => $permissions->values(),
+            'groups' => $groups,
         ]);
     }
 
