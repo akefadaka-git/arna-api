@@ -255,7 +255,7 @@ final class TenantAccessManagementController extends Controller
         }
 
         $policyPermissions = DB::table('tenant_policy_assignments as a')
-            ->join('permissions as p', 'p.id', '=', 'a.permission_id)
+            ->join('permissions as p', 'p.id', '=', 'a.permission_id')
             ->where('a.tenant_id', $tenantId)->where('a.assignment_type', 'permission')
             ->where('a.status', 'active')->whereNull('a.revoked_at')
             ->where(fn ($q) => $q->whereNull('a.starts_at')->orWhere('a.starts_at', '<=', $now))
