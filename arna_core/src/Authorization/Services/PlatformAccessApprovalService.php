@@ -79,7 +79,7 @@ final class PlatformAccessApprovalService
             'tenant_id' => $tenantId,
             'application_id' => $applicationId,
             'reason_sha256' => hash('sha256', trim($reason)),
-            'expires_at' => $expiresAt->utc()->format('Y-m-d\TH:i:s\Z'),
+            'expires_at' => $expiresAt->copy()->utc()->format('Y-m-d\TH:i:s\Z'),
         ]);
 
         return DB::transaction(function () use (
@@ -120,7 +120,7 @@ final class PlatformAccessApprovalService
                 'challenge_uuid' => $challengeUuid,
                 'nonce' => $nonce,
                 'canonical_payload' => $payload,
-                'expires_at' => $expiresAt->utc()->format('Y-m-d\TH:i:s\Z'),
+                'expires_at' => $expiresAt->copy()->utc()->format('Y-m-d\TH:i:s\Z'),
             ];
         });
     }
