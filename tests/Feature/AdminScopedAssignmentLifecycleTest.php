@@ -124,7 +124,7 @@ final class AdminScopedAssignmentLifecycleTest extends TestCase
         try {
             $this->lifecycle->assignRoleToUser($this->tenantA, $this->memberA, $roleA, $this->actorA, 'Reject foreign permission inheritance');
             self::fail('A tenant role containing another tenant permission must not be assignable to a user.');
-        } catch (\\Illuminate\\Validation\\ValidationException) {
+        } catch (\Illuminate\Validation\ValidationException) {
             $this->assertDatabaseMissing('tenant_user_role_assignments', [
                 'tenant_id' => $this->tenantA->id, 'user_id' => $this->memberA->id, 'role_id' => $roleA->id,
             ]);
@@ -133,7 +133,7 @@ final class AdminScopedAssignmentLifecycleTest extends TestCase
         try {
             $this->lifecycle->assignRoleToGroup($group, $roleA, $this->actorA, 'Reject foreign permission inheritance');
             self::fail('A tenant role containing another tenant permission must not be assignable to a group.');
-        } catch (\\Illuminate\\Validation\\ValidationException) {
+        } catch (\Illuminate\Validation\ValidationException) {
             $this->assertDatabaseMissing('tenant_group_role_assignments', [
                 'tenant_id' => $this->tenantA->id, 'group_id' => $group->id, 'role_id' => $roleA->id,
             ]);
