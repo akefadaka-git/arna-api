@@ -100,4 +100,46 @@ final class EffectivePermissionResolverTest extends TestCase
 
         $this->assertFalse(app(EffectivePermissionResolver::class)->allows($permission->slug, $user));
     }
+    public function test_user_role_and_permission_checks_respect_tenant_assignment_scope(): void
+    {
+        $tenantA = Tenant::factory()->create();
+        $tenantB = Tenant::factory()->create();
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::factory()->create([
+            'is_active' => true,
+            'scope' => 'tenant',
+            'tenant_id' => $tenantA->id,
+        ]);
+        $permission = Permission::factory()->create([
+            'slug' => 'access.test.tenant-scoped',
+            'is_active' => true,
+            'scope' => 'global',
+            'tenant_id' => null,
+            'application_id' => null,
+        ]);
+
+        DB::table('user_has_roles')->insert([
+            'user_id' => $user->id,
+            'role_id' => $role->id,
+            'tenant_id' => $tenantA->id,
+            'assigned_at' => now(),
+            'assigned_by' => $user->id,
+            'starts_at' => null,
+            'expires_at' => null,
+            'revoked_at' => null,
+        ]);
+        DB::table('role_has_permissions')->insert([
+            'role_id' => $role->id,
+            'permission_id' => $permission->id,
+            'assigned_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->assertTrue($user->hasRole($role->slug, (int) $tenantA->id));
+        $this->assertFalse($user->hasRole($role->slug, (int) $tenantB->id));
+        $this->assertTrue($user->hasPermission($permission->slug, (int) $tenantA->id));
+        $this->assertFalse($user->hasPermission($permission->slug, (int) $tenantB->id));
+    }
+
 }
