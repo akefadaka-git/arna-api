@@ -1,6 +1,6 @@
 name: ARNA Full PHPUnit Suite
-# Exact-SHA full-suite acceptance. The candidate branch push trigger lets the
-# repository run this suite without a manual workflow_dispatch operation.
+# Exact-SHA full-suite acceptance. The default-branch workflow configuration
+# enables candidate branch pushes; each run checks out and verifies its exact SHA.
 
 on:
   workflow_dispatch:
