@@ -42,7 +42,22 @@ final class TenantAccessManagementController extends Controller
         $query = User::query()->where('is_active', true)->whereHas('memberships', fn ($q) => $q->where('tenant_id', $tenantId)->where('status', 'active'));
         if (!empty($filters['search'])) {
             $term = '%'.addcslashes($filters['search'], '%_\\').'%';
-            $query->where(fn ($q) => $q->where('email', 'like', $term)->orWhere('name', 'like', $term));
+            $query->where(function ($search) use ($term): void {
+                $search->where('email', 'like', $term);
+
+                // User::name is a computed Amharic-first accessor, not a SQL column.
+                // Search each persisted bilingual name component instead.
+                foreach ([
+                    'first_name_am',
+                    'father_name_am',
+                    'grandfather_name_am',
+                    'first_name_en',
+                    'father_name_en',
+                    'grandfather_name_en',
+                ] as $column) {
+                    $search->orWhere($column, 'like', $term);
+                }
+            });
         }
         return $this->ok($query->orderBy('id')->paginate($filters['per_page'] ?? 25)->through(fn (User $u) => $this->userResource($u)));
     }
