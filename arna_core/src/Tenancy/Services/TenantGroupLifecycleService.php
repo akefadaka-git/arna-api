@@ -2,21 +2,21 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Tenancy\\Services;
+namespace MaaleArna\Arna\Core\Tenancy\Services;
 
-use Illuminate\\Auth\\Access\\AuthorizationException;
-use Illuminate\\Database\\Eloquent\\ModelNotFoundException;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Validation\\ValidationException;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Role;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\ScopedPermissionAssignment;
-use MaaleArna\\Arna\\Core\\Tenancy\\Events\\TenantAccessAssignmentChanged;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantGroup;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantGroupMembership;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantGroupRoleAssignment;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Models\ScopedPermissionAssignment;
+use MaaleArna\Arna\Core\Tenancy\Events\TenantAccessAssignmentChanged;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantGroupMembership;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantGroupRoleAssignment;
 
 final class TenantGroupLifecycleService
 {
@@ -115,8 +115,8 @@ final class TenantGroupLifecycleService
         Role $role,
         User $actor,
         string $reason,
-        ?\\DateTimeInterface $startsAt = null,
-        ?\\DateTimeInterface $endsAt = null,
+        ?\DateTimeInterface $startsAt = null,
+        ?\DateTimeInterface $endsAt = null,
     ): TenantGroupRoleAssignment {
         $tenant = $this->tenantForGroup($group);
         $this->authorizeTenantMutation($tenant, $actor);
@@ -206,7 +206,7 @@ final class TenantGroupLifecycleService
         Role $role,
         User $actor,
         string $reason,
-    ): \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantUserRoleAssignment {
+    ): \MaaleArna\Arna\Core\Tenancy\Models\TenantUserRoleAssignment {
         $this->authorizeTenantMutation($tenant, $actor);
 
         if (!$subject->is_active
@@ -218,7 +218,7 @@ final class TenantGroupLifecycleService
             ]);
         }
 
-        $assignment = DB::transaction(fn () => \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantUserRoleAssignment::query()->create([
+        $assignment = DB::transaction(fn () => \MaaleArna\Arna\Core\Tenancy\Models\TenantUserRoleAssignment::query()->create([
             'tenant_id' => $tenant->id,
             'user_id' => $subject->id,
             'role_id' => $role->id,
@@ -237,7 +237,7 @@ final class TenantGroupLifecycleService
         Role $role,
         User $actor,
         string $reason,
-    ): \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantPolicyAssignment {
+    ): \MaaleArna\Arna\Core\Tenancy\Models\TenantPolicyAssignment {
         $this->authorizeTenantMutation($tenant, $actor);
 
         if (!$role->is_active || $role->scope !== 'tenant'
@@ -247,7 +247,7 @@ final class TenantGroupLifecycleService
             ]);
         }
 
-        $assignment = DB::transaction(fn () => \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantPolicyAssignment::query()->create([
+        $assignment = DB::transaction(fn () => \MaaleArna\Arna\Core\Tenancy\Models\TenantPolicyAssignment::query()->create([
             'tenant_id' => $tenant->id,
             'assignment_type' => 'role',
             'role_id' => $role->id,
@@ -298,11 +298,11 @@ final class TenantGroupLifecycleService
         Permission $permission,
         User $actor,
         string $reason,
-    ): \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantPolicyAssignment {
+    ): \MaaleArna\Arna\Core\Tenancy\Models\TenantPolicyAssignment {
         $this->authorizeTenantMutation($tenant, $actor, self::MANAGE_OVERRIDES);
         $this->assertTenantPermission($tenant, $permission, 'tenant', (int) $tenant->id);
 
-        $assignment = DB::transaction(fn () => \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantPolicyAssignment::query()->create([
+        $assignment = DB::transaction(fn () => \MaaleArna\Arna\Core\Tenancy\Models\TenantPolicyAssignment::query()->create([
             'tenant_id' => $tenant->id,
             'assignment_type' => 'permission',
             'permission_id' => $permission->id,
