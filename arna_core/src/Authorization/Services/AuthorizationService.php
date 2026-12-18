@@ -54,10 +54,10 @@ final class AuthorizationService
     private const CACHE_DURATION = 300;
 
     /**
-     * Cache duration for the per-user key registry, in seconds.
+     * Lifetime of the per-user cache-generation key, in seconds.
      *
-     * MUST be greater than CACHE_DURATION. See the class docblock section
-     * "Registry lifetime" for the reasoning.
+     * It must outlive permission entries so an old generation cannot be
+     * reused while a stale permission value remains cached.
      *
      * @var int
      */
@@ -132,8 +132,8 @@ final class AuthorizationService
      * Cache behaviour:
      *   The result is cached under a key that embeds user, permission, tenant,
      *   and application — so different contexts do not collide. The key is
-     *   registered with the per-user registry so `clearUserCache()` can find
-     *   and remove it later. See the class docblock.
+     *   includes the user's cache generation. Invalidation atomically advances
+     *   that generation so old entries become unreachable.
      *
      * @param string          $permissionSlug    Permission slug, e.g. 'finance.transaction.create'.
      * @param User|null       $user              User to check. Null = current authenticated user.
@@ -288,9 +288,8 @@ final class AuthorizationService
      * `hasPermission()`. Unlike `hasPermission()`, this method is currently
      * NOT cached — see "Known limitations" note in the class docblock if
      * one is added in future. The reason: roles are queried less frequently
-     * than permissions on the hot path, and caching them consistently with
-     * `clearUserCache()` would require extending the registry to track both
-     * kinds of keys. That is out of A5's approved scope.
+     * than permissions on the hot path. This method remains uncached to keep
+     * its evaluation path straightforward.
      *
      * @param string          $roleSlug
      * @param User|null       $user
@@ -886,14 +885,12 @@ final class AuthorizationService
      *
      * Invalidation algorithm:
      *
-     *   1. Read the registry of cache keys for this user.
-     *   2. Delete every key in the registry in one `deleteMultiple` call.
-     *   3. Forget the registry key itself, so it does not accumulate stale
-     *      entries over time.
+     *   1. Atomically increment the user's cache-generation key.
+     *   2. Subsequent permission checks use the new generation namespace.
+     *   3. In-flight writes under an older generation remain unreachable and
+     *      expire naturally under the permission-cache TTL.
      *
-     * If the registry is empty (e.g. the user has never had a permission
-     * check performed against them), step 2 is skipped and only step 3 runs.
-     * Forgetting a non-existent key is a no-op on every Laravel cache driver.
+     * This avoids non-atomic read/modify/write registries and lost updates.
      *
      * @param User $user
      */
@@ -919,7 +916,7 @@ final class AuthorizationService
      *
      *   - Every `auth:permission:*` entry (forcing re-query for every user).
      *   - Every `auth:app_id:*` entry (forcing re-query for every app slug).
-     *   - Every `auth:user_keys:*` registry.
+     *   - Every `auth:user_version:*` generation key.
      *   - EVERY OTHER CACHED VALUE written by ANY other service on the platform.
      *
      * This is a hazard. It was acknowledged and NOT fixed in A5 because A5's
@@ -1163,10 +1160,8 @@ final class AuthorizationService
      *
      * Application slugs are effectively immutable in ARNA. Caching the
      * lookup avoids one DB round trip on every permission check that scopes
-     * to an application. The cache key is NOT registered with the user
-     * registry, because the application-ID mapping is not user-specific —
-     * it is shared across every check. Invalidation of these entries is the
-     * responsibility of `clearApplicationCache()`.
+     * to an application. The application-ID mapping is shared across users, so invalidation of
+     * these entries is the responsibility of `clearApplicationCache()`.
      *
      * Returns null if no application exists with that slug. A null
      * application ID passed into `hasPermission()` means "no application
