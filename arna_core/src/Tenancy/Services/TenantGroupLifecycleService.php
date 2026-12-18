@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Authorization\Models\ScopedPermissionAssignment;
 use MaaleArna\Arna\Core\Tenancy\Events\TenantAccessAssignmentChanged;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
