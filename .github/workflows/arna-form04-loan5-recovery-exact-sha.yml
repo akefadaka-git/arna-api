@@ -268,7 +268,7 @@ jobs:
               f"skip_allowlist_status={'passed' if not violations else 'failed'}",
           ])
           lines.extend(f"validation_error={item}" for item in violations)
-          summary = "\\n".join(lines) + "\\n"
+          summary = "\n".join(lines) + "\n"
           (temp / "a4-1-loan-5-recovery-evidence.txt").write_text(summary)
           print(summary)
           if violations or failures or errors:
