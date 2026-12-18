@@ -323,6 +323,16 @@ final class PlatformAccessApprovalServiceTest extends TestCase
             'name_en' => 'Other App Policy Role', 'slug' => 'other-app-policy-role-'.bin2hex(random_bytes(4)),
             'scope' => 'tenant', 'tenant_id' => $this->trustTenantId, 'is_active' => true,
         ]);
+        $applicationSlug = (string) DB::table('platform_applications')->where('id', $this->applicationId)->value('slug');
+        $applicationPermission = Permission::query()->create([
+            'name_en' => 'Access '.$applicationSlug,
+            'slug' => 'app.'.$applicationSlug.'.access',
+            'scope' => 'tenant',
+            'tenant_id' => $this->trustTenantId,
+            'application_id' => $this->applicationId,
+            'is_active' => true,
+        ]);
+        $policyRole->permissions()->attach($applicationPermission->id, ['assigned_at' => now()]);
         $challenge = app(PlatformAccessApprovalService::class)->request(
             $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
             PlatformAccessAssignment::SUBJECT_ROLE, (int) $policyRole->id, $this->trustTenantId,
