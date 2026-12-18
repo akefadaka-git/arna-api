@@ -254,6 +254,7 @@ final class TenantGroupLifecycleService
         if (!$role->is_active || $role->scope !== 'tenant' || (int) $role->tenant_id !== (int) $tenant->id
             || $role->permissions()->where(function ($query) use ($tenant): void {
                 $query->where('permissions.scope', '!=', 'tenant')
+                    ->orWhere('permissions.is_active', false)
                     ->orWhere(function ($tenantScope) use ($tenant): void {
                         $tenantScope->whereNotNull('permissions.tenant_id')
                             ->where('permissions.tenant_id', '!=', $tenant->id);
