@@ -24,6 +24,9 @@ use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\ScopedPermissionAssignment;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantGroupMembership;
 
 /**
  * User Model
@@ -293,6 +296,27 @@ class User extends Authenticatable
             'user_id',
             'permission_id'
         )->withPivot('assigned_at', 'assigned_by');
+    }
+
+    /**
+     * Tenant group memberships; group membership never creates tenant membership.
+     */
+    public function groupMemberships(): HasMany
+    {
+        return $this->hasMany(TenantGroupMembership::class, 'user_id');
+    }
+
+    public function groups(): BelongsToMany
+    {
+        return $this->belongsToMany(TenantGroup::class, 'tenant_group_memberships', 'user_id', 'group_id')
+            ->withPivot(['tenant_id', 'status', 'added_by', 'revoked_by', 'joined_at', 'revoked_at'])
+            ->withTimestamps();
+    }
+
+    public function scopedPermissionAssignments(): HasMany
+    {
+        return $this->hasMany(ScopedPermissionAssignment::class, 'subject_id')
+            ->where('subject_type', ScopedPermissionAssignment::SUBJECT_USER);
     }
 
     /**
