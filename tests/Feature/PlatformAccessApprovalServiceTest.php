@@ -1,0 +1,185 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Models\PlatformAccessAssignment;
+use MaaleArna\Arna\Core\Authorization\Services\PlatformAccessApprovalService;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
+
+final class PlatformAccessApprovalServiceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $requester;
+    private User $owner;
+    private User $approver;
+    private int $trustTenantId;
+    private int $applicationId;
+    private string $keyId = 'platform-owner-approval-test-key';
+    private string $secretKey;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $tenant = \MaaleArna\Arna\Core\Tenancy\Models\Tenant::factory()->create(['is_active' => true]);
+        $this->trustTenantId = (int) $tenant->id;
+        $this->requester = User::factory()->create(['is_active' => true]);
+        $this->owner = User::factory()->create(['is_active' => true]);
+        $this->approver = User::factory()->create(['is_active' => true]);
+
+        $this->grantPlatformPermission($this->requester, 'platform.access.assignments.request');
+        $this->grantPlatformPermission($this->owner, 'platform.access.assignments.owner_sign');
+        $this->grantPlatformPermission($this->approver, 'platform.access.assignments.approve');
+
+        $pair = sodium_crypto_sign_keypair();
+        $publicKey = sodium_crypto_sign_publickey($pair);
+        $this->secretKey = sodium_crypto_sign_secretkey($pair);
+        DB::table('document_signing_keys')->insert([
+            'tenant_id' => $this->trustTenantId,
+            'key_id' => $this->keyId,
+            'signer_user_id' => $this->owner->id,
+            'algorithm' => 'Ed25519',
+            'public_key_base64' => base64_encode($publicKey),
+            'trusted_by_user_id' => $this->owner->id,
+            'trust_reference' => 'Owner-controlled test trust fixture',
+            'trusted_at' => now()->subMinute(),
+            'valid_until' => null,
+        ]);
+
+        $this->applicationId = (int) DB::table('platform_applications')->insertGetId([
+            'slug' => 'admin-approval-test-'.bin2hex(random_bytes(4)),
+            'name_en' => 'Admin Approval Test',
+            'domain' => 'admin-approval-'.bin2hex(random_bytes(4)).'.test',
+            'is_active' => true,
+            'is_frontend_ready' => false,
+            'display_order' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    #[Test]
+    public function platform_access_requires_owner_signature_then_a_distinct_second_approver(): void
+    {
+        $service = app(PlatformAccessApprovalService::class);
+        $challenge = $service->request(
+            $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
+            PlatformAccessAssignment::SUBJECT_USER, (int) $this->approver->id, null,
+            $this->applicationId, 'Grant Admin Console application access'
+        );
+
+        $assignment = PlatformAccessAssignment::query()->findOrFail($challenge['assignment_id']);
+        self::assertSame(PlatformAccessAssignment::STATUS_PENDING, $assignment->status);
+        self::assertFalse($assignment->isEffective());
+
+        $signature = sodium_crypto_sign_detached($challenge['canonical_payload'], $this->secretKey);
+        $service->recordOwnerSignature(
+            $this->owner, $challenge['challenge_uuid'], $challenge['nonce'], base64_encode($signature)
+        );
+
+        $signed = DB::table('platform_access_approval_challenges')
+            ->where('challenge_uuid', $challenge['challenge_uuid'])->first();
+        self::assertSame('owner_signed', $signed->status);
+        self::assertNull($signed->consumed_at);
+        self::assertFalse($assignment->fresh()->isEffective());
+
+        $approved = $service->approve($this->approver, $challenge['challenge_uuid']);
+        self::assertSame(PlatformAccessAssignment::STATUS_ACTIVE, $approved->status);
+        self::assertSame($this->approver->id, (int) $approved->approved_by);
+        self::assertSame($challenge['challenge_uuid'], $approved->approval_reference);
+        self::assertNotNull($approved->owner_signature_verified_at);
+        self::assertTrue($approved->isEffective());
+        $this->assertDatabaseHas('platform_access_approval_challenges', [
+            'challenge_uuid' => $challenge['challenge_uuid'],
+            'status' => 'consumed',
+            'approved_by' => $this->approver->id,
+        ]);
+        $this->assertDatabaseHas('access_assignment_events', [
+            'action' => 'platform.access.approved',
+            'approval_reference' => $challenge['challenge_uuid'],
+        ]);
+
+        try {
+            $service->approve($this->approver, $challenge['challenge_uuid']);
+            $this->fail('A consumed challenge must never be replayed.');
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            self::assertSame('consumed', DB::table('platform_access_approval_challenges')
+                ->where('challenge_uuid', $challenge['challenge_uuid'])->value('status'));
+        }
+    }
+
+    #[Test]
+    public function altered_owner_challenge_signature_is_rejected_and_request_stays_pending(): void
+    {
+        $service = app(PlatformAccessApprovalService::class);
+        $challenge = $service->request(
+            $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
+            PlatformAccessAssignment::SUBJECT_USER, (int) $this->approver->id, null,
+            $this->applicationId, 'Grant Admin Console application access'
+        );
+        $badSignature = base64_encode(random_bytes(SODIUM_CRYPTO_SIGN_BYTES));
+
+        try {
+            $service->recordOwnerSignature(
+                $this->owner, $challenge['challenge_uuid'], $challenge['nonce'], $badSignature
+            );
+            $this->fail('An invalid Owner signature must be rejected.');
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            $this->assertDatabaseHas('platform_access_approval_challenges', [
+                'challenge_uuid' => $challenge['challenge_uuid'], 'status' => 'issued',
+                'signature_base64' => null,
+            ]);
+            $this->assertDatabaseHas('platform_access_assignments', [
+                'id' => $challenge['assignment_id'], 'status' => 'pending',
+            ]);
+        }
+    }
+
+    #[Test]
+    public function requester_cannot_be_the_independent_second_approver(): void
+    {
+        $service = app(PlatformAccessApprovalService::class);
+        $challenge = $service->request(
+            $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
+            PlatformAccessAssignment::SUBJECT_USER, (int) $this->approver->id, null,
+            $this->applicationId, 'Grant Admin Console application access'
+        );
+        $signature = sodium_crypto_sign_detached($challenge['canonical_payload'], $this->secretKey);
+        $service->recordOwnerSignature(
+            $this->owner, $challenge['challenge_uuid'], $challenge['nonce'], base64_encode($signature)
+        );
+
+        try {
+            $service->approve($this->requester, $challenge['challenge_uuid']);
+            $this->fail('The requester must not approve their own request.');
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            $this->assertDatabaseHas('platform_access_approval_challenges', [
+                'challenge_uuid' => $challenge['challenge_uuid'], 'status' => 'owner_signed',
+                'consumed_at' => null,
+            ]);
+        }
+    }
+
+    private function grantPlatformPermission(User $user, string $slug): void
+    {
+        $permission = Permission::query()->create([
+            'name_en' => $slug, 'slug' => $slug, 'scope' => 'global',
+            'tenant_id' => null, 'application_id' => null, 'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Platform Approval Role', 'slug' => 'platform-approval-'.bin2hex(random_bytes(4)),
+            'scope' => 'platform', 'tenant_id' => null, 'application_id' => null, 'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $user->roles()->attach($role->id, ['assigned_at' => now(), 'assigned_by' => $user->id]);
+    }
+}
