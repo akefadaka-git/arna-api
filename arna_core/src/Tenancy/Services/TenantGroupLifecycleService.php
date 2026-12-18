@@ -292,7 +292,7 @@ final class TenantGroupLifecycleService
     {
         $isMember = $actor->is_active && $tenant->is_active
             && $actor->memberships()->where('tenant_id', $tenant->id)->where('status', 'active')->exists();
-        $hasTenantGrant = app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class)
+        $hasTenantGrant = app(AuthorizationService::class)
             ->hasPermission($permission, $actor, (int) $tenant->id);
         if (!$isMember || !$hasTenantGrant) {
             throw new \Illuminate\Auth\Access\AuthorizationException('Tenant-scoped assignment authority is required.');
