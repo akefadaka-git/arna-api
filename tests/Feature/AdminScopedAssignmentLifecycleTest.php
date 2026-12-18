@@ -237,6 +237,15 @@ final class AdminScopedAssignmentLifecycleTest extends TestCase
             self::assertTrue($authorization->hasPermission($permission->slug, $this->memberA, $this->tenantA->id));
             self::assertFalse($authorization->hasPermission($permission->slug, $this->memberA, $this->tenantB->id));
         }
+
+        $group->delete();
+        $authorization->clearUserCache($this->memberA);
+        self::assertFalse($authorization->hasPermission(
+            (string) $groupRole->permissions()->value('slug'), $this->memberA, $this->tenantA->id
+        ), 'A soft-deleted group must no longer contribute role permissions.');
+        self::assertFalse($authorization->hasPermission(
+            $groupPermission->slug, $this->memberA, $this->tenantA->id
+        ), 'A soft-deleted group must no longer contribute direct scoped permissions.');
     }
 
     private function attachTenantMember(Tenant $tenant, User $user): void
