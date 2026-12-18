@@ -95,3 +95,47 @@ jobs:
           grep -E 'name="DB_(CONNECTION|DATABASE)"' phpunit.mysql.xml
       - name: Run tenant access HTTP regression suite on MySQL
         run: vendor/bin/phpunit --configuration=phpunit.mysql.xml tests/Feature/AdminTenantAccessHttpTest.php
+
+  full-suite-exact-sha:
+    name: Full PHPUnit exact-SHA acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          coverage: none
+      - name: Prepare runner-local environment
+        run: touch .env
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress --no-scripts
+      - name: Discover Laravel packages
+        run: php artisan package:discover --ansi
+      - name: Run complete PHPUnit suite
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p storage/logs
+          vendor/bin/phpunit --display-skipped --log-junit storage/logs/phpunit-junit.xml 2>&1 | tee storage/logs/phpunit-console.log
+      - name: Validate complete PHPUnit evidence and skip reasons
+        if: always()
+        run: |
+          set -euo pipefail
+          test -s storage/logs/phpunit-junit.xml
+          test -s storage/logs/phpunit-console.log
+          python3 .github/scripts/validate_phpunit_evidence.py
+      - name: Upload full PHPUnit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-a32-full-phpunit-${{ github.sha }}
+          path: |
+            storage/logs/phpunit-junit.xml
+            storage/logs/phpunit-console.log
+          if-no-files-found: error
+          retention-days: 14
