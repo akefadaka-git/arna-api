@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -134,7 +133,7 @@ final class AdminScopedAssignmentLifecycleTest extends TestCase
             if ($rejectAuditWrites
                 && str_starts_with($normalized, 'insert')
                 && str_contains($normalized, 'access_assignment_events')) {
-                throw new \\RuntimeException('audit sink unavailable');
+                throw new \RuntimeException('audit sink unavailable');
             }
         });
 
@@ -143,7 +142,7 @@ final class AdminScopedAssignmentLifecycleTest extends TestCase
                 'name' => 'Must Roll Back', 'slug' => 'must-roll-back',
             ]);
             $this->fail('The audit failure must abort the group mutation.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             self::assertSame('audit sink unavailable', $exception->getMessage());
             $this->assertDatabaseMissing('tenant_groups', [
                 'tenant_id' => $this->tenantA->id, 'slug' => 'must-roll-back',
