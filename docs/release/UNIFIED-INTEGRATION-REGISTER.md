@@ -223,3 +223,11 @@ Current integration head after workflow-trigger adjustment: `da1be0e9f5e8514f8f0
 - App contract commit: `b2af4eecb67a0cfbf22a145f4107b253413c3603`.
 - Contract covers platform entry, page/action permission and data scope; corrects Board application entry to exclude Administration, HR and ARNA AI; preserves shareholder own-record/proxy scope; separates Finance entry from ledger/report permissions; and defines notification recipient, idempotency and destination controls.
 - This is a normative specification, not proof that all API seeders, routes, frontend guards, launcher readiness flags or runtime behavior already conform. Implementation parity and exact-SHA tests remain open.
+
+
+## Admin Console assignment-management gate — 2026-12-18
+- [x] Extended the identical API/App canonical access matrix with Admin Console assignment requirements for individual users, groups, roles and tenant-wide policy assignments.
+- [x] Defined scoped grants, effective-access provenance, privilege ceilings, tenant isolation, Owner-signed one-use approval, two-person approval where required, immutable audit/security events, atomic updates and cache invalidation.
+- [ ] Implementation remains open: the old API #85 / App #37 candidates cover identity, tenant membership, tenant roles, role permission editing and user-role assignment only; they do not establish group management/assignment, tenant-wide policy assignment, scoped direct permission grants or complete platform-access assignment. Their old code must be reconciled with current ARNA namespaces, current authorization contract and exact-SHA tests before porting.
+- [ ] Current App Admin parent route applies `app.admin.access` to all child routes; reconcile this against the canonical rule that Admin entry and individual module permissions are distinct, without creating an unauthorized bypass.
+- [ ] Do not expand Finance, Dashboard or AI integration until this Admin Console capability is implemented and verified end-to-end.
