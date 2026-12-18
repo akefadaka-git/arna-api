@@ -248,6 +248,93 @@ final class AdminScopedAssignmentLifecycleTest extends TestCase
         ), 'A soft-deleted group must no longer contribute direct scoped permissions.');
     }
 
+    #[Test]
+    public function scoped_permission_assignment_cannot_cross_its_permission_application(): void
+    {
+        $financeApplicationId = (int) DB::table('platform_applications')->insertGetId([
+            'slug' => 'a31-finance-'.bin2hex(random_bytes(3)),
+            'name_en' => 'A31 Finance',
+            'domain' => 'a31-finance-'.bin2hex(random_bytes(3)).'.test',
+            'is_active' => true,
+            'is_frontend_ready' => false,
+            'display_order' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $adminApplicationId = (int) DB::table('platform_applications')->insertGetId([
+            'slug' => 'a31-admin-'.bin2hex(random_bytes(3)),
+            'name_en' => 'A31 Admin',
+            'domain' => 'a31-admin-'.bin2hex(random_bytes(3)).'.test',
+            'is_active' => true,
+            'is_frontend_ready' => false,
+            'display_order' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $financeSlug = (string) DB::table('platform_applications')->where('id', $financeApplicationId)->value('slug');
+        $adminSlug = (string) DB::table('platform_applications')->where('id', $adminApplicationId)->value('slug');
+        $permission = Permission::query()->create([
+            'name_en' => 'Finance Scoped Override',
+            'slug' => 'a31.finance-only.'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'application_id' => $financeApplicationId,
+            'is_active' => true,
+        ]);
+
+        $this->lifecycle->grantScopedPermissionToUser(
+            $this->tenantA, $this->memberA, $permission, $this->actorA,
+            'tenant', (int) $this->tenantA->id, 'finance-only scoped grant'
+        );
+
+        $authorization = app(AuthorizationService::class);
+        self::assertTrue($authorization->hasPermission($permission->slug, $this->memberA, $this->tenantA->id, $financeSlug));
+        self::assertFalse($authorization->hasPermission($permission->slug, $this->memberA, $this->tenantA->id, $adminSlug));
+    }
+
+    #[Test]
+    public function first_class_tenant_role_assignment_can_authorize_group_management(): void
+    {
+        $this->actorA->roles()->detach();
+
+        $role = Role::query()->create([
+            'name_en' => 'First-Class Tenant Assignment Manager',
+            'slug' => 'a31-first-class-manager-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $permission = Permission::query()->create([
+            'name_en' => 'Manage Tenant Assignments',
+            'slug' => 'platform.access.assignments.manage',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $this->tenantA->id,
+            'user_id' => $this->actorA->id,
+            'role_id' => $role->id,
+            'status' => 'active',
+            'reason' => 'First-class tenant role authorization regression',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $group = $this->lifecycle->createGroup($this->tenantA, $this->actorA, [
+            'name' => 'Created by First-Class Manager',
+            'slug' => 'created-by-first-class-manager',
+        ]);
+
+        self::assertSame((int) $this->tenantA->id, (int) $group->tenant_id);
+        $this->assertDatabaseHas('tenant_groups', [
+            'id' => $group->id,
+            'tenant_id' => $this->tenantA->id,
+            'slug' => 'created-by-first-class-manager',
+        ]);
+    }
+
     private function attachTenantMember(Tenant $tenant, User $user): void
     {
         DB::table('tenant_memberships')->insert([

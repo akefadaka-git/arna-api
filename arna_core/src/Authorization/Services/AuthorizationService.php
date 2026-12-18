@@ -563,6 +563,11 @@ final class AuthorizationService
             ->where(function ($scope) use ($tenantId): void {
                 $scope->whereNull('tenant_id')->orWhere('tenant_id', $tenantId);
             })
+            ->when($applicationId !== null, function ($application) use ($applicationId): void {
+                $application->where(function ($scope) use ($applicationId): void {
+                    $scope->whereNull('application_id')->orWhere('application_id', $applicationId);
+                });
+            }, fn ($application) => $application->whereNull('application_id'))
             ->first(['id']);
         if (!$permission) {
             return false;
