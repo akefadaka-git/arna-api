@@ -18,6 +18,7 @@ on:
       - "app/**"
       - "tests/**"
       - "database/**"
+      - "scripts/verify-governance-nomination-migration-rollback.php"
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
@@ -106,6 +107,9 @@ jobs:
 
       - name: Generate Laravel package manifest
         run: php artisan package:discover --ansi
+
+      - name: Verify SQLite nomination migration rollback and constraints
+        run: ARNA_MIGRATION_PROBE=1 DB_CONNECTION=sqlite DB_DATABASE=:memory: php scripts/verify-governance-nomination-migration-rollback.php
 
       - name: PHP syntax-check production configuration and tenant-context code
         shell: bash

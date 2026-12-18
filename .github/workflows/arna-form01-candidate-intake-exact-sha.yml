@@ -13,6 +13,7 @@ on:
       - "arna_core/src/Domains/Shareholder/**"
       - "arna_core/src/Files/**"
       - "scripts/phase0-authorization-audit.py"
+      - "scripts/verify-governance-nomination-migration-rollback.php"
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
@@ -26,6 +27,7 @@ on:
       - "arna_core/src/Domains/Shareholder/**"
       - "arna_core/src/Files/**"
       - "scripts/phase0-authorization-audit.py"
+      - "scripts/verify-governance-nomination-migration-rollback.php"
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
@@ -128,6 +130,10 @@ jobs:
       - name: Run every registered migration on empty MySQL
         id: fresh_migrations
         run: php artisan migrate --force -vvv
+
+      - name: Verify MySQL nomination migration rollback and constraints
+        id: nomination_migration_rollback
+        run: ARNA_MIGRATION_PROBE=1 php scripts/verify-governance-nomination-migration-rollback.php
 
       - name: Run Module 2 candidate intake and eligibility tests on MySQL
         id: module2_tests
