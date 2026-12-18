@@ -11,6 +11,7 @@ on:
       - "arna_core/src/Tenancy/Models/TenantPolicyAssignment.php"
       - "arna_core/src/Tenancy/Models/TenantUserRoleAssignment.php"
       - "arna_core/src/Tenancy/Services/TenantGroupLifecycleService.php"
+      - "arna_core/src/Tenancy/Services/TenantMembershipService.php"
       - "arna_core/src/Tenancy/Events/TenantAccessAssignmentChanged.php"
       - "arna_core/src/Auth/Models/User.php"
       - "arna_core/src/Tenancy/Models/Tenant.php"
@@ -18,6 +19,8 @@ on:
       - "tests/Unit/Authorization/PlatformAccessAssignmentTest.php"
       - "tests/Feature/AdminScopedAssignmentLifecycleTest.php"
       - "tests/Feature/PlatformAccessApprovalServiceTest.php"
+      - "tests/Feature/TenantMembershipLifecycleTest.php"
+      - "tests/Unit/AuthorizationServiceTest.php"
       - "arna_core/src/Authorization/Services/PlatformAccessApprovalService.php"
       - "arna_core/src/Authorization/Services/AuthorizationService.php"
       - "arna_core/src/Listeners/InvalidateTenantAccessAssignmentCache.php"
@@ -103,6 +106,7 @@ jobs:
         run: |
           vendor/bin/phpunit --configuration=phpunit.mysql.xml tests/Feature/AdminScopedAssignmentLifecycleTest.php
           vendor/bin/phpunit --configuration=phpunit.mysql.xml tests/Feature/PlatformAccessApprovalServiceTest.php
+          vendor/bin/phpunit --configuration=phpunit.mysql.xml tests/Feature/TenantMembershipLifecycleTest.php
           vendor/bin/phpunit --configuration=phpunit.mysql.xml tests/Unit/Authorization/PlatformAccessAssignmentTest.php
 
   admin-assignment-a31:
@@ -136,6 +140,7 @@ jobs:
             arna_core/src/Tenancy/Models/TenantPolicyAssignment.php
             arna_core/src/Tenancy/Models/TenantUserRoleAssignment.php
             arna_core/src/Tenancy/Services/TenantGroupLifecycleService.php
+            arna_core/src/Tenancy/Services/TenantMembershipService.php
             arna_core/src/Tenancy/Events/TenantAccessAssignmentChanged.php
             arna_core/src/Auth/Models/User.php
             arna_core/src/Tenancy/Models/Tenant.php
@@ -147,6 +152,8 @@ jobs:
             tests/Unit/Authorization/PlatformAccessAssignmentTest.php
             tests/Feature/AdminScopedAssignmentLifecycleTest.php
             tests/Feature/PlatformAccessApprovalServiceTest.php
+            tests/Feature/TenantMembershipLifecycleTest.php
+            tests/Unit/AuthorizationServiceTest.php
           )
           for file in "${files[@]}"; do
             php -l "$file"
@@ -156,3 +163,5 @@ jobs:
           vendor/bin/phpunit tests/Unit/Authorization/PlatformAccessAssignmentTest.php
           vendor/bin/phpunit tests/Feature/AdminScopedAssignmentLifecycleTest.php
           vendor/bin/phpunit tests/Feature/PlatformAccessApprovalServiceTest.php
+          vendor/bin/phpunit tests/Feature/TenantMembershipLifecycleTest.php
+          vendor/bin/phpunit tests/Unit/AuthorizationServiceTest.php
