@@ -211,7 +211,14 @@ final class TenantGroupLifecycleService
             && $actor->memberships()->where('tenant_id', $tenant->id)
                 ->where('status', 'active')->exists();
 
-        if (!$isMember || !$actor->hasPermission($permission, (int) $tenant->id)) {
+        $hasTenantGrant = $actor->roles()
+            ->where('roles.scope', 'tenant')
+            ->where('roles.tenant_id', $tenant->id)
+            ->where('roles.is_active', true)
+            ->whereHas('permissions', fn ($query) => $query->where('permissions.slug', $permission)->where('permissions.is_active', true))
+            ->exists();
+
+        if (!$isMember || !$hasTenantGrant) {
             throw new AuthorizationException('You are not authorized to manage access assignments in this tenant.');
         }
     }
