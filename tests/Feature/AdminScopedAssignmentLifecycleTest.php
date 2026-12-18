@@ -104,6 +104,43 @@ final class AdminScopedAssignmentLifecycleTest extends TestCase
     }
 
     #[Test]
+    public function tenant_a_cannot_assign_a_same_tenant_role_that_contains_tenant_b_permissions(): void
+    {
+        $roleA = Role::query()->create([
+            'name_en' => 'Tenant A Role with Foreign Permission',
+            'slug' => 'tenant-a-role-foreign-permission-'.bin2hex(random_bytes(4)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $permissionB = Permission::query()->create([
+            'name_en' => 'Tenant B Privilege',
+            'slug' => 'tenant-b.privilege.'.bin2hex(random_bytes(4)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantB->id, 'is_active' => true,
+        ]);
+        $roleA->permissions()->attach($permissionB->id, ['assigned_at' => now()]);
+        $group = $this->lifecycle->createGroup($this->tenantA, $this->actorA, [
+            'name' => 'Tenant A Role Guard', 'slug' => 'tenant-a-role-guard',
+        ]);
+
+        try {
+            $this->lifecycle->assignRoleToUser($this->tenantA, $this->memberA, $roleA, $this->actorA, 'Reject foreign permission inheritance');
+            self::fail('A tenant role containing another tenant permission must not be assignable to a user.');
+        } catch (\\Illuminate\\Validation\\ValidationException) {
+            $this->assertDatabaseMissing('tenant_user_role_assignments', [
+                'tenant_id' => $this->tenantA->id, 'user_id' => $this->memberA->id, 'role_id' => $roleA->id,
+            ]);
+        }
+
+        try {
+            $this->lifecycle->assignRoleToGroup($group, $roleA, $this->actorA, 'Reject foreign permission inheritance');
+            self::fail('A tenant role containing another tenant permission must not be assignable to a group.');
+        } catch (\\Illuminate\\Validation\\ValidationException) {
+            $this->assertDatabaseMissing('tenant_group_role_assignments', [
+                'tenant_id' => $this->tenantA->id, 'group_id' => $group->id, 'role_id' => $roleA->id,
+            ]);
+        }
+    }
+
+    #[Test]
     public function tenant_a_cannot_grant_a_permission_owned_by_tenant_b(): void
     {
         $permissionB = Permission::query()->create([

@@ -252,8 +252,14 @@ final class TenantGroupLifecycleService
     private function assertTenantRole(Tenant $tenant, Role $role): void
     {
         if (!$role->is_active || $role->scope !== 'tenant' || (int) $role->tenant_id !== (int) $tenant->id
-            || $role->permissions()->where('permissions.scope', '!=', 'tenant')->exists()) {
-            throw ValidationException::withMessages(['role_id' => 'Only active same-tenant roles containing tenant-scoped permissions may be assigned.']);
+            || $role->permissions()->where(function ($query) use ($tenant): void {
+                $query->where('permissions.scope', '!=', 'tenant')
+                    ->orWhere(function ($tenantScope) use ($tenant): void {
+                        $tenantScope->whereNotNull('permissions.tenant_id')
+                            ->where('permissions.tenant_id', '!=', $tenant->id);
+                    });
+            })->exists()) {
+            throw ValidationException::withMessages(['role_id' => 'Only active same-tenant roles containing tenant-compatible permissions may be assigned.']);
         }
     }
 

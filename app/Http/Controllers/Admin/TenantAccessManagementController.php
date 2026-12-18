@@ -149,14 +149,14 @@ final class TenantAccessManagementController extends Controller
     public function roles(Request $request): JsonResponse
     {
         $filters = $request->validate(['search' => ['sometimes','string','max:160'], 'per_page' => ['sometimes','integer','min:1','max:100']]);
-        $query = Role::query()->where('scope','tenant')->where('tenant_id',$this->tenantId())->where('is_active',true)->withCount('permissions');
+        $query = Role::query()->where('scope','tenant')->where('tenant_id',$this->tenantId())->where('is_active',true)->withCount(['permissions' => fn ($q) => $q->where('permissions.scope', 'tenant')->where(fn ($scope) => $scope->whereNull('permissions.tenant_id')->orWhere('permissions.tenant_id', $this->tenantId()))]);
         if (!empty($filters['search'])) $query->where(fn($q)=>$q->where('name_en','like','%'.$filters['search'].'%')->orWhere('name_am','like','%'.$filters['search'].'%')->orWhere('slug','like','%'.$filters['search'].'%'));
         return $this->ok($query->orderBy('name_en')->paginate($filters['per_page'] ?? 25));
     }
 
     public function showRole(int $roleId): JsonResponse
     {
-        $role = $this->tenantRole($roleId); $role->load(['permissions' => fn($q)=>$q->where('permissions.scope','tenant')]);
+        $role = $this->tenantRole($roleId); $role->load(['permissions' => fn($q)=>$q->where('permissions.scope','tenant')->where(fn($scope)=>$scope->whereNull('permissions.tenant_id')->orWhere('permissions.tenant_id',$this->tenantId()))]);
         return $this->ok($role);
     }
 
