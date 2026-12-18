@@ -106,10 +106,7 @@ final class AdaptiveStepUpService
         ];
     }
 
-    /**
-     * Verify one possession factor and, for critical actions, one knowledge
-     * factor. A successful proof produces a single-use, context-bound grant.
-     */
+    /** Verify required factor groups and issue a single-use, context-bound grant. */
     public function verify(
         User $user,
         ?int $tenantId,

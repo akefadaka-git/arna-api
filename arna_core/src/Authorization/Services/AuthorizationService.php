@@ -14,38 +14,14 @@ use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
 
 /**
- * =============================================================================
- * AuthorizationService
- * =============================================================================
- *
- * Central authorization service for the ARNA platform.
- *
- * This class is the single entry point for every authorization decision made
- * by the platform. Middleware, policies, controllers, and other services
- * should never query the Role / Permission / PlatformApplication models
- * directly for the purposes of a permission check. They should call a method
- * on this service instead.
- *
- * -----------------------------------------------------------------------------
- * Resolve effective permissions against current tenant and grant state.
- * @package MaaleArna\Arna\Core\Authorization\Services
- * @version 1.1.0
+ * Central RBAC decision service for direct and role-derived permissions.
+ * Callers use this service rather than querying authorization models directly.
  */
 final class AuthorizationService
 {
     /**
-     * Cache duration for permission and application-ID lookups, in seconds.
-     *
-     * Five minutes is a deliberate compromise:
-     *
-     *   - Long enough that the DB load from permission checks is negligible
-     *     under normal traffic.
-     *   - Short enough that even if a caller forgets to invoke
-     *     `clearUserCache()` after a mutation, the stale value self-corrects
-     *     within a bounded window.
-     *
-     * Correct callers always call `clearUserCache()` after mutation, so in
-     * practice the TTL is only a safety net.
+     * Cache permission and application-ID lookups for five minutes.
+     * Mutations should call `clearUserCache()`; the TTL bounds stale entries if invalidation is missed.
      *
      * @var int
      */
@@ -91,59 +67,15 @@ final class AuthorizationService
     // =========================================================================
 
     /**
-     * Check whether a user has a specific permission.
+     * Evaluate direct and role-derived grants within trusted tenant and optional application scope.
+     * Null tenant resolves via arna_tenant_id(); HTTP context and tenant membership remain middleware-owned.
+     * Null permission tenant/application is global; results are cached by user, permission, tenant, and application.
      *
-     * The permission may be held either directly (via the `user_has_permissions`
-     * pivot) or indirectly (via any role the user holds, through `roles.permissions`).
-     * Both paths are considered. The method returns true if either path matches.
-     *
-     * Tenant scoping:
-     *   When `$tenantId` is supplied and non-null, the check matches
-     *   permissions whose `tenant_id` equals that value OR whose
-     *   `tenant_id` is NULL. A NULL tenant on a permission means "global"
-     *   — it applies in every tenant. A non-NULL tenant means "scoped to
-     *   that tenant only".
-     *
-     *   When `$tenantId` is null (the default for callers that do not
-     *   supply one), the value is resolved through `arna_tenant_id()`.
-     *   In HTTP context, that helper returns the tenant resolved by the
-     *   middleware pipeline (via `TenantContextService`); it does not
-     *   read the request body, query string, or header. In non-HTTP
-     *   context it falls back to the user default, then the config
-     *   default, then null. See `arna_tenant_id()`'s own docblock for
-     *   the full contract.
-     *
-     *   Resolving the tenant through this fallback does NOT verify the
-     *   caller's membership in that tenant. Membership enforcement is a
-     *   separate concern handled by `TenantMembershipMiddleware` on
-     *   routes whose middleware stack includes the `tenant.membership`
-     *   alias. This service evaluates the caller's permission set within
-     *   the resolved tenant; it does not authorize the caller's right to
-     *   that tenant.
-     *
-     * Application scoping:
-     *   When $applicationSlug is provided, the application is resolved to an
-     *   ID, and only permissions whose `application_id` equals that ID OR
-     *   whose `application_id` is NULL are considered. A NULL application
-     *   means "not specific to one application".
-     *
-     * Cache behaviour:
-     *   The result is cached under a key that embeds user, permission, tenant,
-     *   and application — so different contexts do not collide. The key is
-     *   registered with the per-user registry so `clearUserCache()` can find
-     *   and remove it later. See the class docblock.
-     *
-     * @param string          $permissionSlug    Permission slug, e.g. 'finance.transaction.create'.
-     * @param User|null       $user              User to check. Null = current authenticated user.
-     * @param int|string|null $tenantId          Tenant context. When null (the default), the
-     *                                          tenant is resolved through `arna_tenant_id()`.
-     *                                          When a concrete value is supplied, it is used
-     *                                          verbatim and the helper is not consulted.
-     *                                          Resolving the tenant does not verify the caller's
-     *                                          membership; see the paragraph above.
-     * @param string|null     $applicationSlug   Application slug, e.g. 'finance'. Null = no scoping.
-     *
-     * @return bool  True if the user holds the permission (directly or via a role).
+     * @param string $permissionSlug
+     * @param User|null $user
+     * @param int|string|null $tenantId
+     * @param string|null $applicationSlug
+     * @return bool
      */
     public function hasPermission(
         string $permissionSlug,
@@ -179,14 +111,8 @@ final class AuthorizationService
             $applicationId ?: 'null'
         );
 
-        // Register the key BEFORE the remember() call. Two reasons:
-        //   1. If the closure throws (e.g. DB error), the key was still
-        //      tracked, so an invalidation later will still attempt to
-        //      remove it — harmless if it never got written.
-        //   2. The registry is consulted by addUserCacheKey() to decide
-        //      whether a write is needed; registering first means the very
-        //      first check on a cold cache performs one write, subsequent
-        //      checks on the same key perform zero writes.
+        // Register before remember() so failed loads remain invalidatable and repeat checks avoid registry writes.
+
         $this->addUserCacheKey($user, $cacheKey);
 
         return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
@@ -195,11 +121,7 @@ final class AuthorizationService
             $tenantId,
             $applicationId
         ) {
-            // ------------------------------------------------------------
-            // Path A — direct permissions.
-            // A user may hold a permission without it being attached to
-            // any of their roles. Check the direct pivot first.
-            // ------------------------------------------------------------
+            // 01. Check directly assigned permissions first.
             $hasDirect = $user->permissions()
                 ->where('slug', $permissionSlug)
                 ->where('is_active', true)
@@ -225,12 +147,7 @@ final class AuthorizationService
                 return true;
             }
 
-            // ------------------------------------------------------------
-            // Path B — permissions inherited via roles.
-            // For every role the user holds, check if any of its attached
-            // permissions matches the requested slug, subject to the same
-            // tenant and application scoping rules as Path A.
-            // ------------------------------------------------------------
+            // 02. Check role-derived permissions with the same tenant/application scope.
             return $user->roles()
                 ->where('is_active', true)
                 ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
@@ -481,29 +398,9 @@ final class AuthorizationService
     // =========================================================================
 
     /**
-     * Clear every authorization cache entry belonging to a specific user.
-     *
-     * This method MUST be called by any code that changes what a user can
-     * do. That includes, but is not limited to:
-     *
-     *   - Attaching or detaching a role from a user.
-     *   - Attaching or detaching a direct permission from a user.
-     *   - Modifying a role's permission set (which affects every user who
-     *     holds that role — those users' caches must be cleared too; this
-     *     method alone is not sufficient for that case).
-     *   - Deactivating or deleting a user.
-     *   - Moving a user between tenants.
-     *
-     * Invalidation algorithm:
-     *
-     *   1. Read the registry of cache keys for this user.
-     *   2. Delete every key in the registry in one `deleteMultiple` call.
-     *   3. Forget the registry key itself, so it does not accumulate stale
-     *      entries over time.
-     *
-     * If the registry is empty (e.g. the user has never had a permission
-     * check performed against them), step 2 is skipped and only step 3 runs.
-     * Forgetting a non-existent key is a no-op on every Laravel cache driver.
+     * Delete all tracked permission-result keys for a user, then forget the registry.
+     * Call after direct grants, role assignments, role-permission changes, deactivation,
+     * deletion, or tenant moves; role changes also require invalidating affected users.
      *
      * @param User $user
      */
@@ -520,40 +417,13 @@ final class AuthorizationService
     }
 
     /**
-     * Clear cached application-ID lookups.
-     *
-     * Intended for the rare case where an application's slug is changed or
-     * an application is deactivated. In practice this is close to never.
-     *
-     * -----------------------------------------------------------------------------
-     * DEFERRED FINDING — P1-A5-FLUSH-001
-     * -----------------------------------------------------------------------------
-     * The current implementation calls `$this->cache->flush()`, which on the
-     * database cache driver deletes EVERY row from the `cache` table. That
-     * includes:
-     *
-     *   - Every `auth:permission:*` entry (forcing re-query for every user).
-     *   - Every `auth:app_id:*` entry (forcing re-query for every app slug).
-     *   - Every `auth:user_keys:*` registry.
-     *   - EVERY OTHER CACHED VALUE written by ANY other service on the platform.
-     *
-     * This is a hazard. It was acknowledged and NOT fixed in A5 because A5's
-     * approved scope was limited to per-user cache invalidation. A separate
-     * Change Request should replace `flush()` with a targeted loop over
-     * `PlatformApplication::pluck('slug')` forgetting each `auth:app_id:*` key.
-     *
-     * Do not call this method casually in production code.
-     * -----------------------------------------------------------------------------
-     *
+     * WARNING: flush() clears the entire configured cache store (P1-A5-FLUSH-001).
+     * Replace with targeted auth:app_id:* invalidation before production use.
      * @return void
      */
     public function clearApplicationCache(): void
     {
-        // We can't easily wildcard delete with all cache drivers, but we can
-        // flush the entire cache or rely on expiration. For simplicity,
-        // we'll leave this method as a placeholder; implement as needed.
-        // A possible approach is to keep a list of known application slugs.
-        // For now, we simply flush all cached app IDs.
+        // WARNING: flush() clears the entire configured cache store, not only authorization entries.
         $this->cache->flush(); // Heavy-handed; use with caution. See P1-A5-FLUSH-001.
     }
 
@@ -562,12 +432,8 @@ final class AuthorizationService
     // =========================================================================
 
     /**
-     * Validate an explicit tenant selector against trusted tenant context.
-     *
-     * In a routed HTTP request, trusted context must already have been set by
-     * the tenant middleware. Missing context or a mismatch denies the check.
-     * Non-HTTP execution retains the existing explicit-tenant behavior for
-     * commands and queued work that deliberately supplies its tenant scope.
+     * Reject explicit tenant selectors that differ from middleware-established HTTP context.
+     * Non-HTTP jobs retain explicit tenant scope; missing HTTP context fails closed.
      */
     private function explicitTenantMatchesTrustedContext(int|string $tenantId): bool
     {
@@ -655,22 +521,9 @@ final class AuthorizationService
     }
 
     /**
-     * Read the registry of cache keys belonging to a user.
-     *
-     * Returns an empty array if the registry does not exist (i.e. this user
-     * has never had a permission check performed against them, or their
-     * registry has already been cleared).
-     *
-     * The registry key itself is NOT included in the returned array. This is
-     * a deliberate difference from the pre-A5 version of this method, which
-     * appended the registry key into the list of keys to delete. Including
-     * it was harmless but blurred the separation of concerns between
-     * "these are the tracked keys" and "this is the registry"; the new
-     * version keeps them distinct and lets `clearUserCache()` explicitly
-     * forget the registry after deleting the tracked keys.
+     * Read tracked per-user cache keys; the registry key itself is excluded and forgotten separately.
      *
      * @param User $user
-     *
      * @return array<int, string>
      */
     private function getUserCacheKeys(User $user): array
@@ -681,26 +534,10 @@ final class AuthorizationService
     }
 
     /**
-     * Register a cache key in the user's invalidation registry.
+     * Register a cache key once; the registry TTL must outlive permission-result entries.
      *
-     * Idempotent: if the key is already present in the registry, nothing is
-     * written. This keeps the hot path cheap — a repeated `hasPermission()`
-     * call for the same (user, permission, tenant, application) tuple does
-     * exactly one cache read (for the registry) and one cache read (for the
-     * boolean result), and zero writes.
-     *
-     * If the registry does not yet exist, it is created with a single-entry
-     * list. If it exists but is not an array (possible if something else
-     * wrote to the same key), it is overwritten with a fresh array — this
-     * is defensive against cache-key collisions but should never trigger
-     * given the `auth:` namespace prefix.
-     *
-     * TTL is REGISTRY_DURATION (longer than CACHE_DURATION) so the registry
-     * always outlives the keys it tracks.
-     *
-     * @param User   $user
+     * @param User $user
      * @param string $cacheKey
-     *
      * @return void
      */
     private function addUserCacheKey(User $user, string $cacheKey): void
