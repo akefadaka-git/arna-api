@@ -69,11 +69,11 @@ jobs:
           set -euo pipefail
           target_sha="${DISPATCH_TARGET_SHA}"
           if [[ -z "${target_sha}" && "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            target_sha="$(printf '%s\\n' "${GITHUB_HEAD_REF}" | sed -nE 's#.*acceptance-target-main-([0-9a-f]{40}).*#\\1#p')"
+            target_sha="$(printf '%s\n' "${GITHUB_HEAD_REF}" | sed -nE 's#.*acceptance-target-main-([0-9a-f]{40}).*#\1#p')"
           fi
           if [[ -z "${target_sha}" && "${GITHUB_EVENT_NAME}" == "push" ]]; then
             event_message="$(jq -r '.head_commit.message // empty' "${GITHUB_EVENT_PATH}")"
-            target_sha="$(printf '%s\\n' "${event_message}" | sed -nE 's/.*ARNA_ACCEPTANCE_TARGET=([0-9a-f]{40}).*/\\1/p' | head -n1)"
+            target_sha="$(printf '%s\n' "${event_message}" | sed -nE 's/.*ARNA_ACCEPTANCE_TARGET=([0-9a-f]{40}).*/\1/p' | head -n1)"
           fi
           if [[ -z "${target_sha}" ]]; then target_sha="${GITHUB_SHA}"; fi
           [[ "${target_sha}" =~ ^[0-9a-f]{40}$ ]]
