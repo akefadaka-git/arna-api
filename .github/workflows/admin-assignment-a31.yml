@@ -23,6 +23,13 @@ on:
       - "arna_core/src/Listeners/InvalidateTenantAccessAssignmentCache.php"
       - "arna_core/src/Providers/CoreServiceProvider.php"
       - ".github/workflows/admin-assignment-a31.yml"
+      - ".github/workflows/full-phpunit.yml"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+      - ".github/scripts/validate_phpunit_evidence.py"
+      - ".github/scripts/tests/test_validate_phpunit_evidence.py"
+      - "scripts/verify-governance-nomination-migration-rollback.php"
   pull_request:
     branches:
       - integration/arna-unified-release-api
@@ -50,6 +57,99 @@ permissions:
   contents: read
 
 jobs:
+  full-phpunit-a31:
+    name: Full PHPUnit (Unit, Feature, Domain) — exact PR SHA
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Validate target SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${TARGET_SHA}" =~ ^[0-9a-f]{40}$ ]]
+      - name: Check out exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+      - name: Verify exact tested revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual_sha="$(git rev-parse HEAD)"
+          echo "Requested SHA: ${TARGET_SHA}"
+          echo "Checked-out SHA: ${actual_sha}"
+          test "${actual_sha}" = "${TARGET_SHA}"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Prepare runner-local Laravel environment
+        run: touch .env
+      - name: Validate Composer manifest and lock
+        run: composer validate --no-check-publish
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress --no-scripts
+      - name: Generate Laravel package manifest
+        run: php artisan package:discover --ansi
+      - name: Verify SQLite nomination migration rollback and constraints
+        run: ARNA_MIGRATION_PROBE=1 DB_CONNECTION=sqlite DB_DATABASE=:memory: php scripts/verify-governance-nomination-migration-rollback.php
+      - name: PHP syntax-check production configuration and tenant-context code
+        shell: bash
+        run: |
+          set -euo pipefail
+          php_files=(
+            "config/database.php"
+            "arna_core/src/Exceptions/CoreException.php"
+            "arna_core/src/Exceptions/TenantException.php"
+            "arna_core/src/Tenancy/Services/TenantContextService.php"
+            "arna_core/src/Tenancy/Middleware/TenantContextMiddleware.php"
+            "tests/Unit/TenantContextServiceTest.php"
+          )
+          for php_file in "${php_files[@]}"; do
+            test -f "${php_file}"
+            php -l "${php_file}"
+          done
+          if grep -Eq '^[[:space:]]*use[[:space:]]+PDO[[:space:]]*;' config/database.php; then
+            echo "::error::config/database.php contains an ineffective global PDO import"
+            exit 1
+          fi
+      - name: Run complete PHPUnit suite
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p storage/logs
+          vendor/bin/phpunit --display-skipped --log-junit storage/logs/phpunit-junit.xml 2>&1 | tee storage/logs/phpunit-console.log
+      - name: Test PHPUnit evidence parser namespace normalization
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s .github/scripts/tests -p 'test_*.py' -v
+      - name: Validate complete PHPUnit JUnit evidence and publish skips
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s storage/logs/phpunit-junit.xml
+          test -s storage/logs/phpunit-console.log
+          python3 .github/scripts/validate_phpunit_evidence.py
+      - name: Upload full PHPUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-full-phpunit-${{ env.TARGET_SHA }}
+          path: |
+            storage/logs/phpunit-junit.xml
+            storage/logs/phpunit-console.log
+            .phpunit.cache/
+          if-no-files-found: warn
+          retention-days: 14
+
   mysql-assignment-a31:
     name: MySQL 8.0 migrations and tenant authorization tests
     runs-on: ubuntu-latest
