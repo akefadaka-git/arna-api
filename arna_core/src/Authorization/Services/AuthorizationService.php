@@ -227,6 +227,14 @@ final class AuthorizationService
                 return true;
             }
 
+            // First-class tenant grants are deliberately evaluated separately
+            // from legacy pivots. Every path requires active membership in the
+            // selected tenant and an exact tenant scope; no tenant context means
+            // no tenant grant can be inherited.
+            if ($this->hasScopedPermissionAssignment($user, $permissionSlug, $tenantId, $applicationId)) {
+                return true;
+            }
+
             // ------------------------------------------------------------
             // Path B — permissions inherited via roles.
             // For every role the user holds, check if any of its attached
@@ -271,7 +279,13 @@ final class AuthorizationService
                             ->orWhereNull('application_id');
                     });
                 })
-                ->exists();
+                ->exists()
+                || $this->hasTenantAssignedRolePermission(
+                    $user,
+                    $permissionSlug,
+                    $tenantId,
+                    $applicationId
+                );
         });
     }
 
@@ -456,6 +470,13 @@ final class AuthorizationService
                 ->join('roles', 'roles.id', '=', 'tura.role_id')
                 ->where('tura.tenant_id', $tenantId)->where('tura.user_id', $user->id)
                 ->where('tura.status', 'active')->whereNull('tura.revoked_at')
+                ->whereExists(function ($membership) use ($user, $tenantId): void {
+                    $membership->selectRaw('1')->from('tenant_memberships as tm')
+                        ->whereColumn('tm.tenant_id', 'tura.tenant_id')
+                        ->whereColumn('tm.user_id', 'tura.user_id')
+                        ->where('tm.tenant_id', $tenantId)->where('tm.user_id', $user->id)
+                        ->where('tm.status', 'active');
+                })
                 ->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId)->where('roles.is_active', true)
                 ->where(fn ($q) => $q->whereNull('tura.starts_at')->orWhere('tura.starts_at', '<=', $now))
                 ->where(fn ($q) => $q->whereNull('tura.ends_at')->orWhere('tura.ends_at', '>', $now))
@@ -470,8 +491,15 @@ final class AuthorizationService
                 })
                 ->join('roles', 'roles.id', '=', 'tgra.role_id')
                 ->where('tgra.tenant_id', $tenantId)->where('tgm.user_id', $user->id)
-                ->where('tgra.status', 'active')->whereNull('tgra.revoked_at')
+                ->where('tgra.status', 'active')->whereNull('tgra.revoked_at)
                 ->where('tgm.status', 'active')->where('tg.is_active', true)
+                ->whereExists(function ($membership) use ($user, $tenantId): void {
+                    $membership->selectRaw('1')->from('tenant_memberships as tm')
+                        ->whereColumn('tm.tenant_id', 'tgra.tenant_id')
+                        ->whereColumn('tm.user_id', 'tgm.user_id')
+                        ->where('tm.tenant_id', $tenantId)->where('tm.user_id', $user->id)
+                        ->where('tm.status', 'active');
+                })
                 ->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId)->where('roles.is_active', true)
                 ->where(fn ($q) => $q->whereNull('tgra.starts_at')->orWhere('tgra.starts_at', '<=', $now))
                 ->where(fn ($q) => $q->whereNull('tgra.ends_at')->orWhere('tgra.ends_at', '>', $now))
@@ -481,6 +509,11 @@ final class AuthorizationService
                 ->join('roles', 'roles.id', '=', 'tpa.role_id')
                 ->where('tpa.tenant_id', $tenantId)->where('tpa.assignment_type', 'role')
                 ->where('tpa.status', 'active')->whereNull('tpa.revoked_at')
+                ->whereExists(function ($membership) use ($user, $tenantId): void {
+                    $membership->selectRaw('1')->from('tenant_memberships as tm')
+                        ->where('tm.tenant_id', $tenantId)->where('tm.user_id', $user->id)
+                        ->where('tm.status', 'active');
+                })
                 ->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId)->where('roles.is_active', true)
                 ->where(fn ($q) => $q->whereNull('tpa.starts_at')->orWhere('tpa.starts_at', '<=', $now))
                 ->where(fn ($q) => $q->whereNull('tpa.ends_at')->orWhere('tpa.ends_at', '>', $now))
@@ -488,6 +521,141 @@ final class AuthorizationService
         }
 
         return array_values(array_unique(array_map('intval', $ids)));
+    }
+
+    /**
+     * Resolve first-class tenant-scoped direct grants and tenant permission
+     * policies. Resource-specific scope types are intentionally not treated as
+     * tenant-wide grants; their owning resource policy must evaluate them.
+     */
+    private function hasScopedPermissionAssignment(
+        User $user,
+        string $permissionSlug,
+        int|string|null $tenantId,
+        ?int $applicationId
+    ): bool {
+        if ($tenantId === null
+            || !Schema::hasTable('scoped_permission_assignments')
+            || !Schema::hasTable('tenant_memberships')) {
+            return false;
+        }
+
+        $isMember = DB::table('tenant_memberships')
+            ->where('tenant_id', $tenantId)->where('user_id', $user->id)
+            ->where('status', 'active')->exists();
+        if (!$isMember) {
+            return false;
+        }
+
+        $permission = Permission::query()
+            ->where('slug', $permissionSlug)->where('is_active', true)
+            ->where(function ($scope) use ($tenantId): void {
+                $scope->whereNull('tenant_id')->orWhere('tenant_id', $tenantId);
+            })
+            ->first(['id']);
+        if (!$permission) {
+            return false;
+        }
+
+        $now = now();
+        $effective = function ($query) use ($now): void {
+            $query->whereNull('revoked_at')
+                ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
+                ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', $now));
+        };
+
+        $direct = DB::table('scoped_permission_assignments as spa')
+            ->where('spa.tenant_id', $tenantId)
+            ->where('spa.permission_id', $permission->id)
+            ->where('spa.scope_type', 'tenant')->where('spa.scope_id', $tenantId)
+            ->where(function ($application) use ($applicationId): void {
+                $application->whereNull('spa.application_id');
+                if ($applicationId !== null) {
+                    $application->orWhere('spa.application_id', $applicationId);
+                }
+            })
+            ->where($effective)
+            ->where(function ($subject) use ($user, $tenantId): void {
+                $subject->where(function ($q) use ($user): void {
+                    $q->where('spa.subject_type', 'user')->where('spa.subject_id', $user->id);
+                })->orWhere(function ($q) use ($user, $tenantId): void {
+                    $q->where('spa.subject_type', 'group')
+                        ->whereExists(function ($membership) use ($user, $tenantId): void {
+                            $membership->selectRaw('1')->from('tenant_group_memberships as tgm')
+                                ->join('tenant_groups as tg', function ($join): void {
+                                    $join->on('tg.id', '=', 'tgm.group_id')
+                                        ->on('tg.tenant_id', '=', 'tgm.tenant_id');
+                                })
+                                ->whereColumn('tgm.group_id', 'spa.subject_id')
+                                ->where('tgm.tenant_id', $tenantId)->where('tgm.user_id', $user->id)
+                                ->where('tgm.status', 'active')->where('tg.is_active', true);
+                        });
+                });
+            })->exists();
+        if ($direct) {
+            return true;
+        }
+
+        if (!Schema::hasTable('tenant_policy_assignments')) {
+            return false;
+        }
+
+        return DB::table('tenant_policy_assignments as tpa')
+            ->where('tpa.tenant_id', $tenantId)->where('tpa.assignment_type', 'permission')
+            ->where('tpa.permission_id', $permission->id)
+            ->where('tpa.status', 'active')->whereNull('tpa.revoked_at')
+            ->where(function ($application) use ($applicationId): void {
+                $application->whereNull('tpa.application_id');
+                if ($applicationId !== null) {
+                    $application->orWhere('tpa.application_id', $applicationId);
+                }
+            })
+            ->where(fn ($q) => $q->whereNull('tpa.starts_at')->orWhere('tpa.starts_at', '<=', $now))
+            ->where(fn ($q) => $q->whereNull('tpa.ends_at')->orWhere('tpa.ends_at', '>', $now))
+            ->exists();
+    }
+
+    /**
+     * Evaluate permissions inherited through first-class tenant user, group,
+     * and tenant role assignments. Only tenant-owned roles are considered
+     * here; platform roles continue through the established legacy scope gate.
+     */
+    private function hasTenantAssignedRolePermission(
+        User $user,
+        string $permissionSlug,
+        int|string|null $tenantId,
+        ?int $applicationId
+    ): bool {
+        if ($tenantId === null || !Schema::hasTable('tenant_user_role_assignments')) {
+            return false;
+        }
+
+        $roleIds = $this->effectiveRoleIdsForUser($user, $tenantId);
+        if ($roleIds === []) {
+            return false;
+        }
+
+        return Role::query()
+            ->whereIn('roles.id', $roleIds)
+            ->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId)
+            ->where('roles.is_active', true)
+            ->where(function ($application) use ($applicationId): void {
+                $application->whereNull('roles.application_id');
+                if ($applicationId !== null) {
+                    $application->orWhere('roles.application_id', $applicationId);
+                }
+            })
+            ->whereHas('permissions', function ($permission) use ($permissionSlug, $tenantId, $applicationId): void {
+                $permission->where('slug', $permissionSlug)->where('is_active', true)
+                    ->where(function ($scope) use ($tenantId): void {
+                        $scope->whereNull('tenant_id')->orWhere('tenant_id', $tenantId);
+                    })
+                    ->when($applicationId !== null, function ($app) use ($applicationId): void {
+                        $app->where(function ($q) use ($applicationId): void {
+                            $q->whereNull('application_id')->orWhere('application_id', $applicationId);
+                        });
+                    });
+            })->exists();
     }
 
     /**
