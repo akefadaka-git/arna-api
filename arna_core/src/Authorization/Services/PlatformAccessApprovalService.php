@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformAccessAssignment;
+use MaaleArna\Arna\Core\Tenancy\Events\TenantAccessAssignmentChanged;
 
 final class PlatformAccessApprovalService
 {
