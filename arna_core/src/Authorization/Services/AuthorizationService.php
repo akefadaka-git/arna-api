@@ -54,14 +54,14 @@ final class AuthorizationService
     private const CACHE_DURATION = 300;
 
     /**
-     * Cache duration for the per-user key registry, in seconds.
+     * Lifetime of the per-user cache-generation key, in seconds.
      *
-     * MUST be greater than CACHE_DURATION. See the class docblock section
-     * "Registry lifetime" for the reasoning.
+     * It must outlive permission entries so an old generation cannot be
+     * reused while a stale permission value remains cached.
      *
      * @var int
      */
-    private const REGISTRY_DURATION = 600;
+    private const USER_CACHE_VERSION_DURATION = 86400;
 
     /**
      * The cache repository instance.
@@ -132,8 +132,8 @@ final class AuthorizationService
      * Cache behaviour:
      *   The result is cached under a key that embeds user, permission, tenant,
      *   and application — so different contexts do not collide. The key is
-     *   registered with the per-user registry so `clearUserCache()` can find
-     *   and remove it later. See the class docblock.
+     *   includes the user's cache generation. Invalidation atomically advances
+     *   that generation so old entries become unreachable.
      *
      * @param string          $permissionSlug    Permission slug, e.g. 'finance.transaction.create'.
      * @param User|null       $user              User to check. Null = current authenticated user.
@@ -170,26 +170,31 @@ final class AuthorizationService
             ? $this->resolveApplicationId($applicationSlug)
             : $this->resolvePermissionApplicationId($permissionSlug);
 
-        // Build the fully-qualified cache key for this specific check.
-        // Every dimension of the check appears in the key, so different
-        // contexts (same user, different tenant) never collide.
+        // Tenant membership state is a cache dimension as well as an
+        // independently invalidated input. This prevents a stale tenant-role
+        // result from being reused across membership suspension or revocation.
+        $membership = $tenantId === null ? null : DB::table('tenant_memberships')
+            ->where('tenant_id', $tenantId)->where('user_id', $user->id)
+            ->first(['status', 'updated_at']);
+        $membershipFingerprint = $tenantId === null
+            ? 'global'
+            : ($membership === null
+                ? 'missing'
+                : hash('sha256', (string) $membership->status.'|'.(string) $membership->updated_at));
+
+        // A monotonically increasing per-user generation makes old cache
+        // entries unreachable after invalidation. Unlike a read/modify/write
+        // key registry, increment is atomic on supported Laravel cache stores.
+        $cacheVersion = $this->userCacheVersion($user);
         $cacheKey = sprintf(
-            'auth:permission:%d:%s:%s:%s',
+            'auth:permission:%d:v%d:%s:%s:%s:%s',
             $user->id,
+            $cacheVersion,
             $permissionSlug,
             $tenantId ?: 'null',
-            $applicationId ?: 'null'
+            $applicationId ?: 'null',
+            $membershipFingerprint,
         );
-
-        // Register the key BEFORE the remember() call. Two reasons:
-        //   1. If the closure throws (e.g. DB error), the key was still
-        //      tracked, so an invalidation later will still attempt to
-        //      remove it — harmless if it never got written.
-        //   2. The registry is consulted by addUserCacheKey() to decide
-        //      whether a write is needed; registering first means the very
-        //      first check on a cold cache performs one write, subsequent
-        //      checks on the same key perform zero writes.
-        $this->addUserCacheKey($user, $cacheKey);
 
         return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
             $user,
@@ -224,6 +229,14 @@ final class AuthorizationService
                 ->exists();
 
             if ($hasDirect) {
+                return true;
+            }
+
+            // First-class tenant grants are deliberately evaluated separately
+            // from legacy pivots. Every path requires active membership in the
+            // selected tenant and an exact tenant scope; no tenant context means
+            // no tenant grant can be inherited.
+            if ($this->hasScopedPermissionAssignment($user, $permissionSlug, $tenantId, $applicationId)) {
                 return true;
             }
 
@@ -271,7 +284,13 @@ final class AuthorizationService
                             ->orWhereNull('application_id');
                     });
                 })
-                ->exists();
+                ->exists()
+                || $this->hasTenantAssignedRolePermission(
+                    $user,
+                    $permissionSlug,
+                    $tenantId,
+                    $applicationId
+                );
         });
     }
 
@@ -282,9 +301,8 @@ final class AuthorizationService
      * `hasPermission()`. Unlike `hasPermission()`, this method is currently
      * NOT cached — see "Known limitations" note in the class docblock if
      * one is added in future. The reason: roles are queried less frequently
-     * than permissions on the hot path, and caching them consistently with
-     * `clearUserCache()` would require extending the registry to track both
-     * kinds of keys. That is out of A5's approved scope.
+     * than permissions on the hot path. This method remains uncached to keep
+     * its evaluation path straightforward.
      *
      * @param string          $roleSlug
      * @param User|null       $user
@@ -381,9 +399,18 @@ final class AuthorizationService
             return false;
         }
 
-        $permissionSlug = sprintf('app.%s.access', $applicationSlug);
+        if ($tenantId !== null && !$this->explicitTenantMatchesTrustedContext($tenantId)) {
+            return false;
+        }
 
-        return $this->hasPermission($permissionSlug, $user, $tenantId, $applicationSlug);
+        $permissionSlug = sprintf('app.%s.access', $applicationSlug);
+        if ($this->hasPermission($permissionSlug, $user, $tenantId, $applicationSlug)) {
+            return true;
+        }
+
+        $resolvedTenantId = $tenantId ?? arna_tenant_id();
+
+        return $this->hasApprovedPlatformAccessAssignment($user, (int) $application->id, $resolvedTenantId);
     }
 
     /**
@@ -415,8 +442,369 @@ final class AuthorizationService
 
         return $applications->filter(function (PlatformApplication $application) use ($user, $tenantId) {
             $permissionSlug = sprintf('app.%s.access', $application->slug);
-            return $this->hasPermission($permissionSlug, $user, $tenantId, $application->slug);
+            return $this->canAccessApplication($application->slug, $user, $tenantId);
         })->values();
+    }
+
+
+    /**
+     * Collect active role memberships from the legacy pivot and the new
+     * tenant-scoped user, group and tenant policy assignment records.
+     *
+     * @return list<int>
+     */
+    private function effectiveRoleIdsForUser(User $user, int|string|null $tenantId, ?int $applicationId = null): array
+    {
+        $scope = function ($query) use ($tenantId): void {
+            $query->where(function ($global): void {
+                $global->where('roles.scope', 'platform')->whereNull('roles.tenant_id');
+            });
+            if ($tenantId !== null) {
+                $query->orWhere(function ($tenant) use ($tenantId): void {
+                    $tenant->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId);
+                });
+            }
+        };
+
+        $ids = $user->roles()->where('roles.is_active', true)->where($scope)->pluck('roles.id')->all();
+
+        if ($tenantId !== null) {
+            $now = now();
+            $ids = array_merge($ids, DB::table('tenant_user_role_assignments as tura')
+                ->join('roles', 'roles.id', '=', 'tura.role_id')
+                ->where('tura.tenant_id', $tenantId)->where('tura.user_id', $user->id)
+                ->where('tura.status', 'active')->whereNull('tura.revoked_at')
+                ->whereExists(function ($membership) use ($user, $tenantId): void {
+                    $membership->selectRaw('1')->from('tenant_memberships as tm')
+                        ->whereColumn('tm.tenant_id', 'tura.tenant_id')
+                        ->whereColumn('tm.user_id', 'tura.user_id')
+                        ->where('tm.tenant_id', $tenantId)->where('tm.user_id', $user->id)
+                        ->where('tm.status', 'active');
+                })
+                ->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId)->where('roles.is_active', true)
+                ->where(fn ($q) => $q->whereNull('tura.starts_at')->orWhere('tura.starts_at', '<=', $now))
+                ->where(fn ($q) => $q->whereNull('tura.ends_at')->orWhere('tura.ends_at', '>', $now))
+                ->pluck('tura.role_id')->all());
+
+            $ids = array_merge($ids, DB::table('tenant_group_role_assignments as tgra')
+                ->join('tenant_group_memberships as tgm', function ($join): void {
+                    $join->on('tgm.tenant_id', '=', 'tgra.tenant_id')->on('tgm.group_id', '=', 'tgra.group_id');
+                })
+                ->join('tenant_groups as tg', function ($join): void {
+                    $join->on('tg.tenant_id', '=', 'tgra.tenant_id')->on('tg.id', '=', 'tgra.group_id');
+                })
+                ->join('roles', 'roles.id', '=', 'tgra.role_id')
+                ->where('tgra.tenant_id', $tenantId)->where('tgm.user_id', $user->id)
+                ->where('tgra.status', 'active')->whereNull('tgra.revoked_at')
+                ->where('tgm.status', 'active')->where('tg.is_active', true)->whereNull('tg.deleted_at')
+                ->whereExists(function ($membership) use ($user, $tenantId): void {
+                    $membership->selectRaw('1')->from('tenant_memberships as tm')
+                        ->whereColumn('tm.tenant_id', 'tgra.tenant_id')
+                        ->whereColumn('tm.user_id', 'tgm.user_id')
+                        ->where('tm.tenant_id', $tenantId)->where('tm.user_id', $user->id)
+                        ->where('tm.status', 'active');
+                })
+                ->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId)->where('roles.is_active', true)
+                ->where(fn ($q) => $q->whereNull('tgra.starts_at')->orWhere('tgra.starts_at', '<=', $now))
+                ->where(fn ($q) => $q->whereNull('tgra.ends_at')->orWhere('tgra.ends_at', '>', $now))
+                ->pluck('tgra.role_id')->all());
+
+            $ids = array_merge($ids, DB::table('tenant_policy_assignments as tpa')
+                ->join('roles', 'roles.id', '=', 'tpa.role_id')
+                ->where('tpa.tenant_id', $tenantId)->where('tpa.assignment_type', 'role')
+                ->where('tpa.status', 'active')->whereNull('tpa.revoked_at')
+                ->when($applicationId !== null, function ($query) use ($applicationId): void {
+                    $query->where(function ($scope) use ($applicationId): void {
+                        $scope->whereNull('tpa.application_id')->orWhere('tpa.application_id', $applicationId);
+                    });
+                })
+                ->whereExists(function ($membership) use ($user, $tenantId): void {
+                    $membership->selectRaw('1')->from('tenant_memberships as tm')
+                        ->where('tm.tenant_id', $tenantId)->where('tm.user_id', $user->id)
+                        ->where('tm.status', 'active');
+                })
+                ->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId)->where('roles.is_active', true)
+                ->where(fn ($q) => $q->whereNull('tpa.starts_at')->orWhere('tpa.starts_at', '<=', $now))
+                ->where(fn ($q) => $q->whereNull('tpa.ends_at')->orWhere('tpa.ends_at', '>', $now))
+                ->pluck('tpa.role_id')->all());
+        }
+
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if ($applicationId !== null && $ids !== []) {
+            $ids = Role::query()->whereIn('id', $ids)
+                ->where(fn ($query) => $query->whereNull('application_id')->orWhere('application_id', $applicationId))
+                ->pluck('id')->map(fn ($id) => (int) $id)->all();
+        }
+        return $ids;
+    }
+
+    /**
+     * Resolve first-class tenant-scoped direct grants and tenant permission
+     * policies. Resource-specific scope types are intentionally not treated as
+     * tenant-wide grants; their owning resource policy must evaluate them.
+     */
+    private function hasScopedPermissionAssignment(
+        User $user,
+        string $permissionSlug,
+        int|string|null $tenantId,
+        ?int $applicationId
+    ): bool {
+        if ($tenantId === null
+            || !Schema::hasTable('scoped_permission_assignments')
+            || !Schema::hasTable('tenant_memberships')) {
+            return false;
+        }
+
+        $isMember = DB::table('tenant_memberships')
+            ->where('tenant_id', $tenantId)->where('user_id', $user->id)
+            ->where('status', 'active')->exists();
+        if (!$isMember) {
+            return false;
+        }
+
+        $permission = Permission::query()
+            ->where('slug', $permissionSlug)->where('is_active', true)
+            ->where(function ($scope) use ($tenantId): void {
+                $scope->whereNull('tenant_id')->orWhere('tenant_id', $tenantId);
+            })
+            ->when($applicationId !== null, function ($application) use ($applicationId): void {
+                $application->where(function ($scope) use ($applicationId): void {
+                    $scope->whereNull('application_id')->orWhere('application_id', $applicationId);
+                });
+            }, fn ($application) => $application->whereNull('application_id'))
+            ->first(['id']);
+        if (!$permission) {
+            return false;
+        }
+
+        $now = now();
+        $effective = function ($query) use ($now): void {
+            $query->whereNull('revoked_at')
+                ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
+                ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', $now));
+        };
+
+        $direct = DB::table('scoped_permission_assignments as spa')
+            ->where('spa.tenant_id', $tenantId)
+            ->where('spa.permission_id', $permission->id)
+            ->where('spa.scope_type', 'tenant')->where('spa.scope_id', $tenantId)
+            ->where(function ($application) use ($applicationId): void {
+                $application->whereNull('spa.application_id');
+                if ($applicationId !== null) {
+                    $application->orWhere('spa.application_id', $applicationId);
+                }
+            })
+            ->where($effective)
+            ->where(function ($subject) use ($user, $tenantId): void {
+                $subject->where(function ($q) use ($user): void {
+                    $q->where('spa.subject_type', 'user')->where('spa.subject_id', $user->id);
+                })->orWhere(function ($q) use ($user, $tenantId): void {
+                    $q->where('spa.subject_type', 'group')
+                        ->whereExists(function ($membership) use ($user, $tenantId): void {
+                            $membership->selectRaw('1')->from('tenant_group_memberships as tgm')
+                                ->join('tenant_groups as tg', function ($join): void {
+                                    $join->on('tg.id', '=', 'tgm.group_id')
+                                        ->on('tg.tenant_id', '=', 'tgm.tenant_id');
+                                })
+                                ->whereColumn('tgm.group_id', 'spa.subject_id')
+                                ->where('tgm.tenant_id', $tenantId)->where('tgm.user_id', $user->id)
+                                ->where('tgm.status', 'active')->where('tg.is_active', true)->whereNull('tg.deleted_at');
+                        });
+                });
+            })->exists();
+        if ($direct) {
+            return true;
+        }
+
+        if (!Schema::hasTable('tenant_policy_assignments')) {
+            return false;
+        }
+
+        return DB::table('tenant_policy_assignments as tpa')
+            ->where('tpa.tenant_id', $tenantId)->where('tpa.assignment_type', 'permission')
+            ->where('tpa.permission_id', $permission->id)
+            ->where('tpa.status', 'active')->whereNull('tpa.revoked_at')
+            ->where(function ($application) use ($applicationId): void {
+                $application->whereNull('tpa.application_id');
+                if ($applicationId !== null) {
+                    $application->orWhere('tpa.application_id', $applicationId);
+                }
+            })
+            ->where(fn ($q) => $q->whereNull('tpa.starts_at')->orWhere('tpa.starts_at', '<=', $now))
+            ->where(fn ($q) => $q->whereNull('tpa.ends_at')->orWhere('tpa.ends_at', '>', $now))
+            ->exists();
+    }
+
+    /**
+     * Evaluate permissions inherited through first-class tenant user, group,
+     * and tenant role assignments. Only tenant-owned roles are considered
+     * here; platform roles continue through the established legacy scope gate.
+     */
+    private function hasTenantAssignedRolePermission(
+        User $user,
+        string $permissionSlug,
+        int|string|null $tenantId,
+        ?int $applicationId
+    ): bool {
+        if ($tenantId === null
+            || !Schema::hasTable('tenant_user_role_assignments')
+            || !Schema::hasTable('tenant_memberships')) {
+            return false;
+        }
+
+        // Tenant-owned role membership is never portable between tenants,
+        // including legacy role pivots that predate first-class assignments.
+        $isMember = DB::table('tenant_memberships')
+            ->where('tenant_id', $tenantId)->where('user_id', $user->id)
+            ->where('status', 'active')->exists();
+        if (!$isMember) {
+            return false;
+        }
+
+        $roleIds = $this->effectiveRoleIdsForUser($user, $tenantId, $applicationId);
+        if ($roleIds === []) {
+            return false;
+        }
+
+        return Role::query()
+            ->whereIn('roles.id', $roleIds)
+            ->where('roles.scope', 'tenant')->where('roles.tenant_id', $tenantId)
+            ->where('roles.is_active', true)
+            ->where(function ($application) use ($applicationId): void {
+                $application->whereNull('roles.application_id');
+                if ($applicationId !== null) {
+                    $application->orWhere('roles.application_id', $applicationId);
+                }
+            })
+            ->whereHas('permissions', function ($permission) use ($permissionSlug, $tenantId, $applicationId): void {
+                $permission->where('slug', $permissionSlug)->where('is_active', true)
+                    ->where(function ($scope) use ($tenantId): void {
+                        $scope->whereNull('tenant_id')->orWhere('tenant_id', $tenantId);
+                    })
+                    ->when($applicationId !== null, function ($app) use ($applicationId): void {
+                        $app->where(function ($q) use ($applicationId): void {
+                            $q->whereNull('application_id')->orWhere('application_id', $applicationId);
+                        });
+                    });
+            })->exists();
+    }
+
+    /**
+     * Resolve a platform application grant only when its Owner-signed
+     * challenge was independently approved and consumed. These records are
+     * additive to the canonical app.{slug}.access permission path.
+     */
+    private function hasApprovedPlatformAccessAssignment(User $user, int $applicationId, int|string|null $tenantId): bool
+    {
+        $effectiveRoleIds = $this->effectiveRoleIdsForUser($user, $tenantId, $applicationId);
+        // Membership state participates in the cache key so suspension,
+        // revocation or removal cannot leave a previously cached tenant grant
+        // effective until the ordinary authorization-cache TTL expires.
+        $membership = $tenantId === null ? null : DB::table('tenant_memberships')
+            ->where('tenant_id', $tenantId)->where('user_id', $user->id)
+            ->first(['status', 'updated_at']);
+        $membershipFingerprint = $tenantId === null
+            ? 'global'
+            : ($membership === null
+                ? 'missing'
+                : hash('sha256', (string) $membership->status.'|'.(string) $membership->updated_at));
+        $cacheVersion = $this->userCacheVersion($user);
+        $cacheKey = sprintf(
+            'auth:platform_access_assignment:%d:v%d:%d:%s:%s',
+            $user->id,
+            $cacheVersion,
+            $applicationId,
+            $tenantId ?: 'null',
+            $membershipFingerprint,
+        );
+
+        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use ($user, $applicationId, $tenantId, $effectiveRoleIds): bool {
+            $query = DB::table('platform_access_assignments as paa')
+                ->where('paa.application_id', $applicationId)
+                ->where('paa.status', 'active')
+                ->where(function ($scope) use ($user): void {
+                    $scope->whereNull('paa.tenant_id')->orWhereExists(function ($membership) use ($user): void {
+                        $membership->selectRaw('1')->from('tenant_memberships as tm')
+                            ->whereColumn('tm.tenant_id', 'paa.tenant_id')
+                            ->where('tm.user_id', $user->id)->where('tm.status', 'active');
+                    });
+                })
+                ->whereNotNull('paa.approved_by')
+                ->whereColumn('paa.approved_by', '!=', 'paa.granted_by')
+                ->whereNotNull('paa.approval_reference')
+                ->whereNotNull('paa.owner_signature_verified_at')
+                ->whereNull('paa.revoked_at')
+                ->where(function ($q): void {
+                    $q->whereNull('paa.starts_at')->orWhere('paa.starts_at', '<=', now());
+                })
+                ->where(function ($q): void {
+                    $q->whereNull('paa.ends_at')->orWhere('paa.ends_at', '>', now());
+                })
+                ->whereExists(function ($challenge): void {
+                    $challenge->selectRaw('1')->from('platform_access_approval_challenges as pac')
+                        ->whereColumn('pac.assignment_id', 'paa.id')
+                        ->whereColumn('pac.challenge_uuid', 'paa.approval_reference')
+                        ->whereColumn('pac.requester_id', 'paa.granted_by')
+                        ->whereColumn('pac.approved_by', 'paa.approved_by')
+                        ->whereColumn('pac.owner_signer_id', '!=', 'pac.requester_id')
+                        ->whereColumn('pac.owner_signer_id', '!=', 'pac.approved_by')
+                        ->whereNotNull('pac.owner_signed_at')
+                        ->whereNotNull('pac.consumed_at')
+                        ->where('pac.status', 'consumed');
+                })
+                ->where(function ($subjects) use ($user, $tenantId, $effectiveRoleIds): void {
+                    $subjects->where(function ($q) use ($user, $tenantId): void {
+                        $q->where('paa.subject_type', 'user')->where('paa.subject_id', $user->id)
+                            ->where(function ($scope) use ($tenantId): void {
+                                $scope->whereNull('paa.tenant_id');
+                                if ($tenantId !== null) {
+                                    $scope->orWhere('paa.tenant_id', $tenantId);
+                                }
+                            });
+                    });
+
+                    if ($effectiveRoleIds !== []) {
+                        $subjects->orWhere(function ($q) use ($effectiveRoleIds, $tenantId): void {
+                            $q->where('paa.subject_type', 'role')
+                                ->whereIn('paa.subject_id', $effectiveRoleIds)
+                                ->where(function ($scope) use ($tenantId): void {
+                                    $scope->whereNull('paa.tenant_id');
+                                    if ($tenantId !== null) {
+                                        $scope->orWhere('paa.tenant_id', $tenantId);
+                                    }
+                                });
+                        });
+                    }
+
+                    if ($tenantId !== null) {
+                        $subjects->orWhere(function ($q) use ($user, $tenantId): void {
+                            $q->where('paa.subject_type', 'group')->where('paa.tenant_id', $tenantId)
+                                ->whereExists(function ($members) use ($user, $tenantId): void {
+                                    $members->selectRaw('1')->from('tenant_group_memberships as tgm')
+                                        ->join('tenant_groups as tg', 'tg.id', '=', 'tgm.group_id')
+                                        ->whereColumn('tgm.group_id', 'paa.subject_id')
+                                        ->where('tgm.tenant_id', $tenantId)
+                                        ->where('tgm.user_id', $user->id)
+                                        ->where('tgm.status', 'active')
+                                        ->where('tg.is_active', true)->whereNull('tg.deleted_at');
+                                });
+                        });
+                        $subjects->orWhere(function ($q) use ($user, $tenantId): void {
+                            $q->where('paa.subject_type', 'tenant')
+                                ->where('paa.subject_id', $tenantId)
+                                ->where('paa.tenant_id', $tenantId)
+                                ->whereExists(function ($members) use ($user, $tenantId): void {
+                                    $members->selectRaw('1')->from('tenant_memberships as tm')
+                                        ->where('tm.tenant_id', $tenantId)
+                                        ->where('tm.user_id', $user->id)
+                                        ->where('tm.status', 'active');
+                                });
+                        });
+                    }
+                });
+
+            return $query->exists();
+        });
     }
 
     // =========================================================================
@@ -510,27 +898,20 @@ final class AuthorizationService
      *
      * Invalidation algorithm:
      *
-     *   1. Read the registry of cache keys for this user.
-     *   2. Delete every key in the registry in one `deleteMultiple` call.
-     *   3. Forget the registry key itself, so it does not accumulate stale
-     *      entries over time.
+     *   1. Atomically increment the user's cache-generation key.
+     *   2. Subsequent permission checks use the new generation namespace.
+     *   3. In-flight writes under an older generation remain unreachable and
+     *      expire naturally under the permission-cache TTL.
      *
-     * If the registry is empty (e.g. the user has never had a permission
-     * check performed against them), step 2 is skipped and only step 3 runs.
-     * Forgetting a non-existent key is a no-op on every Laravel cache driver.
+     * This avoids non-atomic read/modify/write registries and lost updates.
      *
      * @param User $user
      */
     public function clearUserCache(User $user): void
     {
-        $registryKey = $this->registryKeyFor($user);
-        $keys        = $this->getUserCacheKeys($user);
-
-        if (!empty($keys)) {
-            $this->cache->deleteMultiple($keys);
-        }
-
-        $this->cache->forget($registryKey);
+        $versionKey = $this->versionKeyFor($user);
+        $this->cache->add($versionKey, 1, self::USER_CACHE_VERSION_DURATION);
+        $this->cache->increment($versionKey);
     }
 
     /**
@@ -548,7 +929,7 @@ final class AuthorizationService
      *
      *   - Every `auth:permission:*` entry (forcing re-query for every user).
      *   - Every `auth:app_id:*` entry (forcing re-query for every app slug).
-     *   - Every `auth:user_keys:*` registry.
+     *   - Every `auth:user_version:*` generation key.
      *   - EVERY OTHER CACHED VALUE written by ANY other service on the platform.
      *
      * This is a hazard. It was acknowledged and NOT fixed in A5 because A5's
@@ -792,10 +1173,8 @@ final class AuthorizationService
      *
      * Application slugs are effectively immutable in ARNA. Caching the
      * lookup avoids one DB round trip on every permission check that scopes
-     * to an application. The cache key is NOT registered with the user
-     * registry, because the application-ID mapping is not user-specific —
-     * it is shared across every check. Invalidation of these entries is the
-     * responsibility of `clearApplicationCache()`.
+     * to an application. The application-ID mapping is shared across users, so invalidation of
+     * these entries is the responsibility of `clearApplicationCache()`.
      *
      * Returns null if no application exists with that slug. A null
      * application ID passed into `hasPermission()` means "no application
@@ -815,81 +1194,24 @@ final class AuthorizationService
         });
     }
 
-    /**
-     * Build the cache key of the per-user invalidation registry.
-     *
-     * Format: `auth:user_keys:{userId}`. One registry per user.
-     *
-     * @param User $user
-     *
-     * @return string
-     */
-    private function registryKeyFor(User $user): string
+    /** Return the cache generation key for one user. */
+    private function versionKeyFor(User $user): string
     {
-        return sprintf('auth:user_keys:%d', $user->id);
+        return sprintf('auth:user_version:%d', $user->id);
     }
 
     /**
-     * Read the registry of cache keys belonging to a user.
+     * Initialize and read the user's cache generation.
      *
-     * Returns an empty array if the registry does not exist (i.e. this user
-     * has never had a permission check performed against them, or their
-     * registry has already been cleared).
-     *
-     * The registry key itself is NOT included in the returned array. This is
-     * a deliberate difference from the pre-A5 version of this method, which
-     * appended the registry key into the list of keys to delete. Including
-     * it was harmless but blurred the separation of concerns between
-     * "these are the tracked keys" and "this is the registry"; the new
-     * version keeps them distinct and lets `clearUserCache()` explicitly
-     * forget the registry after deleting the tracked keys.
-     *
-     * @param User $user
-     *
-     * @return array<int, string>
+     * The generation key outlives permission entries. An in-flight request
+     * that writes under an older generation after invalidation cannot make
+     * that value visible to later authorization checks.
      */
-    private function getUserCacheKeys(User $user): array
+    private function userCacheVersion(User $user): int
     {
-        $keys = $this->cache->get($this->registryKeyFor($user), []);
+        $versionKey = $this->versionKeyFor($user);
+        $this->cache->add($versionKey, 1, self::USER_CACHE_VERSION_DURATION);
 
-        return is_array($keys) ? array_values($keys) : [];
-    }
-
-    /**
-     * Register a cache key in the user's invalidation registry.
-     *
-     * Idempotent: if the key is already present in the registry, nothing is
-     * written. This keeps the hot path cheap — a repeated `hasPermission()`
-     * call for the same (user, permission, tenant, application) tuple does
-     * exactly one cache read (for the registry) and one cache read (for the
-     * boolean result), and zero writes.
-     *
-     * If the registry does not yet exist, it is created with a single-entry
-     * list. If it exists but is not an array (possible if something else
-     * wrote to the same key), it is overwritten with a fresh array — this
-     * is defensive against cache-key collisions but should never trigger
-     * given the `auth:` namespace prefix.
-     *
-     * TTL is REGISTRY_DURATION (longer than CACHE_DURATION) so the registry
-     * always outlives the keys it tracks.
-     *
-     * @param User   $user
-     * @param string $cacheKey
-     *
-     * @return void
-     */
-    private function addUserCacheKey(User $user, string $cacheKey): void
-    {
-        $registryKey = $this->registryKeyFor($user);
-        $keys        = $this->cache->get($registryKey, []);
-
-        if (!is_array($keys)) {
-            $keys = [];
-        }
-
-        if (!in_array($cacheKey, $keys, true)) {
-            $keys[] = $cacheKey;
-            $this->cache->put($registryKey, array_values($keys), self::REGISTRY_DURATION);
-        }
+        return (int) $this->cache->get($versionKey, 1);
     }
 }

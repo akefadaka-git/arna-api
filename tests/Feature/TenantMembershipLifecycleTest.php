@@ -6,9 +6,16 @@ namespace Tests\Feature;
 
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Listeners\InvalidateTenantAccessAssignmentCache;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
+use MaaleArna\Arna\Core\Tenancy\Events\TenantAccessAssignmentChanged;
 use MaaleArna\Arna\Core\Security\Models\SecurityEvent;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantMembershipService;
 use RuntimeException;
@@ -132,6 +139,65 @@ final class TenantMembershipLifecycleTest extends TestCase
             (int) $tenant->id,
             (int) $member->id,
         );
+    }
+
+    public function test_membership_transitions_dispatch_cache_invalidation_for_the_affected_user(): void
+    {
+        [$tenant, $member, $actor] = $this->createMembership();
+
+        $permission = Permission::query()->create([
+            'name_en' => 'Membership Cache Probe',
+            'slug' => 'membership.cache.probe.'.bin2hex(random_bytes(4)),
+            'scope' => 'tenant',
+            'tenant_id' => $tenant->id,
+            'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Membership Cache Role',
+            'slug' => 'membership-cache-role-'.bin2hex(random_bytes(4)),
+            'scope' => 'tenant',
+            'tenant_id' => $tenant->id,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $tenant->id,
+            'user_id' => $member->id,
+            'role_id' => $role->id,
+            'assigned_by' => $actor->id,
+            'status' => 'active',
+            'reason' => 'Membership cache invalidation regression',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $authorization = app(AuthorizationService::class);
+        $listener = new InvalidateTenantAccessAssignmentCache($authorization);
+        Event::fake([TenantAccessAssignmentChanged::class]);
+
+        self::assertTrue($authorization->hasPermission($permission->slug, $member, $tenant->id));
+
+        $service = app(TenantMembershipService::class);
+        $service->suspend((int) $tenant->id, (int) $member->id, $actor, 'Suspend membership');
+        Event::assertDispatched(TenantAccessAssignmentChanged::class, fn ($event): bool =>
+            $event->tenantId === (int) $tenant->id
+            && $event->subjectType === 'user'
+            && $event->subjectId === (int) $member->id
+        );
+        self::assertFalse(
+            $authorization->hasPermission($permission->slug, $member, $tenant->id),
+            'The membership fingerprint must reject a cached tenant-role grant even before listener delivery.',
+        );
+        $listener->handle(new TenantAccessAssignmentChanged((int) $tenant->id, 'user', (int) $member->id));
+        self::assertFalse($authorization->hasPermission($permission->slug, $member, $tenant->id));
+
+        $service->reactivate((int) $tenant->id, (int) $member->id, $actor, 'Restore membership');
+        $listener->handle(new TenantAccessAssignmentChanged((int) $tenant->id, 'user', (int) $member->id));
+        self::assertTrue($authorization->hasPermission($permission->slug, $member, $tenant->id));
+
+        $service->revoke((int) $tenant->id, (int) $member->id, $actor, 'Revoke membership');
+        $listener->handle(new TenantAccessAssignmentChanged((int) $tenant->id, 'user', (int) $member->id));
+        self::assertFalse($authorization->hasPermission($permission->slug, $member, $tenant->id));
     }
 
     /** @return array{Tenant, User, User} */

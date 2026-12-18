@@ -1,0 +1,148 @@
+name: ARNA Tenant Access Management A3.2
+
+on:
+  push:
+    branches: [feat/admin-scoped-assignment-groups-a31]
+    paths:
+      - "app/Http/Controllers/Admin/TenantAccessManagementController.php"
+      - "arna_core/src/Tenancy/Models/TenantGroup.php"
+      - "arna_core/src/Tenancy/Services/TenantGroupLifecycleService.php"
+      - "tests/Feature/AdminScopedAssignmentLifecycleTest.php"
+      - "app/Http/Requests/Admin/TenantAccessManagementRequest.php"
+      - "routes/api.php"
+      - "tests/Feature/AdminTenantAccessHttpTest.php"
+      - "docs/ADMIN_TENANT_ACCESS_API_CONTRACT_A32.md"
+      - ".github/workflows/admin-tenant-access-a32.yml"
+      - ".github/workflows/full-phpunit.yml"
+  pull_request:
+    branches: [integration/arna-unified-release-api]
+    paths:
+      - "app/Http/Controllers/Admin/TenantAccessManagementController.php"
+      - "arna_core/src/Tenancy/Models/TenantGroup.php"
+      - "arna_core/src/Tenancy/Services/TenantGroupLifecycleService.php"
+      - "tests/Feature/AdminScopedAssignmentLifecycleTest.php"
+      - "app/Http/Requests/Admin/TenantAccessManagementRequest.php"
+      - "routes/api.php"
+      - "tests/Feature/AdminTenantAccessHttpTest.php"
+      - "docs/ADMIN_TENANT_ACCESS_API_CONTRACT_A32.md"
+      - ".github/workflows/admin-tenant-access-a32.yml"
+      - ".github/workflows/full-phpunit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite-http-regression:
+    name: PHP lint and SQLite HTTP regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_sqlite, xml, ctype, fileinfo
+          coverage: none
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Lint changed PHP files
+        run: |
+          set -euo pipefail
+          php -l app/Http/Controllers/Admin/TenantAccessManagementController.php
+          php -l arna_core/src/Tenancy/Models/TenantGroup.php
+          php -l app/Http/Requests/Admin/TenantAccessManagementRequest.php
+          php -l tests/Feature/AdminTenantAccessHttpTest.php
+          php -l routes/api.php
+      - name: Run tenant access HTTP regression suite
+        run: vendor/bin/phpunit tests/Feature/AdminTenantAccessHttpTest.php
+
+  mysql-http-regression:
+    name: MySQL 8.0 tenant access HTTP regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_tenant_access_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USERNAME: root
+      DB_PASSWORD: root
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_mysql, xml, ctype, fileinfo
+          coverage: none
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Configure MySQL PHPUnit connection
+        run: |
+          sed \
+            -e 's/name="DB_CONNECTION" *value="sqlite" force="true"/name="DB_CONNECTION" value="mysql" force="true"/' \
+            -e 's/name="DB_DATABASE" *value=":memory:" force="true"/name="DB_DATABASE" value="arna_tenant_access_test" force="true"/' \
+            phpunit.xml > phpunit.mysql.xml
+          grep -E 'name="DB_(CONNECTION|DATABASE)"' phpunit.mysql.xml
+      - name: Run tenant access HTTP regression suite on MySQL
+        run: vendor/bin/phpunit --configuration=phpunit.mysql.xml tests/Feature/AdminTenantAccessHttpTest.php
+
+  full-suite-exact-sha:
+    name: Full PHPUnit exact-SHA acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          coverage: none
+      - name: Prepare runner-local environment
+        run: touch .env
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress --no-scripts
+      - name: Discover Laravel packages
+        run: php artisan package:discover --ansi
+      - name: Run complete PHPUnit suite
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p storage/logs
+          vendor/bin/phpunit --display-skipped --log-junit storage/logs/phpunit-junit.xml 2>&1 | tee storage/logs/phpunit-console.log
+      - name: Validate complete PHPUnit evidence and skip reasons
+        if: always()
+        run: |
+          set -euo pipefail
+          test -s storage/logs/phpunit-junit.xml
+          test -s storage/logs/phpunit-console.log
+          python3 .github/scripts/validate_phpunit_evidence.py
+      - name: Upload full PHPUnit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-a32-full-phpunit-${{ github.sha }}
+          path: |
+            storage/logs/phpunit-junit.xml
+            storage/logs/phpunit-console.log
+          if-no-files-found: error
+          retention-days: 14

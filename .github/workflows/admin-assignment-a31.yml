@@ -1,0 +1,167 @@
+name: ARNA Admin assignment A3.1
+
+on:
+  push:
+    branches:
+      - feat/admin-scoped-assignment-groups-a31
+    paths:
+      - "arna_core/src/Authorization/Models/PlatformAccessAssignment.php"
+      - "arna_core/src/Authorization/Models/ScopedPermissionAssignment.php"
+      - "arna_core/src/Tenancy/Models/TenantGroup*.php"
+      - "arna_core/src/Tenancy/Models/TenantPolicyAssignment.php"
+      - "arna_core/src/Tenancy/Models/TenantUserRoleAssignment.php"
+      - "arna_core/src/Tenancy/Services/TenantGroupLifecycleService.php"
+      - "arna_core/src/Tenancy/Services/TenantMembershipService.php"
+      - "arna_core/src/Tenancy/Events/TenantAccessAssignmentChanged.php"
+      - "arna_core/src/Auth/Models/User.php"
+      - "arna_core/src/Tenancy/Models/Tenant.php"
+      - "database/migrations/2026_12_18_080000_create_admin_assignment_groups.php"
+      - "tests/Unit/Authorization/PlatformAccessAssignmentTest.php"
+      - "tests/Feature/AdminScopedAssignmentLifecycleTest.php"
+      - "tests/Feature/PlatformAccessApprovalServiceTest.php"
+      - "tests/Feature/TenantMembershipLifecycleTest.php"
+      - "tests/Unit/AuthorizationServiceTest.php"
+      - "arna_core/src/Authorization/Services/PlatformAccessApprovalService.php"
+      - "arna_core/src/Authorization/Services/AuthorizationService.php"
+      - "arna_core/src/Listeners/InvalidateTenantAccessAssignmentCache.php"
+      - "arna_core/src/Providers/CoreServiceProvider.php"
+      - ".github/workflows/admin-assignment-a31.yml"
+      - "tests/Feature/CentralNotificationsTest.php"
+      - ".github/workflows/full-phpunit.yml"
+      - "database/seeders/Data/RolePermissionGrants.php"
+      - "arna_core/src/Domains/Finance/Database/Seeders/FinanceRolePermissionGrants.php"
+      - "app/Http/Controllers/WelcomeController.php"
+      - "tests/Unit/PolicyV2RoleGrantContractTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionFinalCandidateListApprovalTest.php"
+  pull_request:
+    branches:
+      - integration/arna-unified-release-api
+    paths:
+      - "arna_core/src/Authorization/Models/PlatformAccessAssignment.php"
+      - "arna_core/src/Authorization/Models/ScopedPermissionAssignment.php"
+      - "arna_core/src/Tenancy/Models/TenantGroup*.php"
+      - "arna_core/src/Tenancy/Models/TenantPolicyAssignment.php"
+      - "arna_core/src/Tenancy/Models/TenantUserRoleAssignment.php"
+      - "arna_core/src/Tenancy/Services/TenantGroupLifecycleService.php"
+      - "arna_core/src/Tenancy/Events/TenantAccessAssignmentChanged.php"
+      - "arna_core/src/Auth/Models/User.php"
+      - "arna_core/src/Tenancy/Models/Tenant.php"
+      - "database/migrations/2026_12_18_080000_create_admin_assignment_groups.php"
+      - "tests/Unit/Authorization/PlatformAccessAssignmentTest.php"
+      - "tests/Feature/AdminScopedAssignmentLifecycleTest.php"
+      - "tests/Feature/PlatformAccessApprovalServiceTest.php"
+      - "arna_core/src/Authorization/Services/PlatformAccessApprovalService.php"
+      - "arna_core/src/Authorization/Services/AuthorizationService.php"
+      - "arna_core/src/Listeners/InvalidateTenantAccessAssignmentCache.php"
+      - "arna_core/src/Providers/CoreServiceProvider.php"
+
+permissions:
+  contents: read
+
+jobs:
+  mysql-assignment-a31:
+    name: MySQL 8.0 migrations and tenant authorization tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_admin_assignment_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USERNAME: root
+      DB_PASSWORD: root
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Set up PHP 8.3 with MySQL driver
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_mysql, xml, ctype, fileinfo
+          coverage: none
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Select MySQL test connection
+        run: |
+          sed \
+            -e 's/name="DB_CONNECTION" *value="sqlite" force="true"/name="DB_CONNECTION" value="mysql" force="true"/' \
+            -e 's/name="DB_DATABASE" *value=":memory:" force="true"/name="DB_DATABASE" value="arna_admin_assignment_test" force="true"/' \
+            phpunit.xml > phpunit.mysql.xml
+          grep -E 'name="DB_(CONNECTION|DATABASE)"' phpunit.mysql.xml
+      - name: Run migration-backed assignment, isolation, atomicity and approval tests on MySQL
+        run: |
+          vendor/bin/phpunit --configuration=phpunit.mysql.xml tests/Feature/AdminScopedAssignmentLifecycleTest.php
+          vendor/bin/phpunit --configuration=phpunit.mysql.xml tests/Feature/PlatformAccessApprovalServiceTest.php
+          vendor/bin/phpunit --configuration=phpunit.mysql.xml tests/Feature/TenantMembershipLifecycleTest.php
+          vendor/bin/phpunit --configuration=phpunit.mysql.xml tests/Unit/Authorization/PlatformAccessAssignmentTest.php
+
+  admin-assignment-a31:
+    name: PHP syntax and approval-gate unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_sqlite, xml, ctype, fileinfo
+          coverage: none
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Lint A3.1 PHP files
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            arna_core/src/Authorization/Models/PlatformAccessAssignment.php
+            arna_core/src/Authorization/Models/ScopedPermissionAssignment.php
+            arna_core/src/Tenancy/Models/TenantGroup.php
+            arna_core/src/Tenancy/Models/TenantGroupMembership.php
+            arna_core/src/Tenancy/Models/TenantGroupRoleAssignment.php
+            arna_core/src/Tenancy/Models/TenantPolicyAssignment.php
+            arna_core/src/Tenancy/Models/TenantUserRoleAssignment.php
+            arna_core/src/Tenancy/Services/TenantGroupLifecycleService.php
+            arna_core/src/Tenancy/Services/TenantMembershipService.php
+            arna_core/src/Tenancy/Events/TenantAccessAssignmentChanged.php
+            arna_core/src/Auth/Models/User.php
+            arna_core/src/Tenancy/Models/Tenant.php
+            database/migrations/2026_12_18_080000_create_admin_assignment_groups.php
+            arna_core/src/Authorization/Services/PlatformAccessApprovalService.php
+            arna_core/src/Authorization/Services/AuthorizationService.php
+            arna_core/src/Listeners/InvalidateTenantAccessAssignmentCache.php
+            arna_core/src/Providers/CoreServiceProvider.php
+            tests/Unit/Authorization/PlatformAccessAssignmentTest.php
+            tests/Feature/AdminScopedAssignmentLifecycleTest.php
+            tests/Feature/PlatformAccessApprovalServiceTest.php
+            tests/Feature/TenantMembershipLifecycleTest.php
+            tests/Unit/AuthorizationServiceTest.php
+          )
+          for file in "${files[@]}"; do
+            php -l "$file"
+          done
+      - name: Run focused assignment and approval tests
+        run: |
+          vendor/bin/phpunit tests/Unit/Authorization/PlatformAccessAssignmentTest.php
+          vendor/bin/phpunit tests/Feature/AdminScopedAssignmentLifecycleTest.php
+          vendor/bin/phpunit tests/Feature/PlatformAccessApprovalServiceTest.php
+          vendor/bin/phpunit tests/Feature/TenantMembershipLifecycleTest.php
+          vendor/bin/phpunit tests/Unit/AuthorizationServiceTest.php

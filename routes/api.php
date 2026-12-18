@@ -1193,6 +1193,41 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::post('/deliveries/{id}/retry', [$controller, 'retryDelivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.retry')->name('deliveries.retry');
     });
 
+// Tenant access administration — A3.2 frozen contract v1.0.
+// All writes delegate to TenantGroupLifecycleService; all reads resolve the
+// tenant from server-side context and scope every query to that tenant.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
+    ->prefix('admin/tenant-access')
+    ->name('api.admin.tenant-access.')
+    ->group(static function (): void {
+        $controller = \App\Http\Controllers\Admin\TenantAccessManagementController::class;
+
+        Route::get('/overview', [$controller, 'overview'])->middleware('auth.permission:platform.access.assignments.read')->name('overview');
+        Route::get('/users', [$controller, 'users'])->middleware('auth.permission:platform.access.assignments.read')->name('users.index');
+        Route::get('/users/{userId}', [$controller, 'showUser'])->whereNumber('userId')->middleware('auth.permission:platform.access.assignments.read')->name('users.show');
+        Route::get('/users/{userId}/assignments', [$controller, 'userAssignments'])->whereNumber('userId')->middleware('auth.permission:platform.access.assignments.read')->name('users.assignments');
+        Route::post('/users/{userId}/roles', [$controller, 'assignRoleToUser'])->whereNumber('userId')->middleware('auth.permission:platform.access.assignments.manage')->name('users.roles.store');
+        Route::post('/users/{userId}/permissions', [$controller, 'grantPermissionToUser'])->whereNumber('userId')->middleware('auth.permission:platform.access.overrides.manage')->name('users.permissions.store');
+
+        Route::get('/groups', [$controller, 'groups'])->middleware('auth.permission:platform.access.assignments.read')->name('groups.index');
+        Route::post('/groups', [$controller, 'createGroup'])->middleware('auth.permission:platform.access.assignments.manage')->name('groups.store');
+        Route::get('/groups/{groupId}', [$controller, 'showGroup'])->whereNumber('groupId')->middleware('auth.permission:platform.access.assignments.read')->name('groups.show');
+        Route::delete('/groups/{groupId}', [$controller, 'deactivateGroup'])->whereNumber('groupId')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.destroy');
+        Route::post('/groups/{groupId}/members', [$controller, 'addMember'])->whereNumber('groupId')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.members.store');
+        Route::delete('/groups/{groupId}/members/{userId}', [$controller, 'revokeMember'])->whereNumber('groupId')->whereNumber('userId')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.members.destroy');
+        Route::post('/groups/{groupId}/roles', [$controller, 'assignRoleToGroup'])->whereNumber('groupId')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.roles.store');
+        Route::delete('/group-role-assignments/{assignmentId}', [$controller, 'revokeGroupRole'])->whereNumber('assignmentId')->middleware('auth.permission:platform.access.assignments.manage')->name('group-role-assignments.destroy');
+        Route::post('/groups/{groupId}/permissions', [$controller, 'grantPermissionToGroup'])->whereNumber('groupId')->middleware('auth.permission:platform.access.overrides.manage')->name('groups.permissions.store');
+
+        Route::get('/roles', [$controller, 'roles'])->middleware('auth.permission:platform.access.assignments.read')->name('roles.index');
+        Route::get('/roles/{roleId}', [$controller, 'showRole'])->whereNumber('roleId')->middleware('auth.permission:platform.access.assignments.read')->name('roles.show');
+        Route::get('/permissions', [$controller, 'permissions'])->middleware('auth.permission:platform.access.assignments.read')->name('permissions.index');
+        Route::get('/permissions/{permissionId}', [$controller, 'showPermission'])->whereNumber('permissionId')->middleware('auth.permission:platform.access.assignments.read')->name('permissions.show');
+        Route::post('/policies/roles', [$controller, 'assignTenantRolePolicy'])->middleware('auth.permission:platform.access.assignments.manage')->name('policies.roles.store');
+        Route::post('/policies/permissions', [$controller, 'grantTenantPermissionPolicy'])->middleware('auth.permission:platform.access.overrides.manage')->name('policies.permissions.store');
+        Route::get('/audit-events', [$controller, 'auditEvents'])->middleware('auth.permission:platform.access.audit.read')->name('audit-events.index');
+    });
+
 Route::fallback(static function (): never {
     throw new NotFoundHttpException('The requested endpoint does not exist.');
 })->name('api.fallback');
