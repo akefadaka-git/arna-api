@@ -351,8 +351,16 @@ final class CentralNotificationsTest extends TestCase
             ->assertJsonPath('data.updates.0.reference', 'ANN-WELCOME-1')
             ->assertJsonPath('data.updates.0.content', 'Welcome content body')
             ->assertJsonPath('data.updates.0.content_locale', 'en')
-            ->assertJsonPath('data.updates.0.acknowledged_at', null)
-            ->assertHeader('Cache-Control', 'private, no-store');
+            ->assertJsonPath('data.updates.0.acknowledged_at', null);
+
+        // Cache-Control directives are semantically unordered; Symfony may normalize their order.
+        $cacheControlDirectives = array_map(
+            'trim',
+            explode(',', (string) $response->headers->get('Cache-Control')),
+        );
+        sort($cacheControlDirectives);
+
+        $this->assertSame(['no-store', 'private'], $cacheControlDirectives);
     }
 
 
