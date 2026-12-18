@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('tenant_groups', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
+            $table->string('name', 160);
+            $table->string('slug', 100);
+            $table->text('description')->nullable();
+            $table->boolean('is_active')->default(true);
+            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('updated_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamps();
+            $table->softDeletes();
+            $table->unique(['tenant_id', 'slug'], 'tenant_groups_tenant_slug_uq');
+            $table->unique(['tenant_id', 'id'], 'tenant_groups_tenant_id_uq');
+            $table->index(['tenant_id', 'is_active'], 'tenant_groups_active_ix');
+        });
+
+        Schema::create('tenant_group_memberships', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
+            $table->foreignId('group_id')->constrained('tenant_groups')->restrictOnDelete();
+            $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
+            $table->foreignId('added_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('status', 16)->default('active');
+            $table->dateTime('joined_at');
+            $table->dateTime('revoked_at')->nullable();
+            $table->string('revocation_reason', 500)->nullable();
+            $table->timestamps();
+            $table->unique(['tenant_id', 'group_id', 'user_id'], 'tgm_tenant_group_user_uq');
+            $table->index(['tenant_id', 'user_id', 'status'], 'tgm_user_status_ix');
+            $table->index(['tenant_id', 'group_id', 'status'], 'tgm_group_status_ix');
+        });
+
+        Schema::create('tenant_group_role_assignments', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
+            $table->foreignId('group_id')->constrained('tenant_groups')->restrictOnDelete();
+            $table->foreignId('role_id')->constrained('roles')->restrictOnDelete();
+            $table->foreignId('assigned_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('status', 16)->default('active');
+            $table->text('reason');
+            $table->dateTime('starts_at')->nullable();
+            $table->dateTime('ends_at')->nullable();
+            $table->dateTime('revoked_at')->nullable();
+            $table->timestamps();
+            $table->index(['tenant_id', 'group_id', 'status'], 'tgra_group_status_ix');
+            $table->index(['tenant_id', 'role_id', 'status'], 'tgra_role_status_ix');
+        });
+
+        Schema::create('scoped_permission_assignments', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->nullable()->constrained('tenants')->restrictOnDelete();
+            $table->string('subject_type', 16);
+            $table->unsignedBigInteger('subject_id');
+            $table->foreignId('permission_id')->constrained('permissions')->restrictOnDelete();
+            $table->string('scope_type', 32);
+            $table->unsignedBigInteger('scope_id')->nullable();
+            $table->unsignedBigInteger('application_id')->nullable();
+            $table->foreignId('granted_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->text('reason');
+            $table->dateTime('starts_at')->nullable();
+            $table->dateTime('ends_at')->nullable();
+            $table->dateTime('revoked_at')->nullable();
+            $table->timestamps();
+            $table->index(['tenant_id', 'subject_type', 'subject_id'], 'spa_subject_scope_ix');
+            $table->index(['tenant_id', 'permission_id', 'revoked_at'], 'spa_permission_active_ix');
+            $table->index(['scope_type', 'scope_id', 'application_id'], 'spa_scope_target_ix');
+        });
+
+        Schema::create('tenant_policy_assignments', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
+            $table->string('assignment_type', 16);
+            $table->foreignId('role_id')->nullable()->constrained('roles')->restrictOnDelete();
+            $table->foreignId('permission_id')->nullable()->constrained('permissions')->restrictOnDelete();
+            $table->unsignedBigInteger('application_id')->nullable();
+            $table->foreignId('assigned_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('status', 16)->default('active');
+            $table->text('reason');
+            $table->dateTime('starts_at')->nullable();
+            $table->dateTime('ends_at')->nullable();
+            $table->dateTime('revoked_at')->nullable();
+            $table->timestamps();
+            $table->index(['tenant_id', 'assignment_type', 'status'], 'tpa_tenant_type_status_ix');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('tenant_policy_assignments');
+        Schema::dropIfExists('scoped_permission_assignments');
+        Schema::dropIfExists('tenant_group_role_assignments');
+        Schema::dropIfExists('tenant_group_memberships');
+        Schema::dropIfExists('tenant_groups');
+    }
+};
