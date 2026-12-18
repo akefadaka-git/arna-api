@@ -246,4 +246,57 @@ final class AdminTenantAccessHttpTest extends TestCase
         }
     }
 
+    #[Test]
+    public function role_assignments_reject_roles_containing_inactive_permissions(): void
+    {
+        $inactivePermission = Permission::query()->create([
+            'name_en' => 'Inactive Tenant Permission',
+            'slug' => 'inactive-tenant-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => false,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Role With Inactive Permission',
+            'slug' => 'inactive-permission-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($inactivePermission->id, ['assigned_at' => now()]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+                'role_id' => $role->id,
+                'reason' => 'Reject inactive permission role',
+            ])
+            ->assertUnprocessable();
+
+        $group = $this->withHeaders($this->tenantHeaders())
+            ->postJson('/api/admin/tenant-access/groups', [
+                'name' => 'Inactive Permission Test Group',
+                'slug' => 'inactive-permission-test-group',
+            ])
+            ->assertCreated();
+        $groupId = (int) $group->json('data.id');
+
+        $this->withHeaders($this->tenantHeaders())
+            ->postJson('/api/admin/tenant-access/groups/'.$groupId.'/roles', [
+                'role_id' => $role->id,
+                'reason' => 'Reject inactive permission role',
+            ])
+            ->assertUnprocessable();
+
+        $this->assertDatabaseMissing('tenant_user_role_assignments', [
+            'tenant_id' => $this->tenantA->id,
+            'user_id' => $this->member->id,
+            'role_id' => $role->id,
+        ]);
+        $this->assertDatabaseMissing('tenant_group_role_assignments', [
+            'tenant_id' => $this->tenantA->id,
+            'group_id' => $groupId,
+            'role_id' => $role->id,
+        ]);
+    }
+
 }
