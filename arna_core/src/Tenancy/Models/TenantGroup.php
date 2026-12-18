@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Tenancy\\Models;
+namespace MaaleArna\Arna\Core\Tenancy\Models;
 
-use Illuminate\\Database\\Eloquent\\Model;
-use Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;
-use Illuminate\\Database\\Eloquent\\Relations\\HasMany;
-use Illuminate\\Database\\Eloquent\\SoftDeletes;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use MaaleArna\Arna\Core\Auth\Models\User;
 
 final class TenantGroup extends Model
 {
