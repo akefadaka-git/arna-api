@@ -285,6 +285,8 @@ final class AuthorizationServiceTest extends TestCase
 
         $this->assertTrue($this->service->hasPermission('assignment.active.test', $this->user));
     
+    }
+
     #[Test]
     public function cache_generation_makes_late_writes_from_an_invalidated_generation_unreachable(): void
     {
@@ -319,7 +321,5 @@ final class AuthorizationServiceTest extends TestCase
             'A late cache write under an old generation must not be visible after invalidation.',
         );
     }
-
-}
 
 }
