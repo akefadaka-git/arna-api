@@ -8,6 +8,7 @@ use DomainException;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
+use MaaleArna\Arna\Core\Tenancy\Events\TenantAccessAssignmentChanged;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use RuntimeException;
 
@@ -131,6 +132,9 @@ final class TenantMembershipService
                     'Tenant membership transition was rolled back because its security event could not be persisted.'
                 );
             }
+
+            // Invalidate authorization after the membership and audit commit.
+            TenantAccessAssignmentChanged::dispatch($tenantId, 'user', $userId);
         });
     }
 }
