@@ -1,0 +1,82 @@
+name: ARNA Admin assignment A3.1
+
+on:
+  push:
+    branches:
+      - feat/admin-scoped-assignment-groups-a31
+    paths:
+      - "arna_core/src/Authorization/Models/PlatformAccessAssignment.php"
+      - "arna_core/src/Authorization/Models/ScopedPermissionAssignment.php"
+      - "arna_core/src/Tenancy/Models/TenantGroup*.php"
+      - "arna_core/src/Tenancy/Models/TenantPolicyAssignment.php"
+      - "arna_core/src/Tenancy/Models/TenantUserRoleAssignment.php"
+      - "arna_core/src/Tenancy/Services/TenantGroupLifecycleService.php"
+      - "arna_core/src/Tenancy/Events/TenantAccessAssignmentChanged.php"
+      - "arna_core/src/Auth/Models/User.php"
+      - "arna_core/src/Tenancy/Models/Tenant.php"
+      - "database/migrations/2026_12_18_080000_create_admin_assignment_groups.php"
+      - "tests/Unit/Authorization/PlatformAccessAssignmentTest.php"
+      - ".github/workflows/admin-assignment-a31.yml"
+  pull_request:
+    branches:
+      - integration/arna-unified-release-api
+    paths:
+      - "arna_core/src/Authorization/Models/PlatformAccessAssignment.php"
+      - "arna_core/src/Authorization/Models/ScopedPermissionAssignment.php"
+      - "arna_core/src/Tenancy/Models/TenantGroup*.php"
+      - "arna_core/src/Tenancy/Models/TenantPolicyAssignment.php"
+      - "arna_core/src/Tenancy/Models/TenantUserRoleAssignment.php"
+      - "arna_core/src/Tenancy/Services/TenantGroupLifecycleService.php"
+      - "arna_core/src/Tenancy/Events/TenantAccessAssignmentChanged.php"
+      - "arna_core/src/Auth/Models/User.php"
+      - "arna_core/src/Tenancy/Models/Tenant.php"
+      - "database/migrations/2026_12_18_080000_create_admin_assignment_groups.php"
+      - "tests/Unit/Authorization/PlatformAccessAssignmentTest.php"
+      - ".github/workflows/admin-assignment-a31.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  admin-assignment-a31:
+    name: PHP syntax and approval-gate unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_sqlite, xml, ctype, fileinfo
+          coverage: none
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Lint A3.1 PHP files
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            arna_core/src/Authorization/Models/PlatformAccessAssignment.php
+            arna_core/src/Authorization/Models/ScopedPermissionAssignment.php
+            arna_core/src/Tenancy/Models/TenantGroup.php
+            arna_core/src/Tenancy/Models/TenantGroupMembership.php
+            arna_core/src/Tenancy/Models/TenantGroupRoleAssignment.php
+            arna_core/src/Tenancy/Models/TenantPolicyAssignment.php
+            arna_core/src/Tenancy/Models/TenantUserRoleAssignment.php
+            arna_core/src/Tenancy/Services/TenantGroupLifecycleService.php
+            arna_core/src/Tenancy/Events/TenantAccessAssignmentChanged.php
+            arna_core/src/Auth/Models/User.php
+            arna_core/src/Tenancy/Models/Tenant.php
+            database/migrations/2026_12_18_080000_create_admin_assignment_groups.php
+            tests/Unit/Authorization/PlatformAccessAssignmentTest.php
+          )
+          for file in "${files[@]}"; do
+            php -l "$file"
+          done
+      - name: Run platform-access approval gate tests
+        run: vendor/bin/phpunit tests/Unit/Authorization/PlatformAccessAssignmentTest.php
