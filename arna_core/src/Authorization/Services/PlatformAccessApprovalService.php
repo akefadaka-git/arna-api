@@ -267,7 +267,24 @@ final class PlatformAccessApprovalService
         return match ($assignment->subject_type) {
             PlatformAccessAssignment::SUBJECT_USER => (int) $assignment->subject_id === (int) $user->id,
             PlatformAccessAssignment::SUBJECT_ROLE => DB::table('user_has_roles')
-                ->where('user_id', $user->id)->where('role_id', $assignment->subject_id)->exists(),
+                ->where('user_id', $user->id)->where('role_id', $assignment->subject_id)->exists()
+                || ($assignment->tenant_id !== null && DB::table('tenant_user_role_assignments')
+                    ->where('tenant_id', $assignment->tenant_id)->where('user_id', $user->id)
+                    ->where('role_id', $assignment->subject_id)->where('status', 'active')->whereNull('revoked_at')
+                    ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+                    ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))->exists())
+                || ($assignment->tenant_id !== null && DB::table('tenant_group_role_assignments as tgra')
+                    ->join('tenant_group_memberships as tgm', function ($join): void {
+                        $join->on('tgm.tenant_id', '=', 'tgra.tenant_id')->on('tgm.group_id', '=', 'tgra.group_id');
+                    })
+                    ->join('tenant_groups as tg', function ($join): void {
+                        $join->on('tg.tenant_id', '=', 'tgra.tenant_id')->on('tg.id', '=', 'tgra.group_id');
+                    })
+                    ->where('tgra.tenant_id', $assignment->tenant_id)->where('tgra.role_id', $assignment->subject_id)
+                    ->where('tgm.user_id', $user->id)->where('tgm.status', 'active')->where('tg.is_active', true)
+                    ->where('tgra.status', 'active')->whereNull('tgra.revoked_at')
+                    ->where(fn ($q) => $q->whereNull('tgra.starts_at')->orWhere('tgra.starts_at', '<=', now()))
+                    ->where(fn ($q) => $q->whereNull('tgra.ends_at')->orWhere('tgra.ends_at', '>', now()))->exists()),
             PlatformAccessAssignment::SUBJECT_GROUP => DB::table('tenant_group_memberships')
                 ->where('tenant_id', $assignment->tenant_id)->where('group_id', $assignment->subject_id)
                 ->where('user_id', $user->id)->where('status', 'active')->exists(),
