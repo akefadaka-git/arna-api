@@ -449,7 +449,7 @@ final class AuthorizationService
      *
      * @return list<int>
      */
-    private function effectiveRoleIdsForUser(User $user, int|string|null $tenantId): array
+    private function effectiveRoleIdsForUser(User $user, int|string|null $tenantId, ?int $applicationId = null): array
     {
         $scope = function ($query) use ($tenantId): void {
             $query->where(function ($global): void {
@@ -492,7 +492,7 @@ final class AuthorizationService
                 ->join('roles', 'roles.id', '=', 'tgra.role_id')
                 ->where('tgra.tenant_id', $tenantId)->where('tgm.user_id', $user->id)
                 ->where('tgra.status', 'active')->whereNull('tgra.revoked_at')
-                ->where('tgm.status', 'active')->where('tg.is_active', true)
+                ->where('tgm.status', 'active')->where('tg.is_active', true)->whereNull('tg.deleted_at')
                 ->whereExists(function ($membership) use ($user, $tenantId): void {
                     $membership->selectRaw('1')->from('tenant_memberships as tm')
                         ->whereColumn('tm.tenant_id', 'tgra.tenant_id')
@@ -509,6 +509,11 @@ final class AuthorizationService
                 ->join('roles', 'roles.id', '=', 'tpa.role_id')
                 ->where('tpa.tenant_id', $tenantId)->where('tpa.assignment_type', 'role')
                 ->where('tpa.status', 'active')->whereNull('tpa.revoked_at')
+                ->when($applicationId !== null, function ($query) use ($applicationId): void {
+                    $query->where(function ($scope) use ($applicationId): void {
+                        $scope->whereNull('tpa.application_id')->orWhere('tpa.application_id', $applicationId);
+                    });
+                })
                 ->whereExists(function ($membership) use ($user, $tenantId): void {
                     $membership->selectRaw('1')->from('tenant_memberships as tm')
                         ->where('tm.tenant_id', $tenantId)->where('tm.user_id', $user->id)
@@ -520,7 +525,13 @@ final class AuthorizationService
                 ->pluck('tpa.role_id')->all());
         }
 
-        return array_values(array_unique(array_map('intval', $ids)));
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if ($applicationId !== null && $ids !== []) {
+            $ids = Role::query()->whereIn('id', $ids)
+                ->where(fn ($query) => $query->whereNull('application_id')->orWhere('application_id', $applicationId))
+                ->pluck('id')->map(fn ($id) => (int) $id)->all();
+        }
+        return $ids;
     }
 
     /**
@@ -588,7 +599,7 @@ final class AuthorizationService
                                 })
                                 ->whereColumn('tgm.group_id', 'spa.subject_id')
                                 ->where('tgm.tenant_id', $tenantId)->where('tgm.user_id', $user->id)
-                                ->where('tgm.status', 'active')->where('tg.is_active', true);
+                                ->where('tgm.status', 'active')->where('tg.is_active', true)->whereNull('tg.deleted_at');
                         });
                 });
             })->exists();
@@ -676,7 +687,7 @@ final class AuthorizationService
      */
     private function hasApprovedPlatformAccessAssignment(User $user, int $applicationId, int|string|null $tenantId): bool
     {
-        $effectiveRoleIds = $this->effectiveRoleIdsForUser($user, $tenantId);
+        $effectiveRoleIds = $this->effectiveRoleIdsForUser($user, $tenantId, $applicationId);
         $cacheKey = sprintf(
             'auth:platform_access_assignment:%d:%d:%s',
             $user->id,
@@ -689,6 +700,13 @@ final class AuthorizationService
             $query = DB::table('platform_access_assignments as paa')
                 ->where('paa.application_id', $applicationId)
                 ->where('paa.status', 'active')
+                ->where(function ($scope) use ($user): void {
+                    $scope->whereNull('paa.tenant_id')->orWhereExists(function ($membership) use ($user): void {
+                        $membership->selectRaw('1')->from('tenant_memberships as tm')
+                            ->whereColumn('tm.tenant_id', 'paa.tenant_id')
+                            ->where('tm.user_id', $user->id)->where('tm.status', 'active');
+                    });
+                })
                 ->whereNotNull('paa.approved_by')
                 ->whereColumn('paa.approved_by', '!=', 'paa.granted_by')
                 ->whereNotNull('paa.approval_reference')
@@ -746,7 +764,7 @@ final class AuthorizationService
                                         ->where('tgm.tenant_id', $tenantId)
                                         ->where('tgm.user_id', $user->id)
                                         ->where('tgm.status', 'active')
-                                        ->where('tg.is_active', true);
+                                        ->where('tg.is_active', true)->whereNull('tg.deleted_at');
                                 });
                         });
                         $subjects->orWhere(function ($q) use ($user, $tenantId): void {
