@@ -61,7 +61,7 @@ Base path: `/api/admin/tenant-access`
 | GET | `/groups` | `platform.access.assignments.read` | Search/paginate groups |
 | POST | `/groups` | `platform.access.assignments.manage` | Create group |
 | GET | `/groups/{groupId}` | `platform.access.assignments.read` | Group, members and assignments |
-| PATCH | `/groups/{groupId}` | `platform.access.assignments.manage` | Update supported group metadata only |
+| PATCH | `/groups/{groupId}` | **NOT EXPOSED in v1.0** | Reserved path; group metadata updates are disabled until an audited lifecycle-service operation is implemented |
 | DELETE | `/groups/{groupId}` | `platform.access.assignments.manage` | Deactivate group (soft-delete is a separate lifecycle action) |
 | POST | `/groups/{groupId}/members` | `platform.access.assignments.manage` | Add active tenant member |
 | DELETE | `/groups/{groupId}/members/{userId}` | `platform.access.assignments.manage` | Revoke group membership with reason |
@@ -76,7 +76,7 @@ Base path: `/api/admin/tenant-access`
 | POST | `/policies/permissions` | `platform.access.overrides.manage` | Apply tenant permission policy |
 | GET | `/audit-events` | `platform.access.audit.read` | Paginated access audit trail |
 
-Only routes backed by an implemented lifecycle-service operation may be activated. In particular, PATCH group metadata and the three direct-assignment revoke operations remain disabled until their service methods, audit semantics, and cache invalidation tests are implemented. This avoids a route contract that promises unsupported state transitions.
+Only routes backed by an implemented lifecycle-service operation may be activated. The PATCH `/groups/{groupId}` path is explicitly reserved and is not part of the v1.0 exposed API; no route or controller action is registered for it. Group metadata updates remain disabled until an audited lifecycle-service operation and cache invalidation tests are implemented. The three direct-assignment revoke operations also remain disabled until their service methods, audit semantics, and cache invalidation tests are implemented. This avoids a route contract that promises unsupported state transitions.
 
 ## 5. Validation and data contract
 
