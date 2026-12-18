@@ -215,3 +215,11 @@
 - [ ] API PR #355 production hardening and #352 authorization matrix are stale/diverged source references; do not merge wholesale.
 
 Current integration head after workflow-trigger adjustment: `da1be0e9f5e8514f8f075275d5419d3db951e78c`. Current `main`: `64d2eeeb1e2d95dae1868b0f2ebc631db1134871` (unchanged).
+
+
+## Canonical access-matrix enhancement — 2026-12-18
+- [x] Added `docs/security/ARNA-USER-ROLE-PERMISSION-ACCESS-PLATFORM-MATRIX.md` as the identical cross-repository contract. Blob SHA: `8dc4fd15fbba0e62f207840678d503620f644c39`.
+- API contract commit: `5268d4cd0bdf20ab135541cf5b691c7f3fa63a2c`.
+- App contract commit: `b2af4eecb67a0cfbf22a145f4107b253413c3603`.
+- Contract covers platform entry, page/action permission and data scope; corrects Board application entry to exclude Administration, HR and ARNA AI; preserves shareholder own-record/proxy scope; separates Finance entry from ledger/report permissions; and defines notification recipient, idempotency and destination controls.
+- This is a normative specification, not proof that all API seeders, routes, frontend guards, launcher readiness flags or runtime behavior already conform. Implementation parity and exact-SHA tests remain open.
