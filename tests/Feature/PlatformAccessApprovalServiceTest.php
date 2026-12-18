@@ -83,7 +83,8 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         self::assertSame(PlatformAccessAssignment::STATUS_PENDING, $assignment->status);
         self::assertFalse($assignment->isEffective());
         $authorization = app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class);
-        self::assertFalse($authorization->canAccessApplication('admin-approval-test-'.'missing', $this->recipient));
+        $applicationSlug = (string) DB::table('platform_applications')->where('id', $this->applicationId)->value('slug');
+        self::assertFalse($authorization->canAccessApplication($applicationSlug, $this->recipient));
 
         $signature = sodium_crypto_sign_detached($challenge['canonical_payload'], $this->secretKey);
         $service->recordOwnerSignature(
@@ -103,7 +104,7 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         self::assertNotNull($approved->owner_signature_verified_at);
         self::assertTrue($approved->isEffective());
         $authorization->clearUserCache($this->recipient);
-        self::assertTrue($authorization->canAccessApplication(DB::table('platform_applications')->where('id', $this->applicationId)->value('slug'), $this->recipient));
+        self::assertTrue($authorization->canAccessApplication($applicationSlug, $this->recipient));
         $this->assertDatabaseHas('platform_access_approval_challenges', [
             'challenge_uuid' => $challenge['challenge_uuid'],
             'status' => 'consumed',
