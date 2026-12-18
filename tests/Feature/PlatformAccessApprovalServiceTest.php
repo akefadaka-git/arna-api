@@ -325,18 +325,18 @@ final class PlatformAccessApprovalServiceTest extends TestCase
             'name_en' => 'Other App Policy Role', 'slug' => 'other-app-policy-role-'.bin2hex(random_bytes(4)),
             'scope' => 'tenant', 'tenant_id' => $this->trustTenantId, 'is_active' => true,
         ]);
-        DB::table('tenant_policy_assignments')->insert([
-            'tenant_id' => $this->trustTenantId, 'assignment_type' => 'role',
-            'role_id' => $policyRole->id, 'application_id' => $otherApplicationId,
-            'assigned_by' => $this->requester->id, 'status' => 'active',
-            'reason' => 'Other application only', 'created_at' => now(), 'updated_at' => now(),
-        ]);
         $challenge = app(PlatformAccessApprovalService::class)->request(
             $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
             PlatformAccessAssignment::SUBJECT_ROLE, (int) $policyRole->id, $this->trustTenantId,
             $this->applicationId, 'Try to grant access to another app'
         );
         $this->signAndApprove($challenge);
+        DB::table('tenant_policy_assignments')->insert([
+            'tenant_id' => $this->trustTenantId, 'assignment_type' => 'role',
+            'role_id' => $policyRole->id, 'application_id' => $otherApplicationId,
+            'assigned_by' => $this->requester->id, 'status' => 'active',
+            'reason' => 'Other application only', 'created_at' => now(), 'updated_at' => now(),
+        ]);
         $authorization = app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class);
         $authorization->clearUserCache($this->recipient);
         $applicationSlug = (string) DB::table('platform_applications')->where('id', $this->applicationId)->value('slug');
