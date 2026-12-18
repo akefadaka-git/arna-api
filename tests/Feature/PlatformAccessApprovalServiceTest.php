@@ -243,6 +243,8 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         $this->revokeRecipientMembership();
         $authorization->clearUserCache($this->recipient);
         self::assertFalse($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
+        DB::table('platform_access_assignments')->where('id', $userChallenge['assignment_id'])
+            ->update(['status' => 'revoked', 'revoked_at' => now()]);
 
         $this->activateRecipientMembership();
         $group = \MaaleArna\Arna\Core\Tenancy\Models\TenantGroup::query()->create([
@@ -265,6 +267,8 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         $group->delete();
         $authorization->clearUserCache($this->recipient);
         self::assertFalse($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
+        DB::table('platform_access_assignments')->where('id', $groupChallenge['assignment_id'])
+            ->update(['status' => 'revoked', 'revoked_at' => now()]);
 
         $this->activateRecipientMembership();
         $role = Role::query()->create([
