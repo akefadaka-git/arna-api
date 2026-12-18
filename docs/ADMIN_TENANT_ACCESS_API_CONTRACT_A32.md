@@ -87,7 +87,7 @@ Only routes backed by an implemented lifecycle-service operation may be activate
 - Assignment windows accept ISO-8601 datetimes; end must be later than start.
 - Subject user must be active and an active member of the resolved tenant.
 - Role must be active, tenant-scoped, owned by the resolved tenant, and contain no non-tenant permission.
-- Permission must be active and tenant-scoped; resource scope requires a valid resource ID and a permission whose application/scope is compatible.
+- Permission must be active and tenant-scoped. v1.0 exposes tenant-wide scoped grants only; resource-scoped grants are deliberately disabled until a typed resource resolver can prove that the target resource belongs to the resolved tenant and application.
 - Unknown and forbidden fields (including tenant/actor/grantor/audit fields) are rejected or ignored by explicit allow-list validation; never mass-assigned.
 - Pagination is bounded to 1–100; search strings are length-bounded and wildcard-escaped.
 

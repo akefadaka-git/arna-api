@@ -115,6 +115,23 @@ final class TenantAccessManagementController extends Controller
         return $this->ok($assignment->only(['id','tenant_id','user_id','role_id','status','reason']), 201);
     }
 
+    public function userAssignments(int $userId): JsonResponse
+    {
+        $this->tenantUser($userId);
+        $tenantId = $this->tenantId();
+        return $this->ok([
+            'roles' => DB::table('tenant_user_role_assignments as a')->join('roles as r', 'r.id', '=', 'a.role_id')
+                ->where('a.tenant_id', $tenantId)->where('a.user_id', $userId)->where('a.status', 'active')->whereNull('r.deleted_at')
+                ->get(['a.id as assignment_id','r.id as role_id','r.name_en','r.name_am','r.slug','a.reason','a.starts_at','a.ends_at']),
+            'permissions' => ScopedPermissionAssignment::query()->where('tenant_id', $tenantId)->where('subject_type', 'user')
+                ->where('subject_id', $userId)->whereNull('revoked_at')
+                ->get(['id','permission_id','scope_type','scope_id','reason','starts_at','ends_at']),
+            'groups' => DB::table('tenant_group_memberships as m')->join('tenant_groups as g', 'g.id', '=', 'm.group_id')
+                ->where('m.tenant_id', $tenantId)->where('m.user_id', $userId)->where('m.status', 'active')
+                ->where('g.is_active', true)->whereNull('g.deleted_at')->get(['g.id','g.name','g.slug','m.joined_at']),
+        ]);
+    }
+
     public function grantPermissionToUser(TenantAccessManagementRequest $request, int $userId): JsonResponse
     {
         $data = $request->validated();
@@ -168,7 +185,7 @@ final class TenantAccessManagementController extends Controller
     public function auditEvents(Request $request): JsonResponse
     {
         $filters=$request->validate(['per_page'=>['sometimes','integer','min:1','max:100']]);
-        return $this->ok(DB::table('access_assignment_events')->where('tenant_id',$this->tenantId())->orderByDesc('created_at')->orderByDesc('id')->paginate($filters['per_page']??25));
+        return $this->ok(DB::table('access_assignment_events')->where('tenant_id',$this->tenantId())->orderByDesc('created_at')->orderByDesc('id')->paginate($filters['per_page']??25)->through(fn ($row) => (array) $row));
     }
 
     private function tenant(): Tenant { $tenant=arna_tenant(); abort_if($tenant===null,400,'A tenant context is required.'); return $tenant; }

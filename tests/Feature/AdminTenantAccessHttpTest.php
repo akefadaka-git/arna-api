@@ -78,6 +78,21 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
     #[Test]
+    public function member_without_access_management_permission_is_denied(): void
+    {
+        Sanctum::actingAs($this->member);
+        $this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/groups')->assertForbidden();
+    }
+
+    #[Test]
+    public function user_outside_the_resolved_tenant_is_not_disclosed(): void
+    {
+        $foreign = User::factory()->create(['is_active' => true]);
+        DB::table('tenant_memberships')->insert(['tenant_id'=>$this->tenantB->id,'user_id'=>$foreign->id,'status'=>'active','created_at'=>now(),'updated_at'=>now()]);
+        $this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/users/'.$foreign->id)->assertNotFound();
+    }
+
+    #[Test]
     public function caller_cannot_supply_actor_or_tenant_authority_fields(): void
     {
         $response=$this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups',[

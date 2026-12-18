@@ -42,8 +42,8 @@ final class TenantAccessManagementRequest extends FormRequest
             ],
             'api.admin.tenant-access.groups.permissions.store', 'api.admin.tenant-access.users.permissions.store' => [
                 'permission_id' => ['required', 'integer', 'min:1'],
-                'scope_type' => ['required', 'in:tenant,resource'],
-                'scope_id' => ['required_if:scope_type,resource', 'nullable', 'integer', 'min:1'],
+                'scope_type' => ['required', 'in:tenant'],
+                'scope_id' => ['prohibited'],
                 'reason' => ['required', 'string', 'min:10', 'max:1000'],
             ],
             'api.admin.tenant-access.policies.permissions.store' => [
