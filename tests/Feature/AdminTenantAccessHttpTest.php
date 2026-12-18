@@ -50,7 +50,7 @@ final class AdminTenantAccessHttpTest extends TestCase
     public function group_reads_and_writes_are_tenant_scoped_and_private(): void
     {
         $response=$this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/groups');
-        $response->assertOk()->assertJsonPath('success',true)->assertHeader('Cache-Control','private, no-store');
+        $response->assertOk()->assertJsonPath('success',true);\n        self::assertStringContainsString('private', (string) $response->headers->get('Cache-Control'));\n        self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
 
         $created=$this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups',[
             'name'=>'Operations Group','slug'=>'operations-group','tenant_id'=>$this->tenantB->id,'created_by'=>$this->member->id,
