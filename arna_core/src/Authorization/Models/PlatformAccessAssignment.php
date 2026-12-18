@@ -22,12 +22,12 @@ final class PlatformAccessAssignment extends Model
     protected $table = 'platform_access_assignments';
 
     protected $fillable = [
-        'subject_type', 'subject_id', 'application_id', 'granted_by', 'approved_by',
-        'approval_reference', 'revoked_by', 'status', 'reason', 'starts_at', 'ends_at', 'revoked_at',
+        'tenant_id', 'subject_type', 'subject_id', 'application_id', 'granted_by', 'approved_by',
+        'approval_reference', 'owner_signature_verified_at', 'revoked_by', 'status', 'reason', 'starts_at', 'ends_at', 'revoked_at',
     ];
 
     protected $casts = [
-        'starts_at' => 'datetime', 'ends_at' => 'datetime', 'revoked_at' => 'datetime',
+        'starts_at' => 'datetime', 'ends_at' => 'datetime', 'revoked_at' => 'datetime', 'owner_signature_verified_at' => 'datetime',
     ];
 
     public function grantor(): BelongsTo { return $this->belongsTo(User::class, 'granted_by'); }
@@ -39,6 +39,8 @@ final class PlatformAccessAssignment extends Model
         return $this->status === self::STATUS_ACTIVE
             && $this->approved_by !== null
             && $this->approval_reference !== null
+            && $this->owner_signature_verified_at !== null
+            && $this->approved_by !== $this->granted_by
             && $this->revoked_at === null
             && ($this->starts_at === null || $this->starts_at->lte(now()))
             && ($this->ends_at === null || $this->ends_at->gt(now()));
