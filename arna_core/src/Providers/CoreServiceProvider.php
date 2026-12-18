@@ -29,6 +29,8 @@ use MaaleArna\Arna\Core\Domains\Documents\Services\DocumentWorkflowAuthorization
 use MaaleArna\Arna\Core\Domains\Documents\Contracts\DocumentWorkflowAuthorizer;
 use MaaleArna\Arna\Core\Domains\Documents\Services\DocumentWorkflowAggregateService;
 use MaaleArna\Arna\Core\Listeners\InvalidateAuthorizationCacheListener;
+use MaaleArna\Arna\Core\Listeners\InvalidateTenantAccessAssignmentCache;
+use MaaleArna\Arna\Core\Tenancy\Events\TenantAccessAssignmentChanged;
 use MaaleArna\Arna\Core\Listeners\LogAuthorizationFailureListener;
 use MaaleArna\Arna\Core\Localization\Calendar\EthiopianCalendar;
 use MaaleArna\Arna\Core\Localization\Services\LocalizationService;
