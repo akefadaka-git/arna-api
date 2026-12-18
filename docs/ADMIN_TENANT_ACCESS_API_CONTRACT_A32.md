@@ -78,6 +78,10 @@ Base path: `/api/admin/tenant-access`
 
 Only routes backed by an implemented lifecycle-service operation may be activated. The PATCH `/groups/{groupId}` path is explicitly reserved and is not part of the v1.0 exposed API; no route or controller action is registered for it. Group metadata updates remain disabled until an audited lifecycle-service operation and cache invalidation tests are implemented. The three direct-assignment revoke operations also remain disabled until their service methods, audit semantics, and cache invalidation tests are implemented. This avoids a route contract that promises unsupported state transitions.
 
+### User assignment summary semantics
+
+`GET /users/{userId}/assignments` returns only currently effective assignments in the resolved tenant. Each role entry identifies its origin with `source_type` (`user`, `group`, `tenant_policy`, or `legacy_user_role`) and its `source_id`; each permission entry identifies `source_type` (`user`, `group`, `tenant_policy`, `role`, or `legacy_user`). Role-derived permissions include `role_id`. Expired, not-yet-effective, revoked, inactive, soft-deleted, cross-tenant, or non-tenant permissions are excluded. Group-derived entries require an active group membership and active, non-deleted group. Legacy user-role and user-permission pivots are included only when their tenant scope is provable.
+
 ## 5. Validation and data contract
 
 - Positive integer route IDs; invalid formats fail before model lookup.
