@@ -60,6 +60,8 @@ return new class extends Migration
             $table->unique(['tenant_id', 'group_id', 'user_id'], 'tgm_tenant_group_user_uq');
             $table->index(['tenant_id', 'user_id', 'status'], 'tgm_user_status_ix');
             $table->index(['tenant_id', 'group_id', 'status'], 'tgm_group_status_ix');
+            $table->foreign(['tenant_id', 'group_id'], 'tgm_tenant_group_fk')
+                ->references(['tenant_id', 'id'])->on('tenant_groups')->restrictOnDelete();
         });
 
         Schema::create('tenant_user_role_assignments', function (Blueprint $table): void {
@@ -94,6 +96,8 @@ return new class extends Migration
             $table->timestamps();
             $table->index(['tenant_id', 'group_id', 'status'], 'tgra_group_status_ix');
             $table->index(['tenant_id', 'role_id', 'status'], 'tgra_role_status_ix');
+            $table->foreign(['tenant_id', 'group_id'], 'tgra_tenant_group_fk')
+                ->references(['tenant_id', 'id'])->on('tenant_groups')->restrictOnDelete();
         });
 
         Schema::create('scoped_permission_assignments', function (Blueprint $table): void {
