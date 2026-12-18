@@ -254,6 +254,26 @@ final class TenantAccessManagementController extends Controller
             ]);
         }
 
+        // Legacy direct user-permission pivots remain an authorization source.
+        $legacyPermissions = DB::table('user_has_permissions as pivot')
+            ->join('permissions as p', 'p.id', '=', 'pivot.permission_id')
+            ->where('pivot.user_id', $userId)
+            ->where('p.scope', 'tenant')->where('p.is_active', true)->whereNull('p.deleted_at')
+            ->where(fn ($q) => $q->whereNull('p.tenant_id')->orWhere('p.tenant_id', $tenantId))
+            ->get(['pivot.permission_id', 'p.name_en', 'p.name_am', 'p.slug', 'p.application_id', 'pivot.assigned_at']);
+        foreach ($legacyPermissions as $permission) {
+            $permissions->push([
+                'source_type' => 'legacy_user',
+                'source_id' => $userId,
+                'permission_id' => (int) $permission->permission_id,
+                'name_en' => $permission->name_en,
+                'name_am' => $permission->name_am,
+                'slug' => $permission->slug,
+                'application_id' => $permission->application_id,
+                'assigned_at' => $permission->assigned_at,
+            ]);
+        }
+
         $policyPermissions = DB::table('tenant_policy_assignments as a')
             ->join('permissions as p', 'p.id', '=', 'a.permission_id')
             ->where('a.tenant_id', $tenantId)->where('a.assignment_type', 'permission')
