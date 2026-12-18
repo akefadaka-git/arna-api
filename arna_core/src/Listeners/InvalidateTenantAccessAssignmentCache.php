@@ -24,7 +24,6 @@ final class InvalidateTenantAccessAssignmentCache
             'group' => DB::table('tenant_group_memberships')
                 ->where('tenant_id', $event->tenantId)
                 ->where('group_id', $event->subjectId)
-                ->where('status', 'active')
                 ->select('user_id'),
             'tenant' => DB::table('tenant_memberships')
                 ->where('tenant_id', $event->tenantId)
