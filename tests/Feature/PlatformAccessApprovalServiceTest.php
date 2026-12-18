@@ -192,6 +192,153 @@ final class PlatformAccessApprovalServiceTest extends TestCase
         self::assertTrue($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
     }
 
+
+    #[Test]
+    public function approval_rejects_assignment_changes_after_the_owner_signed_the_challenge(): void
+    {
+        $service = app(PlatformAccessApprovalService::class);
+        $challenge = $service->request(
+            $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
+            PlatformAccessAssignment::SUBJECT_USER, (int) $this->recipient->id, null,
+            $this->applicationId, 'Grant Admin Console application access'
+        );
+        $signature = sodium_crypto_sign_detached($challenge['canonical_payload'], $this->secretKey);
+        $service->recordOwnerSignature(
+            $this->owner, $challenge['challenge_uuid'], $challenge['nonce'], base64_encode($signature)
+        );
+
+        DB::table('platform_access_assignments')->where('id', $challenge['assignment_id'])
+            ->update(['reason' => 'Changed after Owner signature']);
+
+        try {
+            $service->approve($this->approver, $challenge['challenge_uuid']);
+            self::fail('Approval must reject a pending assignment that differs from the signed payload.');
+        } catch (\\Illuminate\\Auth\\Access\\AuthorizationException $exception) {
+            self::assertStringContainsString('no longer matches', $exception->getMessage());
+            $this->assertDatabaseHas('platform_access_assignments', [
+                'id' => $challenge['assignment_id'], 'status' => 'pending',
+                'reason' => 'Changed after Owner signature',
+            ]);
+            $this->assertDatabaseHas('platform_access_approval_challenges', [
+                'challenge_uuid' => $challenge['challenge_uuid'], 'status' => 'owner_signed',
+                'consumed_at' => null,
+            ]);
+        }
+    }
+
+    #[Test]
+    public function tenant_scoped_user_group_and_role_access_requires_current_tenant_membership(): void
+    {
+        $authorization = app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class);
+        $applicationSlug = (string) DB::table('platform_applications')->where('id', $this->applicationId)->value('slug');
+        $this->activateRecipientMembership();
+
+        $userChallenge = app(PlatformAccessApprovalService::class)->request(
+            $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
+            PlatformAccessAssignment::SUBJECT_USER, (int) $this->recipient->id, $this->trustTenantId,
+            $this->applicationId, 'Tenant member direct application access'
+        );
+        $this->signAndApprove($userChallenge);
+        self::assertTrue($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
+        $this->revokeRecipientMembership();
+        $authorization->clearUserCache($this->recipient);
+        self::assertFalse($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
+
+        $this->activateRecipientMembership();
+        $group = \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantGroup::query()->create([
+            'tenant_id' => $this->trustTenantId, 'name' => 'Approval Group',
+            'slug' => 'approval-group-'.bin2hex(random_bytes(4)), 'is_active' => true,
+            'created_by' => $this->requester->id,
+        ]);
+        DB::table('tenant_group_memberships')->insert([
+            'tenant_id' => $this->trustTenantId, 'group_id' => $group->id,
+            'user_id' => $this->recipient->id, 'added_by' => $this->requester->id,
+            'status' => 'active', 'joined_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $groupChallenge = app(PlatformAccessApprovalService::class)->request(
+            $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
+            PlatformAccessAssignment::SUBJECT_GROUP, (int) $group->id, $this->trustTenantId,
+            $this->applicationId, 'Tenant group application access'
+        );
+        $this->signAndApprove($groupChallenge);
+        self::assertTrue($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
+        $group->delete();
+        $authorization->clearUserCache($this->recipient);
+        self::assertFalse($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
+
+        $this->activateRecipientMembership();
+        $role = Role::query()->create([
+            'name_en' => 'Tenant Access Role', 'slug' => 'tenant-access-role-'.bin2hex(random_bytes(4)),
+            'scope' => 'tenant', 'tenant_id' => $this->trustTenantId, 'is_active' => true,
+        ]);
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $this->trustTenantId, 'user_id' => $this->recipient->id,
+            'role_id' => $role->id, 'assigned_by' => $this->requester->id,
+            'status' => 'active', 'reason' => 'Membership revocation regression',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $roleChallenge = app(PlatformAccessApprovalService::class)->request(
+            $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
+            PlatformAccessAssignment::SUBJECT_ROLE, (int) $role->id, $this->trustTenantId,
+            $this->applicationId, 'Tenant role application access'
+        );
+        $this->signAndApprove($roleChallenge);
+        self::assertTrue($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
+        $this->revokeRecipientMembership();
+        $authorization->clearUserCache($this->recipient);
+        self::assertFalse($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
+    }
+
+    #[Test]
+    public function application_scoped_role_and_tenant_policy_cannot_bleed_into_another_application(): void
+    {
+        $otherApplicationId = (int) DB::table('platform_applications')->insertGetId([
+            'slug' => 'other-app-'.bin2hex(random_bytes(4)), 'name_en' => 'Other App',
+            'domain' => 'other-app-'.bin2hex(random_bytes(4)).'.test', 'is_active' => true,
+            'is_frontend_ready' => false, 'display_order' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $scopedRole = Role::query()->create([
+            'name_en' => 'Other Application Role', 'slug' => 'other-app-role-'.bin2hex(random_bytes(4)),
+            'scope' => 'tenant', 'tenant_id' => $this->trustTenantId, 'is_active' => true,
+        ]);
+        $scopedRole->forceFill(['application_id' => $otherApplicationId])->save();
+
+        try {
+            app(PlatformAccessApprovalService::class)->request(
+                $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
+                PlatformAccessAssignment::SUBJECT_ROLE, (int) $scopedRole->id, $this->trustTenantId,
+                $this->applicationId, 'Attempt cross-application role grant'
+            );
+            self::fail('A role owned by another application must not be assigned to this application.');
+        } catch (\\Illuminate\\Validation\\ValidationException) {
+            $this->assertDatabaseMissing('platform_access_assignments', [
+                'subject_type' => 'role', 'subject_id' => $scopedRole->id, 'application_id' => $this->applicationId,
+            ]);
+        }
+
+        $this->activateRecipientMembership();
+        $policyRole = Role::query()->create([
+            'name_en' => 'Other App Policy Role', 'slug' => 'other-app-policy-role-'.bin2hex(random_bytes(4)),
+            'scope' => 'tenant', 'tenant_id' => $this->trustTenantId, 'is_active' => true,
+        ]);
+        DB::table('tenant_policy_assignments')->insert([
+            'tenant_id' => $this->trustTenantId, 'assignment_type' => 'role',
+            'role_id' => $policyRole->id, 'application_id' => $otherApplicationId,
+            'assigned_by' => $this->requester->id, 'status' => 'active',
+            'reason' => 'Other application only', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $challenge = app(PlatformAccessApprovalService::class)->request(
+            $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
+            PlatformAccessAssignment::SUBJECT_ROLE, (int) $policyRole->id, $this->trustTenantId,
+            $this->applicationId, 'Try to grant access to another app'
+        );
+        $this->signAndApprove($challenge);
+        $authorization = app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class);
+        $authorization->clearUserCache($this->recipient);
+        $applicationSlug = (string) DB::table('platform_applications')->where('id', $this->applicationId)->value('slug');
+        self::assertFalse($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
+    }
+
     #[Test]
     public function requester_cannot_be_the_independent_second_approver(): void
     {
@@ -216,6 +363,31 @@ final class PlatformAccessApprovalServiceTest extends TestCase
                 'consumed_at' => null,
             ]);
         }
+    }
+
+
+    private function signAndApprove(array $challenge): void
+    {
+        $service = app(PlatformAccessApprovalService::class);
+        $signature = sodium_crypto_sign_detached($challenge['canonical_payload'], $this->secretKey);
+        $service->recordOwnerSignature(
+            $this->owner, $challenge['challenge_uuid'], $challenge['nonce'], base64_encode($signature)
+        );
+        $service->approve($this->approver, $challenge['challenge_uuid']);
+    }
+
+    private function activateRecipientMembership(): void
+    {
+        DB::table('tenant_memberships')->updateOrInsert(
+            ['tenant_id' => $this->trustTenantId, 'user_id' => $this->recipient->id],
+            ['status' => 'active', 'created_at' => now(), 'updated_at' => now()]
+        );
+    }
+
+    private function revokeRecipientMembership(): void
+    {
+        DB::table('tenant_memberships')->where('tenant_id', $this->trustTenantId)
+            ->where('user_id', $this->recipient->id)->delete();
     }
 
     private function grantPlatformPermission(User $user, string $slug): void
