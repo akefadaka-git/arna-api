@@ -308,4 +308,107 @@ final class AdminTenantAccessHttpTest extends TestCase
         ]);
     }
 
+    #[Test]
+    public function user_assignments_include_effective_direct_group_and_tenant_policy_roles_and_permissions(): void
+    {
+        $group = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
+            'name' => 'Inherited Access Group',
+            'slug' => 'inherited-access-group',
+        ])->assertCreated();
+        $groupId = (int) $group->json('data.id');
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/members', [
+            'user_id' => $this->member->id,
+        ])->assertCreated();
+
+        $permission = Permission::query()->create([
+            'name_en' => 'Inherited Assignment Permission',
+            'slug' => 'inherited-assignment-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Inherited Assignment Role',
+            'slug' => 'inherited-assignment-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Direct user role for assignment summary',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Inherited group role for assignment summary',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Tenant policy role for assignment summary',
+        ])->assertCreated();
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'reason' => 'Direct user permission for assignment summary',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/permissions', [
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'reason' => 'Inherited group permission for assignment summary',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'Tenant policy permission for assignment summary',
+        ])->assertCreated();
+
+        $response = $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/assignments')
+            ->assertOk();
+
+        $response->assertJsonFragment(['source_type' => 'user', 'role_id' => $role->id]);
+        $response->assertJsonFragment(['source_type' => 'group', 'role_id' => $role->id]);
+        $response->assertJsonFragment(['source_type' => 'tenant_policy', 'role_id' => $role->id]);
+        $response->assertJsonFragment(['source_type' => 'role', 'role_id' => $role->id, 'permission_id' => $permission->id]);
+        $response->assertJsonFragment(['source_type' => 'user', 'permission_id' => $permission->id]);
+        $response->assertJsonFragment(['source_type' => 'group', 'permission_id' => $permission->id]);
+        $response->assertJsonFragment(['source_type' => 'tenant_policy', 'permission_id' => $permission->id]);
+        $response->assertJsonFragment(['id' => $groupId, 'slug' => 'inherited-access-group']);
+    }
+
+    #[Test]
+    public function user_assignments_exclude_expired_and_revoked_inherited_roles(): void
+    {
+        $group = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
+            'name' => 'Expired Assignment Group',
+            'slug' => 'expired-assignment-group',
+        ])->assertCreated();
+        $groupId = (int) $group->json('data.id');
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/members', [
+            'user_id' => $this->member->id,
+        ])->assertCreated();
+
+        $role = Role::query()->create([
+            'name_en' => 'Expired Inherited Role',
+            'slug' => 'expired-inherited-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Role is immediately expired for the response filter',
+            'starts_at' => now()->subDay()->toISOString(),
+            'ends_at' => now()->subSecond()->toISOString(),
+        ])->assertCreated();
+
+        $response = $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/assignments')
+            ->assertOk();
+        $response->assertJsonMissing(['role_id' => $role->id]);
+    }
+
 }
