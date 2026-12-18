@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('tenant_id')->nullable()->constrained('tenants')->restrictOnDelete();
             $table->foreignId('actor_id')->nullable()->constrained('users')->nullOnDelete();
-            $table->string('action', 32);
+            $table->string('action', 64);
             $table->string('subject_type', 16);
             $table->unsignedBigInteger('subject_id');
             $table->string('target_type', 24)->nullable();
