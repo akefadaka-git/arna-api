@@ -688,11 +688,23 @@ final class AuthorizationService
     private function hasApprovedPlatformAccessAssignment(User $user, int $applicationId, int|string|null $tenantId): bool
     {
         $effectiveRoleIds = $this->effectiveRoleIdsForUser($user, $tenantId, $applicationId);
+        // Membership state participates in the cache key so suspension,
+        // revocation or removal cannot leave a previously cached tenant grant
+        // effective until the ordinary authorization-cache TTL expires.
+        $membership = $tenantId === null ? null : DB::table('tenant_memberships')
+            ->where('tenant_id', $tenantId)->where('user_id', $user->id)
+            ->first(['status', 'updated_at']);
+        $membershipFingerprint = $tenantId === null
+            ? 'global'
+            : ($membership === null
+                ? 'missing'
+                : hash('sha256', (string) $membership->status.'|'.(string) $membership->updated_at));
         $cacheKey = sprintf(
-            'auth:platform_access_assignment:%d:%d:%s',
+            'auth:platform_access_assignment:%d:%d:%s:%s',
             $user->id,
             $applicationId,
             $tenantId ?: 'null',
+            $membershipFingerprint,
         );
         $this->addUserCacheKey($user, $cacheKey);
 
