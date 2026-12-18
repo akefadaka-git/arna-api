@@ -376,6 +376,25 @@ final class AdminTenantAccessHttpTest extends TestCase
         $response->assertJsonFragment(['source_type' => 'user', 'permission_id' => $permission->id]);
         $response->assertJsonFragment(['source_type' => 'group', 'permission_id' => $permission->id]);
         $response->assertJsonFragment(['source_type' => 'tenant_policy', 'permission_id' => $permission->id]);
+
+        $legacyPermission = Permission::query()->create([
+            'name_en' => 'Legacy Direct Tenant Permission',
+            'slug' => 'legacy-direct-tenant-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $legacyPermission->users()->attach($this->member->id, [
+            'assigned_at' => now(),
+            'assigned_by' => $this->admin->id,
+        ]);
+        $legacyResponse = $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/assignments')
+            ->assertOk();
+        $legacyResponse->assertJsonFragment([
+            'source_type' => 'legacy_user',
+            'permission_id' => $legacyPermission->id,
+        ]);
         $response->assertJsonFragment(['id' => $groupId, 'slug' => 'inherited-access-group']);
     }
 
