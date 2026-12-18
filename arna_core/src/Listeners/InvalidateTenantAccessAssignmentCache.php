@@ -25,7 +25,17 @@ final class InvalidateTenantAccessAssignmentCache
                 ->where('tenant_id', $event->tenantId)
                 ->where('group_id', $event->subjectId)
                 ->select('user_id'),
-            'role' => DB::table('user_has_roles')->where('role_id', $event->subjectId)->select('user_id'),
+            'role' => User::query()->where(function ($query) use ($event): void {
+                $query->whereHas('roles', fn ($roles) => $roles->where('roles.id', $event->subjectId))
+                    ->orWhereIn('id', DB::table('tenant_user_role_assignments')
+                        ->where('role_id', $event->subjectId)->where('status', 'active')->whereNull('revoked_at')->select('user_id'))
+                    ->orWhereIn('id', DB::table('tenant_group_role_assignments as tgra')
+                        ->join('tenant_group_memberships as tgm', function ($join): void {
+                            $join->on('tgm.tenant_id', '=', 'tgra.tenant_id')->on('tgm.group_id', '=', 'tgra.group_id');
+                        })
+                        ->where('tgra.role_id', $event->subjectId)->where('tgra.status', 'active')->whereNull('tgra.revoked_at')
+                        ->where('tgm.status', 'active')->select('tgm.user_id'));
+            })->select('id'),
             'tenant' => DB::table('tenant_memberships')
                 ->where('tenant_id', $event->tenantId)
                 ->where('status', 'active')
