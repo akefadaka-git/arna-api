@@ -6,6 +6,7 @@ namespace MaaleArna\Arna\Core\Authorization\Services;
 
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -104,6 +105,7 @@ final class PlatformAccessApprovalService
                 'owner_signer_id' => $ownerSignerId,
                 'challenge_hash' => hash('sha256', $nonce),
                 'payload_sha256' => hash('sha256', $payload),
+                'canonical_payload_encrypted' => Crypt::encryptString($payload),
                 'expires_at' => $expiresAt->format('Y-m-d H:i:s'),
                 'status' => 'issued',
                 'created_at' => now(),
@@ -154,7 +156,7 @@ final class PlatformAccessApprovalService
                 (string) DB::table('document_signing_keys')->where('id', $challenge->signing_key_id)->value('key_id')
             );
             $assignment = PlatformAccessAssignment::query()->whereKey($challenge->assignment_id)->firstOrFail();
-            $payload = $this->payloadForChallenge($challenge, $assignment, $nonce, (string) $key->key_id);
+            $payload = Crypt::decryptString((string) $challenge->canonical_payload_encrypted);
             if (!hash_equals((string) $challenge->payload_sha256, hash('sha256', $payload))) {
                 throw new AuthorizationException('The approval challenge payload has changed.');
             }
@@ -199,6 +201,23 @@ final class PlatformAccessApprovalService
                 || (int) $approver->id === (int) $challenge->owner_signer_id
                 || (int) $challenge->requester_id === (int) $challenge->owner_signer_id) {
                 throw new AuthorizationException('Requester, Owner signer and second approver must be three distinct people.');
+            }
+
+            $ownerSigner = User::query()->whereKey($challenge->owner_signer_id)->where('is_active', true)->first();
+            if ($ownerSigner === null) {
+                throw new AuthorizationException('The Owner signer is no longer active.');
+            }
+            $this->requirePermission(self::OWNER_SIGN_PERMISSION, $ownerSigner);
+            $keyId = (string) DB::table('document_signing_keys')->where('id', $challenge->signing_key_id)->value('key_id');
+            $key = $this->trustedOwnerKey((int) $challenge->trust_tenant_id, (int) $ownerSigner->id, $keyId);
+            $payload = Crypt::decryptString((string) $challenge->canonical_payload_encrypted);
+            $signature = base64_decode((string) $challenge->signature_base64, true);
+            $publicKey = base64_decode((string) $key->public_key_base64, true);
+            if (!hash_equals((string) $challenge->payload_sha256, hash('sha256', $payload))
+                || $signature === false || $publicKey === false
+                || strlen($publicKey) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES
+                || !sodium_crypto_sign_verify_detached($signature, $payload, $publicKey)) {
+                throw new AuthorizationException('The Owner signature or signing-key trust is no longer valid.');
             }
 
             $assignment = PlatformAccessAssignment::query()->whereKey($challenge->assignment_id)->lockForUpdate()->firstOrFail();
@@ -253,6 +272,7 @@ final class PlatformAccessApprovalService
             ->where(fn ($query) => $query->whereNull('valid_until')->orWhere('valid_until', '>', now()))
             ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('document_signing_key_revocations')
                 ->whereColumn('document_signing_key_revocations.signing_key_id', 'document_signing_keys.id'))
+            ->lockForUpdate()
             ->first();
         if ($key === null) {
             throw new AuthorizationException('The Owner signing key is not trusted, valid or active.');
