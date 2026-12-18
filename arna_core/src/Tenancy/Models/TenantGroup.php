@@ -46,7 +46,15 @@ final class TenantGroup extends Model
 
     public function activeMemberships(): HasMany
     {
-        return $this->memberships()->where('status', TenantGroupMembership::STATUS_ACTIVE);
+        return $this->memberships()
+            ->where('tenant_group_memberships.status', TenantGroupMembership::STATUS_ACTIVE)
+            ->whereHas('user', function ($query): void {
+                $query->where('is_active', true)
+                    ->whereHas('memberships', function ($membership): void {
+                        $membership->whereColumn('tenant_memberships.tenant_id', 'tenant_groups.tenant_id')
+                            ->where('tenant_memberships.status', 'active');
+                    });
+            });
     }
 
     public function roleAssignments(): HasMany

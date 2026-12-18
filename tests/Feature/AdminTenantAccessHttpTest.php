@@ -430,4 +430,63 @@ final class AdminTenantAccessHttpTest extends TestCase
         $response->assertJsonMissing(['role_id' => $role->id]);
     }
 
+
+    #[Test]
+    public function group_detail_and_active_member_counts_exclude_suspended_revoked_and_inactive_tenant_users(): void
+    {
+        $group = TenantGroup::query()->create([
+            'tenant_id' => $this->tenantA->id,
+            'name' => 'Membership Visibility Group',
+            'slug' => 'membership-visibility-group',
+            'is_active' => true,
+        ]);
+
+        $suspended = User::factory()->create(['is_active' => true]);
+        $revoked = User::factory()->create(['is_active' => true]);
+        $inactive = User::factory()->create(['is_active' => false]);
+
+        foreach ([$suspended, $revoked, $inactive] as $user) {
+            DB::table('tenant_memberships')->insert([
+                'tenant_id' => $this->tenantA->id,
+                'user_id' => $user->id,
+                'status' => 'active',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        DB::table('tenant_memberships')->where('tenant_id', $this->tenantA->id)
+            ->where('user_id', $suspended->id)->update(['status' => 'suspended']);
+        DB::table('tenant_memberships')->where('tenant_id', $this->tenantA->id)
+            ->where('user_id', $revoked->id)->update(['status' => 'revoked']);
+
+        foreach ([$this->member, $suspended, $revoked, $inactive] as $user) {
+            DB::table('tenant_group_memberships')->insert([
+                'tenant_id' => $this->tenantA->id,
+                'group_id' => $group->id,
+                'user_id' => $user->id,
+                'status' => 'active',
+                'joined_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $detail = $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/groups/'.$group->id)
+            ->assertOk()
+            ->assertJsonCount(1, 'data.members')
+            ->assertJsonPath('data.members.0.id', $this->member->id);
+
+        foreach ([$suspended, $revoked, $inactive] as $excludedUser) {
+            $detail->assertJsonMissing(['id' => $excludedUser->id]);
+        }
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/groups')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.active_memberships_count', 1);
+    }
+
+
 }

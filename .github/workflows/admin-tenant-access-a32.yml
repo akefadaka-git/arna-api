@@ -5,6 +5,7 @@ on:
     branches: [feat/admin-scoped-assignment-groups-a31]
     paths:
       - "app/Http/Controllers/Admin/TenantAccessManagementController.php"
+      - "arna_core/src/Tenancy/Models/TenantGroup.php"
       - "arna_core/src/Tenancy/Services/TenantGroupLifecycleService.php"
       - "tests/Feature/AdminScopedAssignmentLifecycleTest.php"
       - "app/Http/Requests/Admin/TenantAccessManagementRequest.php"
@@ -17,6 +18,7 @@ on:
     branches: [integration/arna-unified-release-api]
     paths:
       - "app/Http/Controllers/Admin/TenantAccessManagementController.php"
+      - "arna_core/src/Tenancy/Models/TenantGroup.php"
       - "arna_core/src/Tenancy/Services/TenantGroupLifecycleService.php"
       - "tests/Feature/AdminScopedAssignmentLifecycleTest.php"
       - "app/Http/Requests/Admin/TenantAccessManagementRequest.php"
@@ -50,6 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           php -l app/Http/Controllers/Admin/TenantAccessManagementController.php
+          php -l arna_core/src/Tenancy/Models/TenantGroup.php
           php -l app/Http/Requests/Admin/TenantAccessManagementRequest.php
           php -l tests/Feature/AdminTenantAccessHttpTest.php
           php -l routes/api.php
