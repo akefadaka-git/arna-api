@@ -626,7 +626,18 @@ final class AuthorizationService
         int|string|null $tenantId,
         ?int $applicationId
     ): bool {
-        if ($tenantId === null || !Schema::hasTable('tenant_user_role_assignments')) {
+        if ($tenantId === null
+            || !Schema::hasTable('tenant_user_role_assignments')
+            || !Schema::hasTable('tenant_memberships')) {
+            return false;
+        }
+
+        // Tenant-owned role membership is never portable between tenants,
+        // including legacy role pivots that predate first-class assignments.
+        $isMember = DB::table('tenant_memberships')
+            ->where('tenant_id', $tenantId)->where('user_id', $user->id)
+            ->where('status', 'active')->exists();
+        if (!$isMember) {
             return false;
         }
 
