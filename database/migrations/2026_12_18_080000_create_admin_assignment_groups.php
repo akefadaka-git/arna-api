@@ -20,6 +20,7 @@ return new class extends Migration
             $table->string('target_type', 24)->nullable();
             $table->unsignedBigInteger('target_id')->nullable();
             $table->string('approval_reference', 128)->nullable();
+            $table->dateTime('owner_signature_verified_at')->nullable();
             $table->string('request_id', 128)->nullable();
             $table->text('reason')->nullable();
             $table->json('before_state')->nullable();
@@ -123,9 +124,10 @@ return new class extends Migration
 
         Schema::create('platform_access_assignments', function (Blueprint $table): void {
             $table->id();
+            $table->foreignId('tenant_id')->nullable()->constrained('tenants')->restrictOnDelete();
             $table->string('subject_type', 16);
             $table->unsignedBigInteger('subject_id');
-            $table->unsignedBigInteger('application_id');
+            $table->foreignId('application_id')->constrained('platform_applications')->restrictOnDelete();
             $table->foreignId('granted_by')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('approved_by')->nullable()->constrained('users')->nullOnDelete();
             $table->string('approval_reference', 128)->nullable();
@@ -138,6 +140,32 @@ return new class extends Migration
             $table->timestamps();
             $table->index(['subject_type', 'subject_id', 'status'], 'paa_subject_status_ix');
             $table->index(['application_id', 'status'], 'paa_application_status_ix');
+            $table->index(['tenant_id', 'subject_type', 'subject_id'], 'paa_tenant_subject_ix');
+        });
+
+        Schema::create('platform_access_approval_challenges', function (Blueprint $table): void {
+            $table->id();
+            $table->uuid('challenge_uuid')->unique();
+            $table->foreignId('assignment_id')->constrained('platform_access_assignments')->restrictOnDelete();
+            $table->foreignId('trust_tenant_id')->constrained('tenants')->restrictOnDelete();
+            $table->unsignedBigInteger('signing_key_id');
+            $table->foreignId('requester_id')->constrained('users')->restrictOnDelete();
+            $table->foreignId('owner_signer_id')->constrained('users')->restrictOnDelete();
+            $table->char('challenge_hash', 64);
+            $table->char('payload_sha256', 64);
+            $table->text('signature_base64')->nullable();
+            $table->dateTime('owner_signed_at')->nullable();
+            $table->dateTime('expires_at');
+            $table->dateTime('consumed_at')->nullable();
+            $table->foreignId('approved_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->dateTime('approved_at')->nullable();
+            $table->string('status', 16)->default('issued');
+            $table->timestamps();
+            $table->unique(['trust_tenant_id', 'id'], 'paac_tenant_id_uq');
+            $table->foreign(['trust_tenant_id', 'signing_key_id'], 'paac_signing_key_fk')
+                ->references(['tenant_id', 'id'])->on('document_signing_keys')->restrictOnDelete();
+            $table->index(['assignment_id', 'status', 'expires_at'], 'paac_assignment_status_ix');
+            $table->index(['owner_signer_id', 'status'], 'paac_owner_status_ix');
         });
 
         Schema::create('tenant_policy_assignments', function (Blueprint $table): void {
@@ -161,6 +189,7 @@ return new class extends Migration
 
     public function down(): void
     {
+        Schema::dropIfExists('platform_access_approval_challenges');
         Schema::dropIfExists('tenant_policy_assignments');
         Schema::dropIfExists('platform_access_assignments');
         Schema::dropIfExists('scoped_permission_assignments');
