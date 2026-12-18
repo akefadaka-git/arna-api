@@ -60,7 +60,7 @@ final class TenantAccessManagementRequest extends FormRequest
         };
     }
 
-    protected function validationData(): array
+    public function validationData(): array
     {
         // Explicit allow-list: tenant, actor, grantor and audit fields are never accepted.
         return $this->all();
