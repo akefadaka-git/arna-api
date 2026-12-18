@@ -432,6 +432,50 @@ final class AdminTenantAccessHttpTest extends TestCase
 
 
     #[Test]
+    public function tenant_user_search_matches_persisted_amharic_and_english_name_fields_without_leaking_other_tenants(): void
+    {
+        $searchable = User::factory()->create([
+            'is_active' => true,
+            'first_name_am' => 'ሚካኤል',
+            'father_name_am' => 'ዳካ',
+            'grandfather_name_am' => 'ገብረ',
+            'first_name_en' => 'Michael',
+            'father_name_en' => 'Daka',
+            'grandfather_name_en' => 'Gebre',
+            'email' => 'michael.daka@example.test',
+        ]);
+        DB::table('tenant_memberships')->insert([
+            'tenant_id' => $this->tenantA->id,
+            'user_id' => $searchable->id,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $foreign = User::factory()->create([
+            'is_active' => true,
+            'first_name_am' => 'ሚካኤል',
+            'first_name_en' => 'Michael',
+        ]);
+        DB::table('tenant_memberships')->insert([
+            'tenant_id' => $this->tenantB->id,
+            'user_id' => $foreign->id,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        foreach (['ሚካኤል', 'ዳካ', 'Michael', 'Daka', 'michael.daka@example.test'] as $term) {
+            $response = $this->withHeaders($this->tenantHeaders())
+                ->getJson('/api/admin/tenant-access/users?search='.rawurlencode($term))
+                ->assertOk()
+                ->assertJsonPath('data.data.0.id', $searchable->id);
+
+            $response->assertJsonMissing(['id' => $foreign->id]);
+        }
+    }
+
+    #[Test]
     public function group_detail_and_active_member_counts_exclude_suspended_revoked_and_inactive_tenant_users(): void
     {
         $group = TenantGroup::query()->create([
