@@ -308,11 +308,13 @@ final class AuthorizationServiceTest extends TestCase
         self::assertGreaterThan($oldVersion, $newVersion);
 
         // Simulate an in-flight request writing its stale result after invalidation.
+        $resolvedTenantId = arna_tenant_id();
         $lateOldGenerationKey = sprintf(
-            'auth:permission:%d:v%d:%s:null:null',
+            'auth:permission:%d:v%d:%s:%s:null',
             $this->user->id,
             $oldVersion,
             $permission->slug,
+            $resolvedTenantId ?: 'null',
         );
         Cache::put($lateOldGenerationKey, true, 300);
 
