@@ -10,6 +10,7 @@ on:
       - "tests/Feature/AdminTenantAccessHttpTest.php"
       - "docs/ADMIN_TENANT_ACCESS_API_CONTRACT_A32.md"
       - ".github/workflows/admin-tenant-access-a32.yml"
+      - ".github/workflows/full-phpunit.yml"
   pull_request:
     branches: [integration/arna-unified-release-api]
     paths:
@@ -19,6 +20,7 @@ on:
       - "tests/Feature/AdminTenantAccessHttpTest.php"
       - "docs/ADMIN_TENANT_ACCESS_API_CONTRACT_A32.md"
       - ".github/workflows/admin-tenant-access-a32.yml"
+      - ".github/workflows/full-phpunit.yml"
 
 permissions:
   contents: read
