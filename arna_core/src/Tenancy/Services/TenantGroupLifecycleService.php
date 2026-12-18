@@ -193,6 +193,133 @@ final class TenantGroupLifecycleService
         return $assignment;
     }
 
+    public function assignRoleToUser(
+        Tenant $tenant,
+        User $subject,
+        Role $role,
+        User $actor,
+        string $reason,
+    ): \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantUserRoleAssignment {
+        $this->authorizeTenantMutation($tenant, $actor);
+
+        if (!$subject->is_active
+            || !$subject->memberships()->where('tenant_id', $tenant->id)->where('status', 'active')->exists()
+            || !$role->is_active || $role->scope !== 'tenant'
+            || (int) $role->tenant_id !== (int) $tenant->id) {
+            throw ValidationException::withMessages([
+                'role_id' => 'The user and role must both belong to this active tenant.',
+            ]);
+        }
+
+        $assignment = DB::transaction(fn () => \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantUserRoleAssignment::query()->create([
+            'tenant_id' => $tenant->id,
+            'user_id' => $subject->id,
+            'role_id' => $role->id,
+            'assigned_by' => $actor->id,
+            'status' => 'active',
+            'reason' => trim($reason),
+        ]));
+
+        TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'user', (int) $subject->id);
+
+        return $assignment;
+    }
+
+    public function assignTenantRolePolicy(
+        Tenant $tenant,
+        Role $role,
+        User $actor,
+        string $reason,
+    ): \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantPolicyAssignment {
+        $this->authorizeTenantMutation($tenant, $actor);
+
+        if (!$role->is_active || $role->scope !== 'tenant'
+            || (int) $role->tenant_id !== (int) $tenant->id) {
+            throw ValidationException::withMessages([
+                'role_id' => 'A tenant policy may reference only an active role owned by that tenant.',
+            ]);
+        }
+
+        $assignment = DB::transaction(fn () => \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantPolicyAssignment::query()->create([
+            'tenant_id' => $tenant->id,
+            'assignment_type' => 'role',
+            'role_id' => $role->id,
+            'assigned_by' => $actor->id,
+            'status' => 'active',
+            'reason' => trim($reason),
+        ]));
+
+        TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'tenant', (int) $tenant->id);
+
+        return $assignment;
+    }
+
+    public function grantScopedPermissionToGroup(
+        TenantGroup $group,
+        Permission $permission,
+        User $actor,
+        string $scopeType,
+        ?int $scopeId,
+        string $reason,
+    ): ScopedPermissionAssignment {
+        $tenant = $this->tenantForGroup($group);
+        $this->authorizeTenantMutation($tenant, $actor, self::MANAGE_OVERRIDES);
+        $this->assertTenantPermission($tenant, $permission, $scopeType, $scopeId);
+
+        $assignment = DB::transaction(fn (): ScopedPermissionAssignment =>
+            ScopedPermissionAssignment::query()->create([
+                'tenant_id' => $tenant->id,
+                'subject_type' => ScopedPermissionAssignment::SUBJECT_GROUP,
+                'subject_id' => $group->id,
+                'permission_id' => $permission->id,
+                'scope_type' => $scopeType,
+                'scope_id' => $scopeId,
+                'granted_by' => $actor->id,
+                'reason' => trim($reason),
+            ])
+        );
+
+        TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'group', (int) $group->id);
+
+        return $assignment;
+    }
+
+    public function grantTenantPermissionPolicy(
+        Tenant $tenant,
+        Permission $permission,
+        User $actor,
+        string $reason,
+    ): \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantPolicyAssignment {
+        $this->authorizeTenantMutation($tenant, $actor, self::MANAGE_OVERRIDES);
+        $this->assertTenantPermission($tenant, $permission, 'tenant', (int) $tenant->id);
+
+        $assignment = DB::transaction(fn () => \\MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantPolicyAssignment::query()->create([
+            'tenant_id' => $tenant->id,
+            'assignment_type' => 'permission',
+            'permission_id' => $permission->id,
+            'assigned_by' => $actor->id,
+            'status' => 'active',
+            'reason' => trim($reason),
+        ]));
+
+        TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'tenant', (int) $tenant->id);
+
+        return $assignment;
+    }
+
+    private function assertTenantPermission(Tenant $tenant, Permission $permission, string $scopeType, ?int $scopeId): void
+    {
+        if (!$permission->is_active || $permission->scope !== 'tenant'
+            || ($permission->tenant_id !== null && (int) $permission->tenant_id !== (int) $tenant->id)
+            || !in_array($scopeType, ['tenant', 'resource'], true)
+            || ($scopeType === 'tenant' && $scopeId !== (int) $tenant->id)
+            || ($scopeType === 'resource' && $scopeId === null)) {
+            throw ValidationException::withMessages([
+                'permission_id' => 'Only active tenant-scoped permissions and valid scopes may be assigned by a tenant administrator.',
+            ]);
+        }
+    }
+
     private function tenantForGroup(TenantGroup $group): Tenant
     {
         $tenant = Tenant::query()->whereKey($group->tenant_id)->where('is_active', true)->first();
