@@ -16,6 +16,11 @@ on:
       - "arna_core/src/Tenancy/Models/Tenant.php"
       - "database/migrations/2026_12_18_080000_create_admin_assignment_groups.php"
       - "tests/Unit/Authorization/PlatformAccessAssignmentTest.php"
+      - "tests/Feature/AdminScopedAssignmentLifecycleTest.php"
+      - "tests/Feature/PlatformAccessApprovalServiceTest.php"
+      - "arna_core/src/Authorization/Services/PlatformAccessApprovalService.php"
+      - "arna_core/src/Listeners/InvalidateTenantAccessAssignmentCache.php"
+      - "arna_core/src/Providers/CoreServiceProvider.php"
       - ".github/workflows/admin-assignment-a31.yml"
   pull_request:
     branches:
@@ -73,10 +78,18 @@ jobs:
             arna_core/src/Auth/Models/User.php
             arna_core/src/Tenancy/Models/Tenant.php
             database/migrations/2026_12_18_080000_create_admin_assignment_groups.php
+            arna_core/src/Authorization/Services/PlatformAccessApprovalService.php
+            arna_core/src/Listeners/InvalidateTenantAccessAssignmentCache.php
+            arna_core/src/Providers/CoreServiceProvider.php
             tests/Unit/Authorization/PlatformAccessAssignmentTest.php
+            tests/Feature/AdminScopedAssignmentLifecycleTest.php
+            tests/Feature/PlatformAccessApprovalServiceTest.php
           )
           for file in "${files[@]}"; do
             php -l "$file"
           done
-      - name: Run platform-access approval gate tests
-        run: vendor/bin/phpunit tests/Unit/Authorization/PlatformAccessAssignmentTest.php
+      - name: Run focused assignment and approval tests
+        run: |
+          vendor/bin/phpunit tests/Unit/Authorization/PlatformAccessAssignmentTest.php
+          vendor/bin/phpunit tests/Feature/AdminScopedAssignmentLifecycleTest.php
+          vendor/bin/phpunit tests/Feature/PlatformAccessApprovalServiceTest.php
