@@ -170,17 +170,30 @@ final class AuthorizationService
             ? $this->resolveApplicationId($applicationSlug)
             : $this->resolvePermissionApplicationId($permissionSlug);
 
+        // Tenant membership state is a cache dimension as well as an
+        // independently invalidated input. This prevents a stale tenant-role
+        // result from being reused across membership suspension or revocation.
+        $membership = $tenantId === null ? null : DB::table('tenant_memberships')
+            ->where('tenant_id', $tenantId)->where('user_id', $user->id)
+            ->first(['status', 'updated_at']);
+        $membershipFingerprint = $tenantId === null
+            ? 'global'
+            : ($membership === null
+                ? 'missing'
+                : hash('sha256', (string) $membership->status.'|'.(string) $membership->updated_at));
+
         // A monotonically increasing per-user generation makes old cache
         // entries unreachable after invalidation. Unlike a read/modify/write
         // key registry, increment is atomic on supported Laravel cache stores.
         $cacheVersion = $this->userCacheVersion($user);
         $cacheKey = sprintf(
-            'auth:permission:%d:v%d:%s:%s:%s',
+            'auth:permission:%d:v%d:%s:%s:%s:%s',
             $user->id,
             $cacheVersion,
             $permissionSlug,
             $tenantId ?: 'null',
-            $applicationId ?: 'null'
+            $applicationId ?: 'null',
+            $membershipFingerprint,
         );
 
         return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
