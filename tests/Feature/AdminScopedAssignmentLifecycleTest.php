@@ -304,13 +304,10 @@ final class AdminScopedAssignmentLifecycleTest extends TestCase
             'tenant_id' => $this->tenantA->id,
             'is_active' => true,
         ]);
-        $permission = Permission::query()->create([
-            'name_en' => 'Manage Tenant Assignments',
-            'slug' => 'platform.access.assignments.manage',
-            'scope' => 'tenant',
-            'tenant_id' => $this->tenantA->id,
-            'is_active' => true,
-        ]);
+        $permission = Permission::query()
+            ->where('slug', 'platform.access.assignments.manage')
+            ->where('tenant_id', $this->tenantA->id)
+            ->firstOrFail();
         $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
         DB::table('tenant_user_role_assignments')->insert([
             'tenant_id' => $this->tenantA->id,
