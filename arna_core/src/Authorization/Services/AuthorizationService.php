@@ -533,7 +533,7 @@ final class AuthorizationService
                         ->whereNotNull('pac.consumed_at')
                         ->where('pac.status', 'consumed');
                 })
-                ->where(function ($subjects) use ($user, $tenantId): void {
+                ->where(function ($subjects) use ($user, $tenantId, $effectiveRoleIds): void {
                     $subjects->where(function ($q) use ($user, $tenantId): void {
                         $q->where('paa.subject_type', 'user')->where('paa.subject_id', $user->id)
                             ->where(function ($scope) use ($tenantId): void {
