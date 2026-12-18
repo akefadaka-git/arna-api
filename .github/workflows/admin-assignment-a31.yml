@@ -41,6 +41,7 @@ on:
       - "tests/Feature/AdminScopedAssignmentLifecycleTest.php"
       - "tests/Feature/PlatformAccessApprovalServiceTest.php"
       - "arna_core/src/Authorization/Services/PlatformAccessApprovalService.php"
+      - "arna_core/src/Authorization/Services/AuthorizationService.php"
       - "arna_core/src/Listeners/InvalidateTenantAccessAssignmentCache.php"
       - "arna_core/src/Providers/CoreServiceProvider.php"
       - ".github/workflows/admin-assignment-a31.yml"
