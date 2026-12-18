@@ -499,6 +499,41 @@ final class GovernanceElectionCommitteeSecurityService
     }
 
     /**
+     * Append Form 04 decisions to the canonical committee security chain.
+     * Must execute in the same database transaction as the approval record.
+     *
+     * @param list<int> $candidateIds
+     */
+    public function recordFinalCandidateListDecision(
+        int $tenantId,
+        int $electionId,
+        int $approvalId,
+        int $version,
+        User $actor,
+        string $decision,
+        string $snapshotDigest,
+        array $candidateIds,
+        string $resolutionReference,
+    ): void {
+        if (DB::transactionLevel() < 1) {
+            throw new RuntimeException('Form 04 security events must share the approval transaction.');
+        }
+        if (!in_array($decision, ['approved', 'returned', 'deferred'], true)
+            || $approvalId < 1 || $version < 1 || !preg_match('/^[a-f0-9]{64}$/i', $snapshotDigest)) {
+            throw new RuntimeException('Form 04 security event payload is invalid.');
+        }
+        $this->assertElectionTenant($tenantId, $electionId);
+        $this->lockTenant($tenantId);
+        $this->appendEvent($tenantId, $electionId, (int) $actor->getAuthIdentifier(), 'final_candidate_list.decision.recorded', [
+            'approval_id' => $approvalId,
+            'version' => $version,
+            'decision' => $decision,
+            'candidate_snapshot_digest' => strtolower($snapshotDigest),
+            'candidate_ids' => array_values(array_map('intval', $candidateIds)),
+        ], null, null, trim($resolutionReference));
+    }
+
+    /**
      * Verify the complete per-election event chain from sequence 1.
      *
      * A successful result proves consistency with the stored chain, not
