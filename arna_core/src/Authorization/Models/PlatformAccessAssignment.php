@@ -6,6 +6,7 @@ namespace MaaleArna\Arna\Core\Authorization\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 
 final class PlatformAccessAssignment extends Model
@@ -42,6 +43,17 @@ final class PlatformAccessAssignment extends Model
             && $this->owner_signature_verified_at !== null
             && $this->approved_by !== $this->granted_by
             && $this->revoked_at === null
+            && DB::table('platform_access_approval_challenges')
+                ->where('challenge_uuid', $this->approval_reference)
+                ->where('assignment_id', $this->id)
+                ->where('status', 'consumed')
+                ->whereNotNull('owner_signed_at')
+                ->where('approved_by', $this->approved_by)
+                ->where('requester_id', $this->granted_by)
+                ->whereColumn('owner_signer_id', '!=', 'requester_id')
+                ->whereColumn('owner_signer_id', '!=', 'approved_by')
+                ->exists()
+            && DB::table('platform_applications')->where('id', $this->application_id)->where('is_active', true)->exists()
             && ($this->starts_at === null || $this->starts_at->lte(now()))
             && ($this->ends_at === null || $this->ends_at->gt(now()));
     }
