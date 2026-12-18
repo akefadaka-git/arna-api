@@ -227,6 +227,9 @@ final class PlatformAccessApprovalService
             if ($assignment->status !== PlatformAccessAssignment::STATUS_PENDING) {
                 throw new AuthorizationException('The platform access request is no longer pending.');
             }
+            if ($this->isAssignmentBeneficiary($assignment, $approver)) {
+                throw new AuthorizationException('The recipient of the application access grant cannot approve that grant.');
+            }
 
             $updated = DB::table('platform_access_approval_challenges')->where('id', $challenge->id)
                 ->where('status', 'owner_signed')->whereNull('consumed_at')->update([
@@ -257,6 +260,22 @@ final class PlatformAccessApprovalService
             );
             return $assignment->fresh();
         });
+    }
+
+    private function isAssignmentBeneficiary(PlatformAccessAssignment $assignment, User $user): bool
+    {
+        return match ($assignment->subject_type) {
+            PlatformAccessAssignment::SUBJECT_USER => (int) $assignment->subject_id === (int) $user->id,
+            PlatformAccessAssignment::SUBJECT_ROLE => DB::table('user_has_roles')
+                ->where('user_id', $user->id)->where('role_id', $assignment->subject_id)->exists(),
+            PlatformAccessAssignment::SUBJECT_GROUP => DB::table('tenant_group_memberships')
+                ->where('tenant_id', $assignment->tenant_id)->where('group_id', $assignment->subject_id)
+                ->where('user_id', $user->id)->where('status', 'active')->exists(),
+            PlatformAccessAssignment::SUBJECT_TENANT => DB::table('tenant_memberships')
+                ->where('tenant_id', $assignment->tenant_id)->where('user_id', $user->id)
+                ->where('status', 'active')->exists(),
+            default => true,
+        };
     }
 
     private function requirePermission(string $permission, User $user): void
