@@ -152,6 +152,47 @@ final class PlatformAccessApprovalServiceTest extends TestCase
     }
 
     #[Test]
+    public function approved_application_access_inherits_through_a_tenant_scoped_user_role_assignment(): void
+    {
+        DB::table('tenant_memberships')->insert([
+            'tenant_id' => $this->trustTenantId, 'user_id' => $this->recipient->id,
+            'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Tenant Application Role',
+            'slug' => 'tenant-application-role-'.bin2hex(random_bytes(4)),
+            'scope' => 'tenant', 'tenant_id' => $this->trustTenantId, 'is_active' => true,
+        ]);
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $this->trustTenantId,
+            'user_id' => $this->recipient->id,
+            'role_id' => $role->id,
+            'assigned_by' => $this->requester->id,
+            'status' => 'active',
+            'reason' => 'Tenant application access role',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $service = app(PlatformAccessApprovalService::class);
+        $challenge = $service->request(
+            $this->requester, $this->trustTenantId, (int) $this->owner->id, $this->keyId,
+            PlatformAccessAssignment::SUBJECT_ROLE, (int) $role->id, $this->trustTenantId,
+            $this->applicationId, 'Grant application access to tenant role'
+        );
+        $signature = sodium_crypto_sign_detached($challenge['canonical_payload'], $this->secretKey);
+        $service->recordOwnerSignature(
+            $this->owner, $challenge['challenge_uuid'], $challenge['nonce'], base64_encode($signature)
+        );
+        $service->approve($this->approver, $challenge['challenge_uuid']);
+
+        $authorization = app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class);
+        $authorization->clearUserCache($this->recipient);
+        $applicationSlug = (string) DB::table('platform_applications')->where('id', $this->applicationId)->value('slug');
+        self::assertTrue($authorization->canAccessApplication($applicationSlug, $this->recipient, $this->trustTenantId));
+    }
+
+    #[Test]
     public function requester_cannot_be_the_independent_second_approver(): void
     {
         $this->grantPlatformPermission($this->requester, 'platform.access.assignments.approve');
