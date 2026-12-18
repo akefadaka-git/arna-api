@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Tenancy\\Events;
+namespace MaaleArna\Arna\Core\Tenancy\Events;
 
-use Illuminate\\Contracts\\Events\\ShouldDispatchAfterCommit;
+use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 
 final class TenantAccessAssignmentChanged implements ShouldDispatchAfterCommit
 {
