@@ -491,7 +491,7 @@ final class AuthorizationService
                 })
                 ->join('roles', 'roles.id', '=', 'tgra.role_id')
                 ->where('tgra.tenant_id', $tenantId)->where('tgm.user_id', $user->id)
-                ->where('tgra.status', 'active')->whereNull('tgra.revoked_at)
+                ->where('tgra.status', 'active')->whereNull('tgra.revoked_at')
                 ->where('tgm.status', 'active')->where('tg.is_active', true)
                 ->whereExists(function ($membership) use ($user, $tenantId): void {
                     $membership->selectRaw('1')->from('tenant_memberships as tm')
