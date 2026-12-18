@@ -179,10 +179,10 @@ final class PlatformAccessApprovalServiceTest extends TestCase
 
     private function grantPlatformPermission(User $user, string $slug): void
     {
-        $permission = Permission::query()->create([
-            'name_en' => $slug, 'slug' => $slug, 'scope' => 'global',
-            'tenant_id' => null, 'application_id' => null, 'is_active' => true,
-        ]);
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => $slug],
+            ['name_en' => $slug, 'scope' => 'global', 'tenant_id' => null, 'application_id' => null, 'is_active' => true]
+        );
         $role = Role::query()->create([
             'name_en' => 'Platform Approval Role', 'slug' => 'platform-approval-'.bin2hex(random_bytes(4)),
             'scope' => 'platform', 'tenant_id' => null, 'application_id' => null, 'is_active' => true,
