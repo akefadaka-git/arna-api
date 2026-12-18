@@ -58,6 +58,7 @@ final class WelcomeController
             })
             ->where('a.tenant_id', $tenantId)
             ->where('ar.user_id', $user->getKey())
+            ->whereNotNull('ar.delivered_at')
             ->where('a.status', 'published')
             ->where(function ($query): void {
                 $query->whereNull('a.expires_at')->orWhere('a.expires_at', '>', now());

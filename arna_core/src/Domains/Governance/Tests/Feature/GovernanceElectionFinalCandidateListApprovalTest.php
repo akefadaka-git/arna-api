@@ -96,15 +96,31 @@ final class GovernanceElectionFinalCandidateListApprovalTest extends TestCase
         $candidate = $this->makePerson($this->makeUser('form04-candidate'));
 
         $candidateService = app(GovernanceElectionCandidateService::class);
+        $nominationForm = $this->makePublishedFile($this->manager, "%PDF-1.4\nCompleted signed nomination form 04\n");
         $submission = $candidateService->submitNomination(
             (int) $this->tenant->id, $this->electionId, $this->manager,
             (int) $candidate->id, 'form04-nomination-001', 'Candidate nomination statement.', $shareholderId,
+            [
+                'physical_form_file_id' => (int) $nominationForm->id,
+                'candidate_signature' => 'Candidate signed Form 04',
+                'candidate_signed_date' => now()->toDateString(),
+                'nominator_signature' => 'Nominator signed Form 04',
+                'nominator_signed_date' => now()->toDateString(),
+            ],
         );
 
         $excludedCandidate = $this->makePerson($this->makeUser('form04-not-yet-eligible'));
+        $excludedNominationForm = $this->makePublishedFile($this->manager, "%PDF-1.4\nSecond completed signed nomination form 04\n");
         $excludedSubmission = $candidateService->submitNomination(
             (int) $this->tenant->id, $this->electionId, $this->manager,
             (int) $excludedCandidate->id, 'form04-nomination-002', 'Candidate awaiting consent and review.', $shareholderId,
+            [
+                'physical_form_file_id' => (int) $excludedNominationForm->id,
+                'candidate_signature' => 'Candidate signed Form 04',
+                'candidate_signed_date' => now()->toDateString(),
+                'nominator_signature' => 'Nominator signed Form 04',
+                'nominator_signed_date' => now()->toDateString(),
+            ],
         );
         $candidateAccount = User::query()->findOrFail((int) $candidate->user_id);
         $candidateService->recordConsent((int) $this->tenant->id, $this->electionId, (int) $submission->candidate_id, $candidateAccount, 'direct');

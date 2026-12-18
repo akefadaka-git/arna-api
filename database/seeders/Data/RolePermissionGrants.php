@@ -69,7 +69,7 @@ final class RolePermissionGrants
     ];
 
     public const MAP = [
-        'super_admin'     => ['*', ...self::COMMON_APP_ENTRY],
+        'super_admin'     => ['*'],
         'platform_admin'  => [
             ...self::COMMON_APP_ENTRY,
             'platform.access.read', 'platform.access.applications.manage',
@@ -78,7 +78,7 @@ final class RolePermissionGrants
             'platform.access.assignments.read', 'platform.access.assignments.manage',
             'platform.access.overrides.manage', 'platform.access.audit.read',
             'scope:global', 'scope:tenant',
-            'app.admin.access', 'app.app.access', 'app.launcher.access', 'app.calendar.access',
+            'app.admin.access', 'app.calendar.access',
             // Platform administrators are the authorized owners of the corporate public-content lifecycle.
             'public-content.review',
         ],
@@ -89,9 +89,9 @@ final class RolePermissionGrants
             'platform.access.assignments.read', 'platform.access.assignments.manage',
             'platform.access.overrides.manage', 'platform.access.audit.read',
             'scope:tenant',
-            'app.portal.access', 'app.calendar.access', ...FinanceRolePermissionGrants::MAP['tenant_admin'], 'app.hr.access',
+            'app.calendar.access', ...FinanceRolePermissionGrants::MAP['tenant_admin'], 'app.hr.access',
             'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite',
-            'app.arna.access', 'app.app.access', 'app.launcher.access',
+            
         ],
         'manager'         => [
             ...self::COMMON_APP_ENTRY,
@@ -99,8 +99,8 @@ final class RolePermissionGrants
             'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update',
             'task.view', 'task.create', 'task.update', 'task.assign',
             'user.profile.view',
-             'file.folder.view', 'file.tag.view', 'file.tag.assign', 'file.favorite', 'announcement.view',
-            ...FinanceRolePermissionGrants::MAP['manager'], 'app.portal.access',
+             'file.folder.view', 'file.tag.view', 'file.tag.assign', 'file.favorite',
+            ...FinanceRolePermissionGrants::MAP['manager'],
         ],
         'finance_manager' => [...self::COMMON_APP_ENTRY, ...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.executive.view',
             'task.view', 'task.create', 'task.update'],
@@ -119,16 +119,16 @@ final class RolePermissionGrants
             ...self::COMMON_APP_ENTRY,
             ...DocumentsRolePermissionGrants::MAP['board'],
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['board'],
+            ...FinanceRolePermissionGrants::MAP['board'],
             'user.profile.view',
         ],
         'president'       => [
             ...self::COMMON_APP_ENTRY,
             ...DocumentsRolePermissionGrants::MAP['president'],
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['president'],
+            ...FinanceRolePermissionGrants::MAP['president'],
             'user.profile.view',
-            'announcement.view', 'announcement.approve', 'announcement.publish',
+            'announcement.approve', 'announcement.publish',
             'dashboard.executive.view',
         ],
         'secretary'       => [
@@ -136,8 +136,7 @@ final class RolePermissionGrants
             ...DocumentsRolePermissionGrants::MAP['secretary'],
             'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update',
             'task.view', 'task.create', 'task.update',
-            'app.portal.access', 'user.profile.view', 'announcement.view', 'announcement.manage',
-            'announcement.view',
+            'user.profile.view', 'announcement.manage',
         ],
         'cashier'         => [...self::COMMON_APP_ENTRY, ...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
         'ceo'             => [

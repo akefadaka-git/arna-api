@@ -23,6 +23,12 @@ on:
       - "arna_core/src/Listeners/InvalidateTenantAccessAssignmentCache.php"
       - "arna_core/src/Providers/CoreServiceProvider.php"
       - ".github/workflows/admin-assignment-a31.yml"
+      - ".github/workflows/full-phpunit.yml"
+      - "database/seeders/Data/RolePermissionGrants.php"
+      - "arna_core/src/Domains/Finance/Database/Seeders/FinanceRolePermissionGrants.php"
+      - "app/Http/Controllers/WelcomeController.php"
+      - "tests/Unit/PolicyV2RoleGrantContractTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionFinalCandidateListApprovalTest.php"
   pull_request:
     branches:
       - integration/arna-unified-release-api
@@ -44,7 +50,6 @@ on:
       - "arna_core/src/Authorization/Services/AuthorizationService.php"
       - "arna_core/src/Listeners/InvalidateTenantAccessAssignmentCache.php"
       - "arna_core/src/Providers/CoreServiceProvider.php"
-      - ".github/workflows/admin-assignment-a31.yml"
 
 permissions:
   contents: read

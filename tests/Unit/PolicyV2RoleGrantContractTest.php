@@ -35,6 +35,10 @@ final class PolicyV2RoleGrantContractTest extends TestCase
     public function every_catalogued_role_receives_common_application_entry_without_implied_data_authority(): void
     {
         foreach (RolePermissionGrants::MAP as $role => $grants) {
+            if ($role === 'super_admin') {
+                self::assertSame(['*'], $grants);
+                continue;
+            }
             foreach (RolePermissionGrants::COMMON_APP_ENTRY as $permission) {
                 self::assertContains($permission, $grants, "Missing common app entry {$permission} for {$role}");
             }
@@ -64,6 +68,14 @@ final class PolicyV2RoleGrantContractTest extends TestCase
     }
 
     #[Test]
+    public function role_grant_lists_do_not_duplicate_permission_slugs(): void
+    {
+        foreach (RolePermissionGrants::MAP as $role => $grants) {
+            self::assertCount(count(array_unique($grants)), $grants, "Duplicate permission grant in role [{$role}].");
+        }
+    }
+
+    #[Test]
     public function every_common_application_entry_permission_exists_in_a_seeded_catalogue(): void
     {
         $slugs = array_merge(
@@ -83,8 +95,8 @@ final class PolicyV2RoleGrantContractTest extends TestCase
 
         self::assertIsString($controller);
         self::assertStringContainsString('getAccessibleApplications($user)', $controller);
-        self::assertStringContainsString("'is_frontend_ready' => $application->is_frontend_ready", $controller);
-        self::assertStringNotContainsString("->filter(static fn (PlatformApplication $application): bool => (bool) $application->is_frontend_ready)", $controller);
+        self::assertStringContainsString('\'is_frontend_ready\' => $application->is_frontend_ready', $controller);
+        self::assertStringNotContainsString('->filter(static fn (PlatformApplication $application): bool => (bool) $application->is_frontend_ready)', $controller);
     }
 
     #[Test]
