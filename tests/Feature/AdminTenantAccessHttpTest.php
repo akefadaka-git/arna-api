@@ -80,6 +80,21 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
     #[Test]
+    public function tenant_access_routes_require_a_resolved_tenant_context(): void
+    {
+        $this->getJson('/api/admin/tenant-access/groups')->assertStatus(400);
+    }
+
+    #[Test]
+    public function revoked_tenant_membership_is_denied_before_access_management(): void
+    {
+        $revoked = User::factory()->create(['is_active' => true]);
+        DB::table('tenant_memberships')->insert(['tenant_id'=>$this->tenantA->id,'user_id'=>$revoked->id,'status'=>'revoked','created_at'=>now(),'updated_at'=>now()]);
+        Sanctum::actingAs($revoked);
+        $this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/groups')->assertForbidden();
+    }
+
+    #[Test]
     public function member_without_access_management_permission_is_denied(): void
     {
         Sanctum::actingAs($this->member);
