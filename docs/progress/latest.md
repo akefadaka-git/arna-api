@@ -1,6 +1,6 @@
-# ARNA OS — Daily Repository Progress Report (2026-12-17)
+# ARNA OS — Daily Repository Progress Report (2026-12-18)
 
-**Generated:** 2026-12-17T04:41:20.585781+03:00  
+**Generated:** 2026-12-18T03:08:40.963082+03:00  
 **Repositories:** akefadaka-git/arna-api, akefadaka-git/arna-app  
 **Assessment mode:** read-only repository metadata and workflow evidence; no source-code mutation.
 
@@ -48,28 +48,29 @@
 ### akefadaka-git/arna-api
 
 - Default branch: `main`
-- Open PRs: 42
-- PRs merged in last 30 days: 56
-- Failed/action-required workflow runs in last 14 days: 8
-- Cancelled workflow runs in last 14 days: 6
-- Currently queued/in-progress workflow runs in sampled page: 17
-- Most recent commit in sampled 30 commits: 2026-12-16T18:42:31+00:00
+- Open PRs: 46
+- PRs merged in last 30 days: 52
+- Failed/action-required workflow runs in last 14 days: 18
+- Cancelled workflow runs in last 14 days: 10
+- Currently queued/in-progress workflow runs in sampled page: 1
+- Most recent commit in sampled 30 commits: 2026-12-17T04:16:20+00:00
 
 **Open pull requests (sample, up to 12):**
+- feat(governance): persist and secure Form 04 final candidate-list approval
+- fix(governance): secure nomination intake and committee review
+- ci: verify ARNA access-control backend exact head
+- docs(access): specify centralized role and permission management API
+- [Draft] A3.1 — Policy v2 scoped authorization foundation
+- A4.1: isolate MySQL concurrency fixtures from full regression
 - test(mysql): repair Governance and ShareHolding concurrency evidence
-- test(mysql): verify exact-candidate ShareHolding lock and tenant subdomain
 - chore(quality): enforce concise comments and clean API documentation
+- chore(quality): add standalone concise comment policy checks
+- test(mysql): verify exact-candidate ShareHolding lock and tenant subdomain
 - test(api): isolate MySQL auth fixtures and complete A4.1 regression
 - feat(shareholder): lifecycle and cross-domain communication integration
-- A3.1: explicit historical-manual and automatic per-share dividend modes
-- A5: production readiness hardening and exact-SHA verification
-- docs(profile): reconcile ARNA Profile and Personal Services API foundations
-- ci(api): publish complete A4.1 MySQL failure evidence
-- [Draft] Reconcile ARNA authorization matrix and permission cache invalidation
-- test(api): repair full MySQL fixture lifecycle and skip evidence
-- [Draft] Reconcile ARNA application and role authorization matrix
 
 **PRs merged in last 30 days (sample, up to 12):**
+- test(mysql): repair Governance and ShareHolding concurrency evidence
 - feat(governance): implement Form 02 candidate application receipt
 - feat(governance): director candidate nomination form API
 - ci: trigger MySQL 8.0.32 compatibility gate from main
@@ -81,30 +82,35 @@
 - A3.0: Register Calendar application and freeze API contract
 - feat(calendar): authorize governance meeting event links
 - feat(notifications): A3.4 preferences and notification authorization contract
-- test(calendar): add appointment acceptance coverage to MySQL gate
 
 **Failed workflows (sample, up to 12):**
-- ARNA Form 01 candidate intake exact-SHA revalidation #33
-- AGE Module 2 candidate intake verification #1122
-- ARNA disposable MySQL Loan snapshot restore proof #6
-- ARNA disposable MySQL Loan snapshot restore proof #5
-- ARNA disposable MySQL Loan snapshot restore proof #4
-- ARNA disposable MySQL Loan snapshot restore proof #3
-- .github/workflows/arna-loan-snapshot-restore-proof.yml #2
-- ARNA disposable MySQL Loan snapshot restore proof #1
+- ARNA targeted regression remediation #20
+- ARNA Form 01 clean-install MySQL exact-SHA revalidation #112
+- AGE Module 2 candidate intake verification #1163
+- ARNA clean-install MySQL verification #5419
+- ARNA API exact-SHA verification #1709
+- ARNA Phase 0 effective authorization audit #3911
+- ARNA A4.1 focused MySQL acceptance (isolated schemas) #232
+- .github/workflows/full-phpunit.yml #1528
+- ARNA Form 01 clean-install MySQL exact-SHA revalidation #111
+- ARNA A4.1 focused MySQL acceptance (isolated schemas) #231
+- .github/workflows/full-phpunit.yml #1527
+- .github/workflows/full-phpunit.yml #1526
 
 ### akefadaka-git/arna-app
 
 - Default branch: `main`
 - Open PRs: 39
 - PRs merged in last 30 days: 52
-- Failed/action-required workflow runs in last 14 days: 25
+- Failed/action-required workflow runs in last 14 days: 42
 - Cancelled workflow runs in last 14 days: 0
 - Currently queued/in-progress workflow runs in sampled page: 0
-- Most recent commit in sampled 30 commits: 2026-12-17T01:15:19+00:00
+- Most recent commit in sampled 30 commits: 2026-12-17T02:18:05+00:00
 
 **Open pull requests (sample, up to 12):**
-- feat(governance): implement Form 03 candidate eligibility review
+- [Draft] A3.2 — Welcome-first authenticated journey and Launcher
+- docs(admin): specify centralized access-control management pages
+- feat(governance): implement paired Form 04 final candidate-list approval
 - feat(shareholder): improve registration and profile account linking
 - docs(profile): reconcile ARNA Profile and Personal Services frontend foundations
 - chore(ci): enforce concise source comment policy
@@ -114,10 +120,9 @@
 - ARNA AppShell: refine authenticated account menu and tenant identity
 - [Draft] Align ARNA routes with application and page authorization
 - fix(auth): preserve portal scope after shareholder login
-- A3 election UI specification and route/API matrix
-- fix(appshell): prevent mobile brand clipping in Amharic
 
 **PRs merged in last 30 days (sample, up to 12):**
+- feat(governance): implement Form 03 candidate eligibility review
 - fix(deps): patch critical Vite advisory (6.4.6)
 - feat(governance): add Form 02 digital application receipt
 - feat(governance): smart director nomination form UI
@@ -129,28 +134,27 @@
 - feat(governance): add E3.1 election authority and lifecycle administration
 - feat(i18n): localize Loan Schedule and Statement labels
 - feat(i18n): localize Loans and Shareholder feature labels
-- fix(appshell): prevent narrow header overlap and enforce Admin Integration contract
 
 **Failed workflows (sample, up to 12):**
-- Frontend verification #7591
-- Frontend verification #7590
-- Frontend verification #7589
-- Frontend verification #7588
-- Frontend verification #7587
-- Frontend verification #7586
-- Form 03 exact-SHA contract #4
-- Form 03 exact-SHA contract #3
-- Frontend verification #7585
-- Form 03 exact-SHA contract #2
-- Frontend verification #7584
-- Form 03 exact-SHA contract #1
+- ARNA account App-API exact-SHA pair gate #508
+- ARNA isolated MySQL browser SSO #1127
+- Public corporate website A4 verification #1365
+- AppShell component polish verification #40
+- ARNA Executive Overview A4 frontend verification #2301
+- Frontend verification #7647
+- Form 02 App-API exact-SHA integration #37
+- A3.4 App and API exact-SHA integration #496
+- ARNA isolated MySQL browser SSO #1126
+- AppShell component polish verification #39
+- ARNA Executive Overview A4 frontend verification #2300
+- A3.4 App and API exact-SHA integration #495
 
 ## Recommendations and enhancement priorities
 
-- **akefadaka-git/arna-api:** triage 8 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
-- **akefadaka-git/arna-api:** inspect 6 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
-- **akefadaka-git/arna-api:** review 42 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
-- **akefadaka-git/arna-app:** triage 25 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-api:** triage 18 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-api:** inspect 10 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
+- **akefadaka-git/arna-api:** review 46 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
+- **akefadaka-git/arna-app:** triage 42 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
 - **akefadaka-git/arna-app:** review 39 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
 - Continue closing domain acceptance gaps before expanding scope: security, tenant isolation, lifecycle, concurrency, clean-install and cross-domain integration.
 - Prioritize Finance accounting integrity, Governance authority lifecycle, Calendar reservations/concurrency and Communication approval/publishing controls.
