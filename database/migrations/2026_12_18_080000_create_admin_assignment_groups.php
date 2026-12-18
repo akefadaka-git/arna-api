@@ -21,8 +21,6 @@ return new class extends Migration
             $table->string('target_type', 24)->nullable();
             $table->unsignedBigInteger('target_id')->nullable();
             $table->string('approval_reference', 128)->nullable();
-            $table->dateTime('owner_signature_verified_at')->nullable();
-            $table->dateTime('owner_signature_verified_at')->nullable();
             $table->string('request_id', 128)->nullable();
             $table->text('reason')->nullable();
             $table->json('before_state')->nullable();
