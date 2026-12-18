@@ -232,7 +232,8 @@ final class TenantGroupLifecycleService
         $this->authorizeTenantMutation($tenant, $actor);
 
         if (!$role->is_active || $role->scope !== 'tenant'
-            || (int) $role->tenant_id !== (int) $tenant->id) {
+            || (int) $role->tenant_id !== (int) $tenant->id
+            || $role->permissions()->where('scope', '!=', 'tenant')->exists()) {
             throw ValidationException::withMessages([
                 'role_id' => 'A tenant policy may reference only an active role owned by that tenant.',
             ]);
