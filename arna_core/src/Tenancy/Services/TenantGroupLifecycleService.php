@@ -316,6 +316,83 @@ final class TenantGroupLifecycleService
         return $assignment;
     }
 
+    public function deactivateGroup(TenantGroup $group, User $actor, string $reason): void
+    {
+        $tenant = $this->tenantForGroup($group);
+        $this->authorizeTenantMutation($tenant, $actor);
+
+        DB::transaction(function () use ($group, $actor, $tenant, $reason): void {
+            $locked = TenantGroup::query()->whereKey($group->id)->lockForUpdate()->firstOrFail();
+            if (!$locked->is_active) {
+                return;
+            }
+
+            $locked->forceFill(['is_active' => false, 'updated_by' => $actor->id])->save();
+            TenantGroupMembership::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('group_id', $group->id)
+                ->where('status', TenantGroupMembership::STATUS_ACTIVE)
+                ->update([
+                    'status' => TenantGroupMembership::STATUS_REVOKED,
+                    'revoked_by' => $actor->id,
+                    'revoked_at' => now(),
+                    'revocation_reason' => trim($reason),
+                    'updated_at' => now(),
+                ]);
+            TenantGroupRoleAssignment::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('group_id', $group->id)
+                ->where('status', 'active')
+                ->update([
+                    'status' => 'revoked',
+                    'revoked_by' => $actor->id,
+                    'revoked_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            ScopedPermissionAssignment::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('subject_type', ScopedPermissionAssignment::SUBJECT_GROUP)
+                ->where('subject_id', $group->id)
+                ->whereNull('revoked_at')
+                ->update(['revoked_by' => $actor->id, 'revoked_at' => now(), 'updated_at' => now()]);
+
+            $this->recordAudit((int) $tenant->id, (int) $actor->id, 'group.deactivated', 'group', (int) $group->id, 'tenant', (int) $tenant->id, trim($reason), ['is_active' => false]);
+        });
+
+        TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'group', (int) $group->id);
+    }
+
+    public function revokeGroupRoleAssignment(
+        TenantGroupRoleAssignment $assignment,
+        User $actor,
+        string $reason,
+    ): void {
+        $tenant = Tenant::query()->whereKey($assignment->tenant_id)->where('is_active', true)->firstOrFail();
+        $this->authorizeTenantMutation($tenant, $actor);
+
+        DB::transaction(function () use ($assignment, $actor, $reason, $tenant): void {
+            $locked = TenantGroupRoleAssignment::query()
+                ->whereKey($assignment->id)
+                ->where('tenant_id', $tenant->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->status !== 'active') {
+                throw ValidationException::withMessages(['assignment' => 'The role assignment is not active.']);
+            }
+
+            $locked->forceFill([
+                'status' => 'revoked',
+                'revoked_by' => $actor->id,
+                'revoked_at' => now(),
+            ])->save();
+
+            $this->recordAudit((int) $tenant->id, (int) $actor->id, 'group.role.revoked', 'group', (int) $locked->group_id, 'role', (int) $locked->role_id, trim($reason), ['status' => 'revoked']);
+        });
+
+        TenantAccessAssignmentChanged::dispatch((int) $tenant->id, 'group', (int) $assignment->group_id);
+    }
+
     private function assertTenantPermission(Tenant $tenant, Permission $permission, string $scopeType, ?int $scopeId): void
     {
         if (!$permission->is_active || $permission->scope !== 'tenant'
