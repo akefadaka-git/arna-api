@@ -156,6 +156,9 @@ final class PlatformAccessApprovalService
                 (string) DB::table('document_signing_keys')->where('id', $challenge->signing_key_id)->value('key_id')
             );
             $assignment = PlatformAccessAssignment::query()->whereKey($challenge->assignment_id)->firstOrFail();
+            if ($assignment->status !== PlatformAccessAssignment::STATUS_PENDING) {
+                throw new AuthorizationException('The platform access request is no longer pending.');
+            }
             $payload = Crypt::decryptString((string) $challenge->canonical_payload_encrypted);
             if (!hash_equals((string) $challenge->payload_sha256, hash('sha256', $payload))) {
                 throw new AuthorizationException('The approval challenge payload has changed.');
@@ -291,6 +294,7 @@ final class PlatformAccessApprovalService
             PlatformAccessAssignment::SUBJECT_GROUP => $tenantId !== null && DB::table('tenant_groups')
                 ->where('id', $id)->where('tenant_id', $tenantId)->where('is_active', true)->exists(),
             PlatformAccessAssignment::SUBJECT_ROLE => DB::table('roles')->where('id', $id)->where('is_active', true)
+                ->where('scope', $tenantId === null ? 'platform' : 'tenant')
                 ->when($tenantId !== null, fn ($q) => $q->where('tenant_id', $tenantId))->exists(),
             PlatformAccessAssignment::SUBJECT_TENANT => $tenantId !== null && $tenantId === $id
                 && DB::table('tenants')->where('id', $id)->where('is_active', true)->exists(),
