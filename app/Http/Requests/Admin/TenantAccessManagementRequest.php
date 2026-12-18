@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\\Http\\Requests\\Admin;
 
-use Illuminate\\Foundation\\Http\\FormRequest;
+use Illuminate\\Foundation\\Http\\FormRequest;\nuse Illuminate\\Validation\\Rule;
 
 final class TenantAccessManagementRequest extends FormRequest
 {
@@ -19,7 +19,7 @@ final class TenantAccessManagementRequest extends FormRequest
         return match ($this->route()?->getName()) {
             'api.admin.tenant-access.groups.store' => [
                 'name' => ['required', 'string', 'min:2', 'max:160'],
-                'slug' => ['required', 'string', 'min:2', 'max:100', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
+                'slug' => ['required', 'string', 'min:2', 'max:100', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('tenant_groups', 'slug')->where(fn ($query) => $query->where('tenant_id', arna_tenant()?->id))],
                 'description' => ['sometimes', 'nullable', 'string', 'max:2000'],
             ],
             'api.admin.tenant-access.groups.members.store' => [
