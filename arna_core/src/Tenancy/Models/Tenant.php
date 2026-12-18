@@ -134,6 +134,17 @@ final class Tenant extends Model
      * @param \Illuminate\Database\Eloquent\Builder $query
      * @return \Illuminate\Database\Eloquent\Builder
      */
+    /** Tenant-scoped groups; membership remains subordinate to tenant membership. */
+    public function groups(): HasMany
+    {
+        return $this->hasMany(TenantGroup::class, 'tenant_id');
+    }
+
+    public function policyAssignments(): HasMany
+    {
+        return $this->hasMany(TenantPolicyAssignment::class, 'tenant_id');
+    }
+
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
