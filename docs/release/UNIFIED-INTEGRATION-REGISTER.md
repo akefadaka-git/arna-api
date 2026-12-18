@@ -204,3 +204,14 @@
 ## Pending reconciliation
 - API PR #371 — concise-comment policy and source cleanup. Unified PR #377 remains draft because it conflicts with the current integration branch; resolve overlapping auth/authorization files and A4.1 workflow before integration.
 - Source PRs #368 and #375 remain preserved as original references. Integration PRs #376 and #378 are merged.
+
+## Consolidation ledger — 2026-12-18
+- [x] Source API PR #368 → unified PR #376 → integration commit `5be282bb3d19115d7e7daa7f0a05db8b9e6f672c`.
+- [x] Source API PR #375 → unified PR #378 → integration commit `1021946a49cba159aa7ed653ccdeec39022a12c4`.
+- [x] Source API PR #370 → unified PR #379 → integration commit `d294c2a03d3adbf02ee1c7c3ac10a6311608b1de`.
+- [x] Source API PR #349 → unified PR #380 → integration commit `5672282212a4177922d02dc670daec7e10d7a496`.
+- [ ] Source API PR #371 → unified PR #377; unresolved conflicts with Policy v2/Auth files and A4.1 workflow. Keep draft; port compatible comment-policy changes without reverting newer code.
+- [ ] Source API PR #365 → unified PR #381; notification/auth integration conflicts with Policy v2 and source exact-SHA tests are red. Keep draft pending rebase/port and remediation.
+- [ ] API PR #355 production hardening and #352 authorization matrix are stale/diverged source references; do not merge wholesale.
+
+Current integration head after workflow-trigger adjustment: `da1be0e9f5e8514f8f075275d5419d3db951e78c`. Current `main`: `64d2eeeb1e2d95dae1868b0f2ebc631db1134871` (unchanged).
