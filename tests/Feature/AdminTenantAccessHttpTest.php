@@ -229,4 +229,21 @@ final class AdminTenantAccessHttpTest extends TestCase
         $response->assertCreated()->assertJsonPath('data.tenant_id',$this->tenantA->id);
         $this->assertDatabaseHas('tenant_groups',['tenant_id'=>$this->tenantA->id,'slug'=>'tamper-test','created_by'=>$this->admin->id]);
     }
+    #[Test]
+    public function role_and_permission_search_treat_like_wildcards_as_literal_characters(): void
+    {
+        foreach (['%', '_'] as $wildcard) {
+            $encoded = rawurlencode($wildcard);
+            $this->withHeaders($this->tenantHeaders())
+                ->getJson('/api/admin/tenant-access/roles?search='.$encoded)
+                ->assertOk()
+                ->assertJsonCount(0, 'data.data');
+
+            $this->withHeaders($this->tenantHeaders())
+                ->getJson('/api/admin/tenant-access/permissions?search='.$encoded)
+                ->assertOk()
+                ->assertJsonCount(0, 'data.data');
+        }
+    }
+
 }
