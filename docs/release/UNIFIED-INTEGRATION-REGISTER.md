@@ -196,3 +196,11 @@
 - Draft PRs are included as development sources, not assumed merge-ready.
 - API/App paired changes must be reconciled against immutable exact-SHA contracts.
 - All acceptance evidence must be rerun against the final integration SHA.
+
+## Integrated into this branch
+- [x] API PR #368 — Form 04 final candidate-list approval; integrated through unified PR #376, with A4.1 allowlist correction. Integration merge SHA: `5be282bb3d19115d7e7daa7f0a05db8b9e6f672c`.
+- [x] API PR #375 — Policy v2 scoped authorization foundation; integrated through unified PR #378. Integration merge SHA: `1021946a49cba159aa7ed653ccdeec39022a12c4`.
+
+## Pending reconciliation
+- API PR #371 — concise-comment policy and source cleanup. Unified PR #377 remains draft because it conflicts with the current integration branch; resolve overlapping auth/authorization files and A4.1 workflow before integration.
+- Source PRs #368 and #375 remain preserved as original references. Integration PRs #376 and #378 are merged.
