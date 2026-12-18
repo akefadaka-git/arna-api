@@ -45,7 +45,7 @@ final class PlatformAccessApprovalService
         if (!$requester->is_active || $ownerSignerId === (int) $requester->id) {
             throw new AuthorizationException('An active requester and a separate Owner signer are required.');
         }
-        $this->assertSubject($subjectType, $subjectId, $tenantId);
+        $this->assertSubject($subjectType, $subjectId, $tenantId, $applicationId);
         $application = DB::table('platform_applications')->where('id', $applicationId)->where('is_active', true)->first();
         if ($application === null) {
             throw ValidationException::withMessages(['application_id' => 'The target application is unavailable.']);
@@ -227,6 +227,13 @@ final class PlatformAccessApprovalService
             if ($assignment->status !== PlatformAccessAssignment::STATUS_PENDING) {
                 throw new AuthorizationException('The platform access request is no longer pending.');
             }
+            $payloadData = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
+            $nonce = $payloadData['nonce'] ?? null;
+            if (!is_string($nonce)
+                || !hash_equals((string) $challenge->challenge_hash, hash('sha256', $nonce))
+                || !hash_equals($payload, $this->payloadForChallenge($challenge, $assignment, $nonce, $keyId))) {
+                throw new AuthorizationException('The signed approval payload no longer matches the pending assignment.');
+            }
             if ($this->isAssignmentBeneficiary($assignment, $approver)) {
                 throw new AuthorizationException('The recipient of the application access grant cannot approve that grant.');
             }
@@ -284,13 +291,21 @@ final class PlatformAccessApprovalService
                         $join->on('tg.tenant_id', '=', 'tgra.tenant_id')->on('tg.id', '=', 'tgra.group_id');
                     })
                     ->where('tgra.tenant_id', $assignment->tenant_id)->where('tgra.role_id', $assignment->subject_id)
-                    ->where('tgm.user_id', $user->id)->where('tgm.status', 'active')->where('tg.is_active', true)
+                    ->where('tgm.user_id', $user->id)->where('tgm.status', 'active')
+                    ->where('tg.is_active', true)->whereNull('tg.deleted_at')
                     ->where('tgra.status', 'active')->whereNull('tgra.revoked_at')
                     ->where(fn ($q) => $q->whereNull('tgra.starts_at')->orWhere('tgra.starts_at', '<=', now()))
                     ->where(fn ($q) => $q->whereNull('tgra.ends_at')->orWhere('tgra.ends_at', '>', now()))->exists()),
             PlatformAccessAssignment::SUBJECT_GROUP => DB::table('tenant_group_memberships')
-                ->where('tenant_id', $assignment->tenant_id)->where('group_id', $assignment->subject_id)
-                ->where('user_id', $user->id)->where('status', 'active')->exists(),
+                ->join('tenant_groups as tg', function ($join): void {
+                    $join->on('tg.id', '=', 'tenant_group_memberships.group_id')
+                        ->on('tg.tenant_id', '=', 'tenant_group_memberships.tenant_id');
+                })
+                ->where('tenant_group_memberships.tenant_id', $assignment->tenant_id)
+                ->where('tenant_group_memberships.group_id', $assignment->subject_id)
+                ->where('tenant_group_memberships.user_id', $user->id)
+                ->where('tenant_group_memberships.status', 'active')
+                ->where('tg.is_active', true)->whereNull('tg.deleted_at')->exists(),
             PlatformAccessAssignment::SUBJECT_TENANT => DB::table('tenant_memberships')
                 ->where('tenant_id', $assignment->tenant_id)->where('user_id', $user->id)
                 ->where('status', 'active')->exists(),
@@ -326,15 +341,17 @@ final class PlatformAccessApprovalService
         return $key;
     }
 
-    private function assertSubject(string $type, int $id, ?int $tenantId): void
+    private function assertSubject(string $type, int $id, ?int $tenantId, int $applicationId): void
     {
         $valid = match ($type) {
             PlatformAccessAssignment::SUBJECT_USER => DB::table('users')->where('id', $id)->where('is_active', true)->exists(),
             PlatformAccessAssignment::SUBJECT_GROUP => $tenantId !== null && DB::table('tenant_groups')
-                ->where('id', $id)->where('tenant_id', $tenantId)->where('is_active', true)->exists(),
+                ->where('id', $id)->where('tenant_id', $tenantId)->where('is_active', true)
+                ->whereNull('deleted_at')->exists(),
             PlatformAccessAssignment::SUBJECT_ROLE => DB::table('roles')->where('id', $id)->where('is_active', true)
                 ->where('scope', $tenantId === null ? 'platform' : 'tenant')
-                ->when($tenantId !== null, fn ($q) => $q->where('tenant_id', $tenantId))->exists(),
+                ->when($tenantId !== null, fn ($q) => $q->where('tenant_id', $tenantId))
+                ->where(fn ($q) => $q->whereNull('application_id')->orWhere('application_id', $applicationId))->exists(),
             PlatformAccessAssignment::SUBJECT_TENANT => $tenantId !== null && $tenantId === $id
                 && DB::table('tenants')->where('id', $id)->where('is_active', true)->exists(),
             default => false,
