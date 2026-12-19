@@ -118,11 +118,15 @@ final class AuthorizationServiceTest extends TestCase
     public function it_returns_true_when_user_has_permission_via_role(): void
     {
         // Create role manually (no factory needed)
-        $role = Role::create(['slug' => 'editor', 'name' => 'Editor']);
+        $role = Role::create(['slug' => 'editor', 'name' => 'Editor', 'scope' => 'platform']);
         $permission = Permission::factory()->create(['slug' => 'files.upload']);
         $role->permissions()->attach($permission->id);
 
-        $this->user->roles()->attach($role->id);
+        app(RoleAssignmentLifecycleService::class)->assign($this->user, $role, [
+            'scope_type' => 'platform',
+            'status' => 'active',
+            'reason' => 'AuthorizationService role-permission test.',
+        ], $this->user);
 
         $has = $this->service->hasPermission('files.upload', $this->user);
         $this->assertTrue($has);
@@ -176,8 +180,12 @@ final class AuthorizationServiceTest extends TestCase
     #[Test]
     public function it_returns_true_when_user_has_role(): void
     {
-        $role = Role::create(['slug' => 'admin', 'name' => 'Admin']);
-        $this->user->roles()->attach($role->id);
+        $role = Role::create(['slug' => 'admin', 'name' => 'Admin', 'scope' => 'platform']);
+        app(RoleAssignmentLifecycleService::class)->assign($this->user, $role, [
+            'scope_type' => 'platform',
+            'status' => 'active',
+            'reason' => 'AuthorizationService role membership test.',
+        ], $this->user);
 
         $has = $this->service->hasRole('admin', $this->user);
         $this->assertTrue($has);
