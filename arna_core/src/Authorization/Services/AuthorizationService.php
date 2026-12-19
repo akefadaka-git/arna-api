@@ -765,10 +765,11 @@ final class AuthorizationService
                                 }
                             });
                     });
-                    if ($applicationId !== null) {
-                        $scope->orWhere(function ($platformScope) use ($applicationId): void {
+                    $platformApplicationId = $applicationId ?? $this->resolveApplicationId('admin');
+                    if ($platformApplicationId !== null) {
+                        $scope->orWhere(function ($platformScope) use ($platformApplicationId): void {
                             $platformScope->where('assignment_role.slug', 'platform_admin')
-                                ->where('ura.application_id', $applicationId);
+                                ->where('ura.application_id', $platformApplicationId);
                         });
                     }
                 });

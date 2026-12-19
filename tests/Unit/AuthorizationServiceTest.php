@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
@@ -118,7 +119,7 @@ final class AuthorizationServiceTest extends TestCase
     public function it_returns_true_when_user_has_permission_via_role(): void
     {
         // Create role manually (no factory needed)
-        $role = Role::create(['slug' => 'editor', 'name' => 'Editor']);
+        $role = Role::create(['slug' => 'editor', 'name' => 'Editor', 'scope' => 'platform', 'is_active' => true]);
         $permission = Permission::factory()->create(['slug' => 'files.upload']);
         $role->permissions()->attach($permission->id);
 
@@ -176,7 +177,7 @@ final class AuthorizationServiceTest extends TestCase
     #[Test]
     public function it_returns_true_when_user_has_role(): void
     {
-        $role = Role::create(['slug' => 'admin', 'name' => 'Admin']);
+        $role = Role::create(['slug' => 'admin', 'name' => 'Admin', 'scope' => 'platform', 'is_active' => true]);
         $this->user->roles()->attach($role->id);
 
         $has = $this->service->hasRole('admin', $this->user);
@@ -237,20 +238,72 @@ final class AuthorizationServiceTest extends TestCase
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->id);
-        $this->user->roles()->attach($role->id);
-
-        DB::table('user_role_assignments')->insert([
+        DB::table('user_has_roles')->insert([
+            'user_id' => $this->user->id,
+            'role_id' => $role->id,
+            'assigned_at' => now()->subDays(2),
+            'assigned_by' => null,
+        ]);
+        UserRoleAssignment::query()->create([
             'user_id' => $this->user->id,
             'role_id' => $role->id,
             'scope_type' => 'platform',
             'status' => 'active',
             'starts_at' => now()->subDay(),
             'expires_at' => now()->subMinute(),
-            'created_at' => now(),
-            'updated_at' => now(),
         ]);
 
         $this->assertFalse($this->service->hasPermission('assignment.expired.test', $this->user));
+    }
+
+    #[Test]
+    public function a_legacy_pivot_without_a_canonical_assignment_never_grants_a_role_or_permission(): void
+    {
+        $role = Role::create([
+            'slug' => 'legacy-pivot-only-role',
+            'name' => 'Legacy pivot only role',
+            'scope' => 'platform',
+            'is_active' => true,
+        ]);
+        $permission = Permission::factory()->create([
+            'slug' => 'legacy.pivot.only.permission',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id);
+        DB::table('user_has_roles')->insert([
+            'user_id' => $this->user->id,
+            'role_id' => $role->id,
+            'assigned_at' => now(),
+            'assigned_by' => null,
+        ]);
+
+        $this->assertFalse($this->service->hasRole('legacy-pivot-only-role', $this->user));
+        $this->assertFalse($this->service->hasPermission('legacy.pivot.only.permission', $this->user));
+    }
+
+    #[Test]
+    public function assignment_keys_allow_multiple_scopes_for_the_same_user_and_role(): void
+    {
+        $role = Role::create([
+            'slug' => 'multi-scope-manager',
+            'name' => 'Multi-scope manager',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $base = [
+            'user_id' => $this->user->id,
+            'role_id' => $role->id,
+            'tenant_id' => $this->tenant->id,
+            'scope_type' => 'department',
+        ];
+
+        $first = UserRoleAssignment::assignmentKey($base + ['department_id' => 101]);
+        $second = UserRoleAssignment::assignmentKey($base + ['department_id' => 102]);
+
+        $this->assertNotSame($first, $second);
     }
 
     #[Test]
@@ -271,15 +324,14 @@ final class AuthorizationServiceTest extends TestCase
         $role->permissions()->attach($permission->id);
         $this->user->roles()->attach($role->id);
 
-        DB::table('user_role_assignments')->insert([
-            'user_id' => $this->user->id,
-            'role_id' => $role->id,
-            'scope_type' => 'platform',
-            'status' => 'active',
+        $assignment = UserRoleAssignment::query()
+            ->where('user_id', $this->user->id)
+            ->where('role_id', $role->id)
+            ->firstOrFail();
+        $assignment->update([
             'starts_at' => now()->subDay(),
             'expires_at' => now()->addDay(),
-            'created_at' => now(),
-            'updated_at' => now(),
+            'status' => 'active',
         ]);
 
         $this->assertTrue($this->service->hasPermission('assignment.active.test', $this->user));
