@@ -171,11 +171,7 @@ final class RolePermissionGrants
         ],
         'ceo' => [
             ...self::COMMON_APP_ENTRY,
-            'organization.department.activate',
-            'organization.unit.view', 'organization.unit.manage', 'organization.assignment.view', 'organization.assignment.manage',
-            'organization.department.create', 'organization.department.view', 'organization.department.leadership.manage',
             'organization.employee.view', 'organization.employee.transfer', 'organization.project.view', 'organization.project.create',
-            'organization.project.manage', 'organization.project.member.assign',
             'app.portal.access', 'app.calendar.access', 'app.admin.access',
             'app.hr.access', 'app.arna.access',
             ...DocumentsRolePermissionGrants::MAP['ceo'],
@@ -188,11 +184,7 @@ final class RolePermissionGrants
         // Additional platform access requires a separately approved assignment.
         'coo' => [
             ...self::COMMON_APP_ENTRY,
-            'organization.department.activate',
-            'organization.unit.view', 'organization.unit.manage', 'organization.assignment.view', 'organization.assignment.manage',
-            'organization.department.create', 'organization.department.view', 'organization.department.leadership.manage',
             'organization.employee.view', 'organization.employee.transfer', 'organization.project.view', 'organization.project.create',
-            'organization.project.manage', 'organization.project.member.assign',
         ],
         'auditor' => [...self::COMMON_APP_ENTRY, 'audit.view'],
         'committee' => [...self::COMMON_APP_ENTRY],
