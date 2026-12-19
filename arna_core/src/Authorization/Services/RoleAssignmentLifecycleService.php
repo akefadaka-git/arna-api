@@ -161,8 +161,12 @@ final class RoleAssignmentLifecycleService
         string $status
     ): void {
         if ($tenantId !== null) {
-            abort_unless(Schema::hasTable('tenants')
-                && DB::table('tenants')->where('id', $tenantId)->exists(), 422, 'Assignment tenant does not exist.');
+            $tenantQuery = DB::table('tenants')->where('id', $tenantId);
+            if (Schema::hasColumn('tenants', 'is_active')) {
+                $tenantQuery->where('is_active', true);
+            }
+            abort_unless(Schema::hasTable('tenants') && $tenantQuery->exists(), 422,
+                'Assignment tenant does not exist or is inactive.');
             if ($role->tenant_id !== null) {
                 abort_unless((string) $role->tenant_id === (string) $tenantId, 422,
                     'Role and assignment tenants do not match.');
@@ -210,38 +214,42 @@ final class RoleAssignmentLifecycleService
         }
 
         $dimensions = [
-            'department_id' => ['organization_units', []],
-            'financial_entity_id' => ['legal_entities', []],
-            'financial_account_id' => ['ledger_accounts', ['legal_entity_id' => $attributes['financial_entity_id'] ?? null]],
-            'financial_period_id' => ['accounting_periods', ['legal_entity_id' => $attributes['financial_entity_id'] ?? null]],
-            'hr_unit_id' => ['organization_units', []],
-            'governance_body_id' => ['governance_bodies', []],
-            'position_id' => ['governance_positions', ['governance_body_id' => $attributes['governance_body_id'] ?? null]],
-            'committee_id' => ['governance_bodies', []],
+            'department_id' => ['organization_units', [], null],
+            'financial_entity_id' => ['legal_entities', [], null],
+            'financial_account_id' => ['ledger_accounts', ['legal_entity_id' => $attributes['financial_entity_id'] ?? null], 'financial_entity_id'],
+            'financial_period_id' => ['accounting_periods', ['legal_entity_id' => $attributes['financial_entity_id'] ?? null], 'financial_entity_id'],
+            'hr_unit_id' => ['organization_units', [], null],
+            'governance_body_id' => ['governance_bodies', [], null],
+            'position_id' => ['governance_positions', ['governance_body_id' => $attributes['governance_body_id'] ?? null], 'governance_body_id'],
+            'committee_id' => ['governance_bodies', [], null],
         ];
 
-        foreach ($dimensions as $column => [$table, $related]) {
+        foreach ($dimensions as $column => [$table, $related, $requiredParent]) {
             $value = $attributes[$column] ?? null;
-            if ($value === null || $value === '') {
-                continue;
-            }
-
+            if ($value === null || $value === '') continue;
             abort_unless($tenantId !== null && Schema::hasTable($table)
                 && Schema::hasColumn($table, 'tenant_id'), 422,
                 "The {$column} scope cannot be validated against a tenant-owned record.");
-            $query = DB::table($table)->where('id', $value)->where('tenant_id', $tenantId);
-            if (Schema::hasColumn($table, 'deleted_at')) {
-                $query->whereNull('deleted_at');
+
+            if ($requiredParent !== null) {
+                $parentId = $attributes[$requiredParent] ?? null;
+                abort_unless($parentId !== null && $parentId !== ''
+                    && Schema::hasColumn($table, $requiredParent), 422,
+                    "The {$column} scope requires {$requiredParent}.");
+                $related[$requiredParent] = $parentId;
             }
-            if (Schema::hasColumn($table, 'status')) {
-                $query->where('status', 'active');
-            } elseif (Schema::hasColumn($table, 'is_active')) {
-                $query->where('is_active', true);
+
+            $query = DB::table($table)->where('id', $value)->where('tenant_id', $tenantId);
+            if (Schema::hasColumn($table, 'deleted_at')) $query->whereNull('deleted_at');
+            // Accounting periods use open/closed lifecycle values; both remain valid historical scopes.
+            if ($table !== 'accounting_periods') {
+                if (Schema::hasColumn($table, 'status')) $query->where('status', 'active');
+                elseif (Schema::hasColumn($table, 'is_active')) $query->where('is_active', true);
             }
             foreach ($related as $relatedColumn => $relatedValue) {
-                if ($relatedValue !== null && Schema::hasColumn($table, $relatedColumn)) {
-                    $query->where($relatedColumn, $relatedValue);
-                }
+                abort_unless($relatedValue !== null && Schema::hasColumn($table, $relatedColumn), 422,
+                    "The {$column} scope parent {$relatedColumn} cannot be validated.");
+                $query->where($relatedColumn, $relatedValue);
             }
             abort_unless($query->exists(), 422,
                 "The {$column} scope does not belong to the assignment tenant or its selected parent.");

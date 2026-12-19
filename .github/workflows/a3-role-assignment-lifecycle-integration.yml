@@ -129,9 +129,19 @@ jobs:
       - name: Focused authorization and tenant/application-scope tests
         run: |
           set -euo pipefail
-          vendor/bin/phpunit tests/Feature/EffectivePermissionResolverTest.php
-          vendor/bin/phpunit tests/Feature/DataScopePolicyResolverTest.php
-          vendor/bin/phpunit tests/Feature/AccessControlManagementApiTest.php
-          vendor/bin/phpunit tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
-          vendor/bin/phpunit tests/Feature/RoleAssignmentLifecycleServiceTest.php
-          vendor/bin/phpunit tests/Feature/RoleAssignmentPolicyContractTest.php
+          mkdir -p build/test-results
+          vendor/bin/phpunit --log-junit build/test-results/effective-permission.xml tests/Feature/EffectivePermissionResolverTest.php
+          vendor/bin/phpunit --log-junit build/test-results/data-scope.xml tests/Feature/DataScopePolicyResolverTest.php
+          vendor/bin/phpunit --log-junit build/test-results/access-control-api.xml tests/Feature/AccessControlManagementApiTest.php
+          vendor/bin/phpunit --log-junit build/test-results/executive-overview.xml tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
+          vendor/bin/phpunit --log-junit build/test-results/role-assignment-lifecycle.xml tests/Feature/RoleAssignmentLifecycleServiceTest.php
+          vendor/bin/phpunit --log-junit build/test-results/role-assignment-policy.xml tests/Feature/RoleAssignmentPolicyContractTest.php
+
+      - name: Publish PHPUnit JUnit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-a3-authorization-junit-${{ github.sha }}
+          path: build/test-results/*.xml
+          if-no-files-found: warn
+          retention-days: 14
