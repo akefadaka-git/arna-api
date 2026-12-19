@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Domains\Governance\Database\Seeders;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Seeder;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Events\RolePermissionsChanged;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use RuntimeException;
 
@@ -556,6 +557,11 @@ final class GovernanceRolesSeeder extends Seeder
         // 5. Sync the composite set.
         // ---------------------------------------------------------------------
         $role->permissions()->sync($composite);
+        RolePermissionsChanged::dispatch(
+            roleId: (int) $role->getKey(),
+            roleSlug: (string) $role->slug,
+            permissionIds: array_values(array_unique(array_map('intval', $targetGovernanceIds))),
+        );
     }
 
     /**
