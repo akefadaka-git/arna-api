@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Tests\TestCase;
 
 final class AccessControlManagementApiTest extends TestCase
@@ -182,6 +184,205 @@ final class AccessControlManagementApiTest extends TestCase
             $this->assertFalse($authorization->hasPermission('app.' . $slug . '.access', $target),
                 "Platform Administrator must not inherit {$slug} entry from another application assignment");
         }
+    }
+
+
+    public function test_tenant_catalogues_expose_global_and_current_tenant_records_only(): void
+    {
+        $tenantA = Tenant::factory()->create();
+        $tenantB = Tenant::factory()->create();
+        $administrator = User::factory()->create(['is_active' => true]);
+        $this->grant($administrator, 'app.admin.access');
+        $this->grant($administrator, 'platform.access.permissions.read');
+        $this->grant($administrator, 'platform.access.roles.read');
+        $this->addTenantMembership($administrator, $tenantA);
+
+        $globalPermission = Permission::factory()->create([
+            'slug' => 'catalogue.global.visible',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $tenantPermission = Permission::factory()->create([
+            'slug' => 'custom.' . $tenantA->id . '.visible',
+            'scope' => 'tenant',
+            'tenant_id' => $tenantA->id,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $foreignPermission = Permission::factory()->create([
+            'slug' => 'custom.' . $tenantB->id . '.hidden',
+            'scope' => 'tenant',
+            'tenant_id' => $tenantB->id,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+
+        $globalRole = Role::create([
+            'name_en' => 'Global Platform Role',
+            'slug' => 'catalogue-global-role',
+            'scope' => 'platform',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $tenantRole = Role::create([
+            'name_en' => 'Tenant A Role',
+            'slug' => 'tenant-a-custom-role',
+            'scope' => 'tenant',
+            'tenant_id' => $tenantA->id,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $foreignRole = Role::create([
+            'name_en' => 'Tenant B Role',
+            'slug' => 'tenant-b-custom-role',
+            'scope' => 'tenant',
+            'tenant_id' => $tenantB->id,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+
+        $headers = ['X-Tenant-ID' => (string) $tenantA->id];
+        $this->actingAs($administrator, 'sanctum')
+            ->getJson('/api/admin/access/permissions', $headers)
+            ->assertOk()
+            ->assertJsonFragment(['slug' => $globalPermission->slug])
+            ->assertJsonFragment(['slug' => $tenantPermission->slug])
+            ->assertJsonMissing(['slug' => $foreignPermission->slug]);
+
+        $this->actingAs($administrator, 'sanctum')
+            ->getJson('/api/admin/access/roles', $headers)
+            ->assertOk()
+            ->assertJsonFragment(['slug' => $globalRole->slug])
+            ->assertJsonFragment(['slug' => $tenantRole->slug])
+            ->assertJsonMissing(['slug' => $foreignRole->slug]);
+    }
+
+    public function test_user_access_response_is_confined_to_current_tenant_assignments_and_overrides(): void
+    {
+        $tenantA = Tenant::factory()->create();
+        $tenantB = Tenant::factory()->create();
+        $administrator = User::factory()->create(['is_active' => true]);
+        $target = User::factory()->create(['is_active' => true]);
+
+        $this->grant($administrator, 'app.admin.access');
+        $this->grant($administrator, 'platform.access.assignments.read');
+        $this->addTenantMembership($administrator, $tenantA);
+        $this->addTenantMembership($target, $tenantA);
+        $this->addTenantMembership($target, $tenantB);
+
+        $globalRole = Role::create([
+            'name_en' => 'Global Platform Role',
+            'slug' => 'assignment-global-role',
+            'scope' => 'platform',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $tenantRole = Role::create([
+            'name_en' => 'Tenant A Role',
+            'slug' => 'assignment-tenant-a-role',
+            'scope' => 'tenant',
+            'tenant_id' => $tenantA->id,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $foreignRole = Role::create([
+            'name_en' => 'Tenant B Role',
+            'slug' => 'assignment-tenant-b-role',
+            'scope' => 'tenant',
+            'tenant_id' => $tenantB->id,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+
+        foreach ([
+            [$globalRole, null],
+            [$tenantRole, $tenantA->id],
+            [$foreignRole, $tenantB->id],
+        ] as [$role, $assignmentTenantId]) {
+            DB::table('user_has_roles')->insert([
+                'user_id' => $target->id,
+                'role_id' => $role->id,
+                'tenant_id' => $assignmentTenantId,
+                'assigned_at' => now(),
+                'assigned_by' => $administrator->id,
+                'starts_at' => null,
+                'expires_at' => null,
+                'revoked_at' => null,
+                'revoked_by' => null,
+                'reason' => 'Cross-tenant read isolation fixture',
+                'approval_reference' => null,
+            ]);
+        }
+
+        $globalPermission = Permission::factory()->create([
+            'slug' => 'override.global',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $tenantPermission = Permission::factory()->create([
+            'slug' => 'override.tenant-a',
+            'scope' => 'tenant',
+            'tenant_id' => $tenantA->id,
+            'is_active' => true,
+        ]);
+        $foreignPermission = Permission::factory()->create([
+            'slug' => 'override.tenant-b',
+            'scope' => 'tenant',
+            'tenant_id' => $tenantB->id,
+            'is_active' => true,
+        ]);
+
+        foreach ([
+            [$globalPermission, null],
+            [$tenantPermission, $tenantA->id],
+            [$foreignPermission, $tenantB->id],
+        ] as [$permission, $overrideTenantId]) {
+            DB::table('user_permission_overrides')->insert([
+                'user_id' => $target->id,
+                'permission_id' => $permission->id,
+                'tenant_id' => $overrideTenantId,
+                'effect' => 'deny',
+                'reason' => 'Cross-tenant read isolation fixture',
+                'starts_at' => null,
+                'expires_at' => null,
+                'revoked_at' => null,
+                'assigned_by' => $administrator->id,
+                'revoked_by' => null,
+                'approval_reference' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $this->actingAs($administrator, 'sanctum')
+            ->getJson(route('api.admin.access.users.access', ['userId' => $target->id]), [
+                'X-Tenant-ID' => (string) $tenantA->id,
+            ])
+            ->assertOk()
+            ->assertJsonFragment(['slug' => $tenantRole->slug])
+            ->assertJsonMissing(['slug' => $globalRole->slug])
+            ->assertJsonMissing(['slug' => $foreignRole->slug])
+            ->assertJsonFragment(['slug' => $tenantPermission->slug])
+            ->assertJsonMissing(['slug' => $globalPermission->slug])
+            ->assertJsonMissing(['slug' => $foreignPermission->slug]);
+    }
+
+    private function addTenantMembership(User $user, Tenant $tenant): void
+    {
+        DB::table('tenant_memberships')->insert([
+            'tenant_id' => $tenant->id,
+            'user_id' => $user->id,
+            'joined_at' => now(),
+            'status' => 'active',
+            'settings' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     private function grant(User $user, string $slug): void

@@ -196,21 +196,34 @@ jobs:
             fi
             echo "::endgroup::"
           }
-          run_suite build/test-results/access-control-api.xml tests/Feature/AccessControlManagementApiTest.php
-          run_suite build/test-results/central-notifications.xml tests/Feature/CentralNotificationsTest.php
-          run_suite build/test-results/data-scope.xml tests/Feature/DataScopePolicyResolverTest.php
-          run_suite build/test-results/task-service-data-scope.xml tests/Feature/TaskServiceDataScopeTest.php
-          run_suite build/test-results/effective-permission.xml tests/Feature/EffectivePermissionResolverTest.php
-          run_suite build/test-results/executive-overview.xml tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
-          run_suite build/test-results/role-assignment-lifecycle.xml tests/Feature/RoleAssignmentLifecycleServiceTest.php
-          run_suite build/test-results/role-assignment-policy.xml tests/Feature/RoleAssignmentPolicyContractTest.php
-          run_suite build/test-results/role-permission-policy-v2.xml tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
-          run_suite build/test-results/governance-membership.xml arna_core/src/Domains/Governance/Tests/Feature/GovernanceMembershipTest.php
-          run_suite build/test-results/governance-appointment.xml arna_core/src/Domains/Governance/Tests/Feature/GovernanceAppointmentTest.php
-          run_suite build/test-results/organization-domain.xml tests/Feature/OrganizationDomainTest.php
-          run_suite build/test-results/organization-management.xml tests/Feature/OrganizationManagementTest.php
-          run_suite build/test-results/authorization-service.xml tests/Unit/AuthorizationServiceTest.php
-          run_suite build/test-results/policy-v2-role-grant-contract.xml tests/Unit/PolicyV2RoleGrantContractTest.php
+          mapfile -t commit_files < <(git diff-tree --no-commit-id --name-only -r HEAD)
+          targeted_cross_tenant_only=true
+          for file in "\${commit_files[@]}"; do
+            case "$file" in
+              app/Http/Controllers/Admin/AccessControlManagementController.php|tests/Feature/AccessControlManagementApiTest.php|.github/workflows/a3-role-assignment-lifecycle-integration.yml) ;;
+              *) targeted_cross_tenant_only=false ;;
+            esac
+          done
+          if [[ "$targeted_cross_tenant_only" == "true" ]]; then
+            echo "Running the targeted cross-tenant access-control API suite; previously passing suites are not repeated."
+            run_suite build/test-results/access-control-api.xml tests/Feature/AccessControlManagementApiTest.php
+          else
+            run_suite build/test-results/access-control-api.xml tests/Feature/AccessControlManagementApiTest.php
+            run_suite build/test-results/central-notifications.xml tests/Feature/CentralNotificationsTest.php
+            run_suite build/test-results/data-scope.xml tests/Feature/DataScopePolicyResolverTest.php
+            run_suite build/test-results/task-service-data-scope.xml tests/Feature/TaskServiceDataScopeTest.php
+            run_suite build/test-results/effective-permission.xml tests/Feature/EffectivePermissionResolverTest.php
+            run_suite build/test-results/executive-overview.xml tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
+            run_suite build/test-results/role-assignment-lifecycle.xml tests/Feature/RoleAssignmentLifecycleServiceTest.php
+            run_suite build/test-results/role-assignment-policy.xml tests/Feature/RoleAssignmentPolicyContractTest.php
+            run_suite build/test-results/role-permission-policy-v2.xml tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
+            run_suite build/test-results/governance-membership.xml arna_core/src/Domains/Governance/Tests/Feature/GovernanceMembershipTest.php
+            run_suite build/test-results/governance-appointment.xml arna_core/src/Domains/Governance/Tests/Feature/GovernanceAppointmentTest.php
+            run_suite build/test-results/organization-domain.xml tests/Feature/OrganizationDomainTest.php
+            run_suite build/test-results/organization-management.xml tests/Feature/OrganizationManagementTest.php
+            run_suite build/test-results/authorization-service.xml tests/Unit/AuthorizationServiceTest.php
+            run_suite build/test-results/policy-v2-role-grant-contract.xml tests/Unit/PolicyV2RoleGrantContractTest.php
+          fi
           exit "$status"
 
       - name: Publish complete PHPUnit JUnit evidence

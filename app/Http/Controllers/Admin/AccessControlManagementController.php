@@ -59,7 +59,11 @@ final class AccessControlManagementController extends Controller
     public function permissions(Request $request): JsonResponse
     {
         $this->ensurePolicy($request, 'platform.access.permissions.read');
+        $tenantId = arna_tenant_id();
         $data = Permission::query()
+            ->when($tenantId === null, fn ($query) => $query->whereNull('tenant_id'),
+                fn ($query) => $query->where(fn ($scope) => $scope->whereNull('tenant_id')
+                    ->orWhere('tenant_id', $tenantId)))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%' . trim((string) $request->string('search')) . '%';
                 $query->where(fn ($q) => $q->where('slug', 'like', $term)
@@ -74,7 +78,15 @@ final class AccessControlManagementController extends Controller
     public function roles(Request $request): JsonResponse
     {
         $this->ensurePolicy($request, 'platform.access.roles.read');
+        $tenantId = arna_tenant_id();
         $data = Role::query()->withCount(['permissions', 'users'])
+            ->when($tenantId === null,
+                fn ($query) => $query->whereNull('tenant_id')->whereIn('scope', ['platform', 'application']),
+                fn ($query) => $query->where(fn ($scope) => $scope
+                    ->where(fn ($global) => $global->whereNull('tenant_id')
+                        ->whereIn('scope', ['platform', 'application']))
+                    ->orWhere(fn ($tenant) => $tenant->where('scope', 'tenant')
+                        ->where('tenant_id', $tenantId))))
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%' . trim((string) $request->input('search')) . '%';
                 $query->where(fn ($q) => $q->where('slug', 'like', $term)
@@ -382,6 +394,8 @@ final class AccessControlManagementController extends Controller
 
         $roles = DB::table('user_has_roles as ur')->join('roles as r', 'r.id', '=', 'ur.role_id')
             ->where('ur.user_id', $target->id)->whereNull('ur.revoked_at')
+            ->when($tenantId === null, fn ($query) => $query->whereNull('ur.tenant_id'),
+                fn ($query) => $query->where('ur.tenant_id', $tenantId))
             ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'r.application_id', 'ur.starts_at', 'ur.expires_at', 'ur.tenant_id')
             ->get();
 
@@ -389,17 +403,21 @@ final class AccessControlManagementController extends Controller
             ->join('permissions as p', 'p.id', '=', 'o.permission_id')
             ->where('o.user_id', $target->id)->whereNull('o.revoked_at')
             ->when($tenantId === null, fn ($q) => $q->whereNull('o.tenant_id'),
-                fn ($q) => $q->where(fn ($scope) => $scope->whereNull('o.tenant_id')->orWhere('o.tenant_id', $tenantId)))
+                fn ($q) => $q->where('o.tenant_id', $tenantId))
             ->where(fn ($q) => $q->whereNull('o.starts_at')->orWhere('o.starts_at', '<=', now()))
             ->where(fn ($q) => $q->whereNull('o.expires_at')->orWhere('o.expires_at', '>', now()))
             ->select('o.id', 'p.slug', 'o.effect', 'o.reason', 'o.starts_at', 'o.expires_at', 'o.tenant_id')
             ->get();
 
-        $effective = Permission::query()->where('is_active', true)->get()->filter(
-            fn (Permission $permission): bool => app(AuthorizationService::class)->hasPermission(
-                $permission->slug, $target, $tenantId
-            )
-        )->pluck('slug')->values();
+        $effective = Permission::query()->where('is_active', true)
+            ->when($tenantId === null, fn ($query) => $query->whereNull('tenant_id'),
+                fn ($query) => $query->where(fn ($scope) => $scope->whereNull('tenant_id')
+                    ->orWhere('tenant_id', $tenantId)))
+            ->get()->filter(
+                fn (Permission $permission): bool => app(AuthorizationService::class)->hasPermission(
+                    $permission->slug, $target, $tenantId
+                )
+            )->pluck('slug')->values();
 
         return $this->ok(['user' => [
             'id' => $target->id, 'name' => $target->display_name, 'email' => $target->email,
