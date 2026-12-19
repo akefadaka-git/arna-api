@@ -84,6 +84,13 @@ final class UserHasRole extends Pivot
             $assignmentKey = UserRoleAssignment::assignmentKey($attributes);
             UserRoleAssignment::query()->firstOrCreate(['assignment_key' => $assignmentKey], $attributes);
         });
+
+        static::deleted(static function (self $pivot): void {
+            $user = User::query()->find($pivot->user_id);
+            if ($user !== null) {
+                app(AuthorizationService::class)->clearUserCache($user);
+            }
+        });
     }
     /**
      * Indicates if the IDs are auto‑incrementing.

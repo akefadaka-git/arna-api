@@ -101,8 +101,8 @@ final class Role extends Model
     /**
      * Get all users assigned to this role.
      *
-     * Note: The pivot table user_has_roles has `assigned_at` and `assigned_by`,
-     * but no created_at/updated_at, so withTimestamps() is not used.
+     * The legacy user_has_roles pivot is a relationship anchor only. Effective
+     * scope, expiry and revocation are read from UserRoleAssignment records.
      *
      * @return BelongsToMany<User>
      */

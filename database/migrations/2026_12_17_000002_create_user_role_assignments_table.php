@@ -20,7 +20,7 @@ return new class extends Migration
             $table->char('assignment_key', 64)->unique('user_role_assignment_key_unique');
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
             $table->foreignId('role_id')->constrained('roles')->cascadeOnDelete();
-            // Scope records extend the canonical user_has_roles pivot; they do not replace it.
+            // The pivot is a compatibility relationship anchor; this table is the canonical assignment authority.
             $table->foreign(['user_id', 'role_id'], 'user_role_assignment_canonical_pivot_fk')
                 ->references(['user_id', 'role_id'])->on('user_has_roles')->cascadeOnDelete();
             $table->foreignId('tenant_id')->nullable()->constrained('tenants')->nullOnDelete();
@@ -50,7 +50,7 @@ return new class extends Migration
             $table->index(['user_id', 'role_id', 'scope_type', 'scope_id'], 'user_role_assignment_scope_lookup');
         });
 
-        // Preserve existing canonical user_has_roles assignments as scope records,
+        // Preserve existing user_has_roles relationship anchors as canonical assignment records,
         // scope-sensitive roles are suspended until their required assignment
         // dimensions (platform, department, financial entity, HR unit, mandate) exist.
         if (!Schema::hasTable('user_has_roles') || !Schema::hasTable('roles')) {

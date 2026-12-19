@@ -116,9 +116,9 @@ final class AuthorizationService
      *   the full contract.
      *
      *   Resolving the tenant through this fallback does NOT verify the
-     *   caller's membership in that tenant. Membership enforcement is a
-     *   separate concern handled by `TenantMembershipMiddleware` on
-     *   routes whose middleware stack includes the `tenant.membership`
+     *   caller's active membership in that tenant. The permission resolver
+     *   fails closed when the membership is inactive; route middleware remains
+     *   an additional request-boundary check.
      *   alias. This service evaluates the caller's permission set within
      *   the resolved tenant; it does not authorize the caller's right to
      *   that tenant.

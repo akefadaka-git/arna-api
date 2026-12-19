@@ -460,9 +460,9 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static 
      *   1. Permissions granted directly to the user
      *      (`user_has_permissions`, exposed via `$user->permissions`).
      *
-     *   2. Permissions granted to any role the user holds
-     *      (`user_has_roles` → `role_has_permissions`, exposed via
-     *      `$user->roles[*]->permissions`).
+     *   2. Permissions granted to a role only when the user has an active,
+     *      correctly scoped `user_role_assignments` record. The legacy
+     *      `user_has_roles` row is only the Eloquent relationship anchor.
      *
      * Both paths are needed. In the current ARNA deployment, path (1) is
      * always empty — the platform grants permissions exclusively through
