@@ -1,0 +1,395 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaaleArna\\Arna\\Core\\Domains\\Organization\\Http\\Controllers;
+
+use App\\Http\\Controllers\\Controller;
+use Illuminate\\Database\\Eloquent\\ModelNotFoundException;
+use Illuminate\\Http\\JsonResponse;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Validation\\Rule;
+use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
+use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
+use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationAssignment;
+use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationAuditEvent;
+use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationProject;
+use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationProjectMember;
+use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationUnit;
+use MaaleArna\\Arna\\Core\\Domains\\Organization\\Policies\\OrganizationHierarchyPolicy;
+use MaaleArna\\Arna\\Core\\Domains\\Organization\\Services\\OrganizationProjectAuthorizationService;
+use MaaleArna\\Arna\\Core\\Domains\\People\\Models\\Person;
+use MaaleArna\\Arna\\Core\\Domains\\People\\Models\\PersonTenantAccess;
+use MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantContextService;
+use Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException;
+use Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException;
+
+final class OrganizationManagementController extends Controller
+{
+    private const DEPARTMENTS = [
+        '01' => ['am' => 'የቦርድ ጽሕፈት ቤት', 'en' => 'Board Secretariat'],
+        '02' => ['am' => 'ዋና ሥራ አስኪያጅ ጽሕፈት ቤት', 'en' => 'General Management Office'],
+        '03' => ['am' => 'ፋይናንስ ክፍል', 'en' => 'Finance Department'],
+        '04' => ['am' => 'የሰው ሀብት ክፍል', 'en' => 'Human Resources'],
+        '05' => ['am' => 'ግዢና አቅርቦት ክፍል', 'en' => 'Procurement and Supply'],
+        '06' => ['am' => 'ሕግና ተገዢነት ክፍል', 'en' => 'Legal and Compliance'],
+        '07' => ['am' => 'ኦፕሬሽን ክፍል', 'en' => 'Operations'],
+        '08' => ['am' => 'ሽያጭና ግብይት ክፍል', 'en' => 'Sales and Marketing'],
+        '09' => ['am' => 'ቴክኖሎጂና ዲጂታል አገልግሎት', 'en' => 'Technology and Digital Services'],
+        '10' => ['am' => 'ውስጥ ኦዲትና ሥጋት', 'en' => 'Internal Audit and Risk'],
+        '11' => ['am' => 'ሰነድና መዝገብ ቤት', 'en' => 'Records and Registry Office'],
+        '12' => ['am' => 'ፕሮጀክት አስተዳደር', 'en' => 'Project Management Office'],
+    ];
+
+    private const DEPARTMENT_ROLE_PERMISSIONS = [
+        'department_head' => [
+            'organization.department.view', 'organization.department.member.view',
+            'organization.department.member.manage', 'organization.department.coordinator.assign',
+            'organization.employee.transfer', 'organization.project.view',
+            'organization.project.create', 'organization.project.member.assign',
+        ],
+        'department_coordinator' => [
+            'organization.department.view', 'organization.department.member.view',
+            'organization.project.view', 'organization.project.member.assign',
+        ],
+    ];
+
+    public function __construct(
+        private readonly TenantContextService $tenantContext,
+        private readonly AuthorizationService $authorization,
+        private readonly OrganizationProjectAuthorizationService $projectAuthorization,
+        private readonly OrganizationHierarchyPolicy $hierarchy,
+    ) {
+    }
+
+    public function catalogue(): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => collect(self::DEPARTMENTS)->map(
+            fn (array $labels, string $code): array => ['code' => $code, 'name_am' => $labels['am'], 'name_en' => $labels['en'], 'owner_approved' => true]
+        )->values()]);
+    }
+
+    public function departments(Request $request): JsonResponse
+    {
+        $this->authorizeAny($request->user(), ['organization.unit.view', 'organization.department.view']);
+        $items = OrganizationUnit::query()->where('tenant_id', $this->tenantId())
+            ->where('unit_type', 'department')->orderBy('catalogue_code')->orderBy('code')
+            ->paginate(min(max($request->integer('per_page', 50), 1), 100));
+        return response()->json(['success' => true, 'data' => $items]);
+    }
+
+    public function createDepartment(Request $request): JsonResponse
+    {
+        $tenantId = $this->tenantId();
+        $actor = $request->user();
+        $data = $request->validate([
+            'catalogue_code' => ['required', 'string', Rule::in(array_keys(self::DEPARTMENTS))],
+            'parent_id' => ['required', 'integer'],
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+        $labels = self::DEPARTMENTS[$data['catalogue_code']];
+        $this->authorizeDepartment($actor, (int) $data['parent_id'], 'organization.department.create');
+
+        $unit = DB::transaction(function () use ($tenantId, $actor, $data, $labels): OrganizationUnit {
+            OrganizationUnit::query()->where('tenant_id', $tenantId)->lockForUpdate()->first();
+            $parent = OrganizationUnit::query()->where('tenant_id', $tenantId)->whereKey($data['parent_id'])->lockForUpdate()->first();
+            if (!$parent || $parent->status !== 'active') {
+                throw new NotFoundHttpException('The active parent organization unit was not found in this tenant.');
+            }
+            $this->hierarchy->assertParentType('department', $parent);
+            if (OrganizationUnit::query()->where('tenant_id', $tenantId)->where('unit_type', 'department')->where('catalogue_code', $data['catalogue_code'])->exists()) {
+                throw new ConflictHttpException('This approved department catalogue entry already exists in the tenant.');
+            }
+            $unit = OrganizationUnit::query()->create([
+                'tenant_id' => $tenantId, 'parent_id' => $parent->id, 'legal_entity_id' => null,
+                'code' => 'CAT-'.$data['catalogue_code'], 'catalogue_code' => $data['catalogue_code'],
+                'unit_type' => 'department', 'name_am' => $labels['am'], 'name_en' => $labels['en'],
+                'status' => 'pending_activation', 'lifecycle_reason' => $data['reason'],
+                'created_by' => $actor->getAuthIdentifier(), 'updated_by' => $actor->getAuthIdentifier(),
+            ]);
+            $this->audit($tenantId, $actor, 'department_created_pending_activation', $unit->id, $data['reason'], null, $unit->toArray(), $requestId = null);
+            return $unit;
+        });
+
+        return response()->json(['success' => true, 'data' => $unit], 201);
+    }
+
+    public function assignDepartmentRole(Request $request, int $id): JsonResponse
+    {
+        $tenantId = $this->tenantId();
+        $unit = OrganizationUnit::query()->where('tenant_id', $tenantId)->where('unit_type', 'department')->findOrFail($id);
+        $data = $request->validate([
+            'person_id' => ['required', 'integer'],
+            'assignment_type' => ['required', Rule::in(['department_head', 'department_coordinator'])],
+            'starts_on' => ['required', 'date'],
+            'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
+            'title_am' => ['nullable', 'string', 'max:160'],
+            'title_en' => ['nullable', 'string', 'max:160'],
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+        $this->authorizeDepartment($request->user(), $id, 'organization.department.leadership.manage');
+
+        $assignment = DB::transaction(function () use ($request, $data, $unit, $tenantId): OrganizationAssignment {
+            $lockedUnit = OrganizationUnit::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($unit->id);
+            $this->requirePersonInTenant((int) $data['person_id'], $tenantId);
+            $overlap = OrganizationAssignment::query()->where('tenant_id', $tenantId)
+                ->where('organization_unit_id', $lockedUnit->id)
+                ->where('assignment_type', $data['assignment_type'])
+                ->whereIn('status', ['active', 'scheduled'])
+                ->where(function ($q) use ($data): void {
+                    $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', $data['starts_on']);
+                })
+                ->whereDate('starts_on', '<=', $data['ends_on'] ?? '9999-12-31')
+                ->exists();
+            if ($overlap) {
+                throw new ConflictHttpException('An overlapping appointment of this leadership type already exists. End the prior appointment first.');
+            }
+            $start = $data['starts_on'];
+            $status = $start > now()->toDateString() || $lockedUnit->status !== 'active' ? 'scheduled' : 'active';
+            $item = OrganizationAssignment::query()->create([
+                'tenant_id' => $tenantId, 'organization_unit_id' => $lockedUnit->id,
+                'person_id' => $data['person_id'], 'assignment_type' => $data['assignment_type'],
+                'permission_slugs' => self::DEPARTMENT_ROLE_PERMISSIONS[$data['assignment_type']],
+                'title_am' => $data['title_am'] ?? null, 'title_en' => $data['title_en'] ?? null,
+                'starts_on' => $start, 'ends_on' => $data['ends_on'] ?? null, 'status' => $status,
+                'lifecycle_reason' => $data['reason'], 'created_by' => $request->user()->getAuthIdentifier(),
+                'updated_by' => $request->user()->getAuthIdentifier(),
+            ]);
+            $this->audit($tenantId, $request->user(), 'department_role_assigned', $item->id, $data['reason'], null, $item->toArray(), $request->header('X-Request-ID'));
+            return $item;
+        });
+        return response()->json(['success' => true, 'data' => $assignment], 201);
+    }
+
+    public function transferEmployee(Request $request): JsonResponse
+    {
+        $tenantId = $this->tenantId();
+        $data = $request->validate([
+            'source_assignment_id' => ['required', 'integer'],
+            'destination_department_id' => ['required', 'integer'],
+            'effective_on' => ['required', 'date'],
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+        $source = OrganizationAssignment::query()->where('tenant_id', $tenantId)->findOrFail($data['source_assignment_id']);
+        $destination = OrganizationUnit::query()->where('tenant_id', $tenantId)->whereKey($data['destination_department_id'])
+            ->where('unit_type', 'department')->firstOrFail();
+        $this->authorizeDepartment($request->user(), (int) $source->organization_unit_id, 'organization.employee.transfer');
+        $this->authorizeDepartment($request->user(), (int) $destination->id, 'organization.employee.transfer');
+
+        $newAssignment = DB::transaction(function () use ($source, $destination, $data, $request, $tenantId): OrganizationAssignment {
+            $old = OrganizationAssignment::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($source->id);
+            $newDepartment = OrganizationUnit::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($destination->id);
+            if ($old->person_id === null || !in_array($old->assignment_type, ['member', 'employee'], true) || $old->status !== 'active') {
+                throw new ConflictHttpException('Only an active employee/member department assignment can be transferred.');
+            }
+            if ($newDepartment->status !== 'active') {
+                throw new ConflictHttpException('The destination department must be operationally active before transfers.');
+            }
+            if ($data['effective_on'] <= $old->starts_on->toDateString()) {
+                throw new ConflictHttpException('Transfer date must be after the source assignment start date.');
+            }
+            $this->requirePersonInTenant((int) $old->person_id, $tenantId);
+            $before = $old->toArray();
+            $old->ends_on = date('Y-m-d', strtotime($data['effective_on'].' -1 day'));
+            $old->status = 'ended';
+            $old->lifecycle_reason = $data['reason'];
+            $old->updated_by = $request->user()->getAuthIdentifier();
+            $old->save();
+            $new = OrganizationAssignment::query()->create([
+                'tenant_id' => $tenantId, 'organization_unit_id' => $newDepartment->id,
+                'person_id' => $old->person_id, 'assignment_type' => 'employee',
+                'permission_slugs' => null, 'starts_on' => $data['effective_on'], 'ends_on' => null,
+                'status' => 'active', 'lifecycle_reason' => $data['reason'],
+                'created_by' => $request->user()->getAuthIdentifier(), 'updated_by' => $request->user()->getAuthIdentifier(),
+            ]);
+            $this->audit($tenantId, $request->user(), 'employee_transferred_out', $old->id, $data['reason'], $before, $old->fresh()->toArray(), $request->header('X-Request-ID'));
+            $this->audit($tenantId, $request->user(), 'employee_transferred_in', $new->id, $data['reason'], null, $new->toArray(), $request->header('X-Request-ID'));
+            return $new;
+        });
+        return response()->json(['success' => true, 'data' => $newAssignment], 201);
+    }
+
+    public function projects(Request $request): JsonResponse
+    {
+        $tenantId = $this->tenantId();
+        $items = OrganizationProject::query()->where('tenant_id', $tenantId)
+            ->where(function ($q) use ($request, $tenantId): void {
+                if ($this->authorization->hasPermission('organization.project.manage', $request->user(), $tenantId)) {
+                    return;
+                }
+                $personId = Person::query()->where('user_id', $request->user()->getAuthIdentifier())->value('id');
+                $q->whereHas('members', fn ($m) => $m->where('person_id', $personId)->where('status', 'active'))
+                    ->orWhere('manager_person_id', $personId)->orWhere('coordinator_person_id', $personId);
+            })
+            ->orderByDesc('created_at')->paginate(min(max($request->integer('per_page', 25), 1), 100));
+        return response()->json(['success' => true, 'data' => $items]);
+    }
+
+    public function createProject(Request $request): JsonResponse
+    {
+        $tenantId = $this->tenantId();
+        $data = $request->validate([
+            'owning_department_id' => ['required', 'integer'],
+            'code' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
+            'title' => ['required', 'string', 'max:180'],
+            'purpose' => ['nullable', 'string', 'max:5000'],
+            'sponsor_person_id' => ['nullable', 'integer'],
+            'manager_person_id' => ['required', 'integer'],
+            'coordinator_person_id' => ['nullable', 'integer'],
+            'starts_on' => ['required', 'date'],
+            'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
+            'budget_amount' => ['nullable', 'numeric', 'min:0'],
+            'currency_code' => ['nullable', 'string', 'size:3'],
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+        $department = OrganizationUnit::query()->where('tenant_id', $tenantId)->whereKey($data['owning_department_id'])
+            ->where('unit_type', 'department')->where('status', 'active')->firstOrFail();
+        $this->authorizeDepartment($request->user(), (int) $department->id, 'organization.project.create');
+        foreach (['sponsor_person_id', 'manager_person_id', 'coordinator_person_id'] as $field) {
+            if (!empty($data[$field])) {
+                $this->requirePersonInTenant((int) $data[$field], $tenantId);
+            }
+        }
+        $managerHasUnit = OrganizationAssignment::query()->where('tenant_id', $tenantId)
+            ->where('organization_unit_id', $department->id)->where('person_id', $data['manager_person_id'])
+            ->whereIn('status', ['active', 'scheduled'])->exists();
+        if (!$managerHasUnit) {
+            throw new ConflictHttpException('The project manager must have an active or scheduled assignment in the owning department.');
+        }
+
+        $project = DB::transaction(function () use ($request, $data, $department, $tenantId): OrganizationProject {
+            $item = OrganizationProject::query()->create([
+                'tenant_id' => $tenantId, 'owning_department_id' => $department->id,
+                'code' => strtoupper($data['code']), 'title' => $data['title'], 'purpose' => $data['purpose'] ?? null,
+                'sponsor_person_id' => $data['sponsor_person_id'] ?? null,
+                'manager_person_id' => $data['manager_person_id'], 'coordinator_person_id' => $data['coordinator_person_id'] ?? null,
+                'starts_on' => $data['starts_on'], 'ends_on' => $data['ends_on'] ?? null,
+                'status' => 'draft', 'budget_amount' => $data['budget_amount'] ?? null,
+                'currency_code' => isset($data['currency_code']) ? strtoupper($data['currency_code']) : null,
+                'lifecycle_reason' => $data['reason'], 'created_by' => $request->user()->getAuthIdentifier(),
+                'updated_by' => $request->user()->getAuthIdentifier(),
+            ]);
+            $this->projectAudit($tenantId, $request, $item, 'created', $data['reason'], null, $item->toArray());
+            return $item;
+        });
+        return response()->json(['success' => true, 'data' => $project], 201);
+    }
+
+    public function showProject(Request $request, int $id): JsonResponse
+    {
+        $project = OrganizationProject::query()->where('tenant_id', $this->tenantId())->findOrFail($id);
+        $this->projectAuthorization->assertAllowed($request->user(), $project, 'project.view');
+        return response()->json(['success' => true, 'data' => $project->load(['department', 'members.person'])]);
+    }
+
+    public function addProjectMember(Request $request, int $id): JsonResponse
+    {
+        $project = OrganizationProject::query()->where('tenant_id', $this->tenantId())->findOrFail($id);
+        $this->projectAuthorization->assertAllowed($request->user(), $project, 'project.view');
+        $actor = $request->user();
+        abort_unless($this->authorization->hasPermission('organization.project.member.assign', $actor, (int) $project->tenant_id)
+            || $this->isProjectManager($actor, $project), 403, 'Project team assignment is not authorized.');
+        $data = $request->validate([
+            'person_id' => ['required', 'integer'],
+            'member_role' => ['required', Rule::in(['manager', 'coordinator', 'member', 'observer'])],
+            'permission_slugs' => ['required', 'array', 'min:1'],
+            'permission_slugs.*' => ['string', Rule::in(OrganizationProjectAuthorizationService::assignablePermissions())],
+            'starts_on' => ['required', 'date'],
+            'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+        $this->requirePersonInTenant((int) $data['person_id'], (int) $project->tenant_id);
+        $member = DB::transaction(function () use ($request, $data, $project): OrganizationProjectMember {
+            $locked = OrganizationProject::query()->where('tenant_id', $project->tenant_id)->lockForUpdate()->findOrFail($project->id);
+            $overlap = OrganizationProjectMember::query()->where('tenant_id', $locked->tenant_id)
+                ->where('project_id', $locked->id)->where('person_id', $data['person_id'])
+                ->where('status', 'active')->where(function ($q) use ($data): void {
+                    $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', $data['starts_on']);
+                })->whereDate('starts_on', '<=', $data['ends_on'] ?? '9999-12-31')->exists();
+            if ($overlap) {
+                throw new ConflictHttpException('This person already has an overlapping active project assignment.');
+            }
+            $member = OrganizationProjectMember::query()->create([
+                'tenant_id' => $locked->tenant_id, 'project_id' => $locked->id, 'person_id' => $data['person_id'],
+                'member_role' => $data['member_role'], 'permission_slugs' => array_values(array_unique($data['permission_slugs'])),
+                'starts_on' => $data['starts_on'], 'ends_on' => $data['ends_on'] ?? null,
+                'status' => $data['starts_on'] > now()->toDateString() ? 'scheduled' : 'active',
+                'lifecycle_reason' => $data['reason'], 'created_by' => $request->user()->getAuthIdentifier(),
+            ]);
+            $this->projectAudit((int) $locked->tenant_id, $request, $locked, 'member_assigned', $data['reason'], null, $member->toArray());
+            return $member;
+        });
+        return response()->json(['success' => true, 'data' => $member], 201);
+    }
+
+    private function tenantId(): int
+    {
+        return (int) $this->tenantContext->requireTenant()->id;
+    }
+
+    private function authorizeAny(User $user, array $permissions): void
+    {
+        foreach ($permissions as $permission) {
+            if ($this->authorization->hasPermission($permission, $user, $this->tenantId())) {
+                return;
+            }
+        }
+        abort(403, 'Organization access is not authorized.');
+    }
+
+    private function authorizeDepartment(User $user, int $unitId, string $permission): void
+    {
+        $tenantId = $this->tenantId();
+        if ($this->authorization->hasPermission($permission, $user, $tenantId)) {
+            return;
+        }
+        $personId = Person::query()->where('user_id', $user->getAuthIdentifier())->value('id');
+        if (!$personId) {
+            abort(403, 'A linked Person identity is required for department-scoped authorization.');
+        }
+        $allowed = OrganizationAssignment::query()->where('tenant_id', $tenantId)
+            ->where('organization_unit_id', $unitId)->where('person_id', $personId)
+            ->where('status', 'active')->whereDate('starts_on', '<=', now()->toDateString())
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
+            ->get()->contains(fn (OrganizationAssignment $assignment): bool => in_array($permission, $assignment->permission_slugs ?? [], true));
+        abort_unless($allowed, 403, 'The requested department-scoped permission is not assigned.');
+    }
+
+    private function isProjectManager(User $user, OrganizationProject $project): bool
+    {
+        $personId = Person::query()->where('user_id', $user->getAuthIdentifier())->value('id');
+        return $personId !== null && (int) $personId === (int) $project->manager_person_id;
+    }
+
+    private function requirePersonInTenant(int $personId, int $tenantId): Person
+    {
+        $hasAccess = PersonTenantAccess::query()->where('person_id', $personId)->where('tenant_id', $tenantId)
+            ->where('status', 'active')->exists();
+        if (!$hasAccess) {
+            throw new NotFoundHttpException('Person is not available in the resolved tenant.');
+        }
+        return Person::query()->whereKey($personId)->firstOrFail();
+    }
+
+    private function audit(int $tenantId, User $actor, string $action, int $subjectId, string $reason, ?array $before, ?array $after, ?string $requestId): void
+    {
+        OrganizationAuditEvent::query()->create([
+            'tenant_id' => $tenantId, 'actor_user_id' => $actor->getAuthIdentifier(),
+            'subject_type' => 'assignment', 'subject_id' => $subjectId, 'action' => $action,
+            'reason' => $reason, 'before_state' => $before, 'after_state' => $after,
+            'request_id' => $requestId, 'created_at' => now(),
+        ]);
+    }
+
+    private function projectAudit(int $tenantId, Request $request, OrganizationProject $project, string $action, string $reason, ?array $before, ?array $after): void
+    {
+        DB::table('organization_project_audit_events')->insert([
+            'tenant_id' => $tenantId, 'actor_user_id' => $request->user()->getAuthIdentifier(),
+            'project_id' => $project->id, 'action' => $action, 'reason' => $reason,
+            'before_state' => $before ? json_encode($before, JSON_THROW_ON_ERROR) : null,
+            'after_state' => $after ? json_encode($after, JSON_THROW_ON_ERROR) : null,
+            'request_id' => $request->header('X-Request-ID'), 'created_at' => now(),
+        ]);
+    }
+}
