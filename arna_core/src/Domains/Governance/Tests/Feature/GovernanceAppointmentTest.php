@@ -71,6 +71,7 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceAppointment;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceBody;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernancePosition;
