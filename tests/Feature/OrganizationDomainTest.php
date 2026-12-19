@@ -16,6 +16,7 @@ use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Domains\People\Models\PersonTenantAccess;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Services\RoleAssignmentLifecycleService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -368,9 +369,7 @@ final class OrganizationDomainTest extends TestCase
         $role = Role::query()->firstOrCreate(['slug' => 'organization-test-manager-'.$tenant->id], ['name_en' => 'Organization Test Manager', 'scope' => 'tenant', 'tenant_id' => $tenant->id]);
         foreach (['organization.unit.view', 'organization.unit.manage', 'organization.assignment.view', 'organization.assignment.manage'] as $slug) {
             $permission = Permission::query()->firstOrCreate(['slug' => $slug], ['name_en' => $slug, 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'category' => 'organization']);
-            DB::table('role_has_permissions')->updateOrInsert([
-                'role_id' => $role->id, 'permission_id' => $permission->id,
-            ], []);
+            $role->permissions()->syncWithoutDetaching([$permission->id => ['assigned_at' => now()]]);
         }
         app(RoleAssignmentLifecycleService::class)->assign($user, $role, ['scope_type' => 'tenant', 'tenant_id' => $tenant->id, 'status' => 'active', 'starts_at' => now()->subMinute()], $user);
         return [$tenant, $user];
