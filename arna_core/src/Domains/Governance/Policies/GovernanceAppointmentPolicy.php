@@ -76,7 +76,8 @@ final class GovernanceAppointmentPolicy
      * The permission slug required for read operations on
      * appointments.
      *
-     * Reused from the GovernanceBody permission set.
+     * Dedicated to officer/appointment identity reads; body-structure access
+     * does not imply permission to enumerate or inspect appointments.
      */
     private const PERMISSION_VIEW = 'governance.member.view';
 
