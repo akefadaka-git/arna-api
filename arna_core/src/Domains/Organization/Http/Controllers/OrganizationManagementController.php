@@ -220,7 +220,7 @@ final class OrganizationManagementController extends Controller
         $data = $request->validate([
             'source_assignment_id' => ['required', 'integer'],
             'destination_department_id' => ['required', 'integer'],
-            'effective_on' => ['required', 'date'],
+            'effective_on' => ['required', 'date', 'after_or_equal:today'],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
         ]);
         $source = OrganizationAssignment::query()->where('tenant_id', $tenantId)->findOrFail($data['source_assignment_id']);
@@ -232,7 +232,12 @@ final class OrganizationManagementController extends Controller
         $newAssignment = DB::transaction(function () use ($source, $destination, $data, $request, $tenantId): OrganizationAssignment {
             $old = OrganizationAssignment::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($source->id);
             $newDepartment = OrganizationUnit::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($destination->id);
-            if ($old->person_id === null || !in_array($old->assignment_type, ['member', 'employee'], true) || $old->status !== 'active') {
+            if ((int) $old->organization_unit_id === (int) $newDepartment->id) {
+                throw new ConflictHttpException('The source and destination departments must be different.');
+            }
+            if ($old->person_id === null || !in_array($old->assignment_type, ['member', 'employee'], true) || $old->status !== 'active'
+                || $old->starts_on->toDateString() > now()->toDateString()
+                || ($old->ends_on !== null && $old->ends_on->toDateString() < now()->toDateString())) {
                 throw new ConflictHttpException('Only an active employee/member department assignment can be transferred.');
             }
             if ($newDepartment->status !== 'active') {
@@ -328,6 +333,21 @@ final class OrganizationManagementController extends Controller
         if (!$managerHasUnit) {
             throw new ConflictHttpException('The project manager must have an active or scheduled assignment in the owning department.');
         }
+        if (!empty($data['coordinator_person_id'])) {
+            $coordinatorHasUnit = OrganizationAssignment::query()->where('tenant_id', $tenantId)
+                ->where('organization_unit_id', $department->id)->where('person_id', $data['coordinator_person_id'])
+                ->whereIn('status', ['active', 'scheduled'])->whereDate('starts_on', '<=', now()->toDateString())
+                ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
+                ->exists();
+            if (!$coordinatorHasUnit) {
+                throw new ConflictHttpException('The project coordinator must have an active or scheduled assignment in the owning department.');
+            }
+        }
+        if (($data['budget_amount'] ?? null) !== null && blank($data['currency_code'] ?? null)) {
+            throw \\Illuminate\\Validation\\ValidationException::withMessages([
+                'currency_code' => ['A currency code is required when project budget metadata is supplied.'],
+            ]);
+        }
 
         $project = DB::transaction(function () use ($request, $data, $department, $tenantId): OrganizationProject {
             $item = OrganizationProject::query()->create([
@@ -371,7 +391,7 @@ final class OrganizationManagementController extends Controller
             || $this->isProjectManager($actor, $project), 403, 'Project team assignment is not authorized.');
         $data = $request->validate([
             'person_id' => ['required', 'integer'],
-            'member_role' => ['required', Rule::in(['manager', 'coordinator', 'member', 'observer'])],
+            'member_role' => ['required', Rule::in(['coordinator', 'member', 'observer'])],
             'permission_slugs' => ['required', 'array', 'min:1'],
             'permission_slugs.*' => ['string', Rule::in(OrganizationProjectAuthorizationService::assignablePermissions())],
             'starts_on' => ['required', 'date'],
