@@ -12,7 +12,7 @@ use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationProjectMember;
 final class OrganizationProjectAuthorizationService
 {
     private const PROJECT_PERMISSIONS = [
-        'project.view',
+        'project.view', 'project.member.assign',
         'project.task.view', 'project.task.create', 'project.task.update', 'project.task.assign',
         'project.milestone.view', 'project.milestone.manage',
         'project.document.view', 'project.document.upload',
@@ -45,6 +45,28 @@ final class OrganizationProjectAuthorizationService
             return false;
         }
 
+        $departmentAssignments = \\MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationAssignment::query()
+            ->where('tenant_id', $project->tenant_id)
+            ->where('organization_unit_id', $project->owning_department_id)
+            ->where('person_id', $personId)
+            ->whereIn('status', ['active', 'scheduled'])
+            ->whereDate('starts_on', '<=', now()->toDateString())
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
+            ->whereHas('unit', fn ($q) => $q->where('status', 'active'))
+            ->get();
+
+        if ($permission === 'project.member.assign' && $departmentAssignments->contains(
+            fn ($assignment): bool => in_array('organization.project.member.assign', $assignment->permission_slugs ?? [], true)
+        )) {
+            return true;
+        }
+        if (in_array($permission, ['project.view', 'project.task.view', 'project.milestone.view', 'project.document.view', 'project.risk.view'], true)
+            && $departmentAssignments->contains(
+                fn ($assignment): bool => in_array('organization.project.view', $assignment->permission_slugs ?? [], true)
+            )) {
+            return true;
+        }
+
         if ((int) $project->manager_person_id === (int) $personId || (int) $project->coordinator_person_id === (int) $personId) {
             return in_array($permission, ['project.view', 'project.task.view', 'project.milestone.view', 'project.document.view', 'project.risk.view', 'project.member.assign'], true);
         }
@@ -53,7 +75,7 @@ final class OrganizationProjectAuthorizationService
             ->where('tenant_id', $project->tenant_id)
             ->where('project_id', $project->id)
             ->where('person_id', $personId)
-            ->where('status', 'active')
+            ->whereIn('status', ['active', 'scheduled'])
             ->whereDate('starts_on', '<=', now()->toDateString())
             ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
             ->get()
