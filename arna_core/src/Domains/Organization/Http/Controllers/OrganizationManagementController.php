@@ -111,6 +111,7 @@ final class OrganizationManagementController extends Controller
         $data = $request->validate([
             'catalogue_code' => ['required', 'string', Rule::in(array_keys(self::DEPARTMENTS))],
             'parent_id' => ['required', 'integer'],
+            'legal_entity_id' => ['required', 'integer'],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
         ]);
         $labels = self::DEPARTMENTS[$data['catalogue_code']];
@@ -123,12 +124,22 @@ final class OrganizationManagementController extends Controller
                 throw new NotFoundHttpException('The active parent organization unit was not found in this tenant.');
             }
             $this->hierarchy->assertParentType('department', $parent);
-            if (OrganizationUnit::query()->where('tenant_id', $tenantId)->where('unit_type', 'department')->where('catalogue_code', $data['catalogue_code'])->exists()) {
-                throw new ConflictHttpException('This approved department catalogue entry already exists in the tenant.');
+            $entity = \MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity::query()
+                ->where('tenant_id', $tenantId)->whereKey($data['legal_entity_id'])
+                ->where('status', 'active')->lockForUpdate()->first();
+            if (!$entity) {
+                throw new NotFoundHttpException('An active legal entity in this tenant is required to create a department.');
+            }
+            if ($parent->legal_entity_id !== null && (int) $parent->legal_entity_id !== (int) $entity->id) {
+                throw new ConflictHttpException('The department legal entity must match its parent unit.');
+            }
+            if (OrganizationUnit::query()->where('tenant_id', $tenantId)->where('legal_entity_id', $entity->id)
+                ->where('unit_type', 'department')->where('catalogue_code', $data['catalogue_code'])->exists()) {
+                throw new ConflictHttpException('This approved department catalogue entry already exists for the legal entity.');
             }
             $unit = OrganizationUnit::query()->create([
-                'tenant_id' => $tenantId, 'parent_id' => $parent->id, 'legal_entity_id' => null,
-                'code' => 'CAT-'.$data['catalogue_code'], 'catalogue_code' => $data['catalogue_code'],
+                'tenant_id' => $tenantId, 'parent_id' => $parent->id, 'legal_entity_id' => $entity->id,
+                'code' => strtoupper($entity->code.'-D'.$data['catalogue_code']), 'catalogue_code' => $data['catalogue_code'],
                 'unit_type' => 'department', 'name_am' => $labels['am'], 'name_en' => $labels['en'],
                 'status' => 'pending_activation', 'lifecycle_reason' => $data['reason'],
                 'created_by' => $actor->getAuthIdentifier(), 'updated_by' => $actor->getAuthIdentifier(),
@@ -168,13 +179,14 @@ final class OrganizationManagementController extends Controller
             if (!$parent || !in_array($parent->unit_type, ['company', 'division', 'branch'], true)) {
                 throw new ConflictHttpException('The department must have an approved company, division or branch parent.');
             }
+            if ((int) $unit->legal_entity_id !== (int) $entity->id) {
+                throw new ConflictHttpException('The activation legal entity must match the legal entity bound at department creation.');
+            }
             if ($parent->legal_entity_id !== null && (int) $parent->legal_entity_id !== (int) $entity->id) {
                 throw new ConflictHttpException('The department legal entity must match its parent unit.');
             }
             $before = $unit->toArray();
-            $unit->legal_entity_id = $entity->id;
             $unit->legal_entity_evidence_reference = trim($data['evidence_reference']);
-            $unit->code = strtoupper($entity->code.'-D'.$unit->catalogue_code);
             $unit->status = 'active';
             $unit->lifecycle_reason = $data['reason'];
             $unit->updated_by = $actor->getAuthIdentifier();
@@ -249,8 +261,13 @@ final class OrganizationManagementController extends Controller
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
         ]);
         $source = OrganizationAssignment::query()->where('tenant_id', $tenantId)->findOrFail($data['source_assignment_id']);
+        $sourceDepartment = OrganizationUnit::query()->where('tenant_id', $tenantId)
+            ->whereKey($source->organization_unit_id)->where('unit_type', 'department')->where('status', 'active')->firstOrFail();
         $destination = OrganizationUnit::query()->where('tenant_id', $tenantId)->whereKey($data['destination_department_id'])
-            ->where('unit_type', 'department')->firstOrFail();
+            ->where('unit_type', 'department')->where('status', 'active')->firstOrFail();
+        if ((int) $sourceDepartment->legal_entity_id !== (int) $destination->legal_entity_id) {
+            throw new ConflictHttpException('A cross-legal-entity employment transfer requires the separate legal transfer workflow.');
+        }
         $this->authorizeDepartment($request->user(), (int) $source->organization_unit_id, 'organization.employee.transfer');
         $this->authorizeDepartment($request->user(), (int) $destination->id, 'organization.employee.transfer');
 
