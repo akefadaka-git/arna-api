@@ -40,12 +40,62 @@ final class PolicyV2RoleGrantContractTest extends TestCase
             }
         }
 
-        self::assertNotContains('app.admin.access', RolePermissionGrants::MAP['tenant_admin']);
-        self::assertNotContains('app.admin.access', RolePermissionGrants::MAP['president']);
-        self::assertNotContains('app.admin.access', RolePermissionGrants::MAP['board']);
-        self::assertNotContains('app.admin.access', RolePermissionGrants::MAP['coo']);
-        self::assertNotContains('app.admin.access', RolePermissionGrants::MAP['auditor']);
-        self::assertNotContains('app.admin.access', RolePermissionGrants::MAP['committee']);
+        self::assertContains('app.admin.access', RolePermissionGrants::MAP['tenant_admin']);
+        self::assertContains('app.admin.access', RolePermissionGrants::MAP['president']);
+        foreach (['manager', 'finance_manager', 'hr_manager', 'shareholder', 'board', 'secretary', 'cashier', 'coo', 'auditor', 'committee'] as $role) {
+            self::assertNotContains('app.admin.access', RolePermissionGrants::MAP[$role], "{$role} must not receive Administration entry by default");
+        }
+    }
+
+    #[Test]
+    public function core_application_entry_grants_match_the_canonical_matrix(): void
+    {
+        $expected = [
+            'platform_admin' => ['app.admin.access', 'app.calendar.access'],
+            'tenant_admin' => ['app.admin.access', 'app.arna.access', 'app.calendar.access', 'app.finance.access', 'app.hr.access', 'app.portal.access'],
+            'manager' => ['app.calendar.access', 'app.finance.access', 'app.hr.access', 'app.portal.access'],
+            'finance_manager' => ['app.finance.access'],
+            'hr_manager' => ['app.hr.access'],
+            'shareholder' => ['app.calendar.access', 'app.portal.access'],
+            'board' => ['app.calendar.access', 'app.finance.access', 'app.portal.access'],
+            'president' => ['app.admin.access', 'app.arna.access', 'app.calendar.access', 'app.finance.access', 'app.hr.access', 'app.portal.access'],
+            'secretary' => ['app.calendar.access', 'app.portal.access'],
+            'cashier' => ['app.finance.access'],
+            'ceo' => ['app.admin.access', 'app.arna.access', 'app.calendar.access', 'app.finance.access', 'app.hr.access', 'app.portal.access'],
+            'coo' => [],
+            'auditor' => [],
+            'committee' => [],
+        ];
+        $appPermissions = [
+            'app.portal.access', 'app.calendar.access', 'app.finance.access',
+            'app.admin.access', 'app.hr.access', 'app.arna.access',
+        ];
+
+        self::assertContains('*', RolePermissionGrants::MAP['super_admin']);
+        foreach ($expected as $role => $expectedPermissions) {
+            $actual = array_values(array_intersect($appPermissions, RolePermissionGrants::MAP[$role]));
+            sort($actual);
+            sort($expectedPermissions);
+            self::assertSame($expectedPermissions, $actual, "Application-entry mismatch for {$role}");
+        }
+    }
+
+    #[Test]
+    public function shareholder_governance_entry_is_limited_to_the_safe_overview_surface(): void
+    {
+        $reflection = new \\ReflectionClass(\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\GovernanceRolesSeeder::class);
+        $matrix = $reflection->getReflectionConstant('ROLE_PERMISSIONS')->getValue();
+
+        self::assertContains('app.governance.access', $matrix['shareholder']);
+        self::assertContains('governance.view', $matrix['shareholder']);
+        self::assertContains('governance.body.view', $matrix['shareholder']);
+        foreach (['governance.meeting.view', 'governance.member.view', 'governance.proxy.view', 'governance.election.view'] as $permission) {
+            self::assertNotContains($permission, $matrix['shareholder']);
+        }
+
+        foreach (['finance_manager', 'hr_manager', 'cashier'] as $role) {
+            self::assertSame([], $matrix[$role], "{$role} must not receive Governance entry by default");
+        }
     }
 
     #[Test]
@@ -58,7 +108,7 @@ final class PolicyV2RoleGrantContractTest extends TestCase
         }
 
         self::assertNotContains('task.view_all', RolePermissionGrants::MAP['manager']);
-        self::assertNotContains('app.hr.access', RolePermissionGrants::MAP['manager']);
+        self::assertContains('app.hr.access', RolePermissionGrants::MAP['manager']);
         self::assertNotContains('file.share', RolePermissionGrants::MAP['tenant_admin']);
         self::assertNotContains('user.list', RolePermissionGrants::MAP['manager']);
     }
@@ -102,7 +152,9 @@ final class PolicyV2RoleGrantContractTest extends TestCase
     public function the_reconciler_revokes_policy_v2_prohibited_legacy_grants(): void
     {
         self::assertContains('file.view', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['manager']);
-        self::assertContains('app.admin.access', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['president']);
+        self::assertNotContains('app.admin.access', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['president']);
+        self::assertNotContains('app.admin.access', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['tenant_admin']);
+        self::assertNotContains('app.hr.access', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['manager']);
         self::assertContains('app.admin.access', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['board']);
         self::assertContains('finance.journal.post', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['cashier']);
         self::assertContains('role.list', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['ceo']);
