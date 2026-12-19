@@ -68,7 +68,17 @@ final class OrganizationProjectAuthorizationService
             ->whereHas('unit', fn ($q) => $q->where('status', 'active'))
             ->get();
 
-        if ($departmentAssignments->contains(\n            fn ($assignment): bool => in_array('organization.project.manage', $assignment->permission_slugs ?? [], true)\n        )) {\n            return true;\n        }\n        if ($permission === 'project.member.assign' && $departmentAssignments->contains(
+        if ($departmentAssignments->contains(
+            fn ($assignment): bool => in_array('organization.project.manage', $assignment->permission_slugs ?? [], true)
+        )) {
+            return true;
+        }
+        if ($permission === 'project.member.assign' && $departmentAssignments->contains(
+            fn ($assignment): bool => in_array('organization.project.member.assign', $assignment->permission_slugs ?? [], true)
+        )) {
+            return true;
+        }
+        if ($permission === 'project.team.view' && $departmentAssignments->contains(
             fn ($assignment): bool => in_array('organization.project.member.assign', $assignment->permission_slugs ?? [], true)
         )) {
             return true;
