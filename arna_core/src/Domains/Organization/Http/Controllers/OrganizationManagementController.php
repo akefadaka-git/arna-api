@@ -45,7 +45,7 @@ final class OrganizationManagementController extends Controller
     private const EXECUTIVE_SCOPE_PERMISSIONS = [
         'ceo' => [
             'organization.unit.view', 'organization.assignment.view', 'organization.department.create',
-            'organization.department.activate', 'organization.department.view', 'organization.department.leadership.manage',
+            'organization.department.activate', 'organization.department.view', 'organization.department.leadership.manage', 'organization.department.coordinator.assign',
             'organization.employee.view', 'organization.employee.transfer', 'organization.project.view',
             'organization.project.create', 'organization.project.manage', 'organization.project.member.assign',
         ],
