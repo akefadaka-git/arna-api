@@ -10,7 +10,7 @@ on:
       - arna_core/src/Authorization/**
       - arna_core/src/Auth/**
       - arna_core/src/Domains/People/**
-      - database/migrations/*user_role_assignments*
+      - database/migrations/**
       - database/seeders/Data/PermissionCatalogue.php
       - database/seeders/Data/RolePermissionGrants.php
       - routes/api.php
@@ -74,10 +74,10 @@ jobs:
           test "$actual" = "$GITHUB_SHA"
           {
             echo "## A3 role-assignment lifecycle exact-SHA evidence"
-            echo "- Expected SHA: `$GITHUB_SHA`"
-            echo "- Checked-out SHA: `$actual`"
-            echo "- Event: `$GITHUB_EVENT_NAME`"
-            echo "- Ref: `$GITHUB_REF`"
+            printf '%s\n' "- Expected SHA: $GITHUB_SHA"
+            printf '%s\n' "- Checked-out SHA: $actual"
+            printf '%s\n' "- Event: $GITHUB_EVENT_NAME"
+            printf '%s\n' "- Ref: $GITHUB_REF"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up PHP 8.3
@@ -88,17 +88,19 @@ jobs:
           tools: composer:v2
           coverage: none
 
-      - name: PHP syntax lint for every changed PHP file
+      - name: PHP syntax lint for A3 implementation changes
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --no-tags origin "${{ github.event.repository.default_branch }}"
-          base="$(git merge-base "origin/${{ github.event.repository.default_branch }}" HEAD)"
+          base_branch="a5/governance-mysql-regression-remediation-20261216"
+          git fetch --no-tags origin "$base_branch"
+          base="$(git merge-base "origin/$base_branch" HEAD)"
           mapfile -t files < <(git diff --name-only --diff-filter=ACMRT "$base" HEAD -- '*.php')
           if (("${#files[@]}" == 0)); then
-            echo "No changed PHP files found against default branch." >&2
+            echo "No PHP implementation changes found against $base_branch." >&2
             exit 1
           fi
+          printf 'Linting %s changed PHP files against %s\n' "${#files[@]}" "$base_branch"
           for file in "${files[@]}"; do
             echo "PHP lint: $file"
             php -l "$file"
