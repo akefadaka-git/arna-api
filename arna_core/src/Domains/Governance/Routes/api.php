@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionSourceSnapshotController;
+use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionVoterRegisterController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionProxyEntitlementController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceAppointmentController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceAuthorityGrantController;
@@ -358,6 +359,26 @@ Route::name('api.governance.')->group(static function (): void {
         ->whereNumber('governanceMembership')
         ->name('memberships.update');
 
+
+    // A3.4 — controlled voter-register preparation and independent reconciliation.
+    Route::get('/elections/{election}/voter-registers', [GovernanceElectionVoterRegisterController::class, 'index'])
+        ->whereNumber('election')
+        ->middleware('auth.permission:governance.election.register.view')
+        ->name('elections.voter-registers.index');
+    Route::post('/elections/{election}/voter-registers', [GovernanceElectionVoterRegisterController::class, 'store'])
+        ->whereNumber('election')
+        ->middleware('auth.permission:governance.election.register.prepare')
+        ->name('elections.voter-registers.store');
+    Route::get('/elections/{election}/voter-registers/{register}', [GovernanceElectionVoterRegisterController::class, 'show'])
+        ->whereNumber('election')
+        ->whereNumber('register')
+        ->middleware('auth.permission:governance.election.register.view')
+        ->name('elections.voter-registers.show');
+    Route::post('/elections/{election}/voter-registers/{register}/reconcile', [GovernanceElectionVoterRegisterController::class, 'reconcile'])
+        ->whereNumber('election')
+        ->whereNumber('register')
+        ->middleware('auth.permission:governance.election.register.reconcile')
+        ->name('elections.voter-registers.reconcile');
 
     // A3.1 — version-checked canonical meeting lifecycle transitions.
     Route::post('/meetings/{meeting}/start', [GovernanceMeetingLifecycleController::class, 'start'])
