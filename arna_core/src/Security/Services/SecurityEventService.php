@@ -10,26 +10,10 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Carbon\Carbon;
 
-/**
- * Records security events independently of the audit feature flag.
- * HTTP tenant attribution comes from verified middleware context; explicit
- * tenant IDs are accepted only from trusted internal callers. Sensitive data
- * is filtered before persistence.
- */
+/** Persist security events independently of the audit flag, using trusted tenant context and filtered payloads. */
 final class SecurityEventService
 {
-    // =========================================================================
-    // Event type constants
-    // =========================================================================
-    //
-    // These string constants are the canonical `security_events.event_type`
-    // values emitted by this service. Callers should reference the constants
-    // rather than the literal strings so that a rename is a single-site
-    // change. The listener layer (`LogAuthorizationFailureListener`) also
-    // declares its own constant for `authorization.denied` — that value is
-    // deliberately not enumerated here because it is owned by the
-    // authorization subsystem, not by the security service.
-    // =========================================================================
+    // 01. Canonical security event types.
 
     public const EVENT_LOGIN_SUCCESS = 'login.successful';
     public const EVENT_LOGIN_FAILED = 'login.failed';
@@ -50,26 +34,7 @@ final class SecurityEventService
     public const EVENT_ACCOUNT_DEACTIVATED = 'account.deactivated';
     public const EVENT_ACCOUNT_REACTIVATED = 'account.reactivated';
 
-    /**
-     * Default severity mapping for event types that do not explicitly provide one.
-     *
-     * Only event types that warrant a severity other than `'info'` need an
-     * entry here. Everything else falls through to `'info'` in `log()`.
-     *
-     * The mapping is intentionally narrow:
-     *   - `login.failed` and `mfa.failed` are warnings because they are the
-     *     leading indicator of credential-stuffing / brute-force activity.
-     *   - `password.reset.requested` is a warning because it is the first
-     *     step of the account-takeover flow and its rate is worth monitoring.
-     *   - `suspicious.activity` and `account.locked` are critical because
-     *     they are terminal conditions raised by detection logic elsewhere
-     *     in the platform, not by routine user actions.
-     *
-     * Callers that want a different severity for a specific event pass it
-     * explicitly to `log($eventType, $data, $severity, $description)`.
-     *
-     * @var array<string, string>
-     */
+    /** Default severity overrides; all unlisted events use info. @var array<string, string> */
     private const DEFAULT_SEVERITY_MAP = [
         self::EVENT_LOGIN_FAILED          => 'warning',
         self::EVENT_MFA_FAILED            => 'warning',
@@ -80,75 +45,8 @@ final class SecurityEventService
     ];
 
     /**
-     * Keys whose presence in a `$data` payload causes the associated value
-     * to be dropped before persistence and logging.
-     *
-     * The filter is applied RECURSIVELY: the same rules are applied to the
-     * top-level keys of `$data` and to the keys of every nested array
-     * value. See `buildEventData()` for the algorithm.
-     *
-     * Matching is CASE-INSENSITIVE: the incoming key is lowercased before
-     * comparison against this list. The list itself is stored lowercase.
-     *
-     * WHAT BELONGS ON THIS LIST
-     * -------------------------
-     * Credential-shaped values that, if ever mistakenly passed into a
-     * security event payload, would constitute a leak of a secret. The
-     * names are grouped by the credential family they represent.
-     *
-     *   Direct credential fields
-     *     password                — the raw credential in a login or reset payload
-     *     password_confirmation   — the mirror field in a reset payload
-     *     current_password        — the "old password" field on a change form
-     *
-     *   Generic token field
-     *     token                   — an unspecified bearer, CSRF, or one-time token
-     *
-     *   Token family
-     *     access_token            — the short-lived half of an OAuth / API token pair
-     *     bearer_token            — an explicitly-named bearer credential
-     *     api_token               — a long-lived API credential
-     *     session_token           — a session-persistence credential
-     *     password_reset_token    — the token embedded in a password-reset link
-     *     email_verification_token — the token embedded in a verification link
-     *     refresh_token           — the long-lived half of a token pair
-     *
-     *   Secret family
-     *     secret                  — an unspecified shared secret
-     *     api_key                 — a long-lived API credential, key form
-     *     api_secret              — a long-lived API credential, secret form
-     *     client_secret           — an OAuth client credential
-     *     mfa_secret              — the seed of a TOTP authenticator
-     *     totp_secret             — an explicit TOTP seed
-     *     two_factor_secret       — a two-factor seed
-     *     two_factor_recovery_codes — the recovery-code set for two-factor auth
-     *
-     *   OTP / MFA code family
-     *     otp                     — a generic one-time password
-     *     otp_code                — a one-time password in code form
-     *     one_time_password       — a spelled-out one-time password
-     *     one_time_code           — a spelled-out one-time code
-     *     totp                    — a generic TOTP code
-     *     totp_code               — a TOTP code in code form
-     *     mfa_code                — a code presented during an MFA challenge
-     *     verification_code       — a code presented during any verification flow
-     *
-     * WHAT DOES NOT BELONG ON THIS LIST
-     * ---------------------------------
-     * The name `'authorization'` was historically included, on the theory
-     * that an incoming `Authorization:` request header might leak into the
-     * payload. In practice this service never sees request headers — the
-     * caller supplies `$data` explicitly, and no caller passes raw headers.
-     * What does arrive under the key `'authorization'` is the structured
-     * denial payload produced by `LogAuthorizationFailureListener`, which is
-     * built exclusively from `AuthorizationFailureEvent::toSecurityEventData()`
-     * and contains only check_type, check_value, application, resource_type,
-     * resource_id, action, and occurred_at. None of those is a credential.
-     *
-     * The key was removed from this list in v1.0.2 and is deliberately NOT
-     * reinstated by v1.0.3. The recursive filter descends into the
-     * `authorization` payload, finds no sensitive keys at any level, and
-     * returns the payload unchanged.
+     * Sensitive keys are removed recursively and case-insensitively before logging or persistence.
+     * Keep credential, token, MFA, private-key, and secret fields in this deny-list.
      *
      * @var list<string>
      */
@@ -192,40 +90,13 @@ final class SecurityEventService
     ];
 
     /**
-     * Log a security event.
+     * Persist security events regardless of the non-security audit feature flag.
      *
-     * Security events are **always** persisted, regardless of the
-     * `arna.features.audit_enabled` flag. That flag governs non-security
-     * audit logs (file uploads, business-record changes). Gating security
-     * events on that flag would mean an attacker who can flip a runtime
-     * config value can also silence the security audit trail. The two
-     * concerns are deliberately decoupled.
-     *
-     * Resolution order for each column:
-     *
-     *   user_id     — explicit `$data['user_id']`, else `$data['user']->id`
-     *                 (when a User instance is passed), else null.
-     *   tenant_id   — explicit `$data['tenant_id']` (authoritative when the
-     *                 caller has already determined the tenant), else the
-     *                 result of `arna_tenant_id()`. Under C-09 the helper
-     *                 reads from `TenantContextService` in HTTP context.
-     *   ip_address  — `$data['ip']` or `$data['ip_address']`, else the
-     *                 current request's `ip()`.
-     *   user_agent  — `$data['user_agent']`, else the current request's
-     *                 `userAgent()`.
-     *   request_id  — `$data['request_id']`, else `request()->id()` if the
-     *                 macro is defined, else the `X-Request-ID` header.
-     *   severity    — explicit `$severity`, else the mapping in
-     *                 `DEFAULT_SEVERITY_MAP`, else `'info'`.
-     *   description — explicit `$description`, else the lookup in
-     *                 `getDefaultDescription()`.
-     *   event_data  — `$data` after `buildEventData()` filtering.
-     *
-     * @param string $eventType     The type of event (e.g., 'login.successful').
-     * @param array<string, mixed> $data        Additional context (user_id, tenant_id, email, ip, etc.).
-     * @param string|null $severity   Override severity; if null, auto‑determined.
-     * @param string|null $description Human‑readable description; if null, auto‑generated.
-     * @return SecurityEvent|null The created event, or null if creation fails (fallback to log).
+     * @param string $eventType
+     * @param array<string, mixed> $data
+     * @param string|null $severity
+     * @param string|null $description
+     * @return SecurityEvent|null
      */
     public function log(
         string $eventType,
@@ -233,25 +104,12 @@ final class SecurityEventService
         ?string $severity = null,
         ?string $description = null
     ): ?SecurityEvent {
-        // Security events are ALWAYS logged – no feature flag check.
-        // (The audit_enabled flag only affects non‑security audit logs.)
-
-        // ---------------------------------------------------------------------
-        // Determine severity.
-        // Priority: explicit > auto-mapped > 'info'.
-        // ---------------------------------------------------------------------
+        // 02. Resolve severity: explicit override, event mapping, then info.
         if ($severity === null) {
             $severity = self::DEFAULT_SEVERITY_MAP[$eventType] ?? 'info';
         }
 
-        // ---------------------------------------------------------------------
-        // Resolve the user ID.
-        // Callers may pass either a scalar user_id or a User instance under
-        // the `user` key. Both shapes are accepted because different parts
-        // of the platform use different conventions and forcing a single
-        // shape at every call site would be a large mechanical change with
-        // no behavioural benefit.
-        // ---------------------------------------------------------------------
+        // 03. Accept either an explicit user_id or a User model.
         $userId = $data['user_id'] ?? null;
         if ($userId === null && isset($data['user'])) {
             $user = $data['user'];
@@ -262,54 +120,22 @@ final class SecurityEventService
             }
         }
 
-        // ---------------------------------------------------------------------
-        // Resolve the tenant ID.
-        //
-        // Priority:
-        //   1. The caller's explicit `$data['tenant_id']` — authoritative
-        //      when present. A caller that has already determined the tenant
-        //      (an audit listener processing an event whose payload carries
-        //      the tenant, a console command operating within a known tenant)
-        //      passes it here.
-        //   2. `arna_tenant_id()` — the platform's tenant-context accessor.
-        //      In HTTP context this reads from `TenantContextService` (v1.1.0),
-        //      i.e. the tenant the middleware pipeline resolved and verified.
-        //      In non-HTTP context it uses the user-default → config-default
-        //      fallback chain.
-        //
-        // The pre-v1.0.1 fallback that read `Request::has('tenant_id')`
-        // directly has been removed. See the class docblock revision history.
-        // ---------------------------------------------------------------------
+        // 04. Trust explicit tenant IDs only from internal callers; otherwise use verified context.
         $tenantId = $data['tenant_id'] ?? null;
         if ($tenantId === null && function_exists('arna_tenant_id')) {
             $tenantId = arna_tenant_id();
         }
 
-        // ---------------------------------------------------------------------
-        // Resolve the client IP address.
-        // Priority: explicit `ip` > explicit `ip_address` > current request.
-        // The two explicit key names are both supported because different
-        // call sites adopted different conventions before this service was
-        // consolidated; both are honoured to avoid a call-site migration.
-        // ---------------------------------------------------------------------
+        // 05. Resolve IP from explicit context before the current request.
         $ipAddress = $data['ip'] ?? $data['ip_address'] ?? null;
         if ($ipAddress === null) {
             $ipAddress = request()->ip();
         }
 
-        // ---------------------------------------------------------------------
-        // Resolve the user agent.
-        // ---------------------------------------------------------------------
+        // 06. Resolve the user agent.
         $userAgent = $data['user_agent'] ?? request()->userAgent();
 
-        // ---------------------------------------------------------------------
-        // Resolve the request ID.
-        // Priority: explicit `request_id` > `request()->id()` macro >
-        // `X-Request-ID` header. The `id()` macro is provided by request
-        // middleware in some deployments; when absent, the header is the
-        // fallback. Either path may return null, which is a valid stored
-        // value.
-        // ---------------------------------------------------------------------
+        // 07. Resolve request ID from explicit context, request macro, then header.
         $requestId = $data['request_id'] ?? null;
         if ($requestId === null && method_exists(request(), 'id')) {
             $requestId = request()->id();
@@ -318,23 +144,15 @@ final class SecurityEventService
             $requestId = request()->header('X-Request-ID');
         }
 
-        // ---------------------------------------------------------------------
-        // Build the persisted event_data payload via the sensitive-key
-        // filter. See `buildEventData()` and the class docblock for the
-        // rationale behind the filter's contents.
-        // ---------------------------------------------------------------------
+        // 08. Filter sensitive values before persisting event_data.
         $eventData = $this->buildEventData($data);
 
-        // ---------------------------------------------------------------------
-        // Generate a default description if none was provided.
-        // ---------------------------------------------------------------------
+        // 09. Resolve the event description.
         if ($description === null) {
             $description = $this->getDefaultDescription($eventType);
         }
 
-        // ---------------------------------------------------------------------
-        // Persist the event and mirror it to the application log.
-        // ---------------------------------------------------------------------
+        // 10. Persist and mirror the event to the application log.
         try {
             $event = new SecurityEvent();
             $event->user_id = $userId;
@@ -350,10 +168,7 @@ final class SecurityEventService
             $event->created_at = Carbon::now();
             $event->save();
 
-            // Also write to the application log for real‑time monitoring.
-            // The log line carries the same identifiers as the DB row so
-            // that a log aggregator and a DB query can be correlated by
-            // event_type + user_id + tenant_id + request_id.
+            // Mirror event identifiers to the application log for correlation.
             Log::channel('stack')->log(
                 $this->mapSeverityToLogLevel($severity),
                 sprintf(
@@ -368,12 +183,7 @@ final class SecurityEventService
 
             return $event;
         } catch (\Throwable $e) {
-            // If the database is unavailable, fall back to logging only.
-            // This preserves the fact that the event occurred even when the
-            // persistent trail cannot be written. The log call uses the
-            // default channel rather than the `stack` channel used above,
-            // because a failure here may indicate the stack channel's
-            // underlying handler is also compromised.
+            // Preserve a log record if database persistence fails.
             Log::error('Failed to log security event to database', [
                 'event_type' => $eventType,
                 'error'      => $e->getMessage(),
@@ -383,12 +193,7 @@ final class SecurityEventService
         }
     }
 
-    /**
-     * Convenience: log a successful login.
-     *
-     * Accepts either a User instance or a scalar user ID so callers do not
-     * have to dereference the model when they already hold its identifier.
-     */
+    /** Record a successful login for a User model or scalar ID. */
     public function logLoginSuccess(User|int $user, array $data = []): ?SecurityEvent
     {
         $userId = $user instanceof User ? $user->id : $user;
@@ -400,13 +205,7 @@ final class SecurityEventService
         );
     }
 
-    /**
-     * Convenience: log a failed login.
-     *
-     * The email is recorded under `email` and the failure reason under
-     * `reason` so that both are available to downstream anomaly detection
-     * without requiring access to the request body.
-     */
+    /** Record a failed login with its attempted email and reason code. */
     public function logLoginFailed(string $email, ?string $reason = null, array $data = []): ?SecurityEvent
     {
         return $this->log(
@@ -417,12 +216,7 @@ final class SecurityEventService
         );
     }
 
-    /**
-     * Convenience: log a logout.
-     *
-     * Accepts either a User instance or a scalar user ID for the same
-     * reason as `logLoginSuccess()`.
-     */
+    /** Record a logout for a User model or scalar ID. */
     public function logLogout(User|int $user, array $data = []): ?SecurityEvent
     {
         $userId = $user instanceof User ? $user->id : $user;
@@ -434,13 +228,7 @@ final class SecurityEventService
         );
     }
 
-    /**
-     * Convenience: log suspicious activity.
-     *
-     * Always critical. The description is caller-supplied because
-     * suspicious activity is domain-specific and cannot be described
-     * from the event type alone.
-     */
+    /** Record suspicious activity at critical severity with a caller-supplied description. */
     public function logSuspiciousActivity(string $description, array $data = []): ?SecurityEvent
     {
         return $this->log(
@@ -451,98 +239,29 @@ final class SecurityEventService
         );
     }
 
-    /**
-     * Build the persisted `event_data` payload.
-     *
-     * The filter is applied recursively: the same rules run at the top
-     * level of `$data` and inside every nested array value. The function
-     * is its own recursion point — nested arrays are passed back through
-     * `buildEventData()`.
-     *
-     * Four rules, applied per key:
-     *
-     *   1. DROP any key whose lowercased form is in `SENSITIVE_KEYS`.
-     *      Matching is case-insensitive: `Password`, `PASSWORD`, and
-     *      `password` all match. The associated value is a credential,
-     *      token, or secret and must never be persisted or logged. See
-     *      the constant's docblock for the list and the rationale for
-     *      each entry.
-     *
-     *   2. DROP any value that is a `User` or `Tenant` instance. Those
-     *      objects have already been reduced to their scalar identifiers
-     *      (`user_id`, `tenant_id`) by the caller and re-serialising the
-     *      whole model would duplicate the identifier, inflate the JSON
-     *      column, and risk capturing relation data that should not be
-     *      persisted. Callers that want extra user fields must extract
-     *      them explicitly.
-     *
-     *   3. RECURSE into any array value. The nested array is sanitised by
-     *      a recursive call to this method, and the sanitised result is
-     *      stored under the original key. If every entry of the nested
-     *      array is dropped, the key remains with an empty array value —
-     *      the key's presence is preserved because the presence itself
-     *      may be audit-meaningful (e.g. an empty `authorization` payload
-     *      is still evidence that an authorization event was recorded,
-     *      though in practice the payload is never empty).
-     *
-     *   4. DROP any object value that does not implement `toArray()`.
-     *      Arbitrary objects cannot be reliably serialised to JSON without
-     *      risking data leakage through magic `__toString` or through
-     *      property traversal; excluding them forces the caller to be
-     *      explicit about what should be stored.
-     *
-     * Values that are null, empty strings, scalars, and `toArray`-capable
-     * objects pass through unchanged.
-     *
-     * THE `authorization` PAYLOAD
-     * ---------------------------
-     * The nested `authorization` array produced by
-     * `LogAuthorizationFailureListener` is preserved. Under the recursive
-     * filter, the array is descended into, each of its keys
-     * (`check_type`, `check_value`, `application`, `resource_type`,
-     * `resource_id`, `action`, `occurred_at`) is checked against
-     * `SENSITIVE_KEYS`, and none match — so all of them survive intact.
-     * The name `authorization` itself remains absent from
-     * `SENSITIVE_KEYS`, as it has been since v1.0.2.
-     *
-     * @param array<string, mixed> $data
-     *
-     * @return array<string, mixed>
-     */
+    /** Recursively filter sensitive keys and unsupported objects before persistence. */
     private function buildEventData(array $data): array
     {
         $sanitized = [];
 
         foreach ($data as $key => $value) {
-            // -----------------------------------------------------------------
-            // Rule 1 — drop credential-shaped keys (case-insensitive).
-            // Non-string keys (integer array indices) never match and are
-            // passed through to the remaining rules.
-            // -----------------------------------------------------------------
+            // 01. Drop sensitive keys case-insensitively.
             if (is_string($key) && in_array(strtolower($key), self::SENSITIVE_KEYS, true)) {
                 continue;
             }
 
-            // -----------------------------------------------------------------
-            // Rule 2 — drop User and Tenant model instances.
-            // -----------------------------------------------------------------
+            // 02. Drop User and Tenant model instances.
             if ($value instanceof User || $value instanceof Tenant) {
                 continue;
             }
 
-            // -----------------------------------------------------------------
-            // Rule 3 — recurse into array values. This is what closes the
-            // "nested credentials" bypass. The recursion terminates when
-            // the nested structure bottoms out at scalars or nulls.
-            // -----------------------------------------------------------------
+            // 03. Sanitize nested arrays recursively.
             if (is_array($value)) {
                 $sanitized[$key] = $this->buildEventData($value);
                 continue;
             }
 
-            // -----------------------------------------------------------------
-            // Rule 4 — drop objects without a toArray() method.
-            // -----------------------------------------------------------------
+            // 04. Drop objects that cannot be safely serialized.
             if (is_object($value) && !method_exists($value, 'toArray')) {
                 continue;
             }
@@ -555,20 +274,7 @@ final class SecurityEventService
         return $sanitized;
     }
 
-    /**
-     * Get a default description for a known event type.
-     *
-     * Descriptions are intentionally in English at persistence time.
-     * Localization for display is applied by the consumer of the
-     * `security_events` table, not by this service, so that stored rows
-     * remain stable even if the platform's default locale changes.
-     *
-     * Unknown event types fall through to a generic description. This is
-     * a deliberate tolerance: domain subsystems are permitted to introduce
-     * new event types without registering them here, at the cost of a
-     * less specific human-readable summary. The event_type field itself
-     * remains the authoritative discriminator.
-     */
+    /** Return a stable English description, or a generic fallback for unknown event types. */
     private function getDefaultDescription(string $eventType): string
     {
         $descriptions = [
@@ -595,15 +301,7 @@ final class SecurityEventService
         return $descriptions[$eventType] ?? 'Security event occurred.';
     }
 
-    /**
-     * Map the internal severity vocabulary to Monolog log levels.
-     *
-     * The internal vocabulary has three values (`info`, `warning`,
-     * `critical`) and maps one-to-one onto Monolog's own. The mapping
-     * exists so the internal vocabulary can evolve (e.g. add a `notice`
-     * tier) without requiring every call site to know how to translate
-     * it for the log channel.
-     */
+    /** Map internal event severity to the corresponding Monolog level. */
     private function mapSeverityToLogLevel(string $severity): string
     {
         return match ($severity) {

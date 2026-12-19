@@ -10,15 +10,7 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 
-/**
- * Resolve a login identifier to exactly one active User and tenant membership.
- *
- * All domain-specific identifiers are looked up inside an explicit tenant.
- * Missing, inactive, non-member, or ambiguous results fail closed.
- *
- * @internal Candidate implementation; callers must still apply credential
- *           verification and must never reveal which lookup branch matched.
- */
+/** Resolve one active tenant member; fail closed on missing or ambiguous matches. @internal Callers must verify credentials and keep lookup paths indistinguishable. */
 final class LoginIdentifierResolver
 {
     /**
@@ -214,12 +206,7 @@ final class LoginIdentifierResolver
         return count($matches) === 1 ? array_values($matches)[0] : null;
     }
 
-    /**
-     * Normalize presentation-only phone formatting without guessing a country code.
-     *
-     * Stored phone values are still compared exactly, so this supports common
-     * separators in user input when the stored value is already canonical.
-     */
+    /** Normalize display separators only; never infer country codes or rewrite stored values. */
     private function normalizePhoneIdentifier(string $identifier): ?string
     {
         if (! preg_match('/^\\+?[0-9\\s().-]+$/', $identifier)) {

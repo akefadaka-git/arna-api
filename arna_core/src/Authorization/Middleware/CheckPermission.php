@@ -9,19 +9,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
-/**
- * CheckPermission Middleware
+/** Checks a user's permission before allowing route access.
  *
- * Verifies that the authenticated user possesses the required permission
- * before allowing access to a route.
- *
- * This middleware is designed to be used after the authentication middleware
- * (e.g., `auth:sanctum`) and, optionally, after the tenant context middleware
- * (`tenant.context`) if the permission is tenant‑scoped.
- *
- * The permission slug is passed as a parameter (e.g., `auth.permission:finance.transaction.create`).
- * The authorization service automatically resolves tenant and application contexts
- * from the current request using helpers like `arna_tenant_id()`.
+ * Requires the permission slug from auth.permission and should follow
+ * authentication and, where needed, tenant-context middleware.
  *
  * @package MaaleArna\Arna\Core\Authorization\Middleware
  */
@@ -54,9 +45,7 @@ final class CheckPermission
      */
     public function handle(Request $request, Closure $next, string $permissionSlug): mixed
     {
-        // 1. AUTHENTICATION CHECK
-        // The middleware expects an authenticated user. If none is found,
-        // return a 401 Unauthorized response immediately.
+        // 1. Require an authenticated user.
         $user = $request->user();
         if (!$user) {
             Log::warning('CheckPermission: Unauthenticated request blocked.', [
@@ -74,13 +63,10 @@ final class CheckPermission
             ], 401);
         }
 
-        // 2. PERMISSION CHECK
-        // The authorization service checks both direct user permissions and
-        // permissions inherited via roles. Tenant and application contexts are
-        // resolved automatically if not explicitly provided.
+        // 2. Check direct and role-derived grants in the current context.
         $hasPermission = $this->authService->hasPermission($permissionSlug, $user);
 
-        // 3. DENY ACCESS IF PERMISSION IS MISSING
+        // 3. Reject users without the required permission.
         if (!$hasPermission) {
             Log::warning('CheckPermission: Permission denied.', [
                 'user_id' => $user->id,
@@ -98,7 +84,7 @@ final class CheckPermission
             ], 403);
         }
 
-        // 4. PERMISSION GRANTED – LOG AND CONTINUE
+        // 4. Log the grant and continue.
         Log::debug('CheckPermission: Permission granted.', [
             'user_id' => $user->id,
             'permission' => $permissionSlug,
