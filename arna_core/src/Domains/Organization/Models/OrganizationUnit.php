@@ -16,7 +16,7 @@ final class OrganizationUnit extends Model
     protected $table = 'organization_units';
 
     protected $fillable = [
-        'tenant_id', 'parent_id', 'legal_entity_id', 'code', 'unit_type',
+        'tenant_id', 'parent_id', 'legal_entity_id', 'code', 'catalogue_code', 'unit_type',
         'name_am', 'name_en', 'status', 'lifecycle_reason', 'created_by', 'updated_by',
     ];
 
