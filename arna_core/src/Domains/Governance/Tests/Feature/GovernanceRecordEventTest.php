@@ -96,7 +96,10 @@ final class GovernanceRecordEventTest extends TestCase
 
     public function test_lifecycle_transition_is_written_to_the_shared_record_history(): void
     {
-        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+        $headers = [
+            'X-Tenant-ID' => (string) $this->tenant->id,
+            'Idempotency-Key' => 'record-events-start-' . uniqid(),
+        ];
 
         $this->withHeaders($headers)
             ->postJson(route('api.governance.meetings.lifecycle.start', ['meeting' => $this->meetingId]), [
@@ -112,6 +115,49 @@ final class GovernanceRecordEventTest extends TestCase
             ->assertJsonPath('data.0.record_version', 1)
             ->assertJsonPath('data.0.event_type', 'meeting.lifecycle.start')
             ->assertJsonPath('data.0.actor_id', $this->actor->id);
+    }
+
+    public function test_repeating_the_same_request_returns_the_original_transition_without_duplicate_events(): void
+    {
+        $headers = [
+            'X-Tenant-ID' => (string) $this->tenant->id,
+            'Idempotency-Key' => 'record-events-retry-' . uniqid(),
+        ];
+        $payload = ['expected_version' => 0];
+        $url = route('api.governance.meetings.lifecycle.start', ['meeting' => $this->meetingId]);
+
+        $this->withHeaders($headers)->postJson($url, $payload)
+            ->assertOk()->assertJsonPath('data.version', 1);
+        $this->withHeaders($headers)->postJson($url, $payload)
+            ->assertOk()->assertJsonPath('data.version', 1);
+
+        $this->assertDatabaseCount('governance_record_events', 1);
+        $this->assertDatabaseCount('governance_meeting_activity', 1);
+        $this->assertDatabaseHas('governance_record_events', [
+            'tenant_id' => $this->tenant->id,
+            'idempotency_key' => $headers['Idempotency-Key'],
+        ]);
+    }
+
+    public function test_reusing_an_idempotency_key_for_a_different_request_is_rejected(): void
+    {
+        $headers = [
+            'X-Tenant-ID' => (string) $this->tenant->id,
+            'Idempotency-Key' => 'record-events-conflict-' . uniqid(),
+        ];
+
+        $this->withHeaders($headers)
+            ->postJson(route('api.governance.meetings.lifecycle.start', ['meeting' => $this->meetingId]), [
+                'expected_version' => 0,
+            ])->assertOk();
+
+        $this->withHeaders($headers)
+            ->postJson(route('api.governance.meetings.lifecycle.cancel', ['meeting' => $this->meetingId]), [
+                'expected_version' => 0,
+                'reason' => 'A different operation.',
+            ])->assertConflict();
+
+        $this->assertDatabaseCount('governance_record_events', 1);
     }
 
     public function test_record_history_is_not_visible_across_tenant_boundaries(): void
@@ -149,6 +195,8 @@ final class GovernanceRecordEventTest extends TestCase
                 expectedVersion: 0,
                 eventType: 'meeting.lifecycle.duplicate',
                 actorId: (int) $this->actor->id,
+                idempotencyKey: 'record-events-stale-direct-' . uniqid(),
+                requestFingerprint: str_repeat('a', 64),
             );
         });
     }
