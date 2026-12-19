@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Domains\Governance\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceRecordEvent;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -30,7 +31,7 @@ final class GovernanceRecordEventController extends Controller
             throw new NotFoundHttpException('Meeting was not found in this tenant.');
         }
 
-        $events = DB::table('governance_record_events')
+        $events = GovernanceRecordEvent::query()
             ->where('tenant_id', $tenantId)
             ->where('record_type', 'meeting')
             ->where('record_id', $meeting)
