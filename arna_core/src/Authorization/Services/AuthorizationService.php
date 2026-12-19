@@ -209,8 +209,8 @@ final class AuthorizationService
                     $tenantId !== null,
                     function ($query) use ($tenantId) {
                         $query->where(function ($q) use ($tenantId) {
-                            $q->where('tenant_id', $tenantId)
-                                ->orWhereNull('tenant_id');
+                            $q->where('roles.tenant_id', $tenantId)
+                                ->orWhereNull('roles.tenant_id');
                         });
                     },
                     fn ($query) => $query->whereNull('roles.tenant_id')
@@ -242,25 +242,25 @@ final class AuthorizationService
                 $permissionSlug
             )
                 ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
-                    $query->where('slug', $permissionSlug)
+                    $query->where('permissions.slug', $permissionSlug)
                         ->where('is_active', true)
                         ->when(
                             $tenantId !== null,
                             function ($permissionQuery) use ($tenantId) {
                                 $permissionQuery->where(function ($q) use ($tenantId) {
-                                    $q->where('tenant_id', $tenantId)
-                                        ->orWhereNull('tenant_id');
+                                    $q->where('permissions.tenant_id', $tenantId)
+                                        ->orWhereNull('permissions.tenant_id');
                                 });
                             },
-                            fn ($permissionQuery) => $permissionQuery->whereNull('tenant_id')
+                            fn ($permissionQuery) => $permissionQuery->whereNull('permissions.tenant_id')
                         );
                 })
                 ->when(
                     $tenantId !== null,
                     function ($query) use ($tenantId) {
                         $query->where(function ($q) use ($tenantId) {
-                            $q->where('tenant_id', $tenantId)
-                                ->orWhereNull('tenant_id');
+                            $q->where('roles.tenant_id', $tenantId)
+                                ->orWhereNull('roles.tenant_id');
                         });
                     },
                     fn ($query) => $query->whereNull('roles.tenant_id')
