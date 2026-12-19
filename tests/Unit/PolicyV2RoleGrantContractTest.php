@@ -83,7 +83,7 @@ final class PolicyV2RoleGrantContractTest extends TestCase
 
         self::assertIsString($controller);
         self::assertStringContainsString('getAccessibleApplications($user)', $controller);
-        self::assertStringContainsString("'is_frontend_ready' => $application->is_frontend_ready", $controller);
+        self::assertStringContainsString("'is_frontend_ready' => \$application->is_frontend_ready", $controller);
         self::assertStringNotContainsString("->filter(static fn (PlatformApplication $application): bool => (bool) $application->is_frontend_ready)", $controller);
     }
 
