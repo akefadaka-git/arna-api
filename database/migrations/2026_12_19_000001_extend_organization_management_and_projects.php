@@ -13,7 +13,10 @@ return new class extends Migration
     {
         Schema::table('organization_units', function (Blueprint $table): void {
             $table->string('catalogue_code', 2)->nullable()->after('code');
+            $table->string('legal_entity_evidence_reference', 255)->nullable()->after('legal_entity_id');
             $table->index(['tenant_id', 'unit_type', 'catalogue_code'], 'org_units_catalogue_lookup');
+            $table->foreign(['tenant_id', 'legal_entity_id'], 'org_units_legal_entity_tenant_fk')
+                ->references(['tenant_id', 'id'])->on('legal_entities')->restrictOnDelete();
         });
         Schema::table('organization_assignments', function (Blueprint $table): void {
             $table->json('permission_slugs')->nullable()->after('assignment_type');
@@ -101,8 +104,9 @@ return new class extends Migration
             $table->dropColumn('permission_slugs');
         });
         Schema::table('organization_units', function (Blueprint $table): void {
+            $table->dropForeign('org_units_legal_entity_tenant_fk');
             $table->dropIndex('org_units_catalogue_lookup');
-            $table->dropColumn('catalogue_code');
+            $table->dropColumn(['catalogue_code', 'legal_entity_evidence_reference']);
         });
     }
 };
