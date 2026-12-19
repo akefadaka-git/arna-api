@@ -1,0 +1,120 @@
+name: Platform directory API exact-SHA verification
+
+on:
+  push:
+    branches: [feat/admin-identity-rbac-tenant-read-20261219]
+    paths:
+      - app/Http/Controllers/Admin/PlatformDirectoryController.php
+      - routes/api.php
+      - database/seeders/Data/PermissionCatalogue.php
+      - database/seeders/Data/RolePermissionGrants.php
+      - tests/Feature/PlatformDirectoryApiTest.php
+      - .github/workflows/platform-directory-api-exact-sha.yml
+  pull_request:
+    branches: [main]
+    paths:
+      - app/Http/Controllers/Admin/PlatformDirectoryController.php
+      - routes/api.php
+      - database/seeders/Data/PermissionCatalogue.php
+      - database/seeders/Data/RolePermissionGrants.php
+      - tests/Feature/PlatformDirectoryApiTest.php
+      - .github/workflows/platform-directory-api-exact-sha.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-platform-directory-api-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  platform-directory:
+    name: Exact-SHA platform directory API tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_testing
+          MYSQL_USER: arna
+          MYSQL_PASSWORD: arna_testing_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: arna_testing
+      DB_USERNAME: arna
+      DB_PASSWORD: arna_testing_password
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+
+    steps:
+      - name: Check out exact event SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Assert exact checked-out SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="${{ github.event.pull_request.head.sha || github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$expected"
+          echo "Verified exact API SHA: $actual"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, mbstring, pdo, pdo_mysql, tokenizer, xml
+          coverage: none
+
+      - name: Validate Composer manifests
+        run: composer validate --no-check-publish
+
+      - name: Install locked PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Lint changed PHP sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in \
+            app/Http/Controllers/Admin/PlatformDirectoryController.php \
+            routes/api.php \
+            database/seeders/Data/PermissionCatalogue.php \
+            database/seeders/Data/RolePermissionGrants.php \
+            tests/Feature/PlatformDirectoryApiTest.php; do
+            php -l "$file"
+          done
+
+      - name: Run focused platform directory API tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          vendor/bin/phpunit tests/Feature/PlatformDirectoryApiTest.php --log-junit artifacts/platform-directory-api.xml
+
+      - name: Upload exact-SHA JUnit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-platform-directory-api-${{ github.sha }}
+          path: artifacts/platform-directory-api.xml
+          if-no-files-found: error
+          retention-days: 14
