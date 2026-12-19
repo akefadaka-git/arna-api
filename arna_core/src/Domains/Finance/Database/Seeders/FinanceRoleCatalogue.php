@@ -28,7 +28,7 @@ final class FinanceRoleCatalogue
             'name_en' => 'Chief Financial Officer (CFO)',
             'description_am' => 'በተመደበው የድርጅት ወሰን ውስጥ የፋይናንስ አመራር',
             'description_en' => 'Finance leadership within the assigned tenant and legal-entity scope.',
-            'scope' => 'application',
+            'scope' => 'financial_entity',
             'tenant_bound' => true,
             'application_slug' => 'finance',
         ],

@@ -271,6 +271,61 @@ final class RoleAssignmentLifecycleServiceTest extends TestCase
         }
     }
 
+    public function test_cfo_assignment_requires_a_tenant_owned_financial_entity_scope(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $otherTenant = Tenant::factory()->create(['is_active' => true]);
+        $actor = User::factory()->create(['is_active' => true]);
+        $role = Role::factory()->create([
+            'slug' => 'cfo',
+            'scope' => 'financial_entity',
+            'tenant_id' => $tenant->id,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $service = app(RoleAssignmentLifecycleService::class);
+
+        try {
+            $service->assign(User::factory()->create(['is_active' => true]), $role, [
+                'scope_type' => 'financial_entity',
+                'tenant_id' => $tenant->id,
+                'status' => 'active',
+                'reason' => 'CFO requires an explicit legal entity.',
+            ], $actor);
+            $this->fail('CFO assignment without a legal entity was accepted.');
+        } catch (HttpException $exception) {
+            $this->assertSame(422, $exception->getStatusCode());
+        }
+
+        $foreignEntity = $this->scopeFixture('financial_entity', $otherTenant->id, $actor->id, 'foreign-cfo');
+        try {
+            $service->assign(User::factory()->create(['is_active' => true]), $role, [
+                'scope_type' => 'financial_entity',
+                'tenant_id' => $tenant->id,
+                'financial_entity_id' => $foreignEntity['id'],
+                'status' => 'active',
+                'reason' => 'CFO cannot cross tenant legal entities.',
+            ], $actor);
+            $this->fail('CFO assignment to a foreign legal entity was accepted.');
+        } catch (HttpException $exception) {
+            $this->assertSame(422, $exception->getStatusCode());
+        }
+
+        $localEntity = $this->scopeFixture('financial_entity', $tenant->id, $actor->id, 'local-cfo');
+        $assignedUser = User::factory()->create(['is_active' => true]);
+        $assignment = $service->assign($assignedUser, $role, [
+            'scope_type' => 'financial_entity',
+            'tenant_id' => $tenant->id,
+            'financial_entity_id' => $localEntity['id'],
+            'status' => 'active',
+            'reason' => 'CFO legal-entity scope approved.',
+        ], $actor);
+
+        $this->assertSame('financial_entity', $assignment->scope_type);
+        $this->assertSame($tenant->id, (int) $assignment->tenant_id);
+        $this->assertSame($localEntity['id'], (int) $assignment->financial_entity_id);
+    }
+
     private function scopeFixture(string $kind,int $tenantId,int $actorId,string $suffix): array
     {
         $now=now();

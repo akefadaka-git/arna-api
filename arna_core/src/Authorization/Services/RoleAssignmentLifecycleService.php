@@ -38,7 +38,7 @@ final class RoleAssignmentLifecycleService
                 abort_unless($scopeType === 'application' && ($status !== 'active' || $applicationId !== null), 422);
             } elseif ($role->slug === 'manager') {
                 abort_unless($scopeType === 'department', 422);
-            } elseif (in_array($role->slug, ['finance_manager', 'cashier'], true)) {
+            } elseif (in_array($role->slug, ['finance_manager', 'cfo', 'cashier'], true)) {
                 abort_unless($scopeType === 'financial_entity', 422);
             } elseif ($role->slug === 'hr_manager') {
                 abort_unless($scopeType === 'hr_unit', 422);

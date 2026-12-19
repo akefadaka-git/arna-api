@@ -132,13 +132,13 @@ final class DataScopePolicyResolver
             })
             ->where(function ($roleScope): void {
                 $roleScope->where(fn ($q) => $q->where('r.slug', 'manager')->where('ura.scope_type', 'department'))
-                    ->orWhere(fn ($q) => $q->whereIn('r.slug', ['finance_manager', 'cashier'])
+                    ->orWhere(fn ($q) => $q->whereIn('r.slug', ['finance_manager', 'cfo', 'cashier'])
                         ->where('ura.scope_type', 'financial_entity'))
                     ->orWhere(fn ($q) => $q->where('r.slug', 'hr_manager')->where('ura.scope_type', 'hr_unit'))
                     ->orWhere(fn ($q) => $q->where('r.slug', 'committee')->where('ura.scope_type', 'committee'))
                     ->orWhere(fn ($q) => $q->whereNotIn('r.slug', [
                         'super_admin', 'platform_admin', 'manager', 'finance_manager',
-                        'cashier', 'hr_manager', 'committee',
+                        'cfo', 'cashier', 'hr_manager', 'committee',
                     ])->whereColumn('ura.scope_type', 'r.scope'));
             })
             ->where(function ($mandate): void {
