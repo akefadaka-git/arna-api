@@ -42,6 +42,21 @@ final class OrganizationManagementController extends Controller
         '12' => ['am' => 'ፕሮጀክት አስተዳደር', 'en' => 'Project Management Office'],
     ];
 
+    private const EXECUTIVE_SCOPE_PERMISSIONS = [
+        'ceo' => [
+            'organization.unit.view', 'organization.assignment.view', 'organization.department.create',
+            'organization.department.activate', 'organization.department.view', 'organization.department.leadership.manage',
+            'organization.employee.view', 'organization.employee.transfer', 'organization.project.view',
+            'organization.project.create', 'organization.project.manage', 'organization.project.member.assign',
+        ],
+        'coo' => [
+            'organization.unit.view', 'organization.assignment.view', 'organization.department.create',
+            'organization.department.activate', 'organization.department.view', 'organization.department.leadership.manage',
+            'organization.employee.view', 'organization.employee.transfer', 'organization.project.view',
+            'organization.project.create', 'organization.project.manage', 'organization.project.member.assign',
+        ],
+    ];
+
     private const DEPARTMENT_ROLE_PERMISSIONS = [
         'department_head' => [
             'organization.department.view', 'organization.department.member.view',
@@ -72,9 +87,19 @@ final class OrganizationManagementController extends Controller
 
     public function departments(Request $request): JsonResponse
     {
+        $tenantId = $this->tenantId();
         $this->authorizeAny($request->user(), ['organization.unit.view', 'organization.department.view', 'organization.employee.view']);
-        $items = OrganizationUnit::query()->where('tenant_id', $this->tenantId())
-            ->where('unit_type', 'department')->orderBy('catalogue_code')->orderBy('code')
+        $query = OrganizationUnit::query()->where('tenant_id', $tenantId)->where('unit_type', 'department');
+        if (!$this->authorization->hasPermission('organization.unit.view', $request->user(), $tenantId)
+            && !$this->authorization->hasPermission('organization.employee.view', $request->user(), $tenantId)
+            && !$this->authorization->hasPermission('organization.department.view', $request->user(), $tenantId)) {
+            $visible = $query->get()->filter(fn (OrganizationUnit $unit): bool =>
+                $this->hasScopedPermission($request->user(), (int) $unit->id, 'organization.department.view')
+                || $this->hasScopedPermission($request->user(), (int) $unit->id, 'organization.unit.view')
+            )->pluck('id')->all();
+            $query->whereIn('id', $visible);
+        }
+        $items = $query->orderBy('catalogue_code')->orderBy('code')
             ->paginate(min(max($request->integer('per_page', 50), 1), 100));
         return response()->json(['success' => true, 'data' => $items]);
     }
@@ -120,7 +145,7 @@ final class OrganizationManagementController extends Controller
     {
         $tenantId = $this->tenantId();
         $actor = $request->user();
-        abort_unless($this->authorization->hasPermission('organization.department.activate', $actor, $tenantId), 403, 'Department activation is not authorized.');
+        $this->authorizeDepartment($actor, $id, 'organization.department.activate');
         $data = $request->validate([
             'legal_entity_id' => ['required', 'integer'],
             'evidence_reference' => ['required', 'string', 'min:5', 'max:255'],
@@ -446,6 +471,96 @@ final class OrganizationManagementController extends Controller
         return response()->json(['success' => true, 'data' => ['id' => $memberId, 'status' => 'ended']]);
     }
 
+
+    private function scopeUnitIds(int $unitId, int $tenantId): array
+    {
+        $ids = [];
+        $currentId = $unitId;
+        $visited = [];
+        while ($currentId > 0 && !in_array($currentId, $visited, true)) {
+            $visited[] = $currentId;
+            $unit = OrganizationUnit::query()->where('tenant_id', $tenantId)->find($currentId);
+            if (!$unit) {
+                break;
+            }
+            $ids[] = (int) $unit->id;
+            $currentId = (int) ($unit->parent_id ?? 0);
+        }
+        return $ids;
+    }
+
+    private function hasScopedPermission(User $user, int $unitId, string $permission): bool
+    {
+        $tenantId = $this->tenantId();
+        $personId = Person::query()->where('user_id', $user->getAuthIdentifier())->value('id');
+        if (!$personId) {
+            return false;
+        }
+        $scopeIds = $this->scopeUnitIds($unitId, $tenantId);
+        if ($scopeIds === []) {
+            return false;
+        }
+        return OrganizationAssignment::query()->where('tenant_id', $tenantId)
+            ->whereIn('organization_unit_id', $scopeIds)->where('person_id', $personId)
+            ->whereIn('status', ['active', 'scheduled'])
+            ->whereDate('starts_on', '<=', now()->toDateString())
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
+            ->whereHas('unit', fn ($q) => $q->where('status', 'active'))
+            ->get()->contains(fn (OrganizationAssignment $assignment): bool => in_array($permission, $assignment->permission_slugs ?? [], true));
+    }
+
+    public function assignExecutiveScope(Request $request): JsonResponse
+    {
+        $tenantId = $this->tenantId();
+        $actor = $request->user();
+        abort_unless($this->authorization->hasPermission('organization.assignment.manage', $actor, $tenantId), 403, 'Only a tenant organization administrator may appoint executive scope.');
+        $data = $request->validate([
+            'person_id' => ['required', 'integer'],
+            'executive_role' => ['required', Rule::in(['ceo', 'coo'])],
+            'organization_unit_id' => ['required', 'integer'],
+            'starts_on' => ['required', 'date'],
+            'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+        $person = $this->requirePersonInTenant((int) $data['person_id'], $tenantId);
+        abort_unless($person->user_id, 422, 'An executive scope requires a linked user account.');
+        $hasRole = DB::table('user_has_roles')
+            ->join('roles', 'roles.id', '=', 'user_has_roles.role_id')
+            ->where('user_has_roles.user_id', $person->user_id)
+            ->where('roles.slug', $data['executive_role'])
+            ->where(function ($q) use ($tenantId): void {
+                $q->whereNull('roles.tenant_id')->orWhere('roles.tenant_id', $tenantId);
+            })->exists();
+        abort_unless($hasRole, 422, 'The person must already hold the matching CEO or COO role profile.');
+        $scopeUnit = OrganizationUnit::query()->where('tenant_id', $tenantId)
+            ->whereKey($data['organization_unit_id'])->whereIn('unit_type', ['company', 'division', 'branch'])
+            ->where('status', 'active')->firstOrFail();
+
+        $assignment = DB::transaction(function () use ($request, $data, $tenantId, $person, $scopeUnit): OrganizationAssignment {
+            $overlap = OrganizationAssignment::query()->where('tenant_id', $tenantId)
+                ->where('organization_unit_id', $scopeUnit->id)->where('person_id', $person->id)
+                ->where('assignment_type', 'executive_scope')->whereIn('status', ['active', 'scheduled'])
+                ->where(function ($q) use ($data): void {
+                    $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', $data['starts_on']);
+                })->whereDate('starts_on', '<=', $data['ends_on'] ?? '9999-12-31')->exists();
+            if ($overlap) {
+                throw new ConflictHttpException('An overlapping executive scope appointment already exists.');
+            }
+            $item = OrganizationAssignment::query()->create([
+                'tenant_id' => $tenantId, 'organization_unit_id' => $scopeUnit->id,
+                'person_id' => $person->id, 'assignment_type' => 'executive_scope',
+                'permission_slugs' => self::EXECUTIVE_SCOPE_PERMISSIONS[$data['executive_role']],
+                'starts_on' => $data['starts_on'], 'ends_on' => $data['ends_on'] ?? null,
+                'status' => $data['starts_on'] > now()->toDateString() ? 'scheduled' : 'active',
+                'lifecycle_reason' => $data['reason'], 'created_by' => $request->user()->getAuthIdentifier(),
+                'updated_by' => $request->user()->getAuthIdentifier(),
+            ]);
+            $this->audit($tenantId, $request->user(), 'executive_scope_assigned', $item->id, $data['reason'], null, $item->toArray(), $request->header('X-Request-ID'));
+            return $item;
+        });
+        return response()->json(['success' => true, 'data' => $assignment], 201);
+    }
+
     private function tenantId(): int
     {
         return (int) $this->tenantContext->requireTenant()->id;
@@ -471,13 +586,7 @@ final class OrganizationManagementController extends Controller
         if (!$personId) {
             abort(403, 'A linked Person identity is required for department-scoped authorization.');
         }
-        $allowed = OrganizationAssignment::query()->where('tenant_id', $tenantId)
-            ->where('organization_unit_id', $unitId)->where('person_id', $personId)
-            ->whereIn('status', ['active', 'scheduled'])->whereDate('starts_on', '<=', now()->toDateString())
-            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
-            ->whereHas('unit', fn ($q) => $q->where('status', 'active'))
-            ->get()->contains(fn (OrganizationAssignment $assignment): bool => in_array($permission, $assignment->permission_slugs ?? [], true));
-        abort_unless($allowed, 403, 'The requested department-scoped permission is not assigned.');
+        abort_unless($this->hasScopedPermission($user, $unitId, $permission), 403, 'The requested department-scoped permission is not assigned.');
     }
 
     private function isProjectManager(User $user, OrganizationProject $project): bool
