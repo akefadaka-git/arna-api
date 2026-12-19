@@ -281,6 +281,17 @@ final class PolicyV2RoleGrantContractTest extends TestCase
 
         self::assertIsString($service);
         self::assertStringContainsString('$isCommonEntry = $permissionCheck && in_array($permissionSlug, $commonEntryPermissions, true);', $service);
+        $commonStart = strpos($service, '$commonEntryPermissions = [');
+        $commonEnd = strpos($service, '];', $commonStart);
+        self::assertNotFalse($commonStart);
+        self::assertNotFalse($commonEnd);
+        $common = substr($service, $commonStart, $commonEnd - $commonStart);
+        foreach (['app.app.access', 'app.launcher.access', 'notifications.view', 'announcement.view', 'user.profile.view'] as $permission) {
+            self::assertStringContainsString("'{$permission}'", $common);
+        }
+        foreach (['app.portal.access', 'app.finance.access', 'app.arna.access', 'app.admin.access', 'app.calendar.access', 'app.governance.access'] as $permission) {
+            self::assertStringNotContainsString("'{$permission}'", $common, "{$permission} must remain application-scoped");
+        }
         self::assertStringContainsString("where('ura.application_id', \$platformApplicationId)", $service);
         self::assertStringContainsString('if ($isCommonEntry)', $service);
         self::assertStringContainsString("where('ura.mandate->authority', '!=', '')", $service);
