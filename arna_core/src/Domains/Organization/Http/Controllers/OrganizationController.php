@@ -55,7 +55,7 @@ final class OrganizationController extends Controller
             // Legal-entity references stay disabled until the authoritative domain contract is wired.
             'legal_entity_id' => ['prohibited'],
             'code' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
-            'unit_type' => ['required', Rule::in(OrganizationHierarchyPolicy::unitTypes())],
+            'unit_type' => ['required', Rule::in(['company', 'division', 'branch', 'team'])],
             'name_am' => ['nullable', 'string', 'max:180'],
             'name_en' => ['nullable', 'string', 'max:180'],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
@@ -97,7 +97,7 @@ final class OrganizationController extends Controller
             'parent_id' => ['sometimes', 'nullable', 'integer'],
             'legal_entity_id' => ['prohibited'],
             'code' => ['sometimes', 'required', 'string', 'max:64', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
-            'unit_type' => ['sometimes', 'required', Rule::in(OrganizationHierarchyPolicy::unitTypes())],
+            'unit_type' => ['sometimes', 'required', Rule::in(['company', 'division', 'branch', 'team'])],
             'name_am' => ['sometimes', 'nullable', 'string', 'max:180'],
             'name_en' => ['sometimes', 'nullable', 'string', 'max:180'],
             'status' => ['sometimes', Rule::in(['active', 'inactive'])],
