@@ -69,7 +69,7 @@ final class AccessControlManagementApiTest extends TestCase
     {
         $user = User::factory()->create(['is_active' => true]);
         $this->grant($user, 'app.admin.access');
-        $this->grant($user, 'platform.access.read');
+        $this->grant($user, 'platform.access.roles.read');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/admin/access/roles')

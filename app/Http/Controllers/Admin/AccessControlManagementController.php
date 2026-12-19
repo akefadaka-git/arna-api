@@ -14,7 +14,6 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment;
-use MaaleArna\Arna\Core\Authorization\Policies\AccessControlPolicy;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
 final class AccessControlManagementController extends Controller
