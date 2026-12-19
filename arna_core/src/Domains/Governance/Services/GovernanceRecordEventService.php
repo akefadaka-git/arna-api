@@ -11,16 +11,36 @@ use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceRecordEvent;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
- * Writes append-only Governance record events.
+ * Writes append-only Governance record events with tenant-scoped idempotency.
  *
  * Callers must hold a row lock on the authoritative parent record and invoke
- * this service inside that parent's database transaction. The unique
- * tenant/record/version key is the final concurrency guard. Existing records
- * may begin event capture at a non-zero version after this infrastructure is
- * introduced; subsequent events must advance from the latest captured version.
+ * this service inside that parent's database transaction. Each request must
+ * supply a stable idempotency key and SHA-256 fingerprint of its canonical
+ * operation inputs. Database unique keys remain the concurrency guard.
  */
 final class GovernanceRecordEventService
 {
+    public function findReplay(int $tenantId, string $idempotencyKey, string $requestFingerprint): ?GovernanceRecordEvent
+    {
+        $this->validateIdempotency($tenantId, $idempotencyKey, $requestFingerprint);
+
+        $event = GovernanceRecordEvent::query()
+            ->where('tenant_id', $tenantId)
+            ->where('idempotency_key', $idempotencyKey)
+            ->lockForUpdate()
+            ->first();
+
+        if ($event === null) {
+            return null;
+        }
+
+        if (!hash_equals((string) $event->idempotency_hash, $requestFingerprint)) {
+            throw new ConflictHttpException('The idempotency key was already used for a different Governance request.');
+        }
+
+        return $event;
+    }
+
     /**
      * @param array<string, mixed> $eventData
      */
@@ -32,6 +52,8 @@ final class GovernanceRecordEventService
         int $expectedVersion,
         string $eventType,
         int $actorId,
+        string $idempotencyKey,
+        string $requestFingerprint,
         array $eventData = [],
         ?string $requestId = null,
     ): GovernanceRecordEvent {
@@ -47,6 +69,15 @@ final class GovernanceRecordEventService
             throw new InvalidArgumentException('Governance record event metadata is invalid.');
         }
 
+        $replay = $this->findReplay($tenantId, $idempotencyKey, $requestFingerprint);
+        if ($replay !== null) {
+            if ($replay->record_type !== $recordType || (int) $replay->record_id !== $recordId) {
+                throw new ConflictHttpException('The idempotency key belongs to a different Governance record.');
+            }
+
+            return $replay;
+        }
+
         $latestVersion = DB::table('governance_record_events')
             ->where('tenant_id', $tenantId)
             ->where('record_type', $recordType)
@@ -59,7 +90,7 @@ final class GovernanceRecordEventService
             throw new ConflictHttpException('The Governance record event version is stale.');
         }
 
-        $id = DB::table('governance_record_events')->insertGetId([
+        DB::table('governance_record_events')->insertOrIgnore([
             'tenant_id' => $tenantId,
             'record_type' => $recordType,
             'record_id' => $recordId,
@@ -69,9 +100,34 @@ final class GovernanceRecordEventService
             'actor_id' => $actorId,
             'event_data' => $eventData === [] ? null : json_encode($eventData, JSON_THROW_ON_ERROR),
             'request_id' => $requestId,
+            'idempotency_key' => $idempotencyKey,
+            'idempotency_hash' => $requestFingerprint,
             'occurred_at' => now(),
         ]);
 
-        return GovernanceRecordEvent::query()->findOrFail($id);
+        $event = GovernanceRecordEvent::query()
+            ->where('tenant_id', $tenantId)
+            ->where('idempotency_key', $idempotencyKey)
+            ->first();
+
+        if ($event === null) {
+            throw new ConflictHttpException('The Governance record version was concurrently changed.');
+        }
+
+        if (!hash_equals((string) $event->idempotency_hash, $requestFingerprint)
+            || $event->record_type !== $recordType
+            || (int) $event->record_id !== $recordId) {
+            throw new ConflictHttpException('The idempotency key was concurrently used for a different Governance request.');
+        }
+
+        return $event;
+    }
+
+    private function validateIdempotency(int $tenantId, string $idempotencyKey, string $requestFingerprint): void
+    {
+        if ($tenantId < 1 || trim($idempotencyKey) === '' || mb_strlen($idempotencyKey) > 128
+            || !preg_match('/^[a-f0-9]{64}$/', $requestFingerprint)) {
+            throw new InvalidArgumentException('Governance record idempotency metadata is invalid.');
+        }
     }
 }
