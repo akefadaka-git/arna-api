@@ -13,7 +13,6 @@ use Illuminate\Support\Str;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Tests\TestCase;
 
-#[Group('isolated-mysql-concurrency')]
 final class AdminMonitoringExecutorTest extends TestCase
 {
     use RefreshDatabase;
@@ -156,6 +155,7 @@ final class AdminMonitoringExecutorTest extends TestCase
     }
 
 
+    #[Group('isolated-mysql-concurrency')]
     public function test_two_mysql_workers_skip_a_row_locked_by_the_other_worker(): void
     {
         if (DB::connection()->getDriverName() !== 'mysql') {
