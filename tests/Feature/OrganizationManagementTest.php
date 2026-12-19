@@ -173,6 +173,45 @@ final class OrganizationManagementTest extends TestCase
         ]);
     }
 
+
+    #[Test]
+    public function ceo_and_coo_authority_requires_an_effective_organization_scope_assignment(): void
+    {
+        [$tenant, $tenantAdmin] = $this->member(['organization.assignment.manage']);
+        $companyId = $this->company($tenant);
+        $departmentId = $this->createDepartment($tenant, $companyId, '07', 'active', null, 'D07');
+
+        $coo = User::factory()->create();
+        DB::table('tenant_memberships')->insert([
+            'user_id' => $coo->id, 'tenant_id' => $tenant->id, 'status' => 'active',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $cooRole = Role::query()->create([
+            'slug' => 'coo', 'name_en' => 'Chief Operating Officer',
+            'scope' => 'tenant', 'tenant_id' => $tenant->id,
+        ]);
+        DB::table('user_has_roles')->insert([
+            'user_id' => $coo->id, 'role_id' => $cooRole->id, 'assigned_at' => now(), 'assigned_by' => $tenantAdmin->id,
+        ]);
+        $cooPerson = $this->person($tenant, (int) $coo->id);
+        $departmentHeadCandidate = $this->person($tenant);
+
+        Sanctum::actingAs($tenantAdmin);
+        $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson('/api/organization/management/executive-scopes', [
+                'person_id' => $cooPerson->id, 'executive_role' => 'coo',
+                'organization_unit_id' => $companyId, 'starts_on' => now()->toDateString(),
+                'reason' => 'Board-approved COO appointment reference COO-2026-01',
+            ])->assertCreated()->assertJsonPath('data.assignment_type', 'executive_scope');
+
+        Sanctum::actingAs($coo);
+        $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson('/api/organization/management/departments/'.$departmentId.'/leadership', [
+                'person_id' => $departmentHeadCandidate->id, 'assignment_type' => 'department_head',
+                'starts_on' => now()->toDateString(), 'reason' => 'COO appoints department head under company scope',
+            ])->assertCreated();
+    }
+
     private function member(array $permissions): array
     {
         $tenant = Tenant::factory()->create(['is_active' => true]);
