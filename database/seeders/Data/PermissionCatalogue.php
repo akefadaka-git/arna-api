@@ -167,4 +167,6 @@ final class PermissionCatalogue
         ['slug' => 'project.risk.manage', 'name_am' => 'የፕሮጀክት ሥጋቶችን ማስተዳደር', 'name_en' => 'Manage Project Risks', 'category' => 'project', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'project.budget.view', 'name_am' => 'የፕሮጀክት በጀት ማየት', 'name_en' => 'View Project Budget Metadata', 'category' => 'project', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'project.cost.record', 'name_am' => 'የፕሮጀክት ወጪ መዝግቦ ማስገባት', 'name_en' => 'Record Project Cost Metadata', 'category' => 'project', 'scope' => 'tenant', 'is_system' => false],
-\n];\n}
+
+];
+}
