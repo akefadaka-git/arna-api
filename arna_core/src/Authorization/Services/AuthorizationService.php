@@ -243,7 +243,7 @@ final class AuthorizationService
             )
                 ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
                     $query->where('permissions.slug', $permissionSlug)
-                        ->where('is_active', true)
+                        ->where('permissions.is_active', true)
                         ->when(
                             $tenantId !== null,
                             function ($permissionQuery) use ($tenantId) {
@@ -267,8 +267,8 @@ final class AuthorizationService
                 )
                 ->when($applicationId !== null, function ($query) use ($applicationId) {
                     $query->where(function ($q) use ($applicationId) {
-                        $q->where('application_id', $applicationId)
-                            ->orWhereNull('application_id');
+                        $q->where('roles.application_id', $applicationId)
+                            ->orWhereNull('roles.application_id');
                     });
                 })
                 ->exists();
