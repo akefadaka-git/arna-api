@@ -621,13 +621,15 @@ final class OrganizationManagementController extends Controller
         ]);
         $person = $this->requirePersonInTenant((int) $data['person_id'], $tenantId);
         abort_unless($person->user_id, 422, 'An executive scope requires a linked user account.');
-        $hasRole = DB::table('user_has_roles')
-            ->join('roles', 'roles.id', '=', 'user_has_roles.role_id')
-            ->where('user_has_roles.user_id', $person->user_id)
+        $hasRole = DB::table('user_role_assignments as ura')
+            ->join('roles', 'roles.id', '=', 'ura.role_id')
+            ->where('ura.user_id', $person->user_id)
             ->where('roles.slug', $data['executive_role'])
-            ->where(function ($q) use ($tenantId): void {
-                $q->whereNull('roles.tenant_id')->orWhere('roles.tenant_id', $tenantId);
-            })->exists();
+            ->where('ura.scope_type', 'tenant')->where('ura.tenant_id', $tenantId)
+            ->where('ura.status', 'active')->whereNull('ura.revoked_at')
+            ->where(fn ($q) => $q->whereNull('ura.starts_at')->orWhere('ura.starts_at', '<=', now()))
+            ->where(fn ($q) => $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now()))
+            ->exists();
         abort_unless($hasRole, 422, 'The person must already hold the matching CEO or COO role profile.');
         $scopeUnit = OrganizationUnit::query()->where('tenant_id', $tenantId)
             ->whereKey($data['organization_unit_id'])->whereIn('unit_type', ['company', 'division', 'branch'])
