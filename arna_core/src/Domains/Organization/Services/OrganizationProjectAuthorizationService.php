@@ -90,10 +90,6 @@ final class OrganizationProjectAuthorizationService
             return true;
         }
 
-        if ((int) $project->manager_person_id === (int) $personId || (int) $project->coordinator_person_id === (int) $personId) {
-            return in_array($permission, ['project.view', 'project.team.view', 'project.task.view', 'project.milestone.view', 'project.document.view', 'project.risk.view', 'project.member.assign'], true);
-        }
-
         return OrganizationProjectMember::query()
             ->where('tenant_id', $project->tenant_id)
             ->where('project_id', $project->id)
