@@ -196,6 +196,7 @@ jobs:
             fi
             echo "::endgroup::"
           }
+          # Scope this decision to the current commit, not the accumulated PR diff.
           mapfile -t commit_files < <(git diff-tree --no-commit-id --name-only -r HEAD)
           targeted_cross_tenant_only=true
           for file in "${commit_files[@]}"; do
