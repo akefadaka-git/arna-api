@@ -206,9 +206,7 @@ final class OrganizationManagementTest extends TestCase
             'slug' => 'coo', 'name_en' => 'Chief Operating Officer',
             'scope' => 'tenant', 'tenant_id' => $tenant->id,
         ]);
-        DB::table('user_has_roles')->insert([
-            'user_id' => $coo->id, 'role_id' => $cooRole->id, 'assigned_at' => now(), 'assigned_by' => $tenantAdmin->id,
-        ]);
+        app(RoleAssignmentLifecycleService::class)->assign($coo, $cooRole, ['scope_type' => 'tenant', 'tenant_id' => $tenant->id, 'status' => 'active', 'starts_at' => now()->subMinute()], $tenantAdmin);
         $cooPerson = $this->person($tenant, (int) $coo->id);
         $departmentHeadCandidate = $this->person($tenant);
 
@@ -245,11 +243,9 @@ final class OrganizationManagementTest extends TestCase
                 ['slug' => $slug],
                 ['name_en' => $slug, 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'category' => 'organization'],
             );
-            $role->permissions()->attach($permission->id);
+            $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
         }
-        DB::table('user_has_roles')->insert([
-            'user_id' => $user->id, 'role_id' => $role->id, 'assigned_at' => now(), 'assigned_by' => $user->id,
-        ]);
+        app(RoleAssignmentLifecycleService::class)->assign($user, $role, ['scope_type' => 'tenant', 'tenant_id' => $tenant->id, 'status' => 'active', 'starts_at' => now()->subMinute()], $user);
         return [$tenant, $user];
     }
 
