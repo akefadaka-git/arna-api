@@ -7,15 +7,32 @@ on:
     paths:
       - app/Http/Controllers/Admin/AccessControlManagementController.php
       - app/Http/Controllers/ApplicationController.php
+      - app/Http/Controllers/WelcomeController.php
       - arna_core/src/Authorization/**
       - arna_core/src/Auth/Models/User.php
-      - arna_core/src/Authorization/Services/DataScopePolicyResolver.php
-      - database/migrations/*access_control*
+      - arna_core/src/Tenancy/Models/Tenant.php
+      - arna_core/src/Tenancy/Models/TenantMembership.php
+      - arna_core/src/Tenancy/Services/TenantMembershipService.php
+      - database/migrations/2026_12_17_000001_add_access_control_management_tables.php
+      - database/migrations/2026_12_17_000002_create_user_role_assignments_table.php
       - database/seeders/Data/PermissionCatalogue.php
+      - database/seeders/Data/RoleCatalogue.php
       - database/seeders/Data/RolePermissionGrants.php
+      - database/seeders/RolePermissionSeeder.php
+      - database/seeders/Support/UserAttacher.php
+      - database/seeders/Support/SeederRegistry.php
+      - database/seeders/Support/UserPivotCleaner.php
       - routes/api.php
       - tests/Feature/AccessControlManagementApiTest.php
       - tests/Feature/DataScopePolicyResolverTest.php
+      - tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
+      - tests/Feature/CentralNotificationsTest.php
+      - tests/Feature/OrganizationDomainTest.php
+      - tests/Feature/CalendarOrganizationActivityAdapterTest.php
+      - tests/Feature/ApplicationAccessRouteBoundaryTest.php
+      - tests/Unit/AuthorizationServiceTest.php
+      - docs/architecture/POLICY-V2-ROLE-ASSIGNMENT-EXTENSION.md
+      - docs/access-control/ADMIN-ACCESS-CONTROL-BACKEND-DESIGN.md
       - .github/workflows/access-control-exact-sha.yml
 
 permissions:
@@ -79,24 +96,43 @@ jobs:
           tools: composer:v2
           coverage: none
 
-      - name: PHP syntax lint
+      - name: PHP syntax lint and whitespace validation
         run: |
           set -euo pipefail
+          git diff --check
           php -l app/Http/Controllers/Admin/AccessControlManagementController.php
           php -l app/Http/Controllers/ApplicationController.php
+          php -l app/Http/Controllers/WelcomeController.php
           php -l arna_core/src/Auth/Models/User.php
-          php -l arna_core/src/Domains/People/Services/PersonIdentityService.php
+          php -l arna_core/src/Authorization/Models/Role.php
+          php -l arna_core/src/Authorization/Models/RoleHasPermission.php
+          php -l arna_core/src/Authorization/Models/UserHasPermission.php
+          php -l arna_core/src/Authorization/Models/UserHasRole.php
+          php -l arna_core/src/Authorization/Models/UserRoleAssignment.php
           php -l arna_core/src/Authorization/Policies/AccessControlPolicy.php
           php -l arna_core/src/Authorization/Services/AuthorizationService.php
-          php -l arna_core/src/Authorization/Models/UserRoleAssignment.php
-          php -l arna_core/src/Authorization/Models/UserHasRole.php
           php -l arna_core/src/Authorization/Services/DataScopePolicyResolver.php
+          php -l arna_core/src/Tenancy/Models/Tenant.php
+          php -l arna_core/src/Tenancy/Models/TenantMembership.php
+          php -l arna_core/src/Tenancy/Services/TenantMembershipService.php
           php -l database/migrations/2026_12_17_000001_add_access_control_management_tables.php
+          php -l database/migrations/2026_12_17_000002_create_user_role_assignments_table.php
+          php -l database/factories/MaaleArna/Arna/Core/Authorization/Models/RoleFactory.php
           php -l database/seeders/Data/PermissionCatalogue.php
+          php -l database/seeders/Data/RoleCatalogue.php
           php -l database/seeders/Data/RolePermissionGrants.php
-          php -l routes/api.php
+          php -l database/seeders/RolePermissionSeeder.php
+          php -l database/seeders/Support/UserAttacher.php
+          php -l database/seeders/Support/SeederRegistry.php
+          php -l database/seeders/Support/UserPivotCleaner.php
           php -l tests/Feature/AccessControlManagementApiTest.php
           php -l tests/Feature/DataScopePolicyResolverTest.php
+          php -l tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
+          php -l tests/Feature/CentralNotificationsTest.php
+          php -l tests/Feature/OrganizationDomainTest.php
+          php -l tests/Feature/CalendarOrganizationActivityAdapterTest.php
+          php -l tests/Feature/ApplicationAccessRouteBoundaryTest.php
+          php -l tests/Unit/AuthorizationServiceTest.php
 
       - name: Install locked dependencies
         run: |
@@ -114,20 +150,30 @@ jobs:
       - name: Verify migrated access-control schema
         run: php artisan migrate:status --no-ansi
 
-      - name: Run authorization service tests
-        run: vendor/bin/phpunit tests/Unit/AuthorizationServiceTest.php
-
-      - name: Run data-scope policy tests
-        run: vendor/bin/phpunit tests/Feature/DataScopePolicyResolverTest.php
-
-      - name: Run access-control API and Policy v2 contract tests
+      - name: Run focused authorization and integration regression suite
+        shell: bash
         run: |
-          vendor/bin/phpunit tests/Feature/AccessControlManagementApiTest.php
-          vendor/bin/phpunit tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
-          vendor/bin/phpunit tests/Unit/PolicyV2RoleGrantContractTest.php
+          set -euo pipefail
+          vendor/bin/phpunit --colors=never \
+            --log-junit="$RUNNER_TEMP/a3-1-authorization.xml" \
+            tests/Unit/AuthorizationServiceTest.php \
+            tests/Feature/DataScopePolicyResolverTest.php \
+            tests/Feature/AccessControlManagementApiTest.php \
+            tests/Feature/RolePermissionPolicyV2ReconciliationTest.php \
+            tests/Feature/CentralNotificationsTest.php \
+            tests/Feature/OrganizationDomainTest.php \
+            tests/Feature/CalendarOrganizationActivityAdapterTest.php \
+            tests/Feature/ApplicationAccessRouteBoundaryTest.php \
+            2>&1 | tee "$RUNNER_TEMP/a3-1-authorization.log"
 
-      - name: Run access-control API tests
-        run: vendor/bin/phpunit tests/Feature/AccessControlManagementApiTest.php
+      - name: Publish exact-SHA JUnit and console evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-a3-1-authorization-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/a3-1-authorization.xml
+            ${{ runner.temp }}/a3-1-authorization.log
+          if-no-files-found: error
 
-      - name: Run existing application access boundary tests
-        run: vendor/bin/phpunit tests/Feature/ApplicationAccessRouteBoundaryTest.php
+

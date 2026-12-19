@@ -13,6 +13,7 @@ use MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantMembershipService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -336,5 +337,141 @@ final class AuthorizationServiceTest extends TestCase
 
         $this->assertTrue($this->service->hasPermission('assignment.active.test', $this->user));
     }
+
+    #[Test]
+    public function explicit_deny_override_wins_over_a_direct_permission_grant(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'override.deny.test',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+            'is_system' => false,
+        ]);
+        $this->user->permissions()->attach($permission->id);
+        DB::table('user_permission_overrides')->insert([
+            'user_id' => $this->user->id,
+            'permission_id' => $permission->id,
+            'tenant_id' => null,
+            'effect' => 'deny',
+            'reason' => 'Deny precedence regression.',
+            'starts_at' => now()->subMinute(),
+            'expires_at' => null,
+            'revoked_at' => null,
+            'assigned_by' => null,
+            'revoked_by' => null,
+            'approval_reference' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->assertFalse($this->service->hasPermission('override.deny.test', $this->user));
+    }
+
+    #[Test]
+    public function allow_override_cannot_grant_a_system_critical_permission(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'override.system.allow.test',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+            'is_system' => true,
+        ]);
+        DB::table('user_permission_overrides')->insert([
+            'user_id' => $this->user->id,
+            'permission_id' => $permission->id,
+            'tenant_id' => null,
+            'effect' => 'allow',
+            'reason' => 'System permission allow guard regression.',
+            'starts_at' => now()->subMinute(),
+            'expires_at' => null,
+            'revoked_at' => null,
+            'assigned_by' => null,
+            'revoked_by' => null,
+            'approval_reference' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->assertFalse($this->service->hasPermission('override.system.allow.test', $this->user));
+    }
+
+    #[Test]
+    public function revoking_a_canonical_role_assignment_invalidates_cached_permissions(): void
+    {
+        $role = Role::create([
+            'slug' => 'revocable-role',
+            'name' => 'Revocable role',
+            'scope' => 'platform',
+            'is_active' => true,
+        ]);
+        $permission = Permission::factory()->create([
+            'slug' => 'assignment.revocation.test',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id);
+        $this->user->roles()->attach($role->id);
+
+        $this->assertTrue($this->service->hasPermission('assignment.revocation.test', $this->user));
+
+        $assignment = UserRoleAssignment::query()
+            ->where('user_id', $this->user->id)
+            ->where('role_id', $role->id)
+            ->firstOrFail();
+        $assignment->update(['status' => 'revoked', 'revoked_at' => now()]);
+
+        $this->assertFalse($this->service->hasPermission('assignment.revocation.test', $this->user));
+    }
+
+    #[Test]
+    public function detaching_a_direct_permission_invalidates_cached_permissions(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'direct.revocation.test',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $this->user->permissions()->attach($permission->id);
+        $this->assertTrue($this->service->hasPermission('direct.revocation.test', $this->user));
+
+        $this->user->permissions()->detach($permission->id);
+
+        $this->assertFalse($this->service->hasPermission('direct.revocation.test', $this->user));
+    }
+
+    #[Test]
+    public function suspending_tenant_membership_invalidates_tenant_permissions(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'tenant.membership.guard.test',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $this->user->permissions()->attach($permission->id);
+        $this->assertTrue($this->service->hasPermission(
+            'tenant.membership.guard.test',
+            $this->user,
+            $this->tenant->id,
+        ));
+
+        app(TenantMembershipService::class)->suspend(
+            $this->tenant->id,
+            $this->user->id,
+            $this->user,
+            'Authorization membership guard regression.',
+        );
+
+        $this->assertFalse($this->service->hasPermission(
+            'tenant.membership.guard.test',
+            $this->user,
+            $this->tenant->id,
+        ));
+    }
+
 
 }

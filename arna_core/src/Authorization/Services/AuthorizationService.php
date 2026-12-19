@@ -692,9 +692,9 @@ final class AuthorizationService
      * @return User|null
      */
     /**
-     * Apply effective assignment validity and scope to legacy role-derived grants.
-     * The compatibility branch permits old pivot-only records only when no
-     * first-class assignment record exists for that user/role pair.
+     * Apply effective assignment validity and scope to role-derived grants.
+     * A legacy user_has_roles pivot without an effective user_role_assignments
+     * record never grants authority.
      */
     private function applyRoleAssignmentScope(
         $query,
