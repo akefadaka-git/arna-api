@@ -113,6 +113,15 @@ final class RolePermissionGrants
             'dashboard.executive.view',
             'task.view', 'task.create', 'task.update',
         ],
+        'cfo' => [
+            ...self::COMMON_APP_ENTRY,
+            ...FinanceRolePermissionGrants::MAP['cfo'],
+            'dashboard.executive.view',
+            'task.view', 'task.create', 'task.update',
+        ],
+        // Employee is a baseline identity role. Department and project capabilities
+        // are added only through active, resource-scoped assignments.
+        'employee' => [...self::COMMON_APP_ENTRY],
         'hr_manager' => [
             ...self::COMMON_APP_ENTRY,
             'app.hr.access',
