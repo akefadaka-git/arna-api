@@ -78,6 +78,8 @@ final class GovernanceMembershipTest extends TestCase
 
         $this->createGovernancePermission('governance.body.view', 'View governance bodies');
         $this->createGovernancePermission('governance.body.manage', 'Manage governance bodies');
+        $this->createGovernancePermission('governance.member.view', 'View governance memberships');
+        $this->createGovernancePermission('governance.member.manage', 'Manage governance memberships');
 
         Sanctum::actingAs($this->user, ['*']);
     }
@@ -136,6 +138,20 @@ final class GovernanceMembershipTest extends TestCase
         $response->assertStatus(403);
 
         gc_collect_cycles();
+    }
+
+    public function test_body_view_alone_does_not_grant_membership_directory_access(): void
+    {
+        $this->user->permissions()->detach();
+        $bodyView = Permission::query()->where('slug', 'governance.body.view')->firstOrFail();
+        $this->user->permissions()->attach($bodyView->id, ['assigned_at' => now()]);
+
+        $body = $this->createGovernanceBody();
+        $response = $this->getJson(route('api.governance.memberships.index', [
+            'governanceBody' => $body->id,
+        ]));
+
+        $response->assertStatus(403);
     }
 
     public function test_index_returns_empty_list_when_body_has_no_memberships(): void
