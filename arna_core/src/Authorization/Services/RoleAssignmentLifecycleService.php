@@ -30,7 +30,7 @@ final class RoleAssignmentLifecycleService
             if ($role->slug === 'super_admin') {
                 abort_unless($scopeType === 'platform' && $tenantId === null && $applicationId === null, 422);
             } elseif ($role->slug === 'platform_admin') {
-                abort_unless($scopeType === 'application' && $applicationId !== null, 422);
+                abort_unless($scopeType === 'application' && ($status !== 'active' || $applicationId !== null), 422);
             } elseif ($role->slug === 'manager') {
                 abort_unless($scopeType === 'department', 422);
             } elseif (in_array($role->slug, ['finance_manager', 'cashier'], true)) {
@@ -60,7 +60,7 @@ final class RoleAssignmentLifecycleService
                 abort_unless($tenantId !== null, 422, 'Tenant assignments require a tenant.');
             }
             if ($scopeType === 'application') {
-                abort_unless($applicationId !== null, 422, 'Application assignments require an application.');
+                abort_unless($status !== 'active' || $applicationId !== null, 422, 'Active application assignments require an application.');
             }
             if ($scopeType === 'committee' && $status === 'active') {
                 $mandate = $attributes['mandate'] ?? null;

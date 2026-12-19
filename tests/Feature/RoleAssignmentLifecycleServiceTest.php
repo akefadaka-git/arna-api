@@ -55,6 +55,35 @@ final class RoleAssignmentLifecycleServiceTest extends TestCase
             ->where('user_id', $user->id)->where('role_id', $role->id)->count());
     }
 
+    public function test_suspended_platform_admin_can_be_assigned_before_application_scope_is_configured(): void
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::factory()->create([
+            'slug' => 'platform_admin',
+            'scope' => 'application',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+
+        $assignment = app(RoleAssignmentLifecycleService::class)->assign($user, $role, [
+            'scope_type' => 'application',
+            'tenant_id' => null,
+            'application_id' => null,
+            'status' => 'suspended',
+            'reason' => 'Application scope is not configured yet.',
+        ], $user);
+
+        $this->assertDatabaseHas('user_role_assignments', [
+            'id' => $assignment->id,
+            'user_id' => $user->id,
+            'role_id' => $role->id,
+            'scope_type' => 'application',
+            'application_id' => null,
+            'status' => 'suspended',
+        ]);
+    }
+
     public function test_revocation_updates_scope_record_and_canonical_pivot_together(): void
     {
         $user = User::factory()->create(['is_active' => true]);
