@@ -45,9 +45,22 @@ final class OrganizationProjectAuthorizationService
             return false;
         }
 
+        $scopeUnitIds = [];
+        $currentUnitId = (int) $project->owning_department_id;
+        $visited = [];
+        while ($currentUnitId > 0 && !in_array($currentUnitId, $visited, true)) {
+            $visited[] = $currentUnitId;
+            $unit = \MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationUnit::query()
+                ->where('tenant_id', $project->tenant_id)->find($currentUnitId);
+            if (!$unit) {
+                break;
+            }
+            $scopeUnitIds[] = (int) $unit->id;
+            $currentUnitId = (int) ($unit->parent_id ?? 0);
+        }
         $departmentAssignments = \MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationAssignment::query()
             ->where('tenant_id', $project->tenant_id)
-            ->where('organization_unit_id', $project->owning_department_id)
+            ->whereIn('organization_unit_id', $scopeUnitIds)
             ->where('person_id', $personId)
             ->whereIn('status', ['active', 'scheduled'])
             ->whereDate('starts_on', '<=', now()->toDateString())
