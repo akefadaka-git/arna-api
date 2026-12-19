@@ -243,6 +243,25 @@ final class GovernanceMembershipTest extends TestCase
         gc_collect_cycles();
     }
 
+    public function test_body_manage_alone_does_not_grant_membership_management(): void
+    {
+        $this->user->permissions()->detach();
+        $bodyManage = Permission::query()->where('slug', 'governance.body.manage')->firstOrFail();
+        $this->user->permissions()->attach($bodyManage->id, ['assigned_at' => now()]);
+
+        $body = $this->createGovernanceBody();
+        $position = $this->createGovernancePosition($body);
+        $response = $this->postJson(route('api.governance.memberships.store', [
+            'governanceBody' => $body->id,
+        ]), [
+            'governance_position_id' => $position->id,
+            'user_id' => $this->user->id,
+            'start_date' => '2026-09-18',
+        ]);
+
+        $response->assertStatus(403);
+    }
+
     public function test_store_forces_status_to_active(): void
     {
         gc_collect_cycles();
