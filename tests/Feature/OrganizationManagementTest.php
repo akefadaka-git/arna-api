@@ -113,7 +113,7 @@ final class OrganizationManagementTest extends TestCase
         $projectId = $this->withHeaders($headers)->postJson('/api/organization/management/projects', [
             'owning_department_id' => $departmentId, 'code' => 'P-001', 'title' => 'Digital Records Project',
             'manager_person_id' => $managerPerson->id, 'starts_on' => now()->toDateString(),
-            'reason' => 'Create first department project',
+            'budget_amount' => 2500, 'currency_code' => 'ETB', 'reason' => 'Create first department project',
         ])->assertCreated()->json('data.id');
 
         $this->withHeaders($headers)->postJson('/api/organization/management/projects/'.$projectId.'/members', [
@@ -126,9 +126,51 @@ final class OrganizationManagementTest extends TestCase
         DB::table('people')->where('id', $memberPerson->id)->update(['user_id' => $memberUser->id]);
         Sanctum::actingAs($memberUser);
         $this->withHeaders($headers)->getJson('/api/organization/management/projects/'.$projectId)
-            ->assertOk();
+            ->assertOk()->assertJsonMissingPath('data.budget_amount');
         $this->assertFalse(app(\MaaleArna\Arna\Core\Domains\Organization\Services\OrganizationProjectAuthorizationService::class)
             ->allows($memberUser, OrganizationProject::query()->findOrFail($projectId), 'project.task.create'));
+    }
+
+
+    #[Test]
+    public function employee_transfer_closes_source_and_opens_destination_atomically(): void
+    {
+        [$tenant, $user] = $this->member(['organization.employee.transfer']);
+        $parentId = $this->company($tenant);
+        $sourceId = $this->createDepartment($tenant, $parentId, '04', 'active', null, 'D04');
+        $destinationId = $this->createDepartment($tenant, $parentId, '07', 'active', null, 'D07');
+        $person = $this->person($tenant);
+        $source = OrganizationAssignment::query()->create([
+            'tenant_id' => $tenant->id, 'organization_unit_id' => $sourceId,
+            'person_id' => $person->id, 'assignment_type' => 'employee',
+            'starts_on' => now()->subMonth()->toDateString(), 'status' => 'active',
+            'lifecycle_reason' => 'Original department assignment',
+        ]);
+        Sanctum::actingAs($user);
+        $effective = now()->addDay()->toDateString();
+        $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->postJson('/api/organization/management/employee-transfers', [
+                'source_assignment_id' => $source->id,
+                'destination_department_id' => $destinationId,
+                'effective_on' => $effective,
+                'reason' => 'Approved transfer to operations department',
+            ])->assertCreated()->assertJsonPath('data.status', 'scheduled')
+            ->assertJsonPath('data.organization_unit_id', $destinationId);
+
+        $this->assertDatabaseHas('organization_assignments', [
+            'id' => $source->id, 'status' => 'active',
+            'ends_on' => now()->toDateString(),
+        ]);
+        $this->assertDatabaseHas('organization_assignments', [
+            'tenant_id' => $tenant->id, 'organization_unit_id' => $destinationId,
+            'person_id' => $person->id, 'starts_on' => $effective, 'status' => 'scheduled',
+        ]);
+        $this->assertDatabaseHas('organization_audit_events', [
+            'tenant_id' => $tenant->id, 'action' => 'employee_transferred_out',
+        ]);
+        $this->assertDatabaseHas('organization_audit_events', [
+            'tenant_id' => $tenant->id, 'action' => 'employee_transferred_in',
+        ]);
     }
 
     private function member(array $permissions): array
