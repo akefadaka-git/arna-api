@@ -72,7 +72,7 @@ final class OrganizationManagementController extends Controller
 
     public function departments(Request $request): JsonResponse
     {
-        $this->authorizeAny($request->user(), ['organization.unit.view', 'organization.department.view']);
+        $this->authorizeAny($request->user(), ['organization.unit.view', 'organization.department.view', 'organization.employee.view']);
         $items = OrganizationUnit::query()->where('tenant_id', $this->tenantId())
             ->where('unit_type', 'department')->orderBy('catalogue_code')->orderBy('code')
             ->paginate(min(max($request->integer('per_page', 50), 1), 100));
