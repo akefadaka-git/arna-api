@@ -64,92 +64,111 @@ final class RolePermissionGrants
     ];
 
     public const COMMON_APP_ENTRY = [
-        'app.app.access', 'app.launcher.access', 'app.portal.access', 'app.finance.access', 'app.arna.access',
+        // Every authenticated active user can enter Workspace and Launcher.
+        // These grants do not confer domain, feature, action or record authority.
+        'app.app.access', 'app.launcher.access',
         'notifications.view', 'announcement.view',
     ];
 
     public const MAP = [
-        'super_admin'     => ['*', ...self::COMMON_APP_ENTRY],
-        'platform_admin'  => [
+        'super_admin' => ['*', ...self::COMMON_APP_ENTRY],
+        'platform_admin' => [
             ...self::COMMON_APP_ENTRY,
-            'platform.access.read', 'platform.access.manage', 'platform.access.applications.manage',
+            'app.admin.access', 'app.calendar.access',
+            'platform.access.read', 'platform.access.applications.manage',
             'platform.access.permissions.read', 'platform.access.permissions.manage',
             'platform.access.roles.read', 'platform.access.roles.manage',
             'platform.access.assignments.read', 'platform.access.assignments.manage',
             'platform.access.overrides.manage', 'platform.access.audit.read',
             'scope:global', 'scope:tenant',
-            'app.admin.access', 'app.app.access', 'app.launcher.access', 'app.calendar.access',
-            // Platform administrators are the authorized owners of the corporate public-content lifecycle.
+            // Platform administrators own the corporate public-content lifecycle.
             'public-content.review',
         ],
-        'tenant_admin'    => [
+        'tenant_admin' => [
             ...self::COMMON_APP_ENTRY,
+            'app.portal.access', 'app.calendar.access', 'app.admin.access',
+            'app.hr.access', 'app.arna.access',
             'platform.access.read', 'platform.access.permissions.read',
             'platform.access.roles.read', 'platform.access.roles.manage',
             'platform.access.assignments.read', 'platform.access.assignments.manage',
             'platform.access.overrides.manage', 'platform.access.audit.read',
             'scope:tenant',
-            'app.portal.access', 'app.calendar.access', ...FinanceRolePermissionGrants::MAP['tenant_admin'], 'app.hr.access',
-            'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite',
-            'app.arna.access', 'app.app.access', 'app.launcher.access',
+            ...FinanceRolePermissionGrants::MAP['tenant_admin'],
+            'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage',
+            'file.tag.assign', 'file.favorite',
         ],
-        'manager'         => [
+        'manager' => [
             ...self::COMMON_APP_ENTRY,
+            'app.portal.access', 'app.calendar.access', 'app.hr.access',
             ...DocumentsRolePermissionGrants::MAP['manager'],
-            'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update',
+            'calendar.view', 'calendar.create', 'calendar.update',
             'task.view', 'task.create', 'task.update', 'task.assign',
             'user.profile.view',
-             'file.folder.view', 'file.tag.view', 'file.tag.assign', 'file.favorite', 'announcement.view',
-            ...FinanceRolePermissionGrants::MAP['manager'], 'app.portal.access',
+            'file.folder.view', 'file.tag.view', 'file.tag.assign', 'file.favorite',
+            ...FinanceRolePermissionGrants::MAP['manager'],
         ],
-        'finance_manager' => [...self::COMMON_APP_ENTRY, ...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.executive.view',
-            'task.view', 'task.create', 'task.update'],
-        'hr_manager'      => [
+        'finance_manager' => [
             ...self::COMMON_APP_ENTRY,
+            ...FinanceRolePermissionGrants::MAP['finance_manager'],
+            'dashboard.executive.view',
             'task.view', 'task.create', 'task.update',
+        ],
+        'hr_manager' => [
+            ...self::COMMON_APP_ENTRY,
             'app.hr.access',
+            'task.view', 'task.create', 'task.update',
             'user.profile.view',
         ],
-        'shareholder'     => [
+        'shareholder' => [
             ...self::COMMON_APP_ENTRY,
-            'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
-            'user.profile.view',
+            'app.portal.access', 'app.calendar.access',
+            'calendar.view', 'user.profile.view',
         ],
-        'board'           => [
+        'board' => [
             ...self::COMMON_APP_ENTRY,
+            'app.portal.access', 'app.calendar.access',
             ...DocumentsRolePermissionGrants::MAP['board'],
-            'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['board'],
+            'calendar.view',
+            ...FinanceRolePermissionGrants::MAP['board'],
             'user.profile.view',
         ],
-        'president'       => [
+        'president' => [
             ...self::COMMON_APP_ENTRY,
+            'app.portal.access', 'app.calendar.access', 'app.admin.access',
+            'app.hr.access', 'app.arna.access',
             ...DocumentsRolePermissionGrants::MAP['president'],
-            'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['president'],
+            'calendar.view', 'task.view', 'task.create', 'task.update',
+            ...FinanceRolePermissionGrants::MAP['president'],
             'user.profile.view',
-            'announcement.view', 'announcement.approve', 'announcement.publish',
+            'announcement.approve', 'announcement.publish',
             'dashboard.executive.view',
         ],
-        'secretary'       => [
+        'secretary' => [
             ...self::COMMON_APP_ENTRY,
+            'app.portal.access', 'app.calendar.access',
             ...DocumentsRolePermissionGrants::MAP['secretary'],
-            'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update',
+            'calendar.view', 'calendar.create', 'calendar.update',
             'task.view', 'task.create', 'task.update',
-            'app.portal.access', 'user.profile.view', 'announcement.view', 'announcement.manage',
-            'announcement.view',
+            'user.profile.view', 'announcement.manage',
         ],
-        'cashier'         => [...self::COMMON_APP_ENTRY, ...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
-        'ceo'             => [
+        'cashier' => [
             ...self::COMMON_APP_ENTRY,
+            ...FinanceRolePermissionGrants::MAP['cashier'],
+        ],
+        'ceo' => [
+            ...self::COMMON_APP_ENTRY,
+            'app.portal.access', 'app.calendar.access', 'app.admin.access',
+            'app.hr.access', 'app.arna.access',
             ...DocumentsRolePermissionGrants::MAP['ceo'],
-            'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
+            'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
             'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
-            ...FinanceRolePermissionGrants::MAP['ceo'], 'app.hr.access', 'app.admin.access',
+            ...FinanceRolePermissionGrants::MAP['ceo'],
             'user.profile.view', 'dashboard.executive.view',
         ],
-        'coo'             => [...self::COMMON_APP_ENTRY],
-        'auditor'          => [...self::COMMON_APP_ENTRY, 'audit.view'],
-        'committee'        => [...self::COMMON_APP_ENTRY],
+        // These roles receive only universal Workspace/Launcher entry by default.
+        // Additional platform access requires a separately approved assignment.
+        'coo' => [...self::COMMON_APP_ENTRY],
+        'auditor' => [...self::COMMON_APP_ENTRY, 'audit.view'],
+        'committee' => [...self::COMMON_APP_ENTRY],
     ];
 }
