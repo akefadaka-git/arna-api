@@ -92,7 +92,7 @@ final class OrganizationManagementController extends Controller
         $this->authorizeDepartment($actor, (int) $data['parent_id'], 'organization.department.create');
 
         $unit = DB::transaction(function () use ($tenantId, $actor, $data, $labels): OrganizationUnit {
-            OrganizationUnit::query()->where('tenant_id', $tenantId)->lockForUpdate()->first();
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
             $parent = OrganizationUnit::query()->where('tenant_id', $tenantId)->whereKey($data['parent_id'])->lockForUpdate()->first();
             if (!$parent || $parent->status !== 'active') {
                 throw new NotFoundHttpException('The active parent organization unit was not found in this tenant.');
@@ -128,7 +128,7 @@ final class OrganizationManagementController extends Controller
             'title_en' => ['nullable', 'string', 'max:160'],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
         ]);
-        $this->authorizeDepartment($request->user(), $id, 'organization.department.leadership.manage');
+        $requiredPermission = $data['assignment_type'] === 'department_coordinator'\n            ? 'organization.department.coordinator.assign'\n            : 'organization.department.leadership.manage';\n        $this->authorizeDepartment($request->user(), $id, $requiredPermission);
 
         $assignment = DB::transaction(function () use ($request, $data, $unit, $tenantId): OrganizationAssignment {
             $lockedUnit = OrganizationUnit::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($unit->id);
@@ -192,7 +192,7 @@ final class OrganizationManagementController extends Controller
             $this->requirePersonInTenant((int) $old->person_id, $tenantId);
             $before = $old->toArray();
             $old->ends_on = date('Y-m-d', strtotime($data['effective_on'].' -1 day'));
-            $old->status = 'ended';
+            $old->status = $data['effective_on'] > now()->toDateString() ? 'active' : 'ended';
             $old->lifecycle_reason = $data['reason'];
             $old->updated_by = $request->user()->getAuthIdentifier();
             $old->save();
@@ -200,7 +200,7 @@ final class OrganizationManagementController extends Controller
                 'tenant_id' => $tenantId, 'organization_unit_id' => $newDepartment->id,
                 'person_id' => $old->person_id, 'assignment_type' => 'employee',
                 'permission_slugs' => null, 'starts_on' => $data['effective_on'], 'ends_on' => null,
-                'status' => 'active', 'lifecycle_reason' => $data['reason'],
+                'status' => $data['effective_on'] > now()->toDateString() ? 'scheduled' : 'active', 'lifecycle_reason' => $data['reason'],
                 'created_by' => $request->user()->getAuthIdentifier(), 'updated_by' => $request->user()->getAuthIdentifier(),
             ]);
             $this->audit($tenantId, $request->user(), 'employee_transferred_out', $old->id, $data['reason'], $before, $old->fresh()->toArray(), $request->header('X-Request-ID'));
@@ -253,7 +253,7 @@ final class OrganizationManagementController extends Controller
         }
         $managerHasUnit = OrganizationAssignment::query()->where('tenant_id', $tenantId)
             ->where('organization_unit_id', $department->id)->where('person_id', $data['manager_person_id'])
-            ->whereIn('status', ['active', 'scheduled'])->exists();
+            ->where('status', 'active')->whereDate('starts_on', '<=', now()->toDateString())\n            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))->exists();
         if (!$managerHasUnit) {
             throw new ConflictHttpException('The project manager must have an active or scheduled assignment in the owning department.');
         }
