@@ -212,7 +212,7 @@ final class AccessControlManagementController extends Controller
         $hasPlatformAdmin = $roles->contains(static fn (Role $role): bool => $role->slug === 'platform_admin');
         if ($hasPlatformAdmin) {
             abort_if($applicationIds === [], 422, 'Platform administrator assignments require explicit application_ids.');
-            $activeApplicationIds = \\MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication::query()
+            $activeApplicationIds = \MaaleArna\Arna\Core\Authorization\Models\PlatformApplication::query()
                 ->whereIn('id', $applicationIds)
                 ->where('is_active', true)
                 ->pluck('id')
@@ -232,7 +232,7 @@ final class AccessControlManagementController extends Controller
         }
 
         $assignments = DB::transaction(function () use ($request, $target, $roles, $input, $tenantId, $applicationIds): array {
-            $service = app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\RoleAssignmentLifecycleService::class);
+            $service = app(\MaaleArna\Arna\Core\Authorization\Services\RoleAssignmentLifecycleService::class);
             $assignmentInput = $input;
             unset($assignmentInput['application_ids']);
             $created = [];
