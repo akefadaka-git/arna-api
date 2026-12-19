@@ -70,14 +70,27 @@ final class DataScopePolicyResolver
                 $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now());
             })
             ->where(function ($scope): void {
-                $scope->where(fn ($q) => $q->where('r.slug', 'super_admin')->where('ura.scope_type', 'platform'))
-                    ->orWhere(fn ($q) => $q->where('r.slug', 'platform_admin')->where('ura.scope_type', 'application')->whereNotNull('ura.application_id'))
-                    ->orWhere(fn ($q) => $q->where('r.slug', 'manager')->where('ura.scope_type', 'department')->whereNotNull('ura.department_id'))
-                    ->orWhere(fn ($q) => $q->whereIn('r.slug', ['finance_manager', 'cashier'])->where('ura.scope_type', 'financial_entity')->whereNotNull('ura.financial_entity_id'))
-                    ->orWhere(fn ($q) => $q->where('r.slug', 'hr_manager')->where('ura.scope_type', 'hr_unit')->whereNotNull('ura.hr_unit_id'))
-                    ->orWhere(fn ($q) => $q->where('r.slug', 'committee')->where('ura.scope_type', 'committee')->whereNotNull('ura.committee_id')->whereNotNull('ura.mandate'))
+                $scope->where(fn ($q) => $q->where('r.slug', 'super_admin')->where('ura.scope_type', 'platform')
+                        ->whereNull('ura.tenant_id')->whereNull('ura.application_id'))
+                    ->orWhere(fn ($q) => $q->where('r.slug', 'platform_admin')->where('ura.scope_type', 'application')
+                        ->whereNotNull('ura.application_id')->whereNull('ura.tenant_id'))
+                    ->orWhere(fn ($q) => $q->where('r.slug', 'manager')->where('ura.scope_type', 'department')
+                        ->whereNotNull('ura.department_id')->whereNotNull('ura.tenant_id'))
+                    ->orWhere(fn ($q) => $q->whereIn('r.slug', ['finance_manager', 'cashier'])->where('ura.scope_type', 'financial_entity')
+                        ->whereNotNull('ura.financial_entity_id')->whereNotNull('ura.tenant_id'))
+                    ->orWhere(fn ($q) => $q->where('r.slug', 'hr_manager')->where('ura.scope_type', 'hr_unit')
+                        ->whereNotNull('ura.hr_unit_id')->whereNotNull('ura.tenant_id'))
+                    ->orWhere(fn ($q) => $q->where('r.slug', 'committee')->where('ura.scope_type', 'committee')
+                        ->whereNotNull('ura.committee_id')->whereNotNull('ura.tenant_id')->whereNotNull('ura.mandate'))
                     ->orWhere(fn ($q) => $q->whereNotIn('r.slug', ['super_admin', 'platform_admin', 'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee'])
-                        ->whereColumn('ura.scope_type', 'r.scope'));
+                        ->whereColumn('ura.scope_type', 'r.scope')
+                        ->where(function ($validScope): void {
+                            $validScope->where(fn ($tenant) => $tenant->where('r.scope', 'tenant')->whereNotNull('ura.tenant_id'))
+                                ->orWhere(fn ($application) => $application->where('r.scope', 'application')
+                                    ->whereNotNull('ura.tenant_id')->whereNotNull('ura.application_id'))
+                                ->orWhere(fn ($platform) => $platform->where('r.scope', 'platform')
+                                    ->whereNull('ura.tenant_id')->whereNull('ura.application_id'));
+                        }));
             })
             ->where(function ($q): void {
                 $now = now()->toIso8601String();

@@ -64,7 +64,8 @@ final class UserHasRole extends Pivot
                 'platform_admin' => $role->application_id === null ? 'suspended' : 'active',
                 'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee' => 'suspended',
                 default => ($scopeType === 'tenant' && $tenantId === null)
-                    || ($scopeType === 'application' && $role->application_id === null)
+                    || ($scopeType === 'application' && ($role->application_id === null
+                        || ($role->slug !== 'platform_admin' && $tenantId === null)))
                     ? 'suspended'
                     : 'active',
             };
