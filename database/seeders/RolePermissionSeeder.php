@@ -29,6 +29,7 @@ final class RolePermissionSeeder extends Seeder
     public const POLICY_V2_REVOKED_GRANTS = [
         'platform_admin' => [
             'app.portal.access', 'app.finance.access', 'app.hr.access', 'app.arna.access',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
             'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
         ],
         'tenant_admin' => [
@@ -44,6 +45,8 @@ final class RolePermissionSeeder extends Seeder
         ],
         'cashier' => [
             'app.portal.access', 'app.calendar.access', 'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
             'finance.journal.post', 'finance.report.view', 'finance.account.manage', 'finance.period.manage',
             'finance.governance_settlement.approve',
             'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
@@ -54,10 +57,14 @@ final class RolePermissionSeeder extends Seeder
         ],
         'shareholder' => [
             'app.finance.access', 'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
+            'calendar.create', 'calendar.update', 'calendar.reserve',
             'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
         ],
         'board' => [
             'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
+            'calendar.create', 'calendar.update', 'calendar.reserve',
             'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
         ],
         'president' => [
@@ -77,14 +84,20 @@ final class RolePermissionSeeder extends Seeder
         'coo' => [
             'app.portal.access', 'app.finance.access', 'app.calendar.access',
             'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
+            'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
         ],
         'auditor' => [
             'app.portal.access', 'app.finance.access', 'app.calendar.access',
             'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
+            'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
         ],
         'committee' => [
             'app.portal.access', 'app.finance.access', 'app.calendar.access',
             'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
+            'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
         ],
     ];
 
