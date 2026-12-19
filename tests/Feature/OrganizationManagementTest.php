@@ -131,6 +131,12 @@ final class OrganizationManagementTest extends TestCase
             'starts_on' => now()->toDateString(), 'reason' => 'Assign project team member',
         ])->assertCreated();
 
+        $this->withHeaders($headers)->postJson('/api/organization/management/projects/'.$projectId.'/members', [
+            'person_id' => $this->person($tenant)->id, 'member_role' => 'observer',
+            'permission_slugs' => ['project.view', 'project.budget.view'],
+            'starts_on' => now()->toDateString(), 'reason' => 'Attempt to delegate unheld budget permission',
+        ])->assertForbidden();
+
         $memberUser = User::factory()->create();
         DB::table('people')->where('id', $memberPerson->id)->update(['user_id' => $memberUser->id]);
         Sanctum::actingAs($memberUser);
