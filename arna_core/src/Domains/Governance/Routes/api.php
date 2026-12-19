@@ -569,6 +569,12 @@ Route::name('api.governance.')->group(static function (): void {
     Route::post('/elections/{election}/candidates/{candidate}/eligibility-decision', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'decide'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidates.eligibility-decision');
 
+    // Form 04 — immutable final candidate-list committee decision.
+    Route::get('/elections/{election}/final-candidate-list-approval', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionFinalCandidateListApprovalController::class, 'show'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.committee.decide')->name('elections.final-candidate-list-approval.show');
+    Route::post('/elections/{election}/final-candidate-list-approval', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionFinalCandidateListApprovalController::class, 'store'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.committee.decide')->name('elections.final-candidate-list-approval.store');
+
     // A3.2 — authority-backed candidate objections and appeals.
     Route::get('/elections/my/candidate-cases', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'mine'])
         ->name('elections.my-candidate-cases.index');

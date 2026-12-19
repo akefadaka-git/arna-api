@@ -313,6 +313,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         include:
           - shard: unit
@@ -349,6 +350,18 @@ jobs:
             test_path: arna_core/src/Domains/Loan/Tests
             timeout_minutes: 45
           - shard: loan-4
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 45
+          - shard: loan-5
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 45
+          - shard: loan-6
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 45
+          - shard: loan-7
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 45
+          - shard: loan-8
             test_path: arna_core/src/Domains/Loan/Tests
             timeout_minutes: 45
           - shard: shareholder
@@ -537,14 +550,16 @@ jobs:
               test "$selected_count" -gt 0 || return 2
             elif [[ "$A4_SHARD" == loan-* ]]; then
               local loan_shard_number="${A4_SHARD##*-}"
-              [[ "$loan_shard_number" =~ ^[1-4]$ ]] || return 2
+              [[ "$loan_shard_number" =~ ^[1-8]$ ]] || return 2
               local loan_shard_index=$((loan_shard_number - 1))
               mapfile -d '' -t files < <(find "$A4_TEST_PATH" -type f -name '*Test.php' -print0 | sort -z)
               echo "loan_test_file_count=${#files[@]}"
               test "${#files[@]}" -gt 0 || return 2
+              # Eight deterministic shards balance the observed 623 Loan cases
+              # (53–92 cases per shard in the prior run) without changing test coverage.
               local selected_files=()
               for index in "${!files[@]}"; do
-                if (( index % 4 == loan_shard_index )); then
+                if (( index % 8 == loan_shard_index )); then
                   selected_files+=("${files[$index]}")
                 fi
               done

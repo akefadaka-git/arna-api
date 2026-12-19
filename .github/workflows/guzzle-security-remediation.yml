@@ -1,0 +1,118 @@
+name: ARNA Guzzle security remediation
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "composer.json"
+      - "composer.lock"
+      - ".github/workflows/guzzle-security-remediation.yml"
+  push:
+    branches:
+      - feat/form-04-final-candidate-list-approval
+    paths:
+      - "composer.json"
+      - "composer.lock"
+      - ".github/workflows/guzzle-security-remediation.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arna-guzzle-security-remediation-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  update-and-verify:
+    name: Update Guzzle lock and verify security plus PHPUnit
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    steps:
+      - name: Check out exact pushed commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Assert exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "checked_out_sha=$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Prepare Laravel environment
+        run: touch .env
+
+      - name: Validate Composer manifest before lock refresh
+        run: composer validate --no-check-publish --no-check-lock
+
+      - name: Resolve patched Guzzle within the existing 7.x major
+        shell: bash
+        run: |
+          set -euo pipefail
+          composer update guzzlehttp/guzzle --with-dependencies --prefer-dist --no-interaction --no-progress --no-scripts
+          composer show --locked guzzlehttp/guzzle
+          version="$(composer show --locked guzzlehttp/guzzle --format=json | php -r '$p=json_decode(stream_get_contents(STDIN), true); echo $p["versions"][0] ?? "";')"
+          test "$version" = "7.19.1"
+          echo "Patched Guzzle version: $version" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Enforce Composer security audit
+        run: composer audit --locked --format=plain
+
+      - name: Validate updated manifest and lock
+        run: composer validate --no-check-publish
+
+      - name: Generate Laravel package manifest
+        run: php artisan package:discover --ansi
+
+      - name: Run Form 04 API feature test
+        run: vendor/bin/phpunit --colors=never arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionFinalCandidateListApprovalTest.php
+
+      - name: Run complete PHPUnit suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --log-junit "$RUNNER_TEMP/phpunit-junit.xml"
+
+      - name: Commit generated Composer lock on feature-branch push
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- composer.lock; then
+            echo "composer.lock already matches the verified dependency resolution."
+          else
+            git add composer.lock
+            git commit -m "fix(deps): lock patched Guzzle 7.19.1"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
+
+      - name: Upload generated Composer lock and test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-guzzle-remediation-${{ github.sha }}
+          path: |
+            composer.lock
+            ${{ runner.temp }}/phpunit-junit.xml
+          if-no-files-found: warn
+          retention-days: 14
