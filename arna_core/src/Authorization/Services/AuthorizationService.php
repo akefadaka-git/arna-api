@@ -166,6 +166,16 @@ final class AuthorizationService
         }
 
         $tenantId      = $tenantId ?? arna_tenant_id();
+        if (!$user->is_active) {
+            return false;
+        }
+        if ($tenantId !== null && !DB::table('tenant_memberships')
+            ->where('user_id', $user->id)
+            ->where('tenant_id', $tenantId)
+            ->where('status', 'active')
+            ->exists()) {
+            return false;
+        }
         $applicationId = $applicationSlug
             ? $this->resolveApplicationId($applicationSlug)
             : $this->resolvePermissionApplicationId($permissionSlug);
@@ -197,6 +207,40 @@ final class AuthorizationService
             $tenantId,
             $applicationId
         ) {
+            // Explicit denies always win over role and direct grants.
+            // An allow override is honored only for non-system permissions.
+            if (Schema::hasTable('user_permission_overrides')) {
+                $activeOverrides = DB::table('user_permission_overrides')
+                    ->where('user_id', $user->id)
+                    ->where('permission_id', function ($permission) use ($permissionSlug): void {
+                        $permission->select('id')->from('permissions')
+                            ->where('slug', $permissionSlug)->where('is_active', true);
+                    })
+                    ->whereNull('revoked_at')
+                    ->where(function ($scope) use ($tenantId): void {
+                        if ($tenantId === null) {
+                            $scope->whereNull('tenant_id');
+                        } else {
+                            $scope->whereNull('tenant_id')->orWhere('tenant_id', $tenantId);
+                        }
+                    })
+                    ->where(function ($effective): void {
+                        $effective->whereNull('starts_at')->orWhere('starts_at', '<=', now());
+                    })
+                    ->where(function ($effective): void {
+                        $effective->whereNull('expires_at')->orWhere('expires_at', '>', now());
+                    });
+
+                if ((clone $activeOverrides)->where('effect', 'deny')->exists()) {
+                    return false;
+                }
+
+                $systemPermission = Permission::query()->where('slug', $permissionSlug)->value('is_system');
+                if (!$systemPermission && (clone $activeOverrides)->where('effect', 'allow')->exists()) {
+                    return true;
+                }
+            }
+
             // ------------------------------------------------------------
             // Path A — direct permissions.
             // A user may hold a permission without it being attached to
@@ -241,7 +285,7 @@ final class AuthorizationService
                 true,
                 $permissionSlug
             )
-                ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
+                ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId, $applicationId) {
                     $query->where('slug', $permissionSlug)
                         ->where('is_active', true)
                         ->when(
@@ -253,7 +297,12 @@ final class AuthorizationService
                                 });
                             },
                             fn ($permissionQuery) => $permissionQuery->whereNull('tenant_id')
-                        );
+                        )
+                        ->when($applicationId !== null, function ($permissionQuery) use ($applicationId): void {
+                            $permissionQuery->where(function ($q) use ($applicationId): void {
+                                $q->whereNull('application_id')->orWhere('application_id', $applicationId);
+                            });
+                        });
                 })
                 ->when(
                     $tenantId !== null,
@@ -311,6 +360,13 @@ final class AuthorizationService
         }
 
         $tenantId      = $tenantId ?? arna_tenant_id();
+        if (!$user->is_active || ($tenantId !== null && !DB::table('tenant_memberships')
+            ->where('user_id', $user->id)
+            ->where('tenant_id', $tenantId)
+            ->where('status', 'active')
+            ->exists())) {
+            return false;
+        }
         $applicationId = $applicationSlug
             ? $this->resolveApplicationId($applicationSlug)
             : null;
@@ -634,7 +690,7 @@ final class AuthorizationService
         ?string $permissionSlug
     ) {
         if (!Schema::hasTable('user_role_assignments')) {
-            return $query;
+            return $query->whereRaw('1 = 0');
         }
 
         $commonEntryPermissions = [
@@ -694,37 +750,47 @@ final class AuthorizationService
             ->when($tenantId !== null, fn ($q) => $q->where(function ($scope) use ($tenantId): void {
                 $scope->whereNull('ura.tenant_id')->orWhere('ura.tenant_id', $tenantId);
             }))
-            ->when($permissionCheck, function ($q) use ($applicationId, $isCommonEntry): void {
-                $q->where(function ($scope) use ($applicationId, $isCommonEntry): void {
-                    // Common application entry is intentionally shared by all
-                    // eligible roles. It does not grant page, action or data
-                    // authority. Every non-entry permission remains restricted
-                    // to the platform_admin's exact assigned application.
-                    $scope->where('assignment_role.slug', '!=', 'platform_admin');
-                    if ($isCommonEntry) {
-                        $scope->orWhere('assignment_role.slug', 'platform_admin');
-                    } else {
-                        $platformApplicationId = $applicationId ?? $this->resolveApplicationId('admin');
-                        if ($platformApplicationId !== null) {
-                            $scope->orWhere(function ($platformScope) use ($platformApplicationId): void {
-                                $platformScope->where('assignment_role.slug', 'platform_admin')
-                                    ->where('ura.application_id', $platformApplicationId);
+            ->when($permissionCheck && $isCommonEntry, function ($q): void {
+                // Common entry is intentionally independent of application
+                // authority; it grants discovery only, never page/action/data access.
+            })
+            ->when($permissionCheck && !$isCommonEntry, function ($q) use ($applicationId): void {
+                $q->where(function ($scope) use ($applicationId): void {
+                    $scope->where(function ($tenantRole) use ($applicationId): void {
+                        $tenantRole->where('assignment_role.slug', '!=', 'platform_admin')
+                            ->where(function ($appScope) use ($applicationId): void {
+                                $appScope->whereNull('ura.application_id');
+                                if ($applicationId !== null) {
+                                    $appScope->orWhere('ura.application_id', $applicationId);
+                                }
                             });
-                        }
+                    });
+                    if ($applicationId !== null) {
+                        $scope->orWhere(function ($platformScope) use ($applicationId): void {
+                            $platformScope->where('assignment_role.slug', 'platform_admin')
+                                ->where('ura.application_id', $applicationId);
+                        });
                     }
+                });
+            })
+            ->when(!$permissionCheck && $applicationId !== null, function ($q) use ($applicationId): void {
+                $q->where(function ($scope) use ($applicationId): void {
+                    $scope->where(function ($nonPlatform) use ($applicationId): void {
+                        $nonPlatform->where('assignment_role.slug', '!=', 'platform_admin')
+                            ->where(function ($appScope) use ($applicationId): void {
+                                $appScope->whereNull('ura.application_id')->orWhere('ura.application_id', $applicationId);
+                            });
+                    })->orWhere(function ($platform) use ($applicationId): void {
+                        $platform->where('assignment_role.slug', 'platform_admin')
+                            ->where('ura.application_id', $applicationId);
+                    });
                 });
             })
             ->select('ura.role_id');
 
-        return $query->where(function ($scope) use ($assignments, $user): void {
-            $scope->whereIn('roles.id', $assignments)
-                ->orWhereNotExists(function ($legacy) use ($user): void {
-                    $legacy->selectRaw('1')
-                        ->from('user_role_assignments as legacy_assignment')
-                        ->whereColumn('legacy_assignment.role_id', 'roles.id')
-                        ->where('legacy_assignment.user_id', $user->id);
-                });
-        });
+        // No pivot-only fallback: a legacy user_has_roles row without a
+        // valid canonical assignment can never grant a role or permission.
+        return $query->whereIn('roles.id', $assignments);
     }
 
     private function resolvePermissionApplicationId(string $permissionSlug): ?int
