@@ -38,7 +38,9 @@ A readiness flag controls whether a platform is advertised as an available launc
 | `platform_admin` | X | X | — | X | X | — | X | — | — |
 | `tenant_admin` | X | X | X | X | X | X | X | X | X |
 | `manager` | X | X | X | X | X | X | — | X | — |
-| `finance_manager` (CFO role) | X | X | — | — | — | X | — | — | — |
+| `cfo` (preferred CFO role) | X | X | — | — | — | X | — | — | — |
+| `finance_manager` (legacy CFO alias) | X | X | — | — | — | X | — | — | — |
+| `employee` | X | X | — | — | — | — | — | — | — |
 | `hr_manager` | X | X | — | — | — | — | — | X | — |
 | `shareholder` | X | X | X | X | X | — | — | — | — |
 | `board` | X | X | X | X | X | X | — | — | — |
@@ -50,7 +52,7 @@ A readiness flag controls whether a platform is advertised as an available launc
 | `auditor` | X | X | — | — | — | — | — | — | — |
 | `committee` | X | X | — | — | — | — | — | — | — |
 
-There is no generic `employee` or separate `cfo` role in the current role catalogue. Employee permissions are represented by explicit job roles (for example `manager`, `hr_manager`, and `secretary`); the existing CFO-equivalent role slug is `finance_manager`. Do not create aliases or silently map unknown role names to privileged roles.
+The canonical `cfo` role is now registered. Existing `finance_manager` assignments remain supported as a legacy-compatible alias with the same Finance grants during transition; new assignments should use `cfo`. The `employee` role is a baseline identity role only. Unknown role names must never map to privileged roles.
 
 **Unmapped-role default:** COO, Auditor and Committee receive Workspace and Launcher only until an Owner-approved application-entry row is adopted. No additional application entry is implied by the role name or by an unrelated feature permission. Committee Governance access, if approved, must be conditional on an active committee assignment, a valid mandate and explicit committee-specific permissions. Auditor access to audit records requires separately scoped audit permissions; it does not imply Administration or Finance application entry.
 
@@ -64,7 +66,7 @@ There is no generic `employee` or separate `cfo` role in the current role catalo
 | Board | Board-specific Governance read/oversight and explicitly assigned actions; Board-specific Finance entry and only separately granted finance permissions. No Administration/HR/AI entry. No generic tenant-wide file listing, viewing or downloading. Board deliberations and privileged records remain individually scoped. |
 | President | President/Board authority and operational permissions only where separately granted; cross-platform entry does not grant unrestricted Finance data or bypass approval/delegation rules. |
 | CEO | CEO operational and governance permissions with explicit approval/delegation limits; Finance data permissions remain independent from Finance entry. |
-| CFO / `finance_manager` | Finance operational feature set, subject to segregation of duties, approval limits, tenant scope and audit requirements; no implied Administration, HR or AI entry. |
+| CFO / `cfo` / legacy `finance_manager` | Finance operational feature set, including the retained journal create/post/reverse grants, subject to segregation of duties, approval limits, tenant and legal-entity scope, and audit requirements; no implied Administration, HR or AI entry. |
 | Cashier | Finance entry and narrowly scoped settlement execution only when a dedicated settlement API/UI enforces the same scope. No general ledger/report access, Governance meeting-detail access, mapping approval, payable approval or broad Finance administration. |
 | COO | Workspace and Launcher by default only; additional operational platforms and actions require explicit assignment and data scope. |
 | Auditor | Workspace and Launcher by default only; audit evidence is read-only and separately scoped. Administration entry is not implied by `audit.view`. |
@@ -138,3 +140,87 @@ There is no generic `employee` or separate `cfo` role in the current role catalo
 - [ ] Complete workflow logs, JUnit, skipped-test inventory and artifacts are inspected.
 
 **No production migration, seeding, merge to main or deployment is authorized by this document.**
+
+
+## 9. Expanded role and permission matrices (A3 extension)
+
+The following role definitions are added to the catalogue. A role is a reusable job/authority profile, not proof that the holder occupies a position. The API remains authoritative. New application-entry rows are deliberately narrow; domain grants remain subject to active assignments and scope.
+
+### 9.1 Application-entry matrix additions
+
+| Role | Workspace | Launcher | Portal | Calendar | Governance | Finance | Administration | HR | ARNA AI |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `cfo` | X | X | — | — | — | X | — | — | — |
+| `finance_manager` (legacy CFO alias) | X | X | — | — | — | X | — | — | — |
+| `employee` | X | X | — | — | — | — | — | — | — |
+
+The preferred CFO slug is `cfo`. Existing `finance_manager` assignments remain valid and retain the same Finance grants during a controlled transition; do not auto-duplicate user assignments or silently elevate either role. New CFO assignments should use `cfo`. The employee role is a baseline authenticated workforce role and grants no HR employee-record, Finance, Governance, project administration or department-management authority.
+
+### 9.2 Domain permission catalogue and role matrix
+
+Permission suffixes below are proposed stable permission families. They must be registered in the canonical API permission catalogue before use. Application entry is never a substitute for these permissions.
+
+| Domain | Permission family | Minimum scope requirement |
+|---|---|---|
+| Organization | `organization.unit.view/create/update/archive` | Tenant + legal entity + parent/child unit |
+| Organization assignments | `organization.assignment.view/create/update/revoke` | User + unit + role + effective period |
+| Department leadership | `department.member.view/manage`, `department.coordinator.assign` | One or more explicitly assigned departments |
+| Workforce | `people.employee.view/create/update/deactivate` | HR authority + department/tenant scope; sensitive fields separately gated |
+| Projects | `project.view/create/update/archive` | Tenant + legal entity + project membership |
+| Project delivery | `project.member.assign`, `project.task.assign`, `project.milestone.manage` | Named project and active assignment |
+| Project finance | `project.budget.view/manage`, `project.cost.view/record/approve` | Named project + Finance permission + budget ceiling |
+| Audit | `audit.engagement.view`, `audit.evidence.view`, `audit.finding.create/close` | Read-only by default; finding workflow separately assigned; no source-record mutation |
+| Delegation | `authority.delegate/create/revoke` | Delegator's own authority ceiling, permitted domain and validity period |
+
+| Role | Organization structure | Department operations | Project operations | HR records | Finance | Audit | Assignment condition |
+|---|---|---|---|---|---|---|---|
+| `super_admin` | System-level, audited | System-level | System-level | Break-glass only | Break-glass only | Audit trail | Explicit system permission; logged break-glass |
+| `tenant_admin` | Tenant-wide administration | Tenant-wide configuration | Tenant-wide configuration | No employee-record access by default | No ledger authority by default | Admin audit only | Active tenant assignment |
+| `ceo` | View organization; approve structure only when delegated | Executive oversight | Portfolio oversight; sponsor authority only when assigned | Workforce aggregates only if separately granted | App entry only; data/actions separate | No audit editing | Tenant + approved delegation |
+| `coo` | View structure; manage operational units only when assigned | Department performance and operational tasks in assigned units | Portfolio coordination; project sponsor only when assigned | No HR private-record access | No ledger or journal authority | No audit editing | Active COO assignment + explicit unit scope |
+| `department_head` | View own unit and descendants | Manage own department's operational work and team assignments | Participate in projects only through project membership | No HR private records unless separately granted | No Finance authority | No audit editing | Active appointment to one or more departments |
+| `department_coordinator` | View assigned unit | Coordinate schedules, tasks, reports and documents; cannot appoint/remove department head | No project authority unless separately assigned | No private HR files | No Finance authority | No audit editing | Active department coordinator assignment |
+| `project_manager` | No organization hierarchy administration | No department administration | Manage named project plan, tasks, milestones and project team | No HR private records | Project budget/cost only with separate Finance grants and limits | No audit editing | Active project manager assignment |
+| `project_coordinator` | No organization hierarchy administration | No department administration | Coordinate tasks, schedules, status and documents on named project; no budget approval | No HR private records | No project financial approval | No audit editing | Active project coordinator assignment |
+| `employee` | No structural administration | View own department's published information only | View and update assigned tasks; project data only when member | Own profile/self-service only | No Finance access | No audit access | Active employment + explicit unit/project membership |
+| `hr_manager` | View organization units for HR administration | HR staffing and employee lifecycle | No project control by default | HR records within assigned tenant/entities; sensitive fields segmented | No Finance authority | No audit editing | Active HR application assignment |
+| `cfo` / legacy `finance_manager` | No organization administration | No department management | Project budget/cost only with explicit project scope | No HR records | Existing Finance grants retained, including journal create/post/reverse; approval limits and audit controls remain mandatory | No audit editing | Active Finance assignment + legal-entity scope |
+| `auditor` | Read-only evidence as authorized | Read-only evidence as authorized | Read-only evidence as authorized | No unrestricted employee files | Read-only Finance evidence only with explicit grants | Read-only by default; findings separately granted | Active audit engagement + scope + period |
+| `committee` | No structure administration | No department management | No project control | No HR records | No Finance authority | No audit authority | Active committee appointment and valid mandate |
+| `cashier` | No structure administration | No department management | No project authority | No HR records | Settlement execution only; no journal, ledger or approval inferred | No audit editing | Active cashier assignment + transaction-level limits |
+
+### 9.3 Finance authority and separation of duties
+
+The Owner has confirmed that the CFO role retains the current `finance_manager` permission set, including journal creation, posting and reversal. This is a retained authority decision, not permission to bypass controls. Enforce: (a) journal preparer/poster/reverser identity and timestamps; (b) immutable posted journals and linked reversal entries; (c) approval thresholds and delegated limits; (d) no self-approval where a workflow requires an independent approver; (e) separate settlement mapping configuration, settlement approval and cashier execution; and (f) complete audit evidence. If the CFO is also the maker, the workflow must route required independent approval to another authorized person.
+
+### 9.4 Role composition and precedence
+
+A user may hold multiple concurrent scoped assignments (for example employee + department coordinator + project coordinator). Effective permissions are the union of active grants only within each grant's own resource scope, subject to explicit deny, tenant isolation, expiry and delegation ceilings. One assignment must never widen another assignment's scope. Unknown roles, missing assignments, expired mandates and ambiguous resource ownership fail closed.
+
+Do not create global roles for every department title or project duty. Reuse role profiles and bind them to specific resources through assignment records.
+
+## 10. Organization, department, coordinator and project management model
+
+### 10.1 Organization structure
+
+Reuse the existing Organization domain hierarchy: `company → division → branch → department → team`. Each unit has a stable ID, tenant and legal-entity binding, parent, type, code, name (Amharic and English), status, effective dates and audit history. Department codes are identifiers, not permissions or approval authority. Units can be activated only after formal establishment and approval; do not create assumed departments as live operational units.
+
+### 10.2 Positions and assignments
+
+Separate a person's employment record, organizational position, role profile and assignment. An assignment must record: subject user, role slug, resource type and ID, tenant/legal entity, start/end dates, status, appointing authority, delegation ceiling, mandate/appointment reference, and revocation reason. Enforce one active primary department where company policy requires it, while allowing additional non-primary/project assignments. Transfers close prior effective assignments and preserve history; they must not rewrite historical approvals or document ownership.
+
+### 10.3 Coordinators
+
+A department coordinator is an assignment to a specific department, not a tenant-wide role. A project coordinator is an assignment to a specific project. Coordinators can coordinate schedules, tasks, updates, meeting logistics and approved documents in that resource. They cannot appoint staff, approve budgets, authorize payments, post journals, change organization structure or grant permissions unless separately delegated.
+
+### 10.4 Project lifecycle
+
+A project should carry a unique code, title, purpose, sponsor, owning department, project manager, coordinator, members, start/end dates, status, milestones, deliverables, risks, documents and optional budget/cost centre. Project access is membership/assignment-based. Project finance is a distinct permission set and must be checked against Finance legal-entity scope and approved budget ceilings. Project completion/closure is audited and does not erase historical access or evidence.
+
+### 10.5 Administration workflow
+
+Tenant Admin or a separately authorized Organization administrator proposes a unit/project; authorized approver approves activation; an authorized appointing officer creates time-bounded assignments; the assignee accepts where policy requires; the system invalidates permission caches; every change is recorded in an immutable audit trail. Revocation, transfer, suspension and expiry take effect immediately for new requests.
+
+### 10.6 Implementation status
+
+The API currently has an Organization hierarchy policy for company, division, branch, department and team. The existence of that policy does not prove that the complete administration UI, coordinator assignment lifecycle, project domain, project budgets or scoped authorization are implemented. These are explicit A3 follow-on deliverables. Do not grant the proposed permission families until API policies, routes, App routes, tests and paired exact-SHA evidence exist.
