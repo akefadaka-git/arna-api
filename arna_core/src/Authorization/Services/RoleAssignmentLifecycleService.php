@@ -214,29 +214,29 @@ final class RoleAssignmentLifecycleService
         }
 
         $dimensions = [
-            'department_id' => ['organization_units', [], null],
-            'financial_entity_id' => ['legal_entities', [], null],
-            'financial_account_id' => ['ledger_accounts', ['legal_entity_id' => $attributes['financial_entity_id'] ?? null], 'financial_entity_id'],
-            'financial_period_id' => ['accounting_periods', ['legal_entity_id' => $attributes['financial_entity_id'] ?? null], 'financial_entity_id'],
-            'hr_unit_id' => ['organization_units', [], null],
-            'governance_body_id' => ['governance_bodies', [], null],
-            'position_id' => ['governance_positions', ['governance_body_id' => $attributes['governance_body_id'] ?? null], 'governance_body_id'],
-            'committee_id' => ['governance_bodies', [], null],
+            'department_id' => ['organization_units', [], []],
+            'financial_entity_id' => ['legal_entities', [], []],
+            'financial_account_id' => ['ledger_accounts', [], ['financial_entity_id' => 'legal_entity_id']],
+            'financial_period_id' => ['accounting_periods', [], ['financial_entity_id' => 'legal_entity_id']],
+            'hr_unit_id' => ['organization_units', [], []],
+            'governance_body_id' => ['governance_bodies', [], []],
+            'position_id' => ['governance_positions', [], ['governance_body_id' => 'governance_body_id']],
+            'committee_id' => ['governance_bodies', [], []],
         ];
 
-        foreach ($dimensions as $column => [$table, $related, $requiredParent]) {
+        foreach ($dimensions as $column => [$table, $related, $parentColumns]) {
             $value = $attributes[$column] ?? null;
             if ($value === null || $value === '') continue;
             abort_unless($tenantId !== null && Schema::hasTable($table)
                 && Schema::hasColumn($table, 'tenant_id'), 422,
                 "The {$column} scope cannot be validated against a tenant-owned record.");
 
-            if ($requiredParent !== null) {
-                $parentId = $attributes[$requiredParent] ?? null;
+            foreach ($parentColumns as $parentAttribute => $parentColumn) {
+                $parentId = $attributes[$parentAttribute] ?? null;
                 abort_unless($parentId !== null && $parentId !== ''
-                    && Schema::hasColumn($table, $requiredParent), 422,
-                    "The {$column} scope requires {$requiredParent}.");
-                $related[$requiredParent] = $parentId;
+                    && Schema::hasColumn($table, $parentColumn), 422,
+                    "The {$column} scope requires {$parentAttribute}.");
+                $related[$parentColumn] = $parentId;
             }
 
             $query = DB::table($table)->where('id', $value)->where('tenant_id', $tenantId);
