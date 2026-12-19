@@ -88,15 +88,17 @@ final class OrganizationManagementController extends Controller
     public function departments(Request $request): JsonResponse
     {
         $tenantId = $this->tenantId();
-        $this->authorizeAny($request->user(), ['organization.unit.view', 'organization.department.view', 'organization.employee.view']);
+        $user = $request->user();
+        $globalView = $this->authorization->hasPermission('organization.unit.view', $user, $tenantId)
+            || $this->authorization->hasPermission('organization.employee.view', $user, $tenantId)
+            || $this->authorization->hasPermission('organization.department.view', $user, $tenantId);
         $query = OrganizationUnit::query()->where('tenant_id', $tenantId)->where('unit_type', 'department');
-        if (!$this->authorization->hasPermission('organization.unit.view', $request->user(), $tenantId)
-            && !$this->authorization->hasPermission('organization.employee.view', $request->user(), $tenantId)
-            && !$this->authorization->hasPermission('organization.department.view', $request->user(), $tenantId)) {
+        if (!$globalView) {
             $visible = $query->get()->filter(fn (OrganizationUnit $unit): bool =>
-                $this->hasScopedPermission($request->user(), (int) $unit->id, 'organization.department.view')
-                || $this->hasScopedPermission($request->user(), (int) $unit->id, 'organization.unit.view')
+                $this->hasScopedPermission($user, (int) $unit->id, 'organization.department.view')
+                || $this->hasScopedPermission($user, (int) $unit->id, 'organization.unit.view')
             )->pluck('id')->all();
+            abort_unless($visible !== [], 403, 'Department view is not authorized.');
             $query->whereIn('id', $visible);
         }
         $items = $query->orderBy('catalogue_code')->orderBy('code')
