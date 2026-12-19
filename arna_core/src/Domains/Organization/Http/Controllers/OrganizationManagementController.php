@@ -305,17 +305,19 @@ final class OrganizationManagementController extends Controller
                     $q->whereRaw('1 = 0');
                     return;
                 }
+                $scopedDepartmentIds = OrganizationUnit::query()->where('tenant_id', $tenantId)
+                    ->where('unit_type', 'department')->where('status', 'active')->get()
+                    ->filter(fn (OrganizationUnit $department): bool =>
+                        $this->hasScopedPermission($request->user(), (int) $department->id, 'organization.project.view')
+                        || $this->hasScopedPermission($request->user(), (int) $department->id, 'organization.project.manage')
+                    )->pluck('id')->all();
                 $q->whereHas('members', fn ($m) => $m->where('person_id', $personId)
                         ->whereIn('status', ['active', 'scheduled'])
                         ->whereDate('starts_on', '<=', now()->toDateString())
                         ->where(fn ($x) => $x->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
                         ->whereJsonContains('permission_slugs', 'project.view'))
                     ->orWhere('manager_person_id', $personId)->orWhere('coordinator_person_id', $personId)
-                    ->orWhereHas('department.assignments', fn ($a) => $a->where('person_id', $personId)
-                        ->whereIn('status', ['active', 'scheduled'])
-                        ->whereDate('starts_on', '<=', now()->toDateString())
-                        ->where(fn ($x) => $x->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
-                        ->whereJsonContains('permission_slugs', 'organization.project.view'));
+                    ->orWhereIn('owning_department_id', $scopedDepartmentIds);
             })
             ->orderByDesc('created_at')->paginate(min(max($request->integer('per_page', 25), 1), 100));
         $items->getCollection()->each(function (OrganizationProject $project) use ($request): void {
