@@ -29,7 +29,7 @@ final class AccessControlManagementApiTest extends TestCase
             'api.admin.access.roles.permissions.update' => 'platform.access.manage',
             'api.admin.access.users.access' => 'platform.access.read',
             'api.admin.access.users.roles.assign' => 'platform.access.manage',
-            'api.admin.access.users.roles.revoke' => 'platform.access.manage',
+            'api.admin.access.users.assignments.revoke' => 'platform.access.manage',
             'api.admin.access.users.overrides.store' => 'platform.access.manage',
             'api.admin.access.overrides.revoke' => 'platform.access.manage',
             'api.admin.access.audit.index' => 'platform.access.read',
@@ -75,6 +75,63 @@ final class AccessControlManagementApiTest extends TestCase
             ->getJson('/api/admin/access/roles')
             ->assertOk()
             ->assertJsonPath('success', true);
+    }
+
+    public function test_non_superadmin_cannot_delegate_platform_administrator_roles(): void
+    {
+        $actor = User::factory()->create(['is_active' => true]);
+        $target = User::factory()->create(['is_active' => true]);
+        $this->grant($actor, 'app.admin.access');
+        $this->grant($actor, 'platform.access.manage');
+        $role = \MaaleArna\Arna\Core\Authorization\Models\Role::query()->create([
+            'slug' => 'platform_admin',
+            'name_en' => 'Platform Administrator',
+            'scope' => 'platform',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($actor, 'sanctum')
+            ->putJson('/api/admin/access/users/' . $target->id . '/roles', [
+                'role_ids' => [$role->id],
+                'reason' => 'Delegation ceiling regression.',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('user_role_assignments', [
+            'user_id' => $target->id,
+            'role_id' => $role->id,
+        ]);
+    }
+
+    public function test_last_active_superadmin_assignment_cannot_be_revoked(): void
+    {
+        $actor = User::factory()->create(['is_active' => true]);
+        $this->grant($actor, 'app.admin.access');
+        $this->grant($actor, 'platform.access.manage');
+        $role = \MaaleArna\Arna\Core\Authorization\Models\Role::query()->create([
+            'slug' => 'super_admin',
+            'name_en' => 'Super Administrator',
+            'scope' => 'platform',
+            'is_active' => true,
+        ]);
+        $actor->roles()->attach($role->id, [
+            'assigned_at' => now(),
+            'assigned_by' => $actor->id,
+        ]);
+        $assignment = \MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment::query()
+            ->where('user_id', $actor->id)->where('role_id', $role->id)->firstOrFail();
+
+        $this->actingAs($actor, 'sanctum')
+            ->deleteJson('/api/admin/access/users/' . $actor->id . '/assignments/' . $assignment->id, [
+                'reason' => 'Last administrator protection regression.',
+            ])
+            ->assertStatus(409);
+
+        $this->assertDatabaseHas('user_role_assignments', [
+            'id' => $assignment->id,
+            'status' => 'active',
+            'revoked_at' => null,
+        ]);
     }
 
     private function grant(User $user, string $slug): void

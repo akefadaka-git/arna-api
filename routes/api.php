@@ -1218,9 +1218,9 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->whereNumber('userId')->middleware('auth.permission:platform.access.read')->name('users.access');
         Route::put('/users/{userId}/roles', [$controller, 'assignRoles'])
             ->whereNumber('userId')->middleware('auth.permission:platform.access.manage')->name('users.roles.assign');
-        Route::delete('/users/{userId}/roles/{roleId}', [$controller, 'revokeRoleAssignment'])
-            ->whereNumber('userId')->whereNumber('roleId')
-            ->middleware('auth.permission:platform.access.manage')->name('users.roles.revoke');
+        Route::delete('/users/{userId}/assignments/{assignmentId}', [$controller, 'revokeRoleAssignment'])
+            ->whereNumber('userId')->whereNumber('assignmentId')
+            ->middleware('auth.permission:platform.access.manage')->name('users.assignments.revoke');
         Route::post('/users/{userId}/overrides', [$controller, 'createOverride'])
             ->whereNumber('userId')->middleware('auth.permission:platform.access.manage')->name('users.overrides.store');
         Route::delete('/overrides/{overrideId}', [$controller, 'revokeOverride'])
