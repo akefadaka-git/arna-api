@@ -6,34 +6,67 @@ on:
       - a3/integrated-role-assignment-lifecycle-20261219
     paths:
       - app/Http/Controllers/Admin/AccessControlManagementController.php
+      - app/Http/Controllers/ApplicationController.php
+      - app/Http/Controllers/WelcomeController.php
       - arna_core/src/Auth/Models/User.php
       - arna_core/src/Authorization/**
-      - database/migrations/**
-      - database/seeders/Support/UserAttacher.php
-      - database/seeders/Data/PermissionCatalogue.php
-      - database/seeders/Data/RolePermissionGrants.php
+      - arna_core/src/Domains/Finance/Database/Seeders/**
+      - arna_core/src/Domains/Shareholder/Database/Seeders/**
       - database/factories/MaaleArna/Arna/Core/Authorization/Models/RoleFactory.php
+      - database/migrations/**
+      - database/seeders/**
       - routes/api.php
       - tests/Feature/AccessControlManagementApiTest.php
-      - tests/Feature/EffectivePermissionResolverTest.php
+      - tests/Feature/CentralNotificationsTest.php
       - tests/Feature/DataScopePolicyResolverTest.php
+      - tests/Feature/EffectivePermissionResolverTest.php
       - tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
       - tests/Feature/RoleAssignmentLifecycleServiceTest.php
       - tests/Feature/RoleAssignmentPolicyContractTest.php
+      - tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
+      - tests/Unit/AuthorizationServiceTest.php
+      - tests/Unit/PolicyV2RoleGrantContractTest.php
+      - .github/workflows/a3-role-assignment-lifecycle-integration.yml
+  pull_request:
+    branches:
+      - a5/governance-mysql-regression-remediation-20261216
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - app/Http/Controllers/Admin/AccessControlManagementController.php
+      - app/Http/Controllers/ApplicationController.php
+      - app/Http/Controllers/WelcomeController.php
+      - arna_core/src/Auth/Models/User.php
+      - arna_core/src/Authorization/**
+      - arna_core/src/Domains/Finance/Database/Seeders/**
+      - arna_core/src/Domains/Shareholder/Database/Seeders/**
+      - database/factories/MaaleArna/Arna/Core/Authorization/Models/RoleFactory.php
+      - database/migrations/**
+      - database/seeders/**
+      - routes/api.php
+      - tests/Feature/AccessControlManagementApiTest.php
+      - tests/Feature/CentralNotificationsTest.php
+      - tests/Feature/DataScopePolicyResolverTest.php
+      - tests/Feature/EffectivePermissionResolverTest.php
+      - tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
+      - tests/Feature/RoleAssignmentLifecycleServiceTest.php
+      - tests/Feature/RoleAssignmentPolicyContractTest.php
+      - tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
+      - tests/Unit/AuthorizationServiceTest.php
+      - tests/Unit/PolicyV2RoleGrantContractTest.php
       - .github/workflows/a3-role-assignment-lifecycle-integration.yml
 
 permissions:
   contents: read
 
 concurrency:
-  group: a3-integrated-role-assignment-${{ github.ref }}
+  group: a3-integrated-role-assignment-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
   exact-sha-gates:
-    name: Exact-SHA PHP, clean MySQL install and focused authorization
+    name: Exact-SHA PHP, clean MySQL install and complete changed-test regression
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     services:
       mysql:
         image: mysql:8.0.32
@@ -62,25 +95,30 @@ jobs:
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
     steps:
-      - name: Check out exact pushed SHA
+      - name: Check out exact event SHA
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify exact SHA
+      - name: Verify exact SHA and event context
         shell: bash
         run: |
           set -euo pipefail
+          expected="${{ github.event.pull_request.head.sha || github.sha }}"
           actual="$(git rev-parse HEAD)"
-          test "$actual" = "$GITHUB_SHA"
+          test "$actual" = "$expected"
           {
             echo "## A3 exact-SHA evidence"
-            printf '%s\n' "- Expected SHA: $GITHUB_SHA"
-            printf '%s\n' "- Checked-out SHA: $actual"
-            printf '%s\n' "- Event: $GITHUB_EVENT_NAME"
-            printf '%s\n' "- Ref: $GITHUB_REF"
+            printf '%s\\n' "- Expected head SHA: $expected"
+            printf '%s\\n' "- Checked-out SHA: $actual"
+            printf '%s\\n' "- Event: $GITHUB_EVENT_NAME"
+            printf '%s\\n' "- Ref: $GITHUB_REF"
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+              printf '%s\\n' "- PR number: ${{ github.event.pull_request.number }}"
+              printf '%s\\n' "- PR base SHA: ${{ github.event.pull_request.base.sha }}"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up PHP 8.3
@@ -91,7 +129,7 @@ jobs:
           tools: composer:v2
           coverage: none
 
-      - name: Lint changed PHP files against A5 baseline
+      - name: Lint every changed PHP file against A5 baseline
         shell: bash
         run: |
           set -euo pipefail
@@ -103,10 +141,8 @@ jobs:
             echo "No changed PHP files found." >&2
             exit 1
           fi
-          printf 'Linting %s PHP files\n' "${#files[@]}"
-          for file in "${files[@]}"; do
-            php -l "$file"
-          done
+          printf 'Linting %s changed PHP files\\n' "${#files[@]}"
+          for file in "${files[@]}"; do php -l "$file"; done
 
       - name: Validate Composer manifest and lock
         run: |
@@ -124,24 +160,29 @@ jobs:
       - name: Verify lifecycle schema
         run: |
           php artisan migrate:status --no-ansi
-          php artisan tinker --execute="dump(\Illuminate\Support\Facades\Schema::hasTable('user_role_assignments'));"
+          php artisan tinker --execute="dump(\\Illuminate\\Support\\Facades\\Schema::hasTable('user_role_assignments'));"
 
-      - name: Focused authorization and tenant/application-scope tests
+      - name: Run every changed authorization and integration test with individual JUnit
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p build/test-results
-          vendor/bin/phpunit --log-junit build/test-results/effective-permission.xml tests/Feature/EffectivePermissionResolverTest.php
-          vendor/bin/phpunit --log-junit build/test-results/data-scope.xml tests/Feature/DataScopePolicyResolverTest.php
           vendor/bin/phpunit --log-junit build/test-results/access-control-api.xml tests/Feature/AccessControlManagementApiTest.php
+          vendor/bin/phpunit --log-junit build/test-results/central-notifications.xml tests/Feature/CentralNotificationsTest.php
+          vendor/bin/phpunit --log-junit build/test-results/data-scope.xml tests/Feature/DataScopePolicyResolverTest.php
+          vendor/bin/phpunit --log-junit build/test-results/effective-permission.xml tests/Feature/EffectivePermissionResolverTest.php
           vendor/bin/phpunit --log-junit build/test-results/executive-overview.xml tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
           vendor/bin/phpunit --log-junit build/test-results/role-assignment-lifecycle.xml tests/Feature/RoleAssignmentLifecycleServiceTest.php
           vendor/bin/phpunit --log-junit build/test-results/role-assignment-policy.xml tests/Feature/RoleAssignmentPolicyContractTest.php
+          vendor/bin/phpunit --log-junit build/test-results/role-permission-policy-v2.xml tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
+          vendor/bin/phpunit --log-junit build/test-results/authorization-service.xml tests/Unit/AuthorizationServiceTest.php
+          vendor/bin/phpunit --log-junit build/test-results/policy-v2-role-grant-contract.xml tests/Unit/PolicyV2RoleGrantContractTest.php
 
-      - name: Publish PHPUnit JUnit reports
+      - name: Publish complete PHPUnit JUnit evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: arna-a3-authorization-junit-${{ github.sha }}
+          name: arna-a3-complete-junit-${{ github.sha }}
           path: build/test-results/*.xml
           if-no-files-found: warn
           retention-days: 14
