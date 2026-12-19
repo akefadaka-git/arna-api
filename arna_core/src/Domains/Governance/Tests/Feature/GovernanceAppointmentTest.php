@@ -175,6 +175,7 @@ final class GovernanceAppointmentTest extends TestCase
         $this->user->permissions()->detach();
         $bodyView = Permission::query()->where('slug', 'governance.body.view')->firstOrFail();
         $this->user->permissions()->attach($bodyView->id, ['assigned_at' => now()]);
+        app(AuthorizationService::class)->clearUserCache($this->user);
 
         $body = $this->createGovernanceBody();
         $response = $this->getJson(route('api.governance.appointments.index', [
@@ -300,6 +301,7 @@ final class GovernanceAppointmentTest extends TestCase
         $this->user->permissions()->detach();
         $bodyManage = Permission::query()->where('slug', 'governance.body.manage')->firstOrFail();
         $this->user->permissions()->attach($bodyManage->id, ['assigned_at' => now()]);
+        app(AuthorizationService::class)->clearUserCache($this->user);
 
         $body = $this->createGovernanceBody();
         $response = $this->postJson(route('api.governance.appointments.store', [
