@@ -180,8 +180,21 @@ final class AccessControlManagementController extends Controller
     {
         $this->ensurePermission($request, 'platform.access.assignments.manage');
         $input = $request->validate([
-            'role_ids' => ['required', 'array', 'min:1', 'max:50'],
+            'role_ids' => ['required_without:assignments', 'array', 'min:1', 'max:50'],
             'role_ids.*' => ['integer', 'distinct', 'exists:roles,id'],
+            'assignments' => ['required_without:role_ids', 'array', 'min:1', 'max:50'],
+            'assignments.*.role_id' => ['required', 'integer', 'exists:roles,id'],
+            'assignments.*.application_id' => ['nullable', 'integer', 'exists:platform_applications,id'],
+            'assignments.*.department_id' => ['nullable', 'integer', 'min:1'],
+            'assignments.*.financial_entity_id' => ['nullable', 'integer', 'min:1'],
+            'assignments.*.financial_account_id' => ['nullable', 'integer', 'min:1'],
+            'assignments.*.financial_period_id' => ['nullable', 'integer', 'min:1'],
+            'assignments.*.hr_unit_id' => ['nullable', 'integer', 'min:1'],
+            'assignments.*.committee_id' => ['nullable', 'integer', 'min:1'],
+            'assignments.*.mandate' => ['nullable', 'array'],
+            'assignments.*.mandate.authority' => ['nullable', 'string', 'max:255'],
+            'assignments.*.mandate.starts_at' => ['nullable', 'date'],
+            'assignments.*.mandate.ends_at' => ['nullable', 'date'],
             'starts_at' => ['nullable', 'date'],
             'expires_at' => ['nullable', 'date', 'after:starts_at'],
             'reason' => ['required', 'string', 'max:1000'],
@@ -191,7 +204,13 @@ final class AccessControlManagementController extends Controller
         $target = User::query()->findOrFail($userId);
         $tenantId = arna_tenant_id();
         $actorIsSuperAdmin = $this->isSuperAdmin($request->user());
-        $roles = Role::query()->whereIn('id', $input['role_ids'])->where('is_active', true)
+        $assignmentInputs = collect($input['assignments'] ?? []);
+        $roleIds = collect($input['role_ids'] ?? [])
+            ->merge($assignmentInputs->pluck('role_id'))
+            ->map(fn ($id): int => (int) $id)
+            ->unique()->values()->all();
+
+        $roles = Role::query()->whereIn('id', $roleIds)->where('is_active', true)
             ->where(function ($query) use ($tenantId): void {
                 $query->where('scope', 'platform');
                 if ($tenantId !== null) {
@@ -200,7 +219,7 @@ final class AccessControlManagementController extends Controller
                 $query->orWhere(fn ($application) => $application->where('scope', 'application')
                     ->whereHas('application', fn ($app) => $app->where('is_active', true)));
             })->get();
-        abort_if($roles->count() !== count($input['role_ids']), 422, 'One or more roles are unavailable.');
+        abort_if($roles->count() !== count($roleIds), 422, 'One or more roles are unavailable.');
 
         abort_if(!$actorIsSuperAdmin && $roles->contains(
             fn (Role $role): bool => $role->scope === 'platform'
@@ -214,70 +233,203 @@ final class AccessControlManagementController extends Controller
             $this->assertTenantMember($target, (int) $tenantId);
         }
 
-        $assignmentIds = DB::transaction(function () use ($request, $target, $roles, $input, $tenantId): array {
+        $assignmentIds = DB::transaction(function () use (
+            $request, $target, $roles, $assignmentInputs, $input, $tenantId
+        ): array {
             $assignmentIds = [];
+            $assignmentKeys = [];
+
             foreach ($roles as $role) {
                 Role::query()->whereKey($role->id)->lockForUpdate()->firstOrFail();
-                $assignmentTenantId = $role->scope === 'platform' ? null : $tenantId;
-                $scopeType = match ($role->slug) {
-                    'super_admin' => 'platform',
-                    'platform_admin' => 'application',
-                    'manager' => 'department',
-                    'finance_manager', 'cashier' => 'financial_entity',
-                    'hr_manager' => 'hr_unit',
-                    'committee' => 'committee',
-                    default => $role->scope ?: 'tenant',
-                };
-                $scopeId = match ($scopeType) {
-                    'platform' => null,
-                    'application' => $role->application_id,
-                    'tenant' => $assignmentTenantId,
-                    default => null,
-                };
-                $status = match ($role->slug) {
-                    'platform_admin' => $role->application_id === null ? 'suspended' : 'active',
-                    'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee' => 'suspended',
-                    default => ($scopeType === 'tenant' && $assignmentTenantId === null)
-                        || ($scopeType === 'application' && ($role->application_id === null
-                            || ($role->slug !== 'platform_admin' && $assignmentTenantId === null)))
-                        ? 'suspended'
-                        : 'active',
-                };
-
-                // Preserve the legacy relationship anchor only; all effective
-                // scope and lifecycle state lives in user_role_assignments.
-                if (!$target->roles()->where('role_id', $role->id)->exists()) {
-                    $target->roles()->attach($role->id, [
-                        'assigned_at' => now(),
-                        'assigned_by' => $request->user()->id,
-                    ]);
+                $payloads = $assignmentInputs->where('role_id', $role->id)->values();
+                if ($payloads->isEmpty()) {
+                    $payloads = collect([[]]);
                 }
 
-                $attributes = [
-                    'user_id' => $target->id,
-                    'role_id' => $role->id,
-                    'tenant_id' => $assignmentTenantId,
-                    'application_id' => $role->application_id,
-                    'scope_type' => $scopeType,
-                    'scope_id' => $scopeId,
-                    'status' => $status,
-                    'starts_at' => $input['starts_at'] ?? null,
-                    'expires_at' => $input['expires_at'] ?? null,
-                    'assigned_by' => $request->user()->id,
-                    'revoked_at' => null,
-                    'revoked_by' => null,
-                    'reason' => $input['reason'],
-                    'approval_reference' => $input['approval_reference'] ?? null,
-                ];
-                $assignmentKey = UserRoleAssignment::assignmentKey($attributes);
-                $assignment = UserRoleAssignment::query()->updateOrCreate(
-                    ['assignment_key' => $assignmentKey],
-                    $attributes,
-                );
-                $assignmentIds[] = (int) $assignment->id;
+                foreach ($payloads as $payload) {
+                    $payload = (array) $payload;
+                    $assignmentTenantId = $role->scope === 'platform' ? null : $tenantId;
+                    $applicationId = isset($payload['application_id'])
+                        ? (int) $payload['application_id']
+                        : ($role->application_id === null ? null : (int) $role->application_id);
+                    if ($role->application_id !== null && $applicationId !== (int) $role->application_id) {
+                        abort(422, 'The requested application does not match the role catalogue scope.');
+                    }
+
+                    $scopeType = match ($role->slug) {
+                        'super_admin' => 'platform',
+                        'platform_admin' => 'application',
+                        'manager' => 'department',
+                        'finance_manager', 'cashier' => 'financial_entity',
+                        'hr_manager' => 'hr_unit',
+                        'committee' => 'committee',
+                        default => $role->scope ?: 'tenant',
+                    };
+
+                    $dimensions = [
+                        'department_id' => null,
+                        'financial_entity_id' => null,
+                        'financial_account_id' => null,
+                        'financial_period_id' => null,
+                        'hr_unit_id' => null,
+                        'governance_body_id' => null,
+                        'position_id' => null,
+                        'committee_id' => null,
+                        'mandate' => null,
+                    ];
+                    $scopeId = match ($scopeType) {
+                        'platform' => null,
+                        'application' => $applicationId,
+                        'tenant' => $assignmentTenantId,
+                        default => null,
+                    };
+                    $hasExplicitScope = $payload !== [];
+
+                    if ($role->slug === 'manager') {
+                        $departmentId = isset($payload['department_id']) ? (int) $payload['department_id'] : null;
+                        if ($hasExplicitScope) {
+                            abort_if($tenantId === null || $departmentId === null, 422,
+                                'Manager assignments require an active department in the current tenant.');
+                            abort_unless(DB::table('organization_units')->where('id', $departmentId)
+                                ->where('tenant_id', $tenantId)->where('status', 'active')
+                                ->whereNull('deleted_at')->exists(), 422,
+                                'The selected department is not active in the current tenant.');
+                            $dimensions['department_id'] = $departmentId;
+                            $scopeId = $departmentId;
+                        }
+                    } elseif (in_array($role->slug, ['finance_manager', 'cashier'], true)) {
+                        $entityId = isset($payload['financial_entity_id']) ? (int) $payload['financial_entity_id'] : null;
+                        if ($hasExplicitScope) {
+                            abort_if($tenantId === null || $entityId === null, 422,
+                                'Finance assignments require an active financial entity in the current tenant.');
+                            abort_unless(DB::table('legal_entities')->where('id', $entityId)
+                                ->where('tenant_id', $tenantId)->where('status', 'active')->exists(), 422,
+                                'The selected financial entity is not active in the current tenant.');
+                            $dimensions['financial_entity_id'] = $entityId;
+                            $scopeId = $entityId;
+                            if (!empty($payload['financial_account_id'])) {
+                                $accountId = (int) $payload['financial_account_id'];
+                                abort_unless(DB::table('ledger_accounts')->where('id', $accountId)
+                                    ->where('legal_entity_id', $entityId)->exists(), 422,
+                                    'The selected ledger account does not belong to the financial entity.');
+                                $dimensions['financial_account_id'] = $accountId;
+                            }
+                            if (!empty($payload['financial_period_id'])) {
+                                $periodId = (int) $payload['financial_period_id'];
+                                abort_unless(DB::table('accounting_periods')->where('id', $periodId)
+                                    ->where('legal_entity_id', $entityId)->exists(), 422,
+                                    'The selected accounting period does not belong to the financial entity.');
+                                $dimensions['financial_period_id'] = $periodId;
+                            }
+                        }
+                    } elseif ($role->slug === 'hr_manager') {
+                        $unitId = isset($payload['hr_unit_id']) ? (int) $payload['hr_unit_id'] : null;
+                        if ($hasExplicitScope) {
+                            abort_if($tenantId === null || $unitId === null, 422,
+                                'HR assignments require an active organizational unit in the current tenant.');
+                            abort_unless(DB::table('organization_units')->where('id', $unitId)
+                                ->where('tenant_id', $tenantId)->where('status', 'active')
+                                ->whereNull('deleted_at')->exists(), 422,
+                                'The selected HR unit is not active in the current tenant.');
+                            $dimensions['hr_unit_id'] = $unitId;
+                            $scopeId = $unitId;
+                        }
+                    } elseif ($role->slug === 'committee') {
+                        $committeeId = isset($payload['committee_id']) ? (int) $payload['committee_id'] : null;
+                        $mandate = $payload['mandate'] ?? null;
+                        if ($hasExplicitScope) {
+                            abort_if($tenantId === null || $committeeId === null || !is_array($mandate), 422,
+                                'Committee assignments require a committee and a complete mandate.');
+                            abort_unless(DB::table('governance_bodies')->where('id', $committeeId)
+                                ->where('tenant_id', $tenantId)->whereIn('body_type', ['committee', 'subcommittee', 'ad_hoc'])
+                                ->where('is_active', true)->whereNull('deleted_at')->exists(), 422,
+                                'The selected committee is not active in the current tenant.');
+                            $authority = trim((string) ($mandate['authority'] ?? ''));
+                            $mandateStart = $mandate['starts_at'] ?? null;
+                            $mandateEnd = $mandate['ends_at'] ?? null;
+                            abort_if($authority === '' || $mandateStart === null || $mandateEnd === null, 422,
+                                'Committee mandates require authority, start and end dates.');
+                            abort_if(\Carbon\CarbonImmutable::parse($mandateEnd)
+                                ->lessThanOrEqualTo(\Carbon\CarbonImmutable::parse($mandateStart)), 422,
+                                'The committee mandate end must be after its start.');
+                            $dimensions['committee_id'] = $committeeId;
+                            $dimensions['governance_body_id'] = $committeeId;
+                            $dimensions['mandate'] = $mandate;
+                            $scopeId = $committeeId;
+                        }
+                    }
+
+                    if ($scopeType === 'application') {
+                        abort_if($applicationId === null, 422, 'Application-scoped assignments require an application.');
+                        abort_unless(DB::table('platform_applications')->where('id', $applicationId)
+                            ->where('is_active', true)->exists(), 422, 'The selected application is inactive.');
+                        if ($role->slug !== 'platform_admin') {
+                            abort_if($assignmentTenantId === null, 422,
+                                'Tenant application roles require a tenant context.');
+                        }
+                    } elseif ($scopeType === 'tenant') {
+                        abort_if($assignmentTenantId === null, 422, 'Tenant-scoped assignments require a tenant context.');
+                    } elseif ($scopeType === 'platform') {
+                        abort_if(!$this->isSuperAdmin($request->user()), 403,
+                            'Only a super administrator may create platform-scoped assignments.');
+                    }
+
+                    $isSpecial = in_array($role->slug, [
+                        'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee',
+                    ], true);
+                    $status = $isSpecial && !$hasExplicitScope ? 'suspended' : 'active';
+                    if ($scopeType === 'application' && $role->slug !== 'platform_admin'
+                        && $assignmentTenantId === null) {
+                        $status = 'suspended';
+                    }
+
+                    // The legacy pivot remains a relationship anchor. Insert it
+                    // without pivot model hooks so the explicit scoped child row
+                    // below is the only assignment created for this request.
+                    if (!DB::table('user_has_roles')->where('user_id', $target->id)
+                        ->where('role_id', $role->id)->exists()) {
+                        DB::table('user_has_roles')->insert([
+                            'user_id' => $target->id,
+                            'role_id' => $role->id,
+                            'assigned_at' => now(),
+                            'assigned_by' => $request->user()->id,
+                        ]);
+                    }
+
+                    $attributes = [
+                        'user_id' => $target->id,
+                        'role_id' => $role->id,
+                        'tenant_id' => $assignmentTenantId,
+                        'application_id' => $applicationId,
+                        'scope_type' => $scopeType,
+                        'scope_id' => $scopeId,
+                        ...$dimensions,
+                        'status' => $status,
+                        'starts_at' => $payload['starts_at'] ?? ($input['starts_at'] ?? null),
+                        'expires_at' => $payload['expires_at'] ?? ($input['expires_at'] ?? null),
+                        'assigned_by' => $request->user()->id,
+                        'revoked_at' => null,
+                        'revoked_by' => null,
+                        'reason' => $input['reason'],
+                        'approval_reference' => $input['approval_reference'] ?? null,
+                    ];
+                    $assignmentKey = UserRoleAssignment::assignmentKey($attributes);
+                    $assignment = UserRoleAssignment::query()->updateOrCreate(
+                        ['assignment_key' => $assignmentKey],
+                        $attributes,
+                    );
+                    $assignmentIds[] = (int) $assignment->id;
+                    $assignmentKeys[] = $assignmentKey;
+                }
             }
+
             $this->recordAudit($request, 'user.roles.assigned', 'user', (string) $target->id,
-                null, ['role_ids' => $roles->modelKeys(), 'assignment_ids' => $assignmentIds, 'tenant_id' => $tenantId],
+                null, [
+                    'role_ids' => $roleIds,
+                    'assignment_ids' => $assignmentIds,
+                    'assignment_keys' => $assignmentKeys,
+                    'tenant_id' => $tenantId,
+                ],
                 $input['reason'], $input['approval_reference'] ?? null, $tenantId);
 
             return $assignmentIds;
@@ -286,7 +438,7 @@ final class AccessControlManagementController extends Controller
         app(AuthorizationService::class)->clearUserCache($target);
         return $this->ok([
             'user_id' => $target->id,
-            'role_ids' => $roles->modelKeys(),
+            'role_ids' => $roleIds,
             'assignment_ids' => $assignmentIds,
         ]);
     }
