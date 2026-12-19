@@ -352,7 +352,10 @@ final class CentralNotificationsTest extends TestCase
             ->assertJsonPath('data.updates.0.content', 'Welcome content body')
             ->assertJsonPath('data.updates.0.content_locale', 'en')
             ->assertJsonPath('data.updates.0.acknowledged_at', null)
-            ->assertHeader('Cache-Control', 'private, no-store');
+            ->assertEqualsCanonicalizing(
+                ['private', 'no-store'],
+                array_map('trim', explode(',', (string) $response->headers->get('Cache-Control'))),
+            );
     }
 
 
