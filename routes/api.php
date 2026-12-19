@@ -904,7 +904,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     ->prefix('organization/management')
     ->name('api.organization.management.')
     ->group(static function (): void {
-        $controller = \\MaaleArna\\Arna\\Core\\Domains\\Organization\\Http\\Controllers\\OrganizationManagementController::class;
+        $controller = \MaaleArna\Arna\Core\Domains\Organization\Http\Controllers\OrganizationManagementController::class;
         Route::get('/department-catalogue', [$controller, 'catalogue'])->name('departments.catalogue');
         Route::get('/departments', [$controller, 'departments'])->name('departments.index');
         Route::post('/departments', [$controller, 'createDepartment'])->name('departments.store');
