@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Organization\\Services;
+namespace MaaleArna\Arna\Core\Domains\Organization\Services;
 
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationProject;
-use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationProjectMember;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationProject;
+use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationProjectMember;
 
 final class OrganizationProjectAuthorizationService
 {
@@ -40,12 +40,16 @@ final class OrganizationProjectAuthorizationService
             return true;
         }
 
-        $personId = \\MaaleArna\\Arna\\Core\\Domains\\People\\Models\\Person::query()->where('user_id', $user->getAuthIdentifier())->value('id');
+        $personId = \MaaleArna\Arna\Core\Domains\People\Models\Person::query()->where('user_id', $user->getAuthIdentifier())->value('id');
         if (!$personId) {
             return false;
         }
 
-        if ((int) $project->manager_person_id === (int) $personId || (int) $project->coordinator_person_id === (int) $personId) {\n            return in_array($permission, ['project.view', 'project.task.view', 'project.milestone.view', 'project.document.view', 'project.risk.view', 'project.member.assign'], true);\n        }\n\n        return OrganizationProjectMember::query()
+        if ((int) $project->manager_person_id === (int) $personId || (int) $project->coordinator_person_id === (int) $personId) {
+            return in_array($permission, ['project.view', 'project.task.view', 'project.milestone.view', 'project.document.view', 'project.risk.view', 'project.member.assign'], true);
+        }
+
+        return OrganizationProjectMember::query()
             ->where('tenant_id', $project->tenant_id)
             ->where('project_id', $project->id)
             ->where('person_id', $personId)
