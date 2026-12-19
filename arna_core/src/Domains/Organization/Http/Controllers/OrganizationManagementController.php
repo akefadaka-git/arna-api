@@ -108,7 +108,7 @@ final class OrganizationManagementController extends Controller
                 'status' => 'pending_activation', 'lifecycle_reason' => $data['reason'],
                 'created_by' => $actor->getAuthIdentifier(), 'updated_by' => $actor->getAuthIdentifier(),
             ]);
-            $this->audit($tenantId, $actor, 'department_created_pending_activation', $unit->id, $data['reason'], null, $unit->toArray(), $requestId = null);
+            $this->audit($tenantId, $actor, 'department_created_pending_activation', $unit->id, $data['reason'], null, $unit->toArray(), null);
             return $unit;
         });
 
@@ -133,7 +133,7 @@ final class OrganizationManagementController extends Controller
             if ($unit->status !== 'pending_activation' || !$unit->catalogue_code) {
                 throw new ConflictHttpException('Only a catalogue-backed department awaiting activation can be activated.');
             }
-            $entity = \\MaaleArna\\Arna\\Core\\Domains\\Finance\\Models\\LegalEntity::query()
+            $entity = \MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity::query()
                 ->where('tenant_id', $tenantId)->whereKey($data['legal_entity_id'])
                 ->where('status', 'active')->lockForUpdate()->first();
             if (!$entity) {
@@ -305,7 +305,7 @@ final class OrganizationManagementController extends Controller
         }
         $managerHasUnit = OrganizationAssignment::query()->where('tenant_id', $tenantId)
             ->where('organization_unit_id', $department->id)->where('person_id', $data['manager_person_id'])
-            ->where('status', 'active')->whereDate('starts_on', '<=', now()->toDateString())
+            ->whereIn('status', ['active', 'scheduled'])->whereDate('starts_on', '<=', now()->toDateString())
             ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))->exists();
         if (!$managerHasUnit) {
             throw new ConflictHttpException('The project manager must have an active or scheduled assignment in the owning department.');
