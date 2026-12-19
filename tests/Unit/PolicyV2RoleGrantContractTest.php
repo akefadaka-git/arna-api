@@ -83,7 +83,7 @@ final class PolicyV2RoleGrantContractTest extends TestCase
     #[Test]
     public function shareholder_governance_entry_is_limited_to_the_safe_overview_surface(): void
     {
-        $reflection = new \\ReflectionClass(\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Database\\Seeders\\GovernanceRolesSeeder::class);
+        $reflection = new \ReflectionClass(\MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder::class);
         $matrix = $reflection->getReflectionConstant('ROLE_PERMISSIONS')->getValue();
 
         self::assertContains('app.governance.access', $matrix['shareholder']);
