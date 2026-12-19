@@ -139,6 +139,10 @@ final class OrganizationManagementTest extends TestCase
         ])->assertForbidden();
 
         $memberUser = User::factory()->create();
+        DB::table('tenant_memberships')->insert([
+            'user_id' => $memberUser->id, 'tenant_id' => $tenant->id, 'status' => 'active',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
         DB::table('people')->where('id', $memberPerson->id)->update(['user_id' => $memberUser->id]);
         Sanctum::actingAs($memberUser);
         $this->withHeaders($headers)->getJson('/api/organization/management/projects/'.$projectId)
