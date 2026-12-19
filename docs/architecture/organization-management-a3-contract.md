@@ -10,7 +10,7 @@ Organization Management is an extension of the existing Organization and People 
 ### Department catalogue and lifecycle
 
 - The 12 approved catalogue entries and Amharic/English labels are immutable reference data for this release.
-- Creating a department creates a catalogue-backed Organization unit in `pending_activation`; it does not activate a department.
+- Creating a department requires an active same-tenant LegalEntity binding and creates a catalogue-backed Organization unit in `pending_activation`; it does not activate a department. The entity code plus DD code generates the tenant-unique operational unit code.
 - Activation requires an active LegalEntity record in the same tenant, a valid parent unit, an evidence reference supplied by the authorized actor, an activation permission, and an append-only audit event.
 - Active department codes are generated from the LegalEntity code plus the approved catalogue code. The two-character catalogue code remains separately stored and stable.
 - Generic Organization unit create/update endpoints cannot create or convert a unit into a department outside the approved catalogue workflow.
