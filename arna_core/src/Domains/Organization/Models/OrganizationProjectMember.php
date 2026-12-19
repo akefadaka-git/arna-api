@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Organization\\Models;
+namespace MaaleArna\Arna\Core\Domains\Organization\Models;
 
-use Illuminate\\Database\\Eloquent\\Model;
-use Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;
-use Illuminate\\Database\\Eloquent\\SoftDeletes;
-use MaaleArna\\Arna\\Core\\Domains\\People\\Models\\Person;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use MaaleArna\Arna\Core\Domains\People\Models\Person;
 
 final class OrganizationProjectMember extends Model
 {
