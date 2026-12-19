@@ -10,7 +10,7 @@ use MaaleArna\Arna\Core\Domains\Documents\Database\Seeders\DocumentsRolePermissi
 /**
  * RolePermissionGrants
  *
- * The mapping of which permissions each of the twelve platform roles
+ * The mapping of which permissions each of the fifteen platform roles
  * holds. This is the join-table data the seeder writes into the
  * role-to-permission pivot; the pivot's name is discovered from the
  * Role model at runtime (typically `role_has_permissions` or
@@ -63,73 +63,130 @@ final class RolePermissionGrants
         'governance.election.committee.audit.view',
     ];
 
+    public const COMMON_APP_ENTRY = [
+        // Every authenticated active user can enter Workspace and Launcher.
+        // These grants do not confer domain, feature, action or record authority.
+        'app.app.access', 'app.launcher.access',
+        'notifications.view', 'announcement.view',
+    ];
+
     public const MAP = [
-        'super_admin'     => ['*'],
-        'platform_admin'  => [
+        'super_admin' => ['*', ...self::COMMON_APP_ENTRY],
+        'platform_admin' => [
+            ...self::COMMON_APP_ENTRY,
+            'app.admin.access', 'app.calendar.access',
+            'platform.access.read', 'platform.access.applications.manage',
+            'platform.access.permissions.read', 'platform.access.permissions.manage',
+            'platform.access.roles.read', 'platform.access.roles.manage',
+            'platform.access.assignments.read', 'platform.access.assignments.manage',
+            'platform.access.overrides.manage', 'platform.access.audit.read',
             'scope:global', 'scope:tenant',
-            'app.admin.access', 'app.app.access', 'app.launcher.access', 'app.calendar.access',
-            // Platform administrators are the authorized owners of the corporate public-content lifecycle.
+            // Platform administrators own the corporate public-content lifecycle.
             'public-content.review',
         ],
-        'tenant_admin'    => [
+        'tenant_admin' => [
+            ...self::COMMON_APP_ENTRY,
+            'organization.management.access', 'organization.unit.view', 'organization.unit.manage', 'organization.assignment.view', 'organization.assignment.manage',
+            'organization.department.create', 'organization.department.activate', 'organization.department.view', 'organization.department.leadership.manage', 'organization.department.coordinator.assign',
+            'organization.employee.view', 'organization.employee.transfer', 'organization.project.view', 'organization.project.create',
+            'organization.project.manage', 'organization.project.member.assign',
+            'app.portal.access', 'app.calendar.access', 'app.admin.access',
+            'app.hr.access', 'app.arna.access',
+            'platform.access.read', 'platform.access.permissions.read',
+            'platform.access.roles.read', 'platform.access.roles.manage',
+            'platform.access.assignments.read', 'platform.access.assignments.manage',
+            'platform.access.overrides.manage', 'platform.access.audit.read',
             'scope:tenant',
-            'app.portal.access', 'app.calendar.access', ...FinanceRolePermissionGrants::MAP['tenant_admin'], 'app.hr.access',
-            'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
-            'app.admin.access', 'app.arna.access', 'app.app.access', 'app.launcher.access',
+            ...FinanceRolePermissionGrants::MAP['tenant_admin'],
+            'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage',
+            'file.tag.assign', 'file.favorite',
         ],
-        'manager'         => [
+        'manager' => [
+            ...self::COMMON_APP_ENTRY,
+            'app.portal.access', 'app.calendar.access', 'app.hr.access',
             ...DocumentsRolePermissionGrants::MAP['manager'],
-            'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update',
-            'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
-            'user.profile.view', 'user.list',
-            'file.list', 'file.view', 'file.download', 'file.folder.view', 'file.tag.view', 'file.tag.assign', 'file.favorite', 'announcement.view',
-            ...FinanceRolePermissionGrants::MAP['manager'], 'app.hr.access', 'app.portal.access',
+            'calendar.view', 'calendar.create', 'calendar.update',
+            'task.view', 'task.create', 'task.update', 'task.assign',
+            'user.profile.view',
+            'file.folder.view', 'file.tag.view', 'file.tag.assign', 'file.favorite',
+            ...FinanceRolePermissionGrants::MAP['manager'],
         ],
-        'finance_manager' => [...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.executive.view',
-            'task.view', 'task.create', 'task.update'],
-        'hr_manager'      => [
+        'finance_manager' => [
+            ...self::COMMON_APP_ENTRY,
+            ...FinanceRolePermissionGrants::MAP['finance_manager'],
+            'dashboard.executive.view',
             'task.view', 'task.create', 'task.update',
-            'app.hr.access',
-            'file.upload', 'file.download', 'file.view', 'file.list', 'file.folder.view', 'file.tag.view', 'file.favorite',
+        ],
+        'cfo' => [
+            ...self::COMMON_APP_ENTRY,
+            ...FinanceRolePermissionGrants::MAP['cfo'],
+            'dashboard.executive.view',
+            'task.view', 'task.create', 'task.update',
+        ],
+        // Employee is a baseline identity role. Department and project capabilities
+        // are added only through active, resource-scoped assignments.
+        'employee' => [...self::COMMON_APP_ENTRY],
+        'hr_manager' => [
+            ...self::COMMON_APP_ENTRY,
+            'app.hr.access', 'organization.management.access',
+            'organization.employee.view', 'organization.employee.transfer', 'organization.assignment.view',
+            'task.view', 'task.create', 'task.update',
             'user.profile.view',
         ],
-        'shareholder'     => [
-            'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', 'user.profile.view',
-            'file.view', 'file.list', 'file.download',
+        'shareholder' => [
+            ...self::COMMON_APP_ENTRY,
+            'app.portal.access', 'app.calendar.access',
+            'calendar.view', 'user.profile.view',
         ],
-        'board'           => [
+        'board' => [
+            ...self::COMMON_APP_ENTRY,
+            'app.portal.access', 'app.calendar.access',
             ...DocumentsRolePermissionGrants::MAP['board'],
-            'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['board'],
+            'calendar.view',
+            ...FinanceRolePermissionGrants::MAP['board'],
             'user.profile.view',
-            'file.view', 'file.list', 'file.download',
         ],
-        'president'       => [
+        'president' => [
+            ...self::COMMON_APP_ENTRY,
+            'app.portal.access', 'app.calendar.access', 'app.admin.access',
+            'app.hr.access', 'app.arna.access',
             ...DocumentsRolePermissionGrants::MAP['president'],
-            'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['president'], 'app.admin.access',
-            'user.profile.view', 'user.list',
-            'file.view', 'file.list', 'file.download', 'announcement.view', 'announcement.approve', 'announcement.publish',
-            'role.list', 'permission.list', 'dashboard.executive.view',
+            'calendar.view', 'task.view', 'task.create', 'task.update',
+            ...FinanceRolePermissionGrants::MAP['president'],
+            'user.profile.view',
+            'announcement.approve', 'announcement.publish',
+            'dashboard.executive.view',
         ],
-        'secretary'       => [
+        'secretary' => [
+            ...self::COMMON_APP_ENTRY,
+            'app.portal.access', 'app.calendar.access',
             ...DocumentsRolePermissionGrants::MAP['secretary'],
-            'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update',
+            'calendar.view', 'calendar.create', 'calendar.update',
             'task.view', 'task.create', 'task.update',
-            'app.portal.access', 'user.profile.view', 'announcement.view', 'announcement.manage',
-            'file.view', 'file.list', 'file.download', 'file.upload', 'file.update', 'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
+            'user.profile.view', 'announcement.manage',
         ],
-        'cashier'         => [...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
-        'ceo'             => [
+        'cashier' => [
+            ...self::COMMON_APP_ENTRY,
+            ...FinanceRolePermissionGrants::MAP['cashier'],
+        ],
+        'ceo' => [
+            ...self::COMMON_APP_ENTRY,
+            'organization.management.access',
+            'app.portal.access', 'app.calendar.access', 'app.admin.access',
+            'app.hr.access', 'app.arna.access',
             ...DocumentsRolePermissionGrants::MAP['ceo'],
-            'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
+            'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
             'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['ceo'], 'app.hr.access', 'app.admin.access',
-            'user.profile.view', 'user.list', 'user.create', 'user.update',
-            'role.list', 'permission.list', 'dashboard.executive.view',
-            'file.view', 'file.list', 'file.download', 'file.upload', 'file.update',
-            'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
+            ...FinanceRolePermissionGrants::MAP['ceo'],
+            'user.profile.view', 'dashboard.executive.view',
         ],
+        // These roles receive only universal Workspace/Launcher entry by default.
+        // Additional platform access requires a separately approved assignment.
+        'coo' => [
+            ...self::COMMON_APP_ENTRY,
+            'organization.management.access',
+        ],
+        'auditor' => [...self::COMMON_APP_ENTRY, 'audit.view'],
+        'committee' => [...self::COMMON_APP_ENTRY],
     ];
 }

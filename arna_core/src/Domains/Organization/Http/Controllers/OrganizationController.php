@@ -55,7 +55,7 @@ final class OrganizationController extends Controller
             // Legal-entity references stay disabled until the authoritative domain contract is wired.
             'legal_entity_id' => ['prohibited'],
             'code' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
-            'unit_type' => ['required', Rule::in(OrganizationHierarchyPolicy::unitTypes())],
+            'unit_type' => ['required', Rule::in(['company', 'division', 'branch', 'team'])],
             'name_am' => ['nullable', 'string', 'max:180'],
             'name_en' => ['nullable', 'string', 'max:180'],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
@@ -65,6 +65,9 @@ final class OrganizationController extends Controller
         $unit = DB::transaction(function () use ($data, $tenantId, $request): OrganizationUnit {
             $this->lockTenantHierarchy($tenantId);
             $parent = $this->resolveParent($tenantId, $data['parent_id'] ?? null);
+            if ($parent && $parent->status !== 'active') {
+                throw new ConflictHttpException('An active parent organization unit is required.');
+            }
             $this->assertParentType($data['unit_type'], $parent);
             $unit = OrganizationUnit::query()->create([
                 'tenant_id' => $tenantId, 'parent_id' => $parent?->id,
@@ -103,6 +106,18 @@ final class OrganizationController extends Controller
             'status' => ['sometimes', Rule::in(['active', 'inactive'])],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
         ]);
+        if (array_key_exists('unit_type', $data) && $data['unit_type'] !== $unit->unit_type
+            && ($unit->unit_type === 'department' || $data['unit_type'] === 'department')) {
+            abort(422, 'Departments can only be created through the approved catalogue workflow.');
+        }
+        if ($unit->unit_type === 'department') {
+            if (array_key_exists('code', $data)) {
+                abort(422, 'Catalogue department generated code is immutable.');
+            }
+            if ($unit->status !== 'active' && ($data['status'] ?? null) === 'active') {
+                abort(422, 'A department must use the evidence-gated activation workflow.');
+            }
+        }
         $this->assertName(array_merge($unit->only(['name_am', 'name_en']), $data));
         $tenantId = $this->tenantId();
 
@@ -112,6 +127,14 @@ final class OrganizationController extends Controller
             $before = $locked->toArray();
             $parentId = array_key_exists('parent_id', $data) ? $data['parent_id'] : $locked->parent_id;
             $parent = $this->resolveParent($tenantId, $parentId);
+            if ($parent && $parent->status !== 'active') {
+                throw new ConflictHttpException('An active parent organization unit is required.');
+            }
+            if ($locked->unit_type === 'department' && $locked->legal_entity_id !== null
+                && $parent?->legal_entity_id !== null
+                && (int) $locked->legal_entity_id !== (int) $parent->legal_entity_id) {
+                throw new ConflictHttpException('A department cannot be moved beneath a different legal entity.');
+            }
             if ($parent && (int) $parent->id === (int) $locked->id) {
                 throw new ConflictHttpException('An organization unit cannot parent itself.');
             }

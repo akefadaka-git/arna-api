@@ -84,6 +84,7 @@ use App\Http\Controllers\Account\AccountPreferencesController;
 use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
+use App\Http\Controllers\WelcomeController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\TenantContextController;
 use App\Http\Controllers\PublicCertificateVerificationController;
@@ -668,17 +669,19 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     // -------------------------------------------------------------------------
     //
     // Returns the applications from the platform_applications registry
-    // that are (a) active, (b) frontend-ready, and (c) reachable by the
-    // authenticated user — i.e. the caller holds the matching
+    // that are (a) active and (b) reachable by the authenticated user —
+    // i.e. the caller holds the matching
     // `app.{slug}.access` permission (granted directly or via a role).
     //
     // The permission filter runs in the controller, not as route
     // middleware, because the required permission varies per row. See
     // ApplicationController's class docblock for the filter semantics
-    // and the reasoning behind the PHP-side check.
+    // Readiness is returned separately so the UI can render authorized,
+    // not-yet-ready applications as disabled tiles.
     //
-    // No additional middleware is applied. Application-level
-    // authorization is enforced inside the controller.
+    // Launcher is available to every authenticated tenant member.
+    // The controller independently filters each application through
+    // AuthorizationService, so app-level access remains permission-scoped.
     //
     // Route name: api.launcher. The frontend's launcher feature
     // (src/features/launcher/service.ts) fetches this endpoint after
@@ -690,6 +693,17 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 
     Route::get('/launcher', [ApplicationController::class, 'index'])
         ->name('api.launcher');
+
+    // Shared authenticated Welcome feed. The enclosing route group enforces
+    // Sanctum authentication, password-change completion and active tenancy;
+    // common app and recipient-feed permissions are checked explicitly.
+    Route::get('/welcome', [WelcomeController::class, 'show'])
+        ->middleware([
+            'auth.permission:app.app.access',
+            'auth.permission:notifications.view',
+            'auth.permission:announcement.view',
+        ])
+        ->name('api.welcome');
 
     // Central notification inbox: active tenant membership is enforced by
     // this enclosing group; the service additionally scopes every record
@@ -883,6 +897,28 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::get('/units/{id}/assignments', [$controller, 'assignments'])->whereNumber('id')->name('units.assignments.index');
         Route::post('/units/{id}/assignments', [$controller, 'assign'])->whereNumber('id')->name('units.assignments.store');
         Route::patch('/assignments/{id}', [$controller, 'updateAssignment'])->whereNumber('id')->name('assignments.update');
+    });
+
+// Organization Management: approved department catalogue, leadership, transfers and projects.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])
+    ->prefix('organization/management')
+    ->name('api.organization.management.')
+    ->group(static function (): void {
+        $controller = \MaaleArna\Arna\Core\Domains\Organization\Http\Controllers\OrganizationManagementController::class;
+        Route::get('/department-catalogue', [$controller, 'catalogue'])->name('departments.catalogue');
+        Route::get('/departments', [$controller, 'departments'])->name('departments.index');
+        Route::post('/executive-scopes', [$controller, 'assignExecutiveScope'])->name('executive-scopes.store');
+        Route::post('/departments', [$controller, 'createDepartment'])->name('departments.store');
+        Route::post('/departments/{id}/activate', [$controller, 'activateDepartment'])->whereNumber('id')->name('departments.activate');
+        Route::post('/departments/{id}/leadership', [$controller, 'assignDepartmentRole'])->whereNumber('id')->name('departments.leadership.store');
+        Route::get('/employee-assignments', [$controller, 'employeeAssignments'])->name('employees.assignments.index');
+        Route::post('/employee-transfers', [$controller, 'transferEmployee'])->name('employees.transfer');
+        Route::get('/projects', [$controller, 'projects'])->name('projects.index');
+        Route::post('/projects', [$controller, 'createProject'])->name('projects.store');
+        Route::get('/projects/{id}', [$controller, 'showProject'])->whereNumber('id')->name('projects.show');
+        Route::post('/projects/{id}/members', [$controller, 'addProjectMember'])->whereNumber('id')->name('projects.members.store');
+        Route::post('/projects/{id}/members/{memberId}/end', [$controller, 'endProjectMember'])
+            ->whereNumber('id')->whereNumber('memberId')->name('projects.members.end');
     });
 
 
@@ -1109,6 +1145,47 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.deliveries.read')->name('integrations.deliveries.show');
         Route::post('/integrations/deliveries/{id}/retry', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'retryDelivery'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.deliveries.retry')->name('integrations.deliveries.retry');
+    });
+
+// Central access-control administration. Every mutation is permission-gated and audited.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access'])
+    ->prefix('admin/access')
+    ->name('api.admin.access.')
+    ->group(static function (): void {
+        $controller = \App\Http\Controllers\Admin\AccessControlManagementController::class;
+        Route::patch('/applications/{applicationId}', [$controller, 'updateApplication'])
+            ->whereNumber('applicationId')->middleware('auth.permission:platform.access.applications.manage')->name('applications.update');
+        Route::get('/permissions', [$controller, 'permissions'])
+            ->middleware('auth.permission:platform.access.permissions.read')->name('permissions.index');
+        Route::post('/permissions', [$controller, 'createPermission'])
+            ->middleware('auth.permission:platform.access.permissions.manage')->name('permissions.store');
+        Route::get('/roles', [$controller, 'roles'])
+            ->middleware('auth.permission:platform.access.roles.read')->name('roles.index');
+        Route::post('/roles', [$controller, 'storeRole'])
+            ->middleware('auth.permission:platform.access.roles.manage')->name('roles.store');
+        Route::patch('/roles/{roleId}', [$controller, 'updateRole'])
+            ->whereNumber('roleId')->middleware('auth.permission:platform.access.roles.manage')->name('roles.update');
+        Route::put('/roles/{roleId}/permissions', [$controller, 'updateRolePermissions'])
+            ->whereNumber('roleId')->middleware('auth.permission:platform.access.roles.manage')->name('roles.permissions.update');
+        Route::get('/users/{userId}/access', [$controller, 'userAccess'])
+            ->whereNumber('userId')->middleware('auth.permission:platform.access.assignments.read')->name('users.access');
+        Route::put('/users/{userId}/roles', [$controller, 'assignRoles'])
+            ->whereNumber('userId')->middleware('auth.permission:platform.access.assignments.manage')->name('users.roles.assign');
+        Route::delete('/users/{userId}/roles/{roleId}', [$controller, 'revokeRoleAssignment'])
+            ->whereNumber('userId')->whereNumber('roleId')
+            ->middleware('auth.permission:platform.access.assignments.manage')->name('users.roles.revoke');
+        Route::post('/users/{userId}/overrides', [$controller, 'createOverride'])
+            ->whereNumber('userId')->middleware('auth.permission:platform.access.overrides.manage')->name('users.overrides.store');
+        Route::delete('/overrides/{overrideId}', [$controller, 'revokeOverride'])
+            ->whereNumber('overrideId')->middleware('auth.permission:platform.access.overrides.manage')->name('overrides.revoke');
+        Route::get('/data-scopes', [$controller, 'dataScopePolicies'])
+            ->middleware('auth.permission:platform.access.read')->name('data-scopes.index');
+        Route::post('/data-scopes', [$controller, 'createDataScopePolicy'])
+            ->middleware('auth.permission:platform.access.assignments.manage')->name('data-scopes.store');
+        Route::delete('/data-scopes/{policyId}', [$controller, 'revokeDataScopePolicy'])
+            ->whereNumber('policyId')->middleware('auth.permission:platform.access.assignments.manage')->name('data-scopes.revoke');
+        Route::get('/audit', [$controller, 'audit'])
+            ->middleware('auth.permission:platform.access.audit.read')->name('audit.index');
     });
 
 // Tenant-scoped Administration monitoring and notification delivery operations.

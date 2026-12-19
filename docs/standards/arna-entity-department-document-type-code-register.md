@@ -1,8 +1,8 @@
 # ARNA Entity, Department and Document-Type Code Register
 
 **Standard:** ARNA-DOC-STD-001  
-**Version:** 1.0-draft  
-**Status:** Proposed controlled register — Owner ratification and legal-entity verification required  
+**Version:** 1.1  
+**Status:** Owner-approved functional department catalogue; legal-entity binding and operational activation remain controlled  
 **Applies to:** Documents Domain and File Management Domain
 
 ## 1. Canonical document number
@@ -34,7 +34,7 @@ EE identifies a legal entity, not a department, branch, project, brand, or softw
 
 ## 3. Department and office (DD) starter catalogue
 
-The following is a proposed functional catalogue for organizational setup, not a claim that every department currently exists. Activate only units present in the approved organization structure. Codes are stable within each legal entity; do not reuse retired codes.
+The Owner approved the 12 functional department definitions and DD codes 01–12 on 2026-12-19. This approval establishes the canonical functional catalogue for Maale Arna Share Company. Operational activation still requires verified legal-entity binding, tenant reconciliation, an approved parent organization unit, and an authorized activation/audit event. Codes are stable within each legal entity; do not reuse retired codes.
 
 | DD | Amharic label | English label | Activation rule |
 |---|---|---|---|
@@ -103,7 +103,8 @@ Allocation must be transactional and concurrency-safe. The sequence must fail cl
 - File Management does not allocate, modify, or independently interpret formal document numbers.
 - New codes require a documented request, duplicate check, approval, effective date and audit event.
 - Retired codes remain reserved permanently.
-- No production code activation until legal/entity evidence and approved organization structure are reconciled.
+- Functional catalogue DD codes 01–12 are Owner-approved; operational unit activation still requires legal-entity evidence, tenant reconciliation and approved parent structure.
+- No production unit rows are created by this documentation approval alone.
 
 ## 7. Implementation note
 

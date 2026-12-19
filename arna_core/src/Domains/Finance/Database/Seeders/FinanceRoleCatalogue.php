@@ -21,6 +21,17 @@ final class FinanceRoleCatalogue
             'tenant_bound' => true,
             'application_slug' => 'finance',
         ],
+        // Preferred CFO slug. finance_manager remains a legacy-compatible role during transition.
+        'cfo' => [
+            'slug' => 'cfo',
+            'name_am' => 'ዋና የፋይናንስ ኦፊሰር',
+            'name_en' => 'Chief Financial Officer (CFO)',
+            'description_am' => 'በተመደበው የድርጅት ወሰን ውስጥ የፋይናንስ አመራር',
+            'description_en' => 'Finance leadership within the assigned tenant and legal-entity scope.',
+            'scope' => 'application',
+            'tenant_bound' => true,
+            'application_slug' => 'finance',
+        ],
         'cashier' => [
             'slug' => 'cashier',
             'name_am' => 'ገንዘብ ያዥ',

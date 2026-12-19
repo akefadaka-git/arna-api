@@ -24,6 +24,7 @@ use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
 /**
  * User Model
@@ -318,47 +319,15 @@ class User extends Authenticatable
      */
     public function hasRole(string $roleSlug, ?int $tenantId = null): bool
     {
-        return $this->roles()
-            ->where('slug', $roleSlug)
-            ->when($tenantId !== null, function ($query) use ($tenantId) {
-                $query->where(function ($q) use ($tenantId) {
-                    $q->where('tenant_id', $tenantId)
-                      ->orWhereNull('tenant_id');
-                });
-            })
-            ->exists();
+        return app(AuthorizationService::class)->hasRole($roleSlug, $this, $tenantId);
     }
 
     /**
-     * Check if the user has a specific permission (directly or via roles).
-     *
-     * @param string   $permissionSlug
-     * @param int|null $tenantId Optional tenant context.
-     * @return bool
+     * Check if the user has a specific permission through the canonical authorization resolver.
      */
     public function hasPermission(string $permissionSlug, ?int $tenantId = null): bool
     {
-        // Check direct permissions first.
-        $hasDirect = $this->permissions()
-            ->where('slug', $permissionSlug)
-            ->exists();
-
-        if ($hasDirect) {
-            return true;
-        }
-
-        // Check permissions via roles.
-        return $this->roles()
-            ->whereHas('permissions', function ($query) use ($permissionSlug) {
-                $query->where('slug', $permissionSlug);
-            })
-            ->when($tenantId !== null, function ($query) use ($tenantId) {
-                $query->where(function ($q) use ($tenantId) {
-                    $q->where('tenant_id', $tenantId)
-                      ->orWhereNull('tenant_id');
-                });
-            })
-            ->exists();
+        return app(AuthorizationService::class)->hasPermission($permissionSlug, $this, $tenantId);
     }
 
     // =========================================================================

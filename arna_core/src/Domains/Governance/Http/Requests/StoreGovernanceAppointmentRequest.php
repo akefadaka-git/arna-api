@@ -35,7 +35,7 @@ final class StoreGovernanceAppointmentRequest extends FormRequest
      *
      * Returns `true` unconditionally. Authorization is the
      * controller's concern — the `GovernanceAppointmentController`
-     * (G2c file 12 of 31) calls `Gate::authorize('create', $body)`
+     * (G2c file 12 of 31) calls `Gate::authorize('create', [$body, $positionId])`
      * before invoking the controller action that type-hints this
      * class. See the file-level change-verification block
      * §"authorize() returns true unconditionally" for the reasoning.

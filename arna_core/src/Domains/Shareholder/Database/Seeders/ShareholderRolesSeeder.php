@@ -316,8 +316,10 @@ final class ShareholderRolesSeeder extends Seeder
          * shareholder user in the current seed carries it.
          *
          * The role's non-Shareholder permissions (user.profile.view,
-         * app.portal.access, three file permissions, four loan
-         * permissions) are preserved by the composite sync's partition
+         * app.portal.access, and four loan permissions) are preserved by
+         * the composite sync's partition. Generic file grants are
+         * deliberately revoked under Policy v2 until owner-scoped file
+         * access is enforced by File Management.
          * step and are not listed here — this matrix is authoritative
          * only within the Shareholder domain.
          *

@@ -16,14 +16,14 @@ final class OrganizationAssignment extends Model
     protected $table = 'organization_assignments';
 
     protected $fillable = [
-        'tenant_id', 'organization_unit_id', 'person_id', 'assignment_type',
+        'tenant_id', 'organization_unit_id', 'person_id', 'assignment_type', 'permission_slugs',
         'title_am', 'title_en', 'starts_on', 'ends_on', 'status',
         'lifecycle_reason', 'created_by', 'updated_by',
     ];
 
     protected $casts = [
         'tenant_id' => 'integer', 'organization_unit_id' => 'integer', 'person_id' => 'integer',
-        'starts_on' => 'date', 'ends_on' => 'date', 'created_by' => 'integer', 'updated_by' => 'integer',
+        'starts_on' => 'date', 'ends_on' => 'date', 'permission_slugs' => 'array', 'created_by' => 'integer', 'updated_by' => 'integer',
     ];
 
     public function unit(): BelongsTo

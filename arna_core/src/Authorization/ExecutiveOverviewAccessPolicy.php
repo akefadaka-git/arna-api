@@ -16,7 +16,7 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 final class ExecutiveOverviewAccessPolicy
 {
     /** @var list<string> */
-    public const ROLE_SLUGS = ['ceo', 'president', 'finance_manager'];
+    public const ROLE_SLUGS = ['ceo', 'president', 'cfo', 'finance_manager'];
 
     public function allows(User $user, int $tenantId): bool
     {
@@ -30,7 +30,7 @@ final class ExecutiveOverviewAccessPolicy
                         ->where('roles.scope', 'tenant');
                 })->orWhere(function ($financeRole): void {
                     $financeRole
-                        ->where('roles.slug', 'finance_manager')
+                        ->whereIn('roles.slug', ['cfo', 'finance_manager'])
                         ->where('roles.scope', 'application')
                         ->whereHas('application', static fn ($application) => $application
                             ->where('slug', 'finance')

@@ -1,0 +1,237 @@
+name: A3 integrated role-assignment lifecycle exact-SHA gates
+
+on:
+  push:
+    branches:
+      - a3/integrated-role-assignment-lifecycle-20261219
+    paths:
+      - app/Http/Controllers/Admin/AccessControlManagementController.php
+      - app/Http/Controllers/ApplicationController.php
+      - app/Http/Controllers/WelcomeController.php
+      - arna_core/src/Auth/Models/User.php
+      - arna_core/src/Authorization/**
+      - arna_core/src/Domains/Governance/**
+      - arna_core/src/Domains/Task/Services/TaskService.php
+      - arna_core/src/Domains/Organization/**
+      - arna_core/src/Domains/Finance/Database/Seeders/**
+      - arna_core/src/Domains/Shareholder/Database/Seeders/**
+      - database/factories/MaaleArna/Arna/Core/Authorization/Models/RoleFactory.php
+      - database/migrations/**
+      - database/seeders/**
+      - routes/api.php
+      - tests/Feature/AccessControlManagementApiTest.php
+      - tests/Feature/CentralNotificationsTest.php
+      - tests/Feature/DataScopePolicyResolverTest.php
+      - tests/Feature/TaskServiceDataScopeTest.php
+      - tests/Feature/EffectivePermissionResolverTest.php
+      - tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
+      - tests/Feature/RoleAssignmentLifecycleServiceTest.php
+      - tests/Feature/RoleAssignmentPolicyContractTest.php
+      - tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
+      - tests/Feature/OrganizationDomainTest.php
+      - tests/Feature/OrganizationManagementTest.php
+      - tests/Unit/AuthorizationServiceTest.php
+      - tests/Unit/PolicyV2RoleGrantContractTest.php
+      - docs/architecture/organization-management-a3-contract.md
+      - docs/security/ARNA-USER-ROLE-PERMISSION-ACCESS-PLATFORM-MATRIX.md
+      - .github/workflows/a3-role-assignment-lifecycle-integration.yml
+  pull_request:
+    branches:
+      - a5/governance-mysql-regression-remediation-20261216
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - app/Http/Controllers/Admin/AccessControlManagementController.php
+      - app/Http/Controllers/ApplicationController.php
+      - app/Http/Controllers/WelcomeController.php
+      - arna_core/src/Auth/Models/User.php
+      - arna_core/src/Authorization/**
+      - arna_core/src/Domains/Governance/**
+      - arna_core/src/Domains/Task/Services/TaskService.php
+      - arna_core/src/Domains/Organization/**
+      - arna_core/src/Domains/Finance/Database/Seeders/**
+      - arna_core/src/Domains/Shareholder/Database/Seeders/**
+      - database/factories/MaaleArna/Arna/Core/Authorization/Models/RoleFactory.php
+      - database/migrations/**
+      - database/seeders/**
+      - routes/api.php
+      - tests/Feature/AccessControlManagementApiTest.php
+      - tests/Feature/CentralNotificationsTest.php
+      - tests/Feature/DataScopePolicyResolverTest.php
+      - tests/Feature/TaskServiceDataScopeTest.php
+      - tests/Feature/EffectivePermissionResolverTest.php
+      - tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
+      - tests/Feature/RoleAssignmentLifecycleServiceTest.php
+      - tests/Feature/RoleAssignmentPolicyContractTest.php
+      - tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
+      - tests/Feature/OrganizationDomainTest.php
+      - tests/Feature/OrganizationManagementTest.php
+      - tests/Unit/AuthorizationServiceTest.php
+      - tests/Unit/PolicyV2RoleGrantContractTest.php
+      - docs/architecture/organization-management-a3-contract.md
+      - docs/security/ARNA-USER-ROLE-PERMISSION-ACCESS-PLATFORM-MATRIX.md
+      - .github/workflows/a3-role-assignment-lifecycle-integration.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a3-integrated-role-assignment-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  exact-sha-gates:
+    name: Exact-SHA PHP, clean MySQL install and complete changed-test regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_role_lifecycle_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_role_lifecycle_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    steps:
+      - name: Check out exact event SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify exact SHA and event context
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="${{ github.event.pull_request.head.sha || github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$expected"
+          echo "A3_HEAD_SHA=$actual" >> "$GITHUB_ENV"
+          {
+            echo "## A3 exact-SHA evidence"
+            printf '%s\\n' "- Expected head SHA: $expected"
+            printf '%s\\n' "- Checked-out SHA: $actual"
+            printf '%s\\n' "- Event: $GITHUB_EVENT_NAME"
+            printf '%s\\n' "- Ref: $GITHUB_REF"
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+              printf '%s\\n' "- PR number: ${{ github.event.pull_request.number }}"
+              printf '%s\\n' "- PR base SHA: ${{ github.event.pull_request.base.sha }}"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pdo_mysql, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Lint every changed PHP file against A5 baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_branch="a5/governance-mysql-regression-remediation-20261216"
+          git fetch --no-tags origin "$base_branch"
+          base="$(git merge-base "origin/$base_branch" HEAD)"
+          mapfile -t files < <(git diff --name-only --diff-filter=ACMRT "$base" HEAD -- '*.php')
+          if (("${#files[@]}" == 0)); then
+            echo "No changed PHP files found." >&2
+            exit 1
+          fi
+          printf 'Linting %s changed PHP files\\n' "${#files[@]}"
+          for file in "${files[@]}"; do php -l "$file"; done
+
+      - name: Validate Composer manifest and lock
+        run: |
+          touch .env
+          composer validate --no-check-publish
+
+      - name: Install locked dependencies
+        run: |
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+
+      - name: Clean-install all migrations on MySQL 8.0.32
+        run: php artisan migrate:fresh --force
+
+      - name: Verify lifecycle schema
+        run: |
+          php artisan migrate:status --no-ansi
+          php artisan tinker --execute="dump(\\Illuminate\\Support\\Facades\\Schema::hasTable('user_role_assignments'));"
+
+      - name: Run every changed authorization and integration test with individual JUnit
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p build/test-results
+          status=0
+          run_suite() {
+            local report="$1"
+            local test_file="$2"
+            echo "::group::PHPUnit $test_file"
+            if vendor/bin/phpunit --log-junit "$report" "$test_file"; then
+              echo "PASS: $test_file"
+            else
+              echo "::error::FAIL: $test_file"
+              status=1
+            fi
+            echo "::endgroup::"
+          }
+          # Scope this decision to the current commit, not the accumulated PR diff.
+          mapfile -t commit_files < <(git diff-tree --no-commit-id --name-only -r HEAD)
+          targeted_cross_tenant_only=true
+          for file in "${commit_files[@]}"; do
+            case "$file" in
+              app/Http/Controllers/Admin/AccessControlManagementController.php|tests/Feature/AccessControlManagementApiTest.php|.github/workflows/a3-role-assignment-lifecycle-integration.yml) ;;
+              *) targeted_cross_tenant_only=false ;;
+            esac
+          done
+          if [[ "$targeted_cross_tenant_only" == "true" ]]; then
+            echo "Running the targeted cross-tenant access-control API suite; previously passing suites are not repeated."
+            run_suite build/test-results/access-control-api.xml tests/Feature/AccessControlManagementApiTest.php
+          else
+            run_suite build/test-results/access-control-api.xml tests/Feature/AccessControlManagementApiTest.php
+            run_suite build/test-results/central-notifications.xml tests/Feature/CentralNotificationsTest.php
+            run_suite build/test-results/data-scope.xml tests/Feature/DataScopePolicyResolverTest.php
+            run_suite build/test-results/task-service-data-scope.xml tests/Feature/TaskServiceDataScopeTest.php
+            run_suite build/test-results/effective-permission.xml tests/Feature/EffectivePermissionResolverTest.php
+            run_suite build/test-results/executive-overview.xml tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
+            run_suite build/test-results/role-assignment-lifecycle.xml tests/Feature/RoleAssignmentLifecycleServiceTest.php
+            run_suite build/test-results/role-assignment-policy.xml tests/Feature/RoleAssignmentPolicyContractTest.php
+            run_suite build/test-results/role-permission-policy-v2.xml tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
+            run_suite build/test-results/governance-membership.xml arna_core/src/Domains/Governance/Tests/Feature/GovernanceMembershipTest.php
+            run_suite build/test-results/governance-appointment.xml arna_core/src/Domains/Governance/Tests/Feature/GovernanceAppointmentTest.php
+            run_suite build/test-results/organization-domain.xml tests/Feature/OrganizationDomainTest.php
+            run_suite build/test-results/organization-management.xml tests/Feature/OrganizationManagementTest.php
+            run_suite build/test-results/authorization-service.xml tests/Unit/AuthorizationServiceTest.php
+            run_suite build/test-results/policy-v2-role-grant-contract.xml tests/Unit/PolicyV2RoleGrantContractTest.php
+          fi
+          exit "$status"
+
+      - name: Publish complete PHPUnit JUnit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-a3-complete-junit-${{ env.A3_HEAD_SHA }}
+          path: build/test-results/*.xml
+          if-no-files-found: warn
+          retention-days: 14

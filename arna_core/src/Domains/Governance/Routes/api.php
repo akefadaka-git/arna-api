@@ -128,16 +128,20 @@ use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceTermContro
 | -----------------------------------------------------------------------------
 | The three-tier pattern established at G2a continues:
 |
-|   1. Route-level permission middleware on collection-level routes:
+|   1. Route-level permission middleware on body/position/term collections:
 |
-|        bodies.index, positions.index, terms.index,
-|        appointments.index, memberships.index   →  governance.body.view
+|        bodies.index, positions.index, terms.index  →  governance.body.view
+|        bodies.store, positions.store, terms.store  →  governance.body.manage
 |
-|        bodies.store, positions.store, terms.store,
-|        appointments.store, memberships.store   →  governance.body.manage
+|   2. Policy-layer authorization for appointment and membership
+|      collection/object routes:
 |
-|   2. Policy-layer authorization invoked by controllers for
-|      object-level routes (`show`, `update`).
+|        appointments.index, memberships.index       →  governance.member.view
+|        appointments.store, memberships.store       →  governance.member.manage
+|        appointments.show/update, memberships.show/update → policy + tenant scope
+|
+|   3. The /ping route carries a single permission
+|      (auth.permission:governance.view).
 |
 |   3. The `/ping` route carries a single permission
 |      (`auth.permission:governance.view`).

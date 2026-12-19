@@ -42,6 +42,7 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceAppointment;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceBody;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceMembership;
@@ -78,6 +79,8 @@ final class GovernanceMembershipTest extends TestCase
 
         $this->createGovernancePermission('governance.body.view', 'View governance bodies');
         $this->createGovernancePermission('governance.body.manage', 'Manage governance bodies');
+        $this->createGovernancePermission('governance.member.view', 'View governance memberships');
+        $this->createGovernancePermission('governance.member.manage', 'Manage governance memberships');
 
         Sanctum::actingAs($this->user, ['*']);
     }
@@ -136,6 +139,21 @@ final class GovernanceMembershipTest extends TestCase
         $response->assertStatus(403);
 
         gc_collect_cycles();
+    }
+
+    public function test_body_view_alone_does_not_grant_membership_directory_access(): void
+    {
+        $this->user->permissions()->detach();
+        $bodyView = Permission::query()->where('slug', 'governance.body.view')->firstOrFail();
+        $this->user->permissions()->attach($bodyView->id, ['assigned_at' => now()]);
+        app(AuthorizationService::class)->clearUserCache($this->user);
+
+        $body = $this->createGovernanceBody();
+        $response = $this->getJson(route('api.governance.memberships.index', [
+            'governanceBody' => $body->id,
+        ]));
+
+        $response->assertStatus(403);
     }
 
     public function test_index_returns_empty_list_when_body_has_no_memberships(): void
@@ -225,6 +243,26 @@ final class GovernanceMembershipTest extends TestCase
         ]);
 
         gc_collect_cycles();
+    }
+
+    public function test_body_manage_alone_does_not_grant_membership_management(): void
+    {
+        $this->user->permissions()->detach();
+        $bodyManage = Permission::query()->where('slug', 'governance.body.manage')->firstOrFail();
+        $this->user->permissions()->attach($bodyManage->id, ['assigned_at' => now()]);
+        app(AuthorizationService::class)->clearUserCache($this->user);
+
+        $body = $this->createGovernanceBody();
+        $position = $this->createGovernancePosition($body);
+        $response = $this->postJson(route('api.governance.memberships.store', [
+            'governanceBody' => $body->id,
+        ]), [
+            'governance_position_id' => $position->id,
+            'user_id' => $this->user->id,
+            'start_date' => '2026-09-18',
+        ]);
+
+        $response->assertStatus(403);
     }
 
     public function test_store_forces_status_to_active(): void
