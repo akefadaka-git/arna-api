@@ -10,6 +10,7 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use Tests\TestCase;
 
 final class AccessControlManagementApiTest extends TestCase
@@ -87,6 +88,7 @@ final class AccessControlManagementApiTest extends TestCase
 
         $target = User::factory()->create(['is_active' => true]);
         $platformAdminRole = Role::create([
+            'name_am' => 'አጠቃላይ መድረክ አስተዳዳሪ',
             'name_en' => 'Platform Administrator',
             'slug' => 'platform_admin',
             'scope' => 'platform',
@@ -95,7 +97,7 @@ final class AccessControlManagementApiTest extends TestCase
             'is_active' => true,
         ]);
 
-        $applications = collect(['admin', 'calendar', 'governance'])->map(
+        $applications = collect(['admin', 'calendar', 'governance', 'finance', 'portal', 'arna'])->map(
             static fn (string $slug): PlatformApplication => PlatformApplication::create([
                 'slug' => $slug,
                 'name_en' => ucfirst($slug),
@@ -103,6 +105,25 @@ final class AccessControlManagementApiTest extends TestCase
                 'is_frontend_ready' => false,
             ])
         );
+        $applicationIds = $applications->keyBy('slug');
+
+        // The platform-admin role receives app-entry permissions for the
+        // three matrix-approved platform applications only.
+        $adminEntry = Permission::query()->where('slug', 'app.admin.access')->firstOrFail();
+        $platformAdminRole->permissions()->attach($adminEntry->id, ['assigned_at' => now()]);
+        foreach (['calendar', 'governance', 'finance', 'portal', 'arna'] as $slug) {
+            $permission = Permission::factory()->create([
+                'slug' => 'app.' . $slug . '.access',
+                'scope' => 'application',
+                'tenant_id' => null,
+                'application_id' => $applicationIds[$slug]->id,
+                'is_active' => true,
+                'is_system' => false,
+            ]);
+            if (in_array($slug, ['calendar', 'governance'], true)) {
+                $platformAdminRole->permissions()->attach($permission->id, ['assigned_at' => now()]);
+            }
+        }
 
         $url = route('api.admin.access.users.roles.assign', ['userId' => $target->id]);
 
@@ -116,14 +137,14 @@ final class AccessControlManagementApiTest extends TestCase
         $this->actingAs($administrator, 'sanctum')
             ->putJson($url, [
                 'role_ids' => [$platformAdminRole->id],
-                'application_ids' => $applications->pluck('id')->all(),
+                'application_ids' => $applications->whereIn('slug', ['admin', 'calendar', 'governance'])->pluck('id')->all(),
                 'reason' => 'Approved platform application assignment',
             ])
             ->assertCreated()
             ->assertJsonPath('success', true);
 
         $this->assertDatabaseCount('user_role_assignments', 3);
-        foreach ($applications as $application) {
+        foreach ($applications->whereIn('slug', ['admin', 'calendar', 'governance']) as $application) {
             $this->assertDatabaseHas('user_role_assignments', [
                 'user_id' => $target->id,
                 'role_id' => $platformAdminRole->id,
@@ -132,6 +153,15 @@ final class AccessControlManagementApiTest extends TestCase
                 'scope_type' => 'application',
                 'status' => 'active',
             ]);
+        }
+
+        $authorization = app(AuthorizationService::class);
+        foreach (['admin', 'calendar', 'governance'] as $slug) {
+            $this->assertTrue($authorization->hasPermission('app.' . $slug . '.access', $target));
+        }
+        foreach (['finance', 'portal', 'arna'] as $slug) {
+            $this->assertFalse($authorization->hasPermission('app.' . $slug . '.access', $target),
+                "Platform Administrator must not inherit {$slug} entry from another application assignment");
         }
     }
 
