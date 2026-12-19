@@ -1118,7 +1118,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
     ->prefix('admin/platform')
     ->name('api.admin.platform.directory.')
     ->group(static function (): void {
-        $controller = \\App\\Http\\Controllers\\Admin\\PlatformDirectoryController::class;
+        $controller = \App\Http\Controllers\Admin\PlatformDirectoryController::class;
         Route::get('/users', [$controller, 'users'])
             ->middleware('auth.permission:platform.users.read')->name('users.index');
         Route::get('/tenants', [$controller, 'tenants'])
