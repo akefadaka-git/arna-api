@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace App\\Http\\Controllers\\Admin;
+namespace App\Http\Controllers\Admin;
 
-use App\\Http\\Controllers\\Controller;
-use Illuminate\\Database\\Eloquent\\Builder;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Validation\\Rule;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Role;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantMembership;
+use App\Http\Controllers\Controller;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 
 final class PlatformDirectoryController extends Controller
 {
@@ -142,7 +142,7 @@ final class PlatformDirectoryController extends Controller
     }
 
     /**
-     * @param Builder<\\Illuminate\\Database\\Eloquent\\Model> $query
+     * @param Builder<\Illuminate\Database\Eloquent\Model> $query
      */
     private function paginated(Builder $query, Request $request, int $perPage): JsonResponse
     {
