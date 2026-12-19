@@ -399,7 +399,7 @@ final class AccessControlManagementApiTest extends TestCase
 
         $headers = ['X-Tenant-ID' => (string) $tenantA->id];
         $this->actingAs($administrator, 'sanctum')
-            ->putJson(route('api.admin.access.roles.update', ['roleId' => $foreignRole->id]), [
+            ->patchJson(route('api.admin.access.roles.update', ['roleId' => $foreignRole->id]), [
                 'name_en' => 'Tampered by Tenant A',
                 'reason' => 'Negative cross-tenant role update test',
             ], $headers)
