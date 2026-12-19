@@ -171,7 +171,7 @@ final class RolePermissionGrants
         ],
         'ceo' => [
             ...self::COMMON_APP_ENTRY,
-            'organization.employee.view', 'organization.employee.transfer', 'organization.project.view', 'organization.project.create',
+            'organization.employee.view',
             'app.portal.access', 'app.calendar.access', 'app.admin.access',
             'app.hr.access', 'app.arna.access',
             ...DocumentsRolePermissionGrants::MAP['ceo'],
@@ -184,7 +184,7 @@ final class RolePermissionGrants
         // Additional platform access requires a separately approved assignment.
         'coo' => [
             ...self::COMMON_APP_ENTRY,
-            'organization.employee.view', 'organization.employee.transfer', 'organization.project.view', 'organization.project.create',
+            'organization.employee.view',
         ],
         'auditor' => [...self::COMMON_APP_ENTRY, 'audit.view'],
         'committee' => [...self::COMMON_APP_ENTRY],
