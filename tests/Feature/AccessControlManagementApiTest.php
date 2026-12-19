@@ -101,6 +101,7 @@ final class AccessControlManagementApiTest extends TestCase
             static fn (string $slug): PlatformApplication => PlatformApplication::create([
                 'slug' => $slug,
                 'name_en' => ucfirst($slug),
+                'domain' => $slug . '.example.test',
                 'is_active' => true,
                 'is_frontend_ready' => false,
             ])
