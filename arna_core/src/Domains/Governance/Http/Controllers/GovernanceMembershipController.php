@@ -59,7 +59,7 @@ final class GovernanceMembershipController extends Controller
      *     GET /api/governance/bodies/{governanceBody}/memberships
      *
      * Authorization:
-     *     Route middleware `auth.permission:governance.body.view`.
+     *     GovernanceMembershipPolicy::viewAny requires `governance.member.view`.
      *
      * @param  Request        $request
      * @param  GovernanceBody $governanceBody
@@ -116,7 +116,8 @@ final class GovernanceMembershipController extends Controller
      *     POST /api/governance/bodies/{governanceBody}/memberships
      *
      * Authorization:
-     *     Route middleware `auth.permission:governance.body.manage`.
+     *     GovernanceMembershipPolicy::create requires `governance.member.manage`
+     *     or an active position-scoped `governance.membership.manage` grant.
      *
      * The `governance_body_id` is merged into the payload from the
      * URL, overwriting any client-supplied value. The route is
@@ -139,9 +140,10 @@ final class GovernanceMembershipController extends Controller
             (int) $governanceBody->id,
         );
 
-        Gate::authorize('create', $governanceBody);
-
         $payload = $request->validated();
+        $positionId = (int) $payload['governance_position_id'];
+
+        Gate::authorize('create', [$governanceBody, $positionId]);
 
         // The route is authoritative for the body. See the file-level
         // change-verification block §"Route parameter names".
