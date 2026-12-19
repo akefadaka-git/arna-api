@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Authorization\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment;
@@ -18,7 +19,7 @@ final class RoleAssignmentLifecycleService
             $role = Role::query()->whereKey($role->id)->lockForUpdate()->firstOrFail();
             $scopeType = (string) ($attributes['scope_type'] ?? $role->scope ?? 'tenant');
             $tenantId = $scopeType === 'platform' ? null : ($attributes['tenant_id'] ?? ($role->tenant_id ?? $user->default_tenant_id));
-            $applicationId = $scopeType === 'platform' ? null : ($attributes['application_id'] ?? $role->application_id);
+            $applicationId = $attributes['application_id'] ?? $role->application_id;
             $status = (string) ($attributes['status'] ?? 'active');
 
             abort_unless(in_array($status, ['active', 'suspended'], true), 422, 'Invalid role-assignment status.');
@@ -68,6 +69,8 @@ final class RoleAssignmentLifecycleService
                     && !empty($mandate['starts_at']) && !empty($mandate['ends_at']), 422,
                     'Active committee assignments require a complete mandate.');
             }
+
+            $this->assertScopeOwnership($role, $scopeType, $tenantId, $applicationId, $attributes, $status);
 
             $now = now();
             $existing = UserRoleAssignment::query()
@@ -143,6 +146,114 @@ final class RoleAssignmentLifecycleService
             app(AuthorizationService::class)->clearUserCache($user);
             return $assignment;
         });
+    }
+
+    /**
+     * Validate every supplied scope foreign key against the same tenant before
+     * either the compatibility pivot or the canonical lifecycle row is written.
+     */
+    private function assertScopeOwnership(
+        Role $role,
+        string $scopeType,
+        int|string|null $tenantId,
+        int|string|null $applicationId,
+        array $attributes,
+        string $status
+    ): void {
+        if ($tenantId !== null) {
+            abort_unless(Schema::hasTable('tenants')
+                && DB::table('tenants')->where('id', $tenantId)->exists(), 422, 'Assignment tenant does not exist.');
+            if ($role->tenant_id !== null) {
+                abort_unless((string) $role->tenant_id === (string) $tenantId, 422,
+                    'Role and assignment tenants do not match.');
+            }
+        } else {
+            abort_unless($scopeType === 'platform' || $role->slug === 'platform_admin', 422,
+                'Tenant-scoped assignments require a tenant.');
+        }
+
+        if ($scopeType === 'application' && $role->slug !== 'platform_admin') {
+            abort_unless($role->application_id !== null && $applicationId !== null
+                && (string) $role->application_id === (string) $applicationId, 422,
+                'Application-scoped roles must be bound to their configured application.');
+        } elseif ($role->application_id !== null) {
+            abort_unless($applicationId !== null
+                && (string) $role->application_id === (string) $applicationId, 422,
+                'Assignment application does not match the role application.');
+        }
+        if ($applicationId !== null) {
+            abort_unless(Schema::hasTable('platform_applications'), 422, 'Application registry is unavailable.');
+            $applicationQuery = DB::table('platform_applications')->where('id', $applicationId)
+                ->where('is_active', true);
+            if (Schema::hasColumn('platform_applications', 'tenant_id') && $tenantId !== null) {
+                $applicationQuery->where('tenant_id', $tenantId);
+            }
+            abort_unless($applicationQuery->exists(), 422,
+                'Assignment application is unavailable or belongs to another tenant.');
+        }
+
+        if (($attributes['scope_id'] ?? null) !== null) {
+            $expectedScopeId = match ($scopeType) {
+                'tenant' => $tenantId,
+                'application' => $applicationId,
+                'department' => $attributes['department_id'] ?? null,
+                'financial_entity' => $attributes['financial_entity_id'] ?? null,
+                'hr_unit' => $attributes['hr_unit_id'] ?? null,
+                'governance_body' => $attributes['governance_body_id'] ?? null,
+                'position' => $attributes['position_id'] ?? null,
+                'committee' => $attributes['committee_id'] ?? null,
+                default => null,
+            };
+            abort_unless($expectedScopeId !== null
+                && (string) $attributes['scope_id'] === (string) $expectedScopeId,
+                422, 'Generic scope_id must identify the selected tenant-owned scope record.');
+        }
+
+        $dimensions = [
+            'department_id' => ['organization_units', []],
+            'financial_entity_id' => ['legal_entities', []],
+            'financial_account_id' => ['ledger_accounts', ['legal_entity_id' => $attributes['financial_entity_id'] ?? null]],
+            'financial_period_id' => ['accounting_periods', ['legal_entity_id' => $attributes['financial_entity_id'] ?? null]],
+            'hr_unit_id' => ['organization_units', []],
+            'governance_body_id' => ['governance_bodies', []],
+            'position_id' => ['governance_positions', ['governance_body_id' => $attributes['governance_body_id'] ?? null]],
+            'committee_id' => ['governance_bodies', []],
+        ];
+
+        foreach ($dimensions as $column => [$table, $related]) {
+            $value = $attributes[$column] ?? null;
+            if ($value === null || $value === '') {
+                continue;
+            }
+
+            abort_unless($tenantId !== null && Schema::hasTable($table)
+                && Schema::hasColumn($table, 'tenant_id'), 422,
+                "The {$column} scope cannot be validated against a tenant-owned record.");
+            $query = DB::table($table)->where('id', $value)->where('tenant_id', $tenantId);
+            if (Schema::hasColumn($table, 'deleted_at')) {
+                $query->whereNull('deleted_at');
+            }
+            if (Schema::hasColumn($table, 'status')) {
+                $query->where('status', 'active');
+            } elseif (Schema::hasColumn($table, 'is_active')) {
+                $query->where('is_active', true);
+            }
+            foreach ($related as $relatedColumn => $relatedValue) {
+                if ($relatedValue !== null && Schema::hasColumn($table, $relatedColumn)) {
+                    $query->where($relatedColumn, $relatedValue);
+                }
+            }
+            abort_unless($query->exists(), 422,
+                "The {$column} scope does not belong to the assignment tenant or its selected parent.");
+        }
+
+        if ($status === 'active' && $scopeType === 'committee') {
+            $bodyId = $attributes['committee_id'] ?? null;
+            abort_unless($bodyId !== null && Schema::hasColumn('governance_bodies', 'body_type')
+                && DB::table('governance_bodies')->where('id', $bodyId)->where('tenant_id', $tenantId)
+                    ->whereIn('body_type', ['committee', 'subcommittee', 'ad_hoc'])->exists(), 422,
+                'Committee assignments must reference a committee body owned by the assignment tenant.');
+        }
     }
 
     public function revoke(UserRoleAssignment $assignment, User $actor, string $reason): void
