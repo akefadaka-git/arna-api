@@ -679,8 +679,9 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     // Readiness is returned separately so the UI can render authorized,
     // not-yet-ready applications as disabled tiles.
     //
-    // Launcher entry is gated by app.launcher.access; the controller
-    // independently filters each application through AuthorizationService.
+    // Launcher is available to every authenticated tenant member.
+    // The controller independently filters each application through
+    // AuthorizationService, so app-level access remains permission-scoped.
     //
     // Route name: api.launcher. The frontend's launcher feature
     // (src/features/launcher/service.ts) fetches this endpoint after
@@ -691,7 +692,6 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     // -------------------------------------------------------------------------
 
     Route::get('/launcher', [ApplicationController::class, 'index'])
-        ->middleware('auth.permission:app.launcher.access')
         ->name('api.launcher');
 
     // Shared authenticated Welcome feed. The enclosing route group enforces
