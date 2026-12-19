@@ -65,6 +65,9 @@ final class OrganizationController extends Controller
         $unit = DB::transaction(function () use ($data, $tenantId, $request): OrganizationUnit {
             $this->lockTenantHierarchy($tenantId);
             $parent = $this->resolveParent($tenantId, $data['parent_id'] ?? null);
+            if ($parent && $parent->status !== 'active') {
+                throw new ConflictHttpException('An active parent organization unit is required.');
+            }
             $this->assertParentType($data['unit_type'], $parent);
             $unit = OrganizationUnit::query()->create([
                 'tenant_id' => $tenantId, 'parent_id' => $parent?->id,
@@ -107,7 +110,7 @@ final class OrganizationController extends Controller
             if (array_key_exists('unit_type', $data) || array_key_exists('code', $data)) {
                 abort(422, 'Catalogue department type and generated code are immutable.');
             }
-            if ($unit->status === 'pending_activation' && ($data['status'] ?? null) === 'active') {
+            if ($unit->status !== 'active' && ($data['status'] ?? null) === 'active') {
                 abort(422, 'A department must use the evidence-gated activation workflow.');
             }
         }
