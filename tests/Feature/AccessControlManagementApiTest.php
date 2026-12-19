@@ -417,7 +417,7 @@ final class AccessControlManagementApiTest extends TestCase
             'name_en' => 'Tenant B Protected Role',
             'tenant_id' => $tenantB->id,
         ]);
-        $this->assertDatabaseMissing('permission_role', [
+        $this->assertDatabaseMissing('role_has_permissions', [
             'role_id' => $foreignRole->id,
             'permission_id' => $permission->id,
         ]);
@@ -448,7 +448,6 @@ final class AccessControlManagementApiTest extends TestCase
                     'slug' => 'tenant-a-forbidden-' . $scope . '-role',
                     'name_en' => 'Forbidden ' . $scope . ' Role',
                     'scope' => $scope,
-                    'application_id' => $scope === 'application' ? 1 : null,
                     'reason' => 'Tenant administrators cannot create global roles',
                 ], $headers)
                 ->assertForbidden();
