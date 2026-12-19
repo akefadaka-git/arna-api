@@ -142,9 +142,10 @@ final class GovernanceAppointmentController extends Controller
             (int) $governanceBody->id,
         );
 
-        Gate::authorize('create', $governanceBody);
-
         $payload = $request->validated();
+        $positionId = (int) ($payload['governance_position_id'] ?? 0);
+
+        Gate::authorize('create', [$governanceBody, $positionId]);
 
         // The route is authoritative for the body. This merge
         // overwrites any client-supplied value — the request class
