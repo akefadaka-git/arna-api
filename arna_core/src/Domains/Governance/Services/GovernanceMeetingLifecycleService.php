@@ -6,7 +6,6 @@ namespace MaaleArna\Arna\Core\Domains\Governance\Services;
 
 
 use Illuminate\Support\Facades\DB;
-use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceRecordEventService;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
