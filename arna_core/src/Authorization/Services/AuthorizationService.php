@@ -213,7 +213,7 @@ final class AuthorizationService
                                 ->orWhereNull('tenant_id');
                         });
                     },
-                    fn ($query) => $query->whereNull('tenant_id')
+                    fn ($query) => $query->whereNull('roles.tenant_id')
                 )
                 ->when($applicationId !== null, function ($query) use ($applicationId) {
                     $query->where(function ($q) use ($applicationId) {
@@ -234,7 +234,7 @@ final class AuthorizationService
             // tenant and application scoping rules as Path A.
             // ------------------------------------------------------------
             return $this->applyRoleAssignmentScope(
-                $user->roles()->where('is_active', true),
+                $user->roles()->where('roles.is_active', true),
                 $user,
                 $tenantId,
                 $applicationId,
@@ -263,7 +263,7 @@ final class AuthorizationService
                                 ->orWhereNull('tenant_id');
                         });
                     },
-                    fn ($query) => $query->whereNull('tenant_id')
+                    fn ($query) => $query->whereNull('roles.tenant_id')
                 )
                 ->when($applicationId !== null, function ($query) use ($applicationId) {
                     $query->where(function ($q) use ($applicationId) {

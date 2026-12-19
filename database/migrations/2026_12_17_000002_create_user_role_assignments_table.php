@@ -61,7 +61,14 @@ return new class extends Migration
             ->leftJoin('users as u', 'u.id', '=', 'ur.user_id')
             ->select([
                 'ur.user_id', 'ur.role_id', 'ur.assigned_at', 'ur.assigned_by',
-                'r.slug', 'r.scope', 'r.tenant_id', 'r.application_id',
+                'ur.tenant_id as pivot_tenant_id',
+                'ur.starts_at as pivot_starts_at',
+                'ur.expires_at as pivot_expires_at',
+                'ur.revoked_at as pivot_revoked_at',
+                'ur.revoked_by as pivot_revoked_by',
+                'ur.reason as pivot_reason',
+                'ur.approval_reference as pivot_approval_reference',
+                'r.slug', 'r.scope', 'r.tenant_id as role_tenant_id', 'r.application_id',
             ]);
 
         if (Schema::hasColumn('users', 'default_tenant_id')) {
@@ -71,7 +78,7 @@ return new class extends Migration
         foreach ($query->get() as $row) {
             $tenantId = in_array($row->slug, ['super_admin', 'platform_admin'], true)
                 ? null
-                : ($row->tenant_id ?? ($row->default_tenant_id ?? null));
+                : ($row->pivot_tenant_id ?? ($row->role_tenant_id ?? ($row->default_tenant_id ?? null)));
             $applicationId = $row->application_id;
             $scopeType = match ($row->slug) {
                 'platform_admin' => 'application',
@@ -83,7 +90,7 @@ return new class extends Migration
                     ? $row->scope
                     : 'tenant',
             };
-            $status = match ($row->slug) {
+            $status = $row->pivot_revoked_at !== null ? 'revoked' : match ($row->slug) {
                 'platform_admin' => $applicationId === null ? 'suspended' : 'active',
                 'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee' => 'suspended',
                 default => 'active',
@@ -97,9 +104,13 @@ return new class extends Migration
                 'scope_type' => $scopeType,
                 'scope_id' => $scopeType === 'tenant' ? $tenantId : ($scopeType === 'application' ? $applicationId : null),
                 'status' => $status,
-                'starts_at' => $row->assigned_at,
+                'starts_at' => $row->pivot_starts_at ?? $row->assigned_at,
+                'expires_at' => $row->pivot_expires_at,
+                'revoked_at' => $row->pivot_revoked_at,
                 'assigned_by' => $row->assigned_by,
-                'reason' => 'Backfilled from the legacy user-role pivot; review scope before privileged activation.',
+                'revoked_by' => $row->pivot_revoked_by,
+                'reason' => $row->pivot_reason ?? 'Backfilled from the legacy user-role pivot; review scope before privileged activation.',
+                'approval_reference' => $row->pivot_approval_reference,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
