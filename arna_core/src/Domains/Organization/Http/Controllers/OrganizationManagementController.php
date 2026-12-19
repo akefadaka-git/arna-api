@@ -262,7 +262,7 @@ final class OrganizationManagementController extends Controller
             || $this->authorization->hasPermission('organization.employee.view', $user, $tenantId)
             || $this->authorization->hasPermission('organization.employee.transfer', $user, $tenantId);
 
-        $query = OrganizationAssignment::query()->with(['person', 'unit'])
+        $query = OrganizationAssignment::query()->with('unit')
             ->where('tenant_id', $tenantId)
             ->whereIn('assignment_type', ['employee', 'member'])
             ->whereIn('status', ['active', 'scheduled'])
