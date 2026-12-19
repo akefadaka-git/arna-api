@@ -58,7 +58,7 @@ final class GovernanceAppointmentController extends Controller
      *     GET /api/governance/bodies/{governanceBody}/appointments
      *
      * Authorization:
-     *     Route middleware `auth.permission:governance.body.view`.
+     *     GovernanceAppointmentPolicy::viewAny requires `governance.member.view`.
      *     The controller performs only the tenant cross-check.
      *
      * @param  Request        $request
@@ -117,7 +117,8 @@ final class GovernanceAppointmentController extends Controller
      *     POST /api/governance/bodies/{governanceBody}/appointments
      *
      * Authorization:
-     *     Route middleware `auth.permission:governance.body.manage`.
+     *     GovernanceAppointmentPolicy::create requires `governance.member.manage`
+     *     or an active position-scoped `governance.appointment.manage` grant.
      *     The controller performs only the tenant cross-check.
      *
      * The `governance_body_id` is merged into the payload from the
