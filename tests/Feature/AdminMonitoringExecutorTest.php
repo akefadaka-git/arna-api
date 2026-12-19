@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use PHPUnit\Framework\Attributes\Group;
 use App\Services\Monitoring\DatabaseConnectivityProbe;
 use App\Services\Monitoring\MonitoringExecutor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -12,6 +13,7 @@ use Illuminate\Support\Str;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Tests\TestCase;
 
+#[Group('isolated-mysql-concurrency')]
 final class AdminMonitoringExecutorTest extends TestCase
 {
     use RefreshDatabase;

@@ -13,9 +13,11 @@ use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Domains\People\Services\PersonIdentityService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
+#[Group('isolated-mysql-concurrency')]
 final class PersonIdentityMySqlConcurrencyTest extends TestCase
 {
     #[Test]
