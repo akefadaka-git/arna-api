@@ -174,6 +174,11 @@ final class AccessControlManagementController extends Controller
         $input = $request->validate([
             'role_ids' => ['required', 'array', 'min:1', 'max:50'],
             'role_ids.*' => ['integer', 'distinct', 'exists:roles,id'],
+            // Platform administrators are application-scoped. A single
+            // role assignment may therefore produce one lifecycle record
+            // per explicitly selected application.
+            'application_ids' => ['nullable', 'array', 'min:1', 'max:50'],
+            'application_ids.*' => ['integer', 'distinct', 'exists:platform_applications,id'],
             'starts_at' => ['nullable', 'date'],
             'expires_at' => ['nullable', 'date', 'after:starts_at'],
             'scope_type' => ['nullable', Rule::in(['platform', 'tenant', 'application', 'department', 'financial_entity', 'hr_unit', 'governance_body', 'position', 'committee'])],
@@ -202,35 +207,86 @@ final class AccessControlManagementController extends Controller
                     ->whereHas('application', fn ($app) => $app->where('is_active', true)));
             })->get();
         abort_if($roles->count() !== count($input['role_ids']), 422, 'One or more roles are unavailable.');
-        if ($tenantId !== null) {
+
+        $applicationIds = array_values(array_unique(array_map('intval', $input['application_ids'] ?? [])));
+        $hasPlatformAdmin = $roles->contains(static fn (Role $role): bool => $role->slug === 'platform_admin');
+        if ($hasPlatformAdmin) {
+            abort_if($applicationIds === [], 422, 'Platform administrator assignments require explicit application_ids.');
+            $activeApplicationIds = \\MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication::query()
+                ->whereIn('id', $applicationIds)
+                ->where('is_active', true)
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+            abort_if(count($activeApplicationIds) !== count($applicationIds), 422,
+                'One or more selected applications are inactive or unavailable.');
+        } else {
+            abort_if($applicationIds !== [], 422, 'application_ids may only be supplied for platform_admin assignments.');
+        }
+
+        $requiresTenantMembership = $roles->contains(
+            static fn (Role $role): bool => !in_array($role->slug, ['super_admin', 'platform_admin'], true)
+        );
+        if ($tenantId !== null && $requiresTenantMembership) {
             $this->assertTenantMember($target, (int) $tenantId);
         }
 
-        $assignments = DB::transaction(function () use ($request, $target, $roles, $input, $tenantId): array {
-            $service = app(\MaaleArna\Arna\Core\Authorization\Services\RoleAssignmentLifecycleService::class);
+        $assignments = DB::transaction(function () use ($request, $target, $roles, $input, $tenantId, $applicationIds): array {
+            $service = app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\RoleAssignmentLifecycleService::class);
+            $assignmentInput = $input;
+            unset($assignmentInput['application_ids']);
             $created = [];
+
             foreach ($roles as $role) {
-                $scopeType = $input['scope_type'] ?? match ($role->slug) {
-                    'super_admin' => 'platform',
-                    'platform_admin' => 'application',
-                    'manager' => 'department',
-                    'finance_manager', 'cashier' => 'financial_entity',
-                    'hr_manager' => 'hr_unit',
-                    'committee' => 'committee',
-                    default => $role->scope,
-                };
+                if ($role->slug === 'platform_admin') {
+                    foreach ($applicationIds as $applicationId) {
+                        $created[] = $service->assign($target, $role, [
+                            ...$assignmentInput,
+                            'tenant_id' => null,
+                            'application_id' => $applicationId,
+                            'scope_type' => 'application',
+                            'status' => 'active',
+                            'assigned_by' => $request->user()->id,
+                        ], $request->user());
+                    }
+                    continue;
+                }
+
+                $scopeType = $role->slug === 'super_admin'
+                    ? 'platform'
+                    : ($input['scope_type'] ?? match ($role->slug) {
+                        'manager' => 'department',
+                        'finance_manager', 'cashier' => 'financial_entity',
+                        'hr_manager' => 'hr_unit',
+                        'committee' => 'committee',
+                        default => $role->scope,
+                    });
+                $assignmentTenantId = $role->slug === 'super_admin'
+                    ? null
+                    : ($tenantId ?? $role->tenant_id ?? $target->default_tenant_id);
+
                 $created[] = $service->assign($target, $role, [
-                    ...$input,
-                    'tenant_id' => $role->scope === 'tenant' ? $tenantId : ($role->slug === 'super_admin' ? null : $tenantId),
+                    ...$assignmentInput,
+                    'tenant_id' => $assignmentTenantId,
                     'application_id' => $role->application_id,
                     'scope_type' => $scopeType,
                     'status' => 'active',
                     'assigned_by' => $request->user()->id,
                 ], $request->user());
             }
+
+            $auditTenantId = $roles->contains(
+                static fn (Role $role): bool => !in_array($role->slug, ['super_admin', 'platform_admin'], true)
+            ) ? $tenantId : null;
             $this->recordAudit($request, 'user.roles.assigned', 'user', (string) $target->id,
-                null, ['assignment_ids' => array_map(static fn ($a) => $a->id, $created), 'role_ids' => $roles->modelKeys(), 'tenant_id' => $tenantId],
-                $input['reason'], $input['approval_reference'] ?? null, $tenantId);
+                null, [
+                    'assignment_ids' => array_map(static fn ($assignment) => $assignment->id, $created),
+                    'role_ids' => $roles->modelKeys(),
+                    'application_ids' => $applicationIds,
+                    'tenant_id' => $auditTenantId,
+                ],
+                $input['reason'], $input['approval_reference'] ?? null, $auditTenantId);
+
             return $created;
         });
 
