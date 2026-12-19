@@ -111,9 +111,12 @@ final class AccessControlManagementController extends Controller
             'application_id' => ['nullable', 'integer', 'exists:platform_applications,id'],
             'reason' => ['required', 'string', 'max:1000'],
         ]);
-        $scope = $input['scope'] ?? 'platform';
         $tenantId = arna_tenant_id();
-        abort_if($scope === 'tenant' && $tenantId === null, 422, 'Tenant-scoped roles require a tenant context.');
+        $scope = $input['scope'] ?? ($tenantId !== null ? 'tenant' : 'platform');
+        abort_if($tenantId !== null && $scope !== 'tenant', 403,
+            'Tenant administrators may create only tenant-scoped roles.');
+        abort_if($tenantId === null && $scope === 'tenant', 422,
+            'Tenant-scoped roles require a tenant context.');
         abort_if($scope === 'application' && empty($input['application_id']), 422,
             'Application-scoped roles require an application.');
 
@@ -148,7 +151,12 @@ final class AccessControlManagementController extends Controller
             'approval_reference' => ['nullable', 'string', 'max:150'],
         ]);
 
-        $role = Role::query()->findOrFail($roleId);
+        $tenantId = arna_tenant_id();
+        $roleQuery = Role::query()->whereKey($roleId);
+        if ($tenantId !== null) {
+            $roleQuery->where('scope', 'tenant')->where('tenant_id', $tenantId);
+        }
+        $role = $roleQuery->firstOrFail();
         $before = $role->permissions()->pluck('permissions.id')->map(fn ($id) => (int) $id)->all();
         $permissions = Permission::query()->whereIn('id', $input['permission_ids'])->get();
 
@@ -211,12 +219,14 @@ final class AccessControlManagementController extends Controller
         $tenantId = arna_tenant_id();
         $roles = Role::query()->whereIn('id', $input['role_ids'])->where('is_active', true)
             ->where(function ($query) use ($tenantId): void {
-                $query->where('scope', 'platform');
-                if ($tenantId !== null) {
-                    $query->orWhere(fn ($tenant) => $tenant->where('scope', 'tenant')->where('tenant_id', $tenantId));
+                if ($tenantId === null) {
+                    $query->whereIn('scope', ['platform', 'application']);
+                } else {
+                    $query->where('scope', 'tenant')->where('tenant_id', $tenantId);
                 }
-                $query->orWhere(fn ($application) => $application->where('scope', 'application')
-                    ->whereHas('application', fn ($app) => $app->where('is_active', true)));
+            })->where(function ($query): void {
+                $query->where('scope', '!=', 'application')
+                    ->orWhereHas('application', fn ($app) => $app->where('is_active', true));
             })->get();
         abort_if($roles->count() !== count($input['role_ids']), 422, 'One or more roles are unavailable.');
 
@@ -236,10 +246,7 @@ final class AccessControlManagementController extends Controller
             abort_if($applicationIds !== [], 422, 'application_ids may only be supplied for platform_admin assignments.');
         }
 
-        $requiresTenantMembership = $roles->contains(
-            static fn (Role $role): bool => !in_array($role->slug, ['super_admin', 'platform_admin'], true)
-        );
-        if ($tenantId !== null && $requiresTenantMembership) {
+        if ($tenantId !== null) {
             $this->assertTenantMember($target, (int) $tenantId);
         }
 
@@ -329,7 +336,12 @@ final class AccessControlManagementController extends Controller
             $this->assertTenantMember($target, (int) $tenantId);
         }
 
-        $permission = Permission::query()->whereKey($input['permission_id'])->where('is_active', true)->firstOrFail();
+        $permissionQuery = Permission::query()->whereKey($input['permission_id'])->where('is_active', true);
+        if ($tenantId !== null) {
+            $permissionQuery->where(fn ($scope) => $scope->whereNull('tenant_id')
+                ->orWhere('tenant_id', $tenantId));
+        }
+        $permission = $permissionQuery->firstOrFail();
         abort_if($permission->is_system && $input['effect'] === 'allow', 403,
             'System-critical permissions cannot be granted as a user override.');
 
@@ -472,7 +484,12 @@ final class AccessControlManagementController extends Controller
     public function updateRole(Request $request, int $roleId): JsonResponse
     {
         $this->ensurePolicy($request, 'platform.access.roles.manage');
-        $role = Role::query()->findOrFail($roleId);
+        $tenantId = arna_tenant_id();
+        $roleQuery = Role::query()->whereKey($roleId);
+        if ($tenantId !== null) {
+            $roleQuery->where('scope', 'tenant')->where('tenant_id', $tenantId);
+        }
+        $role = $roleQuery->firstOrFail();
         abort_if(in_array($role->slug, ['super_admin', 'platform_admin'], true), 403,
             'Protected platform roles cannot be edited through this endpoint.');
 
