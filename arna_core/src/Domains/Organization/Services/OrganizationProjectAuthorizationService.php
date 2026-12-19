@@ -101,6 +101,72 @@ final class OrganizationProjectAuthorizationService
             ->contains(fn (OrganizationProjectMember $member): bool => in_array($permission, $member->permission_slugs ?? [], true));
     }
 
+
+    /** @return list<string> */
+    public function assignablePermissionsFor(User $user, OrganizationProject $project): array
+    {
+        if ((int) $project->tenant_id !== (int) arna_tenant_id()) {
+            return [];
+        }
+        if ($this->authorization->hasPermission('organization.project.manage', $user, (int) $project->tenant_id)) {
+            return self::PROJECT_PERMISSIONS;
+        }
+
+        $personId = \MaaleArna\Arna\Core\Domains\People\Models\Person::query()
+            ->where('user_id', $user->getAuthIdentifier())->value('id');
+        if (!$personId) {
+            return [];
+        }
+
+        $scopeIds = [];
+        $currentId = (int) $project->owning_department_id;
+        $visited = [];
+        while ($currentId > 0 && !in_array($currentId, $visited, true)) {
+            $visited[] = $currentId;
+            $unit = \MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationUnit::query()
+                ->where('tenant_id', $project->tenant_id)->find($currentId);
+            if (!$unit) {
+                break;
+            }
+            $scopeIds[] = (int) $unit->id;
+            $currentId = (int) ($unit->parent_id ?? 0);
+        }
+
+        $assignments = \MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationAssignment::query()
+            ->where('tenant_id', $project->tenant_id)->whereIn('organization_unit_id', $scopeIds)
+            ->where('person_id', $personId)->whereIn('status', ['active', 'scheduled'])
+            ->whereDate('starts_on', '<=', now()->toDateString())
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
+            ->whereHas('unit', fn ($q) => $q->where('status', 'active'))->get();
+
+        if ($assignments->contains(fn ($assignment): bool =>
+            in_array('organization.project.manage', $assignment->permission_slugs ?? [], true)
+        )) {
+            return self::PROJECT_PERMISSIONS;
+        }
+
+        $allowed = [];
+        if ($assignments->contains(fn ($assignment): bool =>
+            in_array('organization.project.member.assign', $assignment->permission_slugs ?? [], true)
+        )) {
+            $allowed = array_merge($allowed, ['project.view', 'project.team.view', 'project.member.assign']);
+        }
+
+        $memberships = OrganizationProjectMember::query()->where('tenant_id', $project->tenant_id)
+            ->where('project_id', $project->id)->where('person_id', $personId)
+            ->whereIn('status', ['active', 'scheduled'])
+            ->whereDate('starts_on', '<=', now()->toDateString())
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
+            ->get();
+        foreach ($memberships as $membership) {
+            if (in_array('project.member.assign', $membership->permission_slugs ?? [], true)) {
+                $allowed = array_merge($allowed, $membership->permission_slugs ?? []);
+            }
+        }
+
+        return array_values(array_unique(array_intersect(self::PROJECT_PERMISSIONS, $allowed)));
+    }
+
     public function assertAllowed(User $user, OrganizationProject $project, string $permission): void
     {
         abort_unless($this->allows($user, $project, $permission), 403, 'The requested project-scoped permission is not assigned.');
