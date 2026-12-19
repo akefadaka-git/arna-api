@@ -40,12 +40,12 @@ final class OrganizationProjectAuthorizationService
             return true;
         }
 
-        $personId = $user->person?->id;
+        $personId = \\MaaleArna\\Arna\\Core\\Domains\\People\\Models\\Person::query()->where('user_id', $user->getAuthIdentifier())->value('id');
         if (!$personId) {
             return false;
         }
 
-        return OrganizationProjectMember::query()
+        if ((int) $project->manager_person_id === (int) $personId || (int) $project->coordinator_person_id === (int) $personId) {\n            return $permission === 'project.view' || $permission === 'project.task.view' || $permission === 'project.milestone.view' || $permission === 'project.document.view' || $permission === 'project.risk.view';\n        }\n\n        return OrganizationProjectMember::query()
             ->where('tenant_id', $project->tenant_id)
             ->where('project_id', $project->id)
             ->where('person_id', $personId)
