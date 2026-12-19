@@ -638,9 +638,10 @@ final class AuthorizationService
         }
 
         $commonEntryPermissions = [
-            'app.app.access', 'app.launcher.access', 'app.portal.access',
-            'app.finance.access', 'app.arna.access', 'notifications.view',
-            'announcement.view', 'user.profile.view',
+            // Only universal Workspace/Launcher and personal-context permissions
+            // bypass a platform-admin application's explicit assignment scope.
+            'app.app.access', 'app.launcher.access',
+            'notifications.view', 'announcement.view', 'user.profile.view',
         ];
         $isCommonEntry = $permissionCheck && in_array($permissionSlug, $commonEntryPermissions, true);
 
