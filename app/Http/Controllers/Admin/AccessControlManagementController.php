@@ -184,6 +184,8 @@ final class AccessControlManagementController extends Controller
             'role_ids.*' => ['integer', 'distinct', 'exists:roles,id'],
             'assignments' => ['required_without:role_ids', 'array', 'min:1', 'max:50'],
             'assignments.*.role_id' => ['required', 'integer', 'exists:roles,id'],
+            'assignments.*.starts_at' => ['nullable', 'date'],
+            'assignments.*.expires_at' => ['nullable', 'date'],
             'assignments.*.application_id' => ['nullable', 'integer', 'exists:platform_applications,id'],
             'assignments.*.department_id' => ['nullable', 'integer', 'min:1'],
             'assignments.*.financial_entity_id' => ['nullable', 'integer', 'min:1'],
@@ -234,7 +236,7 @@ final class AccessControlManagementController extends Controller
         }
 
         $assignmentIds = DB::transaction(function () use (
-            $request, $target, $roles, $assignmentInputs, $input, $tenantId
+            $request, $target, $roles, $assignmentInputs, $input, $tenantId, $roleIds
         ): array {
             $assignmentIds = [];
             $assignmentKeys = [];
@@ -396,6 +398,13 @@ final class AccessControlManagementController extends Controller
                         ]);
                     }
 
+                    $assignmentStartsAt = $payload['starts_at'] ?? ($input['starts_at'] ?? null);
+                    $assignmentExpiresAt = $payload['expires_at'] ?? ($input['expires_at'] ?? null);
+                    abort_if($assignmentStartsAt !== null && $assignmentExpiresAt !== null
+                        && \Carbon\CarbonImmutable::parse($assignmentExpiresAt)
+                            ->lessThanOrEqualTo(\Carbon\CarbonImmutable::parse($assignmentStartsAt)), 422,
+                        'An assignment expiry must be after its effective start.');
+
                     $attributes = [
                         'user_id' => $target->id,
                         'role_id' => $role->id,
@@ -405,8 +414,8 @@ final class AccessControlManagementController extends Controller
                         'scope_id' => $scopeId,
                         ...$dimensions,
                         'status' => $status,
-                        'starts_at' => $payload['starts_at'] ?? ($input['starts_at'] ?? null),
-                        'expires_at' => $payload['expires_at'] ?? ($input['expires_at'] ?? null),
+                        'starts_at' => $assignmentStartsAt,
+                        'expires_at' => $assignmentExpiresAt,
                         'assigned_by' => $request->user()->id,
                         'revoked_at' => null,
                         'revoked_by' => null,
