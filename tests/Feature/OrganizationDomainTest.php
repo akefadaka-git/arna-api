@@ -350,9 +350,10 @@ final class OrganizationDomainTest extends TestCase
             );
             $role->permissions()->syncWithoutDetaching([$permission->id => ['assigned_at' => now()]]);
         }
-        DB::table('user_has_roles')->updateOrInsert(
-            ['user_id' => $user->id, 'role_id' => $role->id],
-            ['assigned_at' => now(), 'assigned_by' => $user->id]
+        app(RoleAssignmentLifecycleService::class)->assign(
+            $user, $role,
+            ['scope_type' => 'tenant', 'tenant_id' => $tenant->id, 'status' => 'active', 'starts_at' => now()->subMinute()],
+            $user,
         );
 
         return $user;
