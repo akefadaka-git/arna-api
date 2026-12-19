@@ -374,10 +374,30 @@ final class AccessControlManagementController extends Controller
             $this->assertTenantMember($target, (int) $tenantId);
         }
 
-        $roles = DB::table('user_has_roles as ur')->join('roles as r', 'r.id', '=', 'ur.role_id')
-            ->where('ur.user_id', $target->id)->whereNull('ur.revoked_at')
-            ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'r.application_id', 'ur.starts_at', 'ur.expires_at', 'ur.tenant_id')
-            ->get();
+        $roles = UserRoleAssignment::query()->with('role')
+            ->where('user_id', $target->id)
+            ->when($tenantId === null, fn ($query) => $query->whereNull('tenant_id'),
+                fn ($query) => $query->where(fn ($scope) => $scope->whereNull('tenant_id')->orWhere('tenant_id', $tenantId)))
+            ->orderBy('id')
+            ->get()
+            ->map(static function (UserRoleAssignment $assignment): array {
+                return [
+                    'assignment_id' => $assignment->id,
+                    'role_id' => $assignment->role_id,
+                    'slug' => $assignment->role?->slug,
+                    'name_am' => $assignment->role?->name_am,
+                    'name_en' => $assignment->role?->name_en,
+                    'application_id' => $assignment->application_id,
+                    'tenant_id' => $assignment->tenant_id,
+                    'scope_type' => $assignment->scope_type,
+                    'scope_id' => $assignment->scope_id,
+                    'status' => $assignment->status,
+                    'starts_at' => $assignment->starts_at,
+                    'expires_at' => $assignment->expires_at,
+                    'revoked_at' => $assignment->revoked_at,
+                    'effective' => $assignment->isEffective(),
+                ];
+            });
 
         $overrides = DB::table('user_permission_overrides as o')
             ->join('permissions as p', 'p.id', '=', 'o.permission_id')
