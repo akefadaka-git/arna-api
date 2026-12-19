@@ -2,28 +2,28 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Organization\\Http\\Controllers;
+namespace MaaleArna\Arna\Core\Domains\Organization\Http\Controllers;
 
-use App\\Http\\Controllers\\Controller;
-use Illuminate\\Database\\Eloquent\\ModelNotFoundException;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Validation\\Rule;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationAssignment;
-use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationAuditEvent;
-use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationProject;
-use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationProjectMember;
-use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationUnit;
-use MaaleArna\\Arna\\Core\\Domains\\Organization\\Policies\\OrganizationHierarchyPolicy;
-use MaaleArna\\Arna\\Core\\Domains\\Organization\\Services\\OrganizationProjectAuthorizationService;
-use MaaleArna\\Arna\\Core\\Domains\\People\\Models\\Person;
-use MaaleArna\\Arna\\Core\\Domains\\People\\Models\\PersonTenantAccess;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantContextService;
-use Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException;
-use Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException;
+use App\Http\Controllers\Controller;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationAssignment;
+use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationAuditEvent;
+use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationProject;
+use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationProjectMember;
+use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationUnit;
+use MaaleArna\Arna\Core\Domains\Organization\Policies\OrganizationHierarchyPolicy;
+use MaaleArna\Arna\Core\Domains\Organization\Services\OrganizationProjectAuthorizationService;
+use MaaleArna\Arna\Core\Domains\People\Models\Person;
+use MaaleArna\Arna\Core\Domains\People\Models\PersonTenantAccess;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class OrganizationManagementController extends Controller
 {
@@ -128,7 +128,10 @@ final class OrganizationManagementController extends Controller
             'title_en' => ['nullable', 'string', 'max:160'],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
         ]);
-        $requiredPermission = $data['assignment_type'] === 'department_coordinator'\n            ? 'organization.department.coordinator.assign'\n            : 'organization.department.leadership.manage';\n        $this->authorizeDepartment($request->user(), $id, $requiredPermission);
+        $requiredPermission = $data['assignment_type'] === 'department_coordinator'
+            ? 'organization.department.coordinator.assign'
+            : 'organization.department.leadership.manage';
+        $this->authorizeDepartment($request->user(), $id, $requiredPermission);
 
         $assignment = DB::transaction(function () use ($request, $data, $unit, $tenantId): OrganizationAssignment {
             $lockedUnit = OrganizationUnit::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($unit->id);
@@ -253,7 +256,8 @@ final class OrganizationManagementController extends Controller
         }
         $managerHasUnit = OrganizationAssignment::query()->where('tenant_id', $tenantId)
             ->where('organization_unit_id', $department->id)->where('person_id', $data['manager_person_id'])
-            ->where('status', 'active')->whereDate('starts_on', '<=', now()->toDateString())\n            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))->exists();
+            ->where('status', 'active')->whereDate('starts_on', '<=', now()->toDateString())
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))->exists();
         if (!$managerHasUnit) {
             throw new ConflictHttpException('The project manager must have an active or scheduled assignment in the owning department.');
         }
