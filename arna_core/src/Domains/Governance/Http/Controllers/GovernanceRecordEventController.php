@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaaleArna\Arna\Core\Domains\Governance\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+/**
+ * Read-only access to the shared event history for Governance meetings.
+ */
+final class GovernanceRecordEventController extends Controller
+{
+    public function meetingIndex(int $meeting): JsonResponse
+    {
+        $tenantId = (int) (function_exists('arna_tenant_id') ? arna_tenant_id() : 0);
+        if ($tenantId < 1) {
+            throw new NotFoundHttpException('Tenant context is required.');
+        }
+
+        $exists = DB::table('governance_meetings')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $meeting)
+            ->exists();
+
+        if (!$exists) {
+            throw new NotFoundHttpException('Meeting was not found in this tenant.');
+        }
+
+        $events = DB::table('governance_record_events')
+            ->where('tenant_id', $tenantId)
+            ->where('record_type', 'meeting')
+            ->where('record_id', $meeting)
+            ->orderBy('record_version')
+            ->limit(200)
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $events,
+        ]);
+    }
+}

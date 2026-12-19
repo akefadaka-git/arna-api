@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Domains\Governance\Services;
 
+
 use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceRecordEventService;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class GovernanceMeetingLifecycleService
 {
+    public function __construct(private readonly GovernanceRecordEventService $recordEvents)
+    {
+    }
+
     /**
      * Apply one version-checked lifecycle transition atomically.
      *
@@ -99,6 +105,25 @@ final class GovernanceMeetingLifecycleService
                 ], JSON_THROW_ON_ERROR),
                 'occurred_at' => $now,
             ]);
+
+            // The shared record ledger is written in the same transaction as
+            // the canonical meeting transition and operational activity row.
+            $this->recordEvents->append(
+                tenantId: $tenantId,
+                recordType: 'meeting',
+                recordId: $meetingId,
+                meetingId: $meetingId,
+                expectedVersion: $expectedVersion,
+                eventType: 'meeting.lifecycle.' . $action,
+                actorId: $actorId,
+                eventData: [
+                    'from_status' => $meeting->status,
+                    'to_status' => $transition['to'],
+                    'record_version' => $expectedVersion + 1,
+                    'reason' => $action === 'cancel' ? trim((string) $reason) : null,
+                ],
+                requestId: request()->header('X-Request-ID') ?? request()->header('X-Correlation-ID'),
+            );
 
             return DB::table('governance_meetings')
                 ->where('tenant_id', $tenantId)
