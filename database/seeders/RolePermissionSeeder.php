@@ -6,6 +6,7 @@ namespace Database\Seeders;
 
 use Database\Seeders\Data\RolePermissionGrants;
 use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
+use MaaleArna\Arna\Core\Authorization\Events\RolePermissionsChanged;
 use Illuminate\Database\Seeder;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -18,6 +19,88 @@ use RuntimeException;
  */
 final class RolePermissionSeeder extends Seeder
 {
+    /**
+     * Exact legacy grants that Policy v2 explicitly revokes. The seeder
+     * remains additive for domain-owned grants, then detaches only these
+     * prohibited role grants so other domain workflows are preserved.
+     *
+     * @var array<string, list<string>>
+     */
+    public const POLICY_V2_REVOKED_GRANTS = [
+        'platform_admin' => [
+            'app.portal.access', 'app.finance.access', 'app.hr.access', 'app.arna.access',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'tenant_admin' => [
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'manager' => [
+            'task.view_all', 'user.list', 'app.admin.access', 'app.arna.access',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'finance_manager' => [
+            'app.portal.access', 'app.calendar.access', 'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'cashier' => [
+            'app.portal.access', 'app.calendar.access', 'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
+            'finance.journal.post', 'finance.report.view', 'finance.account.manage', 'finance.period.manage',
+            'finance.governance_settlement.approve',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'hr_manager' => [
+            'app.portal.access', 'app.finance.access', 'app.calendar.access', 'app.admin.access', 'app.arna.access',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'shareholder' => [
+            'app.finance.access', 'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
+            'calendar.create', 'calendar.update', 'calendar.reserve',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'board' => [
+            'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
+            'calendar.create', 'calendar.update', 'calendar.reserve',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'president' => [
+            'role.list', 'permission.list',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'secretary' => [
+            'app.finance.access', 'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'ceo' => [
+            'organization.employee.view', 'role.list', 'permission.list', 'user.list', 'user.create', 'user.update',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        // COO receives only the entry-only Organization Management capability;
+        // Auditor and Committee remain Workspace/Launcher-only by default.
+        'coo' => [
+            'organization.employee.view', 'app.portal.access', 'app.finance.access', 'app.calendar.access',
+            'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
+            'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
+        ],
+        'auditor' => [
+            'app.portal.access', 'app.finance.access', 'app.calendar.access',
+            'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
+            'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
+        ],
+        'committee' => [
+            'app.portal.access', 'app.finance.access', 'app.calendar.access',
+            'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'task.view', 'task.view_all', 'task.create', 'task.update',
+            'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
+        ],
+    ];
+
     /**
      * Resolve each role's grant spec and sync it to the role's
      * permission pivot.
@@ -79,6 +162,45 @@ final class RolePermissionSeeder extends Seeder
             }
 
             $roles[$roleSlug]->permissions()->syncWithoutDetaching($permissionIds);
+            RolePermissionsChanged::dispatch(
+                roleId: $roles[$roleSlug]->id,
+                roleSlug: $roles[$roleSlug]->slug,
+                permissionIds: $permissionIds,
+            );
+        }
+
+        $this->reconcilePolicyV2DeniedGrants($roles, $permissions);
+    }
+
+    /**
+     * Detach only explicitly prohibited legacy role grants, preserving all
+     * unrelated domain-owned permission pivots.
+     *
+     * @param array<string, Role> $roles
+     * @param array<string, Permission> $permissions
+     */
+    private function reconcilePolicyV2DeniedGrants(array $roles, array $permissions): void
+    {
+        foreach (self::POLICY_V2_REVOKED_GRANTS as $roleSlug => $deniedSlugs) {
+            if (!isset($roles[$roleSlug])) {
+                continue;
+            }
+
+            $permissionIds = [];
+            foreach ($deniedSlugs as $slug) {
+                if (isset($permissions[$slug])) {
+                    $permissionIds[] = (int) $permissions[$slug]->id;
+                }
+            }
+
+            if ($permissionIds !== []) {
+                $roles[$roleSlug]->permissions()->detach(array_values(array_unique($permissionIds)));
+                RolePermissionsChanged::dispatch(
+                    roleId: $roles[$roleSlug]->id,
+                    roleSlug: $roles[$roleSlug]->slug,
+                    permissionIds: array_values(array_unique($permissionIds)),
+                );
+            }
         }
     }
 

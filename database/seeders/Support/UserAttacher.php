@@ -79,16 +79,41 @@ final class UserAttacher
             return;
         }
 
-        /*
-         * Existence check. Same rationale as the tenant attach.
-         */
-        if ($user->roles()->where('role_id', $role->id)->exists()) {
-            return;
+        $tenantId = in_array($role->slug, ['super_admin', 'platform_admin'], true)
+            ? null
+            : ($role->tenant_id ?? $user->default_tenant_id);
+        $scopeType = match ($role->slug) {
+            'super_admin' => 'platform',
+            'platform_admin' => 'application',
+            'manager' => 'department',
+            'finance_manager', 'cashier' => 'financial_entity',
+            'hr_manager' => 'hr_unit',
+            'committee' => 'committee',
+            default => $role->scope ?: 'tenant',
+        };
+        if ($scopeType === 'platform') {
+            $tenantId = null;
         }
+        $scopeId = match ($scopeType) {
+            'tenant' => $tenantId,
+            'application' => $role->application_id,
+            default => null,
+        };
+        $status = in_array($role->slug, ['manager', 'finance_manager', 'cashier', 'hr_manager', 'committee'], true)
+            || ($role->slug === 'platform_admin' && $role->application_id === null)
+            ? 'suspended'
+            : 'active';
 
-        $user->roles()->attach($role->id, [
-            'assigned_at' => now(),
-            'assigned_by' => $assignedBy?->id,
-        ]);
+        app(\MaaleArna\Arna\Core\Authorization\Services\RoleAssignmentLifecycleService::class)
+            ->assign($user, $role, [
+                'tenant_id' => $tenantId,
+                'application_id' => $role->application_id,
+                'scope_type' => $scopeType,
+                'scope_id' => $scopeId,
+                'status' => $status,
+                'starts_at' => now(),
+                'assigned_by' => $assignedBy?->id,
+                'reason' => 'Created by the canonical idempotent seeder.',
+            ], $assignedBy);
     }
 }

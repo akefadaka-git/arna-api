@@ -44,23 +44,23 @@ use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceBody;
  * =============================================================================
  * Grant rules
  * =============================================================================
- *   viewAny   grants  if the caller holds `governance.body.view`
+ *   viewAny   grants  if the caller holds `governance.member.view`
  *                     in the resolved tenant, AND the body belongs
  *                     to that tenant.
  *
- *   view      grants  if the caller holds `governance.body.view`
+ *   view      grants  if the caller holds `governance.member.view`
  *                     in the resolved tenant, AND the appointment
  *                     belongs to that tenant.
  *
- *   create    grants  if the caller holds `governance.body.manage`
+ *   create    grants  if the caller holds `governance.member.manage`
  *                     in the resolved tenant, AND the body belongs
  *                     to that tenant.
  *
- *   update    grants  if the caller holds `governance.body.manage`
+ *   update    grants  if the caller holds `governance.member.manage`
  *                     in the resolved tenant, AND the appointment
  *                     belongs to that tenant.
  *
- *   delete    grants  if the caller holds `governance.body.manage`
+ *   delete    grants  if the caller holds `governance.member.manage`
  *                     in the resolved tenant, AND the appointment
  *                     belongs to that tenant.
  *
@@ -76,9 +76,10 @@ final class GovernanceAppointmentPolicy
      * The permission slug required for read operations on
      * appointments.
      *
-     * Reused from the GovernanceBody permission set.
+     * Dedicated to officer/appointment identity reads; body-structure access
+     * does not imply permission to enumerate or inspect appointments.
      */
-    private const PERMISSION_VIEW = 'governance.body.view';
+    private const PERMISSION_VIEW = 'governance.member.view';
 
     /**
      * The permission slug required for write operations on
@@ -86,7 +87,7 @@ final class GovernanceAppointmentPolicy
      *
      * Reused from the GovernanceBody permission set.
      */
-    private const PERMISSION_MANAGE = 'governance.body.manage';
+    private const PERMISSION_MANAGE = 'governance.member.manage';
 
     /**
      * Construct the policy with its authorization dependency.
@@ -171,7 +172,7 @@ final class GovernanceAppointmentPolicy
      * @param  GovernanceBody $body
      * @return bool
      */
-    public function create(User $user, GovernanceBody $body): bool
+    public function create(User $user, GovernanceBody $body, int $positionId): bool
     {
         $tenantId = $this->resolveTenantId();
 
@@ -187,8 +188,8 @@ final class GovernanceAppointmentPolicy
             permissionSlug: self::PERMISSION_MANAGE,
             user: $user,
             tenantId: $tenantId,
-        ) || ($appointment->governance_position_id !== null && $this->authorityGrants->allows(
-            $user, $tenantId, (int) $appointment->governance_body_id, (int) $appointment->governance_position_id, 'governance.appointment.manage',
+        ) || ($positionId > 0 && $this->authorityGrants->allows(
+            $user, $tenantId, (int) $body->id, $positionId, 'governance.appointment.manage',
         ));
     }
 

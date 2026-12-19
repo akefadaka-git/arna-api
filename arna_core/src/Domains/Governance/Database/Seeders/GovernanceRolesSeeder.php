@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Domains\Governance\Database\Seeders;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Seeder;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Events\RolePermissionsChanged;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use RuntimeException;
 
@@ -281,6 +282,30 @@ final class GovernanceRolesSeeder extends Seeder
         ],
 
         /*
+         * shareholder — restricted overview and body-structure entry only.
+         * Own proxy self-service permissions are owned by the Proxy seeder;
+         * this grant does not expose meetings, attendance, member directories,
+         * general proxy administration, election or confidential documents.
+         */
+        'shareholder' => [
+            'governance.view',
+            'governance.body.view',
+            'app.governance.access',
+        ],
+
+        // These roles have no Governance application entry in the canonical matrix.
+        // Empty targets remove stale Governance-domain grants while preserving
+        // permissions owned by other domains.
+        'finance_manager' => [],
+        'hr_manager' => [],
+        'cashier' => [],
+        // Unmapped roles remain fail-closed; Committee requires a separate
+        // approved mandate/permission policy before Governance entry is granted.
+        'coo' => [],
+        'auditor' => [],
+        'committee' => [],
+
+        /*
          * board — role 8
          *
          * The read-only board set. Board members see what happened
@@ -537,6 +562,11 @@ final class GovernanceRolesSeeder extends Seeder
         // 5. Sync the composite set.
         // ---------------------------------------------------------------------
         $role->permissions()->sync($composite);
+        RolePermissionsChanged::dispatch(
+            roleId: (int) $role->getKey(),
+            roleSlug: (string) $role->slug,
+            permissionIds: array_values(array_unique(array_map('intval', $targetGovernanceIds))),
+        );
     }
 
     /**

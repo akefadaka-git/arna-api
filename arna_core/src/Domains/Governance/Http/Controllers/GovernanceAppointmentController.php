@@ -58,7 +58,7 @@ final class GovernanceAppointmentController extends Controller
      *     GET /api/governance/bodies/{governanceBody}/appointments
      *
      * Authorization:
-     *     Route middleware `auth.permission:governance.body.view`.
+     *     GovernanceAppointmentPolicy::viewAny requires `governance.member.view`.
      *     The controller performs only the tenant cross-check.
      *
      * @param  Request        $request
@@ -75,7 +75,7 @@ final class GovernanceAppointmentController extends Controller
             (int) $governanceBody->id,
         );
 
-        Gate::authorize('viewAny', $governanceBody);
+        Gate::authorize('viewAny', [GovernanceAppointment::class, $governanceBody]);
 
         $filters = array_filter(
             $request->only(['status', 'appointment_mode', 'instrument_type', 'search']),
@@ -117,7 +117,8 @@ final class GovernanceAppointmentController extends Controller
      *     POST /api/governance/bodies/{governanceBody}/appointments
      *
      * Authorization:
-     *     Route middleware `auth.permission:governance.body.manage`.
+     *     GovernanceAppointmentPolicy::create requires `governance.member.manage`
+     *     or an active position-scoped `governance.appointment.manage` grant.
      *     The controller performs only the tenant cross-check.
      *
      * The `governance_body_id` is merged into the payload from the
@@ -142,9 +143,10 @@ final class GovernanceAppointmentController extends Controller
             (int) $governanceBody->id,
         );
 
-        Gate::authorize('create', $governanceBody);
-
         $payload = $request->validated();
+        $positionId = (int) ($payload['governance_position_id'] ?? 0);
+
+        Gate::authorize('create', [GovernanceAppointment::class, $governanceBody, $positionId]);
 
         // The route is authoritative for the body. This merge
         // overwrites any client-supplied value — the request class

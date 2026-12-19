@@ -58,19 +58,24 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
         $this->assertFalse($permission['is_system']);
 
         $allowed = ExecutiveOverviewAccessPolicy::ROLE_SLUGS;
-        $this->assertSame(['ceo', 'president', 'finance_manager'], $allowed);
+        $this->assertSame(['ceo', 'president', 'cfo', 'finance_manager'], $allowed);
 
         $roles = RoleCatalogue::ROWS;
         $this->assertSame('tenant', $roles['ceo']['scope']);
         $this->assertTrue($roles['ceo']['tenant_bound']);
         $this->assertSame('tenant', $roles['president']['scope']);
         $this->assertTrue($roles['president']['tenant_bound']);
+        $this->assertSame('application', $roles['cfo']['scope']);
+        $this->assertSame('finance', $roles['cfo']['application_slug']);
         $this->assertSame('application', $roles['finance_manager']['scope']);
         $this->assertSame('finance', $roles['finance_manager']['application_slug']);
+        $this->assertTrue($roles['cfo']['tenant_bound']);
         $this->assertTrue($roles['finance_manager']['tenant_bound']);
 
         $financeGrants = RolePermissionGrants::MAP;
+        $this->assertContains('finance.report.view', $financeGrants['cfo']);
         $this->assertContains('finance.report.view', $financeGrants['finance_manager']);
+        $this->assertContains('finance.entity.view', $financeGrants['cfo']);
         $this->assertContains('finance.entity.view', $financeGrants['finance_manager']);
         $this->assertNotContains('finance.report.view', $financeGrants['ceo']);
         $this->assertNotContains('finance.report.view', $financeGrants['president']);
@@ -112,12 +117,12 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
 
         foreach (array_keys(RolePermissionGrants::MAP) as $slug) {
             $isPlatformRole = in_array($slug, ['super_admin', 'platform_admin'], true);
-            $isApplicationRole = in_array($slug, ['finance_manager', 'hr_manager'], true);
+            $isApplicationRole = in_array($slug, ['finance_manager', 'cfo', 'hr_manager'], true);
             $roles[$slug] = $this->createRole([
                 'slug' => $slug,
                 'scope' => $isPlatformRole ? 'platform' : ($isApplicationRole ? 'application' : 'tenant'),
                 'tenant_id' => $isPlatformRole ? null : $tenant->id,
-                'application_id' => $slug === 'finance_manager' ? $financeApp->id : ($slug === 'hr_manager' ? $hrApp->id : null),
+                'application_id' => in_array($slug, ['finance_manager', 'cfo'], true) ? $financeApp->id : ($slug === 'hr_manager' ? $hrApp->id : null),
                 'is_active' => true,
             ]);
         }

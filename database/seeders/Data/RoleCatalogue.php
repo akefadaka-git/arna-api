@@ -14,7 +14,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceRoleCatalogue;
 final class RoleCatalogue
 {
     /**
-     * The twelve platform roles, keyed by slug.
+     * The platform role definitions, keyed by slug.
      *
      * The keys duplicate the 'slug' value inside each row so that the
      * seeder can address a row by slug without scanning. The two are
@@ -49,6 +49,12 @@ final class RoleCatalogue
             'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
         ],
         ...FinanceRoleCatalogue::ROWS,
+        'employee' => [
+            'slug' => 'employee', 'name_am' => 'ሠራተኛ', 'name_en' => 'Employee',
+            'description_am' => 'በተመደበው የድርጅት፣ ክፍልና የሥራ ወሰን ውስጥ መሠረታዊ የሠራተኛ መዳረሻ',
+            'description_en' => 'Baseline employee access; no department, project, HR or finance authority is implied.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
         'hr_manager' => [
             'slug' => 'hr_manager', 'name_am' => 'የሰው ሀብት ሥራ አስኪያጅ', 'name_en' => 'HR Manager',
             'description_am' => 'በሰው ሀብት አስተዳደር ላይ ሙሉ መዳረሻ ያለው',
@@ -83,6 +89,24 @@ final class RoleCatalogue
             'slug' => 'ceo', 'name_am' => 'ዋና ሥራ አስፈጻሚ', 'name_en' => 'CEO',
             'description_am' => 'ዋና ሥራ አስፈጻሚ — የድርጅቱን የዕለት ተዕለት ሥራ የሚመራ',
             'description_en' => 'Chief Executive Officer — leads the day-to-day operations.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
+        'coo' => [
+            'slug' => 'coo', 'name_am' => 'ዋና የሥራ ኦፊሰር', 'name_en' => 'Chief Operating Officer',
+            'description_am' => 'በተመደበው ቴናንት ውስጥ የሥራ አፈጻጸምን የሚመራ',
+            'description_en' => 'Operational authority within the assigned tenant and organizational scope.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
+        'auditor' => [
+            'slug' => 'auditor', 'name_am' => 'ኦዲተር', 'name_en' => 'Auditor',
+            'description_am' => 'በተመደበው የኦዲት ወሰን ውስጥ የንባብ ብቻ የኦዲት መዳረሻ',
+            'description_en' => 'Read-only audit access within the assigned audit scope.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
+        'committee' => [
+            'slug' => 'committee', 'name_am' => 'የኮሚቴ አባል', 'name_en' => 'Committee Member',
+            'description_am' => 'በተመደበው ኮሚቴ፣ ሥልጣንና የሥራ ዘመን ውስጥ ብቻ የሚሠራ',
+            'description_en' => 'Authority limited to the assigned committee, mandate and appointment term.',
             'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
         ],
     ];

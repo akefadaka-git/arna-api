@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Gate;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarDomainResourceAuthorizer;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceBody;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceMeeting;
 use MaaleArna\Arna\Core\Domains\People\Models\Person;
@@ -157,6 +158,8 @@ final class CalendarDomainResourceAuthorizerTest extends TestCase
         $actor->permissions()->syncWithoutDetaching([
             $permission->getKey() => ['assigned_at' => now()],
         ]);
+        // The first denial is cached; mirror the canonical grant mutation contract.
+        app(AuthorizationService::class)->clearUserCache($actor);
 
         $resolved = app(CalendarDomainResourceAuthorizer::class)->resolveAndAuthorize(
             $actor, $tenant->getKey(), 'governance', 'meeting', (string) $meeting->getKey(),

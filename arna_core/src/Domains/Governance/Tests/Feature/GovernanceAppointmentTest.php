@@ -71,6 +71,7 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceAppointment;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceBody;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernancePosition;
@@ -108,6 +109,8 @@ final class GovernanceAppointmentTest extends TestCase
 
         $this->createGovernancePermission('governance.body.view', 'View governance bodies');
         $this->createGovernancePermission('governance.body.manage', 'Manage governance bodies');
+        $this->createGovernancePermission('governance.member.view', 'View governance appointments');
+        $this->createGovernancePermission('governance.member.manage', 'Manage governance appointments');
 
         Sanctum::actingAs($this->user, ['*']);
     }
@@ -165,6 +168,21 @@ final class GovernanceAppointmentTest extends TestCase
         $response->assertStatus(403);
 
         gc_collect_cycles();
+    }
+
+    public function test_body_view_alone_does_not_grant_officer_appointment_directory_access(): void
+    {
+        $this->user->permissions()->detach();
+        $bodyView = Permission::query()->where('slug', 'governance.body.view')->firstOrFail();
+        $this->user->permissions()->attach($bodyView->id, ['assigned_at' => now()]);
+        app(AuthorizationService::class)->clearUserCache($this->user);
+
+        $body = $this->createGovernanceBody();
+        $response = $this->getJson(route('api.governance.appointments.index', [
+            'governanceBody' => $body->id,
+        ]));
+
+        $response->assertStatus(403);
     }
 
     public function test_index_returns_empty_list_when_body_has_no_appointments(): void
@@ -276,6 +294,25 @@ final class GovernanceAppointmentTest extends TestCase
         ]);
 
         gc_collect_cycles();
+    }
+
+    public function test_body_manage_alone_does_not_grant_appointment_management(): void
+    {
+        $this->user->permissions()->detach();
+        $bodyManage = Permission::query()->where('slug', 'governance.body.manage')->firstOrFail();
+        $this->user->permissions()->attach($bodyManage->id, ['assigned_at' => now()]);
+        app(AuthorizationService::class)->clearUserCache($this->user);
+
+        $body = $this->createGovernanceBody();
+        $response = $this->postJson(route('api.governance.appointments.store', [
+            'governanceBody' => $body->id,
+        ]), [
+            'instrument_type' => 'resolution',
+            'effective_date' => '2026-09-18',
+            'appointment_mode' => 'elected',
+        ]);
+
+        $response->assertStatus(403);
     }
 
     public function test_store_forces_status_to_draft(): void

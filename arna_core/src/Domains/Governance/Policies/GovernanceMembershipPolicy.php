@@ -45,23 +45,23 @@ use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceMembership;
  * =============================================================================
  * Grant rules
  * =============================================================================
- *   viewAny   grants  if the caller holds `governance.body.view`
+ *   viewAny   grants  if the caller holds `governance.member.view`
  *                     in the resolved tenant, AND the body belongs
  *                     to that tenant.
  *
- *   view      grants  if the caller holds `governance.body.view`
+ *   view      grants  if the caller holds `governance.member.view`
  *                     in the resolved tenant, AND the membership
  *                     belongs to that tenant.
  *
- *   create    grants  if the caller holds `governance.body.manage`
+ *   create    grants  if the caller holds `governance.member.manage`
  *                     in the resolved tenant, AND the body belongs
  *                     to that tenant.
  *
- *   update    grants  if the caller holds `governance.body.manage`
+ *   update    grants  if the caller holds `governance.member.manage`
  *                     in the resolved tenant, AND the membership
  *                     belongs to that tenant.
  *
- *   delete    grants  if the caller holds `governance.body.manage`
+ *   delete    grants  if the caller holds `governance.member.manage`
  *                     in the resolved tenant, AND the membership
  *                     belongs to that tenant.
  *
@@ -77,21 +77,18 @@ final class GovernanceMembershipPolicy
      * The permission slug required for read operations on
      * memberships.
      *
-     * Reused from the GovernanceBody permission set. See the
-     * file-level change-verification block §"The permission slugs"
-     * for the reasoning and for the reserved `governance.member.*`
-     * slugs that this policy does not yet use.
+     * Dedicated to membership-directory reads; body-structure access
+     * does not imply permission to enumerate or inspect members.
      */
-    private const PERMISSION_VIEW = 'governance.body.view';
+    private const PERMISSION_VIEW = 'governance.member.view';
 
     /**
      * The permission slug required for write operations on
      * memberships.
      *
-     * Reused from the GovernanceBody permission set. See the
-     * file-level change-verification block §"The permission slugs".
+     * Dedicated to membership creation, updates and lifecycle operations.
      */
-    private const PERMISSION_MANAGE = 'governance.body.manage';
+    private const PERMISSION_MANAGE = 'governance.member.manage';
 
     /**
      * Construct the policy with its authorization dependency.
@@ -176,7 +173,7 @@ final class GovernanceMembershipPolicy
      * @param  GovernanceBody $body
      * @return bool
      */
-    public function create(User $user, GovernanceBody $body): bool
+    public function create(User $user, GovernanceBody $body, int $positionId): bool
     {
         $tenantId = $this->resolveTenantId();
 
@@ -192,9 +189,9 @@ final class GovernanceMembershipPolicy
             permissionSlug: self::PERMISSION_MANAGE,
             user: $user,
             tenantId: $tenantId,
-        ) || $this->authorityGrants->allows(
-            $user, $tenantId, (int) $membership->governance_body_id, (int) $membership->governance_position_id, 'governance.membership.manage',
-        );
+        ) || ($positionId > 0 && $this->authorityGrants->allows(
+            $user, $tenantId, (int) $body->id, $positionId, 'governance.membership.manage',
+        ));
     }
 
     // =========================================================================
