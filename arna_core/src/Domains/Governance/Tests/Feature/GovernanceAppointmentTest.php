@@ -294,6 +294,24 @@ final class GovernanceAppointmentTest extends TestCase
         gc_collect_cycles();
     }
 
+    public function test_body_manage_alone_does_not_grant_appointment_management(): void
+    {
+        $this->user->permissions()->detach();
+        $bodyManage = Permission::query()->where('slug', 'governance.body.manage')->firstOrFail();
+        $this->user->permissions()->attach($bodyManage->id, ['assigned_at' => now()]);
+
+        $body = $this->createGovernanceBody();
+        $response = $this->postJson(route('api.governance.appointments.store', [
+            'governanceBody' => $body->id,
+        ]), [
+            'instrument_type' => 'resolution',
+            'effective_date' => '2026-09-18',
+            'appointment_mode' => 'elected',
+        ]);
+
+        $response->assertStatus(403);
+    }
+
     public function test_store_forces_status_to_draft(): void
     {
         gc_collect_cycles();
