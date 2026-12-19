@@ -153,7 +153,7 @@ final class GovernanceRecordEventTest extends TestCase
         });
     }
 
-    public function test_event_model_rejects_mutation_and_deletion(): void
+    public function test_event_model_rejects_mutation(): void
     {
         $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
         $this->withHeaders($headers)
@@ -166,6 +166,20 @@ final class GovernanceRecordEventTest extends TestCase
         $this->expectException(LogicException::class);
         $event->event_type = 'rewritten';
         $event->save();
+    }
+
+    public function test_event_model_rejects_deletion(): void
+    {
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+        $this->withHeaders($headers)
+            ->postJson(route('api.governance.meetings.lifecycle.start', ['meeting' => $this->meetingId]), [
+                'expected_version' => 0,
+            ])
+            ->assertOk();
+
+        $event = GovernanceRecordEvent::query()->firstOrFail();
+        $this->expectException(LogicException::class);
+        $event->delete();
     }
 
     public function test_history_endpoint_requires_meeting_view_permission(): void
