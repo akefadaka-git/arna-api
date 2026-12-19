@@ -115,6 +115,55 @@ final class OrganizationManagementController extends Controller
         return response()->json(['success' => true, 'data' => $unit], 201);
     }
 
+
+    public function activateDepartment(Request $request, int $id): JsonResponse
+    {
+        $tenantId = $this->tenantId();
+        $actor = $request->user();
+        abort_unless($this->authorization->hasPermission('organization.department.activate', $actor, $tenantId), 403, 'Department activation is not authorized.');
+        $data = $request->validate([
+            'legal_entity_id' => ['required', 'integer'],
+            'evidence_reference' => ['required', 'string', 'min:5', 'max:255'],
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+
+        $department = DB::transaction(function () use ($request, $data, $tenantId, $id, $actor): OrganizationUnit {
+            $unit = OrganizationUnit::query()->where('tenant_id', $tenantId)->where('unit_type', 'department')
+                ->lockForUpdate()->findOrFail($id);
+            if ($unit->status !== 'pending_activation' || !$unit->catalogue_code) {
+                throw new ConflictHttpException('Only a catalogue-backed department awaiting activation can be activated.');
+            }
+            $entity = \\MaaleArna\\Arna\\Core\\Domains\\Finance\\Models\\LegalEntity::query()
+                ->where('tenant_id', $tenantId)->whereKey($data['legal_entity_id'])
+                ->where('status', 'active')->lockForUpdate()->first();
+            if (!$entity) {
+                throw new NotFoundHttpException('An active legal entity in this tenant is required.');
+            }
+            $parent = $unit->parent()->where('tenant_id', $tenantId)->first();
+            if (!$parent || !in_array($parent->unit_type, ['company', 'division', 'branch'], true)) {
+                throw new ConflictHttpException('The department must have an approved company, division or branch parent.');
+            }
+            if ($parent->legal_entity_id !== null && (int) $parent->legal_entity_id !== (int) $entity->id) {
+                throw new ConflictHttpException('The department legal entity must match its parent unit.');
+            }
+            $before = $unit->toArray();
+            $unit->legal_entity_id = $entity->id;
+            $unit->legal_entity_evidence_reference = trim($data['evidence_reference']);
+            $unit->code = strtoupper($entity->code.'-D'.$unit->catalogue_code);
+            $unit->status = 'active';
+            $unit->lifecycle_reason = $data['reason'];
+            $unit->updated_by = $actor->getAuthIdentifier();
+            $unit->save();
+            $this->audit($tenantId, $actor, 'department_activated', $unit->id, $data['reason'], $before, array_merge($unit->fresh()->toArray(), [
+                'legal_entity_name' => $entity->name_en,
+                'evidence_reference' => $data['evidence_reference'],
+            ]), $request->header('X-Request-ID'));
+            return $unit->fresh();
+        });
+
+        return response()->json(['success' => true, 'data' => $department]);
+    }
+
     public function assignDepartmentRole(Request $request, int $id): JsonResponse
     {
         $tenantId = $this->tenantId();
