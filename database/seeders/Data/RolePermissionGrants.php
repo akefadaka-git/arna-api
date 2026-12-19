@@ -86,7 +86,7 @@ final class RolePermissionGrants
         ],
         'tenant_admin' => [
             ...self::COMMON_APP_ENTRY,
-            'organization.unit.view', 'organization.unit.manage', 'organization.assignment.view', 'organization.assignment.manage',
+            'organization.management.access', 'organization.unit.view', 'organization.unit.manage', 'organization.assignment.view', 'organization.assignment.manage',
             'organization.department.create', 'organization.department.activate', 'organization.department.view', 'organization.department.leadership.manage', 'organization.department.coordinator.assign',
             'organization.employee.view', 'organization.employee.transfer', 'organization.project.view', 'organization.project.create',
             'organization.project.manage', 'organization.project.member.assign',
@@ -128,7 +128,7 @@ final class RolePermissionGrants
         'employee' => [...self::COMMON_APP_ENTRY],
         'hr_manager' => [
             ...self::COMMON_APP_ENTRY,
-            'app.hr.access',
+            'app.hr.access', 'organization.management.access',
             'organization.employee.view', 'organization.employee.transfer', 'organization.assignment.view',
             'task.view', 'task.create', 'task.update',
             'user.profile.view',
@@ -171,7 +171,7 @@ final class RolePermissionGrants
         ],
         'ceo' => [
             ...self::COMMON_APP_ENTRY,
-            'organization.employee.view',
+            'organization.management.access',
             'app.portal.access', 'app.calendar.access', 'app.admin.access',
             'app.hr.access', 'app.arna.access',
             ...DocumentsRolePermissionGrants::MAP['ceo'],
@@ -184,7 +184,7 @@ final class RolePermissionGrants
         // Additional platform access requires a separately approved assignment.
         'coo' => [
             ...self::COMMON_APP_ENTRY,
-            'organization.employee.view',
+            'organization.management.access',
         ],
         'auditor' => [...self::COMMON_APP_ENTRY, 'audit.view'],
         'committee' => [...self::COMMON_APP_ENTRY],
