@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Finance\Contracts\FinancialReportContract;
@@ -62,6 +63,17 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
             array_values($permissions)
         ));
         $user->roles()->attach($role->id);
+        UserRoleAssignment::query()->create([
+            'user_id' => $user->id,
+            'role_id' => $role->id,
+            'tenant_id' => $tenant->id,
+            'application_id' => $application->id,
+            'scope_type' => 'financial_entity',
+            'financial_entity_id' => $tenant->id,
+            'status' => 'active',
+            'starts_at' => now()->subMinute(),
+            'reason' => 'Finance authorization fixture.',
+        ]);
 
         return [$user, $role, $permissions];
     }

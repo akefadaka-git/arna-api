@@ -6,6 +6,8 @@ namespace MaaleArna\Arna\Core\Authorization\Services;
 
 use Illuminate\Contracts\Cache\Repository as CacheContract;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -166,7 +168,7 @@ final class AuthorizationService
         $tenantId      = $tenantId ?? arna_tenant_id();
         $applicationId = $applicationSlug
             ? $this->resolveApplicationId($applicationSlug)
-            : null;
+            : $this->resolvePermissionApplicationId($permissionSlug);
 
         // Build the fully-qualified cache key for this specific check.
         // Every dimension of the check appears in the key, so different
@@ -231,8 +233,14 @@ final class AuthorizationService
             // permissions matches the requested slug, subject to the same
             // tenant and application scoping rules as Path A.
             // ------------------------------------------------------------
-            return $user->roles()
-                ->where('is_active', true)
+            return $this->applyRoleAssignmentScope(
+                $user->roles()->where('is_active', true),
+                $user,
+                $tenantId,
+                $applicationId,
+                true,
+                $permissionSlug
+            )
                 ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
                     $query->where('slug', $permissionSlug)
                         ->where('is_active', true)
@@ -307,23 +315,29 @@ final class AuthorizationService
             ? $this->resolveApplicationId($applicationSlug)
             : null;
 
-        return $user->roles()
-            ->where('slug', $roleSlug)
-            ->where('is_active', true)
+        return $this->applyRoleAssignmentScope(
+            $user->roles()->where('slug', $roleSlug),
+            $user,
+            $tenantId,
+            $applicationId,
+            false,
+            null
+        )
+            ->where('roles.is_active', true)
             ->when(
                 $tenantId !== null,
                 function ($query) use ($tenantId) {
                     $query->where(function ($q) use ($tenantId) {
-                        $q->where('tenant_id', $tenantId)
-                            ->orWhereNull('tenant_id');
+                        $q->where('roles.tenant_id', $tenantId)
+                            ->orWhereNull('roles.tenant_id');
                     });
                 },
-                fn ($query) => $query->whereNull('tenant_id')
+                fn ($query) => $query->whereNull('roles.tenant_id')
             )
             ->when($applicationId !== null, function ($query) use ($applicationId) {
                 $query->where(function ($q) use ($applicationId) {
-                    $q->where('application_id', $applicationId)
-                        ->orWhereNull('application_id');
+                    $q->where('roles.application_id', $applicationId)
+                        ->orWhereNull('roles.application_id');
                 });
             })
             ->exists();
@@ -606,6 +620,148 @@ final class AuthorizationService
      *
      * @return User|null
      */
+    /**
+     * Apply effective assignment validity and scope to legacy role-derived grants.
+     * The compatibility branch permits old pivot-only records only when no
+     * first-class assignment record exists for that user/role pair.
+     */
+    private function applyRoleAssignmentScope(
+        $query,
+        User $user,
+        int|string|null $tenantId,
+        ?int $applicationId,
+        bool $permissionCheck,
+        ?string $permissionSlug
+    ) {
+        if (!Schema::hasTable('user_role_assignments')) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $commonEntryPermissions = [
+            'app.app.access', 'app.launcher.access', 'app.portal.access',
+            'app.finance.access', 'app.arna.access', 'notifications.view',
+            'announcement.view', 'user.profile.view',
+        ];
+        $isCommonEntry = $permissionCheck && in_array($permissionSlug, $commonEntryPermissions, true);
+
+        $assignments = DB::table('user_role_assignments as ura')
+            ->join('roles as assignment_role', 'assignment_role.id', '=', 'ura.role_id')
+            ->where('ura.user_id', $user->id)
+            ->where('ura.status', 'active')
+            ->whereNull('ura.revoked_at')
+            ->where(fn ($q) => $q->whereNull('ura.starts_at')->orWhere('ura.starts_at', '<=', now()))
+            ->where(fn ($q) => $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now()))
+            ->where(function ($q): void {
+                $now = now()->toIso8601String();
+                $q->where('ura.scope_type', '!=', 'committee')
+                    ->orWhere(function ($mandate) use ($now): void {
+                        $mandate->whereNotNull('ura.mandate->authority')
+                            ->where('ura.mandate->authority', '!=', '')
+                            ->whereNotNull('ura.mandate->starts_at')
+                            ->where('ura.mandate->starts_at', '<=', $now)
+                            ->whereNotNull('ura.mandate->ends_at')
+                            ->where('ura.mandate->ends_at', '>', $now);
+                    });
+            })
+            ->where(function ($scope): void {
+                $scope->where(fn ($q) => $q->where('ura.scope_type', 'platform')->whereNull('ura.tenant_id')->whereNull('ura.application_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'tenant')->whereNotNull('ura.tenant_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'application')->whereNotNull('ura.application_id')->where(function ($tenantScope): void {
+                        $tenantScope->where('assignment_role.slug', 'platform_admin')->orWhereNotNull('ura.tenant_id');
+                    }))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'department')->whereNotNull('ura.tenant_id')->whereNotNull('ura.department_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'financial_entity')->whereNotNull('ura.tenant_id')->whereNotNull('ura.financial_entity_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'hr_unit')->whereNotNull('ura.tenant_id')->whereNotNull('ura.hr_unit_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'governance_body')->whereNotNull('ura.tenant_id')->whereNotNull('ura.governance_body_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'position')->whereNotNull('ura.tenant_id')->whereNotNull('ura.position_id'))
+                    ->orWhere(fn ($q) => $q->where('ura.scope_type', 'committee')->whereNotNull('ura.tenant_id')->whereNotNull('ura.committee_id')->whereNotNull('ura.mandate'));
+            })
+            ->where(function ($roleScope): void {
+                $roleScope->where(fn ($q) => $q->where('assignment_role.slug', 'super_admin')->where('ura.scope_type', 'platform'))
+                    ->orWhere(fn ($q) => $q->where('assignment_role.slug', 'platform_admin')->where('ura.scope_type', 'application'))
+                    ->orWhere(fn ($q) => $q->where('assignment_role.slug', 'manager')->where('ura.scope_type', 'department'))
+                    ->orWhere(fn ($q) => $q->whereIn('assignment_role.slug', ['finance_manager', 'cashier'])->where('ura.scope_type', 'financial_entity'))
+                    ->orWhere(fn ($q) => $q->where('assignment_role.slug', 'hr_manager')->where('ura.scope_type', 'hr_unit'))
+                    ->orWhere(fn ($q) => $q->where('assignment_role.slug', 'committee')->where('ura.scope_type', 'committee'))
+                    ->orWhere(fn ($q) => $q->whereNotIn('assignment_role.slug', ['super_admin', 'platform_admin', 'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee'])
+                        ->whereColumn('ura.scope_type', 'assignment_role.scope'));
+            })
+            ->when($tenantId === null, fn ($q) => $q->whereNull('ura.tenant_id'))
+            ->when($tenantId !== null, fn ($q) => $q->where(fn ($scope) => $scope->whereNull('ura.tenant_id')->orWhere('ura.tenant_id', $tenantId)))
+            ->when($permissionCheck, function ($q) use ($applicationId, $isCommonEntry): void {
+                $q->where(function ($scope) use ($applicationId, $isCommonEntry): void {
+                    $scope->where('assignment_role.slug', '!=', 'platform_admin');
+                    if ($isCommonEntry) {
+                        $scope->orWhere('assignment_role.slug', 'platform_admin');
+                    } else {
+                        $platformApplicationId = $applicationId ?? $this->resolveApplicationId('admin');
+                        if ($platformApplicationId !== null) {
+                            $scope->orWhere(fn ($platformScope) => $platformScope
+                                ->where('assignment_role.slug', 'platform_admin')
+                                ->where('ura.application_id', $platformApplicationId));
+                        }
+                    }
+                });
+            })
+            ->select('ura.role_id');
+
+        return $query->whereIn('roles.id', $assignments);
+    }
+
+    private function resolvePermissionApplicationId(string $permissionSlug): ?int
+    {
+        if (str_starts_with($permissionSlug, 'app.') && str_ends_with($permissionSlug, '.access')) {
+            $applicationSlug = substr($permissionSlug, 4, -7);
+            return $this->resolveApplicationId($applicationSlug);
+        }
+
+        $cacheKey = sprintf('auth:permission_app_id:%s', $permissionSlug);
+
+        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use ($permissionSlug): ?int {
+            $applicationId = Permission::where('slug', $permissionSlug)->value('application_id');
+            if ($applicationId !== null) {
+                return (int) $applicationId;
+            }
+
+            // Domain permissions are associated with their owning platform even
+            // when an older catalogue row has no explicit application_id.
+            $applicationPrefixes = [
+                'finance.' => 'finance',
+                'hr.' => 'hr',
+                'people.' => 'hr',
+                'calendar.' => 'calendar',
+                'task.' => 'app',
+                'documents.' => 'app',
+                'governance.' => 'app',
+                'shareholder.' => 'portal',
+                'wallet.' => 'finance',
+                'loan.' => 'finance',
+                'file.' => 'app',
+                'organization.' => 'app',
+                'platform.access.' => 'admin',
+                'public-content.' => 'admin',
+                'user.' => 'admin',
+                'role.' => 'admin',
+                'permission.' => 'admin',
+                'application.' => 'admin',
+                'audit.' => 'admin',
+                'announcement.' => 'admin',
+                'security.' => 'admin',
+            ];
+            if ($permissionSlug === 'audit.view') {
+                return $this->resolveApplicationId('admin');
+            }
+
+            foreach ($applicationPrefixes as $prefix => $applicationSlug) {
+                if (str_starts_with($permissionSlug, $prefix)) {
+                    return $this->resolveApplicationId($applicationSlug);
+                }
+            }
+
+            return null;
+        });
+    }
+
     private function resolveUser(?User $user): ?User
     {
         return $user ?? auth()->user();
