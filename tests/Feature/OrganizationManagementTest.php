@@ -10,6 +10,7 @@ use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Services\RoleAssignmentLifecycleService;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationAssignment;
 use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationProject;
