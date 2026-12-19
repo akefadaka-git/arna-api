@@ -14,6 +14,59 @@ use MaaleArna\Arna\Core\Auth\Models\User;
  */
 final class EffectivePermissionResolver
 {
+    /**
+     * Return the active user-override decision for an otherwise valid permission.
+     * Null means no applicable override exists; false is an explicit deny.
+     */
+    public function overrideDecision(
+        string $permissionSlug,
+        User $user,
+        int|string|null $tenantId = null,
+        ?int $applicationId = null
+    ): ?bool {
+        if (!Schema::hasTable('user_permission_overrides')) {
+            return null;
+        }
+
+        $permission = DB::table('permissions')
+            ->where('slug', $permissionSlug)
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->first();
+
+        if (!$permission
+            || ($permission->tenant_id !== null
+                && ($tenantId === null || (string) $permission->tenant_id !== (string) $tenantId))
+            || ($permission->application_id !== null
+                && ($applicationId === null || (int) $permission->application_id !== $applicationId))) {
+            return null;
+        }
+
+        $active = DB::table('user_permission_overrides')
+            ->where('user_id', $user->id)
+            ->where('permission_id', $permission->id)
+            ->whereNull('revoked_at')
+            ->where(function ($query) use ($tenantId): void {
+                if ($tenantId === null) {
+                    $query->whereNull('tenant_id');
+                } else {
+                    $query->whereNull('tenant_id')->orWhere('tenant_id', $tenantId);
+                }
+            })
+            ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()));
+
+        if ((clone $active)->where('effect', 'deny')->exists()) {
+            return false;
+        }
+
+        if ((clone $active)->where('effect', 'allow')->exists()) {
+            return true;
+        }
+
+        return null;
+    }
+
     public function allows(
         string $permissionSlug,
         ?User $user = null,
@@ -149,10 +202,10 @@ final class EffectivePermissionResolver
                 $scope->where(fn ($q) => $q->where('r.slug', 'super_admin')->where('ura.scope_type', 'platform'))
                     ->orWhere(fn ($q) => $q->where('r.slug', 'platform_admin')->where('ura.scope_type', 'application'))
                     ->orWhere(fn ($q) => $q->where('r.slug', 'manager')->where('ura.scope_type', 'department'))
-                    ->orWhere(fn ($q) => $q->whereIn('r.slug', ['finance_manager', 'cashier'])->where('ura.scope_type', 'financial_entity'))
+                    ->orWhere(fn ($q) => $q->whereIn('r.slug', ['finance_manager', 'cfo', 'cashier'])->where('ura.scope_type', 'financial_entity'))
                     ->orWhere(fn ($q) => $q->where('r.slug', 'hr_manager')->where('ura.scope_type', 'hr_unit'))
                     ->orWhere(fn ($q) => $q->where('r.slug', 'committee')->where('ura.scope_type', 'committee'))
-                    ->orWhere(fn ($q) => $q->whereNotIn('r.slug', ['super_admin', 'platform_admin', 'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee'])
+                    ->orWhere(fn ($q) => $q->whereNotIn('r.slug', ['super_admin', 'platform_admin', 'manager', 'finance_manager', 'cfo', 'cashier', 'hr_manager', 'committee'])
                         ->whereColumn('ura.scope_type', 'r.scope'));
             })
             ->exists()
