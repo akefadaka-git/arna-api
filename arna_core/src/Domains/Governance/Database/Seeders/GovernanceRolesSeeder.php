@@ -299,6 +299,11 @@ final class GovernanceRolesSeeder extends Seeder
         'finance_manager' => [],
         'hr_manager' => [],
         'cashier' => [],
+        // Unmapped roles remain fail-closed; Committee requires a separate
+        // approved mandate/permission policy before Governance entry is granted.
+        'coo' => [],
+        'auditor' => [],
+        'committee' => [],
 
         /*
          * board — role 8
