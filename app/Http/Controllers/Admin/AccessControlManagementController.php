@@ -21,7 +21,7 @@ final class AccessControlManagementController extends Controller
 {
     public function updateApplication(Request $request, int $applicationId): JsonResponse
     {
-        $this->ensurePolicy($request, 'manage');
+        $this->ensurePermission($request, 'platform.access.applications.manage');
         abort_unless($this->isSuperAdmin($request->user()), 403, 'Only a super administrator may change application readiness or activation.');
         $application = \MaaleArna\Arna\Core\Authorization\Models\PlatformApplication::query()->findOrFail($applicationId);
         $input = $request->validate([
@@ -59,7 +59,7 @@ final class AccessControlManagementController extends Controller
 
     public function permissions(Request $request): JsonResponse
     {
-        $this->ensurePolicy($request, 'view');
+        $this->ensurePermission($request, 'platform.access.permissions.read');
         $data = Permission::query()
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%' . trim((string) $request->string('search')) . '%';
@@ -74,7 +74,7 @@ final class AccessControlManagementController extends Controller
 
     public function roles(Request $request): JsonResponse
     {
-        $this->ensurePolicy($request, 'view');
+        $this->ensurePermission($request, 'platform.access.roles.read');
         $data = Role::query()->withCount(['permissions', 'users'])
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%' . trim((string) $request->input('search')) . '%';
@@ -89,7 +89,7 @@ final class AccessControlManagementController extends Controller
 
     public function storeRole(Request $request): JsonResponse
     {
-        $this->ensurePolicy($request, 'manage');
+        $this->ensurePermission($request, 'platform.access.roles.manage');
         $input = $request->validate([
             'slug' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9][a-z0-9._-]*$/', 'unique:roles,slug'],
             'name_am' => ['nullable', 'string', 'max:150'],
@@ -131,7 +131,7 @@ final class AccessControlManagementController extends Controller
 
     public function updateRolePermissions(Request $request, int $roleId): JsonResponse
     {
-        $this->ensurePolicy($request, 'manage');
+        $this->ensurePermission($request, 'platform.access.roles.manage');
         $input = $request->validate([
             'permission_ids' => ['required', 'array', 'max:500'],
             'permission_ids.*' => ['integer', 'distinct', 'exists:permissions,id'],
@@ -179,7 +179,7 @@ final class AccessControlManagementController extends Controller
 
     public function assignRoles(Request $request, int $userId): JsonResponse
     {
-        $this->ensurePolicy($request, 'manage');
+        $this->ensurePermission($request, 'platform.access.assignments.manage');
         $input = $request->validate([
             'role_ids' => ['required', 'array', 'min:1', 'max:50'],
             'role_ids.*' => ['integer', 'distinct', 'exists:roles,id'],
@@ -294,7 +294,7 @@ final class AccessControlManagementController extends Controller
 
     public function createOverride(Request $request, int $userId): JsonResponse
     {
-        $this->ensurePolicy($request, 'manage');
+        $this->ensurePermission($request, 'platform.access.overrides.manage');
         abort_unless(Schema::hasTable('user_permission_overrides'), 503, 'Access override storage is unavailable.');
 
         $input = $request->validate([
@@ -342,7 +342,7 @@ final class AccessControlManagementController extends Controller
 
     public function revokeOverride(Request $request, int $overrideId): JsonResponse
     {
-        $this->ensurePolicy($request, 'manage');
+        $this->ensurePermission($request, 'platform.access.overrides.manage');
         $override = DB::table('user_permission_overrides')->where('id', $overrideId)->whereNull('revoked_at')->first();
         abort_unless($override, 404);
         $tenantId = arna_tenant_id();
@@ -368,7 +368,7 @@ final class AccessControlManagementController extends Controller
 
     public function userAccess(Request $request, int $userId): JsonResponse
     {
-        $this->ensurePolicy($request, 'view');
+        $this->ensurePermission($request, 'platform.access.assignments.read');
         $target = User::query()->findOrFail($userId);
         $tenantId = arna_tenant_id();
         if ($tenantId !== null) {
@@ -403,7 +403,7 @@ final class AccessControlManagementController extends Controller
 
     public function createPermission(Request $request): JsonResponse
     {
-        $this->ensurePolicy($request, 'manage');
+        $this->ensurePermission($request, 'platform.access.permissions.manage');
         $tenantId = arna_tenant_id();
         abort_unless($tenantId !== null, 422, 'Custom permissions must be created inside a tenant context.');
 
@@ -448,7 +448,7 @@ final class AccessControlManagementController extends Controller
 
     public function updateRole(Request $request, int $roleId): JsonResponse
     {
-        $this->ensurePolicy($request, 'manage');
+        $this->ensurePermission($request, 'platform.access.roles.manage');
         $role = Role::query()->findOrFail($roleId);
         abort_if(in_array($role->slug, ['super_admin', 'platform_admin'], true), 403,
             'Protected platform roles cannot be edited through this endpoint.');
@@ -478,7 +478,7 @@ final class AccessControlManagementController extends Controller
 
     public function revokeRoleAssignment(Request $request, int $userId, int $assignmentId): JsonResponse
     {
-        $this->ensurePolicy($request, 'manage');
+        $this->ensurePermission($request, 'platform.access.assignments.manage');
         $target = User::query()->findOrFail($userId);
         $tenantId = arna_tenant_id();
         $input = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
@@ -550,7 +550,7 @@ final class AccessControlManagementController extends Controller
 
     public function dataScopePolicies(Request $request): JsonResponse
     {
-        $this->ensurePolicy($request, 'view');
+        $this->ensurePermission($request, 'platform.access.data_scopes.read');
         $tenantId = arna_tenant_id();
         abort_unless($tenantId !== null, 422, 'A tenant context is required.');
         $data = DB::table('access_data_scope_policies as p')
@@ -565,7 +565,7 @@ final class AccessControlManagementController extends Controller
 
     public function createDataScopePolicy(Request $request): JsonResponse
     {
-        $this->ensurePolicy($request, 'manage');
+        $this->ensurePermission($request, 'platform.access.data_scopes.manage');
         $tenantId = arna_tenant_id();
         abort_unless($tenantId !== null, 422, 'A tenant context is required.');
 
@@ -617,7 +617,7 @@ final class AccessControlManagementController extends Controller
 
     public function revokeDataScopePolicy(Request $request, int $policyId): JsonResponse
     {
-        $this->ensurePolicy($request, 'manage');
+        $this->ensurePermission($request, 'platform.access.data_scopes.manage');
         $tenantId = arna_tenant_id();
         abort_unless($tenantId !== null, 422, 'A tenant context is required.');
         $policy = DB::table('access_data_scope_policies')->where('id', $policyId)
@@ -639,7 +639,7 @@ final class AccessControlManagementController extends Controller
 
     public function audit(Request $request): JsonResponse
     {
-        $this->ensurePolicy($request, 'view');
+        $this->ensurePermission($request, 'platform.access.audit.read');
         $tenantId = arna_tenant_id();
         $data = DB::table('access_control_audits')
             ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
@@ -656,14 +656,13 @@ final class AccessControlManagementController extends Controller
         return app(AuthorizationService::class)->hasRole('super_admin', $actor, null);
     }
 
-    private function ensurePolicy(Request $request, string $ability): void
+    private function ensurePermission(Request $request, string $permissionSlug): void
     {
-        $policy = app(AccessControlPolicy::class);
-        $allowed = $ability === 'manage'
-            ? $policy->manage($request->user())
-            : $policy->view($request->user());
-
-        abort_unless($allowed, 403, 'You are not authorized to manage access control.');
+        abort_unless(
+            app(AuthorizationService::class)->hasPermission($permissionSlug, $request->user()),
+            403,
+            'The required access-control permission is not granted.',
+        );
     }
 
     private function assertTenantMember(User $target, int $tenantId): void

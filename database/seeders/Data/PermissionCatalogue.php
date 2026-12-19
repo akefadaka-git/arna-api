@@ -134,5 +134,7 @@ final class PermissionCatalogue
         ['slug' => 'platform.access.assignments.manage', 'name_am' => 'የሚና ምደባዎችን ማስተዳደር', 'name_en' => 'Manage Role Assignments', 'category' => 'access_control', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'platform.access.overrides.manage', 'name_am' => 'የግል ፈቃድ ማስተካከያዎችን ማስተዳደር', 'name_en' => 'Manage Individual Access Overrides', 'category' => 'access_control', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'platform.access.audit.read', 'name_am' => 'የመዳረሻ ለውጥ ኦዲትን ማየት', 'name_en' => 'View Access Control Audit', 'category' => 'access_control', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'platform.access.data_scopes.read', 'name_am' => 'የውሂብ ወሰኖችን ማየት', 'name_en' => 'View Data Scope Policies', 'category' => 'access_control', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'platform.access.data_scopes.manage', 'name_am' => 'የውሂብ ወሰኖችን ማስተዳደር', 'name_en' => 'Manage Data Scope Policies', 'category' => 'access_control', 'scope' => 'tenant', 'is_system' => false],
 ];
 }
