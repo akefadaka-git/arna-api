@@ -50,7 +50,7 @@ return new class extends Migration
             $table->index(['user_id', 'role_id', 'scope_type', 'scope_id'], 'user_role_assignment_scope_lookup');
         });
 
-        // Preserve existing user_has_roles relationship anchors as canonical assignment records,
+        // Backfill legacy user_has_roles relationship anchors into canonical assignment records,
         // scope-sensitive roles are suspended until their required assignment
         // dimensions (platform, department, financial entity, HR unit, mandate) exist.
         if (!Schema::hasTable('user_has_roles') || !Schema::hasTable('roles')) {

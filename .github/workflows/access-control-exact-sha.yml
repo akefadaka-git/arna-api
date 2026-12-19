@@ -99,7 +99,7 @@ jobs:
       - name: PHP syntax lint and whitespace validation
         run: |
           set -euo pipefail
-          git diff --check
+          git diff --check "$GITHUB_SHA^" "$GITHUB_SHA"
           php -l app/Http/Controllers/Admin/AccessControlManagementController.php
           php -l app/Http/Controllers/ApplicationController.php
           php -l app/Http/Controllers/WelcomeController.php

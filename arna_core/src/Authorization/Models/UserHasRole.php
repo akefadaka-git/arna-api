@@ -9,12 +9,15 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
 /**
  * UserHasRole Model
  *
  * Explicit pivot model for the `user_has_roles` table.
- * Represents the assignment of a role to a user.
+ * Compatibility relationship anchor for legacy Eloquent user-to-role reads.
+ * It is not an authorization source; effective scope and lifecycle live in
+ * UserRoleAssignment.
  *
  * The table has a composite primary key (user_id, role_id)
  * and additional columns:
