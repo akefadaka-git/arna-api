@@ -333,7 +333,6 @@ final class OrganizationManagementController extends Controller
                         ->whereDate('starts_on', '<=', now()->toDateString())
                         ->where(fn ($x) => $x->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
                         ->whereJsonContains('permission_slugs', 'project.view'))
-                    ->orWhere('manager_person_id', $personId)->orWhere('coordinator_person_id', $personId)
                     ->orWhereIn('owning_department_id', $scopedDepartmentIds);
             })
             ->orderByDesc('created_at')->paginate(min(max($request->integer('per_page', 25), 1), 100));
@@ -405,6 +404,40 @@ final class OrganizationManagementController extends Controller
                 'lifecycle_reason' => $data['reason'], 'created_by' => $request->user()->getAuthIdentifier(),
                 'updated_by' => $request->user()->getAuthIdentifier(),
             ]);
+            $managerPermissions = [
+                'project.view', 'project.team.view', 'project.member.assign',
+                'project.task.view', 'project.task.create', 'project.task.update', 'project.task.assign',
+                'project.milestone.view', 'project.milestone.manage',
+                'project.document.view', 'project.document.upload',
+                'project.risk.view', 'project.risk.manage',
+            ];
+            $memberStatus = $data['starts_on'] > now()->toDateString() ? 'scheduled' : 'active';
+            $managerMember = OrganizationProjectMember::query()->create([
+                'tenant_id' => $tenantId, 'project_id' => $item->id, 'person_id' => $data['manager_person_id'],
+                'member_role' => 'manager', 'permission_slugs' => $managerPermissions,
+                'starts_on' => $data['starts_on'], 'ends_on' => $data['ends_on'] ?? null,
+                'status' => $memberStatus, 'lifecycle_reason' => $data['reason'],
+                'created_by' => $request->user()->getAuthIdentifier(),
+            ]);
+            $this->projectAudit($tenantId, $request, $item, 'manager_assigned', $data['reason'], null, $managerMember->toArray());
+            if (!empty($data['coordinator_person_id'])) {
+                if ((int) $data['coordinator_person_id'] === (int) $data['manager_person_id']) {
+                    throw new ConflictHttpException('Project manager and coordinator must be different people.');
+                }
+                $coordinatorPermissions = [
+                    'project.view', 'project.team.view', 'project.member.assign',
+                    'project.task.view', 'project.task.create', 'project.task.update', 'project.task.assign',
+                    'project.milestone.view', 'project.document.view', 'project.document.upload', 'project.risk.view',
+                ];
+                $coordinatorMember = OrganizationProjectMember::query()->create([
+                    'tenant_id' => $tenantId, 'project_id' => $item->id, 'person_id' => $data['coordinator_person_id'],
+                    'member_role' => 'coordinator', 'permission_slugs' => $coordinatorPermissions,
+                    'starts_on' => $data['starts_on'], 'ends_on' => $data['ends_on'] ?? null,
+                    'status' => $memberStatus, 'lifecycle_reason' => $data['reason'],
+                    'created_by' => $request->user()->getAuthIdentifier(),
+                ]);
+                $this->projectAudit($tenantId, $request, $item, 'coordinator_assigned', $data['reason'], null, $coordinatorMember->toArray());
+            }
             $this->projectAudit($tenantId, $request, $item, 'created', $data['reason'], null, $item->toArray());
             return $item;
         });
@@ -431,8 +464,7 @@ final class OrganizationManagementController extends Controller
         $this->projectAuthorization->assertAllowed($request->user(), $project, 'project.view');
         $actor = $request->user();
         abort_unless($this->projectAuthorization->allows($actor, $project, 'project.member.assign')
-            || $this->authorization->hasPermission('organization.project.member.assign', $actor, (int) $project->tenant_id)
-            || $this->isProjectManager($actor, $project), 403, 'Project team assignment is not authorized.');
+            || $this->authorization->hasPermission('organization.project.member.assign', $actor, (int) $project->tenant_id), 403, 'Project team assignment is not authorized.');
         $data = $request->validate([
             'person_id' => ['required', 'integer'],
             'member_role' => ['required', Rule::in(['coordinator', 'member', 'observer'])],
@@ -447,7 +479,7 @@ final class OrganizationManagementController extends Controller
             $locked = OrganizationProject::query()->where('tenant_id', $project->tenant_id)->lockForUpdate()->findOrFail($project->id);
             $overlap = OrganizationProjectMember::query()->where('tenant_id', $locked->tenant_id)
                 ->where('project_id', $locked->id)->where('person_id', $data['person_id'])
-                ->where('status', 'active')->where(function ($q) use ($data): void {
+                ->whereIn('status', ['active', 'scheduled'])->where(function ($q) use ($data): void {
                     $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', $data['starts_on']);
                 })->whereDate('starts_on', '<=', $data['ends_on'] ?? '9999-12-31')->exists();
             if ($overlap) {
@@ -477,12 +509,17 @@ final class OrganizationManagementController extends Controller
         DB::transaction(function () use ($request, $project, $member, $data): void {
             $locked = OrganizationProjectMember::query()->where('tenant_id', $project->tenant_id)
                 ->where('project_id', $project->id)->lockForUpdate()->findOrFail($member->id);
+            if (in_array($locked->member_role, ['manager', 'coordinator'], true)) {
+                throw new ConflictHttpException('Project leadership assignments require a dedicated project leadership replacement workflow.');
+            }
             if (!in_array($locked->status, ['active', 'scheduled'], true)) {
                 throw new ConflictHttpException('Only active or scheduled project memberships can be ended.');
             }
             $before = $locked->toArray();
             $locked->status = 'ended';
-            $locked->ends_on = now()->toDateString();
+            $locked->ends_on = $locked->starts_on->toDateString() > now()->toDateString()
+                ? date('Y-m-d', strtotime($locked->starts_on->toDateString().' -1 day'))
+                : now()->toDateString();
             $locked->lifecycle_reason = $data['reason'];
             $locked->save();
             $this->projectAudit((int) $project->tenant_id, $request, $project, 'member_ended', $data['reason'], $before, $locked->fresh()->toArray());
@@ -606,12 +643,6 @@ final class OrganizationManagementController extends Controller
             abort(403, 'A linked Person identity is required for department-scoped authorization.');
         }
         abort_unless($this->hasScopedPermission($user, $unitId, $permission), 403, 'The requested department-scoped permission is not assigned.');
-    }
-
-    private function isProjectManager(User $user, OrganizationProject $project): bool
-    {
-        $personId = Person::query()->where('user_id', $user->getAuthIdentifier())->value('id');
-        return $personId !== null && (int) $personId === (int) $project->manager_person_id;
     }
 
     private function requirePersonInTenant(int $personId, int $tenantId): Person
