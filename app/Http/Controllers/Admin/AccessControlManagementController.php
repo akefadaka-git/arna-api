@@ -452,6 +452,8 @@ final class AccessControlManagementController extends Controller
         $role = Role::query()->findOrFail($roleId);
         abort_if(in_array($role->slug, ['super_admin', 'platform_admin'], true), 403,
             'Protected platform roles cannot be edited through this endpoint.');
+        abort_if($role->scope === 'platform' && !$this->isSuperAdmin($request->user()), 403,
+            'Only a super administrator may edit platform-scoped roles.');
 
         $input = $request->validate([
             'name_en' => ['sometimes', 'required', 'string', 'max:150'],
@@ -490,8 +492,9 @@ final class AccessControlManagementController extends Controller
             $this->assertTenantMember($target, (int) $tenantId);
         }
         $actorIsSuperAdmin = $this->isSuperAdmin($request->user());
-        abort_if(in_array($role->slug, ['super_admin', 'platform_admin'], true) && !$actorIsSuperAdmin, 403,
-            'Only a super administrator may revoke platform administrator assignments.');
+        abort_if(($role->scope === 'platform'
+            || in_array($role->slug, ['super_admin', 'platform_admin'], true)) && !$actorIsSuperAdmin, 403,
+            'Only a super administrator may revoke platform-scoped assignments.');
         abort_unless($assignment->status === 'active' && $assignment->revoked_at === null, 404);
 
         DB::transaction(function () use ($request, $target, $assignmentId, $assignment, $role, $input, $tenantId): void {
