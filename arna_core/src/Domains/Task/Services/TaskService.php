@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Authorization\Services\DataScopePolicyResolver;
 use MaaleArna\Arna\Core\Domains\Task\Models\Task;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -21,6 +22,7 @@ final class TaskService
     public function __construct(
         private readonly TenantContextService $tenantContext,
         private readonly AuthorizationService $authorization,
+        private readonly DataScopePolicyResolver $dataScopePolicies,
     )
     {
     }
@@ -31,10 +33,8 @@ final class TaskService
 
         return Task::query()
             ->where('tenant_id', $tenantId)
-            ->when(!$this->authorization->hasPermission('task.view_all', $actor, $tenantId), function (Builder $query) use ($actor): void {
-                $query->where(fn (Builder $visible): Builder => $visible
-                    ->where('created_by', $actor->getKey())
-                    ->orWhere('assigned_to_user_id', $actor->getKey()));
+            ->when(true, function (Builder $query) use ($actor, $tenantId): void {
+                $this->applyReadVisibility($query, $actor, $tenantId);
             })
             ->when(isset($filters['status']), fn (Builder $query) => $query->where('status', $filters['status']))
             ->when(isset($filters['task_scope']), fn (Builder $query) => $query->where('task_scope', $filters['task_scope']))
@@ -56,11 +56,7 @@ final class TaskService
             ->whereNotNull('due_on')
             ->whereBetween('due_on', [$from, $to]);
 
-        if (!$this->authorization->hasPermission('task.view_all', $actor, $tenantId)) {
-            $query->where(fn (Builder $visible): Builder => $visible
-                ->where('created_by', $actor->getKey())
-                ->orWhere('assigned_to_user_id', $actor->getKey()));
-        }
+        $this->applyReadVisibility($query, $actor, $tenantId);
 
         return $query->orderBy('due_on')->orderBy('title')->limit(200)->get();
     }
@@ -82,11 +78,7 @@ final class TaskService
                     ->orWhere('due_on', '<', $today);
             });
 
-        if (!$this->authorization->hasPermission('task.view_all', $actor, $tenantId)) {
-            $query->where(fn (Builder $visible): Builder => $visible
-                ->where('created_by', $actor->getKey())
-                ->orWhere('assigned_to_user_id', $actor->getKey()));
-        }
+        $this->applyReadVisibility($query, $actor, $tenantId);
 
         $tasks = $query->orderBy('due_on')->orderBy('title')->limit(500)->get();
 
@@ -108,21 +100,13 @@ final class TaskService
         $tenantId = $this->tenantId();
         $query = Task::query()->where('tenant_id', $tenantId)->whereKey($id);
 
-        if (!$this->authorization->hasPermission('task.view_all', $actor, $tenantId)) {
-            $query->where(fn (Builder $visible): Builder => $visible
-                ->where('created_by', $actor->getKey())
-                ->orWhere('assigned_to_user_id', $actor->getKey()));
-        }
+        $this->applyReadVisibility($query, $actor, $tenantId);
 
         $task = $query->firstOrFail();
         $dependencies = $task->dependencies()->wherePivot('tenant_id', '=', $tenantId)
             ->where('tasks.tenant_id', $tenantId);
 
-        if (!$this->authorization->hasPermission('task.view_all', $actor, $tenantId)) {
-            $dependencies->where(fn (Builder $visible): Builder => $visible
-                ->where('tasks.created_by', $actor->getKey())
-                ->orWhere('tasks.assigned_to_user_id', $actor->getKey()));
-        }
+        $this->applyReadVisibility($dependencies, $actor, $tenantId);
 
         $task->setRelation('dependencies', $dependencies->orderBy('tasks.due_on')->get());
 
@@ -354,6 +338,16 @@ final class TaskService
         });
     }
 
+    private function applyReadVisibility(Builder $query, User $actor, int|string $tenantId): void
+    {
+        if (!$this->authorization->hasPermission('task.view_all', $actor, $tenantId)) {
+            $query->where(fn (Builder $visible): Builder => $visible
+                ->where('tasks.created_by', $actor->getKey())
+                ->orWhere('tasks.assigned_to_user_id', $actor->getKey()));
+        }
+        $this->dataScopePolicies->applyTaskQuery($query, $actor, 'task.view_all', (int) $tenantId);
+    }
+
     private function assertCanManage(User $actor, Task $task, int|string $tenantId): void
     {
         if ((string) $task->created_by !== (string) $actor->getKey()
@@ -364,9 +358,9 @@ final class TaskService
 
     private function canViewTask(User $actor, Task $task, int|string $tenantId): bool
     {
-        return (string) $task->created_by === (string) $actor->getKey()
-            || (string) $task->assigned_to_user_id === (string) $actor->getKey()
-            || $this->authorization->hasPermission('task.view_all', $actor, $tenantId);
+        $query = Task::query()->where('tenant_id', $tenantId)->whereKey($task->getKey());
+        $this->applyReadVisibility($query, $actor, $tenantId);
+        return $query->exists();
     }
 
     private function wouldCreateDependencyCycle(int|string $tenantId, string $taskId, string $dependsOnId): bool

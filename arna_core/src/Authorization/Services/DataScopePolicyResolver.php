@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Authorization\Services;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 
@@ -25,54 +27,114 @@ final class DataScopePolicyResolver
      *   record_organization_unit_id?: int|string|null
      * } $context
      */
-    public function allows(
-        User $user,
-        string $permissionSlug,
-        int $tenantId,
-        array $context
-    ): bool {
-        if (!$user->is_active || (int) ($context['record_tenant_id'] ?? 0) !== $tenantId) {
-            return false;
-        }
+    public function allows(User $user, string $permissionSlug, int $tenantId, array $context): bool
+    {
+        return $this->decision($user, $permissionSlug, $tenantId, $context) === DataScopeDecision::ALLOW;
+    }
 
-        $membership = DB::table('tenant_memberships')->where('user_id', $user->id)
+    /** @param array<string, int|string|null> $context */
+    public function decision(User $user, string $permissionSlug, int $tenantId, array $context): DataScopeDecision
+    {
+        if (!$user->is_active || (int) ($context['record_tenant_id'] ?? 0) !== $tenantId
+            || !$this->hasActiveMembership($user, $tenantId)) {
+            return DataScopeDecision::DENY;
+        }
+        $policies = $this->applicablePolicies($user, $permissionSlug, $tenantId);
+        if ($policies->isEmpty()) {
+            return DataScopeDecision::NOT_CONFIGURED;
+        }
+        $matches = $policies->filter(fn ($policy): bool => $this->scopeMatches($policy->scope, $user, $context));
+        if ($matches->contains(fn ($policy): bool => $policy->effect === 'deny')) {
+            return DataScopeDecision::DENY;
+        }
+        return $matches->contains(fn ($policy): bool => $policy->effect === 'allow')
+            ? DataScopeDecision::ALLOW : DataScopeDecision::DENY;
+    }
+
+    /**
+     * Apply supported task scopes in SQL before pagination and limits. Task rows
+     * have owner/assignee fields only; department and organization scopes do not
+     * match this resource until those dimensions exist on the task model.
+     */
+    public function applyTaskQuery(Builder $query, User $user, string $permissionSlug, int $tenantId): DataScopeDecision
+    {
+        if (!$user->is_active || !$this->hasActiveMembership($user, $tenantId)) {
+            $query->whereRaw('1 = 0');
+            return DataScopeDecision::DENY;
+        }
+        $policies = $this->applicablePolicies($user, $permissionSlug, $tenantId);
+        if ($policies->isEmpty()) {
+            return DataScopeDecision::NOT_CONFIGURED;
+        }
+        $allows = $policies->where('effect', 'allow')->values();
+        $denies = $policies->where('effect', 'deny')->values();
+        if ($allows->isEmpty()) {
+            $query->whereRaw('1 = 0');
+            return DataScopeDecision::DENY;
+        }
+        $query->where(function (Builder $scopeQuery) use ($allows, $user): void {
+            $this->whereTaskScopes($scopeQuery, $allows->pluck('scope')->all(), $user);
+        });
+        if ($denies->isNotEmpty()) {
+            $query->whereNot(function (Builder $denyQuery) use ($denies, $user): void {
+                $this->whereTaskScopes($denyQuery, $denies->pluck('scope')->all(), $user);
+            });
+        }
+        return DataScopeDecision::ALLOW;
+    }
+
+    private function hasActiveMembership(User $user, int $tenantId): bool
+    {
+        return DB::table('tenant_memberships')->where('user_id', $user->id)
             ->where('tenant_id', $tenantId)->where('status', 'active')->exists();
-        if (!$membership) {
-            return false;
-        }
+    }
 
+    private function applicablePolicies(User $user, string $permissionSlug, int $tenantId): Collection
+    {
         $permission = DB::table('permissions')->where('slug', $permissionSlug)
-            ->where('is_active', true)->whereNull('deleted_at')->first(['id', 'tenant_id', 'application_id']);
-        if ($permission === null
-            || ($permission->tenant_id !== null && (int) $permission->tenant_id !== $tenantId)) {
-            return false;
+            ->where('is_active', true)->whereNull('deleted_at')
+            ->where(fn ($q) => $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId))
+            ->first(['id', 'application_id']);
+        if ($permission === null) {
+            return collect();
         }
-
-        $roleIds = $this->effectiveTenantRoleIds($user, $tenantId, $permission->application_id);
-
-        $policies = DB::table('access_data_scope_policies')
+        $roleIds = $this->effectiveTenantRoleIds(
+            $user, $tenantId,
+            $permission->application_id === null ? null : (int) $permission->application_id
+        );
+        return DB::table('access_data_scope_policies')
             ->where('permission_id', $permission->id)
             ->where('tenant_id', $tenantId)
             ->whereNull('revoked_at')
             ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
             ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->where(function ($q) use ($user, $roleIds): void {
-                $q->where(fn ($userQuery) => $userQuery
-                    ->where('subject_type', 'user')->where('subject_id', $user->id));
+                $q->where(fn ($u) => $u->where('subject_type', 'user')->where('subject_id', $user->id));
                 if ($roleIds !== []) {
-                    $q->orWhere(fn ($roleQuery) => $roleQuery
-                        ->where('subject_type', 'role')->whereIn('subject_id', $roleIds));
+                    $q->orWhere(fn ($r) => $r->where('subject_type', 'role')->whereIn('subject_id', $roleIds));
                 }
-            })
-            ->get();
+            })->get();
+    }
 
-        $matches = $policies->filter(fn ($policy): bool => $this->scopeMatches($policy->scope, $user, $context));
-
-        if ($matches->contains(fn ($policy): bool => $policy->effect === 'deny')) {
-            return false;
+    /** @param list<string> $scopes */
+    private function whereTaskScopes(Builder $query, array $scopes, User $user): void
+    {
+        $supported = array_values(array_intersect($scopes, ['own', 'assigned', 'tenant']));
+        if ($supported === []) {
+            $query->whereRaw('1 = 0');
+            return;
         }
-
-        return $matches->contains(fn ($policy): bool => $policy->effect === 'allow');
+        $query->where(function (Builder $matches) use ($supported, $user): void {
+            foreach ($supported as $scope) {
+                if ($scope === 'own') {
+                    $matches->orWhere('tasks.created_by', $user->getKey());
+                } elseif ($scope === 'assigned') {
+                    $matches->orWhere('tasks.assigned_to_user_id', $user->getKey());
+                } else {
+                    $matches->orWhereRaw('1 = 1');
+                }
+            }
+        });
     }
 
     /**
