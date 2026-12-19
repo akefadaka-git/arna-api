@@ -899,6 +899,23 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::patch('/assignments/{id}', [$controller, 'updateAssignment'])->whereNumber('id')->name('assignments.update');
     });
 
+// Organization Management: approved department catalogue, leadership, transfers and projects.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])
+    ->prefix('organization/management')
+    ->name('api.organization.management.')
+    ->group(static function (): void {
+        $controller = \\MaaleArna\\Arna\\Core\\Domains\\Organization\\Http\\Controllers\\OrganizationManagementController::class;
+        Route::get('/department-catalogue', [$controller, 'catalogue'])->name('departments.catalogue');
+        Route::get('/departments', [$controller, 'departments'])->name('departments.index');
+        Route::post('/departments', [$controller, 'createDepartment'])->name('departments.store');
+        Route::post('/departments/{id}/leadership', [$controller, 'assignDepartmentRole'])->whereNumber('id')->name('departments.leadership.store');
+        Route::post('/employee-transfers', [$controller, 'transferEmployee'])->name('employees.transfer');
+        Route::get('/projects', [$controller, 'projects'])->name('projects.index');
+        Route::post('/projects', [$controller, 'createProject'])->name('projects.store');
+        Route::get('/projects/{id}', [$controller, 'showProject'])->whereNumber('id')->name('projects.show');
+        Route::post('/projects/{id}/members', [$controller, 'addProjectMember'])->whereNumber('id')->name('projects.members.store');
+    });
+
 
 
 
