@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1]
+        part: [1]
     services:
       mysql:
         image: mysql:8.0
@@ -127,9 +127,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SET GLOBAL innodb_redo_log_capacity = 536870912"
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SET GLOBAL innodb_redo_log_capacity = 2147483648"
           actual="$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -Nse "SELECT @@innodb_redo_log_capacity")"
-          test "$actual" = "536870912"
+          test "$actual" = "2147483648"
 
       - name: Migrate fresh isolated schema
         shell: bash
@@ -141,21 +141,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -d '' -t files < <(find arna_core/src/Domains/Loan/Tests -type f -name '*Test.php' -print0 | sort -z)
-          selected=()
-          original_loan2=()
-          for index in "${!files[@]}"; do
-            if (( index % 4 == 1 )); then original_loan2+=("${files[$index]}"); fi
-          done
-          test "${#original_loan2[@]}" -gt 0
-          for index in "${!original_loan2[@]}"; do
-            if (( index % 2 == LOAN2_PART )); then selected+=("${original_loan2[$index]}"); fi
-          done
-          echo "loan_test_file_count=${#files[@]}"
-          echo "original_loan2_file_count=${#original_loan2[@]}"
-          echo "recovery_partition_file_count=${#selected[@]}"
-          printf '%s\n' "${selected[@]}" | tee "$RUNNER_TEMP/loan2-recovery-selected-files.txt"
-          test "${#selected[@]}" -gt 0
+          set -euo pipefail
+          selected="arna_core/src/Domains/Loan/Tests/Unit/LoanStateMachineTest.php"
+          test -f "$selected"
+          echo "targeted_file=$selected"
+          echo "reason=the two preceding files completed all 103 tests before the 28-minute timeout; only LoanStateMachineTest remained incomplete"
+          printf '%s\n' "$selected" | tee "$RUNNER_TEMP/loan2-recovery-selected-files.txt"
           timeout --signal=TERM --kill-after=20s 28m \
             vendor/bin/phpunit --configuration=".phpunit.mysql.loan2-recovery.xml" \
               --debug --display-errors \
@@ -163,7 +154,7 @@ jobs:
               --exclude-group=isolated-finance-mysql \
               --exclude-group=isolated-mysql-clean-install \
               --log-junit="$RUNNER_TEMP/loan2-recovery-part-${LOAN2_PART}.xml" \
-              "${selected[@]}" 2>&1 | tee "$RUNNER_TEMP/loan2-recovery-part-${LOAN2_PART}.log"
+              "$selected" 2>&1 | tee "$RUNNER_TEMP/loan2-recovery-part-${LOAN2_PART}.log"
 
       - name: Validate complete JUnit with no unapproved skips
         if: always()
