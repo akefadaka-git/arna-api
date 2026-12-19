@@ -76,9 +76,7 @@ final class DataScopePolicyResolver
             $this->whereTaskScopes($scopeQuery, $allows->pluck('scope')->all(), $user);
         });
         if ($denies->isNotEmpty()) {
-            $query->whereNot(function (Builder $denyQuery) use ($denies, $user): void {
-                $this->whereTaskScopes($denyQuery, $denies->pluck('scope')->all(), $user);
-            });
+            $this->excludeTaskScopes($query, $denies->pluck('scope')->all(), $user);
         }
         return DataScopeDecision::ALLOW;
     }
@@ -114,6 +112,21 @@ final class DataScopePolicyResolver
                     $q->orWhere(fn ($r) => $r->where('subject_type', 'role')->whereIn('subject_id', $roleIds));
                 }
             })->get();
+    }
+
+    /** @param list<string> $scopes */
+    private function excludeTaskScopes(Builder $query, array $scopes, User $user): void
+    {
+        foreach (array_unique($scopes) as $scope) {
+            if ($scope === 'own') {
+                $query->where('tasks.created_by', '!=', $user->getKey());
+            } elseif ($scope === 'assigned') {
+                $query->where(fn (Builder $q) => $q->whereNull('tasks.assigned_to_user_id')
+                    ->orWhere('tasks.assigned_to_user_id', '!=', $user->getKey()));
+            } elseif ($scope === 'tenant') {
+                $query->whereRaw('1 = 0');
+            }
+        }
     }
 
     /** @param list<string> $scopes */
