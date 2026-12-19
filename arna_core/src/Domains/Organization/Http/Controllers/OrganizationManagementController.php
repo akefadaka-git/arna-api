@@ -344,7 +344,7 @@ final class OrganizationManagementController extends Controller
             }
         }
         if (($data['budget_amount'] ?? null) !== null && blank($data['currency_code'] ?? null)) {
-            throw \\Illuminate\\Validation\\ValidationException::withMessages([
+            throw \Illuminate\Validation\ValidationException::withMessages([
                 'currency_code' => ['A currency code is required when project budget metadata is supplied.'],
             ]);
         }
