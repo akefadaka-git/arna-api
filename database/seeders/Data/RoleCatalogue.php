@@ -14,7 +14,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceRoleCatalogue;
 final class RoleCatalogue
 {
     /**
-     * The fifteen platform roles, keyed by slug.
+     * The platform role definitions, keyed by slug.
      *
      * The keys duplicate the 'slug' value inside each row so that the
      * seeder can address a row by slug without scanning. The two are
@@ -49,6 +49,12 @@ final class RoleCatalogue
             'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
         ],
         ...FinanceRoleCatalogue::ROWS,
+        'employee' => [
+            'slug' => 'employee', 'name_am' => 'ሠራተኛ', 'name_en' => 'Employee',
+            'description_am' => 'በተመደበው የድርጅት፣ ክፍልና የሥራ ወሰን ውስጥ መሠረታዊ የሠራተኛ መዳረሻ',
+            'description_en' => 'Baseline employee access; no department, project, HR or finance authority is implied.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
         'hr_manager' => [
             'slug' => 'hr_manager', 'name_am' => 'የሰው ሀብት ሥራ አስኪያጅ', 'name_en' => 'HR Manager',
             'description_am' => 'በሰው ሀብት አስተዳደር ላይ ሙሉ መዳረሻ ያለው',
