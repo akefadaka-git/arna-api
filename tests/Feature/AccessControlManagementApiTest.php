@@ -8,6 +8,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
 use Tests\TestCase;
 
 final class AccessControlManagementApiTest extends TestCase
@@ -75,6 +77,62 @@ final class AccessControlManagementApiTest extends TestCase
             ->getJson('/api/admin/access/roles')
             ->assertOk()
             ->assertJsonPath('success', true);
+    }
+
+    public function test_platform_admin_requires_explicit_application_ids_and_creates_global_app_scoped_assignments(): void
+    {
+        $administrator = User::factory()->create(['is_active' => true]);
+        $this->grant($administrator, 'app.admin.access');
+        $this->grant($administrator, 'platform.access.manage');
+
+        $target = User::factory()->create(['is_active' => true]);
+        $platformAdminRole = Role::create([
+            'name_en' => 'Platform Administrator',
+            'slug' => 'platform_admin',
+            'scope' => 'platform',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+
+        $applications = collect(['admin', 'calendar', 'governance'])->map(
+            static fn (string $slug): PlatformApplication => PlatformApplication::create([
+                'slug' => $slug,
+                'name_en' => ucfirst($slug),
+                'is_active' => true,
+                'is_frontend_ready' => false,
+            ])
+        );
+
+        $url = route('api.admin.access.users.roles.assign', ['userId' => $target->id]);
+
+        $this->actingAs($administrator, 'sanctum')
+            ->putJson($url, [
+                'role_ids' => [$platformAdminRole->id],
+                'reason' => 'Approved platform application assignment',
+            ])
+            ->assertUnprocessable();
+
+        $this->actingAs($administrator, 'sanctum')
+            ->putJson($url, [
+                'role_ids' => [$platformAdminRole->id],
+                'application_ids' => $applications->pluck('id')->all(),
+                'reason' => 'Approved platform application assignment',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('success', true);
+
+        $this->assertDatabaseCount('user_role_assignments', 3);
+        foreach ($applications as $application) {
+            $this->assertDatabaseHas('user_role_assignments', [
+                'user_id' => $target->id,
+                'role_id' => $platformAdminRole->id,
+                'application_id' => $application->id,
+                'tenant_id' => null,
+                'scope_type' => 'application',
+                'status' => 'active',
+            ]);
+        }
     }
 
     private function grant(User $user, string $slug): void
