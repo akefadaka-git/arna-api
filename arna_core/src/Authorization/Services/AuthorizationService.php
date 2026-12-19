@@ -115,13 +115,9 @@ final class AuthorizationService
      *   default, then null. See `arna_tenant_id()`'s own docblock for
      *   the full contract.
      *
-     *   Resolving the tenant through this fallback does NOT verify the
-     *   caller's active membership in that tenant. The permission resolver
-     *   fails closed when the membership is inactive; route middleware remains
-     *   an additional request-boundary check.
-     *   alias. This service evaluates the caller's permission set within
-     *   the resolved tenant; it does not authorize the caller's right to
-     *   that tenant.
+     *   A concrete tenant context is accepted only when the user has an
+     *   active tenant_memberships record for that tenant. Route middleware
+     *   remains an additional request-boundary check.
      *
      * Application scoping:
      *   When $applicationSlug is provided, the application is resolved to an
@@ -141,8 +137,8 @@ final class AuthorizationService
      *                                          tenant is resolved through `arna_tenant_id()`.
      *                                          When a concrete value is supplied, it is used
      *                                          verbatim and the helper is not consulted.
-     *                                          Resolving the tenant does not verify the caller's
-     *                                          membership; see the paragraph above.
+     *                                          A concrete tenant is rejected unless the caller
+     *                                          has an active membership in that tenant.
      * @param string|null     $applicationSlug   Application slug, e.g. 'finance'. Null = no scoping.
      *
      * @return bool  True if the user holds the permission (directly or via a role).
@@ -212,9 +208,17 @@ final class AuthorizationService
             if (Schema::hasTable('user_permission_overrides')) {
                 $activeOverrides = DB::table('user_permission_overrides')
                     ->where('user_id', $user->id)
-                    ->where('permission_id', function ($permission) use ($permissionSlug): void {
+                    ->whereIn('permission_id', function ($permission) use ($permissionSlug, $tenantId, $applicationId): void {
                         $permission->select('id')->from('permissions')
-                            ->where('slug', $permissionSlug)->where('is_active', true);
+                            ->where('slug', $permissionSlug)
+                            ->where('is_active', true)
+                            ->whereNull('deleted_at')
+                            ->when($tenantId === null,
+                                fn ($query) => $query->whereNull('tenant_id'),
+                                fn ($query) => $query->where(fn ($scope) => $scope->whereNull('tenant_id')->orWhere('tenant_id', $tenantId)))
+                            ->when($applicationId === null,
+                                fn ($query) => $query->whereNull('application_id'),
+                                fn ($query) => $query->where(fn ($scope) => $scope->whereNull('application_id')->orWhere('application_id', $applicationId)));
                     })
                     ->whereNull('revoked_at')
                     ->where(function ($scope) use ($tenantId): void {
@@ -235,7 +239,18 @@ final class AuthorizationService
                     return false;
                 }
 
-                $systemPermission = Permission::query()->where('slug', $permissionSlug)->value('is_system');
+                $systemPermission = Permission::query()
+                    ->where('slug', $permissionSlug)
+                    ->where('is_active', true)
+                    ->whereNull('deleted_at')
+                    ->where('is_system', true)
+                    ->when($tenantId === null,
+                        fn ($query) => $query->whereNull('tenant_id'),
+                        fn ($query) => $query->where(fn ($scope) => $scope->whereNull('tenant_id')->orWhere('tenant_id', $tenantId)))
+                    ->when($applicationId === null,
+                        fn ($query) => $query->whereNull('application_id'),
+                        fn ($query) => $query->where(fn ($scope) => $scope->whereNull('application_id')->orWhere('application_id', $applicationId)))
+                    ->exists();
                 if (!$systemPermission && (clone $activeOverrides)->where('effect', 'allow')->exists()) {
                     return true;
                 }
@@ -264,7 +279,7 @@ final class AuthorizationService
                         $q->where('application_id', $applicationId)
                             ->orWhereNull('application_id');
                     });
-                })
+                }, fn ($query) => $query->whereNull('application_id'))
                 ->exists();
 
             if ($hasDirect) {
@@ -302,7 +317,7 @@ final class AuthorizationService
                             $permissionQuery->where(function ($q) use ($applicationId): void {
                                 $q->whereNull('application_id')->orWhere('application_id', $applicationId);
                             });
-                        });
+                        }, fn ($permissionQuery) => $permissionQuery->whereNull('application_id'));
                 })
                 ->when(
                     $tenantId !== null,
@@ -319,7 +334,7 @@ final class AuthorizationService
                         $q->where('application_id', $applicationId)
                             ->orWhereNull('application_id');
                     });
-                })
+                }, fn ($query) => $query->whereNull('application_id'))
                 ->exists();
         });
     }
@@ -765,11 +780,10 @@ final class AuthorizationService
                                 }
                             });
                     });
-                    $platformApplicationId = $applicationId ?? $this->resolveApplicationId('admin');
-                    if ($platformApplicationId !== null) {
-                        $scope->orWhere(function ($platformScope) use ($platformApplicationId): void {
+                    if ($applicationId !== null) {
+                        $scope->orWhere(function ($platformScope) use ($applicationId): void {
                             $platformScope->where('assignment_role.slug', 'platform_admin')
-                                ->where('ura.application_id', $platformApplicationId);
+                                ->where('ura.application_id', $applicationId);
                         });
                     }
                 });
@@ -796,6 +810,10 @@ final class AuthorizationService
 
     private function resolvePermissionApplicationId(string $permissionSlug): ?int
     {
+        if (str_starts_with($permissionSlug, 'platform.access.')) {
+            return $this->resolveApplicationId('admin');
+        }
+
         if (str_starts_with($permissionSlug, 'app.') && str_ends_with($permissionSlug, '.access')) {
             $applicationSlug = substr($permissionSlug, 4, -7);
             return $this->resolveApplicationId($applicationSlug);
