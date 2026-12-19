@@ -245,7 +245,7 @@ final class OrganizationManagementTest extends TestCase
                 ['slug' => $slug],
                 ['name_en' => $slug, 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'category' => 'organization'],
             );
-            DB::table('role_has_permissions')->insert(['role_id' => $role->id, 'permission_id' => $permission->id]);
+            $role->permissions()->attach($permission->id);
         }
         DB::table('user_has_roles')->insert([
             'user_id' => $user->id, 'role_id' => $role->id, 'assigned_at' => now(), 'assigned_by' => $user->id,
