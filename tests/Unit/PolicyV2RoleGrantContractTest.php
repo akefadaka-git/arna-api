@@ -71,6 +71,13 @@ final class PolicyV2RoleGrantContractTest extends TestCase
             'app.admin.access', 'app.hr.access', 'app.arna.access',
         ];
 
+        foreach (['shareholder', 'board', 'cashier'] as $role) {
+            foreach (['task.view', 'task.create', 'task.update'] as $permission) {
+                self::assertNotContains($permission, RolePermissionGrants::MAP[$role], "{$role} must not inherit generic task access");
+                self::assertContains($permission, RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS[$role], "{$role} must have stale {$permission} revoked");
+            }
+        }
+
         self::assertContains('*', RolePermissionGrants::MAP['super_admin']);
         foreach ($expected as $role => $expectedPermissions) {
             $actual = array_values(array_intersect($appPermissions, RolePermissionGrants::MAP[$role]));
@@ -93,7 +100,10 @@ final class PolicyV2RoleGrantContractTest extends TestCase
             self::assertNotContains($permission, $matrix['shareholder']);
         }
 
-        foreach (['finance_manager', 'hr_manager', 'cashier'] as $role) {
+        foreach (['super_admin', 'platform_admin', 'tenant_admin', 'manager', 'shareholder', 'board', 'president', 'secretary', 'ceo'] as $role) {
+            self::assertContains('app.governance.access', $matrix[$role], "{$role} is granted Governance entry by the canonical matrix");
+        }
+        foreach (['finance_manager', 'hr_manager', 'cashier', 'coo', 'auditor', 'committee'] as $role) {
             self::assertSame([], $matrix[$role], "{$role} must not receive Governance entry by default");
         }
     }
