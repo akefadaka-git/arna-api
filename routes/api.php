@@ -907,6 +907,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         $controller = \MaaleArna\Arna\Core\Domains\Organization\Http\Controllers\OrganizationManagementController::class;
         Route::get('/department-catalogue', [$controller, 'catalogue'])->name('departments.catalogue');
         Route::get('/departments', [$controller, 'departments'])->name('departments.index');
+        Route::post('/executive-scopes', [$controller, 'assignExecutiveScope'])->name('executive-scopes.store');
         Route::post('/departments', [$controller, 'createDepartment'])->name('departments.store');
         Route::post('/departments/{id}/activate', [$controller, 'activateDepartment'])->whereNumber('id')->name('departments.activate');
         Route::post('/departments/{id}/leadership', [$controller, 'assignDepartmentRole'])->whereNumber('id')->name('departments.leadership.store');
