@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Domains\Governance\Services;
 
-
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -27,14 +26,10 @@ final class GovernanceMeetingLifecycleService
         string $action,
         int $expectedVersion,
         ?string $reason = null,
+        ?string $idempotencyKey = null,
     ): object {
         return DB::transaction(function () use (
-            $tenantId,
-            $meetingId,
-            $actorId,
-            $action,
-            $expectedVersion,
-            $reason,
+            $tenantId, $meetingId, $actorId, $action, $expectedVersion, $reason, $idempotencyKey,
         ): object {
             $meeting = DB::table('governance_meetings')
                 ->where('tenant_id', $tenantId)
@@ -44,6 +39,31 @@ final class GovernanceMeetingLifecycleService
 
             if (!$meeting) {
                 throw new NotFoundHttpException('Meeting was not found in this tenant.');
+            }
+
+            $requestFingerprint = hash('sha256', json_encode([
+                'tenant_id' => $tenantId,
+                'record_type' => 'meeting',
+                'record_id' => $meetingId,
+                'actor_id' => $actorId,
+                'action' => $action,
+                'expected_version' => $expectedVersion,
+                'reason' => $reason === null ? null : trim($reason),
+            ], JSON_THROW_ON_ERROR));
+            $stableKey = trim((string) $idempotencyKey);
+            if ($stableKey === '') {
+                // Compatibility for older clients: identical versioned
+                // operations resolve to the same deterministic request key.
+                $stableKey = 'meeting-lifecycle:' . $requestFingerprint;
+            }
+
+            $replay = $this->recordEvents->findReplay($tenantId, $stableKey, $requestFingerprint);
+            if ($replay !== null) {
+                if ($replay->record_type !== 'meeting' || (int) $replay->record_id !== $meetingId) {
+                    throw new ConflictHttpException('The idempotency key belongs to a different meeting.');
+                }
+
+                return $meeting;
             }
 
             if ((int) $meeting->version !== $expectedVersion) {
@@ -105,8 +125,6 @@ final class GovernanceMeetingLifecycleService
                 'occurred_at' => $now,
             ]);
 
-            // The shared record ledger is written in the same transaction as
-            // the canonical meeting transition and operational activity row.
             $this->recordEvents->append(
                 tenantId: $tenantId,
                 recordType: 'meeting',
@@ -115,6 +133,8 @@ final class GovernanceMeetingLifecycleService
                 expectedVersion: $expectedVersion,
                 eventType: 'meeting.lifecycle.' . $action,
                 actorId: $actorId,
+                idempotencyKey: $stableKey,
+                requestFingerprint: $requestFingerprint,
                 eventData: [
                     'from_status' => $meeting->status,
                     'to_status' => $transition['to'],
