@@ -149,6 +149,16 @@ final class PolicyV2RoleGrantContractTest extends TestCase
     }
 
     #[Test]
+    public function governance_role_reconciliation_invalidates_permission_caches(): void
+    {
+        $seeder = file_get_contents(base_path('arna_core/src/Domains/Governance/Database/Seeders/GovernanceRolesSeeder.php'));
+
+        self::assertIsString($seeder);
+        self::assertStringContainsString('RolePermissionsChanged::dispatch(', $seeder);
+        self::assertStringContainsString('$role->permissions()->sync($composite)', $seeder);
+    }
+
+    #[Test]
     public function the_reconciler_revokes_policy_v2_prohibited_legacy_grants(): void
     {
         self::assertContains('file.view', RolePermissionSeeder::POLICY_V2_REVOKED_GRANTS['manager']);
