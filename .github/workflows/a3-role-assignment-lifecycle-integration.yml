@@ -198,7 +198,7 @@ jobs:
           }
           mapfile -t commit_files < <(git diff-tree --no-commit-id --name-only -r HEAD)
           targeted_cross_tenant_only=true
-          for file in "\${commit_files[@]}"; do
+          for file in "${commit_files[@]}"; do
             case "$file" in
               app/Http/Controllers/Admin/AccessControlManagementController.php|tests/Feature/AccessControlManagementApiTest.php|.github/workflows/a3-role-assignment-lifecycle-integration.yml) ;;
               *) targeted_cross_tenant_only=false ;;
