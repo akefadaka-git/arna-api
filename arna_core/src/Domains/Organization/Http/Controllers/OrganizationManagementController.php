@@ -97,7 +97,9 @@ final class OrganizationManagementController extends Controller
                 $this->hasScopedPermission($user, (int) $unit->id, 'organization.department.view')
                 || $this->hasScopedPermission($user, (int) $unit->id, 'organization.unit.view')
             )->pluck('id')->all();
-            abort_unless($visible !== [], 403, 'Department view is not authorized.');
+            if ($visible === [] && !$this->authorization->hasPermission('organization.management.access', $user, $tenantId)) {
+                abort(403, 'Department view is not authorized.');
+            }
             $query->whereIn('id', $visible);
         }
         $items = $query->orderBy('catalogue_code')->orderBy('code')
@@ -276,7 +278,9 @@ final class OrganizationManagementController extends Controller
                     || $this->hasScopedPermission($user, (int) $department->id, 'organization.department.member.view')
                     || $this->hasScopedPermission($user, (int) $department->id, 'organization.employee.transfer')
                 )->pluck('id')->all();
-            abort_unless($visibleDepartmentIds !== [], 403, 'Employee assignment access is not authorized.');
+            if ($visibleDepartmentIds === [] && !$this->authorization->hasPermission('organization.management.access', $user, $tenantId)) {
+                abort(403, 'Employee assignment access is not authorized.');
+            }
             $query->whereIn('organization_unit_id', $visibleDepartmentIds);
         }
 
