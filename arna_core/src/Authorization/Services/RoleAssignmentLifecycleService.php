@@ -19,7 +19,7 @@ final class RoleAssignmentLifecycleService
             $role = Role::query()->whereKey($role->id)->lockForUpdate()->firstOrFail();
             $scopeType = (string) ($attributes['scope_type'] ?? $role->scope ?? 'tenant');
             $tenantId = $scopeType === 'platform' ? null : ($attributes['tenant_id'] ?? ($role->tenant_id ?? $user->default_tenant_id));
-            $applicationId = $attributes['application_id'] ?? $role->application_id;
+            $applicationId = $scopeType === 'platform' ? null : ($attributes['application_id'] ?? $role->application_id);
             $status = (string) ($attributes['status'] ?? 'active');
 
             abort_unless(in_array($status, ['active', 'suspended'], true), 422, 'Invalid role-assignment status.');
