@@ -1,0 +1,198 @@
+name: ARNA A4.1 Loan-2 timeout recovery (targeted)
+
+on:
+  push:
+    branches:
+      - feat/board-governance-record-ledger-a3-1-20261219
+    paths:
+      - ".github/workflows/a4-1-loan2-recovery.yml"
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact API SHA to validate
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-a4-1-loan2-recovery-${{ github.event.inputs.target_sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  loan2-recovery:
+    name: "Loan-2 recovery partition ${{ matrix.part }} — isolated MySQL 8"
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1]
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_a4_1_loan2_recovery_${{ matrix.part }}_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_a4_1_loan2_recovery_${{ matrix.part }}_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: single
+      ARNA_RUN_MYSQL_CONCURRENCY: "1"
+      TARGET_SHA: ${{ github.event.inputs.target_sha || github.sha }}
+      LOAN2_PART: ${{ matrix.part }}
+    steps:
+      - name: Check out and assert exact target SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Record exact-SHA and partition metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          {
+            echo "requested_sha=$TARGET_SHA"
+            echo "checked_out_sha=$actual"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "partition=$LOAN2_PART"
+            echo "database=$DB_DATABASE"
+            echo "source_partition=original loan-2 (sorted loan test files where index % 4 == 1)"
+          } | tee "$RUNNER_TEMP/loan2-recovery-metadata.txt"
+          cat "$RUNNER_TEMP/loan2-recovery-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate and install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+
+      - name: Prepare PHPUnit configuration pinned to this partition database
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          source = Path("phpunit.xml").read_text()
+          source, n1 = re.subn(
+              r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1mysql\2', source, count=1
+          )
+          source, n2 = re.subn(
+              r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2),
+              source, count=1
+          )
+          if (n1, n2) != (1, 1):
+              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
+          Path(".phpunit.mysql.loan2-recovery.xml").write_text(source)
+          PY
+          grep -F "value=\"$DB_DATABASE\"" .phpunit.mysql.loan2-recovery.xml
+
+      - name: Tune disposable MySQL redo capacity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SET GLOBAL innodb_redo_log_capacity = 536870912"
+          actual="$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -Nse "SELECT @@innodb_redo_log_capacity")"
+          test "$actual" = "536870912"
+
+      - name: Migrate fresh isolated schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/loan2-recovery-migrate.log"
+
+      - name: Run only the failed loan-2 file partition
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' -t files < <(find arna_core/src/Domains/Loan/Tests -type f -name '*Test.php' -print0 | sort -z)
+          selected=()
+          original_loan2=()
+          for index in "${!files[@]}"; do
+            if (( index % 4 == 1 )); then original_loan2+=("${files[$index]}"); fi
+          done
+          test "${#original_loan2[@]}" -gt 0
+          for index in "${!original_loan2[@]}"; do
+            if (( index % 2 == LOAN2_PART )); then selected+=("${original_loan2[$index]}"); fi
+          done
+          echo "loan_test_file_count=${#files[@]}"
+          echo "original_loan2_file_count=${#original_loan2[@]}"
+          echo "recovery_partition_file_count=${#selected[@]}"
+          printf '%s\n' "${selected[@]}" | tee "$RUNNER_TEMP/loan2-recovery-selected-files.txt"
+          test "${#selected[@]}" -gt 0
+          timeout --signal=TERM --kill-after=20s 28m \
+            vendor/bin/phpunit --configuration=".phpunit.mysql.loan2-recovery.xml" \
+              --debug --display-errors \
+              --exclude-group=isolated-shareholder-migration \
+              --exclude-group=isolated-finance-mysql \
+              --exclude-group=isolated-mysql-clean-install \
+              --log-junit="$RUNNER_TEMP/loan2-recovery-part-${LOAN2_PART}.xml" \
+              "${selected[@]}" 2>&1 | tee "$RUNNER_TEMP/loan2-recovery-part-${LOAN2_PART}.log"
+
+      - name: Validate complete JUnit with no unapproved skips
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, sys, xml.etree.ElementTree as ET
+          report = Path(os.environ["RUNNER_TEMP"]) / f"loan2-recovery-part-{os.environ['LOAN2_PART']}.xml"
+          if not report.is_file() or report.stat().st_size == 0:
+              raise SystemExit("FAIL: missing or empty JUnit report")
+          root = ET.parse(report).getroot()
+          cases = list(root.iter("testcase"))
+          failures = sum(len(c.findall("failure")) for c in cases)
+          errors = sum(len(c.findall("error")) for c in cases)
+          skipped = sum(len(c.findall("skipped")) for c in cases)
+          summary = f"partition={os.environ['LOAN2_PART']} cases={len(cases)} failures={failures} errors={errors} skipped={skipped}"
+          print(summary)
+          (Path(os.environ["RUNNER_TEMP"]) / "loan2-recovery-junit-summary.txt").write_text(summary + "\n")
+          if not cases or failures or errors or skipped:
+              raise SystemExit("FAIL: recovery partition must produce complete passing JUnit with zero skips")
+          PY
+
+      - name: Upload recovery JUnit and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-a4-1-loan2-recovery-${{ matrix.part }}-${{ env.TARGET_SHA }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/loan2-recovery-*
+          if-no-files-found: warn
+          retention-days: 14
