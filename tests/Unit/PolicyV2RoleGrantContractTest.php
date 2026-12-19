@@ -188,7 +188,7 @@ final class PolicyV2RoleGrantContractTest extends TestCase
             RolePermissionGrants::MAP['auditor'],
         );
         self::assertSame(RolePermissionGrants::COMMON_APP_ENTRY, RolePermissionGrants::MAP['committee']);
-        self::assertSame(RolePermissionGrants::COMMON_APP_ENTRY, RolePermissionGrants::MAP['coo']);
+        self::assertSame([...RolePermissionGrants::COMMON_APP_ENTRY, 'organization.management.access'], RolePermissionGrants::MAP['coo']);
     }
 
     #[Test]
