@@ -11,6 +11,7 @@ on:
     paths:
       - ".github/workflows/a4-1-api-regression-reconciliation.yml"
       - ".github/a4-1-skip-allowlist.txt"
+      - "tests/Concerns/LoanDatabaseMigrations.php"
       - "tests/Unit/**"
       - "tests/Feature/**"
       - "arna_core/src/Domains/**"
@@ -29,7 +30,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  detect-changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      loan_lifecycle: ${{ steps.filter.outputs.loan_lifecycle }}
+      broad: ${{ steps.filter.outputs.broad }}
+    steps:
+      - name: Detect focused versus broad A4.1 changes
+        uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            loan_lifecycle:
+              - 'tests/Concerns/LoanDatabaseMigrations.php'
+            broad:
+              - '.github/a4-1-skip-allowlist.txt'
+              - 'tests/Unit/**'
+              - 'tests/Feature/**'
+              - 'arna_core/src/Domains/**'
+              - 'composer.json'
+              - 'composer.lock'
+              - 'phpunit.xml'
+              - 'database/migrations/**'
+              - 'database/seeders/**'
+
   focused-mysql-acceptance:
+    needs: detect-changes
+    if: ${{ always() && (github.event_name != 'pull_request' || needs.detect-changes.outputs.broad == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.number != 360) }}
     if: github.event_name != 'pull_request' || github.event.pull_request.number != 360
     name: "${{ matrix.stage }} — isolated MySQL 8"
     runs-on: ubuntu-latest
@@ -147,7 +177,6 @@ jobs:
           Path(".phpunit.mysql.a4-1.xml").write_text(source)
           PY
           grep -F "value=\"$DB_DATABASE\"" .phpunit.mysql.a4-1.xml
-
       - name: Run isolated acceptance suite
         shell: bash
         env:
@@ -297,8 +326,7 @@ jobs:
 
       - name: Upload independent stage logs, JUnit and diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
+        uses: actions/upload-artifact@v4        with:
           name: arna-a4-1-${{ matrix.stage }}-${{ env.TARGET_SHA }}-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/a4-1-${{ matrix.stage }}*
@@ -308,7 +336,8 @@ jobs:
 
   full-mysql-regression:
     name: "PHPUnit regression — ${{ matrix.shard }} — isolated MySQL 8"
-    needs: focused-mysql-acceptance
+    needs: [focused-mysql-acceptance, detect-changes]
+    if: ${{ always() && needs.focused-mysql-acceptance.result == 'success' && (github.event_name != 'pull_request' || needs.detect-changes.outputs.broad == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -447,8 +476,7 @@ jobs:
       - name: Prepare PHPUnit configuration pinned to this shard database
         shell: bash
         run: |
-          set -euo pipefail
-          python3 - <<'PY'
+          set -euo pipefail          python3 - <<'PY'
           from pathlib import Path
           import os, re
           source = Path("phpunit.xml").read_text()
@@ -597,8 +625,7 @@ jobs:
           set -e
           echo "shard_exit_code=$status"
           mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW FULL PROCESSLIST" > "$RUNNER_TEMP/a4-1-$A4_SHARD-final-processlist.txt" 2>&1 || true
-          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" > "$RUNNER_TEMP/a4-1-$A4_SHARD-final-innodb.txt" 2>&1 || true
-          exit "$status"
+          mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -e "SHOW ENGINE INNODB STATUS\\G" > "$RUNNER_TEMP/a4-1-$A4_SHARD-final-innodb.txt" 2>&1 || true          exit "$status"
 
       - name: Validate JUnit and report skipped and slow tests
         if: always()
@@ -721,6 +748,162 @@ jobs:
           path: |
             ${{ runner.temp }}/a4-1-${{ matrix.shard }}.xml
             ${{ runner.temp }}/a4-1-${{ matrix.shard }}-*
+            storage/logs/laravel.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  loan-lifecycle-mysql-acceptance:
+    name: Loan test lifecycle — isolated MySQL 8
+    needs: detect-changes
+    if: github.event_name == 'pull_request' && needs.detect-changes.outputs.loan_lifecycle == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_a4_1_loan_lifecycle_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_a4_1_loan_lifecycle_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: single
+      TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Check out and assert exact PR head SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Record exact-SHA and MySQL acceptance metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          {
+            echo "requested_sha=$TARGET_SHA"
+            echo "checked_out_sha=$actual"
+            echo "tree_sha=$(git rev-parse HEAD^{tree})"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "database=$DB_DATABASE"
+            echo "suite=arna_core/src/Domains/Loan/Tests/Unit"
+          } | tee "$RUNNER_TEMP/a4-1-loan-lifecycle-metadata.txt"
+          cat "$RUNNER_TEMP/a4-1-loan-lifecycle-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          php artisan key:generate --force
+
+      - name: Prepare PHPUnit configuration pinned to isolated MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          source = Path("phpunit.xml").read_text()
+          source, n1 = re.subn(
+              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              r'\\1mysql\\2', source, count=1
+          )
+          source, n2 = re.subn(
+              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2),
+              source, count=1
+          )
+          if (n1, n2) != (1, 1):
+              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
+          Path(".phpunit.mysql.loan-lifecycle.xml").write_text(source)
+          PY
+          grep -F "value=\"$DB_DATABASE\"" .phpunit.mysql.loan-lifecycle.xml
+
+      - name: Migrate isolated loan acceptance schema once
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-loan-lifecycle-migrate.log"
+
+      - name: Run all 10 loan unit-test classes on MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM --kill-after=20s 40m \\
+            vendor/bin/phpunit --configuration=".phpunit.mysql.loan-lifecycle.xml" \\
+              --colors=never --debug --display-errors \\
+              --log-junit="$RUNNER_TEMP/a4-1-loan-lifecycle.xml" \\
+              arna_core/src/Domains/Loan/Tests/Unit 2>&1 | tee "$RUNNER_TEMP/a4-1-loan-lifecycle-phpunit.log"
+
+      - name: Validate complete MySQL JUnit evidence and ten-class coverage
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, sys, xml.etree.ElementTree as ET
+          report = Path(os.environ["RUNNER_TEMP"]) / "a4-1-loan-lifecycle.xml"
+          if not report.is_file() or report.stat().st_size == 0:
+              raise SystemExit("Loan MySQL JUnit report is missing or empty")
+          root = ET.parse(report).getroot()
+          cases = list(root.iter("testcase"))
+          classes = {case.attrib.get("classname", "") for case in cases}
+          failures = sum(len(case.findall("failure")) for case in cases)
+          errors = sum(len(case.findall("error")) for case in cases)
+          skipped = sum(len(case.findall("skipped")) for case in cases)
+          summary = (
+              f"requested_sha={os.environ['TARGET_SHA']}\\n"
+              f"database={os.environ['DB_DATABASE']}\\n"
+              f"test_cases={len(cases)}\\n"
+              f"test_classes={len(classes)}\\n"
+              f"failures={failures}\\nerrors={errors}\\nskipped={skipped}\\n"
+          )
+          print(summary)
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(summary)
+          if len(classes) != 10 or not cases or failures or errors:
+              raise SystemExit("Loan MySQL acceptance failed: expected ten classes, non-empty JUnit, zero failures/errors")
+          PY
+
+      - name: Upload loan MySQL logs and JUnit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-a4-1-loan-lifecycle-${{ env.TARGET_SHA }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/a4-1-loan-lifecycle*
             storage/logs/laravel.log
           if-no-files-found: warn
           retention-days: 14
