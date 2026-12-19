@@ -77,10 +77,8 @@ final class GovernanceMembershipPolicy
      * The permission slug required for read operations on
      * memberships.
      *
-     * Reused from the GovernanceBody permission set. See the
-     * file-level change-verification block §"The permission slugs"
-     * for the reasoning and for the reserved `governance.member.*`
-     * slugs that this policy does not yet use.
+     * Dedicated to membership-directory reads; body-structure access
+     * does not imply permission to enumerate or inspect members.
      */
     private const PERMISSION_VIEW = 'governance.member.view';
 
@@ -88,8 +86,7 @@ final class GovernanceMembershipPolicy
      * The permission slug required for write operations on
      * memberships.
      *
-     * Reused from the GovernanceBody permission set. See the
-     * file-level change-verification block §"The permission slugs".
+     * Dedicated to membership creation, updates and lifecycle operations.
      */
     private const PERMISSION_MANAGE = 'governance.member.manage';
 
