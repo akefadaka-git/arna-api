@@ -14,23 +14,23 @@ final class AccessControlPolicy
     {
     }
 
-    public function view(User $user): bool
+    public function view(User $user, string $permission = 'platform.access.read'): bool
     {
-        return $this->authorization->hasPermission('platform.access.read', $user);
+        return $this->authorization->hasPermission($permission, $user);
     }
 
-    public function manage(User $user): bool
+    public function manage(User $user, string $permission = 'platform.access.manage'): bool
     {
-        return $this->authorization->hasPermission('platform.access.manage', $user);
+        return $this->authorization->hasPermission($permission, $user);
     }
 
     public function manageAssignments(User $user): bool
     {
-        return $this->manage($user);
+        return $this->manage($user, 'platform.access.assignments.manage');
     }
 
     public function manageOverrides(User $user): bool
     {
-        return $this->manage($user);
+        return $this->manage($user, 'platform.access.overrides.manage');
     }
 }

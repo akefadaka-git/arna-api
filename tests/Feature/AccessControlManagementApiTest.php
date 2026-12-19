@@ -20,22 +20,22 @@ final class AccessControlManagementApiTest extends TestCase
     public function test_access_management_routes_are_registered_and_permission_gated(): void
     {
         $expected = [
-            'api.admin.access.permissions.index' => 'platform.access.read',
-            'api.admin.access.applications.update' => 'platform.access.manage',
+            'api.admin.access.permissions.index' => 'platform.access.permissions.read',
+            'api.admin.access.applications.update' => 'platform.access.applications.manage',
             'api.admin.access.data-scopes.index' => 'platform.access.read',
-            'api.admin.access.data-scopes.store' => 'platform.access.manage',
-            'api.admin.access.data-scopes.revoke' => 'platform.access.manage',
-            'api.admin.access.permissions.store' => 'platform.access.manage',
-            'api.admin.access.roles.index' => 'platform.access.read',
-            'api.admin.access.roles.store' => 'platform.access.manage',
-            'api.admin.access.roles.update' => 'platform.access.manage',
-            'api.admin.access.roles.permissions.update' => 'platform.access.manage',
-            'api.admin.access.users.access' => 'platform.access.read',
-            'api.admin.access.users.roles.assign' => 'platform.access.manage',
-            'api.admin.access.users.roles.revoke' => 'platform.access.manage',
-            'api.admin.access.users.overrides.store' => 'platform.access.manage',
-            'api.admin.access.overrides.revoke' => 'platform.access.manage',
-            'api.admin.access.audit.index' => 'platform.access.read',
+            'api.admin.access.data-scopes.store' => 'platform.access.assignments.manage',
+            'api.admin.access.data-scopes.revoke' => 'platform.access.assignments.manage',
+            'api.admin.access.permissions.store' => 'platform.access.permissions.manage',
+            'api.admin.access.roles.index' => 'platform.access.roles.read',
+            'api.admin.access.roles.store' => 'platform.access.roles.manage',
+            'api.admin.access.roles.update' => 'platform.access.roles.manage',
+            'api.admin.access.roles.permissions.update' => 'platform.access.roles.manage',
+            'api.admin.access.users.access' => 'platform.access.assignments.read',
+            'api.admin.access.users.roles.assign' => 'platform.access.assignments.manage',
+            'api.admin.access.users.roles.revoke' => 'platform.access.assignments.manage',
+            'api.admin.access.users.overrides.store' => 'platform.access.overrides.manage',
+            'api.admin.access.overrides.revoke' => 'platform.access.overrides.manage',
+            'api.admin.access.audit.index' => 'platform.access.audit.read',
         ];
 
         foreach ($expected as $name => $permission) {
@@ -72,7 +72,7 @@ final class AccessControlManagementApiTest extends TestCase
     {
         $user = User::factory()->create(['is_active' => true]);
         $this->grant($user, 'app.admin.access');
-        $this->grant($user, 'platform.access.read');
+        $this->grant($user, 'platform.access.roles.read');
 
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/admin/access/roles')
@@ -84,7 +84,7 @@ final class AccessControlManagementApiTest extends TestCase
     {
         $administrator = User::factory()->create(['is_active' => true]);
         $this->grant($administrator, 'app.admin.access');
-        $this->grant($administrator, 'platform.access.manage');
+        $this->grant($administrator, 'platform.access.assignments.manage');
 
         $target = User::factory()->create(['is_active' => true]);
         $platformAdminRole = Role::create([
