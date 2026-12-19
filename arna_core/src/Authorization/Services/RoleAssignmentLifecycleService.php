@@ -18,7 +18,11 @@ final class RoleAssignmentLifecycleService
         return DB::transaction(function () use ($user, $role, $attributes, $actor): UserRoleAssignment {
             $role = Role::query()->whereKey($role->id)->lockForUpdate()->firstOrFail();
             $scopeType = (string) ($attributes['scope_type'] ?? $role->scope ?? 'tenant');
-            $tenantId = $scopeType === 'platform' ? null : ($attributes['tenant_id'] ?? ($role->tenant_id ?? $user->default_tenant_id));
+            $tenantId = $scopeType === 'platform'
+                ? null
+                : (array_key_exists('tenant_id', $attributes)
+                    ? ($attributes['tenant_id'] === null ? null : (int) $attributes['tenant_id'])
+                    : ($role->tenant_id ?? $user->default_tenant_id));
             $applicationId = $scopeType === 'platform' ? null : ($attributes['application_id'] ?? $role->application_id);
             $status = (string) ($attributes['status'] ?? 'active');
 
