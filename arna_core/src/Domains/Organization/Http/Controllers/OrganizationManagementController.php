@@ -271,10 +271,28 @@ final class OrganizationManagementController extends Controller
                     return;
                 }
                 $personId = Person::query()->where('user_id', $request->user()->getAuthIdentifier())->value('id');
-                $q->whereHas('members', fn ($m) => $m->where('person_id', $personId)->where('status', 'active'))
-                    ->orWhere('manager_person_id', $personId)->orWhere('coordinator_person_id', $personId);
+                if (!$personId) {
+                    $q->whereRaw('1 = 0');
+                    return;
+                }
+                $q->whereHas('members', fn ($m) => $m->where('person_id', $personId)
+                        ->whereIn('status', ['active', 'scheduled'])
+                        ->whereDate('starts_on', '<=', now()->toDateString())
+                        ->where(fn ($x) => $x->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
+                        ->whereJsonContains('permission_slugs', 'project.view'))
+                    ->orWhere('manager_person_id', $personId)->orWhere('coordinator_person_id', $personId)
+                    ->orWhereHas('department.assignments', fn ($a) => $a->where('person_id', $personId)
+                        ->whereIn('status', ['active', 'scheduled'])
+                        ->whereDate('starts_on', '<=', now()->toDateString())
+                        ->where(fn ($x) => $x->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
+                        ->whereJsonContains('permission_slugs', 'organization.project.view'));
             })
             ->orderByDesc('created_at')->paginate(min(max($request->integer('per_page', 25), 1), 100));
+        $items->getCollection()->each(function (OrganizationProject $project) use ($request): void {
+            if (!$this->projectAuthorization->allows($request->user(), $project, 'project.budget.view')) {
+                $project->makeHidden(['budget_amount', 'currency_code']);
+            }
+        });
         return response()->json(['success' => true, 'data' => $items]);
     }
 
@@ -333,7 +351,14 @@ final class OrganizationManagementController extends Controller
     {
         $project = OrganizationProject::query()->where('tenant_id', $this->tenantId())->findOrFail($id);
         $this->projectAuthorization->assertAllowed($request->user(), $project, 'project.view');
-        return response()->json(['success' => true, 'data' => $project->load(['department', 'members.person'])]);
+        $project->load('department');
+        if ($this->projectAuthorization->allows($request->user(), $project, 'project.team.view')) {
+            $project->load('members.person');
+        }
+        if (!$this->projectAuthorization->allows($request->user(), $project, 'project.budget.view')) {
+            $project->makeHidden(['budget_amount', 'currency_code']);
+        }
+        return response()->json(['success' => true, 'data' => $project]);
     }
 
     public function addProjectMember(Request $request, int $id): JsonResponse
@@ -341,7 +366,8 @@ final class OrganizationManagementController extends Controller
         $project = OrganizationProject::query()->where('tenant_id', $this->tenantId())->findOrFail($id);
         $this->projectAuthorization->assertAllowed($request->user(), $project, 'project.view');
         $actor = $request->user();
-        abort_unless($this->authorization->hasPermission('organization.project.member.assign', $actor, (int) $project->tenant_id)
+        abort_unless($this->projectAuthorization->allows($actor, $project, 'project.member.assign')
+            || $this->authorization->hasPermission('organization.project.member.assign', $actor, (int) $project->tenant_id)
             || $this->isProjectManager($actor, $project), 403, 'Project team assignment is not authorized.');
         $data = $request->validate([
             'person_id' => ['required', 'integer'],
@@ -376,6 +402,30 @@ final class OrganizationManagementController extends Controller
         return response()->json(['success' => true, 'data' => $member], 201);
     }
 
+
+    public function endProjectMember(Request $request, int $id, int $memberId): JsonResponse
+    {
+        $project = OrganizationProject::query()->where('tenant_id', $this->tenantId())->findOrFail($id);
+        $member = OrganizationProjectMember::query()->where('tenant_id', $project->tenant_id)
+            ->where('project_id', $project->id)->findOrFail($memberId);
+        $this->projectAuthorization->assertAllowed($request->user(), $project, 'project.member.assign');
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:2000']]);
+        DB::transaction(function () use ($request, $project, $member, $data): void {
+            $locked = OrganizationProjectMember::query()->where('tenant_id', $project->tenant_id)
+                ->where('project_id', $project->id)->lockForUpdate()->findOrFail($member->id);
+            if (!in_array($locked->status, ['active', 'scheduled'], true)) {
+                throw new ConflictHttpException('Only active or scheduled project memberships can be ended.');
+            }
+            $before = $locked->toArray();
+            $locked->status = 'ended';
+            $locked->ends_on = now()->toDateString();
+            $locked->lifecycle_reason = $data['reason'];
+            $locked->save();
+            $this->projectAudit((int) $project->tenant_id, $request, $project, 'member_ended', $data['reason'], $before, $locked->fresh()->toArray());
+        });
+        return response()->json(['success' => true, 'data' => ['id' => $memberId, 'status' => 'ended']]);
+    }
+
     private function tenantId(): int
     {
         return (int) $this->tenantContext->requireTenant()->id;
@@ -403,8 +453,9 @@ final class OrganizationManagementController extends Controller
         }
         $allowed = OrganizationAssignment::query()->where('tenant_id', $tenantId)
             ->where('organization_unit_id', $unitId)->where('person_id', $personId)
-            ->where('status', 'active')->whereDate('starts_on', '<=', now()->toDateString())
+            ->whereIn('status', ['active', 'scheduled'])->whereDate('starts_on', '<=', now()->toDateString())
             ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()))
+            ->whereHas('unit', fn ($q) => $q->where('status', 'active'))
             ->get()->contains(fn (OrganizationAssignment $assignment): bool => in_array($permission, $assignment->permission_slugs ?? [], true));
         abort_unless($allowed, 403, 'The requested department-scoped permission is not assigned.');
     }
