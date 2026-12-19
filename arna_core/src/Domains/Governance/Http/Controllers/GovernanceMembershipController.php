@@ -75,7 +75,7 @@ final class GovernanceMembershipController extends Controller
             (int) $governanceBody->id,
         );
 
-        Gate::authorize('viewAny', $governanceBody);
+        Gate::authorize('viewAny', [GovernanceMembership::class, $governanceBody]);
 
         $filters = array_filter(
             $request->only(['status', 'is_ex_officio', 'is_current', 'has_user', 'search']),
@@ -143,7 +143,7 @@ final class GovernanceMembershipController extends Controller
         $payload = $request->validated();
         $positionId = (int) $payload['governance_position_id'];
 
-        Gate::authorize('create', [$governanceBody, $positionId]);
+        Gate::authorize('create', [GovernanceMembership::class, $governanceBody, $positionId]);
 
         // The route is authoritative for the body. See the file-level
         // change-verification block §"Route parameter names".
