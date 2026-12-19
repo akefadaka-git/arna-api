@@ -79,8 +79,8 @@ final class RolePermissionSeeder extends Seeder
             'organization.employee.view', 'role.list', 'permission.list', 'user.list', 'user.create', 'user.update',
             'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
         ],
-        // COO, Auditor and Committee have no additional app-entry grants
-        // until their application rows are explicitly approved.
+        // COO receives only the entry-only Organization Management capability;
+        // Auditor and Committee remain Workspace/Launcher-only by default.
         'coo' => [
             'organization.employee.view', 'app.portal.access', 'app.finance.access', 'app.calendar.access',
             'app.admin.access', 'app.hr.access', 'app.arna.access',
