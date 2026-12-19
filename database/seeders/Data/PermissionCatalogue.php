@@ -139,6 +139,7 @@ final class PermissionCatalogue
         ['slug' => 'organization.unit.manage', 'name_am' => 'የድርጅት ክፍሎችን ማስተዳደር', 'name_en' => 'Manage Organization Units', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'organization.assignment.view', 'name_am' => 'የድርጅት ምደባዎችን ማየት', 'name_en' => 'View Organization Assignments', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'organization.assignment.manage', 'name_am' => 'የድርጅት ምደባዎችን ማስተዳደር', 'name_en' => 'Manage Organization Assignments', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'organization.department.activate', 'name_am' => 'ክፍልን በሕጋዊ ድርጅት ስር ማግበር', 'name_en' => 'Activate Department Against Legal Entity', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'organization.department.create', 'name_am' => 'ከጸደቀው ዝርዝር ክፍል መፍጠር', 'name_en' => 'Create Catalogue Department', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'organization.department.view', 'name_am' => 'የክፍል መረጃ ማየት', 'name_en' => 'View Department Details', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'organization.department.member.view', 'name_am' => 'የክፍል አባላትን ማየት', 'name_en' => 'View Department Members', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
