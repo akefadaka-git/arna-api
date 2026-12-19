@@ -1111,6 +1111,24 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.deliveries.retry')->name('integrations.deliveries.retry');
     });
 
+// Platform-global identity, tenant and access-catalogue directories.
+// These are read-only registry views. They deliberately do not require a tenant
+// membership header and never expose tenant-scoped roles or permissions.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access'])
+    ->prefix('admin/platform')
+    ->name('api.admin.platform.directory.')
+    ->group(static function (): void {
+        $controller = \\App\\Http\\Controllers\\Admin\\PlatformDirectoryController::class;
+        Route::get('/users', [$controller, 'users'])
+            ->middleware('auth.permission:platform.users.read')->name('users.index');
+        Route::get('/tenants', [$controller, 'tenants'])
+            ->middleware('auth.permission:platform.tenants.read')->name('tenants.index');
+        Route::get('/roles', [$controller, 'roles'])
+            ->middleware('auth.permission:platform.access.roles.read')->name('roles.index');
+        Route::get('/permissions', [$controller, 'permissions'])
+            ->middleware('auth.permission:platform.access.permissions.read')->name('permissions.index');
+    });
+
 // Tenant-scoped Administration monitoring and notification delivery operations.
 Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
     ->prefix('admin/monitoring')
