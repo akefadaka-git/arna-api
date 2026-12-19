@@ -201,6 +201,8 @@ Do not create global roles for every department title or project duty. Reuse rol
 
 ## 10. Organization, department, coordinator and project management model
 
+**Owner decision (2026-12-19):** the 12 functional departments and codes 01–12 in `docs/standards/arna-entity-department-document-type-code-register.md` are approved for Maale Arna Share Company. This is catalogue approval, not automatic activation. Create operational OrganizationUnit records only after tenant/legal-entity binding and parent structure are verified.
+
 ### 10.1 Organization structure
 
 Reuse the existing Organization domain hierarchy: `company → division → branch → department → team`. Each unit has a stable ID, tenant and legal-entity binding, parent, type, code, name (Amharic and English), status, effective dates and audit history. Department codes are identifiers, not permissions or approval authority. Units can be activated only after formal establishment and approval; do not create assumed departments as live operational units.
