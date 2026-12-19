@@ -87,7 +87,7 @@ final class RolePermissionGrants
         'tenant_admin' => [
             ...self::COMMON_APP_ENTRY,
             'organization.unit.view', 'organization.unit.manage', 'organization.assignment.view', 'organization.assignment.manage',
-            'organization.department.create', 'organization.department.view', 'organization.department.leadership.manage',
+            'organization.department.create', 'organization.department.activate', 'organization.department.view', 'organization.department.leadership.manage',
             'organization.employee.view', 'organization.employee.transfer', 'organization.project.view', 'organization.project.create',
             'organization.project.manage', 'organization.project.member.assign',
             'app.portal.access', 'app.calendar.access', 'app.admin.access',
