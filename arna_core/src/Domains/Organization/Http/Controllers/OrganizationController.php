@@ -103,6 +103,14 @@ final class OrganizationController extends Controller
             'status' => ['sometimes', Rule::in(['active', 'inactive'])],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
         ]);
+        if ($unit->unit_type === 'department') {
+            if (array_key_exists('unit_type', $data) || array_key_exists('code', $data)) {
+                abort(422, 'Catalogue department type and generated code are immutable.');
+            }
+            if ($unit->status === 'pending_activation' && ($data['status'] ?? null) === 'active') {
+                abort(422, 'A department must use the evidence-gated activation workflow.');
+            }
+        }
         $this->assertName(array_merge($unit->only(['name_am', 'name_en']), $data));
         $tenantId = $this->tenantId();
 
@@ -112,6 +120,14 @@ final class OrganizationController extends Controller
             $before = $locked->toArray();
             $parentId = array_key_exists('parent_id', $data) ? $data['parent_id'] : $locked->parent_id;
             $parent = $this->resolveParent($tenantId, $parentId);
+            if ($parent && $parent->status !== 'active') {
+                throw new ConflictHttpException('An active parent organization unit is required.');
+            }
+            if ($locked->unit_type === 'department' && $locked->legal_entity_id !== null
+                && $parent?->legal_entity_id !== null
+                && (int) $locked->legal_entity_id !== (int) $parent->legal_entity_id) {
+                throw new ConflictHttpException('A department cannot be moved beneath a different legal entity.');
+            }
             if ($parent && (int) $parent->id === (int) $locked->id) {
                 throw new ConflictHttpException('An organization unit cannot parent itself.');
             }
