@@ -203,22 +203,22 @@ final class AuthorizationService
             // any of their roles. Check the direct pivot first.
             // ------------------------------------------------------------
             $hasDirect = $user->permissions()
-                ->where('slug', $permissionSlug)
+                ->where('permissions.slug', $permissionSlug)
                 ->where('permissions.is_active', true)
                 ->when(
                     $tenantId !== null,
                     function ($query) use ($tenantId) {
                         $query->where(function ($q) use ($tenantId) {
-                            $q->where('roles.tenant_id', $tenantId)
-                                ->orWhereNull('roles.tenant_id');
+                            $q->where('permissions.tenant_id', $tenantId)
+                                ->orWhereNull('permissions.tenant_id');
                         });
                     },
-                    fn ($query) => $query->whereNull('roles.tenant_id')
+                    fn ($query) => $query->whereNull('permissions.tenant_id')
                 )
                 ->when($applicationId !== null, function ($query) use ($applicationId) {
                     $query->where(function ($q) use ($applicationId) {
-                        $q->where('roles.application_id', $applicationId)
-                            ->orWhereNull('roles.application_id');
+                        $q->where('permissions.application_id', $applicationId)
+                            ->orWhereNull('permissions.application_id');
                     });
                 })
                 ->exists();
