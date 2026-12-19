@@ -137,7 +137,27 @@ final class AccessControlManagementApiTest extends TestCase
         $this->actingAs($administrator, 'sanctum')
             ->putJson($url, [
                 'role_ids' => [$platformAdminRole->id],
-                'application_ids' => $applications->whereIn('slug', ['admin', 'calendar', 'governance'])->pluck('id')->all(),
+                'application_ids' => [$applicationIds['admin']->id],
+                'reason' => 'Approved platform application assignment',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('success', true);
+
+        $authorization = app(AuthorizationService::class);
+        $this->assertTrue($authorization->hasPermission('app.admin.access', $target));
+        foreach (['calendar', 'governance', 'finance', 'portal', 'arna'] as $slug) {
+            $this->assertFalse($authorization->hasPermission('app.' . $slug . '.access', $target),
+                "An Administration assignment must not confer {$slug} entry");
+        }
+
+        // Add the other matrix-approved applications. The role has the
+        // permissions, but they become effective only after matching app
+        // assignments are created; the assignment event must clear cached
+        // negative decisions from the first check above.
+        $this->actingAs($administrator, 'sanctum')
+            ->putJson($url, [
+                'role_ids' => [$platformAdminRole->id],
+                'application_ids' => [$applicationIds['calendar']->id, $applicationIds['governance']->id],
                 'reason' => 'Approved platform application assignment',
             ])
             ->assertCreated()
@@ -154,8 +174,6 @@ final class AccessControlManagementApiTest extends TestCase
                 'status' => 'active',
             ]);
         }
-
-        $authorization = app(AuthorizationService::class);
         foreach (['admin', 'calendar', 'governance'] as $slug) {
             $this->assertTrue($authorization->hasPermission('app.' . $slug . '.access', $target));
         }
