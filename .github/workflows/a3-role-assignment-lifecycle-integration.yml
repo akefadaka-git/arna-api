@@ -11,6 +11,7 @@ on:
       - arna_core/src/Auth/Models/User.php
       - arna_core/src/Authorization/**
       - arna_core/src/Domains/Governance/**
+      - arna_core/src/Domains/Organization/**
       - arna_core/src/Domains/Finance/Database/Seeders/**
       - arna_core/src/Domains/Shareholder/Database/Seeders/**
       - database/factories/MaaleArna/Arna/Core/Authorization/Models/RoleFactory.php
@@ -25,8 +26,12 @@ on:
       - tests/Feature/RoleAssignmentLifecycleServiceTest.php
       - tests/Feature/RoleAssignmentPolicyContractTest.php
       - tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
+      - tests/Feature/OrganizationDomainTest.php
+      - tests/Feature/OrganizationManagementTest.php
       - tests/Unit/AuthorizationServiceTest.php
       - tests/Unit/PolicyV2RoleGrantContractTest.php
+      - docs/architecture/organization-management-a3-contract.md
+      - docs/security/ARNA-USER-ROLE-PERMISSION-ACCESS-PLATFORM-MATRIX.md
       - .github/workflows/a3-role-assignment-lifecycle-integration.yml
   pull_request:
     branches:
@@ -192,6 +197,8 @@ jobs:
           run_suite build/test-results/role-permission-policy-v2.xml tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
           run_suite build/test-results/governance-membership.xml arna_core/src/Domains/Governance/Tests/Feature/GovernanceMembershipTest.php
           run_suite build/test-results/governance-appointment.xml arna_core/src/Domains/Governance/Tests/Feature/GovernanceAppointmentTest.php
+          run_suite build/test-results/organization-domain.xml tests/Feature/OrganizationDomainTest.php
+          run_suite build/test-results/organization-management.xml tests/Feature/OrganizationManagementTest.php
           run_suite build/test-results/authorization-service.xml tests/Unit/AuthorizationServiceTest.php
           run_suite build/test-results/policy-v2-role-grant-contract.xml tests/Unit/PolicyV2RoleGrantContractTest.php
           exit "$status"
