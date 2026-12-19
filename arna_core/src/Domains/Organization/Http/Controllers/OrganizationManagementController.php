@@ -355,7 +355,7 @@ final class OrganizationManagementController extends Controller
             'sponsor_person_id' => ['nullable', 'integer'],
             'manager_person_id' => ['required', 'integer'],
             'coordinator_person_id' => ['nullable', 'integer'],
-            'starts_on' => ['required', 'date'],
+            'starts_on' => ['required', 'date', 'after_or_equal:today'],
             'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
             'budget_amount' => ['nullable', 'numeric', 'min:0'],
             'currency_code' => ['nullable', 'string', 'size:3'],
@@ -411,11 +411,12 @@ final class OrganizationManagementController extends Controller
                 'project.document.view', 'project.document.upload',
                 'project.risk.view', 'project.risk.manage',
             ];
-            $memberStatus = $data['starts_on'] > now()->toDateString() ? 'scheduled' : 'active';
+            $leadershipStartsOn = now()->toDateString();
+            $memberStatus = 'active';
             $managerMember = OrganizationProjectMember::query()->create([
                 'tenant_id' => $tenantId, 'project_id' => $item->id, 'person_id' => $data['manager_person_id'],
                 'member_role' => 'manager', 'permission_slugs' => $managerPermissions,
-                'starts_on' => $data['starts_on'], 'ends_on' => $data['ends_on'] ?? null,
+                'starts_on' => $leadershipStartsOn, 'ends_on' => $data['ends_on'] ?? null,
                 'status' => $memberStatus, 'lifecycle_reason' => $data['reason'],
                 'created_by' => $request->user()->getAuthIdentifier(),
             ]);
@@ -432,7 +433,7 @@ final class OrganizationManagementController extends Controller
                 $coordinatorMember = OrganizationProjectMember::query()->create([
                     'tenant_id' => $tenantId, 'project_id' => $item->id, 'person_id' => $data['coordinator_person_id'],
                     'member_role' => 'coordinator', 'permission_slugs' => $coordinatorPermissions,
-                    'starts_on' => $data['starts_on'], 'ends_on' => $data['ends_on'] ?? null,
+                    'starts_on' => $leadershipStartsOn, 'ends_on' => $data['ends_on'] ?? null,
                     'status' => $memberStatus, 'lifecycle_reason' => $data['reason'],
                     'created_by' => $request->user()->getAuthIdentifier(),
                 ]);
@@ -470,7 +471,7 @@ final class OrganizationManagementController extends Controller
             'member_role' => ['required', Rule::in(['coordinator', 'member', 'observer'])],
             'permission_slugs' => ['required', 'array', 'min:1'],
             'permission_slugs.*' => ['string', Rule::in(OrganizationProjectAuthorizationService::assignablePermissions())],
-            'starts_on' => ['required', 'date'],
+            'starts_on' => ['required', 'date', 'after_or_equal:today'],
             'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
         ]);
