@@ -884,6 +884,20 @@ jobs:
           root = ET.parse(report).getroot()
           cases = list(root.iter("testcase"))
           classes = {case.attrib.get("classname", "") for case in cases}
+          expected_lifecycle_classes = {
+              "LoanApplicationServiceTest", "LoanApprovalServiceTest",
+              "LoanArrearsServiceTest", "LoanDisbursementServiceTest",
+              "LoanInterestAccrualServiceTest", "LoanRepaymentServiceTest",
+              "LoanRestructuringServiceTest", "LoanScheduleServiceTest",
+              "LoanStateMachineTest", "LoanWriteOffServiceTest",
+          }
+          lifecycle_classes = {
+              classname for classname in classes
+              if classname.rsplit(".", 1)[-1] in expected_lifecycle_classes
+          }
+          missing_classes = expected_lifecycle_classes - {
+              classname.rsplit(".", 1)[-1] for classname in lifecycle_classes
+          }
           failures = sum(len(case.findall("failure")) for case in cases)
           errors = sum(len(case.findall("error")) for case in cases)
           skipped = sum(len(case.findall("skipped")) for case in cases)
@@ -896,8 +910,8 @@ jobs:
           )
           print(summary)
           Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(summary)
-          if len(classes) != 10 or not cases or failures or errors or skipped:
-              raise SystemExit("Loan MySQL acceptance failed: expected ten classes, non-empty JUnit, zero failures/errors/skips")
+          if len(lifecycle_classes) != 10 or missing_classes or not cases or failures or errors or skipped:
+              raise SystemExit("Loan MySQL acceptance failed: expected all ten lifecycle-helper classes, non-empty JUnit, zero failures/errors/skips")
           PY
 
       - name: Upload loan MySQL logs and JUnit evidence
