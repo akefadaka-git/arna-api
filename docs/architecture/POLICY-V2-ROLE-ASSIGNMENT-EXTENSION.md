@@ -7,10 +7,11 @@
 ## Canonical RBAC relationship
 
 - `roles`, `permissions`, `role_has_permissions`, `user_has_roles`, and `user_has_permissions` remain the canonical RBAC catalogue and grant family.
-- `user_has_roles` remains the canonical user-to-role membership pivot. A scoped assignment row cannot exist without its matching canonical pivot pair.
-- `user_role_assignments` is a child scope/effectivity record for that canonical assignment. It does not define a second role catalogue or replace the pivot.
-- The extension carries tenant, application, department, financial entity, HR unit, governance body, position and committee/mandate context, effective dates, status, assigner, revoker, reason and approval reference.
-- Legacy role pivots are backfilled. Platform administrators without an explicit platform assignment, managers without a department, Finance Manager/Cashier roles without a financial entity, HR managers without an HR unit, and committee members without an active committee mandate are suspended pending scope reconciliation.
+- `user_role_assignments` is the sole authoritative role-assignment record. Each row carries the user, role, tenant/application scope, department/financial/HR/governance context, committee mandate, effective dates, status, grantor, revoker, reason and approval reference.
+- `user_has_roles` is retained only as a compatibility relationship anchor for existing Eloquent role relations and its legacy provenance. It is not an authorization source, contains no mutable lifecycle state, and a pivot-only row never grants access.
+- A stable `assignment_key` uniquely identifies each user/role/scope tuple. Multiple assignments of the same role across different departments, financial entities, applications or mandates are supported without duplicating lifecycle state.
+- Existing role pivots are backfilled into `user_role_assignments`. Platform administrators without an explicit application assignment, managers without a department, Finance Manager/Cashier roles without a financial entity, HR managers without an HR unit, and committee members without an active committee mandate are suspended pending scope reconciliation.
+- Every role authorization query requires a matching effective `user_role_assignments` row; there is no pivot-only compatibility fallback. Assignment writes, expiry and revocation operate only on the canonical assignment record and are audited transactionally.
 - The role-grant seeder remains additive for domain-owned grants, then detaches a narrow, explicit Policy v2 deny-list (for example, President/Board Administration access, Manager tenant-wide task/user/file grants, and Cashier journal/report/approval grants). Unrelated domain pivots are preserved.
 - Direct permission grants and deny overrides are not introduced by this work package. The existing direct-grant path remains a separately controlled capability.
 

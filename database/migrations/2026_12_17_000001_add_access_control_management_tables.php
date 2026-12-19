@@ -16,16 +16,6 @@ return new class extends Migration
             $table->unsignedBigInteger('readiness_verified_by')->nullable();
         });
 
-        Schema::table('user_has_roles', function (Blueprint $table): void {
-            $table->unsignedBigInteger('tenant_id')->nullable()->after('role_id')->index();
-            $table->timestamp('starts_at')->nullable()->after('assigned_by');
-            $table->timestamp('expires_at')->nullable()->after('starts_at')->index();
-            $table->timestamp('revoked_at')->nullable()->after('expires_at')->index();
-            $table->unsignedBigInteger('revoked_by')->nullable()->after('revoked_at');
-            $table->string('reason', 1000)->nullable()->after('revoked_by');
-            $table->string('approval_reference', 150)->nullable()->after('reason');
-        });
-
         Schema::create('user_permission_overrides', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
@@ -93,14 +83,5 @@ return new class extends Migration
         Schema::dropIfExists('access_data_scope_policies');
         Schema::dropIfExists('user_permission_overrides');
 
-        Schema::table('user_has_roles', function (Blueprint $table): void {
-            $table->dropIndex(['tenant_id']);
-            $table->dropIndex(['expires_at']);
-            $table->dropIndex(['revoked_at']);
-            $table->dropColumn([
-                'tenant_id', 'starts_at', 'expires_at', 'revoked_at',
-                'revoked_by', 'reason', 'approval_reference',
-            ]);
-        });
     }
 };

@@ -17,6 +17,7 @@ return new class extends Migration
 
         Schema::create('user_role_assignments', function (Blueprint $table): void {
             $table->id();
+            $table->char('assignment_key', 64)->unique('user_role_assignment_key_unique');
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
             $table->foreignId('role_id')->constrained('roles')->cascadeOnDelete();
             // Scope records extend the canonical user_has_roles pivot; they do not replace it.
@@ -89,7 +90,26 @@ return new class extends Migration
                 default => 'active',
             };
 
+            $assignmentIdentity = [
+                'user_id' => (int) $row->user_id,
+                'role_id' => (int) $row->role_id,
+                'tenant_id' => $tenantId === null ? null : (int) $tenantId,
+                'application_id' => $applicationId === null ? null : (int) $applicationId,
+                'scope_type' => $scopeType,
+                'scope_id' => $scopeType === 'tenant' ? $tenantId : ($scopeType === 'application' ? $applicationId : null),
+                'department_id' => null,
+                'financial_entity_id' => null,
+                'financial_account_id' => null,
+                'financial_period_id' => null,
+                'hr_unit_id' => null,
+                'governance_body_id' => null,
+                'position_id' => null,
+                'committee_id' => null,
+            ];
+            $assignmentKey = hash('sha256', json_encode($assignmentIdentity, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+
             DB::table('user_role_assignments')->insert([
+                'assignment_key' => $assignmentKey,
                 'user_id' => $row->user_id,
                 'role_id' => $row->role_id,
                 'tenant_id' => $tenantId,
