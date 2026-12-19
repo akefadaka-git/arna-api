@@ -2,22 +2,23 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\DB;
-use Laravel\\Sanctum\\Sanctum;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Role;
-use MaaleArna\\Arna\\Core\\Domains\\Finance\\Models\\LegalEntity;
-use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationAssignment;
-use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationUnit;
-use MaaleArna\\Arna\\Core\\Domains\\People\\Models\\Person;
-use MaaleArna\\Arna\\Core\\Domains\\People\\Models\\PersonTenantAccess;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use PHPUnit\\Framework\\Attributes\\Test;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
+use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationAssignment;
+use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationProject;
+use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationUnit;
+use MaaleArna\Arna\Core\Domains\People\Models\Person;
+use MaaleArna\Arna\Core\Domains\People\Models\PersonTenantAccess;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
 
 final class OrganizationManagementTest extends TestCase
 {
@@ -126,7 +127,7 @@ final class OrganizationManagementTest extends TestCase
         Sanctum::actingAs($memberUser);
         $this->withHeaders($headers)->getJson('/api/organization/management/projects/'.$projectId)
             ->assertOk();
-        $this->assertFalse(app(\\MaaleArna\\Arna\\Core\\Domains\\Organization\\Services\\OrganizationProjectAuthorizationService::class)
+        $this->assertFalse(app(\MaaleArna\Arna\Core\Domains\Organization\Services\OrganizationProjectAuthorizationService::class)
             ->allows($memberUser, OrganizationProject::query()->findOrFail($projectId), 'project.task.create'));
     }
 
