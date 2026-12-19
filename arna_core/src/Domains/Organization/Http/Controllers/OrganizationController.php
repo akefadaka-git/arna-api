@@ -100,15 +100,19 @@ final class OrganizationController extends Controller
             'parent_id' => ['sometimes', 'nullable', 'integer'],
             'legal_entity_id' => ['prohibited'],
             'code' => ['sometimes', 'required', 'string', 'max:64', 'regex:/^[A-Za-z0-9][A-Za-z0-9._-]*$/'],
-            'unit_type' => ['sometimes', 'required', Rule::in(['company', 'division', 'branch', 'team'])],
+            'unit_type' => ['sometimes', 'required', Rule::in(OrganizationHierarchyPolicy::unitTypes())],
             'name_am' => ['sometimes', 'nullable', 'string', 'max:180'],
             'name_en' => ['sometimes', 'nullable', 'string', 'max:180'],
             'status' => ['sometimes', Rule::in(['active', 'inactive'])],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
         ]);
+        if (array_key_exists('unit_type', $data) && $data['unit_type'] !== $unit->unit_type
+            && ($unit->unit_type === 'department' || $data['unit_type'] === 'department')) {
+            abort(422, 'Departments can only be created through the approved catalogue workflow.');
+        }
         if ($unit->unit_type === 'department') {
-            if (array_key_exists('unit_type', $data) || array_key_exists('code', $data)) {
-                abort(422, 'Catalogue department type and generated code are immutable.');
+            if (array_key_exists('code', $data)) {
+                abort(422, 'Catalogue department generated code is immutable.');
             }
             if ($unit->status !== 'active' && ($data['status'] ?? null) === 'active') {
                 abort(422, 'A department must use the evidence-gated activation workflow.');
