@@ -955,7 +955,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
     ->name('api.admin.audit-security.')
     ->group(static function (): void {
         Route::get('/audit-logs', [\App\Http\Controllers\Admin\AdminAuditSecurityController::class, 'auditLogs'])
-            ->middleware('auth.permission:platform.access.audit.read')
+            ->middleware('auth.permission:audit.view')
             ->name('audit.index');
         Route::get('/audit-logs/{id}', [\App\Http\Controllers\Admin\AdminAuditSecurityController::class, 'auditLog'])
             ->whereNumber('id')
@@ -1185,7 +1185,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::delete('/data-scopes/{policyId}', [$controller, 'revokeDataScopePolicy'])
             ->whereNumber('policyId')->middleware('auth.permission:platform.access.assignments.manage')->name('data-scopes.revoke');
         Route::get('/audit', [$controller, 'audit'])
-            ->middleware('auth.permission:platform.access.read')->name('audit.index');
+            ->middleware('auth.permission:platform.access.audit.read')->name('audit.index');
     });
 
 // Tenant-scoped Administration monitoring and notification delivery operations.
