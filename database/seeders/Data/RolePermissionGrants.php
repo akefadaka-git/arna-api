@@ -176,7 +176,7 @@ final class RolePermissionGrants
         ],
         // These roles receive only universal Workspace/Launcher entry by default.
         // Additional platform access requires a separately approved assignment.
-        'coo' => [...self::COMMON_APP_ENTRY],
+        'coo' => [...self::COMMON_APP_ENTRY,\n            'organization.unit.view', 'organization.unit.manage', 'organization.assignment.view', 'organization.assignment.manage',\n            'organization.department.create', 'organization.department.view', 'organization.department.leadership.manage',\n            'organization.employee.view', 'organization.employee.transfer', 'organization.project.view', 'organization.project.create',\n            'organization.project.manage', 'organization.project.member.assign'],
         'auditor' => [...self::COMMON_APP_ENTRY, 'audit.view'],
         'committee' => [...self::COMMON_APP_ENTRY],
     ];
