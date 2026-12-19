@@ -41,13 +41,15 @@ final class OrganizationManagementTest extends TestCase
     {
         [$tenant, $user] = $this->member(['organization.department.create']);
         $parentId = $this->company($tenant);
+        $entity = LegalEntity::query()->create(['tenant_id' => $tenant->id, 'code' => 'MAALE-ARNA', 'name_en' => 'Maale Arna Share Company', 'base_currency' => 'ETB', 'status' => 'active']);
         Sanctum::actingAs($user);
         $response = $this->withHeader('X-Tenant-ID', (string) $tenant->id)->postJson('/api/organization/management/departments', [
-            'catalogue_code' => '03', 'parent_id' => $parentId, 'reason' => 'Establish approved finance function',
+            'catalogue_code' => '03', 'parent_id' => $parentId, 'legal_entity_id' => $entity->id, 'reason' => 'Establish approved finance function',
         ]);
         $response->assertCreated()->assertJsonPath('data.catalogue_code', '03')
             ->assertJsonPath('data.status', 'pending_activation')
-            ->assertJsonPath('data.code', 'CAT-03');
+            ->assertJsonPath('data.code', 'MAALE-ARNA-D03')
+            ->assertJsonPath('data.legal_entity_id', $entity->id);
         $this->assertDatabaseHas('organization_audit_events', [
             'tenant_id' => $tenant->id, 'action' => 'department_created_pending_activation',
         ]);
@@ -58,11 +60,11 @@ final class OrganizationManagementTest extends TestCase
     {
         [$tenant, $user] = $this->member(['organization.department.create', 'organization.department.activate']);
         $parentId = $this->company($tenant);
-        $departmentId = $this->createDepartment($tenant, $parentId, '01', 'pending_activation');
         $entity = LegalEntity::query()->create([
             'tenant_id' => $tenant->id, 'code' => 'MAALE-ARNA', 'name_en' => 'Maale Arna Share Company',
             'base_currency' => 'ETB', 'status' => 'active',
         ]);
+        $departmentId = $this->createDepartment($tenant, $parentId, '01', 'pending_activation', (int) $entity->id, 'MAALE-ARNA-D01');
         Sanctum::actingAs($user);
         $this->withHeader('X-Tenant-ID', (string) $tenant->id)
             ->postJson('/api/organization/management/departments/'.$departmentId.'/activate', [
@@ -83,7 +85,8 @@ final class OrganizationManagementTest extends TestCase
     {
         [$tenant, $user] = $this->member(['organization.department.leadership.manage']);
         $parentId = $this->company($tenant);
-        $departmentId = $this->createDepartment($tenant, $parentId, '04', 'pending_activation');
+        $entity = LegalEntity::query()->create(['tenant_id' => $tenant->id, 'code' => 'TEST-ENTITY', 'name_en' => 'Test Entity', 'base_currency' => 'ETB', 'status' => 'active']);
+        $departmentId = $this->createDepartment($tenant, $parentId, '04', 'pending_activation', (int) $entity->id, 'TEST-ENTITY-D04');
         $person = $this->person($tenant);
         Sanctum::actingAs($user);
         $this->withHeader('X-Tenant-ID', (string) $tenant->id)
@@ -99,7 +102,8 @@ final class OrganizationManagementTest extends TestCase
     {
         [$tenant, $manager] = $this->member(['organization.project.create']);
         $parentId = $this->company($tenant);
-        $departmentId = $this->createDepartment($tenant, $parentId, '12', 'active', null, 'MAALE-ARNA-D12');
+        $entity = LegalEntity::query()->create(['tenant_id' => $tenant->id, 'code' => 'TEST-ENTITY', 'name_en' => 'Test Entity', 'base_currency' => 'ETB', 'status' => 'active']);
+        $departmentId = $this->createDepartment($tenant, $parentId, '12', 'active', (int) $entity->id, 'TEST-ENTITY-D12');
         $managerPerson = $this->person($tenant, (int) $manager->id);
         OrganizationAssignment::query()->create([
             'tenant_id' => $tenant->id, 'organization_unit_id' => $departmentId,
@@ -137,8 +141,9 @@ final class OrganizationManagementTest extends TestCase
     {
         [$tenant, $user] = $this->member(['organization.employee.transfer']);
         $parentId = $this->company($tenant);
-        $sourceId = $this->createDepartment($tenant, $parentId, '04', 'active', null, 'D04');
-        $destinationId = $this->createDepartment($tenant, $parentId, '07', 'active', null, 'D07');
+        $entity = LegalEntity::query()->create(['tenant_id' => $tenant->id, 'code' => 'TEST-ENTITY', 'name_en' => 'Test Entity', 'base_currency' => 'ETB', 'status' => 'active']);
+        $sourceId = $this->createDepartment($tenant, $parentId, '04', 'active', (int) $entity->id, 'TEST-ENTITY-D04');
+        $destinationId = $this->createDepartment($tenant, $parentId, '07', 'active', (int) $entity->id, 'TEST-ENTITY-D07');
         $person = $this->person($tenant);
         $source = OrganizationAssignment::query()->create([
             'tenant_id' => $tenant->id, 'organization_unit_id' => $sourceId,
@@ -247,8 +252,17 @@ final class OrganizationManagementTest extends TestCase
 
     private function createDepartment(Tenant $tenant, int $parentId, string $catalogueCode, string $status, ?int $entityId = null, string $code = 'CAT'): int
     {
+        if ($entityId === null) {
+            $entity = LegalEntity::query()->create([
+                'tenant_id' => $tenant->id, 'code' => 'TEST-ENTITY', 'name_en' => 'Test Entity',
+                'base_currency' => 'ETB', 'status' => 'active',
+            ]);
+            $entityId = (int) $entity->id;
+            $code = 'TEST-ENTITY-D'.$catalogueCode;
+        }
         return (int) DB::table('organization_units')->insertGetId([
             'tenant_id' => $tenant->id, 'parent_id' => $parentId, 'legal_entity_id' => $entityId,
+            'legal_entity_evidence_reference' => $status === 'active' ? 'TEST-EVIDENCE-REF' : null,
             'code' => $code, 'catalogue_code' => $catalogueCode, 'unit_type' => 'department',
             'name_en' => 'Department '.$catalogueCode, 'status' => $status,
             'created_at' => now(), 'updated_at' => now(),
