@@ -131,11 +131,11 @@ use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceTermContro
 |   1. Route-level permission middleware on collection-level routes:
 |
 |        bodies.index, positions.index, terms.index,
-|        appointments.index                     →  governance.body.view
+|        appointments.index                     →  governance.member.view
 |        memberships.index                      →  governance.member.view
 |
 |        bodies.store, positions.store, terms.store,
-|        appointments.store, memberships.store   →  governance.body.manage
+|        appointments.store, memberships.store   →  governance.member.manage
 |
 |   2. Policy-layer authorization invoked by controllers for
 |      object-level routes (`show`, `update`).
