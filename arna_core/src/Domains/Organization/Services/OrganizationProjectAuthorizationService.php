@@ -12,7 +12,7 @@ use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationProjectMember;
 final class OrganizationProjectAuthorizationService
 {
     private const PROJECT_PERMISSIONS = [
-        'project.view', 'project.member.assign',
+        'project.view', 'project.team.view', 'project.member.assign',
         'project.task.view', 'project.task.create', 'project.task.update', 'project.task.assign',
         'project.milestone.view', 'project.milestone.manage',
         'project.document.view', 'project.document.upload',
@@ -68,7 +68,7 @@ final class OrganizationProjectAuthorizationService
         }
 
         if ((int) $project->manager_person_id === (int) $personId || (int) $project->coordinator_person_id === (int) $personId) {
-            return in_array($permission, ['project.view', 'project.task.view', 'project.milestone.view', 'project.document.view', 'project.risk.view', 'project.member.assign'], true);
+            return in_array($permission, ['project.view', 'project.team.view', 'project.task.view', 'project.milestone.view', 'project.document.view', 'project.risk.view', 'project.member.assign'], true);
         }
 
         return OrganizationProjectMember::query()
