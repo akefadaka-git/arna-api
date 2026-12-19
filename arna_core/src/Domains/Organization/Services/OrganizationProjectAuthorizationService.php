@@ -45,7 +45,7 @@ final class OrganizationProjectAuthorizationService
             return false;
         }
 
-        $departmentAssignments = \\MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationAssignment::query()
+        $departmentAssignments = \MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationAssignment::query()
             ->where('tenant_id', $project->tenant_id)
             ->where('organization_unit_id', $project->owning_department_id)
             ->where('person_id', $personId)
