@@ -347,9 +347,7 @@ final class OrganizationDomainTest extends TestCase
                 ['slug' => $slug],
                 ['name_en' => $slug, 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'category' => 'organization']
             );
-            DB::table('role_has_permissions')->updateOrInsert([
-                'role_id' => $role->id, 'permission_id' => $permission->id,
-            ], []);
+            $role->permissions()->syncWithoutDetaching([$permission->id => ['assigned_at' => now()]]);
         }
         DB::table('user_has_roles')->updateOrInsert(
             ['user_id' => $user->id, 'role_id' => $role->id],
@@ -374,7 +372,7 @@ final class OrganizationDomainTest extends TestCase
                 'role_id' => $role->id, 'permission_id' => $permission->id,
             ], []);
         }
-        DB::table('user_has_roles')->updateOrInsert(['user_id' => $user->id, 'role_id' => $role->id], ['assigned_at' => now(), 'assigned_by' => $user->id]);
+        app(RoleAssignmentLifecycleService::class)->assign($user, $role, ['scope_type' => 'tenant', 'tenant_id' => $tenant->id, 'status' => 'active', 'starts_at' => now()->subMinute()], $user);
         return [$tenant, $user];
     }
 }
