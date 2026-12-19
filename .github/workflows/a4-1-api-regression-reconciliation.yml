@@ -46,6 +46,8 @@ jobs:
             database: arna_a4_1_governance_ci
           - stage: dashboard-admin-sequence
             database: arna_a4_1_dashboard_admin_ci
+          - stage: admin-monitoring-concurrency
+            database: arna_a4_1_admin_monitoring_concurrency_ci
           - stage: clean-install-seeders
             database: arna_a4_1_clean_install_ci
           - stage: finance-ledger-opening-balance
@@ -253,6 +255,12 @@ jobs:
                   tests/Feature/AdminMonitoringApiContractTest.php \
                   tests/Feature/AdminMonitoringExecutorTest.php \
                   tests/Feature/AdminPlatformDomainInventoryTest.php 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_STAGE-combined.log" || status=$?
+                ;;
+              admin-monitoring-concurrency)
+                vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \\
+                  --filter=test_two_mysql_workers_skip_a_row_locked_by_the_other_worker \\
+                  --log-junit="$RUNNER_TEMP/a4-1-$A4_STAGE.xml" \\
+                  tests/Feature/AdminMonitoringExecutorTest.php 2>&1 | tee "$log" || status=$?
                 ;;
               document-workflow-concurrency)
                 vendor/bin/phpunit --configuration=".phpunit.mysql.a4-1.xml" --colors=never \
@@ -589,7 +597,9 @@ jobs:
                   --log-junit="$RUNNER_TEMP/a4-1-$A4_SHARD.xml" \
                   "${selected_files[@]}"
             elif [ "$A4_SHARD" = "finance" ] || [ "$A4_SHARD" = "wallet" ]; then
-              mapfile -d '' -t files < <(find "$A4_TEST_PATH" -type f -name '*Test.php' -print0 | sort -z)
+              mapfile -d '' -t files < <(find "$A4_TEST_PATH" -type f -name '*Test.php' \\
+                ! -name 'FinanceGeneralLedgerConcurrencyTest.php' \\
+                ! -name 'DividendLifecycleMySqlRegressionTest.php' -print0 | sort -z)
               echo "${A4_SHARD}_test_file_count=${#files[@]}"
               test "${#files[@]}" -gt 0 || return 2
               for file in "${files[@]}"; do
