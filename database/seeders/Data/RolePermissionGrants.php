@@ -72,7 +72,7 @@ final class RolePermissionGrants
         'super_admin'     => ['*', ...self::COMMON_APP_ENTRY],
         'platform_admin'  => [
             ...self::COMMON_APP_ENTRY,
-            'platform.access.read', 'platform.access.applications.manage',
+            'platform.access.read', 'platform.access.manage', 'platform.access.applications.manage',
             'platform.access.permissions.read', 'platform.access.permissions.manage',
             'platform.access.roles.read', 'platform.access.roles.manage',
             'platform.access.assignments.read', 'platform.access.assignments.manage',
@@ -142,6 +142,7 @@ final class RolePermissionGrants
         'cashier'         => [...self::COMMON_APP_ENTRY, ...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
         'ceo'             => [
             ...self::COMMON_APP_ENTRY,
+            'platform.access.read',
             ...DocumentsRolePermissionGrants::MAP['ceo'],
             'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
             'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',

@@ -3,20 +3,18 @@ name: ARNA access-control exact-SHA regression
 on:
   push:
     branches:
-      - a3/access-control-management-20261217
+      - feat/a3-1-canonical-role-assignment-20261219
     paths:
       - app/Http/Controllers/Admin/AccessControlManagementController.php
       - app/Http/Controllers/ApplicationController.php
       - arna_core/src/Authorization/**
       - arna_core/src/Auth/Models/User.php
-      - arna_core/src/Domains/People/Services/PersonIdentityService.php
       - arna_core/src/Authorization/Services/DataScopePolicyResolver.php
       - database/migrations/*access_control*
       - database/seeders/Data/PermissionCatalogue.php
       - database/seeders/Data/RolePermissionGrants.php
       - routes/api.php
       - tests/Feature/AccessControlManagementApiTest.php
-      - tests/Feature/EffectivePermissionResolverTest.php
       - tests/Feature/DataScopePolicyResolverTest.php
       - .github/workflows/access-control-exact-sha.yml
 
@@ -90,14 +88,14 @@ jobs:
           php -l arna_core/src/Domains/People/Services/PersonIdentityService.php
           php -l arna_core/src/Authorization/Policies/AccessControlPolicy.php
           php -l arna_core/src/Authorization/Services/AuthorizationService.php
-          php -l arna_core/src/Authorization/Services/EffectivePermissionResolver.php
+          php -l arna_core/src/Authorization/Models/UserRoleAssignment.php
+          php -l arna_core/src/Authorization/Models/UserHasRole.php
           php -l arna_core/src/Authorization/Services/DataScopePolicyResolver.php
           php -l database/migrations/2026_12_17_000001_add_access_control_management_tables.php
           php -l database/seeders/Data/PermissionCatalogue.php
           php -l database/seeders/Data/RolePermissionGrants.php
           php -l routes/api.php
           php -l tests/Feature/AccessControlManagementApiTest.php
-          php -l tests/Feature/EffectivePermissionResolverTest.php
           php -l tests/Feature/DataScopePolicyResolverTest.php
 
       - name: Install locked dependencies
@@ -116,11 +114,17 @@ jobs:
       - name: Verify migrated access-control schema
         run: php artisan migrate:status --no-ansi
 
-      - name: Run effective permission resolver tests
-        run: vendor/bin/phpunit tests/Feature/EffectivePermissionResolverTest.php
+      - name: Run authorization service tests
+        run: vendor/bin/phpunit tests/Unit/AuthorizationServiceTest.php
 
       - name: Run data-scope policy tests
         run: vendor/bin/phpunit tests/Feature/DataScopePolicyResolverTest.php
+
+      - name: Run access-control API and Policy v2 contract tests
+        run: |
+          vendor/bin/phpunit tests/Feature/AccessControlManagementApiTest.php
+          vendor/bin/phpunit tests/Feature/RolePermissionPolicyV2ReconciliationTest.php
+          vendor/bin/phpunit tests/Unit/PolicyV2RoleGrantContractTest.php
 
       - name: Run access-control API tests
         run: vendor/bin/phpunit tests/Feature/AccessControlManagementApiTest.php

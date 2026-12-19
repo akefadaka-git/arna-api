@@ -124,6 +124,7 @@ final class PermissionCatalogue
             ['slug' => 'integration.delivery.view', 'name_am' => 'የቴናንት ውህደት ማድረሻ ታሪክን ማየት', 'name_en' => 'View Tenant Integration Delivery History', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'integration.delivery.retry', 'name_am' => 'የቴናንት ውህደት ማድረሻን እንደገና መጠየቅ', 'name_en' => 'Queue Tenant Integration Delivery Retries', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'platform.access.read', 'name_am' => 'የመዳረሻ ቁጥጥርን ማየት', 'name_en' => 'View Access Control', 'category' => 'access_control', 'scope' => 'global', 'is_system' => false],
+        ['slug' => 'platform.access.manage', 'name_am' => 'የመዳረሻ ቁጥጥርን ማስተዳደር', 'name_en' => 'Manage Access Control', 'category' => 'access_control', 'scope' => 'global', 'is_system' => false],
         ['slug' => 'platform.access.applications.manage', 'name_am' => 'የመተግበሪያ መዳረሻን ማስተዳደር', 'name_en' => 'Manage Application Access', 'category' => 'access_control', 'scope' => 'global', 'is_system' => false],
         ['slug' => 'platform.access.permissions.read', 'name_am' => 'ፈቃዶችን ማየት', 'name_en' => 'View Permission Catalogue', 'category' => 'access_control', 'scope' => 'global', 'is_system' => false],
         ['slug' => 'platform.access.permissions.manage', 'name_am' => 'ፈቃዶችን ማስተዳደር', 'name_en' => 'Manage Permission Catalogue', 'category' => 'access_control', 'scope' => 'global', 'is_system' => false],
