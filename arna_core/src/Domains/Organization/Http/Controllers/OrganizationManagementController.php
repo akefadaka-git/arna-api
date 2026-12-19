@@ -251,6 +251,38 @@ final class OrganizationManagementController extends Controller
         return response()->json(['success' => true, 'data' => $assignment], 201);
     }
 
+
+    public function employeeAssignments(Request $request): JsonResponse
+    {
+        $tenantId = $this->tenantId();
+        $user = $request->user();
+        $globalView = $this->authorization->hasPermission('organization.assignment.view', $user, $tenantId)
+            || $this->authorization->hasPermission('organization.employee.view', $user, $tenantId)
+            || $this->authorization->hasPermission('organization.employee.transfer', $user, $tenantId);
+
+        $query = OrganizationAssignment::query()->with(['person', 'unit'])
+            ->where('tenant_id', $tenantId)
+            ->whereIn('assignment_type', ['employee', 'member'])
+            ->whereIn('status', ['active', 'scheduled'])
+            ->whereDate('starts_on', '<=', now()->toDateString())
+            ->where(fn ($q) => $q->whereNull('ends_on')->orWhereDate('ends_on', '>=', now()->toDateString()));
+
+        if (!$globalView) {
+            $visibleDepartmentIds = OrganizationUnit::query()->where('tenant_id', $tenantId)
+                ->where('unit_type', 'department')->where('status', 'active')->get()
+                ->filter(fn (OrganizationUnit $department): bool =>
+                    $this->hasScopedPermission($user, (int) $department->id, 'organization.assignment.view')
+                    || $this->hasScopedPermission($user, (int) $department->id, 'organization.employee.transfer')
+                )->pluck('id')->all();
+            abort_unless($visibleDepartmentIds !== [], 403, 'Employee assignment access is not authorized.');
+            $query->whereIn('organization_unit_id', $visibleDepartmentIds);
+        }
+
+        return response()->json(['success' => true, 'data' => $query
+            ->orderBy('organization_unit_id')->orderBy('person_id')
+            ->paginate(min(max($request->integer('per_page', 100), 1), 200))]);
+    }
+
     public function transferEmployee(Request $request): JsonResponse
     {
         $tenantId = $this->tenantId();
