@@ -152,6 +152,8 @@ final class PermissionCatalogue
         ['slug' => 'organization.project.create', 'name_am' => 'ፕሮጀክት መፍጠር', 'name_en' => 'Create Organization Projects', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'organization.project.manage', 'name_am' => 'ፕሮጀክቶችን ማስተዳደር', 'name_en' => 'Manage Organization Projects', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'organization.project.member.assign', 'name_am' => 'የፕሮጀክት ቡድን መመደብ', 'name_en' => 'Assign Project Team Members', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'project.team.view', 'name_am' => 'የፕሮጀክት ቡድን ማየት', 'name_en' => 'View Project Team', 'category' => 'project', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'project.member.assign', 'name_am' => 'የፕሮጀክት ቡድን ምደባ መፍቀድ', 'name_en' => 'Assign Project Team Members Within Project Scope', 'category' => 'project', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'project.view', 'name_am' => 'በተመደበለት ፕሮጀክት ውስጥ ማየት', 'name_en' => 'View Assigned Project', 'category' => 'project', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'project.task.view', 'name_am' => 'የፕሮጀክት ተግባሮችን ማየት', 'name_en' => 'View Project Tasks', 'category' => 'project', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'project.task.create', 'name_am' => 'የፕሮጀክት ተግባር መፍጠር', 'name_en' => 'Create Project Tasks', 'category' => 'project', 'scope' => 'tenant', 'is_system' => false],
