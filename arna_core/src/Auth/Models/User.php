@@ -233,7 +233,7 @@ class User extends Authenticatable
             'tenant_memberships',
             'user_id',
             'tenant_id'
-        )->withTimestamps();
+        )->using(TenantMembership::class)->withTimestamps();
     }
 
     /**
@@ -252,6 +252,7 @@ class User extends Authenticatable
             'user_id',
             'tenant_id'
         )
+            ->using(TenantMembership::class)
             ->withPivot('status')
             ->wherePivot('status', '=', TenantMembership::STATUS_ACTIVE)
             ->withTimestamps();
@@ -294,7 +295,7 @@ class User extends Authenticatable
             'user_has_permissions',
             'user_id',
             'permission_id'
-        )->withPivot('assigned_at', 'assigned_by');
+        )->using(UserHasPermission::class)->withPivot('assigned_at', 'assigned_by');
     }
 
     /**

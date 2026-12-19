@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Tenancy\Models;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
 /**
  * TenantMembership Model
@@ -30,6 +31,20 @@ use MaaleArna\Arna\Core\Auth\Models\User;
  */
 final class TenantMembership extends Pivot
 {
+    protected static function booted(): void
+    {
+        $invalidate = static function (self $membership): void {
+            $user = User::query()->find($membership->user_id);
+            if ($user !== null) {
+                app(AuthorizationService::class)->clearUserCache($user);
+            }
+        };
+
+        static::created($invalidate);
+        static::updated($invalidate);
+        static::deleted($invalidate);
+    }
+
     /**
      * Explicitly bind this pivot model to the migration's plural table name.
      *

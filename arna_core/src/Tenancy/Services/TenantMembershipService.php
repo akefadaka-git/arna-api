@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Tenancy\Services;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use RuntimeException;
@@ -132,5 +133,12 @@ final class TenantMembershipService
                 );
             }
         });
+
+        // The query-builder lifecycle transition bypasses pivot model events;
+        // invalidate the user's authorization cache after the commit.
+        $user = User::query()->find($userId);
+        if ($user !== null) {
+            app(AuthorizationService::class)->clearUserCache($user);
+        }
     }
 }

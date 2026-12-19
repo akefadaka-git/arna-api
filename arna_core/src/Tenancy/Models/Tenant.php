@@ -102,7 +102,7 @@ final class Tenant extends Model
             'tenant_memberships',
             'tenant_id',
             'user_id'
-        )->withTimestamps();
+        )->using(TenantMembership::class)->withTimestamps();
     }
 
     /**

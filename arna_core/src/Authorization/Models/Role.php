@@ -95,7 +95,7 @@ final class Role extends Model
             'role_has_permissions',
             'role_id',
             'permission_id'
-        )->withPivot('assigned_at');
+        )->using(RoleHasPermission::class)->withPivot('assigned_at');
     }
 
     /**

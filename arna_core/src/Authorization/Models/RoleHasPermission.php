@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Events\RolePermissionsChanged;
 
 /**
  * RoleHasPermission Model
@@ -27,6 +28,23 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
  */
 final class RoleHasPermission extends Pivot
 {
+    protected static function booted(): void
+    {
+        $dispatch = static function (self $pivot): void {
+            $role = Role::query()->find($pivot->role_id);
+            if ($role !== null) {
+                RolePermissionsChanged::dispatch(
+                    roleId: (int) $role->id,
+                    roleSlug: (string) $role->slug,
+                    permissionIds: $role->permissions()->pluck('permissions.id')->map(fn ($id): int => (int) $id)->all(),
+                );
+            }
+        };
+
+        static::created($dispatch);
+        static::deleted($dispatch);
+    }
+
     /**
      * Indicates if the IDs are auto‑incrementing.
      *

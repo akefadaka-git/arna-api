@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Authorization\Models;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 
 /**
@@ -31,6 +32,20 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
  */
 final class UserHasPermission extends Pivot
 {
+    protected static function booted(): void
+    {
+        $invalidate = static function (self $pivot): void {
+            $user = User::query()->find($pivot->user_id);
+            if ($user !== null) {
+                app(AuthorizationService::class)->clearUserCache($user);
+            }
+        };
+
+        static::created($invalidate);
+        static::updated($invalidate);
+        static::deleted($invalidate);
+    }
+
     /**
      * Indicates if the IDs are auto‑incrementing.
      *
