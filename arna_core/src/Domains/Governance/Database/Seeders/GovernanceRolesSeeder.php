@@ -281,6 +281,25 @@ final class GovernanceRolesSeeder extends Seeder
         ],
 
         /*
+         * shareholder — restricted overview and body-structure entry only.
+         * Own proxy self-service permissions are owned by the Proxy seeder;
+         * this grant does not expose meetings, attendance, member directories,
+         * general proxy administration, election or confidential documents.
+         */
+        'shareholder' => [
+            'governance.view',
+            'governance.body.view',
+            'app.governance.access',
+        ],
+
+        // These roles have no Governance application entry in the canonical matrix.
+        // Empty targets remove stale Governance-domain grants while preserving
+        // permissions owned by other domains.
+        'finance_manager' => [],
+        'hr_manager' => [],
+        'cashier' => [],
+
+        /*
          * board — role 8
          *
          * The read-only board set. Board members see what happened
