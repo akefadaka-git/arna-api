@@ -80,16 +80,15 @@ final class UserAttacher
         }
 
         /*
-         * Existence check. Same rationale as the tenant attach.
+         * Keep the legacy relationship anchor for existing Eloquent consumers.
+         * It is not an authorization source; the scoped assignment below is.
          */
-        if ($user->roles()->where('role_id', $role->id)->exists()) {
-            return;
+        if (!$user->roles()->where('role_id', $role->id)->exists()) {
+            $user->roles()->attach($role->id, [
+                'assigned_at' => now(),
+                'assigned_by' => $assignedBy?->id,
+            ]);
         }
-
-        $user->roles()->attach($role->id, [
-            'assigned_at' => now(),
-            'assigned_by' => $assignedBy?->id,
-        ]);
 
         if (\Illuminate\Support\Facades\Schema::hasTable('user_role_assignments')) {
             $tenantId = in_array($role->slug, ['super_admin', 'platform_admin'], true)
@@ -108,25 +107,26 @@ final class UserAttacher
                 'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee' => 'suspended',
                 default => 'active',
             };
+            $assignment = [
+                'user_id' => $user->id,
+                'role_id' => $role->id,
+                'tenant_id' => $tenantId,
+                'application_id' => $role->application_id,
+                'scope_type' => $scopeType,
+                'scope_id' => match ($scopeType) {
+                    'tenant' => $tenantId,
+                    'application' => $role->application_id,
+                    default => null,
+                },
+                'status' => $status,
+                'starts_at' => now(),
+                'assigned_by' => $assignedBy?->id,
+                'reason' => 'Created by the canonical idempotent seeder.',
+            ];
+            $assignmentKey = \MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment::assignmentKey($assignment);
             \MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment::query()->firstOrCreate(
-                [
-                    'user_id' => $user->id,
-                    'role_id' => $role->id,
-                    'tenant_id' => $tenantId,
-                    'application_id' => $role->application_id,
-                    'scope_type' => $scopeType,
-                    'scope_id' => match ($scopeType) {
-                        'tenant' => $tenantId,
-                        'application' => $role->application_id,
-                        default => null,
-                    },
-                ],
-                [
-                    'status' => $status,
-                    'starts_at' => now(),
-                    'assigned_by' => $assignedBy?->id,
-                    'reason' => 'Created by the canonical idempotent seeder.',
-                ],
+                ['assignment_key' => $assignmentKey],
+                $assignment,
             );
         }
     }

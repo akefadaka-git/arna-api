@@ -51,24 +51,35 @@ final class DataScopePolicyResolver
             return false;
         }
 
-        $roleIds = DB::table('user_has_roles as ur')
-            ->join('roles as r', 'r.id', '=', 'ur.role_id')
-            ->where('ur.user_id', $user->id)
+        $roleIds = DB::table('user_role_assignments as ura')
+            ->join('roles as r', 'r.id', '=', 'ura.role_id')
+            ->where('ura.user_id', $user->id)
+            ->where('ura.status', 'active')
+            ->whereNull('ura.revoked_at')
             ->where('r.is_active', true)->whereNull('r.deleted_at')
             ->where(function ($q) use ($tenantId): void {
                 $q->whereNull('r.tenant_id')->orWhere('r.tenant_id', $tenantId);
             })
-            ->whereNull('ur.revoked_at')
             ->where(function ($q) use ($tenantId): void {
-                $q->whereNull('ur.tenant_id')->orWhere('ur.tenant_id', $tenantId);
+                $q->whereNull('ura.tenant_id')->orWhere('ura.tenant_id', $tenantId);
             })
             ->where(function ($q): void {
-                $q->whereNull('ur.starts_at')->orWhere('ur.starts_at', '<=', now());
+                $q->whereNull('ura.starts_at')->orWhere('ura.starts_at', '<=', now());
             })
             ->where(function ($q): void {
-                $q->whereNull('ur.expires_at')->orWhere('ur.expires_at', '>', now());
+                $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now());
             })
-            ->pluck('r.id')->map(fn ($id): int => (int) $id)->all();
+            ->where(function ($scope): void {
+                $scope->where(fn ($q) => $q->where('r.slug', 'super_admin')->where('ura.scope_type', 'platform'))
+                    ->orWhere(fn ($q) => $q->where('r.slug', 'platform_admin')->where('ura.scope_type', 'application')->whereNotNull('ura.application_id'))
+                    ->orWhere(fn ($q) => $q->where('r.slug', 'manager')->where('ura.scope_type', 'department')->whereNotNull('ura.department_id'))
+                    ->orWhere(fn ($q) => $q->whereIn('r.slug', ['finance_manager', 'cashier'])->where('ura.scope_type', 'financial_entity')->whereNotNull('ura.financial_entity_id'))
+                    ->orWhere(fn ($q) => $q->where('r.slug', 'hr_manager')->where('ura.scope_type', 'hr_unit')->whereNotNull('ura.hr_unit_id'))
+                    ->orWhere(fn ($q) => $q->where('r.slug', 'committee')->where('ura.scope_type', 'committee')->whereNotNull('ura.committee_id')->whereNotNull('ura.mandate'))
+                    ->orWhere(fn ($q) => $q->whereNotIn('r.slug', ['super_admin', 'platform_admin', 'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee'])
+                        ->whereColumn('ura.scope_type', 'r.scope'));
+            })
+            ->pluck('r.id')->map(fn ($id): int => (int) $id)->unique()->values()->all();
 
         $policies = DB::table('access_data_scope_policies')
             ->where('permission_id', $permissionId)

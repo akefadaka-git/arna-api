@@ -13,6 +13,7 @@ use Illuminate\Validation\Rule;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment;
 use MaaleArna\Arna\Core\Authorization\Policies\AccessControlPolicy;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
@@ -197,24 +198,64 @@ final class AccessControlManagementController extends Controller
         }
 
         DB::transaction(function () use ($request, $target, $roles, $input, $tenantId): void {
+            $assignmentKeys = [];
             foreach ($roles as $role) {
-                DB::table('user_has_roles')->updateOrInsert(
-                    ['user_id' => $target->id, 'role_id' => $role->id],
-                    [
-                        'tenant_id' => $role->scope === 'tenant' ? $tenantId : null,
+                $assignmentTenantId = $role->scope === 'tenant' ? $tenantId : null;
+                $scopeType = match ($role->slug) {
+                    'super_admin' => 'platform',
+                    'platform_admin' => 'application',
+                    'manager' => 'department',
+                    'finance_manager', 'cashier' => 'financial_entity',
+                    'hr_manager' => 'hr_unit',
+                    'committee' => 'committee',
+                    default => $role->scope ?: 'tenant',
+                };
+                $scopeId = match ($scopeType) {
+                    'platform' => null,
+                    'application' => $role->application_id,
+                    'tenant' => $assignmentTenantId,
+                    default => null,
+                };
+                $status = match ($role->slug) {
+                    'platform_admin' => $role->application_id === null ? 'suspended' : 'active',
+                    'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee' => 'suspended',
+                    default => 'active',
+                };
+
+                // Preserve the legacy relationship anchor only; all effective
+                // scope and lifecycle state lives in user_role_assignments.
+                if (!$target->roles()->where('role_id', $role->id)->exists()) {
+                    $target->roles()->attach($role->id, [
                         'assigned_at' => now(),
                         'assigned_by' => $request->user()->id,
-                        'starts_at' => $input['starts_at'] ?? null,
-                        'expires_at' => $input['expires_at'] ?? null,
-                        'revoked_at' => null,
-                        'revoked_by' => null,
-                        'reason' => $input['reason'],
-                        'approval_reference' => $input['approval_reference'] ?? null,
-                    ],
+                    ]);
+                }
+
+                $attributes = [
+                    'user_id' => $target->id,
+                    'role_id' => $role->id,
+                    'tenant_id' => $assignmentTenantId,
+                    'application_id' => $role->application_id,
+                    'scope_type' => $scopeType,
+                    'scope_id' => $scopeId,
+                    'status' => $status,
+                    'starts_at' => $input['starts_at'] ?? null,
+                    'expires_at' => $input['expires_at'] ?? null,
+                    'assigned_by' => $request->user()->id,
+                    'revoked_at' => null,
+                    'revoked_by' => null,
+                    'reason' => $input['reason'],
+                    'approval_reference' => $input['approval_reference'] ?? null,
+                ];
+                $assignmentKey = UserRoleAssignment::assignmentKey($attributes);
+                UserRoleAssignment::query()->updateOrCreate(
+                    ['assignment_key' => $assignmentKey],
+                    $attributes,
                 );
+                $assignmentKeys[] = $assignmentKey;
             }
             $this->recordAudit($request, 'user.roles.assigned', 'user', (string) $target->id,
-                null, ['role_ids' => $roles->modelKeys(), 'tenant_id' => $tenantId],
+                null, ['role_ids' => $roles->modelKeys(), 'assignment_keys' => $assignmentKeys, 'tenant_id' => $tenantId],
                 $input['reason'], $input['approval_reference'] ?? null, $tenantId);
         });
 
@@ -416,22 +457,21 @@ final class AccessControlManagementController extends Controller
         $input = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
         $role = Role::query()->findOrFail($roleId);
         $assignmentTenantId = $role->scope === 'tenant' ? $tenantId : null;
-        $assignment = DB::table('user_has_roles')->where('user_id', $target->id)
+        $assignments = UserRoleAssignment::query()->where('user_id', $target->id)
             ->where('role_id', $roleId)
             ->when($assignmentTenantId === null, fn ($q) => $q->whereNull('tenant_id'),
                 fn ($q) => $q->where('tenant_id', $assignmentTenantId))
-            ->whereNull('revoked_at')->first();
-        abort_unless($assignment, 404);
+            ->whereNull('revoked_at')
+            ->where('status', 'active');
+        abort_unless((clone $assignments)->exists(), 404);
 
-        DB::transaction(function () use ($request, $target, $roleId, $assignmentTenantId, $tenantId, $input): void {
-            DB::table('user_has_roles')->where('user_id', $target->id)->where('role_id', $roleId)
-                ->when($assignmentTenantId === null, fn ($q) => $q->whereNull('tenant_id'),
-                    fn ($q) => $q->where('tenant_id', $assignmentTenantId))
-                ->update([
-                    'revoked_at' => now(),
-                    'revoked_by' => $request->user()->id,
-                    'reason' => $input['reason'],
-                ]);
+        DB::transaction(function () use ($request, $target, $roleId, $assignments, $tenantId, $input): void {
+            $assignments->update([
+                'status' => 'revoked',
+                'revoked_at' => now(),
+                'revoked_by' => $request->user()->id,
+                'reason' => $input['reason'],
+            ]);
             $this->recordAudit($request, 'user.role.revoked', 'user', (string) $target->id,
                 ['role_id' => $roleId], ['revoked' => true], $input['reason'], null, $tenantId);
         });
