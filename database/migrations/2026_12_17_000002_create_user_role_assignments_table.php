@@ -70,7 +70,7 @@ return new class extends Migration
         }
 
         foreach ($query->get() as $row) {
-            $tenantId = in_array($row->slug, ['super_admin', 'platform_admin'], true)
+            $tenantId = $row->scope === 'platform'
                 ? null
                 : ($row->tenant_id ?? ($row->default_tenant_id ?? null));
             $applicationId = $row->application_id;

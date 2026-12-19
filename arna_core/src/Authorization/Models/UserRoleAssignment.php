@@ -11,8 +11,8 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
 /**
- * Scope/effectivity extension for the canonical user_has_roles assignment.
- * The pivot remains the source of role membership; this record constrains it.
+ * Canonical scoped role-assignment record.
+ * The legacy user_has_roles pivot is only a relationship anchor and never grants authority.
  */
 final class UserRoleAssignment extends Model
 {

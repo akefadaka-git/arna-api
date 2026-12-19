@@ -200,7 +200,7 @@ final class AccessControlManagementController extends Controller
         DB::transaction(function () use ($request, $target, $roles, $input, $tenantId): void {
             $assignmentKeys = [];
             foreach ($roles as $role) {
-                $assignmentTenantId = $role->scope === 'tenant' ? $tenantId : null;
+                $assignmentTenantId = $role->scope === 'platform' ? null : $tenantId;
                 $scopeType = match ($role->slug) {
                     'super_admin' => 'platform',
                     'platform_admin' => 'application',

@@ -41,13 +41,13 @@ final class DataScopePolicyResolver
             return false;
         }
 
-        $permissionId = DB::table('permissions')->where('slug', $permissionSlug)
-            ->where('is_active', true)->whereNull('deleted_at')->value('id');
-        if (!$permissionId) {
+        $permission = DB::table('permissions')->where('slug', $permissionSlug)
+            ->where('is_active', true)->whereNull('deleted_at')->first();
+        if (!$permission) {
             return false;
         }
-        $permissionTenantId = DB::table('permissions')->where('id', $permissionId)->value('tenant_id');
-        if ($permissionTenantId !== null && (int) $permissionTenantId !== $tenantId) {
+        $permissionId = (int) $permission->id;
+        if ($permission->tenant_id !== null && (int) $permission->tenant_id !== $tenantId) {
             return false;
         }
 
@@ -78,6 +78,37 @@ final class DataScopePolicyResolver
                     ->orWhere(fn ($q) => $q->where('r.slug', 'committee')->where('ura.scope_type', 'committee')->whereNotNull('ura.committee_id')->whereNotNull('ura.mandate'))
                     ->orWhere(fn ($q) => $q->whereNotIn('r.slug', ['super_admin', 'platform_admin', 'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee'])
                         ->whereColumn('ura.scope_type', 'r.scope'));
+            })
+            ->where(function ($q): void {
+                $now = now()->toIso8601String();
+                $q->where('ura.scope_type', '!=', 'committee')
+                    ->orWhere(function ($mandate) use ($now): void {
+                        $mandate->whereNotNull('ura.mandate->authority')
+                            ->where('ura.mandate->authority', '!=', '')
+                            ->whereNotNull('ura.mandate->starts_at')
+                            ->where('ura.mandate->starts_at', '<=', $now)
+                            ->whereNotNull('ura.mandate->ends_at')
+                            ->where('ura.mandate->ends_at', '>', $now);
+                    });
+            })
+            ->when($permission->application_id !== null, function ($q) use ($permission): void {
+                $q->where(function ($appScope) use ($permission): void {
+                    $appScope->where(function ($nonPlatform) use ($permission): void {
+                        $nonPlatform->where('r.slug', '!=', 'platform_admin')
+                            ->where(function ($app) use ($permission): void {
+                                $app->whereNull('ura.application_id')
+                                    ->orWhere('ura.application_id', $permission->application_id);
+                            });
+                    })->orWhere(function ($platform) use ($permission): void {
+                        $platform->where('r.slug', 'platform_admin')
+                            ->where('ura.application_id', $permission->application_id);
+                    });
+                });
+            })
+            ->where(function ($q) use ($permission): void {
+                if ($permission->application_id === null) {
+                    $q->where('r.slug', '!=', 'platform_admin');
+                }
             })
             ->pluck('r.id')->map(fn ($id): int => (int) $id)->unique()->values()->all();
 

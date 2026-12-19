@@ -45,7 +45,7 @@ final class UserHasRole extends Pivot
                 return;
             }
 
-            $tenantId = in_array($role->slug, ['super_admin', 'platform_admin'], true)
+            $tenantId = $role->scope === 'platform'
                 ? null
                 : ($role->tenant_id ?? $user->default_tenant_id);
             $scopeType = match ($role->slug) {
