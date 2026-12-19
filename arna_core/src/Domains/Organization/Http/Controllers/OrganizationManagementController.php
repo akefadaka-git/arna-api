@@ -464,8 +464,7 @@ final class OrganizationManagementController extends Controller
         $project = OrganizationProject::query()->where('tenant_id', $this->tenantId())->findOrFail($id);
         $this->projectAuthorization->assertAllowed($request->user(), $project, 'project.view');
         $actor = $request->user();
-        abort_unless($this->projectAuthorization->allows($actor, $project, 'project.member.assign')
-            || $this->authorization->hasPermission('organization.project.member.assign', $actor, (int) $project->tenant_id), 403, 'Project team assignment is not authorized.');
+        abort_unless($this->projectAuthorization->allows($actor, $project, 'project.member.assign'), 403, 'Project team assignment is not authorized.');
         $data = $request->validate([
             'person_id' => ['required', 'integer'],
             'member_role' => ['required', Rule::in(['coordinator', 'member', 'observer'])],
@@ -475,6 +474,9 @@ final class OrganizationManagementController extends Controller
             'ends_on' => ['nullable', 'date', 'after_or_equal:starts_on'],
             'reason' => ['required', 'string', 'min:5', 'max:2000'],
         ]);
+        $grantablePermissions = $this->projectAuthorization->assignablePermissionsFor($actor, $project);
+        abort_unless(array_diff(array_unique($data['permission_slugs']), $grantablePermissions) === [], 403,
+            'A project member cannot delegate permissions beyond their own project authority.');
         $this->requirePersonInTenant((int) $data['person_id'], (int) $project->tenant_id);
         $member = DB::transaction(function () use ($request, $data, $project): OrganizationProjectMember {
             $locked = OrganizationProject::query()->where('tenant_id', $project->tenant_id)->lockForUpdate()->findOrFail($project->id);
