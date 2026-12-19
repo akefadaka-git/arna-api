@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
-use RuntimeException;
 
 return new class extends Migration
 {
@@ -23,11 +22,17 @@ return new class extends Migration
             $table->foreignId('actor_id')->constrained('users')->restrictOnDelete();
             $table->json('event_data')->nullable();
             $table->string('request_id', 100)->nullable();
+            $table->string('idempotency_key', 128);
+            $table->char('idempotency_hash', 64);
             $table->dateTime('occurred_at');
 
             $table->unique(
                 ['tenant_id', 'record_type', 'record_id', 'record_version'],
                 'gre_tenant_record_version_uq',
+            );
+            $table->unique(
+                ['tenant_id', 'idempotency_key'],
+                'gre_tenant_idempotency_key_uq',
             );
             $table->index(
                 ['tenant_id', 'record_type', 'record_id', 'occurred_at'],
@@ -42,7 +47,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        throw new RuntimeException(
+        throw new \RuntimeException(
             'Governance record history is append-only. This migration is forward-only; do not drop the event ledger.',
         );
     }
