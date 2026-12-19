@@ -915,6 +915,8 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::post('/projects', [$controller, 'createProject'])->name('projects.store');
         Route::get('/projects/{id}', [$controller, 'showProject'])->whereNumber('id')->name('projects.show');
         Route::post('/projects/{id}/members', [$controller, 'addProjectMember'])->whereNumber('id')->name('projects.members.store');
+        Route::post('/projects/{id}/members/{memberId}/end', [$controller, 'endProjectMember'])
+            ->whereNumber('id')->whereNumber('memberId')->name('projects.members.end');
     });
 
 
