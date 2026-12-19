@@ -120,6 +120,11 @@ final class OrganizationManagementTest extends TestCase
             'budget_amount' => 2500, 'currency_code' => 'ETB', 'reason' => 'Create first department project',
         ])->assertCreated()->json('data.id');
 
+        $this->assertDatabaseHas('organization_project_members', [
+            'tenant_id' => $tenant->id, 'project_id' => $projectId,
+            'person_id' => $managerPerson->id, 'member_role' => 'manager', 'status' => 'active',
+        ]);
+
         $this->withHeaders($headers)->postJson('/api/organization/management/projects/'.$projectId.'/members', [
             'person_id' => $memberPerson->id, 'member_role' => 'member',
             'permission_slugs' => ['project.view', 'project.task.view'],
