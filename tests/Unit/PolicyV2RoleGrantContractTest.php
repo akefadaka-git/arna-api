@@ -181,7 +181,7 @@ final class PolicyV2RoleGrantContractTest extends TestCase
     }
 
     #[Test]
-    public function auditor_and_committee_defaults_are_non_privileged_until_scoped_assignments_exist(): void
+    public function auditor_and_committee_defaults_are_non_privileged_and_coo_has_entry_only_workspace_access(): void
     {
         self::assertSame(
             [...RolePermissionGrants::COMMON_APP_ENTRY, 'audit.view'],
