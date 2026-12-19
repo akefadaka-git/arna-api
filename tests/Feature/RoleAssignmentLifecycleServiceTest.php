@@ -278,7 +278,7 @@ final class RoleAssignmentLifecycleServiceTest extends TestCase
         $actor = User::factory()->create(['is_active' => true]);
         $role = Role::factory()->create([
             'slug' => 'cfo',
-            'scope' => 'financial_entity',
+            'scope' => 'application',
             'tenant_id' => $tenant->id,
             'application_id' => null,
             'is_active' => true,
