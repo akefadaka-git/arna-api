@@ -42,6 +42,11 @@ final class GovernanceRecordEventController extends Controller
         return response()->json([
             'success' => true,
             'data' => $events,
+            'meta' => [
+                'history_coverage' => 'incremental_since_a3_1',
+                'complete_history' => false,
+                'limit' => 200,
+            ],
         ]);
     }
 }
