@@ -22,6 +22,7 @@ final class AccessControlManagementController extends Controller
     public function updateApplication(Request $request, int $applicationId): JsonResponse
     {
         $this->ensurePolicy($request, 'manage');
+        abort_unless($this->isSuperAdmin($request->user()), 403, 'Only a super administrator may change application readiness or activation.');
         $application = \MaaleArna\Arna\Core\Authorization\Models\PlatformApplication::query()->findOrFail($applicationId);
         $input = $request->validate([
             'is_active' => ['sometimes', 'boolean'],
@@ -99,8 +100,10 @@ final class AccessControlManagementController extends Controller
             'application_id' => ['nullable', 'integer', 'exists:platform_applications,id'],
             'reason' => ['required', 'string', 'max:1000'],
         ]);
-        $scope = $input['scope'] ?? 'platform';
         $tenantId = arna_tenant_id();
+        $scope = $input['scope'] ?? ($tenantId !== null ? 'tenant' : 'platform');
+        abort_if($scope === 'platform' && !$this->isSuperAdmin($request->user()), 403,
+            'Only a super administrator may create platform-scoped roles.');
         abort_if($scope === 'tenant' && $tenantId === null, 422, 'Tenant-scoped roles require a tenant context.');
         abort_if($scope === 'application' && empty($input['application_id']), 422,
             'Application-scoped roles require an application.');
@@ -137,12 +140,18 @@ final class AccessControlManagementController extends Controller
         ]);
 
         $role = Role::query()->findOrFail($roleId);
+        $actorIsSuperAdmin = $this->isSuperAdmin($request->user());
+        abort_if($role->scope === 'platform' && !$actorIsSuperAdmin, 403,
+            'Only a super administrator may change permissions on a platform role.');
         $before = $role->permissions()->pluck('permissions.id')->map(fn ($id) => (int) $id)->all();
         $permissions = Permission::query()->whereIn('id', $input['permission_ids'])->get();
 
         abort_if($permissions->count() !== count($input['permission_ids']), 422);
         abort_if($permissions->contains(fn (Permission $permission): bool => !$permission->is_active), 422,
             'Inactive permissions cannot be assigned.');
+        abort_if(!$actorIsSuperAdmin && $permissions->contains(
+            fn (Permission $permission): bool => $permission->is_system
+        ), 403, 'System-critical permissions may only be delegated by a super administrator.');
         abort_if($role->scope === 'platform' && $permissions->contains(
             fn (Permission $permission): bool => $permission->tenant_id !== null
         ), 422, 'Tenant-scoped permissions cannot be assigned to a platform role.');
@@ -182,6 +191,7 @@ final class AccessControlManagementController extends Controller
 
         $target = User::query()->findOrFail($userId);
         $tenantId = arna_tenant_id();
+        $actorIsSuperAdmin = $this->isSuperAdmin($request->user());
         $roles = Role::query()->whereIn('id', $input['role_ids'])->where('is_active', true)
             ->where(function ($query) use ($tenantId): void {
                 $query->where('scope', 'platform');
@@ -193,13 +203,22 @@ final class AccessControlManagementController extends Controller
             })->get();
         abort_if($roles->count() !== count($input['role_ids']), 422, 'One or more roles are unavailable.');
 
+        abort_if(!$actorIsSuperAdmin && $roles->contains(
+            fn (Role $role): bool => $role->scope === 'platform'
+                || in_array($role->slug, ['super_admin', 'platform_admin'], true)
+        ), 403, 'Platform roles may only be delegated by a super administrator.');
+        abort_if(!$actorIsSuperAdmin && $roles->contains(
+            fn (Role $role): bool => $role->permissions()->where('permissions.is_system', true)->exists()
+        ), 403, 'Roles containing system-critical permissions may only be delegated by a super administrator.');
+
         if ($tenantId !== null) {
             $this->assertTenantMember($target, (int) $tenantId);
         }
 
-        DB::transaction(function () use ($request, $target, $roles, $input, $tenantId): void {
-            $assignmentKeys = [];
+        $assignmentIds = DB::transaction(function () use ($request, $target, $roles, $input, $tenantId): array {
+            $assignmentIds = [];
             foreach ($roles as $role) {
+                Role::query()->whereKey($role->id)->lockForUpdate()->firstOrFail();
                 $assignmentTenantId = $role->scope === 'platform' ? null : $tenantId;
                 $scopeType = match ($role->slug) {
                     'super_admin' => 'platform',
@@ -219,7 +238,11 @@ final class AccessControlManagementController extends Controller
                 $status = match ($role->slug) {
                     'platform_admin' => $role->application_id === null ? 'suspended' : 'active',
                     'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee' => 'suspended',
-                    default => 'active',
+                    default => ($scopeType === 'tenant' && $assignmentTenantId === null)
+                        || ($scopeType === 'application' && ($role->application_id === null
+                            || ($role->slug !== 'platform_admin' && $assignmentTenantId === null)))
+                        ? 'suspended'
+                        : 'active',
                 };
 
                 // Preserve the legacy relationship anchor only; all effective
@@ -248,19 +271,25 @@ final class AccessControlManagementController extends Controller
                     'approval_reference' => $input['approval_reference'] ?? null,
                 ];
                 $assignmentKey = UserRoleAssignment::assignmentKey($attributes);
-                UserRoleAssignment::query()->updateOrCreate(
+                $assignment = UserRoleAssignment::query()->updateOrCreate(
                     ['assignment_key' => $assignmentKey],
                     $attributes,
                 );
-                $assignmentKeys[] = $assignmentKey;
+                $assignmentIds[] = (int) $assignment->id;
             }
             $this->recordAudit($request, 'user.roles.assigned', 'user', (string) $target->id,
-                null, ['role_ids' => $roles->modelKeys(), 'assignment_keys' => $assignmentKeys, 'tenant_id' => $tenantId],
+                null, ['role_ids' => $roles->modelKeys(), 'assignment_ids' => $assignmentIds, 'tenant_id' => $tenantId],
                 $input['reason'], $input['approval_reference'] ?? null, $tenantId);
+
+            return $assignmentIds;
         });
 
         app(AuthorizationService::class)->clearUserCache($target);
-        return $this->ok(['user_id' => $target->id, 'role_ids' => $roles->modelKeys()]);
+        return $this->ok([
+            'user_id' => $target->id,
+            'role_ids' => $roles->modelKeys(),
+            'assignment_ids' => $assignmentIds,
+        ]);
     }
 
     public function createOverride(Request $request, int $userId): JsonResponse
@@ -445,39 +474,75 @@ final class AccessControlManagementController extends Controller
         return $this->ok($role->fresh());
     }
 
-    public function revokeRoleAssignment(Request $request, int $userId, int $roleId): JsonResponse
+    public function revokeRoleAssignment(Request $request, int $userId, int $assignmentId): JsonResponse
     {
         $this->ensurePolicy($request, 'manage');
         $target = User::query()->findOrFail($userId);
         $tenantId = arna_tenant_id();
-        if ($tenantId !== null) {
+        $input = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+
+        $assignment = UserRoleAssignment::query()->with('role')
+            ->whereKey($assignmentId)->where('user_id', $target->id)->firstOrFail();
+        $role = $assignment->role;
+        abort_if($role === null, 404);
+        if ($assignment->tenant_id !== null) {
+            abort_if($tenantId === null || (int) $assignment->tenant_id !== (int) $tenantId, 404);
             $this->assertTenantMember($target, (int) $tenantId);
         }
+        $actorIsSuperAdmin = $this->isSuperAdmin($request->user());
+        abort_if(in_array($role->slug, ['super_admin', 'platform_admin'], true) && !$actorIsSuperAdmin, 403,
+            'Only a super administrator may revoke platform administrator assignments.');
+        abort_unless($assignment->status === 'active' && $assignment->revoked_at === null, 404);
 
-        $input = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
-        $role = Role::query()->findOrFail($roleId);
-        $assignmentTenantId = $role->scope === 'tenant' ? $tenantId : null;
-        $assignments = UserRoleAssignment::query()->where('user_id', $target->id)
-            ->where('role_id', $roleId)
-            ->when($assignmentTenantId === null, fn ($q) => $q->whereNull('tenant_id'),
-                fn ($q) => $q->where('tenant_id', $assignmentTenantId))
-            ->whereNull('revoked_at')
-            ->where('status', 'active');
-        abort_unless((clone $assignments)->exists(), 404);
+        DB::transaction(function () use ($request, $target, $assignmentId, $assignment, $role, $input, $tenantId): void {
+            $locked = UserRoleAssignment::query()->whereKey($assignmentId)->lockForUpdate()->firstOrFail();
 
-        DB::transaction(function () use ($request, $target, $roleId, $assignments, $tenantId, $input): void {
-            $assignments->update([
+            if ($locked->isEffective() && in_array($role->slug, ['super_admin', 'platform_admin'], true)) {
+                $administrators = DB::table('user_role_assignments as ura')
+                    ->join('roles as r', 'r.id', '=', 'ura.role_id')
+                    ->where('r.slug', $role->slug)
+                    ->where('ura.status', 'active')
+                    ->whereNull('ura.revoked_at')
+                    ->where(function ($effective): void {
+                        $effective->whereNull('ura.starts_at')->orWhere('ura.starts_at', '<=', now());
+                    })
+                    ->where(function ($effective): void {
+                        $effective->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now());
+                    })
+                    ->when($role->slug === 'super_admin', function ($q): void {
+                        $q->where('ura.scope_type', 'platform')->whereNull('ura.tenant_id')->whereNull('ura.application_id');
+                    })
+                    ->when($role->slug === 'platform_admin', function ($q) use ($assignment): void {
+                        $q->where('ura.scope_type', 'application')
+                            ->where('ura.application_id', $assignment->application_id);
+                    })
+                    ->orderBy('ura.id')->lockForUpdate()->pluck('ura.id');
+                abort_if($administrators->count() <= 1, 409,
+                    'The last active platform administrator assignment cannot be revoked.');
+            }
+
+            $before = $locked->only([
+                'user_id', 'role_id', 'tenant_id', 'application_id', 'scope_type',
+                'scope_id', 'status', 'starts_at', 'expires_at',
+            ]);
+            $locked->update([
                 'status' => 'revoked',
                 'revoked_at' => now(),
                 'revoked_by' => $request->user()->id,
                 'reason' => $input['reason'],
             ]);
-            $this->recordAudit($request, 'user.role.revoked', 'user', (string) $target->id,
-                ['role_id' => $roleId], ['revoked' => true], $input['reason'], null, $tenantId);
+            $this->recordAudit($request, 'user.role.assignment.revoked', 'user_role_assignment', (string) $locked->id,
+                $before, ['status' => 'revoked', 'revoked_at' => now()->toISOString()],
+                $input['reason'], $locked->approval_reference, $tenantId);
         });
 
         app(AuthorizationService::class)->clearUserCache($target);
-        return $this->ok(['user_id' => $target->id, 'role_id' => $roleId, 'revoked' => true]);
+        return $this->ok([
+            'user_id' => $target->id,
+            'assignment_id' => $assignmentId,
+            'role_id' => $assignment->role_id,
+            'revoked' => true,
+        ]);
     }
 
     public function dataScopePolicies(Request $request): JsonResponse
@@ -581,6 +646,11 @@ final class AccessControlManagementController extends Controller
             ->paginate(min(max((int) $request->input('per_page', 50), 1), 100));
 
         return $this->ok($data);
+    }
+
+    private function isSuperAdmin(User $actor): bool
+    {
+        return app(AuthorizationService::class)->hasRole('super_admin', $actor, null);
     }
 
     private function ensurePolicy(Request $request, string $ability): void
