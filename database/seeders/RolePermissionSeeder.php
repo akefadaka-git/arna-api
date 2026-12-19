@@ -27,20 +27,65 @@ final class RolePermissionSeeder extends Seeder
      * @var array<string, list<string>>
      */
     public const POLICY_V2_REVOKED_GRANTS = [
-        'platform_admin' => ['file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'tenant_admin' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'manager' => ['task.view_all', 'user.list', 'app.hr.access', 'app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'finance_manager' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'cashier' => ['app.admin.access', 'finance.journal.post', 'finance.report.view', 'finance.account.manage', 'finance.period.manage', 'finance.governance_settlement.approve', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'hr_manager' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'shareholder' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'board' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'president' => ['app.admin.access', 'role.list', 'permission.list', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'secretary' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'ceo' => ['role.list', 'permission.list', 'user.list', 'user.create', 'user.update', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'coo' => ['app.admin.access'],
-        'auditor' => ['app.admin.access'],
-        'committee' => ['app.admin.access'],
+        'platform_admin' => [
+            'app.portal.access', 'app.finance.access', 'app.hr.access', 'app.arna.access',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'tenant_admin' => [
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'manager' => [
+            'task.view_all', 'user.list', 'app.admin.access', 'app.arna.access',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'finance_manager' => [
+            'app.portal.access', 'app.calendar.access', 'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'cashier' => [
+            'app.portal.access', 'app.calendar.access', 'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'finance.journal.post', 'finance.report.view', 'finance.account.manage', 'finance.period.manage',
+            'finance.governance_settlement.approve',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'hr_manager' => [
+            'app.portal.access', 'app.finance.access', 'app.calendar.access', 'app.admin.access', 'app.arna.access',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'shareholder' => [
+            'app.finance.access', 'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'board' => [
+            'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'president' => [
+            'role.list', 'permission.list',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'secretary' => [
+            'app.finance.access', 'app.admin.access', 'app.hr.access', 'app.arna.access',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        'ceo' => [
+            'role.list', 'permission.list', 'user.list', 'user.create', 'user.update',
+            'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
+        ],
+        // COO, Auditor and Committee have no additional app-entry grants
+        // until their application rows are explicitly approved.
+        'coo' => [
+            'app.portal.access', 'app.finance.access', 'app.calendar.access',
+            'app.admin.access', 'app.hr.access', 'app.arna.access',
+        ],
+        'auditor' => [
+            'app.portal.access', 'app.finance.access', 'app.calendar.access',
+            'app.admin.access', 'app.hr.access', 'app.arna.access',
+        ],
+        'committee' => [
+            'app.portal.access', 'app.finance.access', 'app.calendar.access',
+            'app.admin.access', 'app.hr.access', 'app.arna.access',
+        ],
     ];
 
     /**
