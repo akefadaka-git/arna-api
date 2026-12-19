@@ -351,10 +351,9 @@ final class OrganizationDomainTest extends TestCase
                 'role_id' => $role->id, 'permission_id' => $permission->id,
             ], []);
         }
-        DB::table('user_has_roles')->updateOrInsert(
-            ['user_id' => $user->id, 'role_id' => $role->id],
-            ['assigned_at' => now(), 'assigned_by' => $user->id]
-        );
+        $user->roles()->syncWithoutDetaching([
+            $role->id => ['assigned_at' => now(), 'assigned_by' => $user->id],
+        ]);
 
         return $user;
     }
@@ -374,7 +373,9 @@ final class OrganizationDomainTest extends TestCase
                 'role_id' => $role->id, 'permission_id' => $permission->id,
             ], []);
         }
-        DB::table('user_has_roles')->updateOrInsert(['user_id' => $user->id, 'role_id' => $role->id], ['assigned_at' => now(), 'assigned_by' => $user->id]);
+        $user->roles()->syncWithoutDetaching([
+            $role->id => ['assigned_at' => now(), 'assigned_by' => $user->id],
+        ]);
         return [$tenant, $user];
     }
 }

@@ -233,7 +233,7 @@ final class SeederRegistry
                 'platform identity', 'Production initialization orchestrator for canonical administrator and shareholder records.',
                 [
                     'users', 'shareholders', 'tenant_memberships', 'tenant_user', 'user_has_tenants',
-                    'user_has_roles', 'role_user', 'user_has_permissions', 'permission_user',
+                    'user_role_assignments', 'user_has_roles', 'role_user', 'user_has_permissions', 'permission_user',
                     'role_has_permissions', 'personal_access_tokens', 'shareholder_number_reservations',
                     'shareholder_legacy_aliases',
                 ], [

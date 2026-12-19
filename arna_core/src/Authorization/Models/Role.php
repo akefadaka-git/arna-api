@@ -113,7 +113,7 @@ final class Role extends Model
             'user_has_roles',
             'role_id',
             'user_id'
-        )->withPivot('assigned_at', 'assigned_by');
+        )->using(UserHasRole::class)->withPivot('assigned_at', 'assigned_by');
     }
 
     /**

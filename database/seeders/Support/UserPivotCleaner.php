@@ -171,6 +171,7 @@ final class UserPivotCleaner
          * names that do not correspond to a real table.
          */
         $fallbacks = [
+            'user_role_assignments',
             'user_has_roles',
             'user_has_permissions',
             'tenant_memberships',

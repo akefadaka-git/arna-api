@@ -23,6 +23,7 @@ use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Models\UserHasRole;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
@@ -278,7 +279,7 @@ class User extends Authenticatable
             'user_has_roles',
             'user_id',
             'role_id'
-        )->withPivot('assigned_at', 'assigned_by');
+        )->using(UserHasRole::class)->withPivot('assigned_at', 'assigned_by');
     }
 
     /**

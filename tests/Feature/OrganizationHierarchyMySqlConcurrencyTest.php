@@ -71,11 +71,8 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 'permission_id' => $permission->getKey(),
             ], ['assigned_at' => now()]);
         }
-        DB::table('user_has_roles')->insert([
-            'user_id' => $actor->getKey(),
-            'role_id' => $role->getKey(),
-            'assigned_at' => now(),
-            'assigned_by' => $actor->getKey(),
+        $actor->roles()->syncWithoutDetaching([
+            $role->getKey() => ['assigned_at' => now(), 'assigned_by' => $actor->getKey()],
         ]);
         $token = $actor->createToken('organization-hierarchy-concurrency')->plainTextToken;
 
