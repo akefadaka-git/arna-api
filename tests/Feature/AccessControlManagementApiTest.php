@@ -372,6 +372,192 @@ final class AccessControlManagementApiTest extends TestCase
             ->assertJsonMissing(['slug' => $foreignPermission->slug]);
     }
 
+    public function test_tenant_admin_cannot_update_or_regrant_permissions_to_another_tenants_role(): void
+    {
+        $tenantA = Tenant::factory()->create();
+        $tenantB = Tenant::factory()->create();
+        $administrator = User::factory()->create(['is_active' => true]);
+        $this->grant($administrator, 'app.admin.access');
+        $this->grant($administrator, 'platform.access.roles.manage');
+        $this->addTenantMembership($administrator, $tenantA);
+
+        $foreignRole = Role::create([
+            'name_en' => 'Tenant B Protected Role',
+            'slug' => 'tenant-b-protected-role',
+            'scope' => 'tenant',
+            'tenant_id' => $tenantB->id,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $permission = Permission::factory()->create([
+            'slug' => 'tenant-a.role.permission',
+            'scope' => 'tenant',
+            'tenant_id' => $tenantA->id,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+
+        $headers = ['X-Tenant-ID' => (string) $tenantA->id];
+        $this->actingAs($administrator, 'sanctum')
+            ->putJson(route('api.admin.access.roles.update', ['roleId' => $foreignRole->id]), [
+                'name_en' => 'Tampered by Tenant A',
+                'reason' => 'Negative cross-tenant role update test',
+            ], $headers)
+            ->assertNotFound();
+
+        $this->actingAs($administrator, 'sanctum')
+            ->putJson(route('api.admin.access.roles.permissions.update', ['roleId' => $foreignRole->id]), [
+                'permission_ids' => [$permission->id],
+                'reason' => 'Negative cross-tenant permission grant test',
+            ], $headers)
+            ->assertNotFound();
+
+        $this->assertDatabaseHas('roles', [
+            'id' => $foreignRole->id,
+            'name_en' => 'Tenant B Protected Role',
+            'tenant_id' => $tenantB->id,
+        ]);
+        $this->assertDatabaseMissing('permission_role', [
+            'role_id' => $foreignRole->id,
+            'permission_id' => $permission->id,
+        ]);
+    }
+
+    public function test_tenant_admin_can_create_only_tenant_scoped_roles(): void
+    {
+        $tenantA = Tenant::factory()->create();
+        $administrator = User::factory()->create(['is_active' => true]);
+        $this->grant($administrator, 'app.admin.access');
+        $this->grant($administrator, 'platform.access.roles.manage');
+        $this->addTenantMembership($administrator, $tenantA);
+        $headers = ['X-Tenant-ID' => (string) $tenantA->id];
+
+        $this->actingAs($administrator, 'sanctum')
+            ->postJson(route('api.admin.access.roles.store'), [
+                'slug' => 'tenant-a-default-scope-role',
+                'name_en' => 'Tenant A Default Scope Role',
+                'reason' => 'Tenant role creation regression test',
+            ], $headers)
+            ->assertCreated()
+            ->assertJsonPath('data.scope', 'tenant')
+            ->assertJsonPath('data.tenant_id', $tenantA->id);
+
+        foreach (['platform', 'application'] as $scope) {
+            $this->actingAs($administrator, 'sanctum')
+                ->postJson(route('api.admin.access.roles.store'), [
+                    'slug' => 'tenant-a-forbidden-' . $scope . '-role',
+                    'name_en' => 'Forbidden ' . $scope . ' Role',
+                    'scope' => $scope,
+                    'application_id' => $scope === 'application' ? 1 : null,
+                    'reason' => 'Tenant administrators cannot create global roles',
+                ], $headers)
+                ->assertForbidden();
+        }
+
+        $this->assertDatabaseMissing('roles', ['slug' => 'tenant-a-forbidden-platform-role']);
+        $this->assertDatabaseMissing('roles', ['slug' => 'tenant-a-forbidden-application-role']);
+    }
+
+    public function test_tenant_admin_cannot_assign_global_super_admin_or_platform_admin_roles(): void
+    {
+        $tenantA = Tenant::factory()->create();
+        $administrator = User::factory()->create(['is_active' => true]);
+        $target = User::factory()->create(['is_active' => true]);
+        $this->grant($administrator, 'app.admin.access');
+        $this->grant($administrator, 'platform.access.assignments.manage');
+        $this->addTenantMembership($administrator, $tenantA);
+        $this->addTenantMembership($target, $tenantA);
+
+        $superAdmin = Role::create([
+            'name_en' => 'Super Administrator',
+            'slug' => 'super_admin',
+            'scope' => 'platform',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $platformAdmin = Role::create([
+            'name_en' => 'Platform Administrator',
+            'slug' => 'platform_admin',
+            'scope' => 'platform',
+            'tenant_id' => null,
+            'application_id' => null,
+            'is_active' => true,
+        ]);
+        $application = PlatformApplication::create([
+            'slug' => 'tenant-boundary-test-app',
+            'name_en' => 'Tenant Boundary Test App',
+            'domain' => 'tenant-boundary.example.test',
+            'is_active' => true,
+            'is_frontend_ready' => false,
+        ]);
+        $headers = ['X-Tenant-ID' => (string) $tenantA->id];
+        $url = route('api.admin.access.users.roles.assign', ['userId' => $target->id]);
+
+        $this->actingAs($administrator, 'sanctum')
+            ->putJson($url, [
+                'role_ids' => [$superAdmin->id],
+                'reason' => 'Tenant administrator must not assign global super admin',
+            ], $headers)
+            ->assertUnprocessable();
+
+        $this->actingAs($administrator, 'sanctum')
+            ->putJson($url, [
+                'role_ids' => [$platformAdmin->id],
+                'application_ids' => [$application->id],
+                'reason' => 'Tenant administrator must not assign global platform admin',
+            ], $headers)
+            ->assertUnprocessable();
+
+        $this->assertDatabaseMissing('user_role_assignments', [
+            'user_id' => $target->id,
+            'role_id' => $superAdmin->id,
+        ]);
+        $this->assertDatabaseMissing('user_role_assignments', [
+            'user_id' => $target->id,
+            'role_id' => $platformAdmin->id,
+        ]);
+    }
+
+    public function test_tenant_admin_cannot_create_allow_or_deny_overrides_for_foreign_tenant_permissions(): void
+    {
+        $tenantA = Tenant::factory()->create();
+        $tenantB = Tenant::factory()->create();
+        $administrator = User::factory()->create(['is_active' => true]);
+        $target = User::factory()->create(['is_active' => true]);
+        $this->grant($administrator, 'app.admin.access');
+        $this->grant($administrator, 'platform.access.overrides.manage');
+        $this->addTenantMembership($administrator, $tenantA);
+        $this->addTenantMembership($target, $tenantA);
+
+        $foreignPermission = Permission::factory()->create([
+            'slug' => 'tenant-b.foreign.override.permission',
+            'scope' => 'tenant',
+            'tenant_id' => $tenantB->id,
+            'application_id' => null,
+            'is_active' => true,
+            'is_system' => false,
+        ]);
+        $url = route('api.admin.access.users.overrides.store', ['userId' => $target->id]);
+        $headers = ['X-Tenant-ID' => (string) $tenantA->id];
+
+        foreach (['allow', 'deny'] as $effect) {
+            $this->actingAs($administrator, 'sanctum')
+                ->postJson($url, [
+                    'permission_id' => $foreignPermission->id,
+                    'effect' => $effect,
+                    'reason' => 'Foreign permission override must be rejected',
+                ], $headers)
+                ->assertNotFound();
+        }
+
+        $this->assertDatabaseMissing('user_permission_overrides', [
+            'user_id' => $target->id,
+            'permission_id' => $foreignPermission->id,
+            'tenant_id' => $tenantA->id,
+        ]);
+    }
+
     private function addTenantMembership(User $user, Tenant $tenant): void
     {
         DB::table('tenant_memberships')->insert([
