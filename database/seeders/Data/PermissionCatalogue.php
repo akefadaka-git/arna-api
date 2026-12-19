@@ -135,6 +135,7 @@ final class PermissionCatalogue
         ['slug' => 'platform.access.assignments.manage', 'name_am' => 'የሚና ምደባዎችን ማስተዳደር', 'name_en' => 'Manage Role Assignments', 'category' => 'access_control', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'platform.access.overrides.manage', 'name_am' => 'የግል ፈቃድ ማስተካከያዎችን ማስተዳደር', 'name_en' => 'Manage Individual Access Overrides', 'category' => 'access_control', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'platform.access.audit.read', 'name_am' => 'የመዳረሻ ለውጥ ኦዲትን ማየት', 'name_en' => 'View Access Control Audit', 'category' => 'access_control', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'organization.management.access', 'name_am' => 'የድርጅት አስተዳደር ማየት', 'name_en' => 'Access Organization Management Workspace', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'organization.unit.view', 'name_am' => 'የድርጅት ክፍሎችን ማየት', 'name_en' => 'View Organization Units', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'organization.unit.manage', 'name_am' => 'የድርጅት ክፍሎችን ማስተዳደር', 'name_en' => 'Manage Organization Units', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'organization.assignment.view', 'name_am' => 'የድርጅት ምደባዎችን ማየት', 'name_en' => 'View Organization Assignments', 'category' => 'organization', 'scope' => 'tenant', 'is_system' => false],
