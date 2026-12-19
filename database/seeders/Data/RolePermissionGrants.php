@@ -86,6 +86,10 @@ final class RolePermissionGrants
         ],
         'tenant_admin' => [
             ...self::COMMON_APP_ENTRY,
+            'organization.unit.view', 'organization.unit.manage', 'organization.assignment.view', 'organization.assignment.manage',
+            'organization.department.create', 'organization.department.view', 'organization.department.leadership.manage',
+            'organization.employee.view', 'organization.employee.transfer', 'organization.project.view', 'organization.project.create',
+            'organization.project.manage', 'organization.project.member.assign',
             'app.portal.access', 'app.calendar.access', 'app.admin.access',
             'app.hr.access', 'app.arna.access',
             'platform.access.read', 'platform.access.permissions.read',
@@ -125,6 +129,7 @@ final class RolePermissionGrants
         'hr_manager' => [
             ...self::COMMON_APP_ENTRY,
             'app.hr.access',
+            'organization.employee.view', 'organization.employee.transfer', 'organization.assignment.view',
             'task.view', 'task.create', 'task.update',
             'user.profile.view',
         ],
@@ -166,6 +171,10 @@ final class RolePermissionGrants
         ],
         'ceo' => [
             ...self::COMMON_APP_ENTRY,
+            'organization.unit.view', 'organization.unit.manage', 'organization.assignment.view', 'organization.assignment.manage',
+            'organization.department.create', 'organization.department.view', 'organization.department.leadership.manage',
+            'organization.employee.view', 'organization.employee.transfer', 'organization.project.view', 'organization.project.create',
+            'organization.project.manage', 'organization.project.member.assign',
             'app.portal.access', 'app.calendar.access', 'app.admin.access',
             'app.hr.access', 'app.arna.access',
             ...DocumentsRolePermissionGrants::MAP['ceo'],
@@ -176,7 +185,13 @@ final class RolePermissionGrants
         ],
         // These roles receive only universal Workspace/Launcher entry by default.
         // Additional platform access requires a separately approved assignment.
-        'coo' => [...self::COMMON_APP_ENTRY,\n            'organization.unit.view', 'organization.unit.manage', 'organization.assignment.view', 'organization.assignment.manage',\n            'organization.department.create', 'organization.department.view', 'organization.department.leadership.manage',\n            'organization.employee.view', 'organization.employee.transfer', 'organization.project.view', 'organization.project.create',\n            'organization.project.manage', 'organization.project.member.assign'],
+        'coo' => [
+            ...self::COMMON_APP_ENTRY,
+            'organization.unit.view', 'organization.unit.manage', 'organization.assignment.view', 'organization.assignment.manage',
+            'organization.department.create', 'organization.department.view', 'organization.department.leadership.manage',
+            'organization.employee.view', 'organization.employee.transfer', 'organization.project.view', 'organization.project.create',
+            'organization.project.manage', 'organization.project.member.assign',
+        ],
         'auditor' => [...self::COMMON_APP_ENTRY, 'audit.view'],
         'committee' => [...self::COMMON_APP_ENTRY],
     ];
