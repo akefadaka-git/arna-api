@@ -60,8 +60,7 @@ final class OrganizationManagementController extends Controller
     private const DEPARTMENT_ROLE_PERMISSIONS = [
         'department_head' => [
             'organization.department.view', 'organization.department.member.view',
-            'organization.department.member.manage', 'organization.department.coordinator.assign',
-            'organization.employee.transfer', 'organization.project.view',
+            'organization.department.coordinator.assign', 'organization.project.view',
             'organization.project.create', 'organization.project.member.assign',
         ],
         'department_coordinator' => [
@@ -274,6 +273,7 @@ final class OrganizationManagementController extends Controller
                 ->where('unit_type', 'department')->where('status', 'active')->get()
                 ->filter(fn (OrganizationUnit $department): bool =>
                     $this->hasScopedPermission($user, (int) $department->id, 'organization.assignment.view')
+                    || $this->hasScopedPermission($user, (int) $department->id, 'organization.department.member.view')
                     || $this->hasScopedPermission($user, (int) $department->id, 'organization.employee.transfer')
                 )->pluck('id')->all();
             abort_unless($visibleDepartmentIds !== [], 403, 'Employee assignment access is not authorized.');
