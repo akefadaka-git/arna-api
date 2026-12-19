@@ -76,13 +76,13 @@ final class RolePermissionSeeder extends Seeder
             'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
         ],
         'ceo' => [
-            'role.list', 'permission.list', 'user.list', 'user.create', 'user.update',
+            'organization.employee.view', 'role.list', 'permission.list', 'user.list', 'user.create', 'user.update',
             'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share',
         ],
         // COO, Auditor and Committee have no additional app-entry grants
         // until their application rows are explicitly approved.
         'coo' => [
-            'app.portal.access', 'app.finance.access', 'app.calendar.access',
+            'organization.employee.view', 'app.portal.access', 'app.finance.access', 'app.calendar.access',
             'app.admin.access', 'app.hr.access', 'app.arna.access',
             'task.view', 'task.view_all', 'task.create', 'task.update',
             'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
