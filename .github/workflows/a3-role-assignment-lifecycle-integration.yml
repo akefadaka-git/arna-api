@@ -11,6 +11,7 @@ on:
       - arna_core/src/Auth/Models/User.php
       - arna_core/src/Authorization/**
       - arna_core/src/Domains/Governance/**
+      - arna_core/src/Domains/Task/Services/TaskService.php
       - arna_core/src/Domains/Organization/**
       - arna_core/src/Domains/Finance/Database/Seeders/**
       - arna_core/src/Domains/Shareholder/Database/Seeders/**
@@ -21,6 +22,7 @@ on:
       - tests/Feature/AccessControlManagementApiTest.php
       - tests/Feature/CentralNotificationsTest.php
       - tests/Feature/DataScopePolicyResolverTest.php
+      - tests/Feature/TaskServiceDataScopeTest.php
       - tests/Feature/EffectivePermissionResolverTest.php
       - tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
       - tests/Feature/RoleAssignmentLifecycleServiceTest.php
@@ -44,6 +46,7 @@ on:
       - arna_core/src/Auth/Models/User.php
       - arna_core/src/Authorization/**
       - arna_core/src/Domains/Governance/**
+      - arna_core/src/Domains/Task/Services/TaskService.php
       - arna_core/src/Domains/Organization/**
       - arna_core/src/Domains/Finance/Database/Seeders/**
       - arna_core/src/Domains/Shareholder/Database/Seeders/**
@@ -54,6 +57,7 @@ on:
       - tests/Feature/AccessControlManagementApiTest.php
       - tests/Feature/CentralNotificationsTest.php
       - tests/Feature/DataScopePolicyResolverTest.php
+      - tests/Feature/TaskServiceDataScopeTest.php
       - tests/Feature/EffectivePermissionResolverTest.php
       - tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
       - tests/Feature/RoleAssignmentLifecycleServiceTest.php
@@ -195,6 +199,7 @@ jobs:
           run_suite build/test-results/access-control-api.xml tests/Feature/AccessControlManagementApiTest.php
           run_suite build/test-results/central-notifications.xml tests/Feature/CentralNotificationsTest.php
           run_suite build/test-results/data-scope.xml tests/Feature/DataScopePolicyResolverTest.php
+          run_suite build/test-results/task-service-data-scope.xml tests/Feature/TaskServiceDataScopeTest.php
           run_suite build/test-results/effective-permission.xml tests/Feature/EffectivePermissionResolverTest.php
           run_suite build/test-results/executive-overview.xml tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php
           run_suite build/test-results/role-assignment-lifecycle.xml tests/Feature/RoleAssignmentLifecycleServiceTest.php
