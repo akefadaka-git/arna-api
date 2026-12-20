@@ -87,14 +87,14 @@ final class LegalContentPublicReadService
         }
 
         $binding = $bindingQuery->first(['b.id', 'b.tenant_id', 'b.canonical_origin']);
-        if (!$binding || !$this->hasCurrentBindingVerification((int) $binding->tenant_id, (int) $binding->id)) {
+        if (!$binding || !$this->hasCurrentBindingVerification((int) $binding->tenant_id, (int) $binding->id, (int) $binding->created_by_user_id)) {
             return null;
         }
 
         return (int) $binding->tenant_id;
     }
 
-    private function hasCurrentBindingVerification(int $tenantId, int $bindingId): bool
+    private function hasCurrentBindingVerification(int $tenantId, int $bindingId, int $createdByUserId): bool
     {
         $latest = DB::table('legal_content_public_site_binding_events')
             ->where('tenant_id', $tenantId)
@@ -104,6 +104,7 @@ final class LegalContentPublicReadService
 
         return $latest !== null
             && $latest->event_type === 'verified'
+            && (int) $latest->actor_user_id !== $createdByUserId
             && preg_match('/^[a-f0-9]{64}$/i', (string) $latest->evidence_sha256) === 1;
     }
 
@@ -225,6 +226,8 @@ final class LegalContentPublicReadService
             ->whereColumn('a.actor_user_id', '!=', 'be.actor_user_id')
             ->whereColumn('grantor_person.user_id', '!=', 'a.actor_user_id')
             ->whereColumn('grantor_person.user_id', '!=', 'be.actor_user_id')
+            ->whereColumn('p.published_by_user_id', '!=', 'be.actor_user_id')
+            ->whereColumn('p.published_by_user_id', '!=', 'grantor_person.user_id')
             ->whereNotNull('pe.evidence_sha256')
             ->whereColumn('pe.evidence_sha256', 'p.manifest_sha256')
             ->where('l.format_version', 'legal-sections-v1')
