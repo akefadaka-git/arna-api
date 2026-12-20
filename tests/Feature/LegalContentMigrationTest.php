@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -37,6 +38,11 @@ final class LegalContentMigrationTest extends TestCase
             self::markTestSkipped('SQLite trigger assertion is specific to the in-memory test driver.');
         }
 
+        // SQLite :memory: databases are process-local. Run migrations through
+        // Laravel in this PHPUnit process so the trigger assertions inspect the
+        // same connection that received the migration DDL.
+        self::assertSame(0, Artisan::call('migrate', ['--force' => true]));
+
         foreach ([
             'legal_content_version_sets',
             'legal_content_locale_versions',
@@ -48,8 +54,8 @@ final class LegalContentMigrationTest extends TestCase
             'legal_content_approval_decisions',
             'legal_content_publications',
         ] as $table) {
-            self::assertTrue(DB::table('sqlite_master')->where('type','trigger')->where('name',$table.'_no_update')->exists());
-            self::assertTrue(DB::table('sqlite_master')->where('type','trigger')->where('name',$table.'_no_delete')->exists());
+            self::assertTrue(DB::table('sqlite_master')->where('type', 'trigger')->where('name', $table.'_no_update')->exists());
+            self::assertTrue(DB::table('sqlite_master')->where('type', 'trigger')->where('name', $table.'_no_delete')->exists());
         }
     }
 
