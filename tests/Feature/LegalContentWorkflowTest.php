@@ -324,6 +324,57 @@ final class LegalContentWorkflowTest extends TestCase
         $this->assertDatabaseCount('legal_content_evidence_links', 0);
     }
 
+    public function test_file_folder_acl_is_enforced_when_linking_legal_evidence(): void
+    {
+        $documentId = $this->createDraft();
+        $folderId = DB::table('file_folders')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'parent_id' => null,
+            'name' => 'Restricted Legal Evidence',
+            'acl_enabled' => true,
+            'created_by' => $this->author->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $fileId = DB::table('files')->insertGetId([
+            'user_id' => $this->author->id,
+            'tenant_id' => $this->tenant->id,
+            'folder_id' => $folderId,
+            'original_name' => 'restricted-folder-evidence.pdf',
+            'name' => 'restricted-folder-evidence.pdf',
+            'size' => 64,
+            'path' => 'private/restricted-folder-evidence.pdf',
+            'disk' => 'private',
+            'version' => 1,
+            'status' => 'published',
+            'is_public' => false,
+            'metadata' => json_encode([], JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $immutableId = DB::table('document_file_versions')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'file_id' => $fileId,
+            'file_version' => 1,
+            'storage_disk' => 'private',
+            'storage_path' => 'sealed/restricted-folder-evidence.pdf',
+            'sha256' => str_repeat('d', 64),
+            'size' => 64,
+            'captured_by_user_id' => $this->author->id,
+            'captured_at' => now(),
+        ]);
+
+        $this->asUser($this->author)->postJson($this->path($documentId).'/evidence-links', [
+            'file_id' => $fileId,
+            'file_version' => 1,
+            'immutable_file_version_id' => $immutableId,
+            'evidence_kind' => 'authority_instrument',
+            'description' => 'Folder ACL must deny this evidence link',
+        ])->assertForbidden();
+
+        $this->assertDatabaseCount('legal_content_evidence_links', 0);
+    }
+
     public function test_evidence_link_rejects_mismatched_immutable_identity_version_and_hash(): void
     {
         $documentId = $this->createDraft();
