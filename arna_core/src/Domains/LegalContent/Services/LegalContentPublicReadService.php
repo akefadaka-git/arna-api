@@ -41,9 +41,23 @@ final class LegalContentPublicReadService
 
     private function resolvePublicTenant(Request $request): ?int
     {
-        $origin = $request->headers->get('Origin');
-        $host = strtolower(rtrim($request->getHost(), '.'));
+        // app.url is server configuration, not a caller-controlled tenant selector.
+        // The public API host is bound to exactly one verified public-site tenant.
+        $configuredApiHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+        if (!is_string($configuredApiHost) || $configuredApiHost === '') {
+            return null;
+        }
 
+        $configuredApiHost = strtolower(rtrim($configuredApiHost, '.'));
+        if (strtolower(rtrim($request->getHost(), '.')) !== $configuredApiHost) {
+            return null;
+        }
+
+        if (!$request->isSecure() && !app()->environment('testing')) {
+            return null;
+        }
+
+        $origin = $request->headers->get('Origin');
         if (is_string($origin) && $origin !== '') {
             $parts = parse_url($origin);
             if (!is_array($parts)
@@ -58,29 +72,21 @@ final class LegalContentPublicReadService
 
             $originHost = strtolower(rtrim((string) $parts['host'], '.'));
             $canonicalOrigin = 'https://' . $originHost;
-
-            $binding = DB::table('legal_content_public_site_bindings as b')
-                ->join('tenants as t', 't.id', '=', 'b.tenant_id')
-                ->where('b.canonical_host', $originHost)
-                ->where('b.canonical_origin', $canonicalOrigin)
-                ->where('t.is_active', true)
-                ->whereNull('t.deleted_at')
-                ->first(['b.id', 'b.tenant_id']);
-
-            if (!$binding || !$this->hasCurrentBindingVerification((int) $binding->tenant_id, (int) $binding->id)) {
-                return null;
-            }
-
-            return (int) $binding->tenant_id;
+        } else {
+            $canonicalOrigin = null;
         }
 
-        $binding = DB::table('legal_content_public_site_bindings as b')
+        $bindingQuery = DB::table('legal_content_public_site_bindings as b')
             ->join('tenants as t', 't.id', '=', 'b.tenant_id')
-            ->where('b.canonical_host', $host)
+            ->where('b.canonical_host', $configuredApiHost)
             ->where('t.is_active', true)
-            ->whereNull('t.deleted_at')
-            ->first(['b.id', 'b.tenant_id']);
+            ->whereNull('t.deleted_at');
 
+        if ($canonicalOrigin !== null) {
+            $bindingQuery->where('b.canonical_origin', $canonicalOrigin);
+        }
+
+        $binding = $bindingQuery->first(['b.id', 'b.tenant_id', 'b.canonical_origin']);
         if (!$binding || !$this->hasCurrentBindingVerification((int) $binding->tenant_id, (int) $binding->id)) {
             return null;
         }
