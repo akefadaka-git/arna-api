@@ -228,7 +228,7 @@ final class SeederRegistry
                 'Repeatable catalogue reconciliation; no tenant, identity, role, permission or business transaction writes.',
                 'No per-run approval; catalogue version or ownership changes require an approved architecture change.', $baseline
             ),
-\\Database\\Seeders\\LegalEntityBootstrapSeeder::class => self::entry(
+\Database\Seeders\LegalEntityBootstrapSeeder::class => self::entry(
                 'finance', 'Creates the confirmed legal entity on first install without inventing registration data or configuring Finance policy.',
                 ['legal_entities', 'finance_entity_profiles', 'finance_audit_entries'], [
                     \Database\Seeders\TenantSeeder::class,
