@@ -1189,6 +1189,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::get('/', [$controller, 'index'])->middleware('auth.permission:legal.content.view')->name('index');
         Route::post('/', [$controller, 'store'])->middleware('auth.permission:legal.content.create')->name('store');
         Route::get('/{document}', [$controller, 'show'])->whereNumber('document')->middleware('auth.permission:legal.content.view')->name('show');
+        Route::patch('/{document}/metadata', [$controller, 'metadata'])->whereNumber('document')->middleware('auth.permission:legal.content.update')->name('metadata.update');
         Route::post('/{document}/versions', [$controller, 'version'])->whereNumber('document')->middleware('auth.permission:legal.content.update')->name('versions.store');
         Route::post('/{document}/submit', [$controller, 'submit'])->whereNumber('document')->middleware('auth.permission:legal.content.submit')->name('submit');
         Route::post('/{document}/reviews', [$controller, 'review'])->whereNumber('document')->middleware('auth.permission:legal.content.review')->name('reviews.store');
