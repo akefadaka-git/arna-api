@@ -136,6 +136,15 @@ final class CommunicationConversationsTest extends TestCase
         $this->tenantRequest($user, $tenant)->postJson('/api/conversations', [
             'kind' => 'group', 'participant_ids' => [$user->id, $user->id + 1],
         ])->assertForbidden()->assertJsonPath('error.code', 'AUTH_PERMISSION_DENIED');
+
+        [$peer] = $this->roleUser($tenant, 'ceo');
+        $conversationId = $this->tenantRequest($peer, $tenant)->postJson('/api/conversations', [
+            'kind' => 'direct', 'participant_ids' => [$peer->id, $user->id],
+        ])->assertCreated()->json('data.id');
+        $this->tenantRequest($user, $tenant)->getJson("/api/conversations/{$conversationId}")->assertOk();
+        $this->tenantRequest($user, $tenant)->postJson("/api/conversations/{$conversationId}/messages", [
+            'body' => 'This read-only identity must not send.',
+        ])->assertForbidden()->assertJsonPath('error.code', 'AUTH_PERMISSION_DENIED');
     }
 
     public function test_user_cannot_read_or_send_to_a_conversation_in_another_tenant(): void
