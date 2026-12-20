@@ -16,10 +16,10 @@ Form 02 — Candidate Application Receipt and Verification — has passed its ac
 Form 03 — Candidate Eligibility Verification / `BOARD-FORM-03` — is now the next sequential form. Form 01 and Form 02 are historical completed sequence entries for purposes of this delivery order. Form 04 and Form 05 remain blocked until Form 03 passes its own complete acceptance gate.
 
 Current exact candidate pair for Form 03 verification:
-- API candidate: `akefadaka-git/arna-api`, draft PR #397, SHA `e4fcfd07ca922f8b4afaa0b589021c29947df65f`.
-- App candidate: `akefadaka-git/arna-app`, draft PR #280, latest head SHA `05fd7f6a6525e17e0a5c88432fa31efce2cdcca1`.
+- API candidate: `akefadaka-git/arna-api`, draft PR #397, latest SHA `8d1f024583ed3793d25054f12b9a1f39734cf675`.
+- App candidate: `akefadaka-git/arna-app`, draft PR #280, latest head SHA `ce7b67b99ed79cb0476c18d4677ae5d6cc4a7798`.
 - The API candidate is based on main `5b00c3ab30152fa4212edf6cd86bc2fadafbdc4e`; the App candidate is based on main `a1bcafe76d179f5d13278017b9603952f97cc285` (Form 03 implementation merged in App PR #262).
-- API focused MySQL acceptance run #50625134251 is queued on API SHA `e4fcfd07ca922f8b4afaa0b589021c29947df65f`.
+- API focused MySQL acceptance run #50627789773 is queued on API SHA `8d1f024583ed3793d25054f12b9a1f39734cf675`.
 - Exact App–API pair workflow #50625269187 is queued on App SHA `d2eee36747762a80e11f9ddcedab7e8414ba50fa` and pins API SHA `e4fcfd07ca922f8b4afaa0b589021c29947df65f`. It runs focused API persistence tests plus the Form 03 Chromium decision/print suite.
 - App frontend verification #50625269162 is queued on App SHA `d2eee36747762a80e11f9ddcedab7e8414ba50fa`. The previous Form 03 static contract run #50604713903 passed on earlier App main SHA `a1bcafe76d179f5d13278017b9603952f97cc285`, but was not browser/print acceptance.
 
