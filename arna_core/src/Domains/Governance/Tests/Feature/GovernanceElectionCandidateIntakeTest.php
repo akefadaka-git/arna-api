@@ -494,6 +494,9 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $committeeUser = $this->makeUser('committee-reviewer');
         $committeePerson = $this->makePerson($committeeUser);
         $this->grant($committeeUser, 'governance.election.committee.decide');
+        $this->grant($committeeUser, 'governance.election.view');
+        $this->grant($committeeUser, 'file.view');
+        $this->grant($committeeUser, 'file.download');
         DB::table('governance_election_committee_members')->insert([
             'tenant_id' => $this->tenant->id,
             'election_id' => $this->electionId,
@@ -1288,6 +1291,8 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $committeePerson = $this->makePerson($committeeUser);
         $this->grant($committeeUser, 'governance.election.committee.decide');
         $this->grant($committeeUser, 'governance.election.view');
+        $this->grant($committeeUser, 'file.view');
+        $this->grant($committeeUser, 'file.download');
         DB::table('governance_election_committee_members')->insert([
             'tenant_id' => $this->tenant->id,
             'election_id' => $this->electionId,
