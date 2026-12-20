@@ -9,7 +9,7 @@ use Illuminate\\Support\\Str;
 use Illuminate\\Validation\\ValidationException;
 use Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException;
 use Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
+use MaaleArna\\Arna\\Core\\Auth\\Models\\User;\nuse MaaleArna\\Arna\\Core\\Domains\\FileManagement\\Services\\FileService;
 
 final class LegalContentService
 {
@@ -135,6 +135,36 @@ final class LegalContentService
             ]);
             $this->event($tenantId,$documentId,$version->id,'review_recorded','submitted','submitted',$actor,['review_id'=>$id,'locale'=>$locale,'disposition'=>$data['disposition']]);
             return DB::table('legal_content_reviews')->where('id',$id)->first();
+        },3);
+    }
+
+
+    public function linkEvidence(User $actor, int $tenantId, int $documentId, array $data): object
+    {
+        $file = $this->files->find((int)$data['file_id'], false, $actor);
+        if (!$file || (int)$file->tenant_id !== $tenantId || (bool)$file->is_public
+            || (int)$file->version !== (int)$data['file_version']) {
+            throw new ConflictHttpException('Evidence must be a private, current file version accessible through File Management.');
+        }
+        $sealed = DB::table('document_file_versions')->where('tenant_id',$tenantId)
+            ->where('file_id',$file->id)->where('file_version',$file->version)->first();
+        if (!$sealed || (int)$sealed->id !== (int)$data['immutable_file_version_id']) {
+            throw new ConflictHttpException('The selected file version has no matching immutable evidence capture.');
+        }
+
+        return DB::transaction(function () use ($actor,$tenantId,$documentId,$data,$file,$sealed): object {
+            $head=DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->lockForUpdate()->first();
+            if (!$head) throw new NotFoundHttpException('Legal Content document not found.');
+            if (!in_array($head->lifecycle_state,['draft','returned'],true)) throw new ConflictHttpException('Evidence can only be linked to a draft or returned document.');
+            $id=DB::table('legal_content_evidence_links')->insertGetId([
+                'uuid'=>(string)Str::uuid(),'tenant_id'=>$tenantId,'document_id'=>$documentId,
+                'version_set_id'=>$head->draft_version_set_id,'evidence_kind'=>$data['evidence_kind'],
+                'description'=>trim($data['description']),'file_id'=>$file->id,'file_version'=>$file->version,
+                'immutable_file_version_id'=>$sealed->id,'sha256'=>$sealed->sha256,
+                'created_by_user_id'=>$actor->getKey(),'created_at'=>now(),
+            ]);
+            $this->event($tenantId,$documentId,$head->draft_version_set_id,'evidence_linked',$head->lifecycle_state,$head->lifecycle_state,$actor,['evidence_link_id'=>$id,'sha256'=>$sealed->sha256]);
+            return DB::table('legal_content_evidence_links')->where('id',$id)->first(['id','uuid','tenant_id','document_id','version_set_id','evidence_kind','description','file_id','file_version','immutable_file_version_id','sha256','created_by_user_id','created_at']);
         },3);
     }
 
