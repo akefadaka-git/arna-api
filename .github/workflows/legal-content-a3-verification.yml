@@ -12,6 +12,7 @@ on:
       - "database/seeders/Data/PermissionCatalogue.php"
       - "routes/api.php"
       - "tests/Feature/LegalContentMigrationTest.php"
+      - "tests/Feature/LegalContentWorkflowTest.php"
       - "tests/Unit/LegalContentCanonicalizerTest.php"
   workflow_dispatch:
     inputs:
@@ -110,6 +111,8 @@ jobs:
         run: php artisan migrate --force
       - name: Run Legal Content schema and route tests
         run: php artisan test --compact tests/Feature/LegalContentMigrationTest.php --filter='schema_is_registered|routes_are_registered'
+      - name: Run Legal Content workflow and security feature tests
+        run: php artisan test --compact tests/Feature/LegalContentWorkflowTest.php
       - name: Run SQLite append-only trigger verification in the PHPUnit process
         env:
           DB_CONNECTION: sqlite
