@@ -553,4 +553,79 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
 
+    #[Test]
+    public function tenant_policy_assignments_are_unique_for_role_and_permission_targets(): void
+    {
+        $role = Role::query()->create([
+            'name_en' => 'Unique Policy Role',
+            'slug' => 'unique-policy-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $permission = Permission::query()->create([
+            'name_en' => 'Unique Policy Permission',
+            'slug' => 'unique-policy-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+
+        foreach ([1, 2] as $_) {
+            $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
+                'role_id' => $role->id,
+                'reason' => 'Idempotent role policy assignment',
+            ])->assertCreated();
+            $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
+                'permission_id' => $permission->id,
+                'reason' => 'Idempotent permission policy assignment',
+            ])->assertCreated();
+        }
+
+        $this->assertDatabaseCount('tenant_policy_assignments', 2);
+        $this->assertDatabaseHas('tenant_policy_assignments', [
+            'tenant_id' => $this->tenantA->id,
+            'assignment_type' => 'role',
+            'target_id' => $role->id,
+        ]);
+        $this->assertDatabaseHas('tenant_policy_assignments', [
+            'tenant_id' => $this->tenantA->id,
+            'assignment_type' => 'permission',
+            'target_id' => $permission->id,
+        ]);
+    }
+
+    #[Test]
+    public function tenant_role_assignment_rejects_global_permissions(): void
+    {
+        $globalPermission = Permission::query()->create([
+            'name_en' => 'Global Permission Must Not Enter Tenant Role',
+            'slug' => 'global-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Role With Global Permission',
+            'slug' => 'role-with-global-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($globalPermission->id, ['assigned_at' => now()]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+                'role_id' => $role->id,
+                'reason' => 'Global permissions are not valid tenant role permissions',
+            ])
+            ->assertUnprocessable();
+
+        $this->assertDatabaseMissing('tenant_user_role_assignments', [
+            'tenant_id' => $this->tenantA->id,
+            'user_id' => $this->member->id,
+            'role_id' => $role->id,
+        ]);
+    }
+
 }
