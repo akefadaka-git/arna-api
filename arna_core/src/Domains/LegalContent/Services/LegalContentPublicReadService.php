@@ -212,21 +212,32 @@ final class LegalContentPublicReadService
             ->where('l.format_version', 'legal-sections-v1')
             ->whereExists(function ($query): void {
                 $query->selectRaw('1')->from('legal_content_reviews as review_am')
+                    ->join('legal_content_locale_versions as review_locale_am', function ($join): void {
+                        $join->on('review_locale_am.id', '=', 'review_am.locale_version_id')
+                            ->on('review_locale_am.tenant_id', '=', 'review_am.tenant_id')
+                            ->on('review_locale_am.version_set_id', '=', 'review_am.version_set_id');
+                    })
                     ->whereColumn('review_am.tenant_id', 'v.tenant_id')
                     ->whereColumn('review_am.version_set_id', 'v.id')
-                    ->where('review_am.locale', 'am')
+                    ->where('review_locale_am.locale', 'am')
                     ->where('review_am.review_dimension', 'legal')
                     ->where('review_am.disposition', 'pass')
-                    ->whereColumn('review_am.locale_content_sha256', 'legal_content_locale_versions.content_sha256')
+                    ->whereColumn('review_am.locale_content_sha256', 'review_locale_am.content_sha256')
                     ->whereColumn('review_am.manifest_sha256', 'v.manifest_sha256');
             })
             ->whereExists(function ($query): void {
                 $query->selectRaw('1')->from('legal_content_reviews as review_en')
+                    ->join('legal_content_locale_versions as review_locale_en', function ($join): void {
+                        $join->on('review_locale_en.id', '=', 'review_en.locale_version_id')
+                            ->on('review_locale_en.tenant_id', '=', 'review_en.tenant_id')
+                            ->on('review_locale_en.version_set_id', '=', 'review_en.version_set_id');
+                    })
                     ->whereColumn('review_en.tenant_id', 'v.tenant_id')
                     ->whereColumn('review_en.version_set_id', 'v.id')
-                    ->where('review_en.locale', 'en')
+                    ->where('review_locale_en.locale', 'en')
                     ->where('review_en.review_dimension', 'legal')
                     ->where('review_en.disposition', 'pass')
+                    ->whereColumn('review_en.locale_content_sha256', 'review_locale_en.content_sha256')
                     ->whereColumn('review_en.manifest_sha256', 'v.manifest_sha256');
             })
             ->whereNotExists(function ($query): void {
