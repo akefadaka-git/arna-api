@@ -45,7 +45,7 @@ final class LegalContentPublicReadTest extends TestCase
 
         $bindingId = DB::table('legal_content_public_site_bindings')->insertGetId([
             'tenant_id' => $ownerTenant->id,
-            'canonical_host' => 'public.example.test',
+            'canonical_host' => 'api.maalearna.test',
             'canonical_origin' => 'https://public.example.test',
             'created_by_user_id' => $actor->id,
             'created_at' => now(),
@@ -61,11 +61,17 @@ final class LegalContentPublicReadTest extends TestCase
             'occurred_at' => now(),
         ]);
 
+        DB::enableQueryLog();
         $this->withHeader('Origin', 'https://public.example.test')
             ->withHeader('X-Tenant-ID', (string) $headerTenant->id)
             ->getJson('/api/public/legal-content?locale=am')
             ->assertOk()
             ->assertExactJson(['success' => true, 'data' => []]);
+
+        $queryBindings = collect(DB::getQueryLog())->pluck('bindings')->flatten()->all();
+        self::assertContains($ownerTenant->id, $queryBindings);
+        self::assertNotContains($headerTenant->id, $queryBindings);
+        DB::disableQueryLog();
     }
 
     public function test_unverified_or_revoked_public_origin_fails_closed(): void
@@ -75,7 +81,7 @@ final class LegalContentPublicReadTest extends TestCase
 
         $bindingId = DB::table('legal_content_public_site_bindings')->insertGetId([
             'tenant_id' => $tenant->id,
-            'canonical_host' => 'revoked.example.test',
+            'canonical_host' => 'api.maalearna.test',
             'canonical_origin' => 'https://revoked.example.test',
             'created_by_user_id' => $actor->id,
             'created_at' => now(),
