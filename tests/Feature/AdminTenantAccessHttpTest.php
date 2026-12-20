@@ -424,10 +424,27 @@ final class AdminTenantAccessHttpTest extends TestCase
             'ends_at' => now()->subSecond()->toISOString(),
         ])->assertCreated();
 
+        $revokedRole = Role::query()->create([
+            'name_en' => 'Revoked Inherited Role',
+            'slug' => 'revoked-inherited-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $revoked = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/roles', [
+            'role_id' => $revokedRole->id,
+            'reason' => 'Role is revoked before the response is read',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())
+            ->deleteJson('/api/admin/tenant-access/group-role-assignments/'.$revoked->json('data.id'), [
+                'reason' => 'Acceptance test revocation',
+            ])->assertOk();
+
         $response = $this->withHeaders($this->tenantHeaders())
             ->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/assignments')
             ->assertOk();
         $response->assertJsonMissing(['role_id' => $role->id]);
+        $response->assertJsonMissing(['role_id' => $revokedRole->id]);
     }
 
 
