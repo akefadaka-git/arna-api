@@ -306,7 +306,7 @@ final class LegalContentPublicReadService
 
             try {
                 $structured = json_decode((string) $snapshot->body, true, 32, JSON_THROW_ON_ERROR);
-            } catch (\\JsonException) {
+            } catch (\JsonException) {
                 return null;
             }
 
