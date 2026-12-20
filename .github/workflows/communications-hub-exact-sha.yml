@@ -2,7 +2,7 @@ name: ARNA Communications Hub exact-SHA acceptance
 
 on:
   push:
-    branches: [feat/communications-hub-role-access]
+    branches: [feat/communications-hub-role-access, "integration/**"]
   pull_request:
     branches: [main]
     paths:
