@@ -1,0 +1,74 @@
+name: Legal Content A3.5 public read verification
+
+on:
+  push:
+    branches:
+      - feat/legal-content-a3-5-public-read
+    paths:
+      - 'arna_core/src/Domains/LegalContent/**'
+      - 'database/migrations/2026_12_20_000007_create_legal_content_public_read_support.php'
+      - 'routes/api.php'
+      - 'tests/Feature/LegalContentPublicReadTest.php'
+      - 'docs/legal/ARNA_LEGAL_COMPLIANCE_MANAGEMENT_A3_5_API_PUBLIC_READ_DESIGN.md'
+      - '.github/workflows/legal-content-public-read-a3-5.yml'
+  pull_request:
+    branches:
+      - ci/legal-content-a3-5-pr-base
+    paths:
+      - 'arna_core/src/Domains/LegalContent/**'
+      - 'database/migrations/2026_12_20_000007_create_legal_content_public_read_support.php'
+      - 'routes/api.php'
+      - 'tests/Feature/LegalContentPublicReadTest.php'
+      - 'docs/legal/ARNA_LEGAL_COMPLIANCE_MANAGEMENT_A3_5_API_PUBLIC_READ_DESIGN.md'
+      - '.github/workflows/legal-content-public-read-a3-5.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: legal-content-public-read-a3-5-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  public-read-contract:
+    name: Public read isolation, lifecycle and payload contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out exact candidate SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Assert exact checked-out SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="${{ github.event.pull_request.head.sha || github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "Expected: ${expected}"
+          echo "Actual:   ${actual}"
+          test "${actual}" = "${expected}"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: PHP lint changed Legal Content files
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -l arna_core/src/Domains/LegalContent/Services/LegalContentPublicReadService.php
+          php -l arna_core/src/Domains/LegalContent/Http/Controllers/LegalContentPublicController.php
+          php -l database/migrations/2026_12_20_000007_create_legal_content_public_read_support.php
+          php -l tests/Feature/LegalContentPublicReadTest.php
+      - name: Validate Composer manifest and lock
+        run: composer validate --no-check-publish
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Run Legal Content migration and workflow regressions
+        run: vendor/bin/phpunit tests/Feature/LegalContentMigrationTest.php tests/Feature/LegalContentWorkflowTest.php tests/Feature/LegalContentPublicReadTest.php
+      - name: Run Legal Content canonicalizer unit tests
+        run: vendor/bin/phpunit tests/Unit/LegalContentCanonicalizerTest.php
