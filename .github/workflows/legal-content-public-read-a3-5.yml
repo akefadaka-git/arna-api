@@ -6,8 +6,11 @@ on:
       - feat/legal-content-a3-5-public-read
     paths:
       - 'arna_core/src/Domains/LegalContent/**'
+      - 'database/migrations/2026_12_20_000005_create_legal_content_core_tables.php'
+      - 'database/migrations/2026_12_20_000006_create_legal_content_review_evidence_authority_tables.php'
       - 'database/migrations/2026_12_20_000007_create_legal_content_public_read_support.php'
       - 'routes/api.php'
+      - 'tests/Feature/LegalContentMigrationTest.php'
       - 'tests/Feature/LegalContentPublicReadTest.php'
       - 'docs/legal/ARNA_LEGAL_COMPLIANCE_MANAGEMENT_A3_5_API_PUBLIC_READ_DESIGN.md'
       - '.github/workflows/legal-content-public-read-a3-5.yml'
@@ -63,6 +66,7 @@ jobs:
           php -l arna_core/src/Domains/LegalContent/Services/LegalContentPublicReadService.php
           php -l arna_core/src/Domains/LegalContent/Http/Controllers/LegalContentPublicController.php
           php -l database/migrations/2026_12_20_000007_create_legal_content_public_read_support.php
+          php -l tests/Feature/LegalContentMigrationTest.php
           php -l tests/Feature/LegalContentPublicReadTest.php
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
