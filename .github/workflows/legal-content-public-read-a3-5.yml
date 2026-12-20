@@ -10,6 +10,8 @@ on:
       - 'database/migrations/2026_12_20_000006_create_legal_content_review_evidence_authority_tables.php'
       - 'database/migrations/2026_12_20_000007_create_legal_content_public_read_support.php'
       - 'routes/api.php'
+      - 'config/cors.php'
+      - 'tests/Feature/LegalContentCorsTest.php'
       - 'tests/Feature/LegalContentMigrationTest.php'
       - 'tests/Feature/LegalContentPublicReadTest.php'
       - 'docs/legal/ARNA_LEGAL_COMPLIANCE_MANAGEMENT_A3_5_API_PUBLIC_READ_DESIGN.md'
@@ -66,8 +68,10 @@ jobs:
           php -l arna_core/src/Domains/LegalContent/Services/LegalContentPublicReadService.php
           php -l arna_core/src/Domains/LegalContent/Http/Controllers/LegalContentPublicController.php
           php -l database/migrations/2026_12_20_000007_create_legal_content_public_read_support.php
+          php -l config/cors.php
+          php -l tests/Feature/LegalContentCorsTest.php
           php -l tests/Feature/LegalContentMigrationTest.php
-          php -l tests/Feature/LegalContentPublicReadTest.php
+          php -l tests/Feature/LegalContentPublicReadTest.php tests/Feature/LegalContentCorsTest.php
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
       - name: Install locked dependencies
