@@ -262,7 +262,7 @@ final class TenantAccessManagementController extends Controller
             );
 
             if ($row?->value === null) {
-                throw new \\RuntimeException('Unable to normalize assignment timestamp to the MySQL session timezone.');
+                throw new \RuntimeException('Unable to normalize assignment timestamp to the MySQL session timezone.');
             }
 
             return $row->value;
