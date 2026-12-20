@@ -6,6 +6,10 @@ on:
       - codex/arna-membership-authorization-reconcile
     paths:
       - "app/Http/Controllers/TenantContextController.php"
+      - "app/Http/Controllers/Admin/TenantAccessController.php"
+      - "arna_core/src/Tenancy/Models/TenantGroup.php"
+      - "routes/api.php"
+      - "tests/Feature/AdminTenantAccessHttpTest.php"
       - "database/migrations/**"
       - "arna_core/src/Auth/Models/User.php"
       - "arna_core/src/Auth/Services/AuthenticationService.php"
