@@ -87,6 +87,7 @@ use App\Http\Controllers\Admin\TenantAccessManagementController;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\FileController;
+use App\Http\Controllers\FileWorkspaceController;
 use App\Http\Controllers\TenantContextController;
 use App\Http\Controllers\PublicCertificateVerificationController;
 use App\Http\Controllers\PersonController;
@@ -194,7 +195,7 @@ Route::post(
     '/public/document-verifications/verify',
     [PublicCertificateVerificationController::class, 'verify']
 )->middleware('throttle:10,1')
- ->name('api.public.document-verifications.verify');
+    ->name('api.public.document-verifications.verify');
 
 // -----------------------------------------------------------------------------
 // Authentication
@@ -287,13 +288,13 @@ Route::post('/verify-email/resend', [AuthController::class, 'resendVerificationE
     ->name('api.auth.verify-email.resend');
 
 // Secure file shares are bearer-token capabilities; raw tokens are never stored.
-Route::get('/public/file-shares/{token}', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShare'])
+Route::get('/public/file-shares/{token}', [FileWorkspaceController::class, 'publicShare'])
     ->middleware('throttle:20,1')->name('api.public.file-shares.show');
-Route::post('/public/file-shares/{token}', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShare'])
+Route::post('/public/file-shares/{token}', [FileWorkspaceController::class, 'publicShare'])
     ->middleware('throttle:20,1')->name('api.public.file-shares.access');
-Route::post('/public/file-shares/{token}/download', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShareDownload'])
+Route::post('/public/file-shares/{token}/download', [FileWorkspaceController::class, 'publicShareDownload'])
     ->middleware('throttle:10,1')->name('api.public.file-shares.download-password');
-Route::get('/public/file-shares/{token}/download', [\App\Http\Controllers\FileWorkspaceController::class, 'publicShareDownload'])
+Route::get('/public/file-shares/{token}/download', [FileWorkspaceController::class, 'publicShareDownload'])
     ->middleware('throttle:10,1')->name('api.public.file-shares.download');
 
 // =============================================================================
@@ -844,7 +845,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
             ->name('versions');
 
         // Tenant workspace organization, metadata and capability sharing.
-        $workspace = \App\Http\Controllers\FileWorkspaceController::class;
+        $workspace = FileWorkspaceController::class;
         Route::get('/folders', [$workspace, 'folders'])->name('folders.index');
         Route::post('/folders', [$workspace, 'createFolder'])->name('folders.store');
         Route::put('/folders/{id}/permissions', [$workspace, 'setFolderPermission'])->whereNumber('id')->name('folders.permissions');
@@ -1090,7 +1091,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::get('/integrations/registry/{id}/health-checks', [\App\Http\Controllers\Admin\PlatformProviderAdapterController::class, 'checks'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.read')
             ->name('integrations.registry.health-checks.index');
-        
+
         // Webhook catalogue and lifecycle. Signing secret references are never serialized.
         Route::get('/integrations/webhooks', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'webhooks'])
             ->middleware('auth.permission:platform.integrations.read')->name('integrations.webhooks.index');

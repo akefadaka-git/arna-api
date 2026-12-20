@@ -21,8 +21,11 @@ final class AdminTenantAccessHttpTest extends TestCase
     use RefreshDatabase;
 
     private Tenant $tenantA;
+
     private Tenant $tenantB;
+
     private User $admin;
+
     private User $member;
 
     protected function setUp(): void

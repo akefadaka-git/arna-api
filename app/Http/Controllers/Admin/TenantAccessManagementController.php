@@ -11,9 +11,7 @@ use MaaleArna\Arna\Core\Tenancy\Services\TenantAccessManagementService;
 
 final class TenantAccessManagementController extends Controller
 {
-    public function __construct(private readonly TenantAccessManagementService $service)
-    {
-    }
+    public function __construct(private readonly TenantAccessManagementService $service) {}
 
     private function ok(mixed $data, int $status = 200): JsonResponse
     {
