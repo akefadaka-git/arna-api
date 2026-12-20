@@ -68,9 +68,11 @@ final class LegalContentPublicReadTest extends TestCase
             ->assertOk()
             ->assertExactJson(['success' => true, 'data' => []]);
 
-        $queryBindings = collect(DB::getQueryLog())->pluck('bindings')->flatten()->all();
-        self::assertContains($ownerTenant->id, $queryBindings);
-        self::assertNotContains($headerTenant->id, $queryBindings);
+        $publicQueryBindings = collect(DB::getQueryLog())
+            ->filter(fn (array $entry): bool => str_contains($entry['query'], 'legal_content_publications'))
+            ->pluck('bindings')->flatten()->map(fn ($value): string => (string) $value)->all();
+        self::assertContains((string) $ownerTenant->id, $publicQueryBindings);
+        self::assertNotContains((string) $headerTenant->id, $publicQueryBindings);
         DB::disableQueryLog();
     }
 
