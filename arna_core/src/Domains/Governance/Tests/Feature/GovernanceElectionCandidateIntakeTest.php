@@ -1285,6 +1285,9 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             'status' => 'published',
             'is_public' => false,
         ]);
+        // attachEvidence resolves the file through the authenticated FileService actor.
+        // Use the manager who owns the evidence rather than the preceding candidate account.
+        Auth::login($this->manager);
         $evidence = app(GovernanceElectionCandidateService::class)->attachEvidence(
             (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
             $this->manager, (int) $file->id, 'qualification',
