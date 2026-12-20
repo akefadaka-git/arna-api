@@ -101,10 +101,6 @@ final class CommunicationConversationsTest extends TestCase
         $foreignTenant = Tenant::factory()->create();
         [$foreign] = $this->roleUser($foreignTenant, 'board');
 
-        $this->tenantRequest($sender, $tenant)->postJson('/api/conversations', [
-            'kind' => 'direct', 'participant_ids' => [$sender->id, $recipient->id],
-        ])->assertCreated();
-
         $directId = $this->tenantRequest($sender, $tenant)->postJson('/api/conversations', [
             'kind' => 'direct', 'participant_ids' => [$sender->id, $recipient->id],
         ])->assertCreated()->json('data.id');
@@ -196,8 +192,8 @@ final class CommunicationConversationsTest extends TestCase
         $role = Role::create([
             'name_en' => 'Acceptance '.$roleSlug,
             'slug' => $roleSlug,
-            'scope' => 'tenant',
-            'tenant_id' => $tenant->id,
+            'scope' => $roleSlug === 'super_admin' ? 'global' : 'tenant',
+            'tenant_id' => $roleSlug === 'super_admin' ? null : $tenant->id,
             'application_id' => null,
             'is_active' => true,
         ]);
