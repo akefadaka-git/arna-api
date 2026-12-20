@@ -38,6 +38,9 @@ final class CommunicationConversationsTest extends TestCase
         foreach ($roles as $slug) {
             if ($slug !== 'super_admin') {
                 $this->assertContains('notifications.view', RolePermissionGrants::MAP[$slug]);
+                foreach (['communications.conversation.create', 'communications.message.send', 'communications.group.manage'] as $permission) {
+                    $this->assertContains($permission, RolePermissionGrants::MAP[$slug]);
+                }
             } else {
                 $this->assertSame(['*'], RolePermissionGrants::MAP[$slug]);
             }
@@ -111,6 +114,30 @@ final class CommunicationConversationsTest extends TestCase
             ->assertJsonPath('error.code', 'AUTH_PERMISSION_DENIED');
     }
 
+    public function test_notification_read_permission_alone_does_not_grant_messaging_mutations(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $user = User::factory()->create();
+        $user->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+        $permission = Permission::updateOrCreate(['slug' => 'notifications.view'], [
+            'name_am' => 'View notifications', 'name_en' => 'View notifications',
+            'description_am' => 'Read only', 'description_en' => 'Read only',
+            'category' => 'notifications', 'scope' => 'tenant', 'tenant_id' => null,
+            'application_id' => null, 'is_active' => true, 'is_system' => false,
+        ]);
+        $role = Role::create([
+            'name_en' => 'Read only acceptance role', 'slug' => 'communications-read-only-'.$user->id,
+            'scope' => 'tenant', 'tenant_id' => $tenant->id, 'application_id' => null, 'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $user->roles()->attach($role->id, ['assigned_at' => now(), 'assigned_by' => $user->id]);
+
+        $this->tenantRequest($user, $tenant)->getJson('/api/conversations')->assertOk();
+        $this->tenantRequest($user, $tenant)->postJson('/api/conversations', [
+            'kind' => 'group', 'participant_ids' => [$user->id, $user->id + 1],
+        ])->assertForbidden()->assertJsonPath('error.code', 'AUTH_PERMISSION_DENIED');
+    }
+
     public function test_user_cannot_read_or_send_to_a_conversation_in_another_tenant(): void
     {
         $tenantA = Tenant::factory()->create();
@@ -149,6 +176,15 @@ final class CommunicationConversationsTest extends TestCase
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        foreach (['communications.conversation.create', 'communications.message.send', 'communications.group.manage'] as $permissionSlug) {
+            $additionalPermission = Permission::updateOrCreate(['slug' => $permissionSlug], [
+                'name_am' => $permissionSlug, 'name_en' => $permissionSlug,
+                'description_am' => 'Test communications capability', 'description_en' => 'Test communications capability',
+                'category' => 'communications', 'scope' => 'tenant', 'tenant_id' => null,
+                'application_id' => null, 'is_active' => true, 'is_system' => false,
+            ]);
+            $role->permissions()->attach($additionalPermission->id, ['assigned_at' => now()]);
+        }
         $user->roles()->attach($role->id, ['assigned_at' => now(), 'assigned_by' => $user->id]);
         return [$user, $role];
     }
