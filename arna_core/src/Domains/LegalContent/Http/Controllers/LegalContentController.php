@@ -44,6 +44,13 @@ final class LegalContentController extends Controller
         return $this->ok(['document'=>$record,'head'=>$head,'versions'=>$versions,'locale_versions'=>$localeVersions,'evidence_links'=>$evidence,'reviews'=>$reviews]);
     }
 
+
+    public function metadata(Request $request, int $document): JsonResponse
+    {
+        $data=$request->validate(['slug'=>['present','nullable','string','max:160']]);
+        return $this->ok($this->service->updateMetadata($request->user(),$this->tenant(),$document,$data));
+    }
+
     public function version(Request $request, int $document): JsonResponse
     {
         $data=$request->validate([
