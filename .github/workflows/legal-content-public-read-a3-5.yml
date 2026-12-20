@@ -13,7 +13,7 @@ on:
       - '.github/workflows/legal-content-public-read-a3-5.yml'
   pull_request:
     branches:
-      - feat/legal-content-a3-implementation
+      - ci/legal-content-a3-5-pr-base
     paths:
       - 'arna_core/src/Domains/LegalContent/**'
       - 'database/migrations/2026_12_20_000007_create_legal_content_public_read_support.php'
@@ -72,3 +72,70 @@ jobs:
         run: vendor/bin/phpunit tests/Feature/LegalContentMigrationTest.php tests/Feature/LegalContentWorkflowTest.php tests/Feature/LegalContentPublicReadTest.php
       - name: Run Legal Content canonicalizer unit tests
         run: vendor/bin/phpunit tests/Unit/LegalContentCanonicalizerTest.php
+
+  mysql-8-migration:
+    name: Clean MySQL 8.0.32 migration acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_legal_public_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=24
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_legal_public_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    steps:
+      - name: Check out exact candidate SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Assert exact checked-out SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="${{ github.event.pull_request.head.sha || github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "Expected: ${expected}"
+          echo "Actual:   ${actual}"
+          test "${actual}" = "${expected}"
+      - name: Set up PHP 8.3 and MySQL extensions
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pdo_mysql, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Validate Composer manifest and lock
+        run: composer validate --no-check-publish
+      - name: Install locked Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+      - name: Enable trigger creation on disposable MySQL only
+        run: mysql -h 127.0.0.1 -uroot -proot -e "SET GLOBAL log_bin_trust_function_creators = 1;"
+      - name: Run clean-install migration against MySQL 8.0.32
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan config:clear
+          php artisan migrate:fresh --force
+          php artisan migrate:status
