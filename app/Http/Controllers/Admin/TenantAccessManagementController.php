@@ -241,13 +241,44 @@ final class TenantAccessManagementController extends Controller
         return $this->ok($model->only(['id','first_name_am','father_name_am','grandfather_name_am','first_name_en','father_name_en','grandfather_name_en','email','is_active']));
     }
 
+    private function assignmentDateTime(?string $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        // Parse the submitted offset/Z value as an instant before removing its
+        // timezone marker for storage in a timezone-naive SQL timestamp field.
+        $instant = \Illuminate\Support\Carbon::parse($value)->utc();
+
+        if (DB::connection()->getDriverName() === 'mysql') {
+            // MySQL TIMESTAMP interprets input in the connection session timezone.
+            // Convert UTC into that timezone rather than assuming the DB server
+            // shares the application's Africa/Addis_Ababa timezone.
+            $mysqlValue = $instant->format('Y-m-d H:i:s.u');
+            $row = DB::selectOne(
+                "SELECT DATE_FORMAT(CONVERT_TZ(?, '+00:00', @@session.time_zone), '%Y-%m-%d %H:%i:%s') AS value",
+                [$mysqlValue]
+            );
+
+            if ($row?->value === null) {
+                throw new \\RuntimeException('Unable to normalize assignment timestamp to the MySQL session timezone.');
+            }
+
+            return $row->value;
+        }
+
+        return $instant->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s');
+    }
+
     private function assignment(Request $request, string $table, array $values): JsonResponse
     {
         $reason = $request->input('reason');
         $id = DB::table($table)->insertGetId($values + [
             'tenant_id' => $this->tenantId(), 'status' => 'active', 'assigned_by' => auth()->id(),
-            'reason' => $reason, 'starts_at' => $request->input('starts_at'),
-            'ends_at' => $request->input('ends_at'), 'created_at' => now(), 'updated_at' => now(),
+            'reason' => $reason, 'starts_at' => $this->assignmentDateTime($request->input('starts_at')),
+            'ends_at' => $this->assignmentDateTime($request->input('ends_at')),
+            'created_at' => now(), 'updated_at' => now(),
         ]);
         return $this->ok(DB::table($table)->where('id', $id)->first(), 201);
     }
