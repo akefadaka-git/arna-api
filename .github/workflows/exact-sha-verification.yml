@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   # Keep active evidence jobs running; a newer pending run supersedes stale pending work.
-  group: arna-exact-sha-verification-${{ github.event.pull_request.number || github.workflow }}-${{ env.TARGET_SHA }}
+  group: arna-exact-sha-verification-${{ github.event.pull_request.number || github.workflow }}-${{ github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 env:
