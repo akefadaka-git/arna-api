@@ -124,9 +124,8 @@ final class GovernanceApplicationSeeder extends Seeder
         'domain'         => 'app.maalearna.com.et/governance',
 
         // Lifecycle flags. `is_active` is true: the domain is
-        // registered at the platform level. `is_frontend_ready` is
-        // false: the Governance UI is not yet deployed; the launcher
-        // must not present a clickable tile until it is.
+        // All registered applications remain enabled by platform policy;
+        // route-level permissions continue to enforce user access.
         'is_active'         => true,
         'is_frontend_ready' => true,
     ];
