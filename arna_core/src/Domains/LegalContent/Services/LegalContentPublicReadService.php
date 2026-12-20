@@ -58,9 +58,6 @@ final class LegalContentPublicReadService
 
             $originHost = strtolower(rtrim((string) $parts['host'], '.'));
             $canonicalOrigin = 'https://' . $originHost;
-            if (isset($parts['port']) && (int) $parts['port'] === 443) {
-                $canonicalOrigin .= ':443';
-            }
 
             $binding = DB::table('legal_content_public_site_bindings as b')
                 ->join('tenants as t', 't.id', '=', 'b.tenant_id')
@@ -190,7 +187,7 @@ final class LegalContentPublicReadService
             ->whereNotNull('d.slug')
             ->where('d.slug', '!=', '')
             ->where('h.lifecycle_state', 'published')
-            ->where('h.published_version_set_id', '=', DB::raw('p.version_set_id'))
+            ->whereColumn('h.published_version_set_id', 'p.version_set_id')
             ->where('a.decision', 'approved')
             ->where('b.action', 'legal.content.approve')
             ->where('g.revoked_at', null)
@@ -207,12 +204,14 @@ final class LegalContentPublicReadService
             ->whereNotNull('p.effective_at')
             ->where('p.effective_at', '<=', now())
             ->where('p.published_at', '<=', now())
-            ->where('a.actor_user_id', '!=', 'v.created_by_user_id')
-            ->where('p.published_by_user_id', '!=', 'v.created_by_user_id')
-            ->where('p.published_by_user_id', '!=', 'a.actor_user_id')
+            ->whereColumn('a.actor_user_id', '!=', 'v.created_by_user_id')
+            ->whereColumn('p.published_by_user_id', '!=', 'v.created_by_user_id')
+            ->whereColumn('p.published_by_user_id', '!=', 'a.actor_user_id')
+            ->whereNotNull('pe.evidence_sha256')
+            ->whereColumn('pe.evidence_sha256', 'p.manifest_sha256')
             ->where('l.format_version', 'legal-sections-v1')
             ->select([
-                'd.slug', 'l.locale', 'l.title', 'l.summary', 'l.body',
+                'd.slug', 'l.tenant_id', 'l.version_set_id', 'l.locale', 'l.title', 'l.summary', 'l.body', 'l.format_version',
                 'l.content_sha256', 'v.manifest_sha256', 'v.revision',
                 'p.published_at', 'p.effective_at',
             ]);
@@ -266,8 +265,8 @@ final class LegalContentPublicReadService
             'version' => (string) $row->revision,
             'content_sha256' => (string) $row->content_sha256,
             'manifest_sha256' => (string) $row->manifest_sha256,
-            'published_at' => $row->published_at,
-            'effective_at' => $row->effective_at,
+            'published_at' => \\Illuminate\\Support\\Carbon::parse($row->published_at)->utc()->toISOString(),
+            'effective_at' => \\Illuminate\\Support\\Carbon::parse($row->effective_at)->utc()->toISOString(),
             'sections' => $sections,
             'related_slugs' => [],
         ];
