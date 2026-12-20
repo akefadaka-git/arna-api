@@ -1185,7 +1185,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     ->prefix('admin/legal-content')
     ->name('api.admin.legal-content.')
     ->group(static function (): void {
-        $controller = \\MaaleArna\\Arna\\Core\\Domains\\LegalContent\\Http\\Controllers\\LegalContentController::class;
+        $controller = \MaaleArna\Arna\Core\Domains\LegalContent\Http\Controllers\LegalContentController::class;
         Route::get('/', [$controller, 'index'])->middleware('auth.permission:legal.content.view')->name('index');
         Route::post('/', [$controller, 'store'])->middleware('auth.permission:legal.content.create')->name('store');
         Route::get('/{document}', [$controller, 'show'])->whereNumber('document')->middleware('auth.permission:legal.content.view')->name('show');
