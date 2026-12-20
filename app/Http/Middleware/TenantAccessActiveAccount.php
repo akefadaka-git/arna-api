@@ -13,7 +13,7 @@ final class TenantAccessActiveAccount
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
-        if ($user === null || !(bool) $user->is_active) {
+        if ($user === null || ! (bool) $user->is_active) {
             return response()->json([
                 'success' => false,
                 'error' => [
