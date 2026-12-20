@@ -409,7 +409,7 @@ final class CalendarHttpAuthorizationTest extends TestCase
         $actor = $this->member($tenant);
         $this->grant($actor, $tenant, 'calendar.view');
         $calendar = $this->service($tenant)->createCalendar($actor, ['name' => 'Dashboard calendar']);
-        $start = now('Africa/Addis_Ababa')->addHour();
+        $start = now('Africa/Addis_Ababa')->startOfDay()->addHours(12);
         $event = $this->service($tenant)->createEvent($actor, [
             'calendar_id' => $calendar->id,
             'title' => 'Dashboard acceptance event',

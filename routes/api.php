@@ -69,39 +69,36 @@ declare(strict_types=1);
  * Historical changes are recorded in Git.
 */
 
-use Illuminate\Support\Facades\Route;
-use Illuminate\Session\Middleware\StartSession;
-use Illuminate\Cookie\Middleware\EncryptCookies;
-use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
-use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use App\Http\Controllers\Auth\AuthController;
-use App\Http\Controllers\Auth\FirstLoginPasswordController;
-use App\Http\Controllers\Auth\AccountPasswordController;
-use App\Http\Controllers\Account\AccountProfileController;
 use App\Http\Controllers\Account\AccountPreferencesController;
-use App\Http\Middleware\RequirePasswordChange;
-
-use App\Http\Middleware\TenantAccessActiveAccount;
+use App\Http\Controllers\Account\AccountProfileController;
 use App\Http\Controllers\Admin\TenantAccessManagementController;use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
-use App\Http\Controllers\FileController;
-use App\Http\Controllers\TenantContextController;
-use App\Http\Controllers\PublicCertificateVerificationController;
-use App\Http\Controllers\PersonController;
-use App\Http\Controllers\PublicContentController;
-use App\Http\Controllers\CorporateSiteController;
-use App\Http\Controllers\CorporateSiteLayoutController;
-use App\Http\Controllers\CorporateSiteEntryController;
-use App\Http\Controllers\NotificationController;
-use App\Http\Controllers\LocalePreferenceController;
+use App\Http\Controllers\Auth\AccountPasswordController;
+use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\FirstLoginPasswordController;
 use App\Http\Controllers\CommunicationAnnouncementController;
-
 use App\Http\Controllers\CommunicationConversationController;use MaaleArna\Arna\Core\Auth\Models\User;
+use App\Http\Controllers\CorporateSiteController;
+use App\Http\Controllers\CorporateSiteEntryController;
+use App\Http\Controllers\CorporateSiteLayoutController;
+use App\Http\Controllers\FileController;
+use App\Http\Controllers\LocalePreferenceController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PersonController;
+use App\Http\Controllers\PublicCertificateVerificationController;
+use App\Http\Controllers\PublicContentController;
+use App\Http\Controllers\TenantContextController;
+use App\Http\Middleware\RequirePasswordChange;
+use App\Http\Middleware\TenantAccessActiveAccount;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionOnlineVotingSimulationController;
 use MaaleArna\Arna\Core\Domains\Governance\Services\Simulation\GovernanceElectionOnlineVotingSimulation;
-
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 // Synthetic online-voting API surface. It is registered only in Laravel's
 // testing environment and accepts synthetic voter references exclusively.
@@ -1217,7 +1214,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::post('/deliveries/{id}/retry', [$controller, 'retryDelivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.retry')->name('deliveries.retry');
     });
 
-Route::fallback(static function (): never {// Tenant-scoped Administration access management. Authority is resolved from
+// Tenant-scoped Administration access management. Authority is resolved from
 // TenantContextService; request payload tenant/actor fields are never trusted.
 Route::middleware([
     'auth:sanctum',

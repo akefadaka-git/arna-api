@@ -57,7 +57,6 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=30
-          --log-bin-trust-function-creators=1
     env:
       APP_ENV: testing
       APP_DEBUG: "false"
@@ -128,6 +127,15 @@ jobs:
           set -euo pipefail
           composer validate --strict
           composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
+
+      - name: Enable disposable MySQL trigger creation for CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql --protocol=tcp -h127.0.0.1 -uroot -proot -e "SET GLOBAL log_bin_trust_function_creators = ON"
+          actual="$(mysql --protocol=tcp -h127.0.0.1 -uroot -proot -Nse "SELECT @@GLOBAL.log_bin_trust_function_creators")"
+          test "$actual" = "1"
+          echo "log_bin_trust_function_creators=$actual" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Initialize Laravel log evidence
         run: |

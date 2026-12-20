@@ -21,11 +21,8 @@ final class AdminTenantAccessHttpTest extends TestCase
     use RefreshDatabase;
 
     private Tenant $tenantA;
-
     private Tenant $tenantB;
-
     private User $admin;
-
     private User $member;
 
     protected function setUp(): void
@@ -47,7 +44,10 @@ final class AdminTenantAccessHttpTest extends TestCase
         Sanctum::actingAs($this->admin);
     }
 
-    private function tenantHeaders(): array { return ['X-Tenant-ID'=>(string)$this->tenantA->id]; }
+    private function tenantHeaders(): array
+    {
+        return ['X-Tenant-ID' => (string) $this->tenantA->id];
+    }
 
     #[Test]
     public function group_reads_and_writes_are_tenant_scoped_and_private(): void

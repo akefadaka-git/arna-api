@@ -15,7 +15,10 @@ final class TenantAccessManagementService
 {
     public function __construct(private readonly TenantContextService $context) {}
 
-    public function tenantId(): int { return (int) $this->context->requireTenant()->id; }
+    public function tenantId(): int
+    {
+        return (int) $this->context->requireTenant()->id;
+    }
 
     private function group(int $id): TenantGroup
     {
@@ -241,7 +244,10 @@ final class TenantAccessManagementService
         return $query->orderBy('users.id')->paginate(50)->toArray();
     }
 
-    public function user(int $id): User { return $this->tenantUser($id); }
+    public function user(int $id): User
+    {
+        return $this->tenantUser($id);
+    }
 
     public function roles(?string $search): array
     {
