@@ -42,6 +42,7 @@ final class LegalContentPublicReadTest extends TestCase
         $ownerTenant = Tenant::factory()->create(['is_active' => true]);
         $headerTenant = Tenant::factory()->create(['is_active' => true]);
         $actor = User::factory()->create(['is_active' => true]);
+        $verifier = User::factory()->create(['is_active' => true]);
 
         $bindingId = DB::table('legal_content_public_site_bindings')->insertGetId([
             'tenant_id' => $ownerTenant->id,
@@ -55,7 +56,7 @@ final class LegalContentPublicReadTest extends TestCase
             'binding_id' => $bindingId,
             'sequence' => 1,
             'event_type' => 'verified',
-            'actor_user_id' => $actor->id,
+            'actor_user_id' => $verifier->id,
             'reason' => 'Synthetic verified host binding for isolation test.',
             'evidence_sha256' => str_repeat('a', 64),
             'occurred_at' => now(),
