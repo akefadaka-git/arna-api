@@ -207,12 +207,12 @@ final class LegalContentService
 
     private function normalizeText(string $value): string
     {
-        if (!class_exists(\\Normalizer::class)) {
-            throw new \\RuntimeException('Legal Content hashing requires the PHP intl Normalizer extension.');
+        if (!class_exists(\Normalizer::class)) {
+            throw new \RuntimeException('Legal Content hashing requires the PHP intl Normalizer extension.');
         }
-        $normalized = \\Normalizer::normalize($value, \\Normalizer::FORM_C);
+        $normalized = \Normalizer::normalize($value, \Normalizer::FORM_C);
         if ($normalized === false) {
-            throw new \\RuntimeException('Legal Content text could not be normalized for deterministic hashing.');
+            throw new \RuntimeException('Legal Content text could not be normalized for deterministic hashing.');
         }
         return $normalized;
     }
