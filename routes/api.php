@@ -82,7 +82,9 @@ use App\Http\Controllers\Auth\AccountPasswordController;
 use App\Http\Controllers\Account\AccountProfileController;
 use App\Http\Controllers\Account\AccountPreferencesController;
 use App\Http\Middleware\RequirePasswordChange;
-use App\Http\Controllers\Auth\PhoneVerificationController;
+
+use App\Http\Middleware\TenantAccessActiveAccount;
+use App\Http\Controllers\Admin\TenantAccessManagementController;use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\TenantContextController;
@@ -95,7 +97,8 @@ use App\Http\Controllers\CorporateSiteEntryController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\LocalePreferenceController;
 use App\Http\Controllers\CommunicationAnnouncementController;
-use MaaleArna\Arna\Core\Auth\Models\User;
+
+use App\Http\Controllers\CommunicationConversationController;use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionOnlineVotingSimulationController;
 use MaaleArna\Arna\Core\Domains\Governance\Services\Simulation\GovernanceElectionOnlineVotingSimulation;
 
@@ -705,9 +708,26 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
             Route::post('/read-all', [NotificationController::class, 'markAllRead'])->name('read-all');
         });
 
+    // Official announcements remain tenant-scoped.
+    // Direct and group messaging shares tenant membership and notifications.view.
+    // Every read is additionally restricted to active conversation participants.
+    Route::prefix('/conversations')->name('api.conversations.')
+        ->middleware('auth.permission:notifications.view')
+        ->group(static function (): void {
+            Route::get('/', [CommunicationConversationController::class, 'index'])->name('index');
+            Route::post('/', [CommunicationConversationController::class, 'store'])->middleware(['auth.permission:communications.conversation.create', 'throttle:20,1'])->name('store');
+            Route::get('/{id}', [CommunicationConversationController::class, 'show'])->whereUuid('id')->name('show');
+            Route::post('/{id}/messages', [CommunicationConversationController::class, 'send'])->whereUuid('id')->middleware(['auth.permission:communications.message.send', 'throttle:60,1'])->name('messages.store');
+            Route::post('/{id}/participants', [CommunicationConversationController::class, 'addParticipants'])->whereUuid('id')->middleware('auth.permission:communications.group.manage')->name('participants.store');
+            Route::post('/{id}/read', [CommunicationConversationController::class, 'markRead'])->whereUuid('id')->name('read');
+            Route::post('/{id}/leave', [CommunicationConversationController::class, 'leave'])->whereUuid('id')->name('leave');
+        });
+
     // Official announcements remain tenant-scoped. The controller applies
     // distinct manage, approve and publish permissions and prevents self-approval.
-    Route::prefix('/announcements')->name('api.announcements.')->group(static function (): void {
+    Route::prefix('/announcements')->name('api.announcements.')
+        ->middleware('auth.permission:announcement.view')
+        ->group(static function (): void {
         Route::get('/', [CommunicationAnnouncementController::class, 'index'])->name('index');
         Route::post('/', [CommunicationAnnouncementController::class, 'store'])->name('store');
         Route::post('/{id}/submit', [CommunicationAnnouncementController::class, 'submit'])->whereUuid('id')->name('submit');
@@ -1195,6 +1215,95 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::get('/deliveries', [$controller, 'deliveries'])->middleware('auth.permission:integration.delivery.view')->name('deliveries.index');
         Route::get('/deliveries/{id}', [$controller, 'delivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.view')->name('deliveries.show');
         Route::post('/deliveries/{id}/retry', [$controller, 'retryDelivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.retry')->name('deliveries.retry');
+    });
+
+Route::fallback(static function (): never {// Tenant-scoped Administration access management. Authority is resolved from
+// TenantContextService; request payload tenant/actor fields are never trusted.
+Route::middleware([
+    'auth:sanctum',
+    RequirePasswordChange::class,
+    TenantAccessActiveAccount::class,
+    'tenant.membership',
+    'auth.permission:app.admin.access',
+])
+    ->prefix('admin/tenant-access')
+    ->name('api.admin.tenant-access.')
+    ->group(static function (): void {
+        $controller = TenantAccessManagementController::class;
+
+        Route::get('/groups', [$controller, 'groups'])
+            ->middleware('auth.permission:platform.access.assignments.read')
+            ->name('groups.index');
+        Route::post('/groups', [$controller, 'storeGroup'])
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('groups.store');
+        Route::get('/groups/{group}', [$controller, 'showGroup'])
+            ->whereNumber('group')
+            ->middleware('auth.permission:platform.access.assignments.read')
+            ->name('groups.show');
+        Route::patch('/groups/{group}', [$controller, 'updateGroup'])
+            ->whereNumber('group')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('groups.update');
+        Route::post('/groups/{group}/members', [$controller, 'addMember'])
+            ->whereNumber('group')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('groups.members.store');
+        Route::delete('/groups/{group}/members/{user}', [$controller, 'removeMember'])
+            ->whereNumber('group')
+            ->whereNumber('user')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('groups.members.destroy');
+        Route::post('/groups/{group}/roles', [$controller, 'addGroupRole'])
+            ->whereNumber('group')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('groups.roles.store');
+        Route::post('/groups/{group}/permissions', [$controller, 'addGroupPermission'])
+            ->whereNumber('group')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('groups.permissions.store');
+        Route::delete('/group-role-assignments/{assignment}', [$controller, 'revokeGroupRole'])
+            ->whereNumber('assignment')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('group-role-assignments.destroy');
+        Route::get('/users', [$controller, 'users'])
+            ->middleware('auth.permission:platform.access.assignments.read')
+            ->name('users.index');
+        Route::get('/users/{user}', [$controller, 'showUser'])
+            ->whereNumber('user')
+            ->middleware('auth.permission:platform.access.assignments.read')
+            ->name('users.show');
+        Route::get('/users/{user}/assignments', [$controller, 'assignments'])
+            ->whereNumber('user')
+            ->middleware([
+                'auth.permission:platform.access.assignments.read',
+                'auth.permission:platform.access.audit.read',
+            ])
+            ->name('users.assignments');
+        Route::post('/users/{user}/roles', [$controller, 'addUserRole'])
+            ->whereNumber('user')
+            ->middleware('auth.permission:platform.access.overrides.manage')
+            ->name('users.roles.store');
+        Route::post('/users/{user}/permissions', [$controller, 'addUserPermission'])
+            ->whereNumber('user')
+            ->middleware('auth.permission:platform.access.overrides.manage')
+            ->name('users.permissions.store');
+        Route::post('/policies/roles', [$controller, 'policyRole'])
+            ->middleware('auth.permission:platform.access.overrides.manage')
+            ->name('policies.roles.store');
+        Route::post('/policies/permissions', [$controller, 'policyPermission'])
+            ->middleware('auth.permission:platform.access.overrides.manage')
+            ->name('policies.permissions.store');
+        Route::get('/roles', [$controller, 'roles'])
+            ->middleware('auth.permission:platform.access.assignments.read')
+            ->name('roles.index');
+        Route::get('/roles/{role}', [$controller, 'showRole'])
+            ->whereNumber('role')
+            ->middleware('auth.permission:platform.access.assignments.read')
+            ->name('roles.show');
+        Route::get('/permissions', [$controller, 'permissions'])
+            ->middleware('auth.permission:platform.access.assignments.read')
+            ->name('permissions.index');
     });
 
 Route::fallback(static function (): never {
