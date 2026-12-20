@@ -39,7 +39,9 @@ final class LegalContentController extends Controller
         $versions=DB::table('legal_content_version_sets')->where('tenant_id',$tenant)->where('legal_content_document_id',$document)->orderByDesc('revision')->get();
         $localeVersions=DB::table('legal_content_locale_versions')->where('tenant_id',$tenant)
             ->whereIn('version_set_id',$versions->pluck('id'))->orderBy('locale')->get();
-        return $this->ok(['document'=>$record,'head'=>$head,'versions'=>$versions,'locale_versions'=>$localeVersions]);
+        $evidence=DB::table('legal_content_evidence_links')->where('tenant_id',$tenant)->where('document_id',$document)->orderBy('id')->get(['id','uuid','evidence_kind','description','file_id','file_version','immutable_file_version_id','sha256','created_at']);
+        $reviews=DB::table('legal_content_reviews')->where('tenant_id',$tenant)->where('document_id',$document)->orderBy('reviewed_at')->get();
+        return $this->ok(['document'=>$record,'head'=>$head,'versions'=>$versions,'locale_versions'=>$localeVersions,'evidence_links'=>$evidence,'reviews'=>$reviews]);
     }
 
     public function version(Request $request, int $document): JsonResponse
