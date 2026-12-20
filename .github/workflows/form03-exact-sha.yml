@@ -8,6 +8,7 @@ on:
       - ".github/workflows/form03-exact-sha.yml"
       - "docs/governance/forms/BOARD-FORM-03-ORIGINAL-SCAN-RECONCILIATION-LEGAL-MATRIX.md"
       - "docs/governance/ORGANIZATION-CURRENT-ROSTER-REGISTER.md"
+      - "docs/governance/forms/BOARD-FORM-03-LEGAL-DISPOSITION-ADDENDUM.md"
 
 permissions:
   contents: read
