@@ -2,21 +2,21 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use Database\\Seeders\\Data\\RolePermissionGrants;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\Config;
-use Illuminate\\Support\\Facades\\DB;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Role;
-use MaaleArna\\Arna\\Core\\Notifications\\Models\\PlatformNotification;
-use MaaleArna\\Arna\\Core\\Tenancy\\Middleware\\TenantMembershipMiddleware;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantMembership;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\RequestTenantResolver;
-use Tests\\TestCase;
+use Database\Seeders\Data\RolePermissionGrants;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Notifications\Models\PlatformNotification;
+use MaaleArna\Arna\Core\Tenancy\Middleware\TenantMembershipMiddleware;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
+use MaaleArna\Arna\Core\Tenancy\Services\RequestTenantResolver;
+use Tests\TestCase;
 
 final class CommunicationConversationsTest extends TestCase
 {
