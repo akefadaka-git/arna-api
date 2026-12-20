@@ -76,14 +76,16 @@ jobs:
         run: ': > .env'
       - name: Clear Laravel configuration cache
         run: php artisan config:clear
+      - name: Prepare machine-readable test reports
+        run: mkdir -p artifacts/communications-test-results
       - name: Run six-role isolated conversation acceptance
-        run: php artisan test --compact tests/Feature/CommunicationConversationsTest.php
+        run: php artisan test --compact --log-junit=artifacts/communications-test-results/conversations.xml tests/Feature/CommunicationConversationsTest.php
       - name: Run notification tenant and ownership regression
-        run: php artisan test --compact tests/Feature/CentralNotificationsTest.php
+        run: php artisan test --compact --log-junit=artifacts/communications-test-results/notifications.xml tests/Feature/CentralNotificationsTest.php
       - name: Run announcement lifecycle and authorization regression
-        run: php artisan test --compact tests/Feature/CommunicationAnnouncementsTest.php
+        run: php artisan test --compact --log-junit=artifacts/communications-test-results/announcements.xml tests/Feature/CommunicationAnnouncementsTest.php
       - name: Run canonical role permission grant regression
-        run: php artisan test --compact tests/Unit/CommunicationRoleGrantTest.php
+        run: php artisan test --compact --log-junit=artifacts/communications-test-results/role-grants.xml tests/Unit/CommunicationRoleGrantTest.php
       - name: Upload exact-SHA acceptance evidence
         if: always()
         shell: bash
@@ -99,5 +101,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: arna-communications-exact-sha-evidence
-          path: communications-exact-sha-evidence.txt
+          path: |
+            communications-exact-sha-evidence.txt
+            artifacts/communications-test-results/*.xml
           retention-days: 14
