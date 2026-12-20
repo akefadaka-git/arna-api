@@ -90,6 +90,13 @@ final class CommunicationConversationController
             abort(422, 'A group conversation must have at least two participants.');
         }
 
+        $activeUsers = User::query()->whereIn('id', $participantIds)->where('is_active', true)
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
+        sort($activeUsers);
+        $expectedUsers = $participantIds;
+        sort($expectedUsers);
+        if ($activeUsers !== $expectedUsers) abort(422, 'Every conversation participant must have an active account.');
+
         $members = TenantMembership::query()->where('tenant_id', $tenantId)
             ->where('status', TenantMembership::STATUS_ACTIVE)->whereIn('user_id', $participantIds)
             ->pluck('user_id')->map(fn ($id) => (int) $id)->all();
@@ -196,6 +203,13 @@ final class CommunicationConversationController
             'participant_ids.*' => ['required', 'integer', 'distinct'],
         ]);
         $ids = array_values(array_unique(array_map('intval', $data['participant_ids'])));
+        $activeUsers = User::query()->whereIn('id', $ids)->where('is_active', true)
+            ->pluck('id')->map(fn ($value) => (int) $value)->all();
+        sort($activeUsers);
+        $expectedUsers = $ids;
+        sort($expectedUsers);
+        if ($activeUsers !== $expectedUsers) abort(422, 'Every added participant must have an active account.');
+
         $members = TenantMembership::query()->where('tenant_id', $tenantId)
             ->where('status', TenantMembership::STATUS_ACTIVE)->whereIn('user_id', $ids)
             ->pluck('user_id')->map(fn ($value) => (int) $value)->all();
@@ -207,7 +221,7 @@ final class CommunicationConversationController
         DB::transaction(function () use ($id, $tenantId, $user, $ids): void {
             foreach ($ids as $participantId) {
                 $existing = DB::table('communication_conversation_participants')
-                    ->where('conversation_id', $id)->where('user_id', $participantId)->first();
+                    ->where('conversation_id', $id)->where('tenant_id', $tenantId)->where('user_id', $participantId)->first();
                 if ($existing === null) {
                     DB::table('communication_conversation_participants')->insert([
                         'id' => (string) Str::uuid(), 'conversation_id' => $id, 'tenant_id' => $tenantId,
