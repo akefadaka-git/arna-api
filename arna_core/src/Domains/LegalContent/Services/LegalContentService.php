@@ -14,6 +14,8 @@ use MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
 
 final class LegalContentService
 {
+    public function __construct(private readonly FileService $files) {}
+
     public function index(User $actor, int $tenantId): array
     {
         return DB::table('legal_content_documents as d')
