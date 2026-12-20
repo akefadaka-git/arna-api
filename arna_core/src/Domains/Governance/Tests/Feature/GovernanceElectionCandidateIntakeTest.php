@@ -1003,6 +1003,50 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertSame('pending_receipt', $submission->committee_status);
         $this->assertNull($submission->committee_received_at);
         $this->assertStringStartsWith('ARNA-EL-' . $this->electionId . '-', $submission->application_number);
+
+        $readBack = $this->withHeaders($headers)->actingAs($this->manager, 'sanctum')
+            ->getJson('/api/governance/elections/' . $this->electionId . '/candidates');
+        $readBack->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.0.candidate_phone', '+251911000021')
+            ->assertJsonPath('data.0.candidate_address', 'Addis Ababa')
+            ->assertJsonPath('data.0.education_level', 'University degree')
+            ->assertJsonPath('data.0.work_experience', 'Five years of governance experience')
+            ->assertJsonPath('data.0.candidate_signature', 'Candidate Full Name')
+            ->assertJsonPath('data.0.candidate_signed_date', '2026-12-20')
+            ->assertJsonPath('data.0.nominations.0.nominator_phone', '+251911000022')
+            ->assertJsonPath('data.0.nominations.0.nominator_signature', 'Nominator Full Name')
+            ->assertJsonPath('data.0.nominations.0.nominator_signed_date', '2026-12-20')
+            ->assertJsonPath('data.0.nominations.0.committee_status', 'pending_receipt');
+    }
+
+    public function test_ordinary_shareholder_cannot_search_or_submit_another_nominator_over_http(): void
+    {
+        $ordinary = $this->makeUser('form-http-ordinary');
+        $ordinaryPerson = $this->makePerson($ordinary);
+        $this->makeShareholder($ordinary, $ordinaryPerson, 'individual');
+        $other = $this->makeUser('form-http-other');
+        $otherPerson = $this->makePerson($other);
+        $otherShareholderId = $this->makeShareholder($other, $otherPerson, 'individual');
+        $candidate = $this->makePerson($this->makeUser('form-http-forged-candidate'));
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+
+        $search = $this->withHeaders($headers)->actingAs($ordinary, 'sanctum')
+            ->getJson('/api/governance/elections/' . $this->electionId . '/nomination-shareholders/search?q=Other');
+        $search->assertForbidden();
+
+        $submission = $this->withHeaders($headers)->actingAs($ordinary, 'sanctum')
+            ->postJson('/api/governance/elections/' . $this->electionId . '/nominations', [
+                'candidate_person_id' => (int) $candidate->id,
+                'nominator_shareholder_id' => $otherShareholderId,
+                'candidate_signature' => 'Candidate Test',
+                'candidate_signed_date' => '2026-12-20',
+                'nominator_phone' => '+251911000033',
+                'nominator_signature' => 'Forged Nominator',
+                'nominator_signed_date' => '2026-12-20',
+                'idempotency_key' => 'form01-http-forged-nominator-001',
+            ]);
+        $submission->assertForbidden();
     }
 
     public function test_ordinary_shareholder_cannot_search_or_select_another_nominator(): void
