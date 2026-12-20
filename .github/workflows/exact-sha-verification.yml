@@ -3,6 +3,8 @@ name: ARNA API exact-SHA verification
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: ["fix/**", "integration/**"]
   workflow_dispatch:
     inputs:
       target_sha:
@@ -15,17 +17,64 @@ permissions:
 
 concurrency:
   # Keep active evidence jobs running; a newer pending run supersedes stale pending work.
-  group: arna-exact-sha-verification-${{ github.event.pull_request.number || github.workflow }}
+  group: arna-exact-sha-verification-${{ github.event.pull_request.number || github.workflow }}-${{ github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 env:
   TARGET_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
 
 jobs:
+  php-quality:
+    name: PHP 8.3 syntax, formatting, and Laravel route validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+    steps:
+      - name: Checkout exact API SHA and base history
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact checkout and changed-file scope
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          git diff --name-only "$BASE_SHA...$TARGET_SHA" -- '*.php' | tee /tmp/changed-php.txt
+          test -s /tmp/changed-php.txt
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+          coverage: none
+      - name: Prepare application environment
+        run: cp .env.example .env
+      - name: Install locked Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Validate Composer manifest and lock
+        run: composer validate --no-check-publish
+      - name: PHP syntax check every changed PHP file
+        run: |
+          set -euo pipefail
+          while IFS= read -r file; do php -l "$file"; done < /tmp/changed-php.txt
+      - name: Enforce Laravel Pint on changed PHP files
+        run: |
+          mapfile -t changed_php < /tmp/changed-php.txt
+          vendor/bin/pint --test "${changed_php[@]}"
+      - name: PHPStan level 0 static analysis for changed PHP files
+        run: |
+          mapfile -t changed_php < /tmp/changed-php.txt
+          vendor/bin/phpstan analyse --no-progress --memory-limit=1G --level=0 --bootstrap=vendor/autoload.php "${changed_php[@]}"
+      - name: Boot application and verify tenant-access route registration
+        run: |
+          cp .env.example .env
+          php artisan route:list --path=admin/tenant-access --except-vendor
   phpunit:
     name: PHPUnit (isolated SQLite)
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
+
     timeout-minutes: 25
     steps:
       - name: Checkout exact API SHA
@@ -71,7 +120,7 @@ jobs:
   mysql-clean-install:
     name: MySQL 8 clean install and migration regression
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
+
     timeout-minutes: 29
     services:
       mysql:
@@ -88,6 +137,7 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=12
+          --log-bin-trust-function-creators=1
     steps:
       - name: Checkout exact API SHA
         uses: actions/checkout@v4
@@ -162,6 +212,7 @@ jobs:
             tests/Feature/CorporateSitePublishingTest.php
             tests/Feature/CalendarDashboardDateBoundaryTest.php
             tests/Feature/CalendarReminderWindowBoundaryTest.php
+            tests/Feature/AdminTenantAccessHttpTest.php
             tests/Feature/FinanceDimensionServiceTest.php
             tests/Unit/SeederRegistryTest.php
           )
