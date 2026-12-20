@@ -71,6 +71,19 @@ final class LegalContentController extends Controller
     }
 
 
+
+    public function returnForRevision(Request $request, int $document): JsonResponse
+    {
+        $data=$request->validate(['reason'=>['required','string','max:10000']]);
+        return $this->ok($this->service->returnForRevision($request->user(),$this->tenant(),$document,$data['reason']));
+    }
+
+    public function reject(Request $request, int $document): JsonResponse
+    {
+        $data=$request->validate(['reason'=>['required','string','max:10000']]);
+        return $this->ok($this->service->reject($request->user(),$this->tenant(),$document,$data['reason']));
+    }
+
     public function evidence(Request $request, int $document): JsonResponse
     {
         $data=$request->validate([
