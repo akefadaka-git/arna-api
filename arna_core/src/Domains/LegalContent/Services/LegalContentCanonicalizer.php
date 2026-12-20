@@ -17,6 +17,11 @@ final class LegalContentCanonicalizer
      */
     public static function canonicalize(array $input): array
     {
+        $unsupportedLocales = array_values(array_diff(array_map('strval', array_keys($input)), ['am', 'en']));
+        if ($unsupportedLocales !== []) {
+            throw ValidationException::withMessages(['locales' => ['Only Amharic (am) and English (en) snapshots are supported.']]);
+        }
+
         foreach (['am', 'en'] as $locale) {
             if (!isset($input[$locale]) || !is_array($input[$locale])
                 || trim((string)($input[$locale]['title'] ?? '')) === ''
