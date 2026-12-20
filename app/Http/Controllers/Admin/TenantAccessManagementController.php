@@ -94,7 +94,11 @@ final class TenantAccessManagementController extends Controller
     private function roleHasOnlyActivePermissions(Role $role): bool
     {
         return !$role->permissions()->where(function ($q) {
-            $q->where('permissions.is_active', false)->orWhereNotNull('permissions.deleted_at');
+            $q->where('permissions.is_active', false)
+                ->orWhereNotNull('permissions.deleted_at')
+                ->orWhere('permissions.scope', '!=', 'tenant')
+                ->orWhereNull('permissions.tenant_id')
+                ->orWhere('permissions.tenant_id', '!=', $this->tenantId());
         })->exists();
     }
 
@@ -316,16 +320,32 @@ final class TenantAccessManagementController extends Controller
         $active = fn ($q) => $q->where('status','active')->where(fn ($d) => $d->whereNull('starts_at')->orWhere('starts_at','<=',$now))->where(fn ($d) => $d->whereNull('ends_at')->orWhere('ends_at','>',$now));
         $roles = collect();
         foreach (DB::table('tenant_user_role_assignments')->where('tenant_id',$tenantId)->where('user_id',$user)->where('status','active')->get() as $row) {
-            if (($row->starts_at === null || $row->starts_at <= $now) && ($row->ends_at === null || $row->ends_at > $now)) $roles->push(['source_type'=>'user','role_id'=>$row->role_id]);
+            $valid = ($row->starts_at === null || $row->starts_at <= $now) && ($row->ends_at === null || $row->ends_at > $now);
+            if ($valid && Role::query()->where('tenant_id',$tenantId)->where('scope','tenant')->where('is_active',true)->whereKey($row->role_id)->exists()) {
+                $roles->push(['source_type'=>'user','role_id'=>$row->role_id]);
+            }
         }
-        $groupRows = DB::table('tenant_group_memberships')->where('tenant_id',$tenantId)->where('user_id',$user)->where('status','active')->get();
+        $groupRows = DB::table('tenant_group_memberships')
+            ->join('tenant_groups', 'tenant_groups.id', '=', 'tenant_group_memberships.group_id')
+            ->where('tenant_group_memberships.tenant_id', $tenantId)
+            ->where('tenant_group_memberships.user_id', $user)
+            ->where('tenant_group_memberships.status', 'active')
+            ->where('tenant_groups.tenant_id', $tenantId)
+            ->where('tenant_groups.is_active', true)
+            ->select('tenant_group_memberships.*')->get();
         foreach ($groupRows as $membership) {
             foreach (DB::table('tenant_group_role_assignments')->where('tenant_id',$tenantId)->where('group_id',$membership->group_id)->where('status','active')->get() as $row) {
-                if (($row->starts_at === null || $row->starts_at <= $now) && ($row->ends_at === null || $row->ends_at > $now)) $roles->push(['source_type'=>'group','role_id'=>$row->role_id,'group_id'=>$membership->group_id]);
+                if (($row->starts_at === null || $row->starts_at <= $now) && ($row->ends_at === null || $row->ends_at > $now)
+                    && Role::query()->where('tenant_id',$tenantId)->where('scope','tenant')->where('is_active',true)->whereKey($row->role_id)->exists()) {
+                    $roles->push(['source_type'=>'group','role_id'=>$row->role_id,'group_id'=>$membership->group_id]);
+                }
             }
         }
         foreach (DB::table('tenant_policy_assignments')->where('tenant_id',$tenantId)->where('assignment_type','role')->where('status','active')->get() as $row) {
-            if (($row->starts_at === null || $row->starts_at <= $now) && ($row->ends_at === null || $row->ends_at > $now)) $roles->push(['source_type'=>'tenant_policy','role_id'=>$row->role_id]);
+            if (($row->starts_at === null || $row->starts_at <= $now) && ($row->ends_at === null || $row->ends_at > $now)
+                && Role::query()->where('tenant_id',$tenantId)->where('scope','tenant')->where('is_active',true)->whereKey($row->role_id)->exists()) {
+                $roles->push(['source_type'=>'tenant_policy','role_id'=>$row->role_id]);
+            }
         }
         $items = $roles->map(fn ($r) => $r + ['permission_id'=>null]);
         foreach ($roles as $source) {
