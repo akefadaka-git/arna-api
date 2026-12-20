@@ -141,14 +141,18 @@ final class LegalContentService
     public function linkEvidence(User $actor, int $tenantId, int $documentId, array $data): object
     {
         $file = $this->files->find((int)$data['file_id'], false, $actor);
-        if (!$file || (int)$file->tenant_id !== $tenantId || (bool)$file->is_public
-            || (int)$file->version !== (int)$data['file_version']) {
-            throw new ConflictHttpException('Evidence must be a private, current file version accessible through File Management.');
+        if (!$file || (int)$file->tenant_id !== $tenantId || (bool)$file->is_public) {
+            throw new ConflictHttpException('Evidence must belong to a private file accessible through File Management.');
         }
+        // FileService::find() is the authorization boundary for the file and
+        // its folder ACL. The immutable capture is resolved independently so
+        // a historical sealed version remains linkable after the live file
+        // advances to a newer version.
         $sealed = DB::table('document_file_versions')->where('tenant_id',$tenantId)
-            ->where('file_id',$file->id)->where('file_version',$file->version)->first();
-        if (!$sealed || (int)$sealed->id !== (int)$data['immutable_file_version_id']) {
-            throw new ConflictHttpException('The selected file version has no matching immutable evidence capture.');
+            ->where('file_id',$file->id)->where('file_version',(int)$data['file_version'])
+            ->where('id',(int)$data['immutable_file_version_id'])->first();
+        if (!$sealed || !preg_match('/^[a-f0-9]{64}$/i', (string)$sealed->sha256)) {
+            throw new ConflictHttpException('The selected historical file version has no matching immutable evidence capture.');
         }
 
         return DB::transaction(function () use ($actor,$tenantId,$documentId,$data,$file,$sealed): object {
@@ -188,6 +192,13 @@ final class LegalContentService
             if (!$head || $head->lifecycle_state!=='submitted' || !$head->draft_version_set_id) throw new ConflictHttpException('Only submitted content can be returned or rejected.');
             $version=DB::table('legal_content_version_sets')->where('tenant_id',$tenantId)->where('id',$head->draft_version_set_id)->first();
             if (!$version || (int)$version->created_by_user_id===(int)$actor->getKey()) throw new ConflictHttpException('The author cannot decide the review of their own version.');
+            $hasIssueFinding = DB::table('legal_content_reviews')->where('tenant_id',$tenantId)
+                ->where('document_id',$documentId)->where('version_set_id',$head->draft_version_set_id)
+                ->where('reviewer_user_id',$actor->getKey())->where('disposition','issue')
+                ->whereNotNull('reasoned_finding')->exists();
+            if (!$hasIssueFinding) {
+                throw new ConflictHttpException('A recorded issue finding by this reviewer is required before returning or rejecting the version.');
+            }
             DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->update(['lifecycle_state'=>$state,'updated_at'=>now()]);
             $this->event($tenantId,$documentId,$head->draft_version_set_id,$eventType,'submitted',$state,$actor,[],$reason);
             return DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->first();
