@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -12,6 +13,8 @@ use Tests\TestCase;
 
 final class LegalContentMigrationTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_legal_content_schema_is_registered_as_tenant_scoped_tables(): void
     {
         foreach ([
