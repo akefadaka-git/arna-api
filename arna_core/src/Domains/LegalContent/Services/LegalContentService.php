@@ -69,7 +69,7 @@ final class LegalContentService
             $canonical['locales'][$locale] = [
                 'title' => $this->normalizeText(trim((string)$locales[$locale]['title'])),
                 'summary' => isset($locales[$locale]['summary']) ? $this->normalizeText(trim((string)$locales[$locale]['summary'])) : null,
-                'body' => $this->normalizeText(str_replace([\"\\r\\n\", \\"\\r\\"], \\"\\n\\", (string)$locales[$locale]['body'])),
+                'body' => $this->normalizeText(str_replace(["\r\n", "\r"], "\n", (string)$locales[$locale]['body'])),
                 'format_version' => (string)($locales[$locale]['format_version'] ?? 'plain-v1'),
             ];
         }
