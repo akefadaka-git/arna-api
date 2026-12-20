@@ -16,13 +16,13 @@ Form 02 — Candidate Application Receipt and Verification — has passed its ac
 Form 03 — Candidate Eligibility Verification / `BOARD-FORM-03` — is now the next sequential form. Form 01 and Form 02 are historical completed sequence entries for purposes of this delivery order. Form 04 and Form 05 remain blocked until Form 03 passes its own complete acceptance gate.
 
 Current exact candidate pair for Form 03 verification:
-- API candidate: `akefadaka-git/arna-api`, draft PR #397, latest SHA `8d1f024583ed3793d25054f12b9a1f39734cf675`.
-- App candidate: `akefadaka-git/arna-app`, draft PR #280, latest head SHA `ce7b67b99ed79cb0476c18d4677ae5d6cc4a7798`.
+- API candidate: `akefadaka-git/arna-api`, draft PR #397, latest SHA `43c6c8cf372c6783d28b63cdd2f6233ed7662657`.
+- App candidate: `akefadaka-git/arna-app`, draft PR #280, latest head SHA `7e10c6c9b024ab210f2b092f8f515f801909debc`.
 - The API candidate is based on main `5b00c3ab30152fa4212edf6cd86bc2fadafbdc4e`; the App candidate is based on main `a1bcafe76d179f5d13278017b9603952f97cc285` (Form 03 implementation merged in App PR #262).
-- API focused MySQL acceptance run #50627789773 is queued on API SHA `8d1f024583ed3793d25054f12b9a1f39734cf675`.
-- Exact App–API pair workflow #50625269187 is queued on App SHA `d2eee36747762a80e11f9ddcedab7e8414ba50fa` and pins API SHA `e4fcfd07ca922f8b4afaa0b589021c29947df65f`. It runs focused API persistence tests plus the Form 03 Chromium decision/print suite.
-- App frontend verification #50625269162 is queued on App SHA `d2eee36747762a80e11f9ddcedab7e8414ba50fa`. The previous Form 03 static contract run #50604713903 passed on earlier App main SHA `a1bcafe76d179f5d13278017b9603952f97cc285`, but was not browser/print acceptance.
-
+- Latest API focused MySQL run #50627789773 failed on the prior API SHA `8d1f024583ed3793d25054f12b9a1f39734cf675`: the recusal test fixture lacked evidence-read permissions for the nominating committee member. The test fixture is repaired on the new API SHA; production authorization is unchanged.
+- Latest App frontend run #50627813380 failed on the prior App SHA `ce7b67b99ed79cb0476c18d4677ae5d6cc4a7798`: one Amharic candidate-name assertion matched both the interactive control and print sheet. The assertion is now scoped to `#form03-print` on the new App SHA.
+- The prior exact App–API pair run #50627813355 was queued on the old pair and is not acceptance evidence for the updated candidate.
+- Fresh validation is required on this exact pair. No run on these new SHAs is yet claimed as passed.
 ## Form 03 acceptance gaps and legal boundary
 
 - The API's eligibility-decision operation must receive focused exact-SHA HTTP/persistence, tenant/authorization, evidence-ownership, recusal/separation-of-duties, version-conflict, and immutable-final-decision tests.
