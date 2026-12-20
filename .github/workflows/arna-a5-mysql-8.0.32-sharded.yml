@@ -4,6 +4,8 @@ name: ARNA A5 MySQL 8.0.32 exact regression coverage (4 shards)
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: ["fix/**", "integration/**"]
     paths:
       - ".github/workflows/arna-a5-mysql-8.0.32-sharded.yml"
       - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php"
