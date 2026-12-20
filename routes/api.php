@@ -1200,6 +1200,17 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::get('/{document}/events', [$controller, 'events'])->whereNumber('document')->middleware('auth.permission:legal.content.events.view')->name('events.index');
     });
 
+// Public Legal Center reads are scoped by an independently verified HTTPS origin binding.
+// The endpoint is GET-only; tenant headers and tenant subdomain inference are not public authorities.
+Route::middleware('throttle:60,1')
+    ->prefix('public/legal-content')
+    ->name('api.public.legal-content.')
+    ->group(static function (): void {
+        $controller = \MaaleArna\Arna\Core\Domains\LegalContent\Http\Controllers\LegalContentPublicController::class;
+        Route::get('/', [$controller, 'index'])->name('index');
+        Route::get('/{slug}', [$controller, 'show'])->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*')->name('show');
+    });
+
 Route::fallback(static function (): never {
     throw new NotFoundHttpException('The requested endpoint does not exist.');
 })->name('api.fallback');
