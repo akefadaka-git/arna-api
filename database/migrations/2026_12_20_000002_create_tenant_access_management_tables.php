@@ -85,7 +85,7 @@ return new class extends Migration
             $table->timestamp('revoked_at')->nullable();
             $table->timestamps();
             $table->index(['tenant_id', 'subject_type', 'subject_id', 'status'], 'scoped_permissions_subject_idx');
-            $table->index(['tenant_id', 'permission_id', 'status']);
+            $table->index(['tenant_id', 'permission_id', 'status'], 'scoped_perm_tenant_perm_status_idx');
         });
 
         Schema::create('tenant_policy_assignments', function (Blueprint $table): void {
