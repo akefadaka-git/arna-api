@@ -23,7 +23,7 @@ final class CommunicationRoleGrantTest extends TestCase
 
     public function test_messaging_capabilities_are_registered_as_tenant_scoped_permissions(): void
     {
-        $permissions = collect(PermissionCatalogue::ROWS)->keyBy('slug');
+        $permissions = array_column(PermissionCatalogue::ROWS, null, 'slug');
 
         foreach (['communications.conversation.create', 'communications.message.send', 'communications.group.manage'] as $slug) {
             self::assertArrayHasKey($slug, $permissions);
