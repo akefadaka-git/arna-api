@@ -22,8 +22,7 @@ use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
  *          `updateOrCreate` writing the `governance` row. Domain is
  *          path-based (`app.maalearna.com.et/governance`); icon is
  *          `landmark`, verified against BaseIcon.vue's frozen
- *          registry; `is_frontend_ready` is `false` until the
- *          Governance UI deploys.
+ *          registry; all registered platform applications are enabled.
  *
  * =============================================================================
  * What this seeder writes
