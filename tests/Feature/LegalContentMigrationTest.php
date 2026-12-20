@@ -56,6 +56,7 @@ final class LegalContentMigrationTest extends TestCase
     public function test_draft_and_review_routes_are_registered_but_corporate_approval_and_publication_are_not(): void
     {
         self::assertTrue(Route::has('api.admin.legal-content.store'));
+        self::assertTrue(Route::has('api.admin.legal-content.metadata.update'));
         self::assertTrue(Route::has('api.admin.legal-content.versions.store'));
         self::assertTrue(Route::has('api.admin.legal-content.submit'));
         self::assertTrue(Route::has('api.admin.legal-content.reviews.store'));
