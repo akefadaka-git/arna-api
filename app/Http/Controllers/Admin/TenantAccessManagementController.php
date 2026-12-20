@@ -2,21 +2,21 @@
 
 declare(strict_types=1);
 
-namespace App\\Http\\Controllers\\Admin;
+namespace App\Http\Controllers\Admin;
 
-use App\\Http\\Controllers\\Controller;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Validation\\ValidationException;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Role;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantGroup;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantContextService;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use Symfony\\Component\\HttpKernel\\Exception\\AccessDeniedHttpException;
-use Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 final class TenantAccessManagementController extends Controller
 {
@@ -181,9 +181,9 @@ final class TenantAccessManagementController extends Controller
             ->withCount(['permissions as permissions_count' => fn ($q) => $q->where('permissions.is_active', true)->whereNull('permissions.deleted_at')]);
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
-                $q->where('name_en', 'like', '%'.addcslashes($search, '%_\\\\').'%')
-                    ->orWhere('name_am', 'like', '%'.addcslashes($search, '%_\\\\').'%')
-                    ->orWhere('slug', 'like', '%'.addcslashes($search, '%_\\\\').'%');
+                $q->where('name_en', 'like', '%'.addcslashes($search, '%_\\').'%')
+                    ->orWhere('name_am', 'like', '%'.addcslashes($search, '%_\\').'%')
+                    ->orWhere('slug', 'like', '%'.addcslashes($search, '%_\\').'%');
             });
         }
         return $this->ok($query->orderBy('name_en')->paginate(25));
@@ -207,7 +207,7 @@ final class TenantAccessManagementController extends Controller
         $search = trim((string) $request->query('search', ''));
         $query = Permission::query()->where('tenant_id', $this->tenantId())->where('scope', 'tenant')->where('is_active', true);
         if ($search !== '') {
-            $term = addcslashes($search, '%_\\\\');
+            $term = addcslashes($search, '%_\\');
             $query->where(fn ($q) => $q->where('name_en','like',"%{$term}%")->orWhere('name_am','like',"%{$term}%")->orWhere('slug','like',"%{$term}%"));
         }
         return $this->ok($query->orderBy('name_en')->paginate(25));
@@ -221,7 +221,7 @@ final class TenantAccessManagementController extends Controller
             ->whereHas('tenants', fn ($q) => $q->where('tenants.id', $tenantId)->wherePivot('status', 'active'));
         $search = trim((string) $request->query('search', ''));
         if ($search !== '') {
-            $term = addcslashes($search, '%_\\\\');
+            $term = addcslashes($search, '%_\\');
             $fields = ['first_name_am','father_name_am','grandfather_name_am','first_name_en','father_name_en','grandfather_name_en','email'];
             $query->where(fn ($q) => collect($fields)->each(fn ($field) => $q->orWhere($field, 'like', "%{$term}%")));
         }
