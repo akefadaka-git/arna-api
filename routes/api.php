@@ -1192,6 +1192,8 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::post('/{document}/versions', [$controller, 'version'])->whereNumber('document')->middleware('auth.permission:legal.content.update')->name('versions.store');
         Route::post('/{document}/submit', [$controller, 'submit'])->whereNumber('document')->middleware('auth.permission:legal.content.submit')->name('submit');
         Route::post('/{document}/reviews', [$controller, 'review'])->whereNumber('document')->middleware('auth.permission:legal.content.review')->name('reviews.store');
+        Route::post('/{document}/return', [$controller, 'returnForRevision'])->whereNumber('document')->middleware('auth.permission:legal.content.review')->name('return');
+        Route::post('/{document}/reject', [$controller, 'reject'])->whereNumber('document')->middleware('auth.permission:legal.content.review')->name('reject');
         Route::post('/{document}/evidence-links', [$controller, 'evidence'])->whereNumber('document')->middleware('auth.permission:legal.content.evidence.link')->name('evidence-links.store');
         Route::get('/{document}/events', [$controller, 'events'])->whereNumber('document')->middleware('auth.permission:legal.content.events.view')->name('events.index');
     });
