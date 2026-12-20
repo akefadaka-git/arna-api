@@ -44,6 +44,8 @@ final class TenantAccessManagementService
     {
         return !$role->permissions()->where(function ($q): void {
             $q->where('permissions.is_active', false)
+                ->orWhere('permissions.scope', '<>', 'tenant')
+                ->orWhereNull('permissions.tenant_id')
                 ->orWhere('permissions.tenant_id', '<>', $this->tenantId());
         })->exists();
     }
@@ -172,17 +174,22 @@ final class TenantAccessManagementService
         return (array) DB::table('scoped_permission_assignments')->where($key)->first();
     }
 
-    public function assignPolicy(string $type, int $targetId, int $actorId, ?string $reason): array
+    public function assignPolicy(string $type, int $targetId, int $actorId, array $data): array
     {
         $target = $type === 'role' ? $this->role($targetId) : $this->permission($targetId);
         if ($type === 'role') abort_unless($this->validRole($target), 422, 'Roles containing inactive or foreign permissions cannot be assigned.');
-        $key = ['tenant_id' => $this->tenantId(), 'assignment_type' => $type,
+        $tenantId = $this->tenantId();
+        $key = ['tenant_id' => $tenantId, 'assignment_type' => $type, 'target_id' => $targetId,
             'role_id' => $type === 'role' ? $targetId : null, 'permission_id' => $type === 'permission' ? $targetId : null];
-        $existing = DB::table('tenant_policy_assignments')->where($key)->first();
-        $values = ['status' => 'active', 'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null, 'reason' => $reason, 'updated_at' => now()];
+        $existing = DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)
+            ->where('assignment_type', $type)->where('target_id', $targetId)->first();
+        $values = ['status' => 'active', 'starts_at' => $data['starts_at'] ?? null, 'ends_at' => $data['ends_at'] ?? null,
+            'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null,
+            'reason' => $data['reason'] ?? null, 'updated_at' => now()];
         if ($existing) DB::table('tenant_policy_assignments')->where('id', $existing->id)->update($values);
         else DB::table('tenant_policy_assignments')->insert($key + $values + ['created_at' => now()]);
-        return (array) DB::table('tenant_policy_assignments')->where($key)->first();
+        return (array) DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)
+            ->where('assignment_type', $type)->where('target_id', $targetId)->first();
     }
 
     private function like(string $column, string $term, $query): void
@@ -239,7 +246,7 @@ final class TenantAccessManagementService
         $groups = DB::table('tenant_group_memberships as gm')->join('tenant_groups as g', 'g.id', '=', 'gm.group_id')
             ->join('tenant_memberships as tm', fn ($join) => $join->on('tm.tenant_id', '=', 'gm.tenant_id')->on('tm.user_id', '=', 'gm.user_id'))
             ->join('users as group_user', 'group_user.id', '=', 'gm.user_id')
-            ->where('gm.tenant_id', $tenantId)->where('gm.user_id', $user->id)->where('gm.status', 'active')
+            ->whereColumn('g.tenant_id', 'gm.tenant_id')->where('gm.tenant_id', $tenantId)->where('gm.user_id', $user->id)->where('gm.status', 'active')
             ->where('tm.status', 'active')->where('group_user.is_active', true)->where('g.is_active', true)->get(['g.id','g.slug']);
         $direct = $this->effectiveQuery(DB::table('tenant_user_role_assignments')->where('tenant_id', $tenantId)->where('user_id', $user->id))->get();
         foreach ($direct as $row) $roles[] = ['source_type' => 'user', 'role_id' => $row->role_id];
@@ -255,9 +262,9 @@ final class TenantAccessManagementService
         $roleIds = collect($roles)->pluck('role_id')->unique()->all();
         if ($roleIds) foreach (DB::table('role_has_permissions as rp')->join('permissions as p', 'p.id', '=', 'rp.permission_id')->whereIn('rp.role_id', $roleIds)->where('p.tenant_id', $tenantId)->where('p.is_active', true)->get(['rp.role_id','rp.permission_id']) as $row) $permissions[] = ['source_type' => 'role', 'role_id' => $row->role_id, 'permission_id' => $row->permission_id];
         foreach (DB::table('user_has_permissions as up')->join('permissions as p', 'p.id', '=', 'up.permission_id')->where('up.user_id', $user->id)->where('p.tenant_id', $tenantId)->where('p.is_active', true)->get(['up.permission_id']) as $row) $permissions[] = ['source_type' => 'legacy_user', 'permission_id' => $row->permission_id];
-        $valid = Permission::query()->where('tenant_id', $tenantId)->where('is_active', true)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $valid = Permission::query()->where('scope', 'tenant')->where('tenant_id', $tenantId)->where('is_active', true)->pluck('id')->map(fn ($id) => (int) $id)->all();
         $permissions = array_values(array_filter($permissions, fn ($p) => in_array((int) $p['permission_id'], $valid, true)));
-        $roles = array_values(array_filter($roles, fn ($r) => Role::query()->where('id', $r['role_id'])->where('tenant_id', $tenantId)->where('is_active', true)->exists()));
+        $roles = array_values(array_filter($roles, fn ($r) => Role::query()->where('id', $r['role_id'])->where('scope', 'tenant')->where('tenant_id', $tenantId)->where('is_active', true)->exists()));
         return ['user' => $user, 'groups' => $groups, 'roles' => $roles, 'permissions' => $permissions];
     }
 }

@@ -92,14 +92,14 @@ final class TenantAccessManagementController extends Controller
 
     public function policyRole(Request $request): JsonResponse
     {
-        $data = $request->validate(['role_id' => ['required','integer','min:1'], 'reason' => ['nullable','string','max:2000']]);
-        return $this->ok($this->service->assignPolicy('role', (int) $data['role_id'], (int) $request->user()->id, $data['reason'] ?? null), 201);
+        $data = $request->validate(['role_id' => ['required','integer','min:1'], 'reason' => ['nullable','string','max:2000'], 'starts_at' => ['nullable','date'], 'ends_at' => ['nullable','date','after_or_equal:starts_at']]);
+        return $this->ok($this->service->assignPolicy('role', (int) $data['role_id'], (int) $request->user()->id, $data), 201);
     }
 
     public function policyPermission(Request $request): JsonResponse
     {
-        $data = $request->validate(['permission_id' => ['required','integer','min:1'], 'reason' => ['nullable','string','max:2000']]);
-        return $this->ok($this->service->assignPolicy('permission', (int) $data['permission_id'], (int) $request->user()->id, $data['reason'] ?? null), 201);
+        $data = $request->validate(['permission_id' => ['required','integer','min:1'], 'reason' => ['nullable','string','max:2000'], 'starts_at' => ['nullable','date'], 'ends_at' => ['nullable','date','after_or_equal:starts_at']]);
+        return $this->ok($this->service->assignPolicy('permission', (int) $data['permission_id'], (int) $request->user()->id, $data), 201);
     }
 
     public function roles(Request $request): JsonResponse

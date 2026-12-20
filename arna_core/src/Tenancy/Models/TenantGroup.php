@@ -58,6 +58,7 @@ final class TenantGroup extends Model
             'group_id',
             'user_id'
         )->withPivot(['tenant_id', 'status', 'joined_at'])
+            ->wherePivot('tenant_id', '=', $this->tenant_id)
             ->wherePivot('status', '=', 'active')
             ->where('users.is_active', true)
             ->whereHas('activeTenants', fn ($query) => $query->where('tenants.id', $this->tenant_id));

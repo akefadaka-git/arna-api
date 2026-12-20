@@ -99,6 +99,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnUpdate()->cascadeOnDelete();
             $table->string('assignment_type', 16);
+            $table->unsignedBigInteger('target_id');
             $table->foreignId('role_id')->nullable()->constrained('roles')->cascadeOnUpdate()->cascadeOnDelete();
             $table->foreignId('permission_id')->nullable()->constrained('permissions')->cascadeOnUpdate()->cascadeOnDelete();
             $table->string('status', 16)->default('active');
@@ -109,7 +110,7 @@ return new class extends Migration
             $table->timestamp('revoked_at')->nullable();
             $table->text('reason')->nullable();
             $table->timestamps();
-            $table->unique(['tenant_id', 'assignment_type', 'role_id', 'permission_id'], 'tenant_policy_assignment_unique');
+            $table->unique(['tenant_id', 'assignment_type', 'target_id'], 'tenant_policy_assignment_unique');
             $table->index(['tenant_id', 'status', 'starts_at', 'ends_at']);
         });
     }
