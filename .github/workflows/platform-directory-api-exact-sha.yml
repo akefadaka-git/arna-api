@@ -2,7 +2,7 @@ name: Platform directory API exact-SHA verification
 
 on:
   push:
-    branches: [feat/admin-identity-rbac-tenant-read-20261219]
+    branches: [feat/admin-identity-rbac-tenant-read-20261219, "integration/**"]
     paths:
       - app/Http/Controllers/Admin/PlatformDirectoryController.php
       - routes/api.php
@@ -47,6 +47,7 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
+          --log-bin-trust-function-creators=1
     env:
       APP_ENV: testing
       APP_DEBUG: "false"
