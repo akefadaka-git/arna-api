@@ -54,7 +54,7 @@ final class LegalContentController extends Controller
     public function version(Request $request, int $document): JsonResponse
     {
         $data=$request->validate([
-            'locales'=>['required','array'],
+            'locales'=>['required','array:am,en'],
             'locales.am'=>['required','array'],'locales.am.title'=>['required','string','max:255'],'locales.am.body'=>['required','string'],
             'locales.en'=>['required','array'],'locales.en.title'=>['required','string','max:255'],'locales.en.body'=>['required','string'],
             'locales.am.summary'=>['nullable','string'],'locales.en.summary'=>['nullable','string'],
