@@ -25,11 +25,11 @@ Current exact candidate pair for Form 03 verification:
 - The earlier fixture defect was repaired without changing production authorization: the evidence-owning manager is authenticated before the fixture attaches the manager-owned evidence. All three fresh validations above now pass. Form 03 remains subject to the separate legal-validation and bilingual field-label/manual-digital parity gates below; passing CI alone does not authorize acceptance.
 ## Form 03 acceptance gaps and legal boundary
 
-- The API's eligibility-decision operation must receive focused exact-SHA HTTP/persistence, tenant/authorization, evidence-ownership, recusal/separation-of-duties, version-conflict, and immutable-final-decision tests.
-- The App requires real Chromium coverage of route authorization, candidate loading, recusal blocking, decision submission/read-back, and print output (including print-only content and exclusion of controls/navigation). A static source contract is not a browser gate.
-- Verify API persistence/read-back and App/API compatibility on the exact pair above. If any source change is needed, establish a new paired candidate and rerun only the affected focused gates plus exact-pair integration.
+- **Passed on the current exact pair:** API HTTP authorization and persistence, tenant/security and evidence-ownership regressions, recusal/separation-of-duties, version-conflict and immutable-decision coverage; clean MySQL migration and idempotence.
+- **Passed on the current exact pair:** App contract checks and real Chromium decision, recusal, permission-gate and print acceptance; exact App/API SHA compatibility and frontend typecheck/build/browser/accessibility gates.
+- **Remaining A5 acceptance work:** independently reconcile the complete Amharic and English field-label sequence and meaning against the manual/print form and digital UI. Confirm both language outputs preserve identical field order and semantics; record file-level evidence. Do not infer legal criteria from placeholders.
 - `docs/governance/forms/BOARD-FORM-03.md` remains **draft pending legal validation**. Do not invent eligibility criteria, treat placeholder fields as legal rules, or represent the form as legally approved. Decisions must cite the applicable verified law/bylaw/organizational authority supplied through the proper governance process.
-- Form 03 is not accepted until API, persistence, browser, print, and exact-pair evidence all pass. Form 04 must not start before then.
+- Form 03 remains not accepted until bilingual/manual-digital parity and legal validation are resolved and documented, in addition to the passed CI gates. Form 04 must not start before then.
 
 ## Release boundary
 
