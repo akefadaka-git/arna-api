@@ -127,6 +127,7 @@ final class PermissionCatalogue
         ['slug' => 'legal.content.view', 'name_am' => 'የሕጋዊ ይዘት ማየት', 'name_en' => 'View Legal Content', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'legal.content.create', 'name_am' => 'የሕጋዊ ይዘት ረቂቅ መፍጠር', 'name_en' => 'Create Legal Content Drafts', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'legal.content.update', 'name_am' => 'የሕጋዊ ይዘት ረቂቅ ማዘመን', 'name_en' => 'Update Legal Content Drafts', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'legal.content.version', 'name_am' => 'የሕጋዊ ይዘት አዲስ ስሪት መፍጠር', 'name_en' => 'Create Legal Content Versions', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'legal.content.submit', 'name_am' => 'ሕጋዊ ይዘትን ለግምገማ ማስገባት', 'name_en' => 'Submit Legal Content for Review', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'legal.content.review', 'name_am' => 'ሕጋዊ ይዘትን መገምገም', 'name_en' => 'Review Legal Content', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'legal.content.evidence.link', 'name_am' => 'የሕጋዊ ማስረጃ ግንኙነት ማስተዳደር', 'name_en' => 'Link Legal Evidence', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
