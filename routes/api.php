@@ -1206,7 +1206,7 @@ Route::middleware('throttle:60,1')
     ->prefix('public/legal-content')
     ->name('api.public.legal-content.')
     ->group(static function (): void {
-        $controller = \\MaaleArna\\Arna\\Core\\Domains\\LegalContent\\Http\\Controllers\\LegalContentPublicController::class;
+        $controller = \MaaleArna\Arna\Core\Domains\LegalContent\Http\Controllers\LegalContentPublicController::class;
         Route::get('/', [$controller, 'index'])->name('index');
         Route::get('/{slug}', [$controller, 'show'])->where('slug', '[a-z0-9]+(?:-[a-z0-9]+)*')->name('show');
     });
