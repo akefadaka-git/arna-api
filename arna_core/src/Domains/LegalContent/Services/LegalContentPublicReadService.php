@@ -210,6 +210,31 @@ final class LegalContentPublicReadService
             ->whereNotNull('pe.evidence_sha256')
             ->whereColumn('pe.evidence_sha256', 'p.manifest_sha256')
             ->where('l.format_version', 'legal-sections-v1')
+            ->whereExists(function ($query): void {
+                $query->selectRaw('1')->from('legal_content_reviews as review_am')
+                    ->whereColumn('review_am.tenant_id', 'v.tenant_id')
+                    ->whereColumn('review_am.version_set_id', 'v.id')
+                    ->where('review_am.locale', 'am')
+                    ->where('review_am.review_dimension', 'legal')
+                    ->where('review_am.disposition', 'pass')
+                    ->whereColumn('review_am.locale_content_sha256', 'legal_content_locale_versions.content_sha256')
+                    ->whereColumn('review_am.manifest_sha256', 'v.manifest_sha256');
+            })
+            ->whereExists(function ($query): void {
+                $query->selectRaw('1')->from('legal_content_reviews as review_en')
+                    ->whereColumn('review_en.tenant_id', 'v.tenant_id')
+                    ->whereColumn('review_en.version_set_id', 'v.id')
+                    ->where('review_en.locale', 'en')
+                    ->where('review_en.review_dimension', 'legal')
+                    ->where('review_en.disposition', 'pass')
+                    ->whereColumn('review_en.manifest_sha256', 'v.manifest_sha256');
+            })
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw('1')->from('legal_content_reviews as unresolved_issue')
+                    ->whereColumn('unresolved_issue.tenant_id', 'v.tenant_id')
+                    ->whereColumn('unresolved_issue.version_set_id', 'v.id')
+                    ->where('unresolved_issue.disposition', 'issue');
+            })
             ->select([
                 'd.slug', 'l.tenant_id', 'l.version_set_id', 'l.locale', 'l.title', 'l.summary', 'l.body', 'l.format_version',
                 'l.content_sha256', 'v.manifest_sha256', 'v.revision',
