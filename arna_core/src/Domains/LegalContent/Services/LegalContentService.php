@@ -67,9 +67,9 @@ final class LegalContentService
         $canonical = ['canonicalization' => 'arna-legal-json-v1', 'locales' => []];
         foreach (['am','en'] as $locale) {
             $canonical['locales'][$locale] = [
-                'title' => trim((string)$locales[$locale]['title']),
-                'summary' => isset($locales[$locale]['summary']) ? trim((string)$locales[$locale]['summary']) : null,
-                'body' => (string)$locales[$locale]['body'],
+                'title' => $this->normalizeText(trim((string)$locales[$locale]['title'])),
+                'summary' => isset($locales[$locale]['summary']) ? $this->normalizeText(trim((string)$locales[$locale]['summary'])) : null,
+                'body' => $this->normalizeText(str_replace([\"\\r\\n\", \\"\\r\\"], \\"\\n\\", (string)$locales[$locale]['body'])),
                 'format_version' => (string)($locales[$locale]['format_version'] ?? 'plain-v1'),
             ];
         }
@@ -99,6 +99,7 @@ final class LegalContentService
             DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->update([
                 'draft_version_set_id'=>$versionId,'lifecycle_state'=>'draft','updated_at'=>now(),
             ]);
+            DB::table('legal_content_documents')->where('tenant_id',$tenantId)->where('id',$documentId)->update(['updated_at'=>now()]);
             $this->event($tenantId,$documentId,$versionId,'version_created',$head->lifecycle_state,'draft',$actor,['revision'=>$revision,'manifest_sha256'=>$manifestHash]);
             return DB::table('legal_content_version_sets')->where('tenant_id',$tenantId)->where('id',$versionId)->first();
         }, 3);
@@ -136,7 +137,7 @@ final class LegalContentService
                 'reasoned_finding'=>trim($data['reasoned_finding']),'issue_severity'=>$data['issue_severity']??null,
                 'locale_content_sha256'=>$snapshot->content_sha256,'manifest_sha256'=>$version->manifest_sha256,'reviewed_at'=>now(),
             ]);
-            $this->event($tenantId,$documentId,$version->id,'review_recorded','submitted','submitted',$actor,['review_id'=>$id,'locale'=>$locale,'disposition'=>$data['disposition']]);
+            $this->event($tenantId,$documentId,$version->id,'review_recorded','submitted','submitted',$actor,['review_id'=>$id,'locale'=>$locale,'disposition'=>$data['disposition']],trim($data['reasoned_finding']));
             return DB::table('legal_content_reviews')->where('id',$id)->first();
         },3);
     }
@@ -193,7 +194,7 @@ final class LegalContentService
             $version=DB::table('legal_content_version_sets')->where('tenant_id',$tenantId)->where('id',$head->draft_version_set_id)->first();
             if (!$version || (int)$version->created_by_user_id===(int)$actor->getKey()) throw new ConflictHttpException('The author cannot decide the review of their own version.');
             DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->update(['lifecycle_state'=>$state,'updated_at'=>now()]);
-            $this->event($tenantId,$documentId,$head->draft_version_set_id,$eventType,'submitted',$state,$actor,['reason'=>$reason]);
+            $this->event($tenantId,$documentId,$head->draft_version_set_id,$eventType,'submitted',$state,$actor,[],$reason);
             return DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->first();
         },3);
     }
@@ -203,14 +204,27 @@ final class LegalContentService
         return DB::table('legal_content_events')->where('tenant_id',$tenantId)->where('document_id',$documentId)->orderBy('sequence')->get()->toArray();
     }
 
-    private function event(int $tenantId,int $documentId,?int $versionId,string $type,?string $from,?string $to,?User $actor,array $metadata=[]): void
+
+    private function normalizeText(string $value): string
+    {
+        if (!class_exists(\\Normalizer::class)) {
+            throw new \\RuntimeException('Legal Content hashing requires the PHP intl Normalizer extension.');
+        }
+        $normalized = \\Normalizer::normalize($value, \\Normalizer::FORM_C);
+        if ($normalized === false) {
+            throw new \\RuntimeException('Legal Content text could not be normalized for deterministic hashing.');
+        }
+        return $normalized;
+    }
+
+    private function event(int $tenantId,int $documentId,?int $versionId,string $type,?string $from,?string $to,?User $actor,array $metadata=[],?string $reason=null): void
     {
         $head=DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->lockForUpdate()->first();
         $sequence=(int)$head->last_event_sequence+1;
         DB::table('legal_content_events')->insert([
             'tenant_id'=>$tenantId,'document_id'=>$documentId,'version_set_id'=>$versionId,'sequence'=>$sequence,
             'event_type'=>$type,'from_state'=>$from,'to_state'=>$to,'actor_user_id'=>$actor?->getKey(),
-            'actor_type'=>$actor?'user':'system','reason'=>null,'metadata'=>json_encode($metadata,JSON_THROW_ON_ERROR),
+            'actor_type'=>$actor?'user':'system','reason'=>$reason,'metadata'=>json_encode($metadata,JSON_THROW_ON_ERROR),
             'request_id'=>request()?->attributes->get('request_id'),'occurred_at'=>now(),
         ]);
         DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->update([
