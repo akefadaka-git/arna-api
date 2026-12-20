@@ -82,6 +82,8 @@ use App\Http\Controllers\Auth\AccountPasswordController;
 use App\Http\Controllers\Account\AccountProfileController;
 use App\Http\Controllers\Account\AccountPreferencesController;
 use App\Http\Middleware\RequirePasswordChange;
+use App\Http\Middleware\TenantAccessActiveAccount;
+use App\Http\Controllers\Admin\TenantAccessManagementController;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\FileController;
@@ -1181,11 +1183,11 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
 
 // Tenant-scoped Administration access management. Authority is resolved from
 // TenantContextService; request payload tenant/actor fields are never trusted.
-Route::middleware(['auth:sanctum', RequirePasswordChange::class, \App\Http\Middleware\TenantAccessActiveAccount::class, 'tenant.membership', 'auth.permission:app.admin.access'])
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, TenantAccessActiveAccount::class, 'tenant.membership', 'auth.permission:app.admin.access'])
     ->prefix('admin/tenant-access')
     ->name('api.admin.tenant-access.')
     ->group(static function (): void {
-        $controller = \App\Http\Controllers\Admin\TenantAccessManagementController::class;
+        $controller = TenantAccessManagementController::class;
         Route::get('/groups', [$controller, 'groups'])->middleware('auth.permission:platform.access.assignments.read')->name('groups.index');
         Route::post('/groups', [$controller, 'storeGroup'])->middleware('auth.permission:platform.access.assignments.manage')->name('groups.store');
         Route::get('/groups/{group}', [$controller, 'showGroup'])->whereNumber('group')->middleware('auth.permission:platform.access.assignments.read')->name('groups.show');
