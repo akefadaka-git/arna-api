@@ -9,7 +9,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use MaaleArna\Arna\Core\Auth\Models\User;\nuse MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
 
 final class LegalContentService
 {
