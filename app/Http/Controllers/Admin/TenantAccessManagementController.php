@@ -182,7 +182,9 @@ final class TenantAccessManagementController extends Controller
         $this->authorize();
         $search = trim((string) $request->query('search', ''));
         $query = Role::query()->where('tenant_id', $this->tenantId())->where('scope', 'tenant')->where('is_active', true)
-            ->withCount(['permissions as permissions_count' => fn ($q) => $q->where('permissions.is_active', true)->whereNull('permissions.deleted_at')]);
+            ->withCount(['permissions as permissions_count' => fn ($q) => $q->where('permissions.is_active', true)
+                ->whereNull('permissions.deleted_at')->where('permissions.scope', 'tenant')
+                ->where('permissions.tenant_id', $this->tenantId())]);
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->where('name_en', 'like', '%'.addcslashes($search, '%_\\').'%')
@@ -309,6 +311,40 @@ final class TenantAccessManagementController extends Controller
         $this->authorize(true);
         $reason = $request->validate(['reason'=>['nullable','string','max:2000']])['reason'] ?? null;
         $count = DB::table('tenant_group_role_assignments')->where('tenant_id',$this->tenantId())->where('id',$assignment)->where('status','active')
+            ->update(['status'=>'revoked','revoked_at'=>now(),'reason'=>$reason,'updated_at'=>now()]);
+        if (!$count) throw new NotFoundHttpException();
+        return $this->ok(['revoked'=>true]);
+    }
+
+
+    public function revokeUserRole(Request $request, int $assignment): JsonResponse
+    {
+        $this->authorize(true);
+        $reason = $request->validate(['reason' => ['nullable','string','max:2000']])['reason'] ?? null;
+        $count = DB::table('tenant_user_role_assignments')->where('tenant_id',$this->tenantId())
+            ->where('id',$assignment)->where('status','active')
+            ->update(['status'=>'revoked','revoked_at'=>now(),'reason'=>$reason,'updated_at'=>now()]);
+        if (!$count) throw new NotFoundHttpException();
+        return $this->ok(['revoked'=>true]);
+    }
+
+    public function revokeScopedPermission(Request $request, int $assignment): JsonResponse
+    {
+        $this->authorize(true);
+        $reason = $request->validate(['reason' => ['nullable','string','max:2000']])['reason'] ?? null;
+        $count = DB::table('scoped_permission_assignments')->where('tenant_id',$this->tenantId())
+            ->where('id',$assignment)->where('status','active')
+            ->update(['status'=>'revoked','revoked_at'=>now(),'reason'=>$reason,'updated_at'=>now()]);
+        if (!$count) throw new NotFoundHttpException();
+        return $this->ok(['revoked'=>true]);
+    }
+
+    public function revokePolicy(Request $request, int $assignment): JsonResponse
+    {
+        $this->authorize(true);
+        $reason = $request->validate(['reason' => ['nullable','string','max:2000']])['reason'] ?? null;
+        $count = DB::table('tenant_policy_assignments')->where('tenant_id',$this->tenantId())
+            ->where('id',$assignment)->where('status','active')
             ->update(['status'=>'revoked','revoked_at'=>now(),'reason'=>$reason,'updated_at'=>now()]);
         if (!$count) throw new NotFoundHttpException();
         return $this->ok(['revoked'=>true]);
