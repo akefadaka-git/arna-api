@@ -189,6 +189,7 @@ final class CommunicationConversationController
         $tenantId = $this->tenantId();
         $user = $this->user($request);
         $conversation = $this->conversationFor($id, $tenantId, $user);
+        if ($conversation->kind !== 'group') abort(409, 'Participants can only be added to group conversations.');
         if ((int) $conversation->created_by !== (int) $user->getKey()) abort(403);
         $data = $request->validate([
             'participant_ids' => ['required', 'array', 'min:1', 'max:100'],
