@@ -53,27 +53,8 @@ final class LegalContentService
 
     public function addVersion(User $actor, int $tenantId, int $documentId, array $data): object
     {
-        $locales = $data['locales'] ?? null;
-        if (!is_array($locales) || array_keys($locales) === []) {
-            throw ValidationException::withMessages(['locales' => ['Amharic and English snapshots are required.']]);
-        }
-        foreach (['am','en'] as $locale) {
-            if (!isset($locales[$locale]) || !is_array($locales[$locale])
-                || trim((string)($locales[$locale]['title'] ?? '')) === ''
-                || trim((string)($locales[$locale]['body'] ?? '')) === '') {
-                throw ValidationException::withMessages(['locales' => ['Both Amharic (am) and English (en) title/body snapshots are required.']]);
-            }
-        }
-        $canonical = ['canonicalization' => 'arna-legal-json-v1', 'locales' => []];
-        foreach (['am','en'] as $locale) {
-            $canonical['locales'][$locale] = [
-                'title' => $this->canonicalText(trim((string)$locales[$locale]['title'])),
-                'summary' => isset($locales[$locale]['summary']) ? $this->canonicalText(trim((string)$locales[$locale]['summary'])) : null,
-                'body' => $this->canonicalText(str_replace(["\r\n", "\r"], "\n", (string)$locales[$locale]['body'])),
-                'format_version' => (string)($locales[$locale]['format_version'] ?? 'plain-v1'),
-            ];
-        }
-        $manifestHash = hash('sha256', json_encode($canonical, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $canonical = LegalContentCanonicalizer::canonicalize($data['locales'] ?? []);
+        $manifestHash = $canonical['manifest_sha256'];
 
         return DB::transaction(function () use ($actor,$tenantId,$documentId,$canonical,$manifestHash,$data): object {
             $head = DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->lockForUpdate()->first();
@@ -88,7 +69,7 @@ final class LegalContentService
                 'created_by_user_id'=>$actor->getKey(),'created_at'=>now(),
             ]);
             foreach ($canonical['locales'] as $locale=>$snapshot) {
-                $contentHash = hash('sha256', json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+                $contentHash = $canonical['content_sha256'][$locale];
                 DB::table('legal_content_locale_versions')->insert([
                     'uuid'=>(string)Str::uuid(),'tenant_id'=>$tenantId,'version_set_id'=>$versionId,'locale'=>$locale,
                     'title'=>$snapshot['title'],'summary'=>$snapshot['summary'],'body'=>$snapshot['body'],
@@ -204,16 +185,6 @@ final class LegalContentService
         return DB::table('legal_content_events')->where('tenant_id',$tenantId)->where('document_id',$documentId)->orderBy('sequence')->get()->toArray();
     }
 
-
-    /**
-     * Preserve UTF-8 code-point sequences exactly; normalize only CRLF/CR
-     * line endings before this method is called. This avoids locale- or
-     * extension-dependent Unicode rewriting of legal source text.
-     */
-    private function canonicalText(string $value): string
-    {
-        return $value;
-    }
 
     private function event(int $tenantId,int $documentId,?int $versionId,string $type,?string $from,?string $to,?User $actor,array $metadata=[],?string $reason=null): void
     {
