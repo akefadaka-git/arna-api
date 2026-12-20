@@ -51,6 +51,20 @@ final class LegalContentService
         }, 3);
     }
 
+
+    public function updateMetadata(User $actor, int $tenantId, int $documentId, array $data): object
+    {
+        return DB::transaction(function () use ($actor,$tenantId,$documentId,$data): object {
+            $head=DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->lockForUpdate()->first();
+            if (!$head) throw new NotFoundHttpException('Legal Content document not found.');
+            if (!in_array($head->lifecycle_state,['draft','returned'],true)) throw new ConflictHttpException('Metadata is editable only while the document is draft or returned.');
+            $slug=array_key_exists('slug',$data) && $data['slug']!==null ? trim((string)$data['slug']) : null;
+            DB::table('legal_content_documents')->where('tenant_id',$tenantId)->where('id',$documentId)->update(['slug'=>$slug,'updated_at'=>now()]);
+            $this->event($tenantId,$documentId,$head->draft_version_set_id,'metadata_updated',$head->lifecycle_state,$head->lifecycle_state,$actor,['slug'=>$slug]);
+            return DB::table('legal_content_documents')->where('tenant_id',$tenantId)->where('id',$documentId)->first();
+        },3);
+    }
+
     public function addVersion(User $actor, int $tenantId, int $documentId, array $data): object
     {
         $canonical = LegalContentCanonicalizer::canonicalize($data['locales'] ?? []);
