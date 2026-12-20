@@ -230,8 +230,8 @@ return new class extends Migration
             // the launcher's empty state — an honest "no applications
             // are ready" — rather than a set of broken links.
             $table->boolean('is_frontend_ready')
-                  ->default(false)
-                  ->comment('Whether a deployable frontend exists at the domain');
+                  ->default(true)
+                  ->comment('Whether the application is enabled for launcher access');
 
             // -----------------------------------------------------------------
             // Soft delete and timestamps
