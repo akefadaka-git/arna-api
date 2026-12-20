@@ -220,7 +220,7 @@ final class SeederRegistry
                 ['permissions.slug'], 'Upserts permission definitions only; does not assign election committee authority.', 'medium',
                 'Idempotent slug-based upserts.', 'Explicit approval required before enabling or assigning election committee authority.', $baseline
             ),
-            \Database\Seeders\            \Database\Seeders\DomainCatalogueSeeder::class => self::entry(
+            \Database\Seeders\DomainCatalogueSeeder::class => self::entry(
                 'platform', 'Registers the frozen D01-D30 business-domain catalogue and separate platform capability inventory.',
                 ['business_domains', 'platform_capabilities'], [], 'domain_reference', 'reference_only',
                 ['business_domains.domain_code', 'business_domains.slug', 'platform_capabilities.capability_key'],
@@ -246,7 +246,7 @@ LegalEntityBootstrapSeeder::class => self::entry(
                     'shareholder_legacy_aliases', 'business_domains', 'platform_capabilities',
                 ], [
                     \Database\Seeders\ArnaBaselineSeeder::class,
-                    \\Database\\Seeders\\DomainCatalogueSeeder::class,
+                    \Database\Seeders\DomainCatalogueSeeder::class,
                     \Database\Seeders\LegalEntityBootstrapSeeder::class,
                     \Database\Seeders\AdminUserSeeder::class,
                     \Database\Seeders\ShareholderSeeder::class,
@@ -332,7 +332,7 @@ LegalEntityBootstrapSeeder::class => self::entry(
             \Database\Seeders\            \Database\Seeders\DomainCatalogueSeeder::class => [
                 'database/migrations/2026_12_20_000001_create_platform_domain_foundation_tables.php',
             ],
-LegalEntityBootstrapSeeder::class => [
+            \Database\Seeders\LegalEntityBootstrapSeeder::class => [
                 'arna_core/src/Domains/Finance/Database/Migrations/2026_10_28_000003_create_financial_ledger_foundation.php',
                 'arna_core/src/Domains/Finance/Database/Migrations/2026_11_29_160000_create_finance_entity_profiles.php',
             ],

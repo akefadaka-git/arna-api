@@ -26,7 +26,7 @@ final class SeederRegistryTest extends TestCase
         $this->assertArrayHasKey(DatabaseSeeder::class, $definitions);
         $this->assertArrayHasKey(ArnaBaselineSeeder::class, $definitions);
         $this->assertArrayHasKey(ArnaCoreSeeder::class, $definitions);
-        $this->assertArrayHasKey(\\Database\\Seeders\\DomainCatalogueSeeder::class, $definitions);
+        $this->assertArrayHasKey(\Database\Seeders\DomainCatalogueSeeder::class, $definitions);
         $this->assertArrayHasKey(\Database\Seeders\LegalEntityBootstrapSeeder::class, $definitions);
 
         SeederRegistry::validate();
