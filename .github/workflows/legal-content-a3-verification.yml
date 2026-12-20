@@ -114,4 +114,6 @@ jobs:
         env:
           DB_CONNECTION: sqlite
           DB_DATABASE: ":memory:"
-        run: php artisan test --compact tests/Feature/LegalContentMigrationTest.php --filter=append_only_triggers
+        run: |
+          php artisan migrate --force
+          php artisan test --compact tests/Feature/LegalContentMigrationTest.php --filter=append_only_triggers
