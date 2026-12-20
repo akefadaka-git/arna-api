@@ -55,3 +55,14 @@ The endpoint is read-only, platform-scoped, paginated and non-cacheable. It retu
 
 ## Explicit non-goals
 This foundation does not claim to implement all thirty business workflows. It establishes the authoritative catalogue, database registration, separate platform capability inventory and read-only platform API. Domain business schemas and workflows must be delivered as domain-owned A3 packages, reusing existing Governance, Organization, People, Shareholder, Finance, Loan, Wallet, Documents, Calendar, Task and Public Content implementations without duplication.
+
+
+## Transactional domain-event outbox
+
+The \`domain_event_outbox\` table is the shared durable publication boundary. Domain services append an event in the same database transaction as the owning aggregate mutation. A worker claims due events with a lease token, acknowledges successful delivery, or releases failed delivery for bounded retry. Stale processing leases are reclaimable; a previous worker cannot acknowledge or release an event after another worker has acquired a new lease. Event payloads remain owned and minimized by the emitting domain.
+
+## Tenant-scoped API idempotency
+
+The \`api_idempotency_records\` table scopes a request key by tenant, actor and operation, stores a canonical SHA-256 request hash, and retains the completed HTTP status/body for replay. Reusing a key with a different payload or while the original request is processing returns a conflict. Domain handlers must reserve and complete the idempotency record in the same outer transaction as their business mutation; the service does not infer or bypass tenant authorization.
+
+These are reusable core primitives. Existing domain endpoints still require explicit integration and domain-specific acceptance before being described as idempotent or event-published.

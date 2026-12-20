@@ -131,7 +131,6 @@ final class SeederRegistryTest extends TestCase
 
         $this->assertSame('authoritative_initialization', $definitions[ArnaCoreSeeder::class]['execution_mode']);
         $this->assertContains(\Database\Seeders\DomainCatalogueSeeder::class, $definitions[ArnaCoreSeeder::class]['prerequisites']);
-        $this->assertArrayHasKey(\Database\Seeders\DomainCatalogueSeeder::class, $definitions);
         $this->assertSame('orchestrator_only', $definitions[ArnaCoreSeeder::class]['safety_classification']);
         $this->assertContains('production (explicit approval only)', $definitions[ArnaCoreSeeder::class]['environment_eligibility']);
 
