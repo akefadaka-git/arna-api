@@ -22,7 +22,7 @@ final class FinanceApplicationCatalogue
             'description_en' => 'Financial management and reporting.',
             'domain' => 'finance.maalearna.com.et',
             'is_active' => true,
-            'is_frontend_ready' => false,
+            'is_frontend_ready' => true,
             'icon_key' => 'wallet',
             'category' => 'financial',
             'display_order' => 20,
