@@ -154,6 +154,11 @@ final class LegalContentPublicReadService
                     ->on('g.grantee_person_id', '=', 'b.grantee_person_id')
                     ->on('g.action', '=', 'b.action');
             })
+            ->join('people as approver_person', function ($join): void {
+                $join->on('approver_person.id', '=', 'b.grantee_person_id')
+                    ->on('approver_person.user_id', '=', 'a.actor_user_id');
+            })
+            ->join('people as grantor_person', 'grantor_person.id', '=', 'g.grantor_person_id')
             ->join('documents as source_document', function ($join): void {
                 $join->on('source_document.id', '=', 'b.source_document_id')
                     ->on('source_document.tenant_id', '=', 'b.tenant_id')
@@ -205,6 +210,10 @@ final class LegalContentPublicReadService
             ->whereNull('source_document.voided_at')
             ->whereNull('source_document.revoked_at')
             ->where('be.event_type', 'verified')
+            ->where('approver_person.status', 'active')
+            ->whereNull('approver_person.deleted_at')
+            ->where('grantor_person.status', 'active')
+            ->whereNull('grantor_person.deleted_at')
             ->where('pe.event_type', 'published')
             ->whereNotNull('p.approval_decision_id')
             ->whereNotNull('p.effective_at')
@@ -213,6 +222,9 @@ final class LegalContentPublicReadService
             ->whereColumn('a.actor_user_id', '!=', 'v.created_by_user_id')
             ->whereColumn('p.published_by_user_id', '!=', 'v.created_by_user_id')
             ->whereColumn('p.published_by_user_id', '!=', 'a.actor_user_id')
+            ->whereColumn('a.actor_user_id', '!=', 'be.actor_user_id')
+            ->whereColumn('grantor_person.user_id', '!=', 'a.actor_user_id')
+            ->whereColumn('grantor_person.user_id', '!=', 'be.actor_user_id')
             ->whereNotNull('pe.evidence_sha256')
             ->whereColumn('pe.evidence_sha256', 'p.manifest_sha256')
             ->where('l.format_version', 'legal-sections-v1')
