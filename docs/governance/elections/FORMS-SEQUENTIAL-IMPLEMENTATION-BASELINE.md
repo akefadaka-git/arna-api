@@ -77,14 +77,22 @@ Sequential working branches:
 - App: `feat/governance-forms-sequential-form01`
 
 Current candidate SHAs at this baseline revision:
-- API: `27c3a727c8379f8d5d8b23f4b0677246af951a1a`
-- App: `fc42a2003416c1ed219bfc239b156807564590c9`
+- API: `2d286148625e4836f12dc884273ae25e20ff1366`
+- App: `dccc83816cf6e6e3ef6d96c85437984d5c42a87d`
 
 Observed validation evidence (not final acceptance):
 - API exact-SHA candidate-intake/MySQL workflow #50591751630 completed successfully on the API candidate SHA; its job reports lint, empty-MySQL migrations, candidate intake/eligibility, nomination-race, committee-conflict/tenant-security, lifecycle regressions, migration idempotence, and security advisory gate all passed.
 - API full PHPUnit workflow #50591751650 failed on merge commit `1f9e4aa677bcdcdaac1aef20ccb0ce729eda8d32`: 2,488 tests, 10,667 assertions, 14 failures, 2 errors, 38 skips. The reported failures/errors are in `Tests.Feature.AdminTenantAccessHttpTest`; they are not Form 01 test failures by name. Preserve the JUnit/log evidence and investigate separately; do not weaken assertions or classify this as a Form 01 pass.
 - App frontend verification #50591826075 completed successfully on the App candidate SHA.
 - App/API account-pair workflow #50591826071 completed successfully, but it is an account/notification integration gate, not Form 01 nomination print/persistence acceptance.
+
+Latest candidate revision (20 December 2026):
+- API SHA `2d286148625e4836f12dc884273ae25e20ff1366` adds authenticated HTTP read-back assertions for candidate and nominator form fields, plus HTTP 403 checks preventing an ordinary shareholder from searching/selecting another shareholder as nominator.
+- App SHA `dccc83816cf6e6e3ef6d96c85437984d5c42a87d` adds a real Vue-component Chromium fixture/spec for Amharic blank printing, completed-form print styling, signed-field submission, saved receipt display, and saved receipt printing. It also fixes the saved-receipt print guard.
+- Prior API exact-SHA MySQL verification #50592798031 succeeded on preceding API SHA `b24f75b403a86b321492a43b0a0f66eb7998b251`: 25 candidate intake/eligibility tests (158 assertions), 1 parallel nomination-race test (5 assertions), 5 committee-security tests (21 assertions), and 16 lifecycle tests (106 assertions). Fresh MySQL migration, migration idempotence, and Composer advisory checks passed. Artifact #17353490498, SHA-256 `ce5f8ff2f379bc36e694e34ecbbda05c712b585cd91af4813014d86377b70ae7`.
+- That earlier API evidence is not exact-SHA proof for the new API test additions. The exact-SHA candidate intake run #50594668905 was cancelled after the API branch advanced; AGE candidate intake run #50594668960 is pending on current SHA. A4.1 isolated MySQL run #50594668942 and full PHPUnit #50594668916 are queued on current SHA.
+- App frontend verification #50594676772 is queued on current App SHA. Earlier App verification #50592874594 passed on the preceding App SHA but did not run the newly added Form 01-specific browser suite.
+- The new App browser suite is now a mandatory workflow step; it must pass on exact App SHA before print/browser acceptance is considered verified.
 
 Form 01 remains **not accepted**. Required remaining checks include:
 1. Correct A1 field contract and exact paper/digital parity for nomination **and consent**.
