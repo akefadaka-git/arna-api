@@ -50,6 +50,11 @@ final class TenantAccessManagementService
         })->exists();
     }
 
+    private function databaseDate(?string $value): ?string
+    {
+        return $value === null ? null : Carbon::parse($value)->toDateTimeString();
+    }
+
     private function effectiveQuery($query)
     {
         return $query->where('status', 'active')
@@ -144,7 +149,7 @@ final class TenantAccessManagementService
     private function upsert(string $table, array $key, int $actorId, array $data): array
     {
         $existing = DB::table($table)->where($key)->first();
-        $values = ['status' => 'active', 'starts_at' => $data['starts_at'] ?? null, 'ends_at' => $data['ends_at'] ?? null,
+        $values = ['status' => 'active', 'starts_at' => $this->databaseDate($data['starts_at'] ?? null), 'ends_at' => $this->databaseDate($data['ends_at'] ?? null),
             'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null, 'reason' => $data['reason'] ?? null, 'updated_at' => now()];
         if ($existing) DB::table($table)->where('id', $existing->id)->update($values);
         else {
@@ -166,8 +171,8 @@ final class TenantAccessManagementService
         $permission = $this->permission($permissionId);
         $key = ['tenant_id' => $this->tenantId(), 'subject_type' => $subjectType, 'subject_id' => $subjectId, 'permission_id' => $permission->id];
         $existing = DB::table('scoped_permission_assignments')->where($key)->first();
-        $values = ['scope_type' => $data['scope_type'] ?? 'tenant', 'status' => 'active', 'starts_at' => $data['starts_at'] ?? null,
-            'ends_at' => $data['ends_at'] ?? null, 'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null,
+        $values = ['scope_type' => $data['scope_type'] ?? 'tenant', 'status' => 'active', 'starts_at' => $this->databaseDate($data['starts_at'] ?? null),
+            'ends_at' => $this->databaseDate($data['ends_at'] ?? null), 'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null,
             'reason' => $data['reason'] ?? null, 'updated_at' => now()];
         if ($existing) DB::table('scoped_permission_assignments')->where('id', $existing->id)->update($values);
         else DB::table('scoped_permission_assignments')->insert($key + $values + ['created_at' => now()]);
@@ -183,7 +188,7 @@ final class TenantAccessManagementService
             'role_id' => $type === 'role' ? $targetId : null, 'permission_id' => $type === 'permission' ? $targetId : null];
         $existing = DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)
             ->where('assignment_type', $type)->where('target_id', $targetId)->first();
-        $values = ['status' => 'active', 'starts_at' => $data['starts_at'] ?? null, 'ends_at' => $data['ends_at'] ?? null,
+        $values = ['status' => 'active', 'starts_at' => $this->databaseDate($data['starts_at'] ?? null), 'ends_at' => $this->databaseDate($data['ends_at'] ?? null),
             'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null,
             'reason' => $data['reason'] ?? null, 'updated_at' => now()];
         if ($existing) DB::table('tenant_policy_assignments')->where('id', $existing->id)->update($values);
