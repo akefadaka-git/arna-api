@@ -110,10 +110,8 @@ jobs:
         run: php artisan migrate --force
       - name: Run Legal Content schema and route tests
         run: php artisan test --compact tests/Feature/LegalContentMigrationTest.php --filter='schema_is_registered|routes_are_registered'
-      - name: Run SQLite append-only trigger verification separately
+      - name: Run SQLite append-only trigger verification in the PHPUnit process
         env:
           DB_CONNECTION: sqlite
           DB_DATABASE: ":memory:"
-        run: |
-          php artisan migrate --force
-          php artisan test --compact tests/Feature/LegalContentMigrationTest.php --filter=append_only_triggers
+        run: php artisan test --compact tests/Feature/LegalContentMigrationTest.php --filter=append_only_triggers
