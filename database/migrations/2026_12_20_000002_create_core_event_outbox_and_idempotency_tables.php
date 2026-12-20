@@ -9,6 +9,7 @@ return new class extends Migration {
         Schema::create('domain_event_outbox', function (Blueprint $table): void {
             $table->id();
             $table->uuid('event_uuid')->unique();
+            $table->uuid('claim_token')->nullable()->unique();
             $table->foreignId('tenant_id')->nullable()->constrained('tenants')->restrictOnDelete();
             $table->string('aggregate_type',120);
             $table->string('aggregate_id',100);
@@ -24,6 +25,7 @@ return new class extends Migration {
             $table->text('last_error')->nullable();
             $table->timestamps();
             $table->index(['status','available_at'],'domain_event_outbox_dispatch_idx');
+            $table->index(['status','locked_at'],'domain_event_outbox_lease_idx');
             $table->index(['tenant_id','aggregate_type','aggregate_id'],'domain_event_outbox_aggregate_idx');
             $table->index(['event_type','occurred_at'],'domain_event_outbox_type_time_idx');
         });
@@ -45,7 +47,6 @@ return new class extends Migration {
             $table->index(['state','expires_at'],'api_idempotency_expiry_idx');
         });
     }
-
     public function down(): void
     {
         Schema::dropIfExists('api_idempotency_records');
