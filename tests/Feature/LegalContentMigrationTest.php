@@ -26,6 +26,9 @@ final class LegalContentMigrationTest extends TestCase
             'legal_authority_binding_events',
             'legal_content_approval_decisions',
             'legal_content_publications',
+            'legal_content_publication_events',
+            'legal_content_public_site_bindings',
+            'legal_content_public_site_binding_events',
         ] as $table) {
             self::assertTrue(Schema::hasTable($table), "Missing Legal Content table: {$table}");
             self::assertContains('tenant_id', Schema::getColumnListing($table));
@@ -53,6 +56,9 @@ final class LegalContentMigrationTest extends TestCase
             'legal_authority_binding_events',
             'legal_content_approval_decisions',
             'legal_content_publications',
+            'legal_content_publication_events',
+            'legal_content_public_site_bindings',
+            'legal_content_public_site_binding_events',
         ] as $table) {
             self::assertTrue(DB::table('sqlite_master')->where('type', 'trigger')->where('name', $table.'_no_update')->exists());
             self::assertTrue(DB::table('sqlite_master')->where('type', 'trigger')->where('name', $table.'_no_delete')->exists());
@@ -73,6 +79,8 @@ final class LegalContentMigrationTest extends TestCase
         self::assertTrue(Route::has('api.admin.legal-content.evidence-links.store'));
         self::assertFalse(Route::has('api.admin.legal-content.approve'));
         self::assertFalse(Route::has('api.admin.legal-content.publish'));
+        self::assertTrue(Route::has('api.public.legal-content.index'));
+        self::assertTrue(Route::has('api.public.legal-content.show'));
         $slugs = array_column(\Database\Seeders\Data\PermissionCatalogue::ROWS, 'slug');
         self::assertContains('legal.content.review', $slugs);
         self::assertContains('legal.content.version', $slugs);
