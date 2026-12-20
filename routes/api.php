@@ -1206,6 +1206,9 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::get('/users/{user}/assignments', [$controller, 'assignments'])->whereNumber('user')->name('users.assignments');
         Route::post('/users/{user}/roles', [$controller, 'assignUserRole'])->whereNumber('user')->name('users.roles.store');
         Route::post('/users/{user}/permissions', [$controller, 'assignUserPermission'])->whereNumber('user')->name('users.permissions.store');
+        Route::delete('/user-role-assignments/{assignment}', [$controller, 'revokeUserRole'])->whereNumber('assignment')->name('user-role-assignments.destroy');
+        Route::delete('/scoped-permission-assignments/{assignment}', [$controller, 'revokeScopedPermission'])->whereNumber('assignment')->name('scoped-permission-assignments.destroy');
+        Route::delete('/policy-assignments/{assignment}', [$controller, 'revokePolicy'])->whereNumber('assignment')->name('policy-assignments.destroy');
         Route::post('/policies/roles', [$controller, 'assignPolicyRole'])->name('policies.roles.store');
         Route::post('/policies/permissions', [$controller, 'assignPolicyPermission'])->name('policies.permissions.store');
     });
