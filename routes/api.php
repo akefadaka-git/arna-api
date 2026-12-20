@@ -707,7 +707,9 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 
     // Official announcements remain tenant-scoped. The controller applies
     // distinct manage, approve and publish permissions and prevents self-approval.
-    Route::prefix('/announcements')->name('api.announcements.')->group(static function (): void {
+    Route::prefix('/announcements')->name('api.announcements.')
+        ->middleware('auth.permission:announcement.view')
+        ->group(static function (): void {
         Route::get('/', [CommunicationAnnouncementController::class, 'index'])->name('index');
         Route::post('/', [CommunicationAnnouncementController::class, 'store'])->name('store');
         Route::post('/{id}/submit', [CommunicationAnnouncementController::class, 'submit'])->whereUuid('id')->name('submit');
