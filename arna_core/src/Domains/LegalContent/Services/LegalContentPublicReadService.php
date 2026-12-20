@@ -223,9 +223,38 @@ final class LegalContentPublicReadService
             return null;
         }
 
+        $localeRows = DB::table('legal_content_locale_versions')
+            ->where('tenant_id', (int) $row->tenant_id)
+            ->where('version_set_id', (int) $row->version_set_id)
+            ->orderBy('locale')
+            ->get(['locale', 'title', 'summary', 'body', 'format_version'])
+            ->keyBy('locale');
+
+        if (!$localeRows->has('am') || !$localeRows->has('en') || $localeRows->count() !== 2) {
+            return null;
+        }
+
         try {
+            $canonical = LegalContentCanonicalizer::canonicalize([
+                'am' => [
+                    'title' => $localeRows['am']->title,
+                    'summary' => $localeRows['am']->summary,
+                    'body' => $localeRows['am']->body,
+                    'format_version' => $localeRows['am']->format_version,
+                ],
+                'en' => [
+                    'title' => $localeRows['en']->title,
+                    'summary' => $localeRows['en']->summary,
+                    'body' => $localeRows['en']->body,
+                    'format_version' => $localeRows['en']->format_version,
+                ],
+            ]);
+            if (!hash_equals((string) $row->manifest_sha256, $canonical['manifest_sha256'])
+                || !hash_equals((string) $row->content_sha256, $canonical['content_sha256'][$row->locale])) {
+                return null;
+            }
             $body = json_decode((string) $row->body, true, 32, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
+        } catch (\\Throwable) {
             return null;
         }
 
@@ -271,4 +300,5 @@ final class LegalContentPublicReadService
             'related_slugs' => [],
         ];
     }
+
 }
