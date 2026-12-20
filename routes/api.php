@@ -95,6 +95,7 @@ use App\Http\Controllers\CorporateSiteEntryController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\LocalePreferenceController;
 use App\Http\Controllers\CommunicationAnnouncementController;
+use App\Http\Controllers\CommunicationConversationController;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionOnlineVotingSimulationController;
 use MaaleArna\Arna\Core\Domains\Governance\Services\Simulation\GovernanceElectionOnlineVotingSimulation;
@@ -703,6 +704,20 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
                 ->whereUuid('id')
                 ->name('read');
             Route::post('/read-all', [NotificationController::class, 'markAllRead'])->name('read-all');
+        });
+
+    // Direct and group messaging shares tenant membership and notifications.view.
+    // Every read is additionally restricted to active conversation participants.
+    Route::prefix('/conversations')->name('api.conversations.')
+        ->middleware('auth.permission:notifications.view')
+        ->group(static function (): void {
+            Route::get('/', [CommunicationConversationController::class, 'index'])->name('index');
+            Route::post('/', [CommunicationConversationController::class, 'store'])->middleware('throttle:20,1')->name('store');
+            Route::get('/{id}', [CommunicationConversationController::class, 'show'])->whereUuid('id')->name('show');
+            Route::post('/{id}/messages', [CommunicationConversationController::class, 'send'])->whereUuid('id')->middleware('throttle:60,1')->name('messages.store');
+            Route::post('/{id}/participants', [CommunicationConversationController::class, 'addParticipants'])->whereUuid('id')->name('participants.store');
+            Route::post('/{id}/read', [CommunicationConversationController::class, 'markRead'])->whereUuid('id')->name('read');
+            Route::post('/{id}/leave', [CommunicationConversationController::class, 'leave'])->whereUuid('id')->name('leave');
         });
 
     // Official announcements remain tenant-scoped. The controller applies
