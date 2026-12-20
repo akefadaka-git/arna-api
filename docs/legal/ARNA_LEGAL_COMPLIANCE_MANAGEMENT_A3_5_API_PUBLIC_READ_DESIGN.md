@@ -15,7 +15,7 @@ The publication table is append-only but originally has no approval-decision for
 A public site is mapped to a tenant only through a server-configured API host plus an evidence-backed site binding. The binding contains:
 - an explicit canonical host and HTTPS origin row;
 - an append-only binding event ledger;
-- the latest event being `verified`;
+- the latest event being `verified` by an actor distinct from the binding creator;
 - a 64-character evidence SHA-256 on that verification event;
 - an active, non-deleted tenant.
 
@@ -45,7 +45,7 @@ The public read query requires all of:
 - exact source Documents record/evidence tuple, still `issued`, not voided or revoked;
 - publication event latest state `published`;
 - publication and effective timestamps at or before current time;
-- distinct author, approver and publisher actors;
+- distinct author, grantor, authority verifier, approver and publisher actors; the approver account must be the verified authority grant's grantee Person account;
 - explicit locale snapshot in `am` or `en` and structured `legal-sections-v1` body.
 
 No public query falls back to draft, returned, submitted, rejected, unapproved, future-effective, withdrawn or malformed content. Query results are scoped to the one resolved tenant and locale.
@@ -63,7 +63,7 @@ The public renderer accepts only `legal-sections-v1` JSON bodies. Existing `plai
 - `GET /api/public/legal-content?locale=am|en`
 - `GET /api/public/legal-content/{slug}?locale=am|en`
 
-Both are anonymous, read-only, throttled GETs. Responses use an allow-listed JSON envelope, ETag and bounded public cache policy. Missing detail is 404; unmapped origin produces an empty index or 404 detail. No tenant identifier is returned.
+Both are anonymous, read-only, throttled GETs. Responses use an allow-listed JSON envelope, representation-complete ETag and a bounded 30-second shared-cache policy with mandatory revalidation. Missing detail is 404; unmapped origin produces an empty index or 404 detail. No tenant identifier is returned.
 
 ## 7. Explicit non-goals
 
