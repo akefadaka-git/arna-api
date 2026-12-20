@@ -86,7 +86,7 @@ final class LegalContentPublicReadService
             $bindingQuery->where('b.canonical_origin', $canonicalOrigin);
         }
 
-        $binding = $bindingQuery->first(['b.id', 'b.tenant_id', 'b.canonical_origin']);
+        $binding = $bindingQuery->first(['b.id', 'b.tenant_id', 'b.canonical_origin', 'b.created_by_user_id']);
         if (!$binding || !$this->hasCurrentBindingVerification((int) $binding->tenant_id, (int) $binding->id, (int) $binding->created_by_user_id)) {
             return null;
         }
