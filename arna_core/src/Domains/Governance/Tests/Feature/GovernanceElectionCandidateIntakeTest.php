@@ -949,6 +949,62 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertNotNull($updated->committee_signed_at);
     }
 
+    public function test_director_nomination_form_persists_manual_fields_through_authenticated_api(): void
+    {
+        $nominator = $this->makeUser('form-http-nominator');
+        $nominatorPerson = $this->makePerson($nominator);
+        $shareholderId = $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+        $candidateAccount = $this->makeUser('form-http-candidate');
+        $candidatePerson = $this->makePerson($candidateAccount);
+
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+        $context = $this->withHeaders($headers)->actingAs($this->manager, 'sanctum')
+            ->getJson('/api/governance/elections/' . $this->electionId . '/nomination-form-context');
+        $context->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.can_select_nominator', true);
+
+        $response = $this->withHeaders($headers)->actingAs($this->manager, 'sanctum')
+            ->postJson('/api/governance/elections/' . $this->electionId . '/nominations', [
+                'candidate_person_id' => (int) $candidatePerson->id,
+                'nominator_shareholder_id' => $shareholderId,
+                'candidate_phone' => '+251911000021',
+                'candidate_address' => 'Addis Ababa',
+                'education_level' => 'University degree',
+                'work_experience' => 'Five years of governance experience',
+                'candidate_signature' => 'Candidate Full Name',
+                'candidate_signed_date' => '2026-12-20',
+                'nominator_phone' => '+251911000022',
+                'nominator_signature' => 'Nominator Full Name',
+                'nominator_signed_date' => '2026-12-20',
+                'idempotency_key' => 'form01-http-persistence-001',
+            ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.committee_status', 'pending_receipt');
+        $candidate = DB::table('governance_election_candidates')
+            ->where('id', $response->json('data.candidate_id'))->first();
+        $submission = DB::table('governance_election_nomination_submissions')
+            ->where('id', $response->json('data.id'))->first();
+
+        $this->assertSame('+251911000021', $candidate->candidate_phone);
+        $this->assertSame('Addis Ababa', $candidate->candidate_address);
+        $this->assertSame('University degree', $candidate->education_level);
+        $this->assertSame('Five years of governance experience', $candidate->work_experience);
+        $this->assertSame('Candidate Full Name', $candidate->candidate_signature);
+        $this->assertSame('2026-12-20', $candidate->candidate_signed_date);
+        $this->assertNotNull($candidate->candidate_confirmed_at);
+        $this->assertSame($shareholderId, (int) $submission->nominated_by_shareholder_id);
+        $this->assertSame('+251911000022', $submission->nominator_phone);
+        $this->assertSame('Nominator Full Name', $submission->nominator_signature);
+        $this->assertSame('2026-12-20', $submission->nominator_signed_date);
+        $this->assertNotNull($submission->nominator_signed_at);
+        $this->assertSame('pending_receipt', $submission->committee_status);
+        $this->assertNull($submission->committee_received_at);
+        $this->assertStringStartsWith('ARNA-EL-' . $this->electionId . '-', $submission->application_number);
+    }
+
     public function test_ordinary_shareholder_cannot_search_or_select_another_nominator(): void
     {
         $nominator = $this->makeUser('ordinary-nominator');
