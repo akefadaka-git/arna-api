@@ -116,6 +116,10 @@ final class LegalContentWorkflowTest extends TestCase
             'document_id' => $documentId,
             'event_type' => 'returned',
         ]);
+
+        $sequences = DB::table('legal_content_events')->where('tenant_id', $this->tenant->id)
+            ->where('document_id', $documentId)->orderBy('sequence')->pluck('sequence')->all();
+        $this->assertSame([1, 2, 3, 4, 5], array_map('intval', $sequences));
     }
 
     public function test_historical_immutable_file_version_remains_linkable_after_live_file_advances(): void
@@ -232,4 +236,211 @@ final class LegalContentWorkflowTest extends TestCase
             $permission->id => ['assigned_at' => now(), 'assigned_by' => $user->id],
         ]);
     }
+
+    public function test_each_legal_content_permission_is_enforced_independently(): void
+    {
+        $documentId = $this->createDraft();
+        $cases = [
+            ['legal.content.view', 'getJson', '/api/admin/legal-content'],
+            ['legal.content.create', 'postJson', '/api/admin/legal-content'],
+            ['legal.content.update', 'patchJson', $this->path($documentId).'/metadata'],
+            ['legal.content.version', 'postJson', $this->path($documentId).'/versions'],
+            ['legal.content.submit', 'postJson', $this->path($documentId).'/submit'],
+            ['legal.content.review', 'postJson', $this->path($documentId).'/reviews'],
+            ['legal.content.evidence.link', 'postJson', $this->path($documentId).'/evidence-links'],
+            ['legal.content.events.view', 'getJson', $this->path($documentId).'/events'],
+        ];
+
+        foreach ($cases as [$missingPermission, $method, $uri]) {
+            $actor = User::factory()->create(['is_active' => true]);
+            $actor->tenants()->attach($this->tenant->id);
+            $this->grant($actor, 'app.admin.access', 'application');
+
+            foreach ([
+                'legal.content.view', 'legal.content.create', 'legal.content.update',
+                'legal.content.version', 'legal.content.submit', 'legal.content.review',
+                'legal.content.evidence.link', 'legal.content.events.view',
+            ] as $permission) {
+                if ($permission !== $missingPermission) {
+                    $this->grant($actor, $permission, 'tenant');
+                }
+            }
+
+            $response = $this->actingAs($actor, 'sanctum')
+                ->withHeader('X-Tenant-ID', (string) $this->tenant->id)
+                ->{$method}($uri, $method === 'getJson' ? [] : [
+                    'document_key' => 'permission-probe',
+                    'document_class' => 'legal_notice',
+                    'slug' => 'permission-probe',
+                    'change_summary' => 'Permission probe',
+                    'locales' => $this->bilingualLocales(),
+                ]);
+
+            $response->assertForbidden();
+        }
+    }
+
+    public function test_file_view_permission_is_required_in_addition_to_legal_evidence_permission(): void
+    {
+        $documentId = $this->createDraft();
+        $fileId = DB::table('files')->insertGetId([
+            'user_id' => $this->author->id,
+            'tenant_id' => $this->tenant->id,
+            'original_name' => 'restricted-evidence.pdf',
+            'name' => 'restricted-evidence.pdf',
+            'size' => 64,
+            'path' => 'private/restricted-evidence.pdf',
+            'disk' => 'private',
+            'version' => 1,
+            'status' => 'published',
+            'is_public' => false,
+            'metadata' => json_encode([], JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $immutableId = DB::table('document_file_versions')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'file_id' => $fileId,
+            'file_version' => 1,
+            'storage_disk' => 'private',
+            'storage_path' => 'sealed/restricted-evidence.pdf',
+            'sha256' => str_repeat('b', 64),
+            'size' => 64,
+            'captured_by_user_id' => $this->author->id,
+            'captured_at' => now(),
+        ]);
+
+        $filePermission = Permission::query()->where('slug', 'file.view')->firstOrFail();
+        $this->author->permissions()->detach($filePermission->id);
+
+        $this->asUser($this->author)->postJson($this->path($documentId).'/evidence-links', [
+            'file_id' => $fileId,
+            'file_version' => 1,
+            'immutable_file_version_id' => $immutableId,
+            'evidence_kind' => 'authority_instrument',
+            'description' => 'Must be denied without File Management permission',
+        ])->assertForbidden();
+
+        $this->assertDatabaseCount('legal_content_evidence_links', 0);
+    }
+
+    public function test_evidence_link_rejects_mismatched_immutable_identity_version_and_hash(): void
+    {
+        $documentId = $this->createDraft();
+        $fileId = DB::table('files')->insertGetId([
+            'user_id' => $this->author->id,
+            'tenant_id' => $this->tenant->id,
+            'original_name' => 'evidence.pdf',
+            'name' => 'evidence.pdf',
+            'size' => 64,
+            'path' => 'private/evidence.pdf',
+            'disk' => 'private',
+            'version' => 2,
+            'status' => 'published',
+            'is_public' => false,
+            'metadata' => json_encode([], JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $validId = DB::table('document_file_versions')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'file_id' => $fileId,
+            'file_version' => 1,
+            'storage_disk' => 'private',
+            'storage_path' => 'sealed/evidence-v1.pdf',
+            'sha256' => str_repeat('c', 64),
+            'size' => 64,
+            'captured_by_user_id' => $this->author->id,
+            'captured_at' => now(),
+        ]);
+        $invalidHashId = DB::table('document_file_versions')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'file_id' => $fileId,
+            'file_version' => 3,
+            'storage_disk' => 'private',
+            'storage_path' => 'sealed/evidence-v3.pdf',
+            'sha256' => str_repeat('z', 64),
+            'size' => 64,
+            'captured_by_user_id' => $this->author->id,
+            'captured_at' => now(),
+        ]);
+
+        $base = [
+            'file_id' => $fileId,
+            'evidence_kind' => 'authority_instrument',
+            'description' => 'Evidence tuple integrity probe',
+        ];
+
+        $this->asUser($this->author)->postJson($this->path($documentId).'/evidence-links', $base + [
+            'file_version' => 1,
+            'immutable_file_version_id' => $validId + 100,
+        ])->assertConflict();
+
+        $this->asUser($this->author)->postJson($this->path($documentId).'/evidence-links', $base + [
+            'file_version' => 2,
+            'immutable_file_version_id' => $validId,
+        ])->assertConflict();
+
+        $this->asUser($this->author)->postJson($this->path($documentId).'/evidence-links', $base + [
+            'file_version' => 3,
+            'immutable_file_version_id' => $invalidHashId,
+        ])->assertConflict();
+
+        $this->assertDatabaseCount('legal_content_evidence_links', 0);
+    }
+
+    public function test_cross_tenant_write_cannot_mutate_another_tenants_document(): void
+    {
+        $documentId = $this->createDraft();
+        $otherTenant = Tenant::factory()->create(['is_active' => true]);
+        $actor = User::factory()->create(['is_active' => true]);
+        $actor->tenants()->attach($otherTenant->id);
+        $this->grant($actor, 'app.admin.access', 'application');
+        $this->grant($actor, 'legal.content.update', 'tenant');
+
+        $this->actingAs($actor, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $otherTenant->id)
+            ->patchJson($this->path($documentId).'/metadata', ['slug' => 'cross-tenant-tamper'])
+            ->assertNotFound();
+
+        $this->assertDatabaseMissing('legal_content_documents', [
+            'id' => $documentId,
+            'tenant_id' => $otherTenant->id,
+            'slug' => 'cross-tenant-tamper',
+        ]);
+    }
+
+    public function test_version_and_event_projection_roll_back_atomically_when_event_insert_fails(): void
+    {
+        $documentId = $this->createDraft();
+        $armed = true;
+
+        DB::connection()->beforeExecuting(function (string $query, array $bindings) use (&$armed): void {
+            if ($armed && str_contains($query, 'legal_content_events') && in_array('version_created', $bindings, true)) {
+                $armed = false;
+                throw new \RuntimeException('Injected lifecycle-ledger failure for rollback verification.');
+            }
+        });
+
+        $this->withoutExceptionHandling();
+        try {
+            $this->asUser($this->author)->postJson($this->path($documentId).'/versions', [
+                'change_summary' => 'Atomicity probe',
+                'locales' => $this->bilingualLocales(),
+            ]);
+            self::fail('The injected event-ledger failure should abort the version transaction.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Injected lifecycle-ledger failure for rollback verification.', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('legal_content_version_sets', 0);
+        $this->assertDatabaseCount('legal_content_locale_versions', 0);
+        $this->assertDatabaseCount('legal_content_events', 1);
+        $head = DB::table('legal_content_document_heads')
+            ->where('tenant_id', $this->tenant->id)->where('document_id', $documentId)->first();
+        $this->assertNull($head->draft_version_set_id);
+        $this->assertSame('draft', $head->lifecycle_state);
+        $this->assertSame(1, (int) $head->last_event_sequence);
+    }
+
 }
