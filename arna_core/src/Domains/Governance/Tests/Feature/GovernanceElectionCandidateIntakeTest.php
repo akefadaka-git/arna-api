@@ -516,7 +516,10 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         ]);
 
         // A committee member who submitted this candidate's nomination must recuse.
+        // Grant evidence-read permissions so the test reaches the recusal guard rather than failing earlier in file authorization.
         $this->grant($nominator, 'governance.election.committee.decide');
+        $this->grant($nominator, 'file.view');
+        $this->grant($nominator, 'file.download');
         DB::table('governance_election_committee_members')->insert([
             'tenant_id' => $this->tenant->id,
             'election_id' => $this->electionId,
