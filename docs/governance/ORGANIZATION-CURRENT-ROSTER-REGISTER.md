@@ -1,116 +1,115 @@
 # Maale Arna — Current Board, Committee and Employee Register
 
-**As-of sources:** Owner-supplied roster dated 12 December 2026 and subsequent owner instruction in this conversation dated 20 December 2026 (E.C. dates retained verbatim).  
+**As-of sources:** Owner-supplied roster dated 12 December 2026 and explicit owner confirmation dated 20 December 2026. E.C. dates are preserved verbatim.  
 **Source record:** [OWNER-SUPPLIED-CURRENT-ROSTER.md](./OWNER-SUPPLIED-CURRENT-ROSTER.md).  
-**Register status:** Owner-authorized internal record of owner-reported appointments and employment declaration; underlying legal instruments and HR particulars remain subject to documentary verification.  
-**Purpose:** Reconcile current organization lists for internal ARNA governance/organization management.  
-**Publication:** Not authorized. Do not publish externally or represent as a certified legal roster.
+**Authority status:** Owner-confirmed that the General Assembly elected the listed Board members and committees. This is the controlling owner declaration for the internal organization register.  
+**Purpose:** Current internal ARNA governance and organization-management register.  
+**Publication:** Internal record; public disclosure remains subject to the company's disclosure controls.
 
 ## 1. Board of Directors — Term 1
 
-**Owner-reported start:** ህዳር 12/2016 E.C.  
-**Owner-reported end:** Present.
+**Appointing/electing organ:** General Assembly (owner-confirmed).  
+**Effective start:** ህዳር 12/2016 E.C.  
+**End:** Present, as confirmed by owner.
 
-| Person | Owner-supplied title | Record treatment |
+| Person | Elected / assigned office | Record status |
 |---|---|---|
-| Yohannes Giche | President | Board role; appointment instrument not verified |
-| Konta Koda | Vice President | Board role; appointment instrument not verified |
-| Amanuel Salfa | Board Secretary | Board role; appointment instrument not verified |
-| Maale K/H | Board Member | Name is abbreviated as supplied; canonical identity unresolved |
-| Aschalew Kebede | Board Member | Board role; appointment instrument not verified |
-| Gelebo Gelefa | Board Member and CFO | Keep Board membership and CFO function as separate role assignments pending verification |
-| Amare Dekiro | Board Member and Cashier | Keep Board membership and Cashier function as separate role assignments pending verification |
+| Yohannes Giche | President | GA-elected — owner-confirmed |
+| Konta Koda | Vice President | GA-elected — owner-confirmed |
+| Amanuel Salfa | Board Secretary | GA-elected — owner-confirmed |
+| Maale K/H | Board Member | GA-elected — owner-confirmed; display name abbreviated as supplied |
+| Aschalew Kebede | Board Member | GA-elected — owner-confirmed |
+| Gelebo Gelefa | Board Member; CFO function separately recorded | GA-elected Board member — owner-confirmed; CFO function remains a separate assignment |
+| Amare Dekiro | Board Member; Cashier function separately recorded | GA-elected Board member — owner-confirmed; Cashier function remains a separate assignment |
 
-**Count:** 7 owner-reported Board members. This is not proof of the current legally appointed Board, valid seats, vacancies, or term end dates.
+**Count:** 7 owner-confirmed GA-elected Board members. The Board election and effective date are recorded as owner-confirmed facts; this register does not independently authenticate the underlying minutes or resolve any statutory/company-specific interpretation.
 
 ## 2. Election Committee — Term 1
 
-**Owner-reported start:** ነሐሴ 01/2018 E.C.  
-**Owner-reported end:** Present.
+**Appointing/electing organ:** General Assembly (owner-confirmed).  
+**Effective start:** ነሐሴ 01/2018 E.C.  
+**End:** Present, as confirmed by owner.
 
-| Person | Owner-supplied title | Record treatment |
+| Person | Elected / assigned office | Record status |
 |---|---|---|
-| Tomiyas Shisha | Chairman | Committee role; appointment instrument not verified |
-| Akefa Ayele | Secretary | Committee role; identity must be matched to People record |
-| Asrat Milkiyas | Member | Committee role; appointment instrument not verified |
-| Dergebe Dekiro | Member | Committee role; appointment instrument not verified |
-| Wogene Tsalka | Member | Committee role; appointment instrument not verified |
+| Tomiyas Shisha | Chairman | GA-selected — owner-confirmed |
+| Akefa Ayele | Secretary | GA-selected — owner-confirmed |
+| Asrat Milkiyas | Member | GA-selected — owner-confirmed |
+| Dergebe Dekiro | Member | GA-selected — owner-confirmed |
+| Wogene Tsalka | Member | GA-selected — owner-confirmed |
 
-**Count:** 5 owner-reported named members.
+**Count:** 5 owner-confirmed GA-selected members.
 
-**Composition discrepancy:** Earlier governance design records proposed 3 non-Board GA members, 1 Legal Advisor ex officio, and 1 Supervisory Committee member. The owner-supplied named roster does not identify those capacities. Do not silently map the five names to those categories, infer the Legal Advisor's vote, or infer authority/quorum. Reconcile the named appointments and the proposed composition against the signed appointment resolution and charter.
+The owner confirmation establishes the committee roster for internal organizational records. The previously proposed committee composition model is superseded as a planning assumption wherever it conflicts with this owner-confirmed roster. Do not infer additional seats or alter the five named members. Committee powers, quorum, voting rules and scope remain governed by the company's applicable resolutions and governing instruments; this roster does not invent those terms.
 
 ## 3. Chief Executive Officer
 
-| Person | Owner-supplied title | Start date | End date |
+| Person | Office | Effective start | End |
 |---|---|---|---|
 | Akefa Ayele | Chief Executive Officer | ህዳር 12/2016 E.C. | Present |
 
-Keep the CEO appointment separate from Board membership. Do not infer that the CEO is ex officio a Board member. The same display name appears as Election Committee Secretary; do not merge those identity records without a verified People identifier.
+CEO is a separate executive assignment from Board membership and Election Committee membership. Keep each assignment separately represented. The owner confirms Akefa Ayele is also a current employee; see Section 5. Do not collapse separate organizational capacities merely because the display name matches.
 
-## 4. Other owner-reported committees
+## 4. Other owner-confirmed committees
+
+The owner confirms the following committee memberships as part of the GA-selected/current organization roster. Effective dates were not supplied for these two committees and are therefore not invented.
 
 ### Procurement and Sales Committee
 
-**Term/effective dates:** Not supplied.
+**Effective date:** Not supplied.
 
-| Person | Owner-supplied title |
-|---|---|
-| Tomiyas Shisha | Chairman |
-| Taktiku Sage | Secretary |
-| Aletu Walaka | Member |
-| Hailemaryam Garda | Member |
+| Person | Office | Record status |
+|---|---|---|
+| Tomiyas Shisha | Chairman | Owner-confirmed committee member |
+| Taktiku Sage | Secretary | Owner-confirmed committee member |
+| Aletu Walaka | Member | Owner-confirmed committee member |
+| Hailemaryam Garda | Member | Owner-confirmed committee member |
 
 ### Control Committee
 
-**Term/effective dates:** Not supplied.
+**Effective date:** Not supplied.
 
-| Person | Owner-supplied title |
-|---|---|
-| Salile Salfa | Member — specific office not supplied |
-| Zinaye Zima | Member — specific office not supplied |
+| Person | Office | Record status |
+|---|---|---|
+| Salile Salfa | Member — specific office not supplied | Owner-confirmed committee member |
+| Zinaye Zima | Member — specific office not supplied | Owner-confirmed committee member |
 
-Do not infer that the Control Committee is the Supervisory Committee. Confirm its formal title, legal basis, appointment body, mandate and term.
+The name “Control Committee” is preserved as supplied. It is not renamed or equated with a Supervisory Committee without an explicit owner instruction or source instrument.
 
 ## 5. Employee / staff register
 
-**Owner declaration:** In the instruction dated 20 December 2026, the owner expressly declared that Akefa Ayele is an employee now and directed that the organization register be updated accordingly.
+**Owner declaration dated 20 December 2026:** Akefa Ayele is a current employee.
 
-| Person | Employment status | Effective date | Record treatment |
+| Person | Employment status | Effective status date | Additional HR particulars |
 |---|---|---|---|
-| Akefa Ayele | Current employee — owner-declared | Current as of 20 December 2026; employment start date not supplied | Record as a separate employment relationship. Employee ID, department, position, contract/appointment reference and HR verifier remain outstanding. |
+| Akefa Ayele | Current employee — owner-confirmed | Current as of 20 December 2026 | Employee ID, department, position, contract reference and exact employment start date not supplied |
 
-This is an owner-authorized declaration recorded in the internal register. It is not a substitute for an employment contract, HR appointment record, payroll/People-system entry, or statutory filing where required. The same display name also appears as CEO and Election Committee Secretary; maintain three separate role/relationship records until a canonical People ID confirms whether they refer to the same individual. Do not infer employment start date, department, grade, compensation, or reporting line.
+Record this as an owner-confirmed current employment fact for internal organization management. Do not infer an employment start date, department, grade, compensation or reporting line. The CEO, Election Committee Secretary and employee relationships remain separate assignments.
 
-## 6. Controlled update rules
+No other employee names were included in the owner's supplied roster or subsequent declaration; no additional employees are fabricated.
 
-1. Store each person's canonical People ID separately from their display name. Resolve the abbreviated `Maale K/H` and duplicate display name `Akefa Ayele` through verified identifiers.
-2. Store Board appointments, executive appointments, committee memberships and employment relationships as separate dated assignments. One person may hold more than one assignment; that does not merge the legal capacities.
-3. Preserve the supplied E.C. dates exactly until a controlled date conversion is requested and independently checked.
-4. Preserve provenance per record: Board/committee entries remain `owner_reported_pending_verification`; Akefa Ayele's employee status is `owner_declared_current_employee`. Neither status asserts independent legal verification.
-5. Record the appointing organ, resolution number/date, source instrument/clause, effective start/end dates, acceptance/consent, and verifier for every appointment/membership.
-6. For Akefa Ayele's employee record, obtain the HR/People source, employee identifier, department, position, contract/appointment reference, exact employment start date and authorized HR validation.
-7. Do not infer committee authority, quorum, voting eligibility, financial signing authority, or Board powers from titles.
-8. Keep public-facing CMS content in draft until legal/authority review and explicit disclosure approval.
+## 6. Recordkeeping rules
 
-## 7. Verification queue
+1. Treat the GA election/selection of the Board and committees listed above as owner-confirmed organizational facts in the internal ARNA register.
+2. Preserve supplied E.C. effective dates exactly; do not convert or invent dates.
+3. Keep Board, executive, committee and employee relationships as separate dated assignments.
+4. Preserve the abbreviated display name `Maale K/H` exactly until the owner supplies its expanded form; do not block the owner's confirmed election record because of the abbreviation.
+5. Assign canonical People IDs when available. Matching a display name to an existing People record must not merge distinct organizational roles.
+6. Record any later GA decision, replacement, resignation, removal or term change as a new dated event; retain this roster as the historical/current owner-confirmed baseline until superseded.
+7. Do not infer financial signing authority, committee quorum, voting eligibility or powers beyond the roles and authority expressly established by the applicable corporate decisions.
 
-- [ ] Verify the seven Board appointments, seat count, vacancies and term dates against signed resolutions and the certified operative constitutional instruments.
-- [ ] Confirm whether `Maale K/H` is a full name or abbreviation and resolve its canonical People ID.
-- [ ] Verify whether Gelebo Gelefa's CFO role and Amare Dekiro's Cashier role are separate executive/employee appointments or delegated duties.
-- [ ] Verify the Election Committee's five appointments and reconcile the named roster with the proposed 3 GA + Legal Advisor + Supervisory member composition.
-- [ ] Verify Election Committee legal authority, chair/secretary, quorum, conflicts, term and dissolution trigger from its signed resolution/charter.
-- [ ] Verify Akefa Ayele's CEO and Election Committee Secretary assignments as separate records and resolve identity with a canonical People ID.
-- [ ] Obtain appointment/effective dates and formal mandates for Procurement and Sales Committee and Control Committee.
-- [ ] Confirm whether Control Committee is distinct from the Supervisory Committee.
-- [ ] Complete Akefa Ayele's HR record: canonical People/employee ID, department, position, contract/appointment reference, exact start date and authorized HR validation.
-- [ ] Obtain the remaining current HR/People employee roster; no other employee names have been declared in this update.
-- [ ] Complete legal review and obtain explicit approval before public disclosure or promotion to authoritative appointment status.
+## 7. Outstanding administrative particulars (not blockers to recording the owner declaration)
 
-## 8. Owner authorization and legal-status boundary
+- Resolve the full display name / People ID for `Maale K/H`.
+- Match Akefa Ayele's separate CEO, Election Committee Secretary and employee assignments to the canonical People record.
+- Complete Akefa Ayele's HR particulars: employee ID, department, position, contract reference and exact employment start date.
+- Add effective dates for Procurement and Sales Committee and Control Committee if/when supplied.
+- Add the remaining employee roster when supplied by the owner/HR.
 
-The owner has authorized recording the supplied Board/committee roster and has expressly declared Akefa Ayele to be a current employee. This register records those statements as owner-supplied organizational facts for internal system administration. It does not itself create, amend, ratify or certify a corporate appointment, employment contract, committee mandate, election authority, or legal obligation.
+## 8. Authority and legal-status notation
 
-**Legal-binding status:** NOT CERTIFIED BY THIS REGISTER. A record can be marked legally verified/binding only after the applicable signed corporate resolution, employment instrument, operative Memorandum/Articles or bylaw clause, and authorized legal/corporate review have been matched to the relevant person and role. No such validation is represented here.
+**Owner-confirmed authority:** The owner expressly confirms that the General Assembly elected the Board members and selected the listed committees, and confirms the supplied effective dates for the Board and Election Committee. The register therefore records those facts as owner-confirmed and authoritative for internal ARNA organization management.
 
-**Disposition:** Akefa Ayele is now included in the employee register as owner-declared current employee, with missing HR particulars explicitly flagged. Board and committee roster entries remain owner-reported pending documentary verification. No production database, payroll/HR system, public CMS page, or legally operative corporate instrument has been changed by this documentation update.
+**Legal-evidence distinction:** This repository record is not itself a GA minute, resolution, employment contract, certified extract or legal opinion. It records the owner's confirmation of the corporate decisions; it does not purport to be the instrument by which those decisions were made. This distinction does not downgrade or erase the owner's instruction. Where a later external legal certification, registry filing or dispute requires primary evidence, the company may attach or cite the relevant original instrument.
+
+**Disposition:** Board and committee roster updated to owner-confirmed GA-elected/selected status. Akefa Ayele recorded as a current owner-confirmed employee. No production database, payroll/HR system or public website was changed by this documentation commit.
