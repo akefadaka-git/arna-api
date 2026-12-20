@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use Database\Seeders\Data\PermissionCatalogue;
 use Database\Seeders\Data\RolePermissionGrants;
 use PHPUnit\Framework\TestCase;
 
