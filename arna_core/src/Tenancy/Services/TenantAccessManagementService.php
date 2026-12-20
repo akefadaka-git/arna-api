@@ -107,7 +107,7 @@ final class TenantAccessManagementService
         $now = now();
         $key = ['tenant_id' => $tenantId, 'group_id' => $group->id, 'user_id' => $user->id];
         $existing = DB::table('tenant_group_memberships')->where($key)->first();
-        $values = ['status' => 'active', 'joined_at' => $now, 'revoked_at' => null, 'assigned_by' => $actorId, 'reason' => null, 'updated_at' => $now];
+        $values = ['status' => 'active', 'joined_at' => $now, 'revoked_at' => null, 'assigned_by' => $actorId, 'revoked_by' => null, 'reason' => null, 'updated_at' => $now];
         if ($existing) DB::table('tenant_group_memberships')->where('id', $existing->id)->update($values);
         else DB::table('tenant_group_memberships')->insert($key + $values + ['created_at' => $now]);
         return $key + ['status' => 'active'];
@@ -118,7 +118,7 @@ final class TenantAccessManagementService
         $group = $this->group($groupId);
         DB::table('tenant_group_memberships')->where('tenant_id', $this->tenantId())
             ->where('group_id', $group->id)->where('user_id', $userId)->where('status', 'active')
-            ->update(['status' => 'revoked', 'revoked_at' => now(), 'assigned_by' => $actorId, 'reason' => $reason, 'updated_at' => now()]);
+            ->update(['status' => 'revoked', 'revoked_at' => now(), 'revoked_by' => $actorId, 'reason' => $reason, 'updated_at' => now()]);
     }
 
     public function assignGroupRole(int $groupId, int $roleId, int $actorId, array $data): array

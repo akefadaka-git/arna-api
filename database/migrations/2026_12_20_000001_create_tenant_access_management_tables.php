@@ -33,6 +33,7 @@ return new class extends Migration
             $table->timestamp('joined_at')->nullable();
             $table->timestamp('revoked_at')->nullable();
             $table->foreignId('assigned_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
             $table->text('reason')->nullable();
             $table->timestamps();
             $table->unique(['tenant_id', 'group_id', 'user_id']);
