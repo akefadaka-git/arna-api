@@ -67,9 +67,9 @@ final class LegalContentService
         $canonical = ['canonicalization' => 'arna-legal-json-v1', 'locales' => []];
         foreach (['am','en'] as $locale) {
             $canonical['locales'][$locale] = [
-                'title' => $this->normalizeText(trim((string)$locales[$locale]['title'])),
-                'summary' => isset($locales[$locale]['summary']) ? $this->normalizeText(trim((string)$locales[$locale]['summary'])) : null,
-                'body' => $this->normalizeText(str_replace(["\r\n", "\r"], "\n", (string)$locales[$locale]['body'])),
+                'title' => $this->canonicalText(trim((string)$locales[$locale]['title'])),
+                'summary' => isset($locales[$locale]['summary']) ? $this->canonicalText(trim((string)$locales[$locale]['summary'])) : null,
+                'body' => $this->canonicalText(str_replace(["\r\n", "\r"], "\n", (string)$locales[$locale]['body'])),
                 'format_version' => (string)($locales[$locale]['format_version'] ?? 'plain-v1'),
             ];
         }
@@ -205,16 +205,14 @@ final class LegalContentService
     }
 
 
-    private function normalizeText(string $value): string
+    /**
+     * Preserve UTF-8 code-point sequences exactly; normalize only CRLF/CR
+     * line endings before this method is called. This avoids locale- or
+     * extension-dependent Unicode rewriting of legal source text.
+     */
+    private function canonicalText(string $value): string
     {
-        if (!class_exists(\Normalizer::class)) {
-            throw new \RuntimeException('Legal Content hashing requires the PHP intl Normalizer extension.');
-        }
-        $normalized = \Normalizer::normalize($value, \Normalizer::FORM_C);
-        if ($normalized === false) {
-            throw new \RuntimeException('Legal Content text could not be normalized for deterministic hashing.');
-        }
-        return $normalized;
+        return $value;
     }
 
     private function event(int $tenantId,int $documentId,?int $versionId,string $type,?string $from,?string $to,?User $actor,array $metadata=[],?string $reason=null): void
