@@ -1179,6 +1179,22 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::post('/deliveries/{id}/retry', [$controller, 'retryDelivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.retry')->name('deliveries.retry');
     });
 
+// Legal Content Management — tenant-scoped administrative workflow.
+// Corporate approval/signing/publication and public-read routes are intentionally absent.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
+    ->prefix('admin/legal-content')
+    ->name('api.admin.legal-content.')
+    ->group(static function (): void {
+        $controller = \\MaaleArna\\Arna\\Core\\Domains\\LegalContent\\Http\\Controllers\\LegalContentController::class;
+        Route::get('/', [$controller, 'index'])->middleware('auth.permission:legal.content.view')->name('index');
+        Route::post('/', [$controller, 'store'])->middleware('auth.permission:legal.content.create')->name('store');
+        Route::get('/{document}', [$controller, 'show'])->whereNumber('document')->middleware('auth.permission:legal.content.view')->name('show');
+        Route::post('/{document}/versions', [$controller, 'version'])->whereNumber('document')->middleware('auth.permission:legal.content.update')->name('versions.store');
+        Route::post('/{document}/submit', [$controller, 'submit'])->whereNumber('document')->middleware('auth.permission:legal.content.submit')->name('submit');
+        Route::post('/{document}/reviews', [$controller, 'review'])->whereNumber('document')->middleware('auth.permission:legal.content.review')->name('reviews.store');
+        Route::get('/{document}/events', [$controller, 'events'])->whereNumber('document')->middleware('auth.permission:legal.content.events.view')->name('events.index');
+    });
+
 Route::fallback(static function (): never {
     throw new NotFoundHttpException('The requested endpoint does not exist.');
 })->name('api.fallback');
