@@ -66,6 +66,7 @@ final class CommunicationConversationController
         return response()->json(['success' => true, 'data' => [
             'items' => $items,
             'pagination' => ['page' => $rows->currentPage(), 'per_page' => $rows->perPage(), 'total' => $rows->total()],
+            'can_create_conversation' => $user->hasPermission('communications.conversation.create', (int) $tenantId),
         ]]);
     }
 
@@ -143,7 +144,12 @@ final class CommunicationConversationController
             ->where('p.conversation_id', $id)->where('p.tenant_id', $tenantId)->whereNull('p.left_at')
             ->get(['u.id', 'u.first_name_am', 'u.first_name_en', 'p.added_by']);
         return response()->json(['success' => true, 'data' => [
-            'conversation' => $conversation, 'participants' => $participants,
+            'conversation' => $conversation,
+            'can_send_messages' => $user->hasPermission('communications.message.send', (int) $tenantId),
+            'can_manage_participants' => (int) $conversation->created_by === (int) $user->getKey()
+                && $conversation->kind === 'group'
+                && $user->hasPermission('communications.group.manage', (int) $tenantId),
+            'participants' => $participants,
             'messages' => array_reverse($messages->items()),
             'pagination' => ['page' => $messages->currentPage(), 'per_page' => $messages->perPage(), 'total' => $messages->total()],
         ]]);
