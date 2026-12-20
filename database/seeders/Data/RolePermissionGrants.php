@@ -67,6 +67,7 @@ final class RolePermissionGrants
         'super_admin'     => ['*'],
         'platform_admin'  => [
             'scope:global', 'scope:tenant',
+            'notifications.view', 'announcement.view', 'communications.conversation.create', 'communications.message.send', 'communications.group.manage',
             'app.admin.access', 'app.app.access', 'app.launcher.access', 'app.calendar.access',
             'platform.users.read', 'platform.tenants.read',
             'platform.access.roles.read', 'platform.access.permissions.read',
@@ -75,6 +76,7 @@ final class RolePermissionGrants
         ],
         'tenant_admin'    => [
             'scope:tenant',
+            'notifications.view', 'announcement.view', 'communications.conversation.create', 'communications.message.send', 'communications.group.manage',
             'app.portal.access', 'app.calendar.access', ...FinanceRolePermissionGrants::MAP['tenant_admin'], 'app.hr.access',
             'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
             'app.admin.access', 'app.arna.access', 'app.app.access', 'app.launcher.access',
@@ -96,11 +98,13 @@ final class RolePermissionGrants
             'user.profile.view',
         ],
         'shareholder'     => [
+            'notifications.view', 'announcement.view', 'communications.conversation.create', 'communications.message.send', 'communications.group.manage',
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', 'user.profile.view',
             'file.view', 'file.list', 'file.download',
         ],
         'board'           => [
+            'notifications.view', 'announcement.view', 'communications.conversation.create', 'communications.message.send', 'communications.group.manage',
             ...DocumentsRolePermissionGrants::MAP['board'],
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', ...FinanceRolePermissionGrants::MAP['board'],
@@ -124,6 +128,7 @@ final class RolePermissionGrants
         ],
         'cashier'         => [...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
         'ceo'             => [
+            'notifications.view', 'announcement.view', 'communications.conversation.create', 'communications.message.send', 'communications.group.manage',
             ...DocumentsRolePermissionGrants::MAP['ceo'],
             'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
             'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
