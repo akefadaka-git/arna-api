@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MaaleArna\\Arna\\Core\\Domains\\LegalContent\\Services;
+
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Str;
+use Illuminate\\Validation\\ValidationException;
+use Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException;
+use Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException;
+use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
+
+final class LegalContentService
+{
+    public function index(User $actor, int $tenantId): array
+    {
+        return DB::table('legal_content_documents as d')
+            ->join('legal_content_document_heads as h', function ($join): void {
+                $join->on('h.document_id', '=', 'd.id')->on('h.tenant_id', '=', 'd.tenant_id');
+            })->where('d.tenant_id', $tenantId)
+            ->orderByDesc('d.updated_at')
+            ->get(['d.id','d.uuid','d.document_key','d.document_class','d.slug','d.primary_locale','h.lifecycle_state','h.last_event_sequence'])
+            ->toArray();
+    }
+
+    public function createDraft(User $actor, int $tenantId, array $data): object
+    {
+        $key = trim((string) ($data['document_key'] ?? ''));
+        $class = trim((string) ($data['document_class'] ?? ''));
+        if ($key === '' || mb_strlen($key) > 80 || $class === '' || mb_strlen($class) > 32) {
+            throw ValidationException::withMessages(['document_key' => ['A valid document key and class are required.']]);
+        }
+
+        return DB::transaction(function () use ($actor, $tenantId, $data, $key, $class): object {
+            $id = DB::table('legal_content_documents')->insertGetId([
+                'uuid' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'document_key' => $key,
+                'document_class' => $class, 'slug' => $data['slug'] ?? null,
+                'primary_locale' => 'am', 'supported_locales' => json_encode(['am','en'], JSON_THROW_ON_ERROR),
+                'created_by_user_id' => $actor->getKey(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            DB::table('legal_content_document_heads')->insert([
+                'tenant_id' => $tenantId, 'document_id' => $id, 'lifecycle_state' => 'draft',
+                'last_event_sequence' => 0, 'updated_at' => now(),
+            ]);
+            $this->event($tenantId, $id, null, 'created', null, 'draft', $actor, ['document_key' => $key]);
+            return DB::table('legal_content_documents')->where('tenant_id',$tenantId)->where('id',$id)->first();
+        }, 3);
+    }
+
+    public function addVersion(User $actor, int $tenantId, int $documentId, array $data): object
+    {
+        $locales = $data['locales'] ?? null;
+        if (!is_array($locales) || array_keys($locales) === []) {
+            throw ValidationException::withMessages(['locales' => ['Amharic and English snapshots are required.']]);
+        }
+        foreach (['am','en'] as $locale) {
+            if (!isset($locales[$locale]) || !is_array($locales[$locale])
+                || trim((string)($locales[$locale]['title'] ?? '')) === ''
+                || trim((string)($locales[$locale]['body'] ?? '')) === '') {
+                throw ValidationException::withMessages(['locales' => ['Both Amharic (am) and English (en) title/body snapshots are required.']]);
+            }
+        }
+        $canonical = ['canonicalization' => 'arna-legal-json-v1', 'locales' => []];
+        foreach (['am','en'] as $locale) {
+            $canonical['locales'][$locale] = [
+                'title' => trim((string)$locales[$locale]['title']),
+                'summary' => isset($locales[$locale]['summary']) ? trim((string)$locales[$locale]['summary']) : null,
+                'body' => (string)$locales[$locale]['body'],
+                'format_version' => (string)($locales[$locale]['format_version'] ?? 'plain-v1'),
+            ];
+        }
+        $manifestHash = hash('sha256', json_encode($canonical, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+
+        return DB::transaction(function () use ($actor,$tenantId,$documentId,$canonical,$manifestHash,$data): object {
+            $head = DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->lockForUpdate()->first();
+            if (!$head) throw new NotFoundHttpException('Legal Content document not found.');
+            if (!in_array($head->lifecycle_state, ['draft','returned'], true)) throw new ConflictHttpException('Only draft or returned content can be revised.');
+            $previous = $head->draft_version_set_id;
+            $revision = (int) DB::table('legal_content_version_sets')->where('tenant_id',$tenantId)->where('legal_content_document_id',$documentId)->max('revision') + 1;
+            $versionId = DB::table('legal_content_version_sets')->insertGetId([
+                'uuid'=>(string)Str::uuid(),'tenant_id'=>$tenantId,'legal_content_document_id'=>$documentId,
+                'revision'=>$revision,'previous_version_set_id'=>$previous,'manifest_sha256'=>$manifestHash,
+                'materiality'=>$data['materiality'] ?? 'minor','change_summary'=>trim((string)($data['change_summary'] ?? '')),
+                'created_by_user_id'=>$actor->getKey(),'created_at'=>now(),
+            ]);
+            foreach ($canonical['locales'] as $locale=>$snapshot) {
+                $contentHash = hash('sha256', json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+                DB::table('legal_content_locale_versions')->insert([
+                    'uuid'=>(string)Str::uuid(),'tenant_id'=>$tenantId,'version_set_id'=>$versionId,'locale'=>$locale,
+                    'title'=>$snapshot['title'],'summary'=>$snapshot['summary'],'body'=>$snapshot['body'],
+                    'format_version'=>$snapshot['format_version'],'content_sha256'=>$contentHash,
+                    'created_by_user_id'=>$actor->getKey(),'created_at'=>now(),
+                ]);
+            }
+            DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->update([
+                'draft_version_set_id'=>$versionId,'lifecycle_state'=>'draft','updated_at'=>now(),
+            ]);
+            $this->event($tenantId,$documentId,$versionId,'version_created',$head->lifecycle_state,'draft',$actor,['revision'=>$revision,'manifest_sha256'=>$manifestHash]);
+            return DB::table('legal_content_version_sets')->where('tenant_id',$tenantId)->where('id',$versionId)->first();
+        }, 3);
+    }
+
+    public function submit(User $actor, int $tenantId, int $documentId): object
+    {
+        return DB::transaction(function () use ($actor,$tenantId,$documentId): object {
+            $head=DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->lockForUpdate()->first();
+            if (!$head || !$head->draft_version_set_id) throw new NotFoundHttpException('A bilingual draft version was not found.');
+            if (!in_array($head->lifecycle_state,['draft','returned'],true)) throw new ConflictHttpException('The current state does not permit submission.');
+            $locales=DB::table('legal_content_locale_versions')->where('tenant_id',$tenantId)->where('version_set_id',$head->draft_version_set_id)->pluck('locale')->all();
+            sort($locales);
+            if ($locales !== ['am','en']) throw ValidationException::withMessages(['locales'=>['Exactly one Amharic and one English snapshot are required.']]);
+            DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->update(['lifecycle_state'=>'submitted','updated_at'=>now()]);
+            $this->event($tenantId,$documentId,$head->draft_version_set_id,'submitted',$head->lifecycle_state,'submitted',$actor);
+            return DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->first();
+        },3);
+    }
+
+    public function review(User $actor, int $tenantId, int $documentId, array $data): object
+    {
+        return DB::transaction(function () use ($actor,$tenantId,$documentId,$data): object {
+            $head=DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->lockForUpdate()->first();
+            if (!$head || $head->lifecycle_state!=='submitted' || !$head->draft_version_set_id) throw new ConflictHttpException('Only submitted content can be reviewed.');
+            $version=DB::table('legal_content_version_sets')->where('tenant_id',$tenantId)->where('id',$head->draft_version_set_id)->first();
+            if (!$version || (int)$version->created_by_user_id===(int)$actor->getKey()) throw new ConflictHttpException('The author cannot review their own version.');
+            $locale=(string)($data['locale']??'');
+            $snapshot=DB::table('legal_content_locale_versions')->where('tenant_id',$tenantId)->where('version_set_id',$version->id)->where('locale',$locale)->first();
+            if (!$snapshot) throw ValidationException::withMessages(['locale'=>['Review must target an exact am or en snapshot.']]);
+            $id=DB::table('legal_content_reviews')->insertGetId([
+                'uuid'=>(string)Str::uuid(),'tenant_id'=>$tenantId,'document_id'=>$documentId,'version_set_id'=>$version->id,
+                'locale_version_id'=>$snapshot->id,'review_dimension'=>$data['review_dimension'],'disposition'=>$data['disposition'],
+                'reviewer_user_id'=>$actor->getKey(),'reviewer_capacity'=>$data['reviewer_capacity'],
+                'reasoned_finding'=>trim($data['reasoned_finding']),'issue_severity'=>$data['issue_severity']??null,
+                'locale_content_sha256'=>$snapshot->content_sha256,'manifest_sha256'=>$version->manifest_sha256,'reviewed_at'=>now(),
+            ]);
+            $this->event($tenantId,$documentId,$version->id,'review_recorded','submitted','submitted',$actor,['review_id'=>$id,'locale'=>$locale,'disposition'=>$data['disposition']]);
+            return DB::table('legal_content_reviews')->where('id',$id)->first();
+        },3);
+    }
+
+    public function events(int $tenantId, int $documentId): array
+    {
+        return DB::table('legal_content_events')->where('tenant_id',$tenantId)->where('document_id',$documentId)->orderBy('sequence')->get()->toArray();
+    }
+
+    private function event(int $tenantId,int $documentId,?int $versionId,string $type,?string $from,?string $to,?User $actor,array $metadata=[]): void
+    {
+        $head=DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->lockForUpdate()->first();
+        $sequence=(int)$head->last_event_sequence+1;
+        DB::table('legal_content_events')->insert([
+            'tenant_id'=>$tenantId,'document_id'=>$documentId,'version_set_id'=>$versionId,'sequence'=>$sequence,
+            'event_type'=>$type,'from_state'=>$from,'to_state'=>$to,'actor_user_id'=>$actor?->getKey(),
+            'actor_type'=>$actor?'user':'system','reason'=>null,'metadata'=>json_encode($metadata,JSON_THROW_ON_ERROR),
+            'request_id'=>request()?->attributes->get('request_id'),'occurred_at'=>now(),
+        ]);
+        DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->update([
+            'last_event_sequence'=>$sequence,'updated_at'=>now(),
+        ]);
+    }
+}
