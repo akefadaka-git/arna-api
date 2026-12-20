@@ -12,14 +12,14 @@ The publication table is append-only but originally has no approval-decision for
 
 ## 2. Public-site binding
 
-A public site is mapped to a tenant only through:
+A public site is mapped to a tenant only through a server-configured API host plus an evidence-backed site binding. The binding contains:
 - an explicit canonical host and HTTPS origin row;
 - an append-only binding event ledger;
 - the latest event being `verified`;
 - a 64-character evidence SHA-256 on that verification event;
 - an active, non-deleted tenant.
 
-The public resolver uses the exact HTTPS `Origin` header when present. It does not use `X-Tenant-ID`, query parameters, body fields, Referer, or tenant subdomain heuristics. Without Origin, only an exact request host match is eligible. There is no public endpoint to create, verify or reassign a binding. An authorized evidence-backed setup process is a prerequisite; no mapping is seeded by this change.
+The public resolver selects the tenant only from a binding whose canonical API host exactly matches the server-configured `app.url` host. The caller cannot choose the tenant with `X-Tenant-ID`, `Origin`, query parameters, body fields, Referer, or tenant subdomain heuristics. If an HTTPS `Origin` is present, it must exactly match the binding's separately verified canonical public-site origin; Origin is a consistency check, never a tenant selector. Requests must reach the configured API host. In production, the API request must be HTTPS. There is no public endpoint to create, verify or reassign a binding. An authorized evidence-backed setup process is a prerequisite; no mapping is seeded by this change.
 
 ## 3. Immutable publication and withdrawal
 
