@@ -19,10 +19,11 @@ Current exact candidate pair for Form 03 verification:
 - API candidate: `akefadaka-git/arna-api`, draft PR #397, latest SHA `43c6c8cf372c6783d28b63cdd2f6233ed7662657`.
 - App candidate: `akefadaka-git/arna-app`, draft PR #280, latest head SHA `7e10c6c9b024ab210f2b092f8f515f801909debc`.
 - The API candidate is based on main `5b00c3ab30152fa4212edf6cd86bc2fadafbdc4e`; the App candidate is based on main `a1bcafe76d179f5d13278017b9603952f97cc285` (Form 03 implementation merged in App PR #262).
-- Latest API focused MySQL run #50627789773 failed on the prior API SHA `8d1f024583ed3793d25054f12b9a1f39734cf675`: the recusal test fixture lacked evidence-read permissions for the nominating committee member. The test fixture is repaired on the new API SHA; production authorization is unchanged.
-- Latest App frontend run #50627813380 failed on the prior App SHA `ce7b67b99ed79cb0476c18d4677ae5d6cc4a7798`: one Amharic candidate-name assertion matched both the interactive control and print sheet. The assertion is now scoped to `#form03-print` on the new App SHA.
-- The prior exact App–API pair run #50627813355 was queued on the old pair and is not acceptance evidence for the updated candidate.
-- Fresh validation is required on this exact pair. No run on these new SHAs is yet claimed as passed.
+- Fresh API focused Form 03 MySQL run #50630096216 is queued on API SHA `43c6c8cf372c6783d28b63cdd2f6233ed7662657`.
+- Fresh App Form 03 exact-pair workflow #50630114691 is pending on App SHA `7e10c6c9b024ab210f2b092f8f515f801909debc` and pins API SHA `43c6c8cf372c6783d28b63cdd2f6233ed7662657`.
+- App frontend verification #50630114667 is queued on App SHA `7e10c6c9b024ab210f2b092f8f515f801909debc`.
+- The previous exact-pair run #50627813355 and frontend run #50627813380 were on the superseded pair and are not acceptance evidence for these SHAs.
+- No run on the updated exact pair has passed yet.
 ## Form 03 acceptance gaps and legal boundary
 
 - The API's eligibility-decision operation must receive focused exact-SHA HTTP/persistence, tenant/authorization, evidence-ownership, recusal/separation-of-duties, version-conflict, and immutable-final-decision tests.
