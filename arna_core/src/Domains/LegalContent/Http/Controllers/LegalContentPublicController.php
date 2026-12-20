@@ -43,7 +43,7 @@ final class LegalContentPublicController
             throw new NotFoundHttpException();
         }
 
-        $etag = '"' . hash('sha256', $item['manifest_sha256'] . ':' . $item['content_sha256'] . ':' . $item['locale']) . '"';
+        $etag = '"' . hash('sha256', json_encode($item, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)) . '"';
         if ($request->headers->get('If-None-Match') === $etag) {
             return response()->json(null, 304, ['ETag' => $etag, 'Cache-Control' => $this->cachePolicy()]);
         }
@@ -57,6 +57,6 @@ final class LegalContentPublicController
 
     private function cachePolicy(): string
     {
-        return 'public, max-age=60, s-maxage=300, stale-while-revalidate=60';
+        return 'public, max-age=0, s-maxage=30, must-revalidate';
     }
 }
