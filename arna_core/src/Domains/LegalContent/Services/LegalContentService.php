@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\LegalContent\\Services;
+namespace MaaleArna\Arna\Core\Domains\LegalContent\Services;
 
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Str;
-use Illuminate\\Validation\\ValidationException;
-use Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException;
-use Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;\nuse MaaleArna\\Arna\\Core\\Domains\\FileManagement\\Services\\FileService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use MaaleArna\Arna\Core\Auth\Models\User;\nuse MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
 
 final class LegalContentService
 {
