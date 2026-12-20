@@ -92,7 +92,7 @@ return new class extends Migration
             $table->timestamps();
             $table->unique(['tenant_id', 'subject_type', 'subject_id', 'permission_id'], 'scoped_permission_subject_unique');
             $table->index(['tenant_id', 'subject_type', 'subject_id', 'status'], 'scoped_permission_subject_status_idx');
-            $table->index(['tenant_id', 'permission_id', 'status']);
+            $table->index(['tenant_id', 'permission_id', 'status'], 'scoped_permission_tenant_status_idx');
         });
 
         Schema::create('tenant_policy_assignments', function (Blueprint $table): void {
@@ -111,7 +111,7 @@ return new class extends Migration
             $table->text('reason')->nullable();
             $table->timestamps();
             $table->unique(['tenant_id', 'assignment_type', 'target_id'], 'tenant_policy_assignment_unique');
-            $table->index(['tenant_id', 'status', 'starts_at', 'ends_at']);
+            $table->index(['tenant_id', 'status', 'starts_at', 'ends_at'], 'tenant_policy_effective_idx');
         });
     }
 
