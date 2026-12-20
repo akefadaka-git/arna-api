@@ -12,17 +12,42 @@ final class DomainCatalogueSeeder extends Seeder
     {
         DB::transaction(function (): void {
             foreach (DomainCatalogue::domains() as $d) {
-                BusinessDomain::query()->updateOrCreate(['domain_code'=>$d['domain_code']],[
-                    'slug'=>$d['slug'],'name_en'=>$d['name_en'],'description'=>$d['description'],
-                    'catalogue_version'=>DomainCatalogue::VERSION,'implementation_state'=>$d['implementation_state'],
-                    'metadata'=>['catalogue'=>DomainCatalogue::STANDARD,'catalogue_version'=>DomainCatalogue::VERSION,'domain_code'=>$d['domain_code']],
+                $domain = BusinessDomain::query()->firstOrNew(['domain_code' => $d['domain_code']]);
+                $domain->fill([
+                    'slug' => $d['slug'],
+                    'name_en' => $d['name_en'],
+                    'description' => $d['description'],
+                    'catalogue_version' => DomainCatalogue::VERSION,
+                    'implementation_state' => $d['implementation_state'],
+                    'metadata' => [
+                        'catalogue' => DomainCatalogue::STANDARD,
+                        'catalogue_version' => DomainCatalogue::VERSION,
+                        'domain_code' => $d['domain_code'],
+                    ],
                 ]);
+
+                // Avoid touching updated_at when the catalogue row is already current.
+                if ($domain->isDirty()) {
+                    $domain->save();
+                }
             }
+
             foreach (DomainCatalogue::platformCapabilities() as $c) {
-                PlatformCapability::query()->updateOrCreate(['capability_key'=>$c['capability_key']],[
-                    'name_en'=>$c['name_en'],'description'=>$c['description'],'implementation_state'=>$c['implementation_state'],
-                    'metadata'=>['owner'=>'platform','catalogue_version'=>DomainCatalogue::VERSION],
+                $capability = PlatformCapability::query()->firstOrNew(['capability_key' => $c['capability_key']]);
+                $capability->fill([
+                    'name_en' => $c['name_en'],
+                    'description' => $c['description'],
+                    'implementation_state' => $c['implementation_state'],
+                    'metadata' => [
+                        'owner' => 'platform',
+                        'catalogue_version' => DomainCatalogue::VERSION,
+                    ],
                 ]);
+
+                // Repeatable reference seeding must not mutate timestamps on no-op runs.
+                if ($capability->isDirty()) {
+                    $capability->save();
+                }
             }
         });
     }
