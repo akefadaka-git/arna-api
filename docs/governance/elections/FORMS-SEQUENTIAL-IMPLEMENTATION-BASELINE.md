@@ -16,10 +16,12 @@ Form 02 — Candidate Application Receipt and Verification — has passed its ac
 Form 03 — Candidate Eligibility Verification / `BOARD-FORM-03` — is now the next sequential form. Form 01 and Form 02 are historical completed sequence entries for purposes of this delivery order. Form 04 and Form 05 remain blocked until Form 03 passes its own complete acceptance gate.
 
 Current exact candidate pair for Form 03 verification:
-- API main candidate: `5b00c3ab30152fa4212edf6cd86bc2fadafbdc4e`.
-- App main candidate: `a1bcafe76d179f5d13278017b9603952f97cc285`.
-- App PR #262 is merged; its merge commit is the App candidate SHA above. API eligibility-decision route and service are present on the API candidate.
-- Existing App contract workflow #50604713903 succeeded on the App SHA, but its Form 03 coverage is static contract testing only. It is not browser/print acceptance or exact App–API integration evidence.
+- API candidate: `akefadaka-git/arna-api`, draft PR #397, SHA `e4fcfd07ca922f8b4afaa0b589021c29947df65f`.
+- App candidate: `akefadaka-git/arna-app`, draft PR #280, SHA `d2eee36747762a80e11f9ddcedab7e8414ba50fa`.
+- The API candidate is based on main `5b00c3ab30152fa4212edf6cd86bc2fadafbdc4e`; the App candidate is based on main `a1bcafe76d179f5d13278017b9603952f97cc285` (Form 03 implementation merged in App PR #262).
+- API focused MySQL acceptance run #50625134251 is queued on API SHA `e4fcfd07ca922f8b4afaa0b589021c29947df65f`.
+- Exact App–API pair workflow #50625269187 is queued on App SHA `d2eee36747762a80e11f9ddcedab7e8414ba50fa` and pins API SHA `e4fcfd07ca922f8b4afaa0b589021c29947df65f`. It runs focused API persistence tests plus the Form 03 Chromium decision/print suite.
+- App frontend verification #50625269162 is queued on App SHA `d2eee36747762a80e11f9ddcedab7e8414ba50fa`. The previous Form 03 static contract run #50604713903 passed on earlier App main SHA `a1bcafe76d179f5d13278017b9603952f97cc285`, but was not browser/print acceptance.
 
 ## Form 03 acceptance gaps and legal boundary
 
