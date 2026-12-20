@@ -17,7 +17,7 @@ Form 03 — Candidate Eligibility Verification / `BOARD-FORM-03` — is now the 
 
 Current exact candidate pair for Form 03 verification:
 - API candidate: `akefadaka-git/arna-api`, draft PR #397, SHA `e4fcfd07ca922f8b4afaa0b589021c29947df65f`.
-- App candidate: `akefadaka-git/arna-app`, draft PR #280, SHA `d2eee36747762a80e11f9ddcedab7e8414ba50fa`.
+- App candidate: `akefadaka-git/arna-app`, draft PR #280, latest head SHA `05fd7f6a6525e17e0a5c88432fa31efce2cdcca1`.
 - The API candidate is based on main `5b00c3ab30152fa4212edf6cd86bc2fadafbdc4e`; the App candidate is based on main `a1bcafe76d179f5d13278017b9603952f97cc285` (Form 03 implementation merged in App PR #262).
 - API focused MySQL acceptance run #50625134251 is queued on API SHA `e4fcfd07ca922f8b4afaa0b589021c29947df65f`.
 - Exact App–API pair workflow #50625269187 is queued on App SHA `d2eee36747762a80e11f9ddcedab7e8414ba50fa` and pins API SHA `e4fcfd07ca922f8b4afaa0b589021c29947df65f`. It runs focused API persistence tests plus the Form 03 Chromium decision/print suite.
