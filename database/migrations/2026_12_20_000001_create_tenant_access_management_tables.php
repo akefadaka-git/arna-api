@@ -55,7 +55,7 @@ return new class extends Migration
             $table->text('reason')->nullable();
             $table->timestamps();
             $table->unique(['tenant_id', 'group_id', 'role_id']);
-            $table->index(['tenant_id', 'status', 'starts_at', 'ends_at']);
+            $table->index(['tenant_id', 'status', 'starts_at', 'ends_at'], 'tenant_group_role_effective_idx');
         });
 
         Schema::create('tenant_user_role_assignments', function (Blueprint $table): void {
@@ -72,7 +72,7 @@ return new class extends Migration
             $table->text('reason')->nullable();
             $table->timestamps();
             $table->unique(['tenant_id', 'user_id', 'role_id']);
-            $table->index(['tenant_id', 'status', 'starts_at', 'ends_at']);
+            $table->index(['tenant_id', 'status', 'starts_at', 'ends_at'], 'tenant_user_role_effective_idx');
         });
 
         Schema::create('scoped_permission_assignments', function (Blueprint $table): void {
