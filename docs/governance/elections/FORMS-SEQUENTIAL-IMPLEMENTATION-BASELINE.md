@@ -1,3 +1,40 @@
+# Governance sequence status amendment — 20 December 2026
+
+> **Controlling amendment:** This status block supersedes the historical Form 01-only active-scope snapshot and any text below that says Form 02 is blocked. It does not change the approved 24-form inventory or renumber any form.
+
+## Accepted baseline — Form 02
+
+Form 02 — Candidate Application Receipt and Verification — has passed its accepted implementation/CI evidence gate. Preserve this exact App–API pair as immutable:
+- App: `akefadaka-git/arna-app`, PR #278, SHA `b501f1e469167eb99ef48ef8791fae92f07b8d14` (draft, unmerged).
+- API: `akefadaka-git/arna-api`, PR #396, SHA `56f26a0a394606d24c1d3ed1092efd3e15ba3dbc` (draft, unmerged).
+- App browser workflow #50622283118 succeeded on the exact App SHA.
+- Exact App–API integration workflow #50622288927 succeeded on both exact SHAs; API focused regression: 25 tests, 160 assertions.
+- This acceptance is implementation/CI-evidence level only. No merge, deployment, production migration, or production-data change is authorized.
+
+## Active scope — Form 03
+
+Form 03 — Candidate Eligibility Verification / `BOARD-FORM-03` — is now the next sequential form. Form 01 and Form 02 are historical completed sequence entries for purposes of this delivery order. Form 04 and Form 05 remain blocked until Form 03 passes its own complete acceptance gate.
+
+Current exact candidate pair for Form 03 verification:
+- API main candidate: `5b00c3ab30152fa4212edf6cd86bc2fadafbdc4e`.
+- App main candidate: `a1bcafe76d179f5d13278017b9603952f97cc285`.
+- App PR #262 is merged; its merge commit is the App candidate SHA above. API eligibility-decision route and service are present on the API candidate.
+- Existing App contract workflow #50604713903 succeeded on the App SHA, but its Form 03 coverage is static contract testing only. It is not browser/print acceptance or exact App–API integration evidence.
+
+## Form 03 acceptance gaps and legal boundary
+
+- The API's eligibility-decision operation must receive focused exact-SHA HTTP/persistence, tenant/authorization, evidence-ownership, recusal/separation-of-duties, version-conflict, and immutable-final-decision tests.
+- The App requires real Chromium coverage of route authorization, candidate loading, recusal blocking, decision submission/read-back, and print output (including print-only content and exclusion of controls/navigation). A static source contract is not a browser gate.
+- Verify API persistence/read-back and App/API compatibility on the exact pair above. If any source change is needed, establish a new paired candidate and rerun only the affected focused gates plus exact-pair integration.
+- `docs/governance/forms/BOARD-FORM-03.md` remains **draft pending legal validation**. Do not invent eligibility criteria, treat placeholder fields as legal rules, or represent the form as legally approved. Decisions must cite the applicable verified law/bylaw/organizational authority supplied through the proper governance process.
+- Form 03 is not accepted until API, persistence, browser, print, and exact-pair evidence all pass. Form 04 must not start before then.
+
+## Release boundary
+
+All Form 03 work remains on isolated branches and draft PRs. No merge, deployment, production access, production migration, or production-data change is authorized.
+
+---
+
 # Governance Forms — Sequential Implementation Baseline
 
 **Status:** Corrected execution baseline — 20 December 2026  
