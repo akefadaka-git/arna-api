@@ -17,11 +17,12 @@ Form 03 — Candidate Eligibility Verification / `BOARD-FORM-03` — is now the 
 
 Current exact candidate pair for Form 03 verification:
 - API candidate: `akefadaka-git/arna-api`, draft PR #397, latest SHA `95d1a2accb137ec7c7661d2daf17ef260a974a3e`.
-- App candidate: `akefadaka-git/arna-app`, draft PR #280, latest head SHA `7e10c6c9b024ab210f2b092f8f515f801909debc`.
+- App candidate: `akefadaka-git/arna-app`, draft PR #280, verified head SHA `70510257c6d5b7b641fce5d2b131f1b989b3950b`.
 - The API candidate is based on main `5b00c3ab30152fa4212edf6cd86bc2fadafbdc4e`; the App candidate is based on main `a1bcafe76d179f5d13278017b9603952f97cc285` (Form 03 implementation merged in App PR #262).
-- API focused run #50630096216 failed on API SHA `43c6c8cf372c6783d28b63cdd2f6233ed7662657`. Its JUnit artifact identified the remaining failure in `test_form03_http_decision_is_authorized_persisted_and_read_back_with_version_guard`: the test called `attachEvidence` while still authenticated as the candidate account, although FileService resolves the file using the authenticated actor. The fixture now authenticates as the evidence-owning manager before attaching evidence; production code is unchanged.
-- Fresh API Form 03 MySQL, App frontend and exact-pair workflows are triggered by the latest API and workflow commits; record their run IDs and outcomes after GitHub publishes them.
-- No run on the updated exact pair is yet claimed as passed.
+- API focused Form 03 MySQL run #50636174365 succeeded on API SHA `95d1a2accb137ec7c7661d2daf17ef260a974a3e`; job #156245800296 passed exact-SHA assertion, clean MySQL migrations, focused authorization/persistence/security regressions, migration idempotence and evidence upload. Artifact #17371765137, SHA-256 `66293be1596dc6ee1dd6a690a4dc7892e56f323af7886156897394d25b87c2aa`.
+- App exact-pair run #50636182052 succeeded on App SHA `70510257c6d5b7b641fce5d2b131f1b989b3950b`, pinning API SHA `95d1a2accb137ec7c7661d2daf17ef260a974a3e`. Job #156255868900 passed exact-pair SHA/contract assertions, fresh API MySQL migration and focused API tests, App contract verification, Chromium decision/recusal/print acceptance, migration idempotence and evidence upload. Artifact #17371582813, SHA-256 `8dbc951af3c6705dcbd9cc3462bb617fca7c6525910027c729858deaf0278375`.
+- App frontend run #50636182016 succeeded on App SHA `70510257c6d5b7b641fce5d2b131f1b989b3950b`; job #156245826855 passed typecheck/build and the Form 03, localization, security, browser, accessibility and five-platform build gates. Artifacts include frontend build #17371638528 and localization inventory #17371232900.
+- The earlier fixture defect was repaired without changing production authorization: the evidence-owning manager is authenticated before the fixture attaches the manager-owned evidence. All three fresh validations above now pass. Form 03 remains subject to the separate legal-validation and bilingual field-label/manual-digital parity gates below; passing CI alone does not authorize acceptance.
 ## Form 03 acceptance gaps and legal boundary
 
 - The API's eligibility-decision operation must receive focused exact-SHA HTTP/persistence, tenant/authorization, evidence-ownership, recusal/separation-of-duties, version-conflict, and immutable-final-decision tests.
