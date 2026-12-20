@@ -171,6 +171,33 @@ final class LegalContentService
         },3);
     }
 
+
+    public function returnForRevision(User $actor, int $tenantId, int $documentId, string $reason): object
+    {
+        return $this->reviewDisposition($actor,$tenantId,$documentId,'returned','returned',$reason);
+    }
+
+    public function reject(User $actor, int $tenantId, int $documentId, string $reason): object
+    {
+        return $this->reviewDisposition($actor,$tenantId,$documentId,'rejected','rejected',$reason);
+    }
+
+    private function reviewDisposition(User $actor,int $tenantId,int $documentId,string $state,string $eventType,string $reason): object
+    {
+        if (trim($reason)==='' || mb_strlen($reason)>10000) {
+            throw ValidationException::withMessages(['reason'=>['A substantive reason of 1–10,000 characters is required.']]);
+        }
+        return DB::transaction(function () use ($actor,$tenantId,$documentId,$state,$eventType,$reason): object {
+            $head=DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->lockForUpdate()->first();
+            if (!$head || $head->lifecycle_state!=='submitted' || !$head->draft_version_set_id) throw new ConflictHttpException('Only submitted content can be returned or rejected.');
+            $version=DB::table('legal_content_version_sets')->where('tenant_id',$tenantId)->where('id',$head->draft_version_set_id)->first();
+            if (!$version || (int)$version->created_by_user_id===(int)$actor->getKey()) throw new ConflictHttpException('The author cannot decide the review of their own version.');
+            DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->update(['lifecycle_state'=>$state,'updated_at'=>now()]);
+            $this->event($tenantId,$documentId,$head->draft_version_set_id,$eventType,'submitted',$state,$actor,['reason'=>$reason]);
+            return DB::table('legal_content_document_heads')->where('tenant_id',$tenantId)->where('document_id',$documentId)->first();
+        },3);
+    }
+
     public function events(int $tenantId, int $documentId): array
     {
         return DB::table('legal_content_events')->where('tenant_id',$tenantId)->where('document_id',$documentId)->orderBy('sequence')->get()->toArray();
