@@ -80,6 +80,19 @@ final class CentralNotificationsTest extends TestCase
             ->assertJsonPath('data.items.0.event_key', 'test.event');
     }
 
+    public function test_announcement_routes_require_the_canonical_view_permission(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $user = User::factory()->create();
+        $user->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+
+        $this->actingAs($user, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/announcements')
+            ->assertForbidden()
+            ->assertJsonPath('error.code', 'AUTH_PERMISSION_DENIED');
+    }
+
     public function test_notification_routes_require_the_canonical_view_permission(): void
     {
         $tenant = Tenant::factory()->create();
