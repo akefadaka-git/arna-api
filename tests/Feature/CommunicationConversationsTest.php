@@ -80,6 +80,15 @@ final class CommunicationConversationsTest extends TestCase
 
         $this->tenantRequest($recipient, $tenant)->getJson("/api/conversations/{$conversationId}")
             ->assertOk()->assertJsonPath('data.messages.0.body', 'Agenda and supporting documents are ready.');
+
+        [$newMember] = $this->roleUser($tenant, 'manager');
+        $this->tenantRequest($sender, $tenant)->postJson("/api/conversations/{$conversationId}/participants", [
+            'participant_ids' => [$newMember->id],
+        ])->assertOk()->assertJsonPath('data.added', 1);
+        $this->tenantRequest($newMember, $tenant)->getJson("/api/conversations/{$conversationId}")->assertOk();
+        $this->tenantRequest($newMember, $tenant)->postJson("/api/conversations/{$conversationId}/leave")->assertOk();
+        $this->tenantRequest($newMember, $tenant)->getJson("/api/conversations/{$conversationId}")->assertNotFound();
+
         $this->tenantRequest($outsider, $tenant)->getJson("/api/conversations/{$conversationId}")
             ->assertNotFound();
     }
@@ -95,6 +104,14 @@ final class CommunicationConversationsTest extends TestCase
         $this->tenantRequest($sender, $tenant)->postJson('/api/conversations', [
             'kind' => 'direct', 'participant_ids' => [$sender->id, $recipient->id],
         ])->assertCreated();
+
+        $directId = $this->tenantRequest($sender, $tenant)->postJson('/api/conversations', [
+            'kind' => 'direct', 'participant_ids' => [$sender->id, $recipient->id],
+        ])->assertCreated()->json('data.id');
+
+        $this->tenantRequest($sender, $tenant)->postJson("/api/conversations/{$directId}/participants", [
+            'participant_ids' => [$foreign->id],
+        ])->assertStatus(409);
 
         $this->tenantRequest($sender, $tenant)->postJson('/api/conversations', [
             'kind' => 'direct', 'participant_ids' => [$sender->id, $recipient->id, $foreign->id],
