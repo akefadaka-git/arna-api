@@ -329,7 +329,7 @@ LegalEntityBootstrapSeeder::class => self::entry(
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyRolePermissionsSeeder::class => ['database/migrations/2026_09_07_000007_create_role_has_permissions_table.php'],
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder::class => ['database/migrations/2026_09_07_000007_create_role_has_permissions_table.php'],
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceElectionCommitteePermissionsSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
-            \Database\Seeders\            \Database\Seeders\DomainCatalogueSeeder::class => [
+            \Database\Seeders\DomainCatalogueSeeder::class => [
                 'database/migrations/2026_12_20_000001_create_platform_domain_foundation_tables.php',
             ],
             \Database\Seeders\LegalEntityBootstrapSeeder::class => [
