@@ -162,7 +162,7 @@ final class LegalContentService
             $id=DB::table('legal_content_evidence_links')->insertGetId([
                 'uuid'=>(string)Str::uuid(),'tenant_id'=>$tenantId,'document_id'=>$documentId,
                 'version_set_id'=>$head->draft_version_set_id,'evidence_kind'=>$data['evidence_kind'],
-                'description'=>trim($data['description']),'file_id'=>$file->id,'file_version'=>$file->version,
+                'description'=>trim($data['description']),'file_id'=>$file->id,'file_version'=>$sealed->file_version,
                 'immutable_file_version_id'=>$sealed->id,'sha256'=>$sealed->sha256,
                 'created_by_user_id'=>$actor->getKey(),'created_at'=>now(),
             ]);
