@@ -173,6 +173,7 @@ final class CommunicationAnnouncementsTest extends TestCase
         [, $publisher] = $this->tenantUser(['announcement.publish'], $tenant);
         $recipient = User::factory()->create();
         $recipient->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+        $this->grantAnnouncementView($recipient, $tenant);
 
         $id = $this->tenantRequest($author, $tenant)
             ->postJson('/api/announcements', $this->validPayload([$recipient->id], true))
@@ -265,6 +266,7 @@ final class CommunicationAnnouncementsTest extends TestCase
 
     private function tenantUser(array $permissions = [], ?Tenant $tenant = null): array
     {
+        $permissions = array_values(array_unique(array_merge(['announcement.view'], $permissions)));
         $tenant ??= Tenant::factory()->create();
         $user = User::factory()->create();
         $user->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
@@ -298,6 +300,25 @@ final class CommunicationAnnouncementsTest extends TestCase
         }
 
         return [$tenant, $user];
+    }
+
+    private function grantAnnouncementView(User $user, Tenant $tenant): void
+    {
+        $permission = Permission::updateOrCreate(['slug' => 'announcement.view'], [
+            'name_am' => 'View Announcements', 'name_en' => 'View Announcements',
+            'description_am' => 'Read published announcements addressed to the user',
+            'description_en' => 'Read published announcements addressed to the user',
+            'category' => 'announcement', 'scope' => 'tenant', 'tenant_id' => null,
+            'application_id' => null, 'is_active' => true, 'is_system' => false,
+        ]);
+        $role = Role::create([
+            'name_en' => 'Announcement recipient',
+            'slug' => 'announcement-recipient-'.$user->id,
+            'scope' => 'tenant', 'tenant_id' => $tenant->id,
+            'application_id' => null, 'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $user->roles()->attach($role->id, ['assigned_at' => now(), 'assigned_by' => $user->id]);
     }
 
     private function tenantRequest(User $user, Tenant $tenant): static
