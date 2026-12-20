@@ -63,8 +63,8 @@ final class LegalContentMigrationTest extends TestCase
             'legal_content_public_site_bindings',
             'legal_content_public_site_binding_events',
         ] as $table) {
-            self::assertTrue(DB::table('sqlite_master')->where('type', 'trigger')->where('name', $table.'_no_update')->exists());
-            self::assertTrue(DB::table('sqlite_master')->where('type', 'trigger')->where('name', $table.'_no_delete')->exists());
+            self::assertTrue(DB::table('sqlite_master')->where('type', 'trigger')->where('name', $table.'_no_update')->exists(), "Missing append-only update trigger: {$table}_no_update");
+            self::assertTrue(DB::table('sqlite_master')->where('type', 'trigger')->where('name', $table.'_no_delete')->exists(), "Missing append-only delete trigger: {$table}_no_delete");
         }
     }
 
