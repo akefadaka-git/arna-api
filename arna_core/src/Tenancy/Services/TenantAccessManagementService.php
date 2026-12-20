@@ -58,9 +58,16 @@ final class TenantAccessManagementService
 
     private function effectiveQuery($query)
     {
+        // Persisted assignment timestamps are stored at second precision.
+        // Use the same precision for the comparison and treat ends_at as an
+        // exclusive boundary so an assignment expiring in the current second
+        // cannot remain effective because of fractional-second truncation.
+        $now = Carbon::now()->toDateTimeString();
+
         return $query->where('status', 'active')
-            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
-            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>=', now()));
+            ->whereNull('revoked_at')
+            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
+            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', $now));
     }
 
     public function groups(): array
