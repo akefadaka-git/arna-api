@@ -18,18 +18,19 @@ use Tests\TestCase;
 
 final class SeederRegistryTest extends TestCase
 {
-    public function test_registry_covers_all_twenty_eight_runnable_seeders(): void
+    public function test_registry_covers_all_thirty_runnable_seeders(): void
     {
         $definitions = SeederRegistry::definitions();
 
-        $this->assertCount(29, $definitions);
+        $this->assertCount(30, $definitions);
         $this->assertArrayHasKey(DatabaseSeeder::class, $definitions);
         $this->assertArrayHasKey(ArnaBaselineSeeder::class, $definitions);
         $this->assertArrayHasKey(ArnaCoreSeeder::class, $definitions);
+        $this->assertArrayHasKey(\\Database\\Seeders\\DomainCatalogueSeeder::class, $definitions);
         $this->assertArrayHasKey(\Database\Seeders\LegalEntityBootstrapSeeder::class, $definitions);
 
         SeederRegistry::validate();
-        $this->assertCount(29, SeederRegistry::executionOrder());
+        $this->assertCount(30, SeederRegistry::executionOrder());
     }
 
     public function test_every_registered_seeder_has_the_required_audit_metadata(): void
@@ -129,6 +130,7 @@ final class SeederRegistryTest extends TestCase
         $definitions = SeederRegistry::definitions();
 
         $this->assertSame('authoritative_initialization', $definitions[ArnaCoreSeeder::class]['execution_mode']);
+        $this->assertContains(\\Database\\Seeders\\DomainCatalogueSeeder::class, $definitions[ArnaCoreSeeder::class]['prerequisites']);
         $this->assertSame('orchestrator_only', $definitions[ArnaCoreSeeder::class]['safety_classification']);
         $this->assertContains('production (explicit approval only)', $definitions[ArnaCoreSeeder::class]['environment_eligibility']);
 
