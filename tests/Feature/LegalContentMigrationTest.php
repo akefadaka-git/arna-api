@@ -64,6 +64,8 @@ final class LegalContentMigrationTest extends TestCase
         self::assertTrue(Route::has('api.admin.legal-content.store'));
         self::assertTrue(Route::has('api.admin.legal-content.metadata.update'));
         self::assertTrue(Route::has('api.admin.legal-content.versions.store'));
+        $versionRoute = Route::getRoutes()->getByName('api.admin.legal-content.versions.store');
+        self::assertContains('auth.permission:legal.content.version', $versionRoute->gatherMiddleware());
         self::assertTrue(Route::has('api.admin.legal-content.submit'));
         self::assertTrue(Route::has('api.admin.legal-content.reviews.store'));
         self::assertTrue(Route::has('api.admin.legal-content.return'));
@@ -73,6 +75,7 @@ final class LegalContentMigrationTest extends TestCase
         self::assertFalse(Route::has('api.admin.legal-content.publish'));
         $slugs = array_column(\Database\Seeders\Data\PermissionCatalogue::ROWS, 'slug');
         self::assertContains('legal.content.review', $slugs);
+        self::assertContains('legal.content.version', $slugs);
         self::assertNotContains('legal.content.approve', $slugs);
         self::assertNotContains('legal.content.publish', $slugs);
     }
