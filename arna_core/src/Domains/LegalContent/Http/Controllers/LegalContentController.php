@@ -70,6 +70,19 @@ final class LegalContentController extends Controller
         return $this->ok($this->service->review($request->user(),$this->tenant(),$document,$data),201);
     }
 
+
+    public function evidence(Request $request, int $document): JsonResponse
+    {
+        $data=$request->validate([
+            'file_id'=>['required','integer','min:1'],
+            'file_version'=>['required','integer','min:1'],
+            'immutable_file_version_id'=>['required','integer','min:1'],
+            'evidence_kind'=>['required','string','max:32'],
+            'description'=>['required','string','max:500'],
+        ]);
+        return $this->ok($this->service->linkEvidence($request->user(),$this->tenant(),$document,$data),201);
+    }
+
     public function events(Request $request, int $document): JsonResponse
     {
         abort_unless(DB::table('legal_content_documents')->where('tenant_id',$this->tenant())->where('id',$document)->exists(),404);
