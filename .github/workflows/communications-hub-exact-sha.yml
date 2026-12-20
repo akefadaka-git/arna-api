@@ -1,0 +1,107 @@
+name: ARNA Communications Hub exact-SHA acceptance
+
+on:
+  push:
+    branches: [feat/communications-hub-role-access]
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/communications-hub-exact-sha.yml"
+      - "app/Http/Controllers/CommunicationConversationController.php"
+      - "routes/api.php"
+      - "database/migrations/*communication_conversations*"
+      - "tests/Feature/CommunicationConversationsTest.php"
+      - "tests/Feature/CommunicationAnnouncementsTest.php"
+      - "tests/Feature/CentralNotificationsTest.php"
+      - "tests/Unit/CommunicationRoleGrantTest.php"
+      - "database/seeders/Data/RolePermissionGrants.php"
+      - "arna_core/src/Notifications/**"
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact 40-character commit SHA to test
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-communications-exact-sha-${{ github.event.pull_request.number || github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  communications-acceptance:
+    name: Six-role, tenant-isolated messaging acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "true"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      DB_FOREIGN_KEYS: "true"
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: null
+      EXPECTED_TEST_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Check out exact proposed SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Assert exact checked-out SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          echo "Expected SHA: ${EXPECTED_TEST_SHA}"
+          echo "Checked out SHA: ${actual}"
+          test "${actual}" = "${EXPECTED_TEST_SHA}"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_sqlite, session, sqlite3, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Validate locked dependencies
+        run: composer validate --no-check-publish
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Create CI-only environment file
+        run: ': > .env'
+      - name: Clear Laravel configuration cache
+        run: php artisan config:clear
+      - name: Prepare machine-readable test reports
+        run: mkdir -p artifacts/communications-test-results
+      - name: Run six-role isolated conversation acceptance
+        run: php artisan test --compact --log-junit=artifacts/communications-test-results/conversations.xml tests/Feature/CommunicationConversationsTest.php
+      - name: Run notification tenant and ownership regression
+        run: php artisan test --compact --log-junit=artifacts/communications-test-results/notifications.xml tests/Feature/CentralNotificationsTest.php
+      - name: Run announcement lifecycle and authorization regression
+        run: php artisan test --compact --log-junit=artifacts/communications-test-results/announcements.xml tests/Feature/CommunicationAnnouncementsTest.php
+      - name: Run canonical role permission grant regression
+        run: php artisan test --compact --log-junit=artifacts/communications-test-results/role-grants.xml tests/Unit/CommunicationRoleGrantTest.php
+      - name: Upload exact-SHA acceptance evidence
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "Expected tested SHA: ${EXPECTED_TEST_SHA}"
+            echo "Checked out SHA: $(git rev-parse HEAD)"
+            php --version
+            composer --version
+          } > communications-exact-sha-evidence.txt
+      - name: Publish exact-SHA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-communications-exact-sha-evidence
+          path: |
+            communications-exact-sha-evidence.txt
+            artifacts/communications-test-results/*.xml
+          retention-days: 14
