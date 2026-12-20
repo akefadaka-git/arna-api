@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   # Keep active evidence jobs running; a newer pending run supersedes stale pending work.
-  group: arna-exact-sha-verification-${{ github.event.pull_request.number || github.workflow }}
+  group: arna-exact-sha-verification-${{ github.event.pull_request.number || github.workflow }}-${{ env.TARGET_SHA }}
   cancel-in-progress: false
 
 env:
@@ -47,6 +47,8 @@ jobs:
           php-version: "8.3"
           extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
           coverage: none
+      - name: Prepare application environment
+        run: cp .env.example .env
       - name: Install locked Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
       - name: Validate Composer manifest and lock
