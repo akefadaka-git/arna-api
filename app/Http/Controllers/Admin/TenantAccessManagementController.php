@@ -56,7 +56,7 @@ final class TenantAccessManagementController extends Controller
         $user = User::query()
             ->where('users.id', $id)
             ->where('users.is_active', true)
-            ->whereHas('tenants', fn ($q) => $q->where('tenants.id', $tenantId)->wherePivot('status', 'active'))
+            ->whereHas('tenants', fn ($q) => $q->where('tenants.id', $tenantId)->wherePivot('status', '=', 'active'))
             ->first();
         if (!$user) {
             throw new NotFoundHttpException();
@@ -110,7 +110,7 @@ final class TenantAccessManagementController extends Controller
             ->withCount(['memberships as active_memberships_count' => function ($q) use ($tenantId) {
                 $q->where('tenant_group_memberships.status', 'active')
                     ->whereHas('user', fn ($u) => $u->where('is_active', true)
-                        ->whereHas('tenants', fn ($t) => $t->where('tenants.id', $tenantId)->wherePivot('status', 'active')));
+                        ->whereHas('tenants', fn ($t) => $t->where('tenants.id', $tenantId)->wherePivot('status', '=', 'active')));
             }])->orderBy('name')->paginate(min(max((int) $request->integer('per_page', 25), 1), 100));
         return $this->ok($groups);
     }
@@ -133,7 +133,7 @@ final class TenantAccessManagementController extends Controller
         $tenantId = $this->tenantId();
         $members = $model->memberships()->where('tenant_group_memberships.status', 'active')
             ->whereHas('user', fn ($q) => $q->where('is_active', true)
-                ->whereHas('tenants', fn ($t) => $t->where('tenants.id', $tenantId)->wherePivot('status', 'active')))
+                ->whereHas('tenants', fn ($t) => $t->where('tenants.id', $tenantId)->wherePivot('status', '=', 'active')))
             ->with('user:id,first_name_am,first_name_en,father_name_am,father_name_en,grandfather_name_am,grandfather_name_en,email')
             ->get()->map(fn ($m) => $m->user)->filter()->values();
         return $this->ok(['id' => $model->id, 'tenant_id' => $model->tenant_id, 'name' => $model->name,
@@ -224,7 +224,7 @@ final class TenantAccessManagementController extends Controller
         $this->authorize();
         $tenantId = $this->tenantId();
         $query = User::query()->where('users.is_active', true)
-            ->whereHas('tenants', fn ($q) => $q->where('tenants.id', $tenantId)->wherePivot('status', 'active'));
+            ->whereHas('tenants', fn ($q) => $q->where('tenants.id', $tenantId)->wherePivot('status', '=', 'active'));
         $search = trim((string) $request->query('search', ''));
         if ($search !== '') {
             $term = addcslashes($search, '%_\\');
