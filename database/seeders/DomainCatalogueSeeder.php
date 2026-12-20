@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Database\\Seeders;
+namespace Database\Seeders;
 
-use Illuminate\\Database\\Seeder;
-use Illuminate\\Support\\Facades\\DB;
-use MaaleArna\\Arna\\Core\\Platform\\Domains\\DomainCatalogue;
-use MaaleArna\\Arna\\Core\\Platform\\Domains\\Models\\BusinessDomain;
-use MaaleArna\\Arna\\Core\\Platform\\Domains\\Models\\PlatformCapability;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Platform\Domains\DomainCatalogue;
+use MaaleArna\Arna\Core\Platform\Domains\Models\BusinessDomain;
+use MaaleArna\Arna\Core\Platform\Domains\Models\PlatformCapability;
 
 final class DomainCatalogueSeeder extends Seeder
 {
