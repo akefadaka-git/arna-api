@@ -6,6 +6,7 @@ on:
     paths:
       - "arna_core/src/Domains/Governance/**"
       - ".github/workflows/form03-exact-sha.yml"
+      - "docs/governance/forms/BOARD-FORM-03-ORIGINAL-SCAN-RECONCILIATION-LEGAL-MATRIX.md"
 
 permissions:
   contents: read
