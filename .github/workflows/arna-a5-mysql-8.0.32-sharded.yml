@@ -57,6 +57,7 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=30
+          --log-bin-trust-function-creators=1
     env:
       APP_ENV: testing
       APP_DEBUG: "false"
