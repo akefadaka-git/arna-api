@@ -21,8 +21,13 @@ on:
       - ci/legal-content-a3-5-pr-base
     paths:
       - 'arna_core/src/Domains/LegalContent/**'
+      - 'database/migrations/2026_12_20_000005_create_legal_content_core_tables.php'
+      - 'database/migrations/2026_12_20_000006_create_legal_content_review_evidence_authority_tables.php'
       - 'database/migrations/2026_12_20_000007_create_legal_content_public_read_support.php'
       - 'routes/api.php'
+      - 'config/cors.php'
+      - 'tests/Feature/LegalContentCorsTest.php'
+      - 'tests/Feature/LegalContentMigrationTest.php'
       - 'tests/Feature/LegalContentPublicReadTest.php'
       - 'docs/legal/ARNA_LEGAL_COMPLIANCE_MANAGEMENT_A3_5_API_PUBLIC_READ_DESIGN.md'
       - '.github/workflows/legal-content-public-read-a3-5.yml'
@@ -71,13 +76,13 @@ jobs:
           php -l config/cors.php
           php -l tests/Feature/LegalContentCorsTest.php
           php -l tests/Feature/LegalContentMigrationTest.php
-          php -l tests/Feature/LegalContentPublicReadTest.php tests/Feature/LegalContentCorsTest.php
+          php -l tests/Feature/LegalContentPublicReadTest.php
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
       - name: Install locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
       - name: Run Legal Content migration and workflow regressions
-        run: vendor/bin/phpunit tests/Feature/LegalContentMigrationTest.php tests/Feature/LegalContentWorkflowTest.php tests/Feature/LegalContentPublicReadTest.php
+        run: vendor/bin/phpunit tests/Feature/LegalContentMigrationTest.php tests/Feature/LegalContentWorkflowTest.php tests/Feature/LegalContentPublicReadTest.php tests/Feature/LegalContentCorsTest.php
       - name: Run Legal Content canonicalizer unit tests
         run: vendor/bin/phpunit tests/Unit/LegalContentCanonicalizerTest.php
 
