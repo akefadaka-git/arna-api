@@ -712,10 +712,10 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         ->middleware('auth.permission:notifications.view')
         ->group(static function (): void {
             Route::get('/', [CommunicationConversationController::class, 'index'])->name('index');
-            Route::post('/', [CommunicationConversationController::class, 'store'])->middleware('throttle:20,1')->name('store');
+            Route::post('/', [CommunicationConversationController::class, 'store'])->middleware(['auth.permission:communications.conversation.create', 'throttle:20,1'])->name('store');
             Route::get('/{id}', [CommunicationConversationController::class, 'show'])->whereUuid('id')->name('show');
-            Route::post('/{id}/messages', [CommunicationConversationController::class, 'send'])->whereUuid('id')->middleware('throttle:60,1')->name('messages.store');
-            Route::post('/{id}/participants', [CommunicationConversationController::class, 'addParticipants'])->whereUuid('id')->name('participants.store');
+            Route::post('/{id}/messages', [CommunicationConversationController::class, 'send'])->whereUuid('id')->middleware(['auth.permission:communications.message.send', 'throttle:60,1'])->name('messages.store');
+            Route::post('/{id}/participants', [CommunicationConversationController::class, 'addParticipants'])->whereUuid('id')->middleware('auth.permission:communications.group.manage')->name('participants.store');
             Route::post('/{id}/read', [CommunicationConversationController::class, 'markRead'])->whereUuid('id')->name('read');
             Route::post('/{id}/leave', [CommunicationConversationController::class, 'leave'])->whereUuid('id')->name('leave');
         });
