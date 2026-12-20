@@ -20,6 +20,7 @@ on:
       - "composer.lock"
       - "database/migrations/**"
       - "database/seeders/**"
+      - "routes/api.php"
   workflow_dispatch:
     inputs:
       target_sha:

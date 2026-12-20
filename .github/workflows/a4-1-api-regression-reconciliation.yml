@@ -5,6 +5,7 @@ on:
     branches:
       - integration/a4-1-mysql-isolation-finance-shareholder-2026-12-15
       - diagnostics/a4-1-mysql-hang-503b081
+      - 'integration/**'
   pull_request:
     branches:
       - main
