@@ -294,7 +294,7 @@ final class LegalContentPublicReadService
             'version' => (string) $row->revision,
             'content_sha256' => (string) $row->content_sha256,
             'manifest_sha256' => (string) $row->manifest_sha256,
-            'published_at' => \Illuminate\\Support\\Carbon::parse($row->published_at)->utc()->toISOString(),
+            'published_at' => \Illuminate\Support\Carbon::parse($row->published_at)->utc()->toISOString(),
             'effective_at' => \Illuminate\\Support\\Carbon::parse($row->effective_at)->utc()->toISOString(),
             'sections' => $sections,
             'related_slugs' => [],
