@@ -262,7 +262,16 @@ final class LegalContentPublicReadService
                 $query->selectRaw('1')->from('legal_content_reviews as unresolved_issue')
                     ->whereColumn('unresolved_issue.tenant_id', 'v.tenant_id')
                     ->whereColumn('unresolved_issue.version_set_id', 'v.id')
-                    ->where('unresolved_issue.disposition', 'issue');
+                    ->where('unresolved_issue.disposition', 'issue')
+                    ->whereNotExists(function ($resolved): void {
+                        $resolved->selectRaw('1')->from('legal_content_reviews as resolution')
+                            ->whereColumn('resolution.tenant_id', 'unresolved_issue.tenant_id')
+                            ->whereColumn('resolution.version_set_id', 'unresolved_issue.version_set_id')
+                            ->whereColumn('resolution.locale_version_id', 'unresolved_issue.locale_version_id')
+                            ->whereColumn('resolution.review_dimension', 'unresolved_issue.review_dimension')
+                            ->whereColumn('resolution.id', '>', 'unresolved_issue.id')
+                            ->where('resolution.disposition', 'pass');
+                    });
             })
             ->select([
                 'd.slug', 'l.tenant_id', 'l.version_set_id', 'l.locale', 'l.title', 'l.summary', 'l.body', 'l.format_version',
@@ -286,6 +295,25 @@ final class LegalContentPublicReadService
 
         if (!$localeRows->has('am') || !$localeRows->has('en') || $localeRows->count() !== 2) {
             return null;
+        }
+
+        foreach (['am', 'en'] as $requiredLocale) {
+            $snapshot = $localeRows[$requiredLocale];
+            if ($snapshot->format_version !== 'legal-sections-v1'
+                || !is_string($snapshot->summary) || trim($snapshot->summary) === '') {
+                return null;
+            }
+
+            try {
+                $structured = json_decode((string) $snapshot->body, true, 32, JSON_THROW_ON_ERROR);
+            } catch (\\JsonException) {
+                return null;
+            }
+
+            if (!is_array($structured) || ($structured['schema'] ?? null) !== 'arna-legal-sections-v1'
+                || !is_array($structured['sections'] ?? null) || $structured['sections'] === []) {
+                return null;
+            }
         }
 
         try {
