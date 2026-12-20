@@ -132,7 +132,7 @@ final class LegalContentService
             $id=DB::table('legal_content_reviews')->insertGetId([
                 'uuid'=>(string)Str::uuid(),'tenant_id'=>$tenantId,'document_id'=>$documentId,'version_set_id'=>$version->id,
                 'locale_version_id'=>$snapshot->id,'review_dimension'=>$data['review_dimension'],'disposition'=>$data['disposition'],
-                'reviewer_user_id'=>$actor->getKey(),'reviewer_capacity'=>$data['reviewer_capacity'],
+                'reviewer_user_id'=>$actor->getKey(),'reviewer_capacity'=>'rbac_reviewer',
                 'reasoned_finding'=>trim($data['reasoned_finding']),'issue_severity'=>$data['issue_severity']??null,
                 'locale_content_sha256'=>$snapshot->content_sha256,'manifest_sha256'=>$version->manifest_sha256,'reviewed_at'=>now(),
             ]);
