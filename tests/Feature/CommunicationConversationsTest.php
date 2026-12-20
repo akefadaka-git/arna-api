@@ -192,7 +192,7 @@ final class CommunicationConversationsTest extends TestCase
         $role = Role::create([
             'name_en' => 'Acceptance '.$roleSlug,
             'slug' => $roleSlug,
-            'scope' => $roleSlug === 'super_admin' ? 'global' : 'tenant',
+            'scope' => $roleSlug === 'super_admin' ? 'platform' : 'tenant',
             'tenant_id' => $roleSlug === 'super_admin' ? null : $tenant->id,
             'application_id' => null,
             'is_active' => true,
