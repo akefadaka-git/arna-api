@@ -123,5 +123,13 @@ final class PermissionCatalogue
             ['slug' => 'integration.webhook.manage', 'name_am' => 'የቴናንት ዌብሁኮችን ማስተዳደር', 'name_en' => 'Manage Tenant Integration Webhooks', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'integration.delivery.view', 'name_am' => 'የቴናንት ውህደት ማድረሻ ታሪክን ማየት', 'name_en' => 'View Tenant Integration Delivery History', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'integration.delivery.retry', 'name_am' => 'የቴናንት ውህደት ማድረሻን እንደገና መጠየቅ', 'name_en' => 'Queue Tenant Integration Delivery Retries', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
+
+        ['slug' => 'legal.content.view', 'name_am' => 'የሕጋዊ ይዘት ማየት', 'name_en' => 'View Legal Content', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'legal.content.create', 'name_am' => 'የሕጋዊ ይዘት ረቂቅ መፍጠር', 'name_en' => 'Create Legal Content Drafts', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'legal.content.update', 'name_am' => 'የሕጋዊ ይዘት ረቂቅ ማዘመን', 'name_en' => 'Update Legal Content Drafts', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'legal.content.submit', 'name_am' => 'ሕጋዊ ይዘትን ለግምገማ ማስገባት', 'name_en' => 'Submit Legal Content for Review', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'legal.content.review', 'name_am' => 'ሕጋዊ ይዘትን መገምገም', 'name_en' => 'Review Legal Content', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'legal.content.evidence.link', 'name_am' => 'የሕጋዊ ማስረጃ ግንኙነት ማስተዳደር', 'name_en' => 'Link Legal Evidence', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'legal.content.events.view', 'name_am' => 'የሕጋዊ ይዘት የክስተት ታሪክ ማየት', 'name_en' => 'View Legal Content Event History', 'category' => 'legal_content', 'scope' => 'tenant', 'is_system' => false],
 ];
 }
