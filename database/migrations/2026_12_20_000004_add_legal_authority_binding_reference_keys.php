@@ -40,7 +40,7 @@ return new class extends Migration
         $duplicates = DB::table($table)->select($columns)->groupBy($columns)->havingRaw('COUNT(*) > 1')->limit(1)->exists();
 
         if ($duplicates) {
-            throw new \\RuntimeException("Legal Content migration preflight failed: duplicate values in {$table} ({$group}). No source rows were modified.");
+            throw new \RuntimeException("Legal Content migration preflight failed: duplicate values in {$table} ({$group}). No source rows were modified.");
         }
     }
 
