@@ -67,12 +67,14 @@ final class RolePermissionGrants
         'super_admin'     => ['*'],
         'platform_admin'  => [
             'scope:global', 'scope:tenant',
+            'notifications.view', 'announcement.view',
             'app.admin.access', 'app.app.access', 'app.launcher.access', 'app.calendar.access',
             // Platform administrators are the authorized owners of the corporate public-content lifecycle.
             'public-content.review',
         ],
         'tenant_admin'    => [
             'scope:tenant',
+            'notifications.view', 'announcement.view',
             'app.portal.access', 'app.calendar.access', ...FinanceRolePermissionGrants::MAP['tenant_admin'], 'app.hr.access',
             'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
             'app.admin.access', 'app.arna.access', 'app.app.access', 'app.launcher.access',
@@ -94,12 +96,14 @@ final class RolePermissionGrants
             'user.profile.view',
         ],
         'shareholder'     => [
+            'notifications.view', 'announcement.view',
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', 'user.profile.view',
             'file.view', 'file.list', 'file.download',
         ],
         'board'           => [
-            ...DocumentsRolePermissionGrants::MAP['board'],
+            'notifications.view', 'announcement.view',
+            ...DocumentsRolePermissionGrants::MAP['board'], 
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', ...FinanceRolePermissionGrants::MAP['board'],
             'user.profile.view',
@@ -122,7 +126,8 @@ final class RolePermissionGrants
         ],
         'cashier'         => [...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
         'ceo'             => [
-            ...DocumentsRolePermissionGrants::MAP['ceo'],
+            'notifications.view', 'announcement.view',
+            ...DocumentsRolePermissionGrants::MAP['ceo'], 
             'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
             'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
             'app.portal.access', ...FinanceRolePermissionGrants::MAP['ceo'], 'app.hr.access', 'app.admin.access',
