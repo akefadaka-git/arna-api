@@ -64,7 +64,7 @@ final class LegalContentMigrationTest extends TestCase
         self::assertTrue(Route::has('api.admin.legal-content.evidence-links.store'));
         self::assertFalse(Route::has('api.admin.legal-content.approve'));
         self::assertFalse(Route::has('api.admin.legal-content.publish'));
-        $slugs = array_column(\\Database\\Seeders\\Data\\PermissionCatalogue::ROWS, 'slug');
+        $slugs = array_column(\Database\Seeders\Data\PermissionCatalogue::ROWS, 'slug');
         self::assertContains('legal.content.review', $slugs);
         self::assertNotContains('legal.content.approve', $slugs);
         self::assertNotContains('legal.content.publish', $slugs);
