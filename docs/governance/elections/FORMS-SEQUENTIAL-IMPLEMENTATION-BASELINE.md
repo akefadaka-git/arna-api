@@ -16,14 +16,12 @@ Form 02 — Candidate Application Receipt and Verification — has passed its ac
 Form 03 — Candidate Eligibility Verification / `BOARD-FORM-03` — is now the next sequential form. Form 01 and Form 02 are historical completed sequence entries for purposes of this delivery order. Form 04 and Form 05 remain blocked until Form 03 passes its own complete acceptance gate.
 
 Current exact candidate pair for Form 03 verification:
-- API candidate: `akefadaka-git/arna-api`, draft PR #397, latest SHA `43c6c8cf372c6783d28b63cdd2f6233ed7662657`.
+- API candidate: `akefadaka-git/arna-api`, draft PR #397, latest SHA `95d1a2accb137ec7c7661d2daf17ef260a974a3e`.
 - App candidate: `akefadaka-git/arna-app`, draft PR #280, latest head SHA `7e10c6c9b024ab210f2b092f8f515f801909debc`.
 - The API candidate is based on main `5b00c3ab30152fa4212edf6cd86bc2fadafbdc4e`; the App candidate is based on main `a1bcafe76d179f5d13278017b9603952f97cc285` (Form 03 implementation merged in App PR #262).
-- Fresh API focused Form 03 MySQL run #50630096216 is queued on API SHA `43c6c8cf372c6783d28b63cdd2f6233ed7662657`.
-- Fresh App Form 03 exact-pair workflow #50630114691 is pending on App SHA `7e10c6c9b024ab210f2b092f8f515f801909debc` and pins API SHA `43c6c8cf372c6783d28b63cdd2f6233ed7662657`.
-- App frontend verification #50630114667 is queued on App SHA `7e10c6c9b024ab210f2b092f8f515f801909debc`.
-- The previous exact-pair run #50627813355 and frontend run #50627813380 were on the superseded pair and are not acceptance evidence for these SHAs.
-- No run on the updated exact pair has passed yet.
+- API focused run #50630096216 failed on API SHA `43c6c8cf372c6783d28b63cdd2f6233ed7662657`. Its JUnit artifact identified the remaining failure in `test_form03_http_decision_is_authorized_persisted_and_read_back_with_version_guard`: the test called `attachEvidence` while still authenticated as the candidate account, although FileService resolves the file using the authenticated actor. The fixture now authenticates as the evidence-owning manager before attaching evidence; production code is unchanged.
+- Fresh API Form 03 MySQL, App frontend and exact-pair workflows are triggered by the latest API and workflow commits; record their run IDs and outcomes after GitHub publishes them.
+- No run on the updated exact pair is yet claimed as passed.
 ## Form 03 acceptance gaps and legal boundary
 
 - The API's eligibility-decision operation must receive focused exact-SHA HTTP/persistence, tenant/authorization, evidence-ownership, recusal/separation-of-duties, version-conflict, and immutable-final-decision tests.
