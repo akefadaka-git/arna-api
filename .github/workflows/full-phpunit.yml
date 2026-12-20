@@ -17,6 +17,8 @@ on:
       - completed
     branches:
       - feat/admin-scoped-assignment-groups-a31
+      - 'fix/**'
+      - 'integration/**'
       - integration/arna-unified-release-api
   pull_request:
     branches:
