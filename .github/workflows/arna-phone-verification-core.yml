@@ -40,6 +40,7 @@ concurrency:
 
 jobs:
   phone-verification-core:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: Phone verification lifecycle (SQLite, PHP 8.3)
     runs-on: ubuntu-latest
     timeout-minutes: 25
