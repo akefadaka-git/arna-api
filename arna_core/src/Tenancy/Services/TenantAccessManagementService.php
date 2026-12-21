@@ -498,7 +498,7 @@ final class TenantAccessManagementService
             ->join('tenant_memberships as tm', fn ($join) => $join->on('tm.tenant_id', '=', 'gm.tenant_id')->on('tm.user_id', '=', 'gm.user_id'))
             ->join('users as group_user', 'group_user.id', '=', 'gm.user_id')
             ->whereColumn('g.tenant_id', 'gm.tenant_id')->where('gm.tenant_id', $tenantId)->where('gm.user_id', $user->id)->where('gm.status', 'active')
-            ->where('tm.status', 'active')->where('group_user.is_active', true)->where('g.is_active', true)->get(['g.id', 'g.slug']);
+            ->where('tm.status', 'active')->where('group_user.is_active', true)->where('g.is_active', true)->whereNull('g.deleted_at')->get(['g.id', 'g.slug']);
         $direct = $this->effectiveQuery(DB::table('tenant_user_role_assignments')->where('tenant_id', $tenantId)->where('user_id', $user->id))->get();
         foreach ($direct as $row) {
             $roles[] = ['source_type' => 'user', 'role_id' => $row->role_id];
