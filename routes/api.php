@@ -1210,10 +1210,10 @@ Route::middleware([
 
         Route::get('/users', [$controller, 'users'])->middleware('auth.permission:platform.access.assignments.read')->name('users.index');
         Route::get('/users/{user}', [$controller, 'showUser'])->whereNumber('user')->middleware('auth.permission:platform.access.assignments.read')->name('users.show');
-        Route::get('/users/{user}/assignments', [$controller, 'assignments'])->whereNumber('user')->middleware([
-            'auth.permission:platform.access.assignments.read',
-            'auth.permission:platform.access.audit.read',
-        ])->name('users.assignments');
+        Route::get('/users/{user}/assignments', [$controller, 'assignments'])->whereNumber('user')
+            ->middleware('auth.permission:platform.access.assignments.read')->name('users.assignments');
+        Route::get('/audit', [$controller, 'auditTrail'])
+            ->middleware('auth.permission:platform.access.audit.read')->name('audit.index');
         Route::post('/users/{user}/roles', [$controller, 'addUserRole'])->whereNumber('user')->middleware('auth.permission:platform.access.overrides.manage')->name('users.roles.store');
         Route::post('/users/{user}/permissions', [$controller, 'addUserPermission'])->whereNumber('user')->middleware('auth.permission:platform.access.overrides.manage')->name('users.permissions.store');
 
