@@ -498,6 +498,11 @@ final class TenantAccessManagementService
         foreach ($direct as $row) {
             $roles[] = ['source_type' => 'user', 'role_id' => $row->role_id];
         }
+        foreach (DB::table('user_has_roles as ur')->join('roles as r', 'r.id', '=', 'ur.role_id')
+            ->where('ur.user_id', $user->id)->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)
+            ->where('r.is_active', true)->get(['r.id as role_id']) as $row) {
+            $roles[] = ['source_type' => 'legacy_user', 'role_id' => $row->role_id];
+        }
         $groupIds = $groups->pluck('id')->all();
         if ($groupIds) {
             foreach ($this->effectiveQuery(DB::table('tenant_group_role_assignments')->where('tenant_id', $tenantId)->whereIn('group_id', $groupIds))->get() as $row) {
