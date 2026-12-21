@@ -61,7 +61,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_sqlite, session, sqlite3, tokenizer, xml, zip
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
           tools: composer:v2
           coverage: none
       - name: Validate and install locked dependencies
@@ -155,19 +155,24 @@ jobs:
       - name: Pin PHPUnit to isolated MySQL schema
         run: |
           python - <<'PY'
-          import xml.etree.ElementTree as ET
-          source = ET.parse("phpunit.xml")
-          values = {"DB_CONNECTION": "mysql", "DB_DATABASE": "arna_tenant_access_ci"}
-          found = {key: 0 for key in values}
-          for node in source.findall(".//php/env"):
-              name = node.attrib.get("name")
-              if name in values:
-                  node.set("value", values[name])
-                  node.set("force", "true")
-                  found[name] += 1
-          if found != {"DB_CONNECTION": 1, "DB_DATABASE": 1}:
-              raise SystemExit(f"Expected exactly one forced DB_CONNECTION and DB_DATABASE entry; found {found}")
-          source.write(".phpunit.mysql.tenant-access.xml", encoding="utf-8", xml_declaration=True)
+          import re
+          from pathlib import Path
+          source = Path("phpunit.xml").read_text()
+          source, connection_count = re.subn(
+              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              r'\\1mysql\\2',
+              source,
+              count=1,
+          )
+          source, database_count = re.subn(
+              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
+              r'\\1arna_tenant_access_ci\\2',
+              source,
+              count=1,
+          )
+          if connection_count != 1 or database_count != 1:
+              raise SystemExit(f"Expected exactly one forced DB_CONNECTION and DB_DATABASE entry; got {connection_count}, {database_count}")
+          Path(".phpunit.mysql.tenant-access.xml").write_text(source)
           PY
       - name: Run focused tenant access migration and HTTP tests
         run: |
