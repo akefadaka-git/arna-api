@@ -20,6 +20,11 @@ final class TenantAccessManagementController extends Controller
             ->header('Pragma', 'no-cache');
     }
 
+    public function auditTrail(): JsonResponse
+    {
+        return $this->ok($this->service->auditTrail());
+    }
+
     public function groups(): JsonResponse
     {
         return $this->ok($this->service->groups());
