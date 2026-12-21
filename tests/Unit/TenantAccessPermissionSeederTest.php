@@ -23,9 +23,12 @@ final class TenantAccessPermissionSeederTest extends TestCase
             'platform.access.memberships.manage',
         ];
 
-        $rows = collect(PermissionCatalogue::ROWS)->keyBy('slug');
+        $rows = [];
+        foreach (PermissionCatalogue::ROWS as $row) {
+            $rows[$row['slug']] = $row;
+        }
         foreach ($expected as $slug) {
-            self::assertArrayHasKey($slug, $rows->all(), "Missing permission catalogue row: {$slug}");
+            self::assertArrayHasKey($slug, $rows, "Missing permission catalogue row: {$slug}");
             self::assertSame('tenant', $rows[$slug]['scope'], "Permission must be tenant-scoped: {$slug}");
             self::assertTrue($rows[$slug]['is_system'], "Permission must be system-managed: {$slug}");
             self::assertContains($slug, RolePermissionGrants::MAP['tenant_admin'], "Tenant admin grant missing: {$slug}");
