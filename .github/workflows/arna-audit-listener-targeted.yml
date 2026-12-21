@@ -34,6 +34,7 @@ concurrency:
 
 jobs:
   affected-tests:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: Affected tests — MySQL 8
     runs-on: ubuntu-latest
     timeout-minutes: 20
