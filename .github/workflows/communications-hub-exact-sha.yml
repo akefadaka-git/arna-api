@@ -1,25 +1,16 @@
 name: ARNA Communications Hub exact-SHA acceptance
 
 on:
-  push:
-    branches: [feat/communications-hub-role-access, "integration/**"]
-  pull_request:
-    branches: [main]
-    paths:
-      - ".github/workflows/communications-hub-exact-sha.yml"
-      - "app/Http/Controllers/CommunicationConversationController.php"
-      - "routes/api.php"
-      - "database/migrations/*communication_conversations*"
-      - "tests/Feature/CommunicationConversationsTest.php"
-      - "tests/Feature/CommunicationAnnouncementsTest.php"
-      - "tests/Feature/CentralNotificationsTest.php"
-      - "tests/Unit/CommunicationRoleGrantTest.php"
-      - "database/seeders/Data/RolePermissionGrants.php"
-      - "arna_core/src/Notifications/**"
   workflow_dispatch:
     inputs:
       target_sha:
-        description: Exact 40-character commit SHA to test
+        description: Exact 40-character commit SHA to verify
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      target_sha:
+        description: Exact 40-character commit SHA to verify
         required: true
         type: string
 
@@ -27,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-communications-exact-sha-${{ github.event.pull_request.number || github.workflow }}
+  group: arna-communications-exact-sha-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
