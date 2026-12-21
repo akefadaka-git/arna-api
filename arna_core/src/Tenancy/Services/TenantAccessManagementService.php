@@ -150,13 +150,12 @@ final class TenantAccessManagementService
             $tenantId = $this->tenantId();
             $now = now();
             $key = ['tenant_id' => $tenantId, 'group_id' => $group->id, 'user_id' => $user->id];
-            $existing = DB::table('tenant_group_memberships')->where($key)->lockForUpdate()->first();
             $values = ['status' => 'active', 'joined_at' => $now, 'revoked_at' => null, 'assigned_by' => $actorId, 'revoked_by' => null, 'reason' => null, 'updated_at' => $now];
-            if ($existing) {
-                DB::table('tenant_group_memberships')->where('id', $existing->id)->update($values);
-            } else {
-                DB::table('tenant_group_memberships')->insert($key + $values + ['created_at' => $now]);
-            }
+            DB::table('tenant_group_memberships')->upsert(
+                [$key + $values + ['created_at' => $now]],
+                ['tenant_id', 'group_id', 'user_id'],
+                array_keys($values),
+            );
             $this->recordAudit($actorId, 'tenant.access.group.member_added', ['group_id' => $group->id, 'member_user_id' => $user->id]);
             $this->clearUserAuthorizationCache($user->id);
             return $key + ['status' => 'active'];
@@ -210,15 +209,14 @@ final class TenantAccessManagementService
 
     private function upsert(string $table, array $key, int $actorId, array $data): array
     {
-        $existing = DB::table($table)->where($key)->lockForUpdate()->first();
+        $now = now();
         $values = ['status' => 'active', 'starts_at' => $this->databaseDate($data['starts_at'] ?? null), 'ends_at' => $this->databaseDate($data['ends_at'] ?? null),
-            'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null, 'reason' => $data['reason'] ?? null, 'updated_at' => now()];
-        if ($existing) {
-            DB::table($table)->where('id', $existing->id)->update($values);
-        } else {
-            $id = DB::table($table)->insertGetId($key + $values + ['created_at' => now()]);
-            $existing = DB::table($table)->where('id', $id)->first();
-        }
+            'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null, 'reason' => $data['reason'] ?? null, 'updated_at' => $now];
+        DB::table($table)->upsert(
+            [$key + $values + ['created_at' => $now]],
+            array_keys($key),
+            array_keys($values),
+        );
         return (array) DB::table($table)->where($key)->first();
     }
 
@@ -245,15 +243,15 @@ final class TenantAccessManagementService
             }
             $permission = $this->permission($permissionId);
             $key = ['tenant_id' => $this->tenantId(), 'subject_type' => $subjectType, 'subject_id' => $subjectId, 'permission_id' => $permission->id];
-            $existing = DB::table('scoped_permission_assignments')->where($key)->lockForUpdate()->first();
+            $now = now();
             $values = ['scope_type' => $data['scope_type'] ?? 'tenant', 'status' => 'active', 'starts_at' => $this->databaseDate($data['starts_at'] ?? null),
                 'ends_at' => $this->databaseDate($data['ends_at'] ?? null), 'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null,
-                'reason' => $data['reason'] ?? null, 'updated_at' => now()];
-            if ($existing) {
-                DB::table('scoped_permission_assignments')->where('id', $existing->id)->update($values);
-            } else {
-                DB::table('scoped_permission_assignments')->insert($key + $values + ['created_at' => now()]);
-            }
+                'reason' => $data['reason'] ?? null, 'updated_at' => $now];
+            DB::table('scoped_permission_assignments')->upsert(
+                [$key + $values + ['created_at' => $now]],
+                array_keys($key),
+                array_keys($values),
+            );
             $assignment = (array) DB::table('scoped_permission_assignments')->where($key)->first();
             $this->recordAudit($actorId, 'tenant.access.permission.assigned', ['subject_type' => $subjectType, 'subject_id' => $subjectId, 'permission_id' => $permission->id, 'reason' => $data['reason'] ?? null]);
             $subjectType === 'group' ? $this->clearGroupAuthorizationCaches($subjectId) : $this->clearUserAuthorizationCache($subjectId);
@@ -271,16 +269,15 @@ final class TenantAccessManagementService
             $tenantId = $this->tenantId();
             $key = ['tenant_id' => $tenantId, 'assignment_type' => $type, 'target_id' => $targetId,
                 'role_id' => $type === 'role' ? $targetId : null, 'permission_id' => $type === 'permission' ? $targetId : null];
-            $existing = DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)
-                ->where('assignment_type', $type)->where('target_id', $targetId)->lockForUpdate()->first();
+            $now = now();
             $values = ['status' => 'active', 'starts_at' => $this->databaseDate($data['starts_at'] ?? null), 'ends_at' => $this->databaseDate($data['ends_at'] ?? null),
                 'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null,
-                'reason' => $data['reason'] ?? null, 'updated_at' => now()];
-            if ($existing) {
-                DB::table('tenant_policy_assignments')->where('id', $existing->id)->update($values);
-            } else {
-                DB::table('tenant_policy_assignments')->insert($key + $values + ['created_at' => now()]);
-            }
+                'reason' => $data['reason'] ?? null, 'updated_at' => $now];
+            DB::table('tenant_policy_assignments')->upsert(
+                [$key + $values + ['created_at' => $now]],
+                ['tenant_id', 'assignment_type', 'target_id'],
+                array_keys($values),
+            );
             $assignment = (array) DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)
                 ->where('assignment_type', $type)->where('target_id', $targetId)->first();
             $this->recordAudit($actorId, 'tenant.access.policy.assigned', ['assignment_type' => $type, 'target_id' => $targetId, 'reason' => $data['reason'] ?? null]);
