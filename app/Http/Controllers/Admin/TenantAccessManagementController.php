@@ -20,6 +20,48 @@ final class TenantAccessManagementController extends Controller
             ->header('Pragma', 'no-cache');
     }
 
+    public function archiveGroup(Request $request, int $group): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:2000']]);
+        $this->service->archiveGroup($group, (int) $request->user()->id, $data['reason'] ?? null);
+        return $this->ok(['archived' => true]);
+    }
+
+    public function revokeUserRole(Request $request, int $user, int $role): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:2000']]);
+        $this->service->revokeUserRole($user, $role, (int) $request->user()->id, $data['reason'] ?? null);
+        return $this->ok(['revoked' => true]);
+    }
+
+    public function revokeUserPermission(Request $request, int $user, int $permission): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:2000']]);
+        $this->service->revokePermission('user', $user, $permission, (int) $request->user()->id, $data['reason'] ?? null);
+        return $this->ok(['revoked' => true]);
+    }
+
+    public function revokeGroupPermission(Request $request, int $group, int $permission): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:2000']]);
+        $this->service->revokePermission('group', $group, $permission, (int) $request->user()->id, $data['reason'] ?? null);
+        return $this->ok(['revoked' => true]);
+    }
+
+    public function revokePolicyRole(Request $request, int $role): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:2000']]);
+        $this->service->revokePolicy('role', $role, (int) $request->user()->id, $data['reason'] ?? null);
+        return $this->ok(['revoked' => true]);
+    }
+
+    public function revokePolicyPermission(Request $request, int $permission): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:2000']]);
+        $this->service->revokePolicy('permission', $permission, (int) $request->user()->id, $data['reason'] ?? null);
+        return $this->ok(['revoked' => true]);
+    }
+
     public function auditTrail(): JsonResponse
     {
         return $this->ok($this->service->auditTrail());
