@@ -73,6 +73,9 @@ final class RolePermissionGrants
         ],
         'tenant_admin'    => [
             'scope:tenant',
+            // Explicit tenant-scoped access administration capabilities.
+            'platform.access.assignments.read', 'platform.access.assignments.manage',
+            'platform.access.overrides.manage', 'platform.access.audit.read',
             'app.portal.access', 'app.calendar.access', ...FinanceRolePermissionGrants::MAP['tenant_admin'], 'app.hr.access',
             'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
             'app.admin.access', 'app.arna.access', 'app.app.access', 'app.launcher.access',
