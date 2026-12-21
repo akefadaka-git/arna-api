@@ -59,7 +59,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      LOG_CHANNEL: null
+      LOG_CHANNEL: "null"
       TARGET_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - name: Checkout exact PR head
