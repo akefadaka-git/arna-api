@@ -1216,8 +1216,6 @@ Route::middleware([
             ->middleware('auth.permission:platform.access.assignments.read')->name('users.assignments');
         Route::get('/audit', [$controller, 'auditTrail'])
             ->middleware('auth.permission:platform.access.audit.read')->name('audit.index');
-        Route::get('/audit', [$controller, 'auditTrail'])
-            ->middleware('auth.permission:platform.access.audit.read')->name('audit.index');
         Route::post('/users/{user}/roles', [$controller, 'addUserRole'])->whereNumber('user')->middleware('auth.permission:platform.access.overrides.manage')->name('users.roles.store');
         Route::delete('/users/{user}/roles/{role}', [$controller, 'revokeUserRole'])->whereNumber('user')->whereNumber('role')->middleware('auth.permission:platform.access.overrides.manage')->name('users.roles.destroy');
         Route::post('/users/{user}/permissions', [$controller, 'addUserPermission'])->whereNumber('user')->middleware('auth.permission:platform.access.overrides.manage')->name('users.permissions.store');
