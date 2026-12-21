@@ -1,6 +1,6 @@
-# ARNA OS — Daily Repository Progress Report (2026-12-20)
+# ARNA OS — Daily Repository Progress Report (2026-12-21)
 
-**Generated:** 2026-12-20T02:41:58.679802+03:00  
+**Generated:** 2026-12-21T03:16:20.997481+03:00  
 **Repositories:** akefadaka-git/arna-api, akefadaka-git/arna-app  
 **Assessment mode:** read-only repository metadata and workflow evidence; no source-code mutation.
 
@@ -48,28 +48,32 @@
 ### akefadaka-git/arna-api
 
 - Default branch: `main`
-- Open PRs: 48
-- PRs merged in last 30 days: 49
-- Failed/action-required workflow runs in last 14 days: 17
-- Cancelled workflow runs in last 14 days: 4
-- Currently queued/in-progress workflow runs in sampled page: 1
-- Most recent commit in sampled 30 commits: 2026-12-19T14:33:25+00:00
+- Open PRs: 54
+- PRs merged in last 30 days: 40
+- Failed/action-required workflow runs in last 14 days: 22
+- Cancelled workflow runs in last 14 days: 22
+- Currently queued/in-progress workflow runs in sampled page: 3
+- Most recent commit in sampled 30 commits: 2026-12-19T23:42:04+00:00
 
 **Open pull requests (sample, up to 12):**
-- A3.1: Add read-only platform identity and tenant directories
+- [Draft] A3.5 Legal Content published-only public read API
+- ARNA API integration: Platform Directory, Communications and Tenant Access
+- feat(platform): keep all registered applications enabled
+- docs(finance): reconcile CoA seeder initialization path
+- test(governance): add Form 03 HTTP persistence acceptance
+- docs(governance): correct 24-form sequential implementation baseline
+- feat(core): establish ARNA D01-D30 platform foundation
+- test(governance): complete Form 02 receipt HTTP acceptance
+- feat(admin-access): tenant access management
 - test(mysql): repair Governance and ShareHolding concurrency evidence
 - [DRAFT] Bound loan MySQL test schema lifecycle
 - [DRAFT] feat(governance): shared append-only record ledger (A3.1)
-- fix(governance): secure nomination intake and committee review
-- A4.1: reconcile MySQL fixture isolation with current main
-- [Draft] A3.1 — Policy v2 scoped authorization foundation
-- ci: verify ARNA access-control backend exact head
-- docs(access): specify centralized role and permission management API
-- integration: consolidate shareholder lifecycle and cross-domain communications
-- integration: consolidate API concise-comment policy and source cleanup
-- feat(governance): persist and secure Form 04 final candidate-list approval
 
 **PRs merged in last 30 days (sample, up to 12):**
+- A3.1: Add read-only platform identity and tenant directories
+- Sync API integration baseline into Tenant Access remediation branch
+- Sync API integration baseline into Communications branch
+- Sync API integration baseline into Platform Directory branch
 - A3: Transactional role-assignment lifecycle integration
 - CI: align full PHPUnit trigger and exact-SHA acceptance
 - CI: run full PHPUnit against afc1c16153b9
@@ -78,50 +82,48 @@
 - integration: consolidate canonical Governance voter-register lifecycle
 - integration: consolidate secure Governance nomination intake
 - integration: consolidate Policy v2 authorization foundation
-- integration: consolidate Form 04 API candidate and A4.1 fixture correction
-- test(mysql): repair Governance and ShareHolding concurrency evidence
-- feat(governance): implement Form 02 candidate application receipt
-- feat(governance): director candidate nomination form API
 
 **Failed workflows (sample, up to 12):**
-- ARNA A4.1 focused MySQL acceptance (isolated schemas) #258
-- ARNA Full PHPUnit Suite #1850
-- Platform directory API exact-SHA verification #2
-- Platform directory API exact-SHA verification #1
-- ARNA Full PHPUnit Suite #1849
-- ARNA A4.1 focused MySQL acceptance (isolated schemas) #257
-- ARNA Executive Overview A4 API security verification #2978
-- ARNA Executive Overview A4 API security verification #2977
-- ARNA Executive Overview A4 API security verification #2976
-- ARNA Full PHPUnit Suite #1848
-- ARNA Form 01 clean-install MySQL exact-SHA revalidation #136
-- A3 integrated role-assignment lifecycle exact-SHA gates #246
+- Legal Content A3.5 public read verification #31
+- Legal Content A3.5 public read verification #30
+- Legal Content A3.5 public read verification #29
+- Platform directory API exact-SHA verification #10
+- ARNA Communications Hub exact-SHA acceptance #44
+- ARNA targeted regression remediation #30
+- ARNA clean-install MySQL verification #5508
+- ARNA Full PHPUnit Suite #1946
+- ARNA API exact-SHA verification #1842
+- ARNA Form 01 clean-install MySQL exact-SHA revalidation #192
+- ARNA API exact-SHA verification #1841
+- ARNA Full PHPUnit Suite #1945
 
 ### akefadaka-git/arna-app
 
 - Default branch: `main`
 - Open PRs: 41
-- PRs merged in last 30 days: 50
-- Failed/action-required workflow runs in last 14 days: 32
-- Cancelled workflow runs in last 14 days: 0
-- Currently queued/in-progress workflow runs in sampled page: 3
+- PRs merged in last 30 days: 47
+- Failed/action-required workflow runs in last 14 days: 17
+- Cancelled workflow runs in last 14 days: 7
+- Currently queued/in-progress workflow runs in sampled page: 0
 - Most recent commit in sampled 30 commits: 2026-12-17T02:18:05+00:00
 
 **Open pull requests (sample, up to 12):**
-- A3.0: E.C. header correction and centralized Admin Console foundation
-- A3.1: Add centralized Admin identity and access directories
-- A3: Enforce canonical role application-entry matrix in Governance UI
+- test(governance): add Form 03 browser and print acceptance
+- [Draft] A3.5 Public Legal Center integration foundation
+- feat(launcher): show every enabled platform application
+- ARNA UI integration: Admin Identity + Communications on merged AppShell
+- [Draft] A3.4 Legal & Compliance Admin Console foundation
+- test(governance): add Form 02 receipt browser acceptance
+- feat(governance): complete Form 01 nomination and consent print workflow
 - [DRAFT] feat(governance): typed record history client (A3.1)
 - integration: reconcile Board Election shareholder source workspace
 - [Draft] A3.2 — Welcome-first authenticated journey and Launcher
 - docs(admin): specify centralized access-control management pages
 - feat(governance): implement paired Form 04 final candidate-list approval
-- feat(shareholder): improve registration and profile account linking
-- docs(profile): reconcile ARNA Profile and Personal Services frontend foundations
-- chore(ci): enforce concise source comment policy
-- A5: pin App exact-SHA integration to corrected API candidate
 
 **PRs merged in last 30 days (sample, up to 12):**
+- A3: Enforce canonical role application-entry matrix in Governance UI
+- A3.0: E.C. header correction and centralized Admin Console foundation
 - integration: consolidate shareholder registration and profile account linking
 - integration: consolidate App concise-comment policy gate
 - integration: consolidate Welcome-first workspace and Launcher
@@ -132,29 +134,28 @@
 - feat(governance): smart director nomination form UI
 - ARNA AppShell — collapsed sidebar popover and public drawer sizing
 - ARNA AppShell — correct drawer edge anchoring and sidebar regression fixtures
-- ARNA NEXUS — unify public and authenticated AppShell architecture
-- feat(i18n): establish shared bilingual localization foundation
 
 **Failed workflows (sample, up to 12):**
-- Frontend verification #7784
-- Frontend verification #7781
-- AppShell component polish verification #70
-- Frontend verification #7780
-- Frontend verification #7779
-- AppShell component polish verification #69
-- Frontend verification #7778
-- AppShell component polish verification #68
-- Frontend verification #7777
-- Frontend verification #7776
-- Frontend verification #7775
-- AppShell component polish verification #67
+- ARNA Form 03 App and API exact-SHA acceptance #20
+- Frontend verification #8046
+- Frontend verification #8045
+- Frontend verification #8042
+- ARNA Form 03 App and API exact-SHA acceptance #19
+- Frontend verification #8041
+- ARNA Form 03 App and API exact-SHA acceptance #18
+- Frontend verification #8040
+- Frontend verification #8039
+- Legal Public Center integration verification #12
+- Legal Public Center integration verification #11
+- Frontend verification #8031
 
 ## Recommendations and enhancement priorities
 
-- **akefadaka-git/arna-api:** triage 17 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
-- **akefadaka-git/arna-api:** inspect 4 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
-- **akefadaka-git/arna-api:** review 48 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
-- **akefadaka-git/arna-app:** triage 32 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-api:** triage 22 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-api:** inspect 22 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
+- **akefadaka-git/arna-api:** review 54 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
+- **akefadaka-git/arna-app:** triage 17 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-app:** inspect 7 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
 - **akefadaka-git/arna-app:** review 41 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
 - Continue closing domain acceptance gaps before expanding scope: security, tenant isolation, lifecycle, concurrency, clean-install and cross-domain integration.
 - Prioritize Finance accounting integrity, Governance authority lifecycle, Calendar reservations/concurrency and Communication approval/publishing controls.
