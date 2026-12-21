@@ -1,0 +1,183 @@
+name: ARNA tenant access P0 exact-SHA acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/tenant-access-p0-exact-sha.yml"
+      - "app/Http/Controllers/Admin/TenantAccessManagementController.php"
+      - "app/Http/Controllers/Admin/TenantMembershipAdminController.php"
+      - "app/Http/Middleware/TenantAccessActiveAccount.php"
+      - "arna_core/src/Authorization/Services/AuthorizationService.php"
+      - "arna_core/src/Security/**"
+      - "arna_core/src/Tenancy/**"
+      - "database/migrations/**"
+      - "database/seeders/**"
+      - "routes/api.php"
+      - "tests/Feature/AdminTenantAccessHttpTest.php"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tenant-access-p0-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+jobs:
+  focused-http:
+    name: Tenant access HTTP and authorization (SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "true"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      DB_FOREIGN_KEYS: "true"
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: null
+      TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+      - name: Verify exact tested SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          echo "Verified exact SHA: $actual"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_sqlite, session, sqlite3, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Validate and install locked dependencies
+        run: |
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress
+      - name: PHP syntax lint
+        run: |
+          php -l app/Http/Controllers/Admin/TenantAccessManagementController.php
+          php -l app/Http/Controllers/Admin/TenantMembershipAdminController.php
+          php -l app/Http/Middleware/TenantAccessActiveAccount.php
+          php -l arna_core/src/Authorization/Services/AuthorizationService.php
+          php -l arna_core/src/Tenancy/Services/TenantAccessManagementService.php
+          php -l arna_core/src/Tenancy/Services/TenantMembershipService.php
+          php -l routes/api.php
+          php -l database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php
+          php -l tests/Feature/AdminTenantAccessHttpTest.php
+      - name: Run focused tenant access HTTP tests
+        run: |
+          mkdir -p build/tenant-access
+          vendor/bin/phpunit --colors=never --log-junit=build/tenant-access/http-sqlite.junit.xml tests/Feature/AdminTenantAccessHttpTest.php
+      - name: Upload focused HTTP evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenant-access-p0-http-${{ env.TARGET_SHA }}
+          path: build/tenant-access/
+          if-no-files-found: warn
+          retention-days: 14
+
+  focused-mysql:
+    name: Tenant access migrations and HTTP (MySQL 8.0.32)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_tenant_access_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "true"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_tenant_access_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      DB_FOREIGN_KEYS: "true"
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: null
+      TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+      - name: Verify exact tested SHA and MySQL version
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          mysql_version="$(mysql --protocol=tcp -h127.0.0.1 -uroot -proot -Nse 'SELECT VERSION()')"
+          echo "Verified exact SHA: $actual"
+          echo "MySQL version: $mysql_version"
+          [[ "$mysql_version" == 8.0.32* ]]
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, pdo_sqlite, session, sqlite3, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Validate and install locked dependencies
+        run: |
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress
+      - name: Pin PHPUnit to isolated MySQL schema
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          source = ET.parse("phpunit.xml")
+          values = {"DB_CONNECTION": "mysql", "DB_DATABASE": "arna_tenant_access_ci"}
+          found = {key: 0 for key in values}
+          for node in source.findall(".//php/env"):
+              name = node.attrib.get("name")
+              if name in values:
+                  node.set("value", values[name])
+                  node.set("force", "true")
+                  found[name] += 1
+          if found != {"DB_CONNECTION": 1, "DB_DATABASE": 1}:
+              raise SystemExit(f"Expected exactly one forced DB_CONNECTION and DB_DATABASE entry; found {found}")
+          source.write(".phpunit.mysql.tenant-access.xml", encoding="utf-8", xml_declaration=True)
+          PY
+      - name: Run focused tenant access migration and HTTP tests
+        run: |
+          mkdir -p build/tenant-access
+          vendor/bin/phpunit --configuration=.phpunit.mysql.tenant-access.xml --colors=never --log-junit=build/tenant-access/http-mysql.junit.xml tests/Feature/AdminTenantAccessHttpTest.php
+      - name: Upload focused MySQL evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenant-access-p0-mysql-${{ env.TARGET_SHA }}
+          path: build/tenant-access/
+          if-no-files-found: warn
+          retention-days: 14
