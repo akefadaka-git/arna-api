@@ -136,8 +136,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-clean-install-${{ github.event.pull_request.number || github.workflow }}
-  cancel-in-progress: false
+  group: arna-clean-install-${{ github.event.pull_request.head.sha || (github.event.pull_request.number || github.workflow) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   clean-install:
