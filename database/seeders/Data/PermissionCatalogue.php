@@ -79,6 +79,8 @@ final class PermissionCatalogue
         ['slug' => 'platform.access.assignments.manage', 'name_am' => 'የቴናንት የመዳረሻ ምደባዎችን ማስተዳደር', 'name_en' => 'Manage Tenant Access Assignments', 'category' => 'tenant_access', 'scope' => 'tenant', 'is_system' => true],
         ['slug' => 'platform.access.overrides.manage', 'name_am' => 'የተጠቃሚ የመዳረሻ ልዩ ፈቃዶችን ማስተዳደር', 'name_en' => 'Manage User Access Overrides', 'category' => 'tenant_access', 'scope' => 'tenant', 'is_system' => true],
         ['slug' => 'platform.access.audit.read', 'name_am' => 'የመዳረሻ ለውጦች ኦዲት መመልከት', 'name_en' => 'View Access Assignment Audit', 'category' => 'tenant_access', 'scope' => 'tenant', 'is_system' => true],
+        ['slug' => 'platform.access.memberships.read', 'name_am' => 'የቴናንት አባልነቶችን ማየት', 'name_en' => 'View Tenant Memberships', 'category' => 'tenant_access', 'scope' => 'tenant', 'is_system' => true],
+        ['slug' => 'platform.access.memberships.manage', 'name_am' => 'የቴናንት አባልነቶችን ማስተዳደር', 'name_en' => 'Manage Tenant Membership Lifecycle', 'category' => 'tenant_access', 'scope' => 'tenant', 'is_system' => true],
         ['slug' => 'audit.view', 'name_am' => 'የኦዲት መዝገቦችን ማየት', 'name_en' => 'View Audit Logs', 'category' => 'security', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'security-event.view', 'name_am' => 'የደህንነት ክስተቶችን ማየት', 'name_en' => 'View Security Events', 'category' => 'security', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'security-event.resolve', 'name_am' => 'የደህንነት ክስተቶችን መፍታት', 'name_en' => 'Resolve Security Events', 'category' => 'security', 'scope' => 'tenant', 'is_system' => false],
