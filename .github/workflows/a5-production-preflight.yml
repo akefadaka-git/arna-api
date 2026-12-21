@@ -36,8 +36,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: a5-api-preflight-${{ github.ref }}
-  cancel-in-progress: false
+  group: a5-api-preflight-${{ github.event.pull_request.head.sha || (github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   preflight:
