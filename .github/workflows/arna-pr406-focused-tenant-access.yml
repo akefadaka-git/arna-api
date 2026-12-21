@@ -1,0 +1,143 @@
+name: ARNA PR #406 focused tenant-access gate
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/**"
+      - ".github/a4-1-skip-allowlist.txt"
+      - "app/Http/Controllers/Admin/TenantAccessManagementController.php"
+      - "app/Http/Middleware/TenantAccessActiveAccount.php"
+      - "arna_core/src/Tenancy/Models/TenantGroup.php"
+      - "arna_core/src/Tenancy/Services/TenantAccessManagementService.php"
+      - "database/factories/TenantGroupFactory.php"
+      - "database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php"
+      - "routes/api.php"
+      - "tests/Feature/AdminTenantAccessHttpTest.php"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-pr406-focused-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  tenant-access:
+    if: github.event.pull_request.number == 406
+    name: Tenant-access HTTP, isolation, migration and allowlist checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      DB_FOREIGN_KEYS: "true"
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      LOG_CHANNEL: null
+      TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+
+      - name: Verify exact tested revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          {
+            echo "requested_sha=$TARGET_SHA"
+            echo "checked_out_sha=$actual"
+            echo "tree_sha=$(git rev-parse HEAD^{tree})"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "test_scope=AdminTenantAccessHttpTest"
+          } | tee build-target-metadata.txt
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, intl, mbstring, openssl, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate and install locked dependencies
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          php artisan package:discover --ansi
+
+      - name: Lint changed tenant-access PHP files
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            app/Http/Controllers/Admin/TenantAccessManagementController.php
+            app/Http/Middleware/TenantAccessActiveAccount.php
+            arna_core/src/Tenancy/Models/TenantGroup.php
+            arna_core/src/Tenancy/Services/TenantAccessManagementService.php
+            database/factories/TenantGroupFactory.php
+            database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php
+            routes/api.php
+            tests/Feature/AdminTenantAccessHttpTest.php
+          )
+          for file in "${files[@]}"; do
+            test -f "$file"
+            php -l "$file"
+          done
+
+      - name: Verify Feature 2 skip allowlist and delegated coverage
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          allowlist = Path(".github/a4-1-skip-allowlist.txt").read_text()
+          feature = Path("tests/Feature/TenantIsolationTest.php").read_text()
+          unit = Path("tests/Unit/TenantResolverTest.php").read_text()
+          expected = "feature-2|Tests\\Feature\\TenantIsolationTest::tenant_context_resolved_from_subdomain|Subdomain resolution is covered by TenantResolverTest (unit)."
+          if expected not in allowlist.splitlines():
+              raise SystemExit("Feature 2 skip entry is missing or its shard, identity, or reason differs.")
+          if "public function tenant_context_resolved_from_subdomain" not in feature:
+              raise SystemExit("The delegated Feature 2 test method is missing.")
+          if "Subdomain resolution is covered by TenantResolverTest (unit)." not in feature:
+              raise SystemExit("The Feature 2 skip reason differs from the allowlist.")
+          if "function test_resolve_from_subdomain" not in unit:
+              raise SystemExit("The delegated unit test is missing.")
+          print("Feature 2 allowlist and delegated unit coverage verified.")
+          PY
+
+      - name: Run focused tenant-access HTTP regression suite
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p build/junit build/logs
+          vendor/bin/phpunit --display-skipped \
+            --log-junit build/junit/admin-tenant-access.xml \
+            tests/Feature/AdminTenantAccessHttpTest.php 2>&1 | tee build/logs/admin-tenant-access.log
+
+      - name: Upload focused JUnit and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-pr406-focused-tenant-access-${{ github.run_id }}
+          path: |
+            build-target-metadata.txt
+            build/junit/admin-tenant-access.xml
+            build/logs/admin-tenant-access.log
+            storage/logs/laravel.log
+          if-no-files-found: warn
+          retention-days: 14
