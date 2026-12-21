@@ -2,6 +2,11 @@ name: ARNA tenant access P0 exact-SHA acceptance
 
 on:
   workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Optional exact commit SHA to validate (defaults to the workflow ref SHA).
+        required: false
+        type: string
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
@@ -25,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: tenant-access-p0-${{ github.event.pull_request.number }}
+  group: tenant-access-p0-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -44,9 +49,9 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       LOG_CHANNEL: null
-      TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+      TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
     steps:
-      - name: Checkout exact PR head
+      - name: Checkout exact target commit
         uses: actions/checkout@v4
         with:
           ref: ${{ env.TARGET_SHA }}
@@ -125,9 +130,9 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       LOG_CHANNEL: null
-      TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+      TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
     steps:
-      - name: Checkout exact PR head
+      - name: Checkout exact target commit
         uses: actions/checkout@v4
         with:
           ref: ${{ env.TARGET_SHA }}
