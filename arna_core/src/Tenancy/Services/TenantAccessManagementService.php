@@ -304,7 +304,7 @@ final class TenantAccessManagementService
             abort_unless(DB::table('roles')->where('id', $roleId)->where('scope', 'tenant')
                 ->where('tenant_id', $this->tenantId())->exists(), 404);
             $row = DB::table('tenant_user_role_assignments')->where('tenant_id', $this->tenantId())
-                ->where('user_id', $user->id)->where('role_id', $role->id)->where('status', 'active')->lockForUpdate()->first();
+                ->where('user_id', $user->id)->where('role_id', $roleId)->where('status', 'active')->lockForUpdate()->first();
             if ($row === null) {
                 return;
             }
@@ -331,7 +331,7 @@ final class TenantAccessManagementService
                 })->exists(), 404);
             $row = DB::table('scoped_permission_assignments')->where('tenant_id', $this->tenantId())
                 ->where('subject_type', $subjectType)->where('subject_id', $subjectId)
-                ->where('permission_id', $permission->id)->where('status', 'active')->lockForUpdate()->first();
+                ->where('permission_id', $permissionId)->where('status', 'active')->lockForUpdate()->first();
             if ($row === null) {
                 return;
             }
