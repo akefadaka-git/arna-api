@@ -167,10 +167,12 @@ final class TenantAccessManagementService
     {
         DB::transaction(function () use ($groupId, $userId, $actorId, $reason): void {
             $group = $this->group($groupId);
-            $changed = DB::table('tenant_group_memberships')->where('tenant_id', $this->tenantId())
+            $membership = DB::table('tenant_group_memberships')->where('tenant_id', $this->tenantId())
                 ->where('group_id', $group->id)->where('user_id', $userId)->where('status', 'active')
-                ->update(['status' => 'revoked', 'revoked_at' => now(), 'revoked_by' => $actorId, 'reason' => $reason, 'updated_at' => now()]);
-            if ($changed > 0) {
+                ->lockForUpdate()->first();
+            if ($membership !== null) {
+                DB::table('tenant_group_memberships')->where('id', $membership->id)
+                    ->update(['status' => 'revoked', 'revoked_at' => now(), 'revoked_by' => $actorId, 'reason' => $reason, 'updated_at' => now()]);
                 $this->recordAudit($actorId, 'tenant.access.group.member_revoked', ['group_id' => $group->id, 'member_user_id' => $userId, 'reason' => $reason]);
                 $this->clearUserAuthorizationCache($userId);
             }
@@ -416,7 +418,10 @@ final class TenantAccessManagementService
     {
         return SecurityEvent::query()
             ->where('tenant_id', $this->tenantId())
-            ->where('event_type', 'like', 'tenant.access.%')
+            ->where(function ($query): void {
+                $query->where('event_type', 'like', 'tenant.access.%')
+                    ->orWhere('event_type', 'like', 'tenant.membership.%');
+            })
             ->orderByDesc('created_at')
             ->paginate(50)
             ->toArray();
