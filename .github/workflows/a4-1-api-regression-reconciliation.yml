@@ -1,42 +1,35 @@
 name: ARNA A4.1 focused MySQL acceptance (isolated schemas)
 
 on:
-  push:
-    branches:
-      - integration/a4-1-mysql-isolation-finance-shareholder-2026-12-15
-      - diagnostics/a4-1-mysql-hang-503b081
-      - 'integration/**'
-  pull_request:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/a4-1-api-regression-reconciliation.yml"
-      - ".github/a4-1-skip-allowlist.txt"
-      - "tests/Unit/**"
-      - "tests/Feature/**"
-      - "arna_core/src/Domains/**"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
-      - "database/migrations/**"
-      - "database/seeders/**"
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact 40-character commit SHA to verify
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      target_sha:
+        description: Exact 40-character commit SHA to verify
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 # Keep each candidate SHA independent so stale queued PR runs cannot hold the newest evidence gate.
 concurrency:
-  group: arna-a4-1-focused-${{ github.event.pull_request.head.sha || github.sha }}
+  group: arna-a4-1-focused-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
   focused-mysql-acceptance:
-    if: github.event_name != 'pull_request' || github.event.pull_request.number != 360
     name: "${{ matrix.stage }} — isolated MySQL 8"
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: 7
       matrix:
         include:
           - stage: shareholder-seed
@@ -80,7 +73,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      TARGET_SHA: ${{ inputs.target_sha || github.sha }}
       A4_STAGE: ${{ matrix.stage }}
     steps:
       - name: Check out and assert exact candidate SHA
@@ -314,6 +307,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
         include:
           - shard: unit
