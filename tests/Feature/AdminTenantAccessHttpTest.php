@@ -849,6 +849,7 @@ final class AdminTenantAccessHttpTest extends TestCase
             'role_id' => $role->id,
         ])->assertCreated();
         self::assertTrue($authorization->hasPermission($rolePermission->slug, $this->member, $this->tenantA->id));
+        self::assertTrue($authorization->hasRole($role->slug, $this->member, $this->tenantA->id));
 
         $directPermission = Permission::query()->create([
             'name_en' => 'Direct Assignment Permission', 'slug' => 'direct-assignment-'.bin2hex(random_bytes(3)),
@@ -892,6 +893,7 @@ final class AdminTenantAccessHttpTest extends TestCase
             'role_id' => $groupRole->id,
         ])->assertCreated();
         self::assertTrue($authorization->hasPermission($groupRolePermission->slug, $this->member, $this->tenantA->id));
+        self::assertTrue($authorization->hasRole($groupRole->slug, $this->member, $this->tenantA->id));
 
         $policyRolePermission = Permission::query()->create([
             'name_en' => 'Policy Role Permission', 'slug' => 'policy-role-assignment-'.bin2hex(random_bytes(3)),
@@ -907,6 +909,7 @@ final class AdminTenantAccessHttpTest extends TestCase
             'role_id' => $policyRole->id,
         ])->assertCreated();
         self::assertTrue($authorization->hasPermission($policyRolePermission->slug, $this->member, $this->tenantA->id));
+        self::assertTrue($authorization->hasRole($policyRole->slug, $this->member, $this->tenantA->id));
 
         $policyPermission = Permission::query()->create([
             'name_en' => 'Policy Direct Permission', 'slug' => 'policy-direct-assignment-'.bin2hex(random_bytes(3)),
