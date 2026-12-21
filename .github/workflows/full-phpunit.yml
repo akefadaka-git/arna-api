@@ -6,43 +6,15 @@ on:
   workflow_dispatch:
     inputs:
       target_sha:
-        description: Exact API commit SHA to test
-        required: false
+        description: Exact 40-character commit SHA to verify
+        required: true
         type: string
-        default: ""
-  workflow_run:
-    workflows:
-      - ARNA Admin assignment A3.1
-    types:
-      - completed
-    branches:
-      - feat/admin-scoped-assignment-groups-a31
-      - 'fix/**'
-      - 'integration/**'
-      - integration/arna-unified-release-api
-  pull_request:
-    branches:
-      - main
-    paths:
-      - "arna_core/**"
-      - "app/**"
-      - "tests/**"
-      - "database/**"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
-      - ".github/workflows/arna-d08-task-management.yml"
-      - ".github/workflows/full-phpunit.yml"
-      - ".github/workflows/arna-a5-mysql-8.0.32-sharded.yml"
-      - ".github/scripts/validate_phpunit_evidence.py"
-      - ".github/scripts/tests/test_validate_phpunit_evidence.py"
-  push:
-    branches:
-      - main
-      - a5/governance-mysql-regression-remediation-20261216
-      - feat/admin-scoped-assignment-groups-a31
-      - 'fix/**'
-      - 'integration/**'
+  workflow_call:
+    inputs:
+      target_sha:
+        description: Exact 40-character commit SHA to verify
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -51,7 +23,7 @@ permissions:
 # SHA, so use the triggering workflow's head_sha or distinct candidates collide.
 # Queue duplicate runs for the same candidate rather than replacing a pending run.
 concurrency:
-  group: arna-full-phpunit-${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
+  group: arna-full-phpunit-${{ inputs.target_sha || github.event.inputs.target_sha || github.sha }}
   queue: max
   cancel-in-progress: false
 
@@ -68,19 +40,14 @@ jobs:
         id: resolve
         shell: bash
         env:
-          DISPATCH_TARGET_SHA: ${{ github.event.inputs.target_sha || github.event.workflow_run.head_sha || github.event.pull_request.head.sha || '' }}
+          DISPATCH_TARGET_SHA: ${{ inputs.target_sha || github.event.inputs.target_sha || '' }}
         run: |
           set -euo pipefail
           target_sha="${DISPATCH_TARGET_SHA}"
-          if [[ -z "${target_sha}" && "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            target_sha="$(printf '%s\n' "${GITHUB_HEAD_REF}" | sed -nE 's#.*acceptance-target-main-([0-9a-f]{40}).*#\1#p')"
-          fi
-          if [[ -z "${target_sha}" && "${GITHUB_EVENT_NAME}" == "push" ]]; then
-            event_message="$(jq -r '.head_commit.message // empty' "${GITHUB_EVENT_PATH}")"
-            target_sha="$(printf '%s\n' "${event_message}" | sed -nE 's/.*ARNA_ACCEPTANCE_TARGET=([0-9a-f]{40}).*/\1/p' | head -n1)"
-          fi
-          if [[ -z "${target_sha}" ]]; then target_sha="${GITHUB_SHA}"; fi
-          [[ "${target_sha}" =~ ^[0-9a-f]{40}$ ]]
+          [[ "${target_sha}" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::workflow input target_sha must be a full 40-character commit SHA."
+            exit 2
+          }
           echo "target_sha=${target_sha}" >> "${GITHUB_OUTPUT}"
           echo "TARGET_SHA=${target_sha}" >> "${GITHUB_ENV}"
 
