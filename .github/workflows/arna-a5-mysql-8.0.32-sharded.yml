@@ -2,29 +2,16 @@ name: ARNA A5 MySQL 8.0.32 exact regression coverage (4 shards)
 # Exact-SHA acceptance batch refresh: 2026-12-16.
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: ["fix/**", "integration/**"]
-    paths:
-      - ".github/workflows/arna-a5-mysql-8.0.32-sharded.yml"
-      - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php"
-      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionNominationConcurrencyTest.php"
-      - "tests/Feature/**"
-      - "tests/Unit/Documents/**"
-      - "arna_core/src/Domains/Governance/Tests/Feature/**"
-      - "arna_core/src/Domains/Shareholder/Tests/Unit/**"
-      - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
-      - "arna_core/src/Domains/Finance/Tests/Feature/**"
-      - "composer.json"
-      - "composer.lock"
-      - "database/migrations/**"
-      - "database/seeders/**"
-      - "routes/api.php"
   workflow_dispatch:
     inputs:
       target_sha:
-        description: Exact 40-character commit SHA to test
+        description: Exact 40-character commit SHA to verify
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      target_sha:
+        description: Exact 40-character commit SHA to verify
         required: true
         type: string
 
@@ -32,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-a5-mysql-sharded-${{ github.event.pull_request.head.sha || github.sha }}
+  group: arna-a5-mysql-sharded-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
