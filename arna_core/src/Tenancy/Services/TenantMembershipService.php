@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Tenancy\Services;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use RuntimeException;
@@ -21,6 +22,7 @@ final class TenantMembershipService
 {
     public function __construct(
         private readonly SecurityEventService $securityEvents,
+        private readonly AuthorizationService $authorization,
     ) {
     }
 
@@ -130,6 +132,11 @@ final class TenantMembershipService
                 throw new RuntimeException(
                     'Tenant membership transition was rolled back because its security event could not be persisted.'
                 );
+            }
+
+            $member = User::query()->find($userId);
+            if ($member !== null) {
+                $this->authorization->clearUserCache($member);
             }
         });
     }
