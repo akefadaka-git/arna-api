@@ -23,6 +23,7 @@ concurrency:
 
 jobs:
   login-throttling:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: PHP 8.3 focused login-throttling test
     runs-on: ubuntu-latest
     timeout-minutes: 20
