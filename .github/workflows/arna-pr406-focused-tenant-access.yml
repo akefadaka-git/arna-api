@@ -106,16 +106,12 @@ jobs:
           from pathlib import Path
           import re
           source = Path("phpunit.xml").read_text()
-          source, n1 = re.subn(
-              r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
-              r'\\1mysql\\2', source, count=1
-          )
-          source, n2 = re.subn(
-              r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)',
-              r'\\1arna_pr406_tenant_access_ci\\2', source, count=1
-          )
-          if (n1, n2) != (1, 1):
-              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
+          old_connection = '<env name="DB_CONNECTION"          value="sqlite" force="true"/>'
+          old_database = '<env name="DB_DATABASE"            value=":memory:" force="true"/>'
+          if source.count(old_connection) != 1 or source.count(old_database) != 1:
+              raise SystemExit("Expected exactly one forced SQLite connection and in-memory database setting.")
+          source = source.replace(old_connection, '<env name="DB_CONNECTION"          value="mysql" force="true"/>', 1)
+          source = source.replace(old_database, '<env name="DB_DATABASE"            value="arna_pr406_tenant_access_ci" force="true"/>', 1)
           Path(".phpunit.mysql.pr406.xml").write_text(source)
           PY
           grep -F 'value="mysql"' .phpunit.mysql.pr406.xml
@@ -165,7 +161,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/junit build/logs
-          vendor/bin/phpunit --display-skipped \
+          vendor/bin/phpunit --configuration .phpunit.mysql.pr406.xml --display-skipped \
             --log-junit build/junit/admin-tenant-access.xml \
             tests/Feature/AdminTenantAccessHttpTest.php 2>&1 | tee build/logs/admin-tenant-access.log
 
