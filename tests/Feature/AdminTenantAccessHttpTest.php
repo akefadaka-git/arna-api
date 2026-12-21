@@ -965,6 +965,30 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
     #[Test]
+    public function tenant_membership_admin_cannot_change_a_foreign_tenant_membership(): void
+    {
+        $foreign = User::factory()->create(['is_active' => true]);
+        DB::table('tenant_memberships')->insert([
+            'tenant_id' => $this->tenantB->id,
+            'user_id' => $foreign->id,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->postJson('/api/admin/tenant-access/memberships/'.$foreign->id.'/revoke', [
+                'reason' => 'Cross-tenant access must not be possible',
+            ])->assertNotFound();
+
+        $this->assertDatabaseHas('tenant_memberships', [
+            'tenant_id' => $this->tenantB->id,
+            'user_id' => $foreign->id,
+            'status' => 'active',
+        ]);
+    }
+
+    #[Test]
     public function tenant_admin_cannot_suspend_or_revoke_the_last_active_tenant_admin(): void
     {
         $tenantAdmin = Role::query()->create([
