@@ -21,6 +21,7 @@ return new class extends Migration
             $table->timestamps();
             $table->softDeletes();
             $table->unique(['tenant_id', 'slug']);
+            $table->unique(['tenant_id', 'id'], 'tenant_groups_tenant_id_id_unique');
             $table->index(['tenant_id', 'is_active']);
         });
 
@@ -36,6 +37,8 @@ return new class extends Migration
             $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
             $table->text('reason')->nullable();
             $table->timestamps();
+            $table->foreign(['tenant_id', 'group_id'], 'tenant_group_memberships_tenant_group_fk')->references(['tenant_id', 'id'])->on('tenant_groups')->cascadeOnUpdate()->cascadeOnDelete();
+            $table->foreign(['tenant_id', 'user_id'], 'tenant_group_memberships_tenant_user_fk')->references(['tenant_id', 'user_id'])->on('tenant_memberships')->cascadeOnUpdate()->cascadeOnDelete();
             $table->unique(['tenant_id', 'group_id', 'user_id']);
             $table->index(['tenant_id', 'user_id', 'status']);
             $table->index(['tenant_id', 'group_id', 'status']);
@@ -54,6 +57,7 @@ return new class extends Migration
             $table->timestamp('revoked_at')->nullable();
             $table->text('reason')->nullable();
             $table->timestamps();
+            $table->foreign(['tenant_id', 'group_id'], 'tenant_group_roles_tenant_group_fk')->references(['tenant_id', 'id'])->on('tenant_groups')->cascadeOnUpdate()->cascadeOnDelete();
             $table->unique(['tenant_id', 'group_id', 'role_id']);
             $table->index(['tenant_id', 'status', 'starts_at', 'ends_at'], 'tenant_group_role_effective_idx');
         });
@@ -71,6 +75,7 @@ return new class extends Migration
             $table->timestamp('revoked_at')->nullable();
             $table->text('reason')->nullable();
             $table->timestamps();
+            $table->foreign(['tenant_id', 'user_id'], 'tenant_user_roles_tenant_membership_fk')->references(['tenant_id', 'user_id'])->on('tenant_memberships')->cascadeOnUpdate()->cascadeOnDelete();
             $table->unique(['tenant_id', 'user_id', 'role_id']);
             $table->index(['tenant_id', 'status', 'starts_at', 'ends_at'], 'tenant_user_role_effective_idx');
         });
