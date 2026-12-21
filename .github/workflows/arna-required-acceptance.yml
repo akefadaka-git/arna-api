@@ -155,8 +155,43 @@ jobs:
             if [[ -f "$RUNNER_TEMP/pint-formatted-files.txt" ]]; then cat "$RUNNER_TEMP/pint-formatted-files.txt"; else echo "none"; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-  acceptance:
-    name: Exact-SHA A4.1 MySQL acceptance and regression
+  api_exact_sha:
+    name: API exact-SHA MySQL verification
+    needs: format
+    uses: ./.github/workflows/arna-api-exact-sha-verification.yml
+    with:
+      target_sha: ${{ needs.format.outputs.formatted_sha }}
+
+  communications:
+    name: Communications Hub acceptance
+    needs: format
+    uses: ./.github/workflows/communications-hub-exact-sha.yml
+    with:
+      target_sha: ${{ needs.format.outputs.formatted_sha }}
+
+  full_phpunit:
+    name: Full PHPUnit suite
+    needs: format
+    uses: ./.github/workflows/full-phpunit.yml
+    with:
+      target_sha: ${{ needs.format.outputs.formatted_sha }}
+
+  clean_install:
+    name: Clean-install MySQL verification
+    needs: format
+    uses: ./.github/workflows/arna-clean-install-mysql.yml
+    with:
+      target_sha: ${{ needs.format.outputs.formatted_sha }}
+
+  a5_mysql:
+    name: A5 MySQL regression
+    needs: format
+    uses: ./.github/workflows/arna-a5-mysql-8.0.32-sharded.yml
+    with:
+      target_sha: ${{ needs.format.outputs.formatted_sha }}
+
+  a4_1:
+    name: A4.1 focused and full MySQL regression
     needs: format
     uses: ./.github/workflows/a4-1-api-regression-reconciliation.yml
     with:
@@ -165,7 +200,7 @@ jobs:
   measure:
     name: Record first optimized-run duration
     if: always()
-    needs: [format, acceptance]
+    needs: [format, api_exact_sha, communications, full_phpunit, clean_install, a5_mysql, a4_1]
     runs-on: ubuntu-latest
     steps:
       - name: Record workflow wall-clock duration and gate outcome
@@ -173,7 +208,12 @@ jobs:
         env:
           RUN_STARTED_AT: ${{ github.run_started_at }}
           FORMAT_RESULT: ${{ needs.format.result }}
-          ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
+          API_EXACT_SHA_RESULT: ${{ needs.api_exact_sha.result }}
+          COMMUNICATIONS_RESULT: ${{ needs.communications.result }}
+          FULL_PHPUNIT_RESULT: ${{ needs.full_phpunit.result }}
+          CLEAN_INSTALL_RESULT: ${{ needs.clean_install.result }}
+          A5_MYSQL_RESULT: ${{ needs.a5_mysql.result }}
+          A4_1_RESULT: ${{ needs.a4_1.result }}
           FORMATTED_SHA: ${{ needs.format.outputs.formatted_sha }}
         run: |
           set -euo pipefail
@@ -186,9 +226,14 @@ jobs:
             echo "- Measurement completed: $(date -u +%FT%TZ)"
             echo "- Wall-clock duration after workflow start: ${duration_seconds}s"
             echo "- Formatting job: $FORMAT_RESULT"
-            echo "- A4.1 acceptance job: $ACCEPTANCE_RESULT"
+            echo "- API exact-SHA: $API_EXACT_SHA_RESULT"
+            echo "- Communications: $COMMUNICATIONS_RESULT"
+            echo "- Full PHPUnit: $FULL_PHPUNIT_RESULT"
+            echo "- Clean-install MySQL: $CLEAN_INSTALL_RESULT"
+            echo "- A5 MySQL: $A5_MYSQL_RESULT"
+            echo "- A4.1 focused/full MySQL: $A4_1_RESULT"
             echo "- Tested SHA: $FORMATTED_SHA"
-            if (( duration_seconds <= 1800 )); then
+            if (( duration_seconds <= 1800 )) && [[ "$API_EXACT_SHA_RESULT" == "success" && "$COMMUNICATIONS_RESULT" == "success" && "$FULL_PHPUNIT_RESULT" == "success" && "$CLEAN_INSTALL_RESULT" == "success" && "$A5_MYSQL_RESULT" == "success" && "$A4_1_RESULT" == "success" ]]; then
               echo "- 30-minute target: met for this run"
             else
               echo "- 30-minute target: not met for this run"
