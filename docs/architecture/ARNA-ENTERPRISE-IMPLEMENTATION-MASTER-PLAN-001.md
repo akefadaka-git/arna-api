@@ -1089,7 +1089,7 @@ The enterprise platform is release-ready only when:
 
 This document is intended to be the single canonical implementation constitution for ARNA. Its placement on `main` records the requested repository baseline; it does not, by itself, constitute legal approval of company policies, finance rules, external provider contracts, production deployment, or every unresolved decision in Section 0.5.
 
-**Owner approval record:** pending explicit approval of this exact version and commit.  
+**Owner direction record:** this v1.0.0 plan was created and committed to `main` at the owner's explicit request. The requested change-control rule applies to subsequent amendments. Domain-specific legal, accounting, provider, and production decisions remain subject to their stated approval gates.  
 **Change rule:** no amendment without explicit owner authorization and a versioned decision record.  
 **Implementation start:** A1 read-only reconciliation after baseline approval.  
 **Production release:** prohibited until A4/A5 evidence and separate explicit authorization.
