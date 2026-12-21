@@ -190,7 +190,9 @@ final class AuthorizationService
         //      checks on the same key perform zero writes.
         $this->addUserCacheKey($user, $cacheKey);
 
-        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
+        $cacheDuration = $this->tenantAssignmentCacheDuration($tenantId);
+
+        return $this->cache->remember($cacheKey, $cacheDuration, function () use (
             $user,
             $permissionSlug,
             $tenantId,
@@ -269,6 +271,55 @@ final class AuthorizationService
             return $hasLegacyRolePermission
                 || $this->hasTenantScopedAssignmentPermission($user, $permissionSlug, $tenantId);
         });
+    }
+
+    /**
+     * Do not let a cached permission decision outlive the next scheduled
+     * start/end boundary of any tenant assignment. The tenant-wide minimum
+     * is deliberately conservative: it may shorten unrelated cache entries,
+     * but it prevents a temporal grant from remaining effective past expiry.
+     */
+    private function tenantAssignmentCacheDuration(int|string|null $tenantId): int
+    {
+        if ($tenantId === null) {
+            return self::CACHE_DURATION;
+        }
+
+        $tenantId = (int) $tenantId;
+        $queries = [];
+        foreach ([
+            'tenant_user_role_assignments',
+            'tenant_group_role_assignments',
+            'scoped_permission_assignments',
+            'tenant_policy_assignments',
+        ] as $table) {
+            foreach (['starts_at', 'ends_at'] as $column) {
+                $queries[] = DB::table($table)
+                    ->select($column.' as boundary')
+                    ->where('tenant_id', $tenantId)
+                    ->where('status', 'active')
+                    ->whereNull('revoked_at')
+                    ->whereNotNull($column);
+            }
+        }
+
+        $boundaries = array_shift($queries);
+        foreach ($queries as $query) {
+            $boundaries->unionAll($query);
+        }
+
+        $nextBoundary = DB::query()
+            ->fromSub($boundaries, 'tenant_assignment_boundaries')
+            ->where('boundary', '>', now())
+            ->min('boundary');
+
+        if ($nextBoundary === null) {
+            return self::CACHE_DURATION;
+        }
+
+        $seconds = (int) now()->diffInSeconds(\Illuminate\Support\Carbon::parse($nextBoundary), false);
+
+        return max(1, min(self::CACHE_DURATION, $seconds));
     }
 
     /**
