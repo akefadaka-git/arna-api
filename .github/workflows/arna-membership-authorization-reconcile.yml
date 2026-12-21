@@ -51,8 +51,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-membership-authorization-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  group: arna-membership-authorization-${{ github.event.pull_request.head.sha || (github.event.pull_request.number || github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   membership-authorization:
