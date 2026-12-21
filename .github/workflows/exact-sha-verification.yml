@@ -63,6 +63,27 @@ jobs:
         run: |
           mapfile -t changed_php < /tmp/changed-php.txt
           vendor/bin/pint --test "${changed_php[@]}"
+      - name: Prepare diagnostic Pint repair proposal (does not alter the tested commit)
+        if: failure()
+        run: |
+          set -euo pipefail
+          mapfile -t changed_php < /tmp/changed-php.txt
+          vendor/bin/pint "${changed_php[@]}"
+          mkdir -p /tmp/pint-repair
+          while IFS= read -r file; do
+            mkdir -p "/tmp/pint-repair/$(dirname "$file")"
+            cp "$file" "/tmp/pint-repair/$file"
+          done < /tmp/changed-php.txt
+          printf 'target_sha=%s\n' "$TARGET_SHA" > /tmp/pint-repair/target-sha.txt
+
+      - name: Upload diagnostic Pint repair proposal
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-pint-repair-${{ env.TARGET_SHA }}
+          path: /tmp/pint-repair/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: PHPStan level 0 static analysis for changed PHP files
         run: |
           mapfile -t changed_php < /tmp/changed-php.txt
