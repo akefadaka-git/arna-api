@@ -457,7 +457,7 @@ final class TenantAccessManagementService
         $tenantId = $this->tenantId();
         $query = Role::query()->where('scope', 'tenant')->where('tenant_id', $tenantId)->where('is_active', true)
             ->withCount(['permissions as permissions_count' => fn ($q) => $q->where(function ($q) use ($tenantId): void { $q->whereNull('permissions.tenant_id')->orWhere('permissions.tenant_id', $tenantId); })
-                ->where('permissions.is_active', true)]);
+                ->where('permissions.scope', 'tenant')->where('permissions.is_active', true)]);
         if ($search !== null && $search !== '') {
             $query->where(function ($q) use ($search): void {
                 foreach (['roles.name_en', 'roles.name_am', 'roles.slug'] as $column) {
@@ -471,7 +471,7 @@ final class TenantAccessManagementService
     public function roleDetail(int $id): array
     {
         $role = $this->role($id);
-        $permissions = $role->permissions()->where(function ($q): void { $q->whereNull('permissions.tenant_id')->orWhere('permissions.tenant_id', $this->tenantId()); })->where('permissions.is_active', true)->orderBy('permissions.slug')->get();
+        $permissions = $role->permissions()->where(function ($q): void { $q->whereNull('permissions.tenant_id')->orWhere('permissions.tenant_id', $this->tenantId()); })->where('permissions.scope', 'tenant')->where('permissions.is_active', true)->orderBy('permissions.slug')->get();
         return [...$role->toArray(), 'permissions' => $permissions];
     }
 
