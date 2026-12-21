@@ -1,34 +1,161 @@
-name: ARNA API exact-SHA verification
+name: ARNA required acceptance orchestrator
 
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: ["fix/**", "integration/**"]
+    paths:
+      - "routes/api.php"
+      - "tests/Feature/**"
+      - "tests/Unit/**"
+      - "app/Http/**"
+      - "arna_core/src/**"
+      - "database/**"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+      - ".github/a4-1-skip-allowlist.txt"
+      - ".github/workflows/**"
   workflow_dispatch:
     inputs:
       target_sha:
-        description: "Exact API commit SHA to verify"
+        description: Exact 40-character commit SHA to verify
         required: true
+        type: string
+      target_branch:
+        description: Branch to receive the demonstrated Pint-only formatting commit
+        required: false
+        default: integration/arna-api-release-resolved-2026-12-20
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  # Keep active evidence jobs running; a newer pending run supersedes stale pending work.
-  group: arna-exact-sha-verification-${{ github.event.pull_request.number || github.workflow }}-${{ github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
+  group: arna-required-acceptance-${{ github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
-env:
-  TARGET_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
-
 jobs:
+  format:
+    name: Apply and verify demonstrated Pint corrections
+    runs-on: ubuntu-latest
+    outputs:
+      formatted_sha: ${{ steps.pint.outputs.formatted_sha }}
+    steps:
+      - name: Check out exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.event.inputs.target_sha }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Validate candidate and branch lease
+        shell: bash
+        env:
+          TARGET_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.target_sha }}
+          TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.event.inputs.target_branch || 'integration/arna-api-release-resolved-2026-12-20' }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "::error::target_sha must be a full 40-character SHA"; exit 1; }
+          [[ -n "$TARGET_BRANCH" ]] || { echo "::error::target_branch is required"; exit 1; }
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          remote_head="$(git ls-remote origin "refs/heads/$TARGET_BRANCH" | awk 'NR==1 {print $1}')"
+          test "$remote_head" = "$TARGET_SHA" || {
+            echo "::error::Branch head changed; refusing to write formatting changes against a stale SHA."
+            echo "expected_branch_head=$TARGET_SHA"
+            echo "actual_branch_head=$remote_head"
+            exit 1
+          }
+
+      - name: Set up PHP 8.3 and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-pint-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-pint-php83-${{ runner.os }}-
+
+      - name: Install locked dependencies
+        run: |
+          set -euo pipefail
+          touch .env
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+
+      - name: Apply only demonstrated Pint formatting corrections and re-verify
+        id: pint
+        shell: bash
+        env:
+          TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.event.inputs.target_branch || 'integration/arna-api-release-resolved-2026-12-20' }}
+          TARGET_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.target_sha }}
+        run: |
+          set -euo pipefail
+          PINT_FILES=(
+            app/Http/Controllers/Admin/PlatformDirectoryController.php
+            app/Http/Controllers/CommunicationConversationController.php
+            app/Http/Controllers/Admin/TenantAccessManagementController.php
+            app/Http/Middleware/TenantAccessActiveAccount.php
+            arna_core/src/Tenancy/Models/TenantGroup.php
+            arna_core/src/Tenancy/Services/TenantAccessManagementService.php
+            database/factories/TenantGroupFactory.php
+            database/migrations/2026_12_20_000001_create_communication_conversations_tables.php
+            database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php
+            database/seeders/Data/PermissionCatalogue.php
+            database/seeders/Data/RolePermissionGrants.php
+            routes/api.php
+            tests/Feature/AdminTenantAccessHttpTest.php
+            tests/Feature/CalendarHttpAuthorizationTest.php
+            tests/Feature/CommunicationAnnouncementsTest.php
+            tests/Feature/CommunicationConversationsTest.php
+            tests/Feature/PlatformDirectoryApiTest.php
+            tests/Unit/CommunicationRoleGrantTest.php
+          )
+          if vendor/bin/pint --test "${PINT_FILES[@]}"; then
+            echo "All demonstrated Pint targets already clean."
+          else
+            vendor/bin/pint "${PINT_FILES[@]}"
+            vendor/bin/pint --test "${PINT_FILES[@]}"
+          fi
+          git diff --check
+          changed="$(git diff --name-only)"
+          if [[ -n "$changed" ]]; then
+            printf '%s\n' "$changed" | tee "$RUNNER_TEMP/pint-formatted-files.txt"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -u
+            git commit -m "style: apply demonstrated Pint formatting corrections"
+            git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          else
+            echo "No formatting changes required for $TARGET_SHA."
+          fi
+          formatted_sha="$(git rev-parse HEAD)"
+          echo "formatted_sha=$formatted_sha" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Pint remediation"
+            echo "- Requested SHA: $TARGET_SHA"
+            echo "- Result SHA: $formatted_sha"
+            echo "- Pint check: passed"
+            echo "- Changed files:"
+            if [[ -f "$RUNNER_TEMP/pint-formatted-files.txt" ]]; then cat "$RUNNER_TEMP/pint-formatted-files.txt"; else echo "none"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   php-quality:
+    needs: format
     name: PHP 8.3 syntax, formatting, and Laravel route validation
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
+      TARGET_SHA: ${{ needs.format.outputs.formatted_sha }}
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
     steps:
       - name: Checkout exact API SHA and base history
@@ -92,235 +219,100 @@ jobs:
         run: |
           cp .env.example .env
           php artisan route:list --path=admin/tenant-access --except-vendor
-  phpunit:
-    name: PHPUnit (isolated SQLite)
+  api_exact_sha:
+    name: API exact-SHA MySQL verification
+    needs: format
+    uses: ./.github/workflows/arna-api-exact-sha-verification.yml
+    with:
+      target_sha: ${{ needs.format.outputs.formatted_sha }}
+
+  communications:
+    name: Communications Hub acceptance
+    needs: format
+    uses: ./.github/workflows/communications-hub-exact-sha.yml
+    with:
+      target_sha: ${{ needs.format.outputs.formatted_sha }}
+
+  full_phpunit:
+    name: Full PHPUnit suite
+    needs: format
+    uses: ./.github/workflows/full-phpunit.yml
+    with:
+      target_sha: ${{ needs.format.outputs.formatted_sha }}
+
+  clean_install:
+    name: Clean-install MySQL verification
+    needs: format
+    uses: ./.github/workflows/arna-clean-install-mysql.yml
+    with:
+      target_sha: ${{ needs.format.outputs.formatted_sha }}
+
+  a5_mysql:
+    name: A5 MySQL regression
+    needs: format
+    uses: ./.github/workflows/arna-a5-mysql-8.0.32-sharded.yml
+    with:
+      target_sha: ${{ needs.format.outputs.formatted_sha }}
+
+  a4_1:
+    name: A4.1 focused and full MySQL regression
+    needs: format
+    uses: ./.github/workflows/a4-1-api-regression-reconciliation.yml
+    with:
+      target_sha: ${{ needs.format.outputs.formatted_sha }}
+
+  measure:
+    name: Record first optimized-run duration
+    if: always()
+    needs: [format, php-quality, api_exact_sha, communications, full_phpunit, clean_install, a5_mysql, a4_1]
     runs-on: ubuntu-latest
-
-    timeout-minutes: 25
     steps:
-      - name: Checkout exact API SHA
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ env.TARGET_SHA }}
-          persist-credentials: false
-      - name: Assert exact checkout
-        run: test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-      - name: Set up PHP 8.3
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: "8.3"
-          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
-          coverage: none
-      - name: Prepare application environment
-        run: cp .env.example .env
-      - name: Cache Composer downloads
-        uses: actions/cache@v4
-        with:
-          path: |
-            vendor
-            ~/.composer/cache/files
-            ~/.cache/composer/files
-          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
-          restore-keys: |
-            composer-php83-${{ runner.os }}-
-      - name: Install locked Composer dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress
-      - name: Run full PHPUnit suite
-        run: |
-          mkdir -p artifacts
-          vendor/bin/phpunit --log-junit artifacts/phpunit-junit.xml
-      - name: Upload PHPUnit evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: arna-api-phpunit-${{ env.TARGET_SHA }}
-          path: artifacts/
-          if-no-files-found: warn
-          retention-days: 14
-
-  mysql-clean-install:
-    name: MySQL 8 clean install and migration regression
-    runs-on: ubuntu-latest
-
-    timeout-minutes: 29
-    services:
-      mysql:
-        image: mysql:8.0.32
+      - name: Record workflow wall-clock duration and gate outcome
+        shell: bash
         env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: arna_ci
-          MYSQL_USER: arna_ci
-          MYSQL_PASSWORD: arna_ci_password
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=12
-    steps:
-      - name: Checkout exact API SHA
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ env.TARGET_SHA }}
-          persist-credentials: false
-      - name: Assert exact checkout
-        run: test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-      - name: Set up PHP 8.3
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: "8.3"
-          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pcntl, pdo, pdo_mysql, tokenizer, xml, zip
-          coverage: none
-      - name: Prepare isolated CI environment
-        env:
-          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          RUN_STARTED_AT: ${{ github.run_started_at }}
+          FORMAT_RESULT: ${{ needs.format.result }}
+          PHP_QUALITY_RESULT: ${{ needs.php-quality.result }}
+          API_EXACT_SHA_RESULT: ${{ needs.api_exact_sha.result }}
+          COMMUNICATIONS_RESULT: ${{ needs.communications.result }}
+          FULL_PHPUNIT_RESULT: ${{ needs.full_phpunit.result }}
+          CLEAN_INSTALL_RESULT: ${{ needs.clean_install.result }}
+          A5_MYSQL_RESULT: ${{ needs.a5_mysql.result }}
+          A4_1_RESULT: ${{ needs.a4_1.result }}
+          FORMATTED_SHA: ${{ needs.format.outputs.formatted_sha }}
         run: |
-          cp .env.example .env
+          set -euo pipefail
+          start_epoch="$(date -u -d "$RUN_STARTED_AT" +%s)"
+          end_epoch="$(date -u +%s)"
+          duration_seconds="$((end_epoch - start_epoch))"
           {
-            echo "APP_ENV=testing"
-            echo "APP_KEY=$APP_KEY"
-            echo "DB_CONNECTION=mysql"
-            echo "DB_HOST=127.0.0.1"
-            echo "DB_PORT=3306"
-            echo "DB_DATABASE=arna_ci"
-            echo "DB_USERNAME=arna_ci"
-            echo "DB_PASSWORD=arna_ci_password"
-            echo "CACHE_STORE=array"
-            echo "SESSION_DRIVER=array"
-            echo "QUEUE_CONNECTION=sync"
-          } >> .env
-      - name: Cache Composer downloads
-        uses: actions/cache@v4
-        with:
-          path: |
-            vendor
-            ~/.composer/cache/files
-            ~/.cache/composer/files
-          key: composer-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
-          restore-keys: |
-            composer-php83-${{ runner.os }}-
-      - name: Install locked Composer dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress
-      - name: Enable trigger creation on disposable MySQL only
-        run: mysql -h 127.0.0.1 -uroot -proot -e "SET GLOBAL log_bin_trust_function_creators = 1;"
-
-      - name: Run clean-install migrations against disposable MySQL
-        run: |
-          mkdir -p artifacts
-          php artisan config:clear
-          php artisan migrate:fresh --force
-          php artisan migrate:status | tee artifacts/mysql-migration-status.txt
-      - name: Run isolated baseline seeder and focused A4 acceptance on MySQL 8.0.32
-        env:
-          DB_CONNECTION: mysql
-          DB_HOST: 127.0.0.1
-          DB_PORT: "3306"
-          DB_DATABASE: arna_ci
-          DB_USERNAME: arna_ci
-          DB_PASSWORD: arna_ci_password
-        run: |
-          set -euo pipefail
-          MYSQL_SEEDER_TESTS=(
-            tests/Feature/ArnaBaselineSeederTest.php
-          )
-          FOCUSED_TESTS=(
-            tests/Feature/FirstPartySsoCookieTest.php
-            tests/Feature/ApplicationAccessRouteBoundaryTest.php
-            tests/Feature/C09/TenantResolutionTest.php
-            tests/Feature/CorporateSiteLayoutTest.php
-            tests/Feature/CorporateSitePublishingTest.php
-            tests/Feature/CalendarDashboardDateBoundaryTest.php
-            tests/Feature/CalendarReminderWindowBoundaryTest.php
-            tests/Feature/AdminTenantAccessHttpTest.php
-            tests/Feature/FinanceDimensionServiceTest.php
-            tests/Unit/SeederRegistryTest.php
-          )
-          for test_file in "${MYSQL_SEEDER_TESTS[@]}" "${FOCUSED_TESTS[@]}"; do
-            test -f "$test_file" || { echo "::error::Required MySQL acceptance test missing: $test_file"; exit 1; }
-            echo "present: $test_file"
-          done
-
-          cp phpunit.xml artifacts/phpunit-mysql-acceptance.xml
-          sed -i \
-            -e 's#<env name="DB_CONNECTION"[^>]*/>#<env name="DB_CONNECTION" value="mysql" force="true"/>#' \
-            -e 's#<env name="DB_DATABASE"[^>]*/>#<env name="DB_DATABASE" value="arna_ci" force="true"/>#' \
-            -e 's#bootstrap="vendor/autoload.php"#bootstrap="../vendor/autoload.php"#' \
-            artifacts/phpunit-mysql-acceptance.xml
-
-          # The production baseline seeder mutates the entire database. Run it
-          # alone on a clean disposable schema, then reset before the focused suite.
-          php artisan migrate:fresh --force
-          vendor/bin/phpunit \
-            --configuration artifacts/phpunit-mysql-acceptance.xml \
-            --colors=never \
-            --log-junit artifacts/arna-baseline-seeder-mysql-junit.xml \
-            "${MYSQL_SEEDER_TESTS[@]}" 2>&1 | tee artifacts/arna-baseline-seeder-mysql.log
-
-          php artisan migrate:fresh --force
-          vendor/bin/phpunit \
-            --configuration artifacts/phpunit-mysql-acceptance.xml \
-            --colors=never \
-            --log-junit artifacts/focused-a4-mysql-junit.xml \
-            "${FOCUSED_TESTS[@]}" 2>&1 | tee artifacts/focused-a4-mysql.log
-
-      - name: Run Organization hierarchy concurrency regression on MySQL
-        env:
-          ARNA_RUN_MYSQL_CONCURRENCY: "1"
-          DB_CONNECTION: mysql
-          DB_HOST: 127.0.0.1
-          DB_PORT: "3306"
-          DB_DATABASE: arna_ci
-          DB_USERNAME: arna_ci
-          DB_PASSWORD: arna_ci_password
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts
-          # phpunit.xml intentionally forces SQLite for the full hermetic suite.
-          # Keep every other PHPUnit setting, but use a temporary MySQL-specific
-          # copy for this one integration test.
-          cp phpunit.xml artifacts/phpunit-mysql-concurrency.xml
-          sed -i \
-            -e 's#<env name="DB_CONNECTION"[^>]*/>#<env name="DB_CONNECTION" value="mysql" force="true"/>#' \
-            -e 's#<env name="DB_DATABASE"[^>]*/>#<env name="DB_DATABASE" value="arna_ci" force="true"/>#' \
-            -e 's#bootstrap="vendor/autoload.php"#bootstrap="../vendor/autoload.php"#' \
-            artifacts/phpunit-mysql-concurrency.xml
-          vendor/bin/phpunit \
-            --configuration artifacts/phpunit-mysql-concurrency.xml \
-            --colors=never \
-            --log-junit artifacts/organization-hierarchy-mysql-concurrency-junit.xml \
-            tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php 2>&1 | tee artifacts/organization-hierarchy-mysql-concurrency.log
-      - name: Run Finance CoA ownership and multi-entity seeder integration on MySQL 8.0.32
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts
-          DB_CONNECTION=mysql \
-          DB_HOST=127.0.0.1 \
-          DB_PORT=3306 \
-          DB_DATABASE=arna_ci \
-          DB_USERNAME=arna_ci \
-          DB_PASSWORD=arna_ci_password \
-            vendor/bin/phpunit \
-              --no-configuration \
-              --bootstrap vendor/autoload.php \
-              --colors=never \
-              --log-junit artifacts/finance-coa-mysql-junit.xml \
-              arna_core/src/Domains/Finance/Tests/Feature/FinanceChartOfAccountsSeederIntegrationTest.php
-
-      - name: Upload MySQL migration evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: arna-api-mysql-clean-install-${{ env.TARGET_SHA }}
-          path: artifacts/
-          if-no-files-found: warn
-          retention-days: 14
-
+            echo "## Optimized acceptance timing"
+            echo "- Workflow started: $RUN_STARTED_AT"
+            echo "- Measurement completed: $(date -u +%FT%TZ)"
+            echo "- Wall-clock duration after workflow start: ${duration_seconds}s"
+            echo "- Formatting job: $FORMAT_RESULT"
+            echo "- PHP quality: $PHP_QUALITY_RESULT"
+            echo "- API exact-SHA: $API_EXACT_SHA_RESULT"
+            echo "- Communications: $COMMUNICATIONS_RESULT"
+            echo "- Full PHPUnit: $FULL_PHPUNIT_RESULT"
+            echo "- Clean-install MySQL: $CLEAN_INSTALL_RESULT"
+            echo "- A5 MySQL: $A5_MYSQL_RESULT"
+            echo "- A4.1 focused/full MySQL: $A4_1_RESULT"
+            echo "- Tested SHA: $FORMATTED_SHA"
+            if (( duration_seconds <= 1800 )) && [[ "$PHP_QUALITY_RESULT" == "success" && "$API_EXACT_SHA_RESULT" == "success" && "$COMMUNICATIONS_RESULT" == "success" && "$FULL_PHPUNIT_RESULT" == "success" && "$CLEAN_INSTALL_RESULT" == "success" && "$A5_MYSQL_RESULT" == "success" && "$A4_1_RESULT" == "success" ]]; then
+              echo "- 30-minute target: met for this run"
+            else
+              echo "- 30-minute target: not met for this run"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
   shared-brand-assets:
+    needs: format
     name: Verify live shared ARNA brand assets against approved app build
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     timeout-minutes: 5
+    env:
+      TARGET_SHA: ${{ needs.format.outputs.formatted_sha }}
     steps:
       - name: Check out exact API pull request revision
         uses: actions/checkout@v4
