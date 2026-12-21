@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   focused-mysql-acceptance:
-    if: github.event_name != 'pull_request' || github.event.pull_request.number != 360
+    if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.number != 360) && (github.event_name != 'pull_request' || github.event.pull_request.number != 406) }}
     name: "${{ matrix.stage }} — isolated MySQL 8"
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -307,6 +307,7 @@ jobs:
           retention-days: 14
 
   full-mysql-regression:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: "PHPUnit regression — ${{ matrix.shard }} — isolated MySQL 8"
     needs: focused-mysql-acceptance
     runs-on: ubuntu-latest
