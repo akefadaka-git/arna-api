@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace App\\Http\\Controllers\\Admin;
+namespace App\Http\Controllers\Admin;
 
-use App\\Http\\Controllers\\Controller;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantContextService;
-use MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantMembershipService;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantMembershipService;
 
 final class TenantMembershipAdminController extends Controller
 {
