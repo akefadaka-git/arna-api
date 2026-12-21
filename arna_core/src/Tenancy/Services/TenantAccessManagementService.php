@@ -300,7 +300,7 @@ final class TenantAccessManagementService
     public function revokeUserRole(int $userId, int $roleId, int $actorId, ?string $reason): void
     {
         DB::transaction(function () use ($userId, $roleId, $actorId, $reason): void {
-            $user = $this->tenantUser($userId);
+            $user = $this->tenantUserForRevocation($userId);
             abort_unless(DB::table('roles')->where('id', $roleId)->where('scope', 'tenant')
                 ->where('tenant_id', $this->tenantId())->exists(), 404);
             $row = DB::table('tenant_user_role_assignments')->where('tenant_id', $this->tenantId())
@@ -321,9 +321,9 @@ final class TenantAccessManagementService
     {
         DB::transaction(function () use ($subjectType, $subjectId, $permissionId, $actorId, $reason): void {
             if ($subjectType === 'group') {
-                $this->group($subjectId);
+                $this->assertGroupExistsForRevocation($subjectId);
             } else {
-                $this->tenantUser($subjectId);
+                $this->tenantUserForRevocation($subjectId);
             }
             abort_unless(DB::table('permissions')->where('id', $permissionId)->where('scope', 'tenant')
                 ->where(function ($query): void {
@@ -374,6 +374,21 @@ final class TenantAccessManagementService
             ]);
             $this->clearTenantAuthorizationCaches();
         });
+    }
+
+    private function tenantUserForRevocation(int $userId): User
+    {
+        $user = User::query()->findOrFail($userId);
+        abort_unless(DB::table('tenant_memberships')->where('tenant_id', $this->tenantId())
+            ->where('user_id', $userId)->exists(), 404);
+
+        return $user;
+    }
+
+    private function assertGroupExistsForRevocation(int $groupId): void
+    {
+        abort_unless(DB::table('tenant_groups')->where('tenant_id', $this->tenantId())
+            ->where('id', $groupId)->exists(), 404);
     }
 
     private function clearUserAuthorizationCache(int $userId): void
