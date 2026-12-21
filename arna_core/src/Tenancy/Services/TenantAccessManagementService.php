@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 use MaaleArna\Arna\Core\Security\Models\SecurityEvent;
@@ -19,6 +20,7 @@ final class TenantAccessManagementService
     public function __construct(
         private readonly TenantContextService $context,
         private readonly SecurityEventService $securityEvents,
+        private readonly AuthorizationService $authorization,
     ) {}
 
     public function tenantId(): int
@@ -134,6 +136,7 @@ final class TenantAccessManagementService
             $group->fill(array_intersect_key($data, array_flip(['name', 'slug', 'description', 'is_active'])));
             $group->save();
             $this->recordAudit((int) auth()->id(), 'tenant.access.group.updated', ['group_id' => $group->id, 'changed_fields' => array_keys($data)]);
+            $this->clearGroupAuthorizationCaches($group->id);
             return $group->refresh();
         });
     }
@@ -155,6 +158,7 @@ final class TenantAccessManagementService
                 DB::table('tenant_group_memberships')->insert($key + $values + ['created_at' => $now]);
             }
             $this->recordAudit($actorId, 'tenant.access.group.member_added', ['group_id' => $group->id, 'member_user_id' => $user->id]);
+            $this->clearUserAuthorizationCache($user->id);
             return $key + ['status' => 'active'];
         });
     }
@@ -168,6 +172,7 @@ final class TenantAccessManagementService
                 ->update(['status' => 'revoked', 'revoked_at' => now(), 'revoked_by' => $actorId, 'reason' => $reason, 'updated_at' => now()]);
             if ($changed > 0) {
                 $this->recordAudit($actorId, 'tenant.access.group.member_revoked', ['group_id' => $group->id, 'member_user_id' => $userId, 'reason' => $reason]);
+                $this->clearUserAuthorizationCache($userId);
             }
         });
     }
@@ -182,6 +187,7 @@ final class TenantAccessManagementService
             $key = ['tenant_id' => $this->tenantId(), 'group_id' => $group->id, 'role_id' => $role->id];
             $assignment = $this->upsert('tenant_group_role_assignments', $key, $actorId, $data);
             $this->recordAudit($actorId, 'tenant.access.group.role_assigned', ['group_id' => $group->id, 'role_id' => $role->id, 'reason' => $data['reason'] ?? null]);
+            $this->clearGroupAuthorizationCaches($group->id);
             return $assignment;
         });
     }
@@ -195,6 +201,7 @@ final class TenantAccessManagementService
             $key = ['tenant_id' => $this->tenantId(), 'user_id' => $user->id, 'role_id' => $role->id];
             $assignment = $this->upsert('tenant_user_role_assignments', $key, $actorId, $data);
             $this->recordAudit($actorId, 'tenant.access.user.role_assigned', ['target_user_id' => $user->id, 'role_id' => $role->id, 'reason' => $data['reason'] ?? null]);
+            $this->clearUserAuthorizationCache($user->id);
             return $assignment;
         });
     }
@@ -222,6 +229,7 @@ final class TenantAccessManagementService
             }
             DB::table('tenant_group_role_assignments')->where('id', $assignmentId)->update(['status' => 'revoked', 'revoked_by' => $actorId, 'revoked_at' => now(), 'reason' => $reason, 'updated_at' => now()]);
             $this->recordAudit($actorId, 'tenant.access.group.role_revoked', ['assignment_id' => $assignmentId, 'group_id' => $assignment->group_id, 'role_id' => $assignment->role_id, 'reason' => $reason]);
+            $this->clearGroupAuthorizationCaches((int) $assignment->group_id);
         });
     }
 
@@ -246,6 +254,7 @@ final class TenantAccessManagementService
             }
             $assignment = (array) DB::table('scoped_permission_assignments')->where($key)->first();
             $this->recordAudit($actorId, 'tenant.access.permission.assigned', ['subject_type' => $subjectType, 'subject_id' => $subjectId, 'permission_id' => $permission->id, 'reason' => $data['reason'] ?? null]);
+            $subjectType === 'group' ? $this->clearGroupAuthorizationCaches($subjectId) : $this->clearUserAuthorizationCache($subjectId);
             return $assignment;
         });
     }
@@ -273,6 +282,7 @@ final class TenantAccessManagementService
             $assignment = (array) DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)
                 ->where('assignment_type', $type)->where('target_id', $targetId)->first();
             $this->recordAudit($actorId, 'tenant.access.policy.assigned', ['assignment_type' => $type, 'target_id' => $targetId, 'reason' => $data['reason'] ?? null]);
+            $this->clearTenantAuthorizationCaches();
             return $assignment;
         });
     }
@@ -284,6 +294,7 @@ final class TenantAccessManagementService
             $group->forceFill(['is_active' => false])->save();
             $group->delete();
             $this->recordAudit($actorId, 'tenant.access.group.archived', ['group_id' => $group->id, 'reason' => $reason]);
+            $this->clearGroupAuthorizationCaches($group->id);
         });
     }
 
@@ -302,6 +313,7 @@ final class TenantAccessManagementService
                 'reason' => $reason, 'updated_at' => now(),
             ]);
             $this->recordAudit($actorId, 'tenant.access.user.role_revoked', ['target_user_id' => $user->id, 'role_id' => $role->id, 'reason' => $reason]);
+            $this->clearUserAuthorizationCache($user->id);
         });
     }
 
@@ -328,6 +340,7 @@ final class TenantAccessManagementService
                 'subject_type' => $subjectType, 'subject_id' => $subjectId,
                 'permission_id' => $permission->id, 'reason' => $reason,
             ]);
+            $subjectType === 'group' ? $this->clearGroupAuthorizationCaches($subjectId) : $this->clearUserAuthorizationCache($subjectId);
         });
     }
 
@@ -348,7 +361,41 @@ final class TenantAccessManagementService
             $this->recordAudit($actorId, 'tenant.access.policy.revoked', [
                 'assignment_type' => $type, 'target_id' => $target->id, 'reason' => $reason,
             ]);
+            $this->clearTenantAuthorizationCaches();
         });
+    }
+
+    private function clearUserAuthorizationCache(int $userId): void
+    {
+        $user = User::query()->find($userId);
+        if ($user !== null) {
+            $this->authorization->clearUserCache($user);
+        }
+    }
+
+    private function clearGroupAuthorizationCaches(int $groupId): void
+    {
+        $userIds = DB::table('tenant_group_memberships as gm')
+            ->join('tenant_memberships as tm', function ($join): void {
+                $join->on('tm.tenant_id', '=', 'gm.tenant_id')->on('tm.user_id', '=', 'gm.user_id');
+            })
+            ->where('gm.tenant_id', $this->tenantId())
+            ->where('gm.group_id', $groupId)
+            ->where('gm.status', 'active')
+            ->where('tm.status', 'active')
+            ->pluck('gm.user_id')->unique();
+        foreach ($userIds as $userId) {
+            $this->clearUserAuthorizationCache((int) $userId);
+        }
+    }
+
+    private function clearTenantAuthorizationCaches(): void
+    {
+        $userIds = DB::table('tenant_memberships')->where('tenant_id', $this->tenantId())
+            ->where('status', 'active')->pluck('user_id')->unique();
+        foreach ($userIds as $userId) {
+            $this->clearUserAuthorizationCache((int) $userId);
+        }
     }
 
     private function recordAudit(int $actorId, string $eventType, array $details): void
