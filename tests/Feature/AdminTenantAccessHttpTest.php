@@ -771,4 +771,60 @@ final class AdminTenantAccessHttpTest extends TestCase
             'updated_at' => now(),
         ]);
     }
+
+    #[Test]
+    public function canonical_shared_tenant_permissions_can_be_assigned_to_tenant_roles(): void
+    {
+        $sharedPermission = Permission::query()->create([
+            'name_en' => 'Shared Tenant Catalogue Permission',
+            'slug' => 'shared-tenant-catalogue-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Shared Catalogue Role',
+            'slug' => 'shared-catalogue-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($sharedPermission->id, ['assigned_at' => now()]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/roles/'.$role->id)
+            ->assertOk()
+            ->assertJsonFragment(['slug' => $sharedPermission->slug]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+                'role_id' => $role->id,
+                'reason' => 'Shared catalogue permissions remain valid inside this tenant role',
+            ])->assertCreated();
+
+        $this->withHeaders($this->tenantHeaders())
+            ->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
+                'permission_id' => $sharedPermission->id,
+                'reason' => 'Assign canonical shared tenant permission',
+            ])->assertCreated();
+    }
+
+    #[Test]
+    public function access_mutation_rolls_back_when_security_event_persistence_fails(): void
+    {
+        $this->mock(\MaaleArna\Arna\Core\Security\Services\SecurityEventService::class, function ($mock): void {
+            $mock->shouldReceive('log')->once()->andReturn(null);
+        });
+
+        $response = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
+            'name' => 'Must Roll Back',
+            'slug' => 'must-roll-back',
+        ]);
+
+        $response->assertServerError();
+        $this->assertDatabaseMissing('tenant_groups', [
+            'tenant_id' => $this->tenantA->id,
+            'slug' => 'must-roll-back',
+        ]);
+    }
 }
