@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use DomainException;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -79,15 +80,25 @@ final class TenantMembershipAdminController extends Controller
     {
         $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:2000']]);
         $this->assertNotSelf($request, $user);
+        $this->assertMembershipExists($user);
         $this->assertNotLastActiveTenantAdmin($user);
-        $this->memberships->suspend($this->tenantId(), $user, $request->user(), $data['reason']);
+        try {
+            $this->memberships->suspend($this->tenantId(), $user, $request->user(), $data['reason']);
+        } catch (DomainException $exception) {
+            abort(409, $exception->getMessage());
+        }
         return $this->ok(['status' => 'suspended']);
     }
 
     public function reactivate(Request $request, int $user): JsonResponse
     {
         $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:2000']]);
-        $this->memberships->reactivate($this->tenantId(), $user, $request->user(), $data['reason']);
+        $this->assertMembershipExists($user);
+        try {
+            $this->memberships->reactivate($this->tenantId(), $user, $request->user(), $data['reason']);
+        } catch (DomainException $exception) {
+            abort(409, $exception->getMessage());
+        }
         return $this->ok(['status' => 'active']);
     }
 
@@ -95,9 +106,24 @@ final class TenantMembershipAdminController extends Controller
     {
         $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:2000']]);
         $this->assertNotSelf($request, $user);
+        $this->assertMembershipExists($user);
         $this->assertNotLastActiveTenantAdmin($user);
-        $this->memberships->revoke($this->tenantId(), $user, $request->user(), $data['reason']);
+        try {
+            $this->memberships->revoke($this->tenantId(), $user, $request->user(), $data['reason']);
+        } catch (DomainException $exception) {
+            abort(409, $exception->getMessage());
+        }
         return $this->ok(['status' => 'revoked']);
+    }
+
+    private function assertMembershipExists(int $targetUserId): void
+    {
+        abort_unless(
+            DB::table('tenant_memberships')->where('tenant_id', $this->tenantId())
+                ->where('user_id', $targetUserId)->exists(),
+            404,
+            'Tenant membership was not found.',
+        );
     }
 
     private function assertNotSelf(Request $request, int $targetUserId): void
