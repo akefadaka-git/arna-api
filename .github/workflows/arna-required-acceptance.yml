@@ -1,0 +1,175 @@
+name: ARNA required acceptance orchestrator
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "routes/api.php"
+      - "tests/Feature/CommunicationAnnouncementsTest.php"
+      - "app/Http/**"
+      - "arna_core/src/Tenancy/**"
+      - "database/**"
+      - "tests/Feature/**"
+      - "tests/Unit/**"
+      - "arna_core/src/Domains/**"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+      - ".github/a4-1-skip-allowlist.txt"
+      - ".github/workflows/a4-1-api-regression-reconciliation.yml"
+      - ".github/workflows/arna-required-acceptance.yml"
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact 40-character commit SHA to verify
+        required: true
+        type: string
+      target_branch:
+        description: Branch to receive the demonstrated Pint-only formatting commit
+        required: false
+        default: integration/arna-api-release-resolved-2026-12-20
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arna-required-acceptance-${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  format:
+    name: Apply and verify demonstrated Pint corrections
+    runs-on: ubuntu-latest
+    outputs:
+      formatted_sha: ${{ steps.format.outputs.formatted_sha }}
+    steps:
+      - name: Check out exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Validate candidate and branch lease
+        id: format
+        shell: bash
+        env:
+          TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha }}
+          TARGET_BRANCH: ${{ inputs.target_branch || github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "::error::target_sha must be a full 40-character SHA"; exit 1; }
+          [[ -n "$TARGET_BRANCH" ]] || { echo "::error::target_branch is required to commit the Pint corrections"; exit 1; }
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          remote_head="$(git ls-remote origin "refs/heads/$TARGET_BRANCH" | awk 'NR==1 {print $1}')"
+          test "$remote_head" = "$TARGET_SHA" || {
+            echo "::error::Branch head changed; refusing to write formatting changes against a stale SHA."
+            echo "expected_branch_head=$TARGET_SHA"
+            echo "actual_branch_head=$remote_head"
+            exit 1
+          }
+          echo "target_sha=$TARGET_SHA"
+          echo "target_branch=$TARGET_BRANCH"
+
+      - name: Set up PHP 8.3 and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+          coverage: none
+
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ~/.composer/cache/files
+            ~/.cache/composer/files
+          key: composer-pint-php83-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: |
+            composer-pint-php83-${{ runner.os }}-
+
+      - name: Install locked dependencies
+        run: |
+          set -euo pipefail
+          touch .env
+          composer install --prefer-dist --no-interaction --no-progress --optimize-autoloader
+
+      - name: Apply only Pint formatting corrections and re-verify
+        id: pint
+        shell: bash
+        env:
+          TARGET_BRANCH: ${{ inputs.target_branch || github.event.pull_request.head.ref }}
+          TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if vendor/bin/pint --test; then
+            echo "Pint already clean; no formatting commit required."
+          else
+            vendor/bin/pint
+            vendor/bin/pint --test
+          fi
+          git diff --check
+          changed="$(git diff --name-only)"
+          if [[ -n "$changed" ]]; then
+            printf '%s\n' "$changed" | tee "$RUNNER_TEMP/pint-formatted-files.txt"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -u
+            git commit -m "style: apply demonstrated Pint formatting corrections"
+            git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          else
+            echo "No formatting changes required for $TARGET_SHA."
+          fi
+          formatted_sha="$(git rev-parse HEAD)"
+          echo "formatted_sha=$formatted_sha" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Pint remediation"
+            echo "- Requested SHA: $TARGET_SHA"
+            echo "- Result SHA: $formatted_sha"
+            echo "- Pint check: passed"
+            echo "- Changed files:"
+            if [[ -f "$RUNNER_TEMP/pint-formatted-files.txt" ]]; then cat "$RUNNER_TEMP/pint-formatted-files.txt"; else echo "none"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  acceptance:
+    name: Exact-SHA A4.1 MySQL acceptance and regression
+    needs: format
+    uses: ./.github/workflows/a4-1-api-regression-reconciliation.yml
+    with:
+      target_sha: ${{ needs.format.outputs.formatted_sha }}
+
+  measure:
+    name: Record first optimized-run duration
+    if: always()
+    needs: [format, acceptance]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record workflow wall-clock duration and gate outcome
+        shell: bash
+        env:
+          RUN_STARTED_AT: ${{ github.run_started_at }}
+          FORMAT_RESULT: ${{ needs.format.result }}
+          ACCEPTANCE_RESULT: ${{ needs.acceptance.result }}
+          FORMATTED_SHA: ${{ needs.format.outputs.formatted_sha }}
+        run: |
+          set -euo pipefail
+          start_epoch="$(date -u -d "$RUN_STARTED_AT" +%s)"
+          end_epoch="$(date -u +%s)"
+          duration_seconds="$((end_epoch - start_epoch))"
+          {
+            echo "## Optimized acceptance timing"
+            echo "- Workflow started: $RUN_STARTED_AT"
+            echo "- Measurement completed: $(date -u +%FT%TZ)"
+            echo "- Wall-clock duration after workflow start: ${duration_seconds}s"
+            echo "- Formatting job: $FORMAT_RESULT"
+            echo "- A4.1 acceptance job: $ACCEPTANCE_RESULT"
+            echo "- Tested SHA: $FORMATTED_SHA"
+            if (( duration_seconds <= 1800 )); then
+              echo "- 30-minute target: met for this run"
+            else
+              echo "- 30-minute target: not met for this run"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
