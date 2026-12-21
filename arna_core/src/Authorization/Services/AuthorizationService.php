@@ -475,6 +475,7 @@ final class AuthorizationService
                 ->where($alias.'.scope', 'tenant')
                 ->where($alias.'.tenant_id', $tenantId)
                 ->where($alias.'.is_active', true)
+                ->whereNull($alias.'.deleted_at')
                 ->when($applicationId !== null, fn ($q) => $q->where(function ($scope) use ($alias, $applicationId) {
                     $scope->whereNull($alias.'.application_id')->orWhere($alias.'.application_id', $applicationId);
                 }));
@@ -500,7 +501,7 @@ final class AuthorizationService
             })
             ->join('roles as r', 'r.id', '=', 'a.role_id')
             ->where('gm.tenant_id', $tenantId)->where('gm.user_id', $user->id)
-            ->where('gm.status', 'active')->where('tm.status', 'active')->where('g.is_active', true)
+            ->where('gm.status', 'active')->where('tm.status', 'active')->where('g.is_active', true)->whereNull('g.deleted_at')
             ->where('r.slug', $roleSlug)->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)->where('r.is_active', true)->whereNull('r.deleted_at')
             ->when($applicationId !== null, fn ($q) => $q->where(function ($scope) use ($applicationId) {
                 $scope->whereNull('r.application_id')->orWhere('r.application_id', $applicationId);
@@ -512,7 +513,7 @@ final class AuthorizationService
         $policy = DB::table('tenant_policy_assignments as a')
             ->join('roles as r', 'r.id', '=', 'a.role_id')
             ->where('a.tenant_id', $tenantId)->where('a.assignment_type', 'role')
-            ->where('r.slug', $roleSlug)->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)->where('r.is_active', true)
+            ->where('r.slug', $roleSlug)->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)->where('r.is_active', true)->whereNull('r.deleted_at')
             ->when($applicationId !== null, fn ($q) => $q->where(function ($scope) use ($applicationId) {
                 $scope->whereNull('r.application_id')->orWhere('r.application_id', $applicationId);
             }));
