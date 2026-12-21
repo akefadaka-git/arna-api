@@ -360,7 +360,7 @@ final class TenantAccessManagementService
                     })->exists(), 404);
             }
             $row = DB::table('tenant_policy_assignments')->where('tenant_id', $this->tenantId())
-                ->where('assignment_type', $type)->where('target_id', $target->id)
+                ->where('assignment_type', $type)->where('target_id', $targetId)
                 ->where('status', 'active')->lockForUpdate()->first();
             if ($row === null) {
                 return;
@@ -370,7 +370,7 @@ final class TenantAccessManagementService
                 'reason' => $reason, 'updated_at' => now(),
             ]);
             $this->recordAudit($actorId, 'tenant.access.policy.revoked', [
-                'assignment_type' => $type, 'target_id' => $target->id, 'reason' => $reason,
+                'assignment_type' => $type, 'target_id' => $targetId, 'reason' => $reason,
             ]);
             $this->clearTenantAuthorizationCaches();
         });
