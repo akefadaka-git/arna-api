@@ -301,7 +301,8 @@ final class TenantAccessManagementService
     {
         DB::transaction(function () use ($userId, $roleId, $actorId, $reason): void {
             $user = $this->tenantUser($userId);
-            $role = $this->role($roleId);
+            abort_unless(DB::table('roles')->where('id', $roleId)->where('scope', 'tenant')
+                ->where('tenant_id', $this->tenantId())->exists(), 404);
             $row = DB::table('tenant_user_role_assignments')->where('tenant_id', $this->tenantId())
                 ->where('user_id', $user->id)->where('role_id', $role->id)->where('status', 'active')->lockForUpdate()->first();
             if ($row === null) {
@@ -311,7 +312,7 @@ final class TenantAccessManagementService
                 'status' => 'revoked', 'revoked_by' => $actorId, 'revoked_at' => now(),
                 'reason' => $reason, 'updated_at' => now(),
             ]);
-            $this->recordAudit($actorId, 'tenant.access.user.role_revoked', ['target_user_id' => $user->id, 'role_id' => $role->id, 'reason' => $reason]);
+            $this->recordAudit($actorId, 'tenant.access.user.role_revoked', ['target_user_id' => $user->id, 'role_id' => $roleId, 'reason' => $reason]);
             $this->clearUserAuthorizationCache($user->id);
         });
     }
@@ -324,7 +325,10 @@ final class TenantAccessManagementService
             } else {
                 $this->tenantUser($subjectId);
             }
-            $permission = $this->permission($permissionId);
+            abort_unless(DB::table('permissions')->where('id', $permissionId)->where('scope', 'tenant')
+                ->where(function ($query): void {
+                    $query->whereNull('tenant_id')->orWhere('tenant_id', $this->tenantId());
+                })->exists(), 404);
             $row = DB::table('scoped_permission_assignments')->where('tenant_id', $this->tenantId())
                 ->where('subject_type', $subjectType)->where('subject_id', $subjectId)
                 ->where('permission_id', $permission->id)->where('status', 'active')->lockForUpdate()->first();
@@ -337,7 +341,7 @@ final class TenantAccessManagementService
             ]);
             $this->recordAudit($actorId, 'tenant.access.permission.revoked', [
                 'subject_type' => $subjectType, 'subject_id' => $subjectId,
-                'permission_id' => $permission->id, 'reason' => $reason,
+                'permission_id' => $permissionId, 'reason' => $reason,
             ]);
             $subjectType === 'group' ? $this->clearGroupAuthorizationCaches($subjectId) : $this->clearUserAuthorizationCache($subjectId);
         });
@@ -346,7 +350,15 @@ final class TenantAccessManagementService
     public function revokePolicy(string $type, int $targetId, int $actorId, ?string $reason): void
     {
         DB::transaction(function () use ($type, $targetId, $actorId, $reason): void {
-            $target = $type === 'role' ? $this->role($targetId) : $this->permission($targetId);
+            if ($type === 'role') {
+                abort_unless(DB::table('roles')->where('id', $targetId)->where('scope', 'tenant')
+                    ->where('tenant_id', $this->tenantId())->exists(), 404);
+            } else {
+                abort_unless(DB::table('permissions')->where('id', $targetId)->where('scope', 'tenant')
+                    ->where(function ($query): void {
+                        $query->whereNull('tenant_id')->orWhere('tenant_id', $this->tenantId());
+                    })->exists(), 404);
+            }
             $row = DB::table('tenant_policy_assignments')->where('tenant_id', $this->tenantId())
                 ->where('assignment_type', $type)->where('target_id', $target->id)
                 ->where('status', 'active')->lockForUpdate()->first();
