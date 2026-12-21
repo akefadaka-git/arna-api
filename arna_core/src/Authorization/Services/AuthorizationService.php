@@ -6,6 +6,7 @@ namespace MaaleArna\Arna\Core\Authorization\Services;
 
 use Illuminate\Contracts\Cache\Repository as CacheContract;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -231,7 +232,7 @@ final class AuthorizationService
             // permissions matches the requested slug, subject to the same
             // tenant and application scoping rules as Path A.
             // ------------------------------------------------------------
-            return $user->roles()
+            $hasLegacyRolePermission = $user->roles()
                 ->where('is_active', true)
                 ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
                     $query->where('slug', $permissionSlug)
@@ -264,7 +265,121 @@ final class AuthorizationService
                     });
                 })
                 ->exists();
+
+            return $hasLegacyRolePermission
+                || $this->hasTenantScopedAssignmentPermission($user, $permissionSlug, $tenantId);
         });
+    }
+
+    /**
+     * Resolve tenant access grants created by the tenant administration
+     * subsystem. These rows are additive to the canonical user/role pivots.
+     * Every path requires an active membership and an active tenant-scoped
+     * permission; tenant IDs are taken only from the trusted context.
+     */
+    private function hasTenantScopedAssignmentPermission(
+        User $user,
+        string $permissionSlug,
+        int|string|null $tenantId
+    ): bool {
+        if ($tenantId === null) {
+            return false;
+        }
+
+        $tenantId = (int) $tenantId;
+        if (!DB::table('tenant_memberships')->where('tenant_id', $tenantId)
+            ->where('user_id', $user->id)->where('status', 'active')->exists()) {
+            return false;
+        }
+
+        $now = now()->toDateTimeString();
+        $applyWindow = static function ($query, string $alias) use ($now) {
+            return $query->where($alias.'.status', 'active')
+                ->whereNull($alias.'.revoked_at')
+                ->where(fn ($q) => $q->whereNull($alias.'.starts_at')->orWhere($alias.'.starts_at', '<=', $now))
+                ->where(fn ($q) => $q->whereNull($alias.'.ends_at')->orWhere($alias.'.ends_at', '>', $now));
+        };
+        $applyPermission = static function ($query, string $alias) use ($permissionSlug, $tenantId) {
+            return $query->where($alias.'.slug', $permissionSlug)
+                ->where($alias.'.is_active', true)
+                ->where($alias.'.scope', 'tenant')
+                ->where(function ($q) use ($alias, $tenantId) {
+                    $q->whereNull($alias.'.tenant_id')->orWhere($alias.'.tenant_id', $tenantId);
+                });
+        };
+
+        $directPermission = $applyWindow(DB::table('scoped_permission_assignments as a'), 'a')
+            ->join('permissions as p', 'p.id', '=', 'a.permission_id')
+            ->where('a.tenant_id', $tenantId)
+            ->where('a.subject_type', 'user')
+            ->where('a.subject_id', $user->id);
+        if ($applyPermission($directPermission, 'p')->exists()) {
+            return true;
+        }
+
+        $groupPermission = DB::table('tenant_group_memberships as gm')
+            ->join('tenant_memberships as tm', function ($join): void {
+                $join->on('tm.tenant_id', '=', 'gm.tenant_id')->on('tm.user_id', '=', 'gm.user_id');
+            })
+            ->join('tenant_groups as g', 'g.id', '=', 'gm.group_id')
+            ->join('scoped_permission_assignments as a', function ($join): void {
+                $join->on('a.tenant_id', '=', 'gm.tenant_id')
+                    ->on('a.subject_id', '=', 'gm.group_id')
+                    ->where('a.subject_type', '=', 'group');
+            })
+            ->join('permissions as p', 'p.id', '=', 'a.permission_id')
+            ->where('gm.tenant_id', $tenantId)->where('gm.user_id', $user->id)
+            ->where('gm.status', 'active')->where('tm.status', 'active')->where('g.is_active', true);
+        if ($applyPermission($applyWindow($groupPermission, 'a'), 'p')->exists()) {
+            return true;
+        }
+
+        $directRole = DB::table('tenant_user_role_assignments as a')
+            ->join('tenant_memberships as tm', function ($join): void {
+                $join->on('tm.tenant_id', '=', 'a.tenant_id')->on('tm.user_id', '=', 'a.user_id');
+            })
+            ->join('roles as r', 'r.id', '=', 'a.role_id')
+            ->join('role_has_permissions as rp', 'rp.role_id', '=', 'r.id')
+            ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
+            ->where('a.tenant_id', $tenantId)->where('a.user_id', $user->id)
+            ->where('tm.status', 'active')->where('r.scope', 'tenant')
+            ->where('r.tenant_id', $tenantId)->where('r.is_active', true);
+        if ($applyPermission($applyWindow($directRole, 'a'), 'p')->exists()) {
+            return true;
+        }
+
+        $groupRole = DB::table('tenant_group_memberships as gm')
+            ->join('tenant_memberships as tm', function ($join): void {
+                $join->on('tm.tenant_id', '=', 'gm.tenant_id')->on('tm.user_id', '=', 'gm.user_id');
+            })
+            ->join('tenant_groups as g', 'g.id', '=', 'gm.group_id')
+            ->join('tenant_group_role_assignments as a', function ($join): void {
+                $join->on('a.tenant_id', '=', 'gm.tenant_id')->on('a.group_id', '=', 'gm.group_id');
+            })
+            ->join('roles as r', 'r.id', '=', 'a.role_id')
+            ->join('role_has_permissions as rp', 'rp.role_id', '=', 'r.id')
+            ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
+            ->where('gm.tenant_id', $tenantId)->where('gm.user_id', $user->id)
+            ->where('gm.status', 'active')->where('tm.status', 'active')->where('g.is_active', true)
+            ->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)->where('r.is_active', true);
+        if ($applyPermission($applyWindow($groupRole, 'a'), 'p')->exists()) {
+            return true;
+        }
+
+        $policyRole = DB::table('tenant_policy_assignments as a')
+            ->join('roles as r', 'r.id', '=', 'a.role_id')
+            ->join('role_has_permissions as rp', 'rp.role_id', '=', 'r.id')
+            ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
+            ->where('a.tenant_id', $tenantId)->where('a.assignment_type', 'role')
+            ->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)->where('r.is_active', true);
+        if ($applyPermission($applyWindow($policyRole, 'a'), 'p')->exists()) {
+            return true;
+        }
+
+        $policyPermission = DB::table('tenant_policy_assignments as a')
+            ->join('permissions as p', 'p.id', '=', 'a.permission_id')
+            ->where('a.tenant_id', $tenantId)->where('a.assignment_type', 'permission');
+        return $applyPermission($applyWindow($policyPermission, 'a'), 'p')->exists();
     }
 
     /**
