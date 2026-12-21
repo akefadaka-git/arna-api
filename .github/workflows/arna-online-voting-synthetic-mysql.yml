@@ -10,7 +10,6 @@ on:
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionOnlineVotingSimulationTest.php"
       - "tests/Feature/GovernanceElectionOnlineVotingSimulationApiTest.php"
       - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
-      - ".github/workflows/arna-online-voting-synthetic-mysql.yml"
   push:
     branches:
       - a3/board-election-current-main-integration
@@ -20,7 +19,6 @@ on:
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionOnlineVotingSimulationTest.php"
       - "tests/Feature/GovernanceElectionOnlineVotingSimulationApiTest.php"
       - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
-      - ".github/workflows/arna-online-voting-synthetic-mysql.yml"
   workflow_dispatch:
 
 permissions:

@@ -15,7 +15,6 @@ on:
       - "arna_core/src/Auth/Services/TotpMfaService.php"
       - "arna_core/src/Auth/Services/AuthenticationService.php"
       - "tests/Feature/TotpMfaTest.php"
-      - ".github/workflows/arna-totp-mfa-database-compatibility.yml"
   push:
     branches:
       - codex/arna-totp-mfa
@@ -23,7 +22,6 @@ on:
       - "arna_core/src/Auth/Services/TotpMfaService.php"
       - "arna_core/src/Auth/Services/AuthenticationService.php"
       - "tests/Feature/TotpMfaTest.php"
-      - ".github/workflows/arna-totp-mfa-database-compatibility.yml"
 
 permissions:
   contents: read

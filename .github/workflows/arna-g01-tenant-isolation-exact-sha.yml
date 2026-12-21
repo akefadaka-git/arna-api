@@ -7,7 +7,6 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - ".github/workflows/arna-g01-tenant-isolation-exact-sha.yml"
       - "arna_core/src/Tenancy/**"
       - "arna_core/src/Auth/**"
       - "arna_core/src/Domains/**/Tests/**/Tenant*Test.php"

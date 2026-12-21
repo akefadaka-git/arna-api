@@ -9,7 +9,6 @@ on:
       - codex/arna-migration-discovery-integration-test
       - main
     paths:
-      - ".github/workflows/arna-shareholder-seed-number-initialization.yml"
       - "arna_core/src/Domains/Shareholder/**"
       - "database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php"
       - "arna_core/src/Authorization/Services/AuthorizationService.php"

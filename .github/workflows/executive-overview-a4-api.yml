@@ -4,7 +4,6 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - ".github/workflows/executive-overview-a4-api.yml"
       - "app/Http/Controllers/ExecutiveOverviewController.php"
       - "arna_core/src/Domains/Finance/Policies/FinancePolicy.php"
       - "arna_core/src/Authorization/ExecutiveOverviewAccessPolicy.php"
@@ -13,12 +12,10 @@ on:
       - "database/seeders/Data/PermissionCatalogue.php"
       - "database/seeders/Data/RolePermissionGrants.php"
       - "arna_core/src/Domains/Finance/Providers/FinanceServiceProvider.php"
-      - ".github/workflows/arna-clean-install-mysql.yml"
       - "docs/dashboard/ARNA-EXECUTIVE-OVERVIEW-A4-SECURITY-VERIFICATION.md"
   push:
     branches: ["feat/**"]
     paths:
-      - ".github/workflows/executive-overview-a4-api.yml"
       - "app/Http/Controllers/ExecutiveOverviewController.php"
       - "arna_core/src/Domains/Finance/Policies/FinancePolicy.php"
       - "arna_core/src/Authorization/ExecutiveOverviewAccessPolicy.php"
@@ -26,7 +23,6 @@ on:
       - "database/seeders/**"
       - "routes/api.php"
       - "arna_core/src/Domains/Finance/Providers/FinanceServiceProvider.php"
-      - ".github/workflows/arna-clean-install-mysql.yml"
       - "docs/dashboard/ARNA-EXECUTIVE-OVERVIEW-A4-SECURITY-VERIFICATION.md"
   workflow_dispatch:
     inputs:

@@ -8,7 +8,6 @@ on:
     branches:
       - main
     paths:
-      - ".github/workflows/arna-a4-synthetic-backup-restore.yml"
       - "arna_core/src/Domains/Finance/**"
       - "arna_core/src/Domains/Shareholder/Database/Migrations/**"
   workflow_dispatch:

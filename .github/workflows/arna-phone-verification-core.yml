@@ -13,7 +13,6 @@ on:
       - "app/Http/Controllers/Auth/PhoneVerificationController.php"
       - "tests/Feature/PhoneVerificationServiceTest.php"
       - "tests/Feature/PhoneVerificationEndpointsTest.php"
-      - ".github/workflows/arna-phone-verification-core.yml"
       - "composer.json"
       - "composer.lock"
   push:
@@ -24,7 +23,6 @@ on:
       - "arna_core/src/Auth/Models/User.php"
       - "arna_core/src/Auth/Services/PhoneVerificationService.php"
       - "tests/Feature/PhoneVerificationServiceTest.php"
-      - ".github/workflows/arna-phone-verification-core.yml"
       - "composer.json"
       - "composer.lock"
 

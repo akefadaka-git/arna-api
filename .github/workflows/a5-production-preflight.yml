@@ -13,7 +13,6 @@ on:
       - "docs/operations/A5-ETHIOTELECOM-PLESK-DEPLOYMENT-CHECKLIST.md"
       - "scripts/production-env-preflight.php"
       - "scripts/a5-php-runtime-diagnostic.php"
-      - ".github/workflows/a5-production-preflight.yml"
       - ".gitignore"
       - "public/index.php"
       - "public/.htaccess"
@@ -29,7 +28,6 @@ on:
       - "docs/operations/A5-ETHIOTELECOM-PLESK-DEPLOYMENT-CHECKLIST.md"
       - "scripts/production-env-preflight.php"
       - "scripts/a5-php-runtime-diagnostic.php"
-      - ".github/workflows/a5-production-preflight.yml"
 
 permissions:
   contents: read

@@ -39,7 +39,6 @@ on:
       - "arna_core/src/Auth/Services/DeviceSessionService.php"
       - "database/migrations/2026_11_22_00000*.php"
       - "tests/Feature/AndroidDeviceSessionTest.php"
-      - ".github/workflows/arna-device-session-pin.yml"
   push:
     branches: [feat/auth-adaptive-policy-a3]
     paths:
@@ -77,7 +76,6 @@ on:
       - "arna_core/src/Auth/Services/DeviceSessionService.php"
       - "database/migrations/2026_11_22_00000*.php"
       - "tests/Feature/AndroidDeviceSessionTest.php"
-      - ".github/workflows/arna-device-session-pin.yml"
 
 permissions:
   contents: read

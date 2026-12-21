@@ -6,7 +6,6 @@ on:
     paths:
       - "app/Http/Controllers/PublicCertificateVerificationController.php"
       - "tests/Feature/PublicCertificateVerificationTest.php"
-      - ".github/workflows/public-certificate-verification.yml"
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
@@ -16,7 +15,6 @@ on:
     paths:
       - "app/Http/Controllers/PublicCertificateVerificationController.php"
       - "tests/Feature/PublicCertificateVerificationTest.php"
-      - ".github/workflows/public-certificate-verification.yml"
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
