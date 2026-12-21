@@ -485,7 +485,7 @@ final class AuthorizationService
             })
             ->join('roles as r', 'r.id', '=', 'a.role_id')
             ->where('a.tenant_id', $tenantId)->where('a.user_id', $user->id)->where('tm.status', 'active');
-        if ($applyRole($applyWindow($direct, 'a')->join('roles as r2', 'r2.id', '=', 'a.role_id'), 'r2')->exists()) {
+        if ($applyRole($applyWindow($direct, 'a'), 'r')->exists()) {
             return true;
         }
 
