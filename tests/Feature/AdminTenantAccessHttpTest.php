@@ -987,6 +987,15 @@ final class AdminTenantAccessHttpTest extends TestCase
         $this->assertDatabaseHas('tenant_memberships', [
             'tenant_id' => $this->tenantA->id, 'user_id' => $this->member->id, 'status' => 'active',
         ]);
+
+        app(TenantContextService::class)->setTenantById($this->tenantA->id);
+        try {
+            app(\MaaleArna\Arna\Core\Tenancy\Services\TenantMembershipService::class)
+                ->suspend($this->tenantA->id, $this->member->id, $this->admin, 'Atomic last administrator guard');
+            self::fail('The service-level last-admin guard must reject a direct transition.');
+        } catch (\DomainException $exception) {
+            self::assertStringContainsString('last active tenant administrator', $exception->getMessage());
+        }
     }
 
     #[Test]
