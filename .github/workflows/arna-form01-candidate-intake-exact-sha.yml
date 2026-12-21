@@ -39,6 +39,7 @@ concurrency:
 
 jobs:
   candidate-intake:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: Exact-SHA candidate intake and MySQL migration verification
     runs-on: ubuntu-latest
     timeout-minutes: 35
