@@ -648,4 +648,127 @@ final class AdminTenantAccessHttpTest extends TestCase
         ]);
     }
 
+
+    #[Test]
+    public function assignment_revocations_are_audited_and_do_not_delete_history(): void
+    {
+        $group = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
+            'name' => 'Revocation Audit Group',
+            'slug' => 'revocation-audit-group',
+        ])->assertCreated();
+        $groupId = (int) $group->json('data.id');
+
+        $permission = Permission::query()->create([
+            'name_en' => 'Revocation Audit Permission',
+            'slug' => 'revocation-audit-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Revocation Audit Role',
+            'slug' => 'revocation-audit-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'Grant group permission before revocation',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->deleteJson('/api/admin/tenant-access/groups/'.$groupId.'/permissions/'.$permission->id, [
+            'reason' => 'Revoke group permission',
+        ])->assertOk();
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Grant direct role before revocation',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->deleteJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles/'.$role->id, [
+            'reason' => 'Revoke direct role',
+        ])->assertOk();
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'Grant direct permission before revocation',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->deleteJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions/'.$permission->id, [
+            'reason' => 'Revoke direct permission',
+        ])->assertOk();
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Add role to tenant policy',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->deleteJson('/api/admin/tenant-access/policies/roles/'.$role->id, [
+            'reason' => 'Remove role from tenant policy',
+        ])->assertOk();
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'Add permission to tenant policy',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->deleteJson('/api/admin/tenant-access/policies/permissions/'.$permission->id, [
+            'reason' => 'Remove permission from tenant policy',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('scoped_permission_assignments', [
+            'tenant_id' => $this->tenantA->id,
+            'subject_type' => 'group',
+            'subject_id' => $groupId,
+            'permission_id' => $permission->id,
+            'status' => 'revoked',
+        ]);
+        $this->assertDatabaseHas('tenant_user_role_assignments', [
+            'tenant_id' => $this->tenantA->id,
+            'user_id' => $this->member->id,
+            'role_id' => $role->id,
+            'status' => 'revoked',
+        ]);
+        $this->assertDatabaseHas('tenant_policy_assignments', [
+            'tenant_id' => $this->tenantA->id,
+            'assignment_type' => 'role',
+            'target_id' => $role->id,
+            'status' => 'revoked',
+        ]);
+        $this->assertDatabaseHas('security_events', [
+            'tenant_id' => $this->tenantA->id,
+            'user_id' => $this->admin->id,
+            'event_type' => 'tenant.access.permission.revoked',
+        ]);
+        $this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/audit')
+            ->assertOk()
+            ->assertJsonFragment(['event_type' => 'tenant.access.permission.revoked']);
+    }
+
+    #[Test]
+    public function database_rejects_group_membership_across_tenant_boundaries(): void
+    {
+        $group = \MaaleArna\Arna\Core\Tenancy\Models\TenantGroup::query()->create([
+            'tenant_id' => $this->tenantA->id,
+            'name' => 'Tenant A Boundary Group',
+            'slug' => 'tenant-a-boundary-group',
+            'is_active' => true,
+            'created_by' => $this->admin->id,
+        ]);
+        $foreignUser = User::factory()->create(['is_active' => true]);
+        DB::table('tenant_memberships')->insert([
+            'tenant_id' => $this->tenantB->id,
+            'user_id' => $foreignUser->id,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        DB::table('tenant_group_memberships')->insert([
+            'tenant_id' => $this->tenantA->id,
+            'group_id' => $group->id,
+            'user_id' => $foreignUser->id,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
 }
