@@ -208,7 +208,7 @@ final class TenantAccessManagementService
 
     private function upsert(string $table, array $key, int $actorId, array $data): array
     {
-        $existing = DB::table($table)->where($key)->first();
+        $existing = DB::table($table)->where($key)->lockForUpdate()->first();
         $values = ['status' => 'active', 'starts_at' => $this->databaseDate($data['starts_at'] ?? null), 'ends_at' => $this->databaseDate($data['ends_at'] ?? null),
             'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null, 'reason' => $data['reason'] ?? null, 'updated_at' => now()];
         if ($existing) {
