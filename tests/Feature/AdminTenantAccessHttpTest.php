@@ -1024,4 +1024,3 @@ final class AdminTenantAccessHttpTest extends TestCase
         self::assertFalse($hasPermission());
     }
 }
-}
