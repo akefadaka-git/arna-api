@@ -269,6 +269,12 @@ final class CommunicationAnnouncementsTest extends TestCase
         $user = User::factory()->create();
         $user->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
 
+        // Announcement routes require read access before action-specific authorization.
+        if (array_intersect($permissions, ['announcement.manage', 'announcement.approve', 'announcement.publish']) !== []) {
+            $permissions[] = 'announcement.view';
+            $permissions = array_values(array_unique($permissions));
+        }
+
         foreach ($permissions as $slug) {
             $permission = Permission::updateOrCreate(
                 ['slug' => $slug],
