@@ -1,4 +1,6 @@
 name: "ARNA PR #406 focused tenant-access gate"
+# PR 406 runs this bounded acceptance gate; the other existing PR workflows
+# retain their normal behavior but skip their jobs for PR 406.
 
 on:
   pull_request:
