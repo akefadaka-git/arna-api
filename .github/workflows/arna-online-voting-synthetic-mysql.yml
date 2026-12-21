@@ -29,8 +29,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-synthetic-online-voting-mysql-${{ github.ref }}
-  cancel-in-progress: false
+  group: arna-synthetic-online-voting-mysql-${{ github.event.pull_request.head.sha || (github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   synthetic-mysql-voting:
