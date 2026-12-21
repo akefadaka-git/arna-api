@@ -827,4 +827,95 @@ final class AdminTenantAccessHttpTest extends TestCase
             'slug' => 'must-roll-back',
         ]);
     }
+
+    #[Test]
+    public function tenant_access_assignments_are_effective_in_authorization_and_invalidate_cached_denials(): void
+    {
+        $context = app(TenantContextService::class);
+        $context->setTenantById($this->tenantA->id);
+        $authorization = app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class);
+
+        $rolePermission = Permission::query()->create([
+            'name_en' => 'Assigned Role Permission', 'slug' => 'assigned-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Assigned Tenant Role', 'slug' => 'assigned-tenant-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $role->permissions()->attach($rolePermission->id, ['assigned_at' => now()]);
+        self::assertFalse($authorization->hasPermission($rolePermission->slug, $this->member, $this->tenantA->id));
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+        ])->assertCreated();
+        self::assertTrue($authorization->hasPermission($rolePermission->slug, $this->member, $this->tenantA->id));
+
+        $directPermission = Permission::query()->create([
+            'name_en' => 'Direct Assignment Permission', 'slug' => 'direct-assignment-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        self::assertFalse($authorization->hasPermission($directPermission->slug, $this->member, $this->tenantA->id));
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
+            'permission_id' => $directPermission->id,
+        ])->assertCreated();
+        self::assertTrue($authorization->hasPermission($directPermission->slug, $this->member, $this->tenantA->id));
+
+        $group = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
+            'name' => 'Authorization Group', 'slug' => 'authorization-group',
+        ])->assertCreated();
+        $groupId = (int) $group->json('data.id');
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/members', [
+            'user_id' => $this->member->id,
+        ])->assertCreated();
+
+        $groupPermission = Permission::query()->create([
+            'name_en' => 'Group Assignment Permission', 'slug' => 'group-assignment-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        self::assertFalse($authorization->hasPermission($groupPermission->slug, $this->member, $this->tenantA->id));
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/permissions', [
+            'permission_id' => $groupPermission->id,
+        ])->assertCreated();
+        self::assertTrue($authorization->hasPermission($groupPermission->slug, $this->member, $this->tenantA->id));
+
+        $groupRolePermission = Permission::query()->create([
+            'name_en' => 'Group Role Permission', 'slug' => 'group-role-assignment-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $groupRole = Role::query()->create([
+            'name_en' => 'Group Assigned Role', 'slug' => 'group-assigned-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $groupRole->permissions()->attach($groupRolePermission->id, ['assigned_at' => now()]);
+        self::assertFalse($authorization->hasPermission($groupRolePermission->slug, $this->member, $this->tenantA->id));
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/roles', [
+            'role_id' => $groupRole->id,
+        ])->assertCreated();
+        self::assertTrue($authorization->hasPermission($groupRolePermission->slug, $this->member, $this->tenantA->id));
+
+        $policyRolePermission = Permission::query()->create([
+            'name_en' => 'Policy Role Permission', 'slug' => 'policy-role-assignment-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $policyRole = Role::query()->create([
+            'name_en' => 'Policy Assigned Role', 'slug' => 'policy-assigned-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $policyRole->permissions()->attach($policyRolePermission->id, ['assigned_at' => now()]);
+        self::assertFalse($authorization->hasPermission($policyRolePermission->slug, $this->member, $this->tenantA->id));
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
+            'role_id' => $policyRole->id,
+        ])->assertCreated();
+        self::assertTrue($authorization->hasPermission($policyRolePermission->slug, $this->member, $this->tenantA->id));
+
+        $policyPermission = Permission::query()->create([
+            'name_en' => 'Policy Direct Permission', 'slug' => 'policy-direct-assignment-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        self::assertFalse($authorization->hasPermission($policyPermission->slug, $this->member, $this->tenantA->id));
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
+            'permission_id' => $policyPermission->id,
+        ])->assertCreated();
+        self::assertTrue($authorization->hasPermission($policyPermission->slug, $this->member, $this->tenantA->id));
+    }
 }
