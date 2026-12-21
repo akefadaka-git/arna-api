@@ -34,8 +34,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: age-module2-candidate-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: false
+  group: age-module2-candidate-${{ github.event.pull_request.head.sha || (github.event.pull_request.number || github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   candidate-intake:
