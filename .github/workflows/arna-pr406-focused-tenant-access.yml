@@ -1,4 +1,4 @@
-name: ARNA PR #406 focused tenant-access gate
+name: "ARNA PR #406 focused tenant-access gate"
 
 on:
   pull_request:
