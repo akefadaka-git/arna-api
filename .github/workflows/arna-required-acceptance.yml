@@ -42,7 +42,7 @@ jobs:
     name: Apply and verify demonstrated Pint corrections
     runs-on: ubuntu-latest
     outputs:
-      formatted_sha: ${{ steps.format.outputs.formatted_sha }}
+      formatted_sha: ${{ steps.pint.outputs.formatted_sha }}
     steps:
       - name: Check out exact candidate
         uses: actions/checkout@v4
