@@ -302,6 +302,7 @@ final class AuthorizationService
         $applyPermission = static function ($query, string $alias) use ($permissionSlug, $tenantId) {
             return $query->where($alias.'.slug', $permissionSlug)
                 ->where($alias.'.is_active', true)
+                ->whereNull($alias.'.deleted_at')
                 ->where($alias.'.scope', 'tenant')
                 ->where(function ($q) use ($alias, $tenantId) {
                     $q->whereNull($alias.'.tenant_id')->orWhere($alias.'.tenant_id', $tenantId);
@@ -343,7 +344,7 @@ final class AuthorizationService
             ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
             ->where('a.tenant_id', $tenantId)->where('a.user_id', $user->id)
             ->where('tm.status', 'active')->where('r.scope', 'tenant')
-            ->where('r.tenant_id', $tenantId)->where('r.is_active', true);
+            ->where('r.tenant_id', $tenantId)->where('r.is_active', true)->whereNull('r.deleted_at');
         if ($applyPermission($applyWindow($directRole, 'a'), 'p')->exists()) {
             return true;
         }
@@ -500,7 +501,7 @@ final class AuthorizationService
             ->join('roles as r', 'r.id', '=', 'a.role_id')
             ->where('gm.tenant_id', $tenantId)->where('gm.user_id', $user->id)
             ->where('gm.status', 'active')->where('tm.status', 'active')->where('g.is_active', true)
-            ->where('r.slug', $roleSlug)->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)->where('r.is_active', true)
+            ->where('r.slug', $roleSlug)->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)->where('r.is_active', true)->whereNull('r.deleted_at')
             ->when($applicationId !== null, fn ($q) => $q->where(function ($scope) use ($applicationId) {
                 $scope->whereNull('r.application_id')->orWhere('r.application_id', $applicationId);
             }));
