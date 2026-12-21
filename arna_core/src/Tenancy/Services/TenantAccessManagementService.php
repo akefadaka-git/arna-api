@@ -11,6 +11,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
+use MaaleArna\Arna\Core\Security\Models\SecurityEvent;
 use RuntimeException;
 
 final class TenantAccessManagementService
@@ -111,61 +112,91 @@ final class TenantAccessManagementService
 
     public function createGroup(array $data, int $actorId): TenantGroup
     {
-        return TenantGroup::query()->create([
-            'tenant_id' => $this->tenantId(), 'name' => $data['name'], 'slug' => $data['slug'],
-            'description' => $data['description'] ?? null, 'is_active' => true, 'created_by' => $actorId,
-        ]);
+        return DB::transaction(function () use ($data, $actorId): TenantGroup {
+            $tenantId = $this->tenantId();
+            abort_if(TenantGroup::query()->where('tenant_id', $tenantId)->where('slug', $data['slug'])->exists(), 422, 'The group slug is already in use in this tenant.');
+            $group = TenantGroup::query()->create([
+                'tenant_id' => $tenantId, 'name' => $data['name'], 'slug' => $data['slug'],
+                'description' => $data['description'] ?? null, 'is_active' => true, 'created_by' => $actorId,
+            ]);
+            $this->recordAudit($actorId, 'tenant.access.group.created', ['group_id' => $group->id, 'slug' => $group->slug]);
+            return $group;
+        });
     }
 
     public function updateGroup(int $id, array $data): TenantGroup
     {
-        $group = $this->group($id);
-        $group->fill(array_intersect_key($data, array_flip(['name', 'slug', 'description', 'is_active'])));
-        $group->save();
-        return $group->refresh();
+        return DB::transaction(function () use ($id, $data): TenantGroup {
+            $group = $this->group($id);
+            if (isset($data['slug'])) {
+                abort_if(TenantGroup::query()->where('tenant_id', $this->tenantId())->where('slug', $data['slug'])->where('id', '<>', $id)->exists(), 422, 'The group slug is already in use in this tenant.');
+            }
+            $group->fill(array_intersect_key($data, array_flip(['name', 'slug', 'description', 'is_active'])));
+            $group->save();
+            $this->recordAudit((int) auth()->id(), 'tenant.access.group.updated', ['group_id' => $group->id, 'changed_fields' => array_keys($data)]);
+            return $group->refresh();
+        });
     }
 
     public function addMember(int $groupId, int $userId, int $actorId): array
     {
-        $group = $this->group($groupId);
-        $user = $this->tenantUser($userId);
-        $tenantId = $this->tenantId();
-        $now = now();
-        $key = ['tenant_id' => $tenantId, 'group_id' => $group->id, 'user_id' => $user->id];
-        $existing = DB::table('tenant_group_memberships')->where($key)->first();
-        $values = ['status' => 'active', 'joined_at' => $now, 'revoked_at' => null, 'assigned_by' => $actorId, 'revoked_by' => null, 'reason' => null, 'updated_at' => $now];
-        if ($existing) {
-            DB::table('tenant_group_memberships')->where('id', $existing->id)->update($values);
-        } else {
-            DB::table('tenant_group_memberships')->insert($key + $values + ['created_at' => $now]);
-        }
-        return $key + ['status' => 'active'];
+        return DB::transaction(function () use ($groupId, $userId, $actorId): array {
+            $group = $this->group($groupId);
+            abort_unless($group->is_active, 409, 'Inactive groups cannot receive members.');
+            $user = $this->tenantUser($userId);
+            $tenantId = $this->tenantId();
+            $now = now();
+            $key = ['tenant_id' => $tenantId, 'group_id' => $group->id, 'user_id' => $user->id];
+            $existing = DB::table('tenant_group_memberships')->where($key)->lockForUpdate()->first();
+            $values = ['status' => 'active', 'joined_at' => $now, 'revoked_at' => null, 'assigned_by' => $actorId, 'revoked_by' => null, 'reason' => null, 'updated_at' => $now];
+            if ($existing) {
+                DB::table('tenant_group_memberships')->where('id', $existing->id)->update($values);
+            } else {
+                DB::table('tenant_group_memberships')->insert($key + $values + ['created_at' => $now]);
+            }
+            $this->recordAudit($actorId, 'tenant.access.group.member_added', ['group_id' => $group->id, 'member_user_id' => $user->id]);
+            return $key + ['status' => 'active'];
+        });
     }
 
     public function revokeMember(int $groupId, int $userId, int $actorId, ?string $reason): void
     {
-        $group = $this->group($groupId);
-        DB::table('tenant_group_memberships')->where('tenant_id', $this->tenantId())
-            ->where('group_id', $group->id)->where('user_id', $userId)->where('status', 'active')
-            ->update(['status' => 'revoked', 'revoked_at' => now(), 'revoked_by' => $actorId, 'reason' => $reason, 'updated_at' => now()]);
+        DB::transaction(function () use ($groupId, $userId, $actorId, $reason): void {
+            $group = $this->group($groupId);
+            $changed = DB::table('tenant_group_memberships')->where('tenant_id', $this->tenantId())
+                ->where('group_id', $group->id)->where('user_id', $userId)->where('status', 'active')
+                ->update(['status' => 'revoked', 'revoked_at' => now(), 'revoked_by' => $actorId, 'reason' => $reason, 'updated_at' => now()]);
+            if ($changed > 0) {
+                $this->recordAudit($actorId, 'tenant.access.group.member_revoked', ['group_id' => $group->id, 'member_user_id' => $userId, 'reason' => $reason]);
+            }
+        });
     }
 
     public function assignGroupRole(int $groupId, int $roleId, int $actorId, array $data): array
     {
-        $group = $this->group($groupId);
-        $role = $this->role($roleId);
-        abort_unless($this->validRole($role), 422, 'Roles containing inactive or foreign permissions cannot be assigned.');
-        $key = ['tenant_id' => $this->tenantId(), 'group_id' => $group->id, 'role_id' => $role->id];
-        return $this->upsert('tenant_group_role_assignments', $key, $actorId, $data);
+        return DB::transaction(function () use ($groupId, $roleId, $actorId, $data): array {
+            $group = $this->group($groupId);
+            abort_unless($group->is_active, 409, 'Inactive groups cannot receive roles.');
+            $role = $this->role($roleId);
+            abort_unless($this->validRole($role), 422, 'Roles containing inactive or foreign permissions cannot be assigned.');
+            $key = ['tenant_id' => $this->tenantId(), 'group_id' => $group->id, 'role_id' => $role->id];
+            $assignment = $this->upsert('tenant_group_role_assignments', $key, $actorId, $data);
+            $this->recordAudit($actorId, 'tenant.access.group.role_assigned', ['group_id' => $group->id, 'role_id' => $role->id, 'reason' => $data['reason'] ?? null]);
+            return $assignment;
+        });
     }
 
     public function assignUserRole(int $userId, int $roleId, int $actorId, array $data): array
     {
-        $user = $this->tenantUser($userId);
-        $role = $this->role($roleId);
-        abort_unless($this->validRole($role), 422, 'Roles containing inactive or foreign permissions cannot be assigned.');
-        $key = ['tenant_id' => $this->tenantId(), 'user_id' => $user->id, 'role_id' => $role->id];
-        return $this->upsert('tenant_user_role_assignments', $key, $actorId, $data);
+        return DB::transaction(function () use ($userId, $roleId, $actorId, $data): array {
+            $user = $this->tenantUser($userId);
+            $role = $this->role($roleId);
+            abort_unless($this->validRole($role), 422, 'Roles containing inactive or foreign permissions cannot be assigned.');
+            $key = ['tenant_id' => $this->tenantId(), 'user_id' => $user->id, 'role_id' => $role->id];
+            $assignment = $this->upsert('tenant_user_role_assignments', $key, $actorId, $data);
+            $this->recordAudit($actorId, 'tenant.access.user.role_assigned', ['target_user_id' => $user->id, 'role_id' => $role->id, 'reason' => $data['reason'] ?? null]);
+            return $assignment;
+        });
     }
 
     private function upsert(string $table, array $key, int $actorId, array $data): array
@@ -184,52 +215,90 @@ final class TenantAccessManagementService
 
     public function revokeGroupRole(int $assignmentId, int $actorId, ?string $reason): void
     {
-        DB::table('tenant_group_role_assignments')->where('tenant_id', $this->tenantId())->where('id', $assignmentId)
-            ->where('status', 'active')->update(['status' => 'revoked', 'revoked_by' => $actorId, 'revoked_at' => now(), 'reason' => $reason, 'updated_at' => now()]);
+        DB::transaction(function () use ($assignmentId, $actorId, $reason): void {
+            $assignment = DB::table('tenant_group_role_assignments')->where('tenant_id', $this->tenantId())->where('id', $assignmentId)->where('status', 'active')->lockForUpdate()->first();
+            if ($assignment === null) {
+                return;
+            }
+            DB::table('tenant_group_role_assignments')->where('id', $assignmentId)->update(['status' => 'revoked', 'revoked_by' => $actorId, 'revoked_at' => now(), 'reason' => $reason, 'updated_at' => now()]);
+            $this->recordAudit($actorId, 'tenant.access.group.role_revoked', ['assignment_id' => $assignmentId, 'group_id' => $assignment->group_id, 'role_id' => $assignment->role_id, 'reason' => $reason]);
+        });
     }
 
     public function assignPermission(string $subjectType, int $subjectId, int $permissionId, int $actorId, array $data): array
     {
-        if ($subjectType === 'group') {
-            $this->group($subjectId);
-        } else {
-            $this->tenantUser($subjectId);
-        }
-        $permission = $this->permission($permissionId);
-        $key = ['tenant_id' => $this->tenantId(), 'subject_type' => $subjectType, 'subject_id' => $subjectId, 'permission_id' => $permission->id];
-        $existing = DB::table('scoped_permission_assignments')->where($key)->first();
-        $values = ['scope_type' => $data['scope_type'] ?? 'tenant', 'status' => 'active', 'starts_at' => $this->databaseDate($data['starts_at'] ?? null),
-            'ends_at' => $this->databaseDate($data['ends_at'] ?? null), 'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null,
-            'reason' => $data['reason'] ?? null, 'updated_at' => now()];
-        if ($existing) {
-            DB::table('scoped_permission_assignments')->where('id', $existing->id)->update($values);
-        } else {
-            DB::table('scoped_permission_assignments')->insert($key + $values + ['created_at' => now()]);
-        }
-        return (array) DB::table('scoped_permission_assignments')->where($key)->first();
+        return DB::transaction(function () use ($subjectType, $subjectId, $permissionId, $actorId, $data): array {
+            if ($subjectType === 'group') {
+                $this->group($subjectId);
+            } else {
+                $this->tenantUser($subjectId);
+            }
+            $permission = $this->permission($permissionId);
+            $key = ['tenant_id' => $this->tenantId(), 'subject_type' => $subjectType, 'subject_id' => $subjectId, 'permission_id' => $permission->id];
+            $existing = DB::table('scoped_permission_assignments')->where($key)->lockForUpdate()->first();
+            $values = ['scope_type' => $data['scope_type'] ?? 'tenant', 'status' => 'active', 'starts_at' => $this->databaseDate($data['starts_at'] ?? null),
+                'ends_at' => $this->databaseDate($data['ends_at'] ?? null), 'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null,
+                'reason' => $data['reason'] ?? null, 'updated_at' => now()];
+            if ($existing) {
+                DB::table('scoped_permission_assignments')->where('id', $existing->id)->update($values);
+            } else {
+                DB::table('scoped_permission_assignments')->insert($key + $values + ['created_at' => now()]);
+            }
+            $assignment = (array) DB::table('scoped_permission_assignments')->where($key)->first();
+            $this->recordAudit($actorId, 'tenant.access.permission.assigned', ['subject_type' => $subjectType, 'subject_id' => $subjectId, 'permission_id' => $permission->id, 'reason' => $data['reason'] ?? null]);
+            return $assignment;
+        });
     }
 
     public function assignPolicy(string $type, int $targetId, int $actorId, array $data): array
     {
-        $target = $type === 'role' ? $this->role($targetId) : $this->permission($targetId);
-        if ($type === 'role') {
-            abort_unless($this->validRole($target), 422, 'Roles containing inactive or foreign permissions cannot be assigned.');
+        return DB::transaction(function () use ($type, $targetId, $actorId, $data): array {
+            $target = $type === 'role' ? $this->role($targetId) : $this->permission($targetId);
+            if ($type === 'role') {
+                abort_unless($this->validRole($target), 422, 'Roles containing inactive or foreign permissions cannot be assigned.');
+            }
+            $tenantId = $this->tenantId();
+            $key = ['tenant_id' => $tenantId, 'assignment_type' => $type, 'target_id' => $targetId,
+                'role_id' => $type === 'role' ? $targetId : null, 'permission_id' => $type === 'permission' ? $targetId : null];
+            $existing = DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)
+                ->where('assignment_type', $type)->where('target_id', $targetId)->lockForUpdate()->first();
+            $values = ['status' => 'active', 'starts_at' => $this->databaseDate($data['starts_at'] ?? null), 'ends_at' => $this->databaseDate($data['ends_at'] ?? null),
+                'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null,
+                'reason' => $data['reason'] ?? null, 'updated_at' => now()];
+            if ($existing) {
+                DB::table('tenant_policy_assignments')->where('id', $existing->id)->update($values);
+            } else {
+                DB::table('tenant_policy_assignments')->insert($key + $values + ['created_at' => now()]);
+            }
+            $assignment = (array) DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)
+                ->where('assignment_type', $type)->where('target_id', $targetId)->first();
+            $this->recordAudit($actorId, 'tenant.access.policy.assigned', ['assignment_type' => $type, 'target_id' => $targetId, 'reason' => $data['reason'] ?? null]);
+            return $assignment;
+        });
+    }
+
+    private function recordAudit(int $actorId, string $eventType, array $details): void
+    {
+        $event = $this->securityEvents->log(
+            $eventType,
+            ['tenant_id' => $this->tenantId(), 'user_id' => $actorId, ...$details],
+            'info',
+            'Tenant access administration event: '.$eventType,
+        );
+
+        if ($event === null) {
+            throw new RuntimeException('Tenant access mutation was rolled back because its security event could not be persisted.');
         }
-        $tenantId = $this->tenantId();
-        $key = ['tenant_id' => $tenantId, 'assignment_type' => $type, 'target_id' => $targetId,
-            'role_id' => $type === 'role' ? $targetId : null, 'permission_id' => $type === 'permission' ? $targetId : null];
-        $existing = DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)
-            ->where('assignment_type', $type)->where('target_id', $targetId)->first();
-        $values = ['status' => 'active', 'starts_at' => $this->databaseDate($data['starts_at'] ?? null), 'ends_at' => $this->databaseDate($data['ends_at'] ?? null),
-            'assigned_by' => $actorId, 'revoked_by' => null, 'revoked_at' => null,
-            'reason' => $data['reason'] ?? null, 'updated_at' => now()];
-        if ($existing) {
-            DB::table('tenant_policy_assignments')->where('id', $existing->id)->update($values);
-        } else {
-            DB::table('tenant_policy_assignments')->insert($key + $values + ['created_at' => now()]);
-        }
-        return (array) DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)
-            ->where('assignment_type', $type)->where('target_id', $targetId)->first();
+    }
+
+    public function auditTrail(): array
+    {
+        return SecurityEvent::query()
+            ->where('tenant_id', $this->tenantId())
+            ->where('event_type', 'like', 'tenant.access.%')
+            ->orderByDesc('created_at')
+            ->paginate(50)
+            ->toArray();
     }
 
     private function like(string $column, string $term, $query): void
