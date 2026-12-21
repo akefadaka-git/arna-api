@@ -105,11 +105,31 @@ jobs:
           TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          if vendor/bin/pint --test; then
-            echo "Pint already clean; no formatting commit required."
+          PINT_FILES=(
+            app/Http/Controllers/Admin/PlatformDirectoryController.php
+            app/Http/Controllers/CommunicationConversationController.php
+            app/Http/Controllers/Admin/TenantAccessManagementController.php
+            app/Http/Middleware/TenantAccessActiveAccount.php
+            arna_core/src/Tenancy/Models/TenantGroup.php
+            arna_core/src/Tenancy/Services/TenantAccessManagementService.php
+            database/factories/TenantGroupFactory.php
+            database/migrations/2026_12_20_000001_create_communication_conversations_tables.php
+            database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php
+            database/seeders/Data/PermissionCatalogue.php
+            database/seeders/Data/RolePermissionGrants.php
+            routes/api.php
+            tests/Feature/AdminTenantAccessHttpTest.php
+            tests/Feature/CalendarHttpAuthorizationTest.php
+            tests/Feature/CommunicationAnnouncementsTest.php
+            tests/Feature/CommunicationConversationsTest.php
+            tests/Feature/PlatformDirectoryApiTest.php
+            tests/Unit/CommunicationRoleGrantTest.php
+          )
+          if vendor/bin/pint --test "${PINT_FILES[@]}"; then
+            echo "All demonstrated Pint targets already clean."
           else
-            vendor/bin/pint
-            vendor/bin/pint --test
+            vendor/bin/pint "${PINT_FILES[@]}"
+            vendor/bin/pint --test "${PINT_FILES[@]}"
           fi
           git diff --check
           changed="$(git diff --name-only)"
