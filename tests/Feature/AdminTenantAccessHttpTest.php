@@ -1056,4 +1056,38 @@ final class AdminTenantAccessHttpTest extends TestCase
         $role->syncPermissions([]);
         self::assertFalse($hasPermission());
     }
+
+    #[Test]
+    public function temporal_access_grants_expire_without_waiting_for_the_full_permission_cache_ttl(): void
+    {
+        $context = app(TenantContextService::class);
+        $authorization = app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class);
+        $base = \Illuminate\Support\Carbon::parse('2026-12-21 12:00:00');
+        \Illuminate\Support\Carbon::setTestNow($base);
+
+        try {
+            $permission = Permission::query()->create([
+                'name_en' => 'Time Bound Permission',
+                'slug' => 'time-bound-permission-'.bin2hex(random_bytes(3)),
+                'scope' => 'tenant',
+                'tenant_id' => $this->tenantA->id,
+                'is_active' => true,
+            ]);
+
+            $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
+                'permission_id' => $permission->id,
+                'ends_at' => $base->copy()->addMinute()->toIso8601String(),
+                'reason' => 'Time-bound access acceptance test',
+            ])->assertCreated();
+
+            $context->setTenantById($this->tenantA->id);
+            self::assertTrue($authorization->hasPermission($permission->slug, $this->member, $this->tenantA->id));
+
+            \Illuminate\Support\Carbon::setTestNow($base->copy()->addSeconds(61));
+            $context->setTenantById($this->tenantA->id);
+            self::assertFalse($authorization->hasPermission($permission->slug, $this->member, $this->tenantA->id));
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+    }
 }
