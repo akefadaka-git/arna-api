@@ -277,6 +277,80 @@ final class TenantAccessManagementService
         });
     }
 
+    public function archiveGroup(int $groupId, int $actorId, ?string $reason): void
+    {
+        DB::transaction(function () use ($groupId, $actorId, $reason): void {
+            $group = $this->group($groupId);
+            $group->forceFill(['is_active' => false])->save();
+            $group->delete();
+            $this->recordAudit($actorId, 'tenant.access.group.archived', ['group_id' => $group->id, 'reason' => $reason]);
+        });
+    }
+
+    public function revokeUserRole(int $userId, int $roleId, int $actorId, ?string $reason): void
+    {
+        DB::transaction(function () use ($userId, $roleId, $actorId, $reason): void {
+            $user = $this->tenantUser($userId);
+            $role = $this->role($roleId);
+            $row = DB::table('tenant_user_role_assignments')->where('tenant_id', $this->tenantId())
+                ->where('user_id', $user->id)->where('role_id', $role->id)->where('status', 'active')->lockForUpdate()->first();
+            if ($row === null) {
+                return;
+            }
+            DB::table('tenant_user_role_assignments')->where('id', $row->id)->update([
+                'status' => 'revoked', 'revoked_by' => $actorId, 'revoked_at' => now(),
+                'reason' => $reason, 'updated_at' => now(),
+            ]);
+            $this->recordAudit($actorId, 'tenant.access.user.role_revoked', ['target_user_id' => $user->id, 'role_id' => $role->id, 'reason' => $reason]);
+        });
+    }
+
+    public function revokePermission(string $subjectType, int $subjectId, int $permissionId, int $actorId, ?string $reason): void
+    {
+        DB::transaction(function () use ($subjectType, $subjectId, $permissionId, $actorId, $reason): void {
+            if ($subjectType === 'group') {
+                $this->group($subjectId);
+            } else {
+                $this->tenantUser($subjectId);
+            }
+            $permission = $this->permission($permissionId);
+            $row = DB::table('scoped_permission_assignments')->where('tenant_id', $this->tenantId())
+                ->where('subject_type', $subjectType)->where('subject_id', $subjectId)
+                ->where('permission_id', $permission->id)->where('status', 'active')->lockForUpdate()->first();
+            if ($row === null) {
+                return;
+            }
+            DB::table('scoped_permission_assignments')->where('id', $row->id)->update([
+                'status' => 'revoked', 'revoked_by' => $actorId, 'revoked_at' => now(),
+                'reason' => $reason, 'updated_at' => now(),
+            ]);
+            $this->recordAudit($actorId, 'tenant.access.permission.revoked', [
+                'subject_type' => $subjectType, 'subject_id' => $subjectId,
+                'permission_id' => $permission->id, 'reason' => $reason,
+            ]);
+        });
+    }
+
+    public function revokePolicy(string $type, int $targetId, int $actorId, ?string $reason): void
+    {
+        DB::transaction(function () use ($type, $targetId, $actorId, $reason): void {
+            $target = $type === 'role' ? $this->role($targetId) : $this->permission($targetId);
+            $row = DB::table('tenant_policy_assignments')->where('tenant_id', $this->tenantId())
+                ->where('assignment_type', $type)->where('target_id', $target->id)
+                ->where('status', 'active')->lockForUpdate()->first();
+            if ($row === null) {
+                return;
+            }
+            DB::table('tenant_policy_assignments')->where('id', $row->id)->update([
+                'status' => 'revoked', 'revoked_by' => $actorId, 'revoked_at' => now(),
+                'reason' => $reason, 'updated_at' => now(),
+            ]);
+            $this->recordAudit($actorId, 'tenant.access.policy.revoked', [
+                'assignment_type' => $type, 'target_id' => $target->id, 'reason' => $reason,
+            ]);
+        });
+    }
+
     private function recordAudit(int $actorId, string $eventType, array $details): void
     {
         $event = $this->securityEvents->log(
