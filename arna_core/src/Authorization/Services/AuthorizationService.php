@@ -329,7 +329,7 @@ final class AuthorizationService
             })
             ->join('permissions as p', 'p.id', '=', 'a.permission_id')
             ->where('gm.tenant_id', $tenantId)->where('gm.user_id', $user->id)
-            ->where('gm.status', 'active')->where('tm.status', 'active')->where('g.is_active', true);
+            ->where('gm.status', 'active')->where('tm.status', 'active')->where('g.is_active', true)->whereNull('g.deleted_at');
         if ($applyPermission($applyWindow($groupPermission, 'a'), 'p')->exists()) {
             return true;
         }
@@ -360,7 +360,7 @@ final class AuthorizationService
             ->join('role_has_permissions as rp', 'rp.role_id', '=', 'r.id')
             ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
             ->where('gm.tenant_id', $tenantId)->where('gm.user_id', $user->id)
-            ->where('gm.status', 'active')->where('tm.status', 'active')->where('g.is_active', true)
+            ->where('gm.status', 'active')->where('tm.status', 'active')->where('g.is_active', true)->whereNull('g.deleted_at')
             ->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)->where('r.is_active', true);
         if ($applyPermission($applyWindow($groupRole, 'a'), 'p')->exists()) {
             return true;
