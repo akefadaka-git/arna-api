@@ -36,7 +36,7 @@ final class AdminTenantAccessHttpTest extends TestCase
             DB::table('tenant_memberships')->insert(['tenant_id'=>$tenant->id,'user_id'=>$user->id,'status'=>'active','created_at'=>now(),'updated_at'=>now()]);
         }
         $role=Role::query()->create(['name_en'=>'HTTP Access Admin','slug'=>'http-access-admin-'.bin2hex(random_bytes(3)),'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true]);
-        foreach (['app.admin.access','platform.access.assignments.read','platform.access.assignments.manage','platform.access.overrides.manage','platform.access.audit.read'] as $slug) {
+        foreach (['app.admin.access','platform.access.assignments.read','platform.access.assignments.manage','platform.access.overrides.manage','platform.access.audit.read','platform.access.memberships.read','platform.access.memberships.manage'] as $slug) {
             $permission=Permission::query()->firstOrCreate(['slug'=>$slug,'tenant_id'=>$this->tenantA->id],['name_en'=>$slug,'scope'=>'tenant','is_active'=>true]);
             $role->permissions()->attach($permission->id,['assigned_at'=>now()]);
         }
@@ -920,5 +920,62 @@ final class AdminTenantAccessHttpTest extends TestCase
             'permission_id' => $policyPermission->id,
         ])->assertCreated();
         self::assertTrue($authorization->hasPermission($policyPermission->slug, $this->member, $this->tenantA->id));
+    }
+
+    #[Test]
+    public function tenant_membership_lifecycle_is_admin_managed_and_audited(): void
+    {
+        $this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/memberships?status=active')
+            ->assertOk()
+            ->assertJsonFragment(['user_id' => $this->member->id, 'status' => 'active']);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/memberships/'.$this->member->id.'/suspend', [
+            'reason' => 'Temporary access suspension pending review',
+        ])->assertOk()->assertJsonPath('data.status', 'suspended');
+        $this->assertDatabaseHas('tenant_memberships', [
+            'tenant_id' => $this->tenantA->id, 'user_id' => $this->member->id, 'status' => 'suspended',
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/memberships/'.$this->member->id.'/reactivate', [
+            'reason' => 'Review completed and access restored',
+        ])->assertOk()->assertJsonPath('data.status', 'active');
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/memberships/'.$this->member->id.'/revoke', [
+            'reason' => 'Membership terminated by authorized tenant administrator',
+        ])->assertOk()->assertJsonPath('data.status', 'revoked');
+        $this->assertDatabaseHas('security_events', [
+            'tenant_id' => $this->tenantA->id,
+            'user_id' => $this->admin->id,
+            'event_type' => 'tenant.membership.status_changed',
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/memberships/'.$this->admin->id.'/revoke', [
+            'reason' => 'Self revocation must be blocked',
+        ])->assertUnprocessable();
+    }
+
+    #[Test]
+    public function tenant_admin_cannot_suspend_or_revoke_the_last_active_tenant_admin(): void
+    {
+        $tenantAdmin = Role::query()->create([
+            'name_en' => 'Tenant Administrator',
+            'slug' => 'tenant_admin',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $this->member->roles()->attach($tenantAdmin->id, ['assigned_at' => now(), 'assigned_by' => $this->admin->id]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/memberships/'.$this->member->id.'/suspend', [
+            'reason' => 'Last administrator protection test',
+        ])->assertConflict();
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/memberships/'.$this->member->id.'/revoke', [
+            'reason' => 'Last administrator protection test',
+        ])->assertConflict();
+
+        $this->assertDatabaseHas('tenant_memberships', [
+            'tenant_id' => $this->tenantA->id, 'user_id' => $this->member->id, 'status' => 'active',
+        ]);
     }
 }
