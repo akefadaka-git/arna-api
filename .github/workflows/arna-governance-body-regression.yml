@@ -32,8 +32,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-governance-body-regression-${{ github.event.pull_request.number || inputs.target_sha || github.sha }}
-  cancel-in-progress: false
+  group: arna-governance-body-regression-${{ github.event.pull_request.head.sha || (github.event.pull_request.number || inputs.target_sha || github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   governance-body-regression:
