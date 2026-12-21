@@ -53,12 +53,17 @@ final class TenantMembershipAdminController extends Controller
                 'tm.created_at',
                 'tm.updated_at',
                 'u.email',
+                'u.first_name_am', 'u.father_name_am', 'u.grandfather_name_am',
+                'u.first_name_en', 'u.father_name_en', 'u.grandfather_name_en',
                 'u.is_active as account_is_active',
             ])
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('tm.status', $status))
             ->when($filters['search'] ?? null, function ($q, $search): void {
                 $q->where(function ($inner) use ($search): void {
-                    $inner->where('u.email', 'like', '%'.$search.'%');
+                    $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search);
+                    foreach (['u.email', 'u.first_name_am', 'u.father_name_am', 'u.grandfather_name_am', 'u.first_name_en', 'u.father_name_en', 'u.grandfather_name_en'] as $column) {
+                        $inner->orWhereRaw($column." LIKE ? ESCAPE '!'", ['%'.$escaped.'%']);
+                    }
                     if (ctype_digit($search)) {
                         $inner->orWhere('tm.user_id', (int) $search);
                     }
