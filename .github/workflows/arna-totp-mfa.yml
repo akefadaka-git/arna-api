@@ -31,8 +31,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-totp-mfa-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  group: arna-totp-mfa-${{ github.event.pull_request.head.sha || (github.event.pull_request.number || github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   totp-mfa:
