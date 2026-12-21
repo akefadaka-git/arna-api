@@ -15,17 +15,6 @@ on:
       - "tests/Feature/PhoneVerificationEndpointsTest.php"
       - "composer.json"
       - "composer.lock"
-  push:
-    branches:
-      - codex/arna-phone-verification-core
-    paths:
-      - "config/phone-verification.php"
-      - "arna_core/src/Auth/Models/User.php"
-      - "arna_core/src/Auth/Services/PhoneVerificationService.php"
-      - "tests/Feature/PhoneVerificationServiceTest.php"
-      - "composer.json"
-      - "composer.lock"
-
 permissions:
   contents: read
 

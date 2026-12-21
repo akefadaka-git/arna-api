@@ -13,17 +13,6 @@ on:
       - "database/seeders/Data/RolePermissionGrants.php"
       - "arna_core/src/Domains/Finance/Providers/FinanceServiceProvider.php"
       - "docs/dashboard/ARNA-EXECUTIVE-OVERVIEW-A4-SECURITY-VERIFICATION.md"
-  push:
-    branches: ["feat/**"]
-    paths:
-      - "app/Http/Controllers/ExecutiveOverviewController.php"
-      - "arna_core/src/Domains/Finance/Policies/FinancePolicy.php"
-      - "arna_core/src/Authorization/ExecutiveOverviewAccessPolicy.php"
-      - "tests/Feature/ExecutiveOverview*.php"
-      - "database/seeders/**"
-      - "routes/api.php"
-      - "arna_core/src/Domains/Finance/Providers/FinanceServiceProvider.php"
-      - "docs/dashboard/ARNA-EXECUTIVE-OVERVIEW-A4-SECURITY-VERIFICATION.md"
   workflow_dispatch:
     inputs:
       target_sha:

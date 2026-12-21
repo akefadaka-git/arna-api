@@ -2,7 +2,7 @@ name: ARNA D08 and Calendar scheduling verification
 
 on:
   push:
-    branches: [main, feat/calendar-dashboard-a3-1-api]
+    branches: [main]
     paths:
       - "docs/calendar/**"
       - "database/seeders/Data/PermissionCatalogue.php"

@@ -11,16 +11,6 @@ on:
       - "arna_core/src/Auth/Services/AuthenticationService.php"
       - "app/Http/Controllers/Auth/AuthController.php"
       - "tests/Feature/TotpMfaTest.php"
-  push:
-    branches:
-      - codex/arna-totp-mfa
-    paths:
-      - "config/totp-mfa.php"
-      - "arna_core/src/Auth/Services/TotpMfaService.php"
-      - "arna_core/src/Auth/Services/AuthenticationService.php"
-      - "app/Http/Controllers/Auth/AuthController.php"
-      - "tests/Feature/TotpMfaTest.php"
-
 permissions:
   contents: read
 

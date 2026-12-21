@@ -11,7 +11,7 @@ on:
       - "phpunit.xml"
       - "arna_core/src/Domains/Shareholder/**"
   push:
-    branches: [main, feat/public-certificate-verification]
+    branches: [main]
     paths:
       - "app/Http/Controllers/PublicCertificateVerificationController.php"
       - "tests/Feature/PublicCertificateVerificationTest.php"

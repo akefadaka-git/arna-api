@@ -12,17 +12,6 @@ on:
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
-  push:
-    branches:
-      - codex/arna-employee-id-login
-    paths:
-      - "app/Http/Controllers/Auth/AuthController.php"
-      - "arna_core/src/Auth/Services/LoginIdentifierResolver.php"
-      - "tests/Feature/LoginIdentifierResolverTest.php"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
-
 permissions:
   contents: read
 

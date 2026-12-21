@@ -1,9 +1,6 @@
 name: ARNA shareholder seed-number initialization regression
 
 on:
-  push:
-    branches:
-      - codex/arna-seeder-numbering-initialization
   pull_request:
     branches:
       - codex/arna-migration-discovery-integration-test

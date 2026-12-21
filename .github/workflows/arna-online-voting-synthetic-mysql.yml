@@ -10,15 +10,6 @@ on:
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionOnlineVotingSimulationTest.php"
       - "tests/Feature/GovernanceElectionOnlineVotingSimulationApiTest.php"
       - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
-  push:
-    branches:
-      - a3/board-election-current-main-integration
-    paths:
-      - "arna_core/src/Domains/Governance/Services/Simulation/**"
-      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionOnlineVotingSimulationController.php"
-      - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionOnlineVotingSimulationTest.php"
-      - "tests/Feature/GovernanceElectionOnlineVotingSimulationApiTest.php"
-      - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
   workflow_dispatch:
 
 permissions:

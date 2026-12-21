@@ -1,9 +1,6 @@
 name: ARNA A4 isolated synthetic backup and restore rehearsal
 
 on:
-  push:
-    branches:
-      - 'integration/**'
   pull_request:
     branches:
       - main

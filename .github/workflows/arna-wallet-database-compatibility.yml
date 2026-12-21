@@ -18,17 +18,6 @@ on:
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
-  push:
-    branches:
-      - codex/arna-wallet-account-number-login
-      - codex/arna-wallet-tenant-integrity-reconciled
-    paths:
-      - "tests/Feature/WalletAccountNumberLoginTest.php"
-      - "tests/Feature/LoginIdentifierResolverTest.php"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
-
 permissions:
   contents: read
 

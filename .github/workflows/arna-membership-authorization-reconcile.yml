@@ -1,27 +1,6 @@
 name: ARNA tenant-membership and authorization reconciliation
 
 on:
-  push:
-    branches:
-      - codex/arna-membership-authorization-reconcile
-    paths:
-      - "app/Http/Controllers/TenantContextController.php"
-      - "database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php"
-      - "arna_core/src/Auth/Models/User.php"
-      - "arna_core/src/Auth/Services/AuthenticationService.php"
-      - "arna_core/src/Authorization/Services/AuthorizationService.php"
-      - "arna_core/src/Events/AuthorizationFailureEvent.php"
-      - "arna_core/src/Exceptions/AuthorizationFailureEvent.php"
-      - "arna_core/src/Tenancy/**"
-      - "tests/Feature/AuthenticationLifecycleTest.php"
-      - "tests/Feature/C09/TenantResolutionTest.php"
-      - "tests/Feature/TenantMembershipLifecycleTest.php"
-      - "tests/Feature/TenantMembershipTest.php"
-      - "tests/Unit/ExplicitTenantContextAuthorizationTest.php"
-      - "tests/Unit/UserPermissionScopeTest.php"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
   pull_request:
     branches:
       - integration/arna-system-consolidation
