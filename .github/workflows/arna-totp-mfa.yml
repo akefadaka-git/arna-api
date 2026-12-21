@@ -6,24 +6,20 @@ on:
       - integration/arna-system-consolidation
       - main
     paths:
-      - "database/migrations/**"
       - "config/totp-mfa.php"
       - "arna_core/src/Auth/Services/TotpMfaService.php"
       - "arna_core/src/Auth/Services/AuthenticationService.php"
       - "app/Http/Controllers/Auth/AuthController.php"
-      - "routes/api.php"
       - "tests/Feature/TotpMfaTest.php"
       - ".github/workflows/arna-totp-mfa.yml"
   push:
     branches:
       - codex/arna-totp-mfa
     paths:
-      - "database/migrations/**"
       - "config/totp-mfa.php"
       - "arna_core/src/Auth/Services/TotpMfaService.php"
       - "arna_core/src/Auth/Services/AuthenticationService.php"
       - "app/Http/Controllers/Auth/AuthController.php"
-      - "routes/api.php"
       - "tests/Feature/TotpMfaTest.php"
       - ".github/workflows/arna-totp-mfa.yml"
 

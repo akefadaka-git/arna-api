@@ -10,7 +10,6 @@ on:
       - integration/arna-system-consolidation
       - main
     paths:
-      - 'routes/api.php'
       - 'tests/Feature/LoginThrottlingTest.php'
       - '.github/workflows/arna-d01-login-throttling.yml'
 

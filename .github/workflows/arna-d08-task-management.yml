@@ -7,14 +7,12 @@ on:
       - ".github/workflows/arna-d08-task-management.yml"
       - ".github/workflows/full-phpunit.yml"
       - "docs/calendar/**"
-      - "database/migrations/**"
       - "database/seeders/Data/PermissionCatalogue.php"
       - "database/seeders/Data/RolePermissionGrants.php"
       - "database/seeders/PermissionSeeder.php"
       - "arna_core/src/Domains/Task/**"
       - "arna_core/src/Calendar/**"
       - "app/Providers/AppServiceProvider.php"
-      - "routes/api.php"
       - "tests/Feature/D08TaskManagementTest.php"
       - "tests/Feature/CalendarTaskLinkTest.php"
       - "tests/Feature/CalendarAppointmentBookingTest.php"
@@ -25,12 +23,10 @@ on:
     paths:
       - ".github/workflows/arna-d08-task-management.yml"
       - "docs/calendar/**"
-      - "database/migrations/**"
       - "database/seeders/Data/PermissionCatalogue.php"
       - "database/seeders/Data/RolePermissionGrants.php"
       - "database/seeders/PermissionSeeder.php"
       - "arna_core/src/Domains/Task/**"
-      - "routes/api.php"
       - "tests/Feature/D08TaskManagementTest.php"
 
 permissions:

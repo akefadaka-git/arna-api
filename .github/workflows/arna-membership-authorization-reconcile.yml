@@ -6,7 +6,7 @@ on:
       - codex/arna-membership-authorization-reconcile
     paths:
       - "app/Http/Controllers/TenantContextController.php"
-      - "database/migrations/**"
+      - "database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php"
       - "arna_core/src/Auth/Models/User.php"
       - "arna_core/src/Auth/Services/AuthenticationService.php"
       - "arna_core/src/Authorization/Services/AuthorizationService.php"
@@ -30,7 +30,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "app/Http/Controllers/TenantContextController.php"
-      - "database/migrations/**"
+      - "database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php"
       - "arna_core/src/Auth/Models/User.php"
       - "arna_core/src/Auth/Services/AuthenticationService.php"
       - "arna_core/src/Authorization/Services/AuthorizationService.php"

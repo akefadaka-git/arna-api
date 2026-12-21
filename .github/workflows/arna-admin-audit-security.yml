@@ -12,13 +12,11 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "app/Http/Controllers/Admin/AdminAuditSecurityController.php"
-      - "routes/api.php"
       - "tests/Feature/AdminAuditSecurityTest.php"
       - "tests/Feature/CommunicationAnnouncementsTest.php"
       - "database/seeders/Data/PermissionCatalogue.php"
       - "arna_core/src/Audit/**"
       - "arna_core/src/Security/**"
-      - "database/migrations/**"
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"

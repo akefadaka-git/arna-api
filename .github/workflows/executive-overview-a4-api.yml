@@ -3,6 +3,18 @@ name: ARNA Executive Overview A4 API security verification
 on:
   pull_request:
     branches: [main]
+    paths:
+      - ".github/workflows/executive-overview-a4-api.yml"
+      - "app/Http/Controllers/ExecutiveOverviewController.php"
+      - "arna_core/src/Domains/Finance/Policies/FinancePolicy.php"
+      - "arna_core/src/Authorization/ExecutiveOverviewAccessPolicy.php"
+      - "tests/Feature/ExecutiveOverview*.php"
+      - "database/seeders/RolePermissionSeeder.php"
+      - "database/seeders/Data/PermissionCatalogue.php"
+      - "database/seeders/Data/RolePermissionGrants.php"
+      - "arna_core/src/Domains/Finance/Providers/FinanceServiceProvider.php"
+      - ".github/workflows/arna-clean-install-mysql.yml"
+      - "docs/dashboard/ARNA-EXECUTIVE-OVERVIEW-A4-SECURITY-VERIFICATION.md"
   push:
     branches: ["feat/**"]
     paths:

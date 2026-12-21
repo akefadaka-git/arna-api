@@ -1,8 +1,6 @@
 name: ARNA API exact-SHA verification
 
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
     inputs:
       target_sha:

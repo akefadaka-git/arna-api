@@ -7,7 +7,9 @@ on:
       - main
       - codex/arna-wallet-account-number-login
     paths:
-      - "database/migrations/**"
+      - "database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php"
+      - "arna_core/src/Tenancy/Services/TenantMembershipService.php"
+      - "arna_core/src/Authorization/Services/AuthorizationService.php"
       - "arna_core/src/Auth/Services/LoginIdentifierResolver.php"
       - "tests/Feature/WalletAccountNumberLoginTest.php"
       - "tests/Feature/LoginIdentifierResolverTest.php"
@@ -29,7 +31,9 @@ on:
       - codex/arna-wallet-account-number-login
       - codex/arna-wallet-tenant-integrity-reconciled
     paths:
-      - "database/migrations/**"
+      - "database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php"
+      - "arna_core/src/Tenancy/Services/TenantMembershipService.php"
+      - "arna_core/src/Authorization/Services/AuthorizationService.php"
       - "arna_core/src/Auth/Services/LoginIdentifierResolver.php"
       - "tests/Feature/WalletAccountNumberLoginTest.php"
       - "tests/Feature/LoginIdentifierResolverTest.php"

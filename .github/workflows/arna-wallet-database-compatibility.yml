@@ -13,7 +13,6 @@ on:
       - integration/arna-system-consolidation
       - main
     paths:
-      - "database/migrations/**"
       - "tests/Feature/WalletAccountNumberLoginTest.php"
       - "tests/Feature/LoginIdentifierResolverTest.php"
       - ".github/workflows/arna-wallet-database-compatibility.yml"
@@ -26,7 +25,6 @@ on:
       - codex/arna-wallet-account-number-login
       - codex/arna-wallet-tenant-integrity-reconciled
     paths:
-      - "database/migrations/**"
       - "tests/Feature/WalletAccountNumberLoginTest.php"
       - "tests/Feature/LoginIdentifierResolverTest.php"
       - ".github/workflows/arna-wallet-database-compatibility.yml"
