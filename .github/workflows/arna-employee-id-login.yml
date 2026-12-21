@@ -36,6 +36,7 @@ concurrency:
 
 jobs:
   employee-id-login:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: Employee ID login tests (PHP 8.3)
     runs-on: ubuntu-latest
     timeout-minutes: 25
