@@ -97,6 +97,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\LocalePreferenceController;
 use App\Http\Controllers\CommunicationAnnouncementController;
 use App\Http\Controllers\Admin\TenantAccessManagementController;
+use App\Http\Controllers\Admin\TenantMembershipAdminController;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionOnlineVotingSimulationController;
 use MaaleArna\Arna\Core\Domains\Governance\Services\Simulation\GovernanceElectionOnlineVotingSimulation;
@@ -1197,6 +1198,12 @@ Route::middleware([
     ->name('api.admin.tenant-access.')
     ->group(static function (): void {
         $controller = TenantAccessManagementController::class;
+
+        $membershipController = TenantMembershipAdminController::class;
+        Route::get('/memberships', [$membershipController, 'index'])->middleware('auth.permission:platform.access.memberships.read')->name('memberships.index');
+        Route::post('/memberships/{user}/suspend', [$membershipController, 'suspend'])->whereNumber('user')->middleware('auth.permission:platform.access.memberships.manage')->name('memberships.suspend');
+        Route::post('/memberships/{user}/reactivate', [$membershipController, 'reactivate'])->whereNumber('user')->middleware('auth.permission:platform.access.memberships.manage')->name('memberships.reactivate');
+        Route::post('/memberships/{user}/revoke', [$membershipController, 'revoke'])->whereNumber('user')->middleware('auth.permission:platform.access.memberships.manage')->name('memberships.revoke');
 
         Route::get('/groups', [$controller, 'groups'])->middleware('auth.permission:platform.access.assignments.read')->name('groups.index');
         Route::post('/groups', [$controller, 'storeGroup'])->middleware('auth.permission:platform.access.assignments.manage')->name('groups.store');
