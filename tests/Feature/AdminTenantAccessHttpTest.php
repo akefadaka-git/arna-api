@@ -832,8 +832,15 @@ final class AdminTenantAccessHttpTest extends TestCase
     public function tenant_access_assignments_are_effective_in_authorization_and_invalidate_cached_denials(): void
     {
         $context = app(TenantContextService::class);
-        $context->setTenantById($this->tenantA->id);
         $authorization = app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class);
+        $hasPermission = function (string $slug) use ($context, $authorization): bool {
+            $context->setTenantById($this->tenantA->id);
+            return $authorization->hasPermission($slug, $this->member, $this->tenantA->id);
+        };
+        $hasRole = function (string $slug) use ($context, $authorization): bool {
+            $context->setTenantById($this->tenantA->id);
+            return $authorization->hasRole($slug, $this->member, $this->tenantA->id);
+        };
 
         $rolePermission = Permission::query()->create([
             'name_en' => 'Assigned Role Permission', 'slug' => 'assigned-role-'.bin2hex(random_bytes(3)),
@@ -844,18 +851,18 @@ final class AdminTenantAccessHttpTest extends TestCase
             'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
         ]);
         $role->permissions()->attach($rolePermission->id, ['assigned_at' => now()]);
-        self::assertFalse($authorization->hasPermission($rolePermission->slug, $this->member, $this->tenantA->id));
+        self::assertFalse($hasPermission($rolePermission->slug));
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
             'role_id' => $role->id,
         ])->assertCreated();
         self::assertTrue($authorization->hasPermission($rolePermission->slug, $this->member, $this->tenantA->id));
-        self::assertTrue($authorization->hasRole($role->slug, $this->member, $this->tenantA->id));
+        self::assertTrue($hasRole($role->slug));
 
         $directPermission = Permission::query()->create([
             'name_en' => 'Direct Assignment Permission', 'slug' => 'direct-assignment-'.bin2hex(random_bytes(3)),
             'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
         ]);
-        self::assertFalse($authorization->hasPermission($directPermission->slug, $this->member, $this->tenantA->id));
+        self::assertFalse($hasPermission($directPermission->slug));
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
             'permission_id' => $directPermission->id,
         ])->assertCreated();
@@ -873,7 +880,7 @@ final class AdminTenantAccessHttpTest extends TestCase
             'name_en' => 'Group Assignment Permission', 'slug' => 'group-assignment-'.bin2hex(random_bytes(3)),
             'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
         ]);
-        self::assertFalse($authorization->hasPermission($groupPermission->slug, $this->member, $this->tenantA->id));
+        self::assertFalse($hasPermission($groupPermission->slug));
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/permissions', [
             'permission_id' => $groupPermission->id,
         ])->assertCreated();
@@ -888,12 +895,12 @@ final class AdminTenantAccessHttpTest extends TestCase
             'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
         ]);
         $groupRole->permissions()->attach($groupRolePermission->id, ['assigned_at' => now()]);
-        self::assertFalse($authorization->hasPermission($groupRolePermission->slug, $this->member, $this->tenantA->id));
+        self::assertFalse($hasPermission($groupRolePermission->slug));
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/roles', [
             'role_id' => $groupRole->id,
         ])->assertCreated();
         self::assertTrue($authorization->hasPermission($groupRolePermission->slug, $this->member, $this->tenantA->id));
-        self::assertTrue($authorization->hasRole($groupRole->slug, $this->member, $this->tenantA->id));
+        self::assertTrue($hasRole($groupRole->slug));
 
         $policyRolePermission = Permission::query()->create([
             'name_en' => 'Policy Role Permission', 'slug' => 'policy-role-assignment-'.bin2hex(random_bytes(3)),
@@ -904,18 +911,18 @@ final class AdminTenantAccessHttpTest extends TestCase
             'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
         ]);
         $policyRole->permissions()->attach($policyRolePermission->id, ['assigned_at' => now()]);
-        self::assertFalse($authorization->hasPermission($policyRolePermission->slug, $this->member, $this->tenantA->id));
+        self::assertFalse($hasPermission($policyRolePermission->slug));
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
             'role_id' => $policyRole->id,
         ])->assertCreated();
         self::assertTrue($authorization->hasPermission($policyRolePermission->slug, $this->member, $this->tenantA->id));
-        self::assertTrue($authorization->hasRole($policyRole->slug, $this->member, $this->tenantA->id));
+        self::assertTrue($hasRole($policyRole->slug));
 
         $policyPermission = Permission::query()->create([
             'name_en' => 'Policy Direct Permission', 'slug' => 'policy-direct-assignment-'.bin2hex(random_bytes(3)),
             'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
         ]);
-        self::assertFalse($authorization->hasPermission($policyPermission->slug, $this->member, $this->tenantA->id));
+        self::assertFalse($hasPermission($policyPermission->slug));
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
             'permission_id' => $policyPermission->id,
         ])->assertCreated();
@@ -985,8 +992,12 @@ final class AdminTenantAccessHttpTest extends TestCase
     #[Test]
     public function role_permission_changes_invalidate_caches_for_tenant_access_assignments(): void
     {
-        app(TenantContextService::class)->setTenantById($this->tenantA->id);
+        $context = app(TenantContextService::class);
         $authorization = app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class);
+        $hasPermission = function () use ($context, $authorization, &$permission, &$member): bool {
+            $context->setTenantById($this->tenantA->id);
+            return $hasPermission();
+        };
         $permission = Permission::query()->create([
             'name_en' => 'Mutable Role Permission',
             'slug' => 'mutable-role-permission-'.bin2hex(random_bytes(3)),
