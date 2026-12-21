@@ -948,6 +948,9 @@ final class AdminTenantAccessHttpTest extends TestCase
             'user_id' => $this->admin->id,
             'event_type' => 'tenant.membership.status_changed',
         ]);
+        $this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/audit')
+            ->assertOk()
+            ->assertJsonFragment(['event_type' => 'tenant.membership.status_changed']);
 
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/memberships/'.$this->admin->id.'/revoke', [
             'reason' => 'Self revocation must be blocked',
@@ -977,5 +980,35 @@ final class AdminTenantAccessHttpTest extends TestCase
         $this->assertDatabaseHas('tenant_memberships', [
             'tenant_id' => $this->tenantA->id, 'user_id' => $this->member->id, 'status' => 'active',
         ]);
+    }
+
+    #[Test]
+    public function role_permission_changes_invalidate_caches_for_tenant_access_assignments(): void
+    {
+        app(TenantContextService::class)->setTenantById($this->tenantA->id);
+        $authorization = app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class);
+        $permission = Permission::query()->create([
+            'name_en' => 'Mutable Role Permission',
+            'slug' => 'mutable-role-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Mutable Assigned Role',
+            'slug' => 'mutable-assigned-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+        ])->assertCreated();
+
+        self::assertTrue($authorization->hasPermission($permission->slug, $this->member, $this->tenantA->id));
+        $role->syncPermissions([]);
+        self::assertFalse($authorization->hasPermission($permission->slug, $this->member, $this->tenantA->id));
     }
 }
