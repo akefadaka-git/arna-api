@@ -53,6 +53,32 @@ final class TenantMembershipService
         $this->transition($tenantId, $userId, TenantMembership::STATUS_REVOKED, $actor, $reason);
     }
 
+    private function assertNotLastActiveTenantAdmin(int $tenantId, int $targetUserId): void
+    {
+        $target = User::query()->where('is_active', true)->find($targetUserId);
+        if ($target === null || !$this->authorization->hasRole('tenant_admin', $target, $tenantId)) {
+            return;
+        }
+
+        $otherUserIds = DB::table('tenant_memberships as tm')
+            ->join('users as u', 'u.id', '=', 'tm.user_id')
+            ->where('tm.tenant_id', $tenantId)
+            ->where('tm.status', TenantMembership::STATUS_ACTIVE)
+            ->where('u.is_active', true)
+            ->where('tm.user_id', '<>', $targetUserId)
+            ->orderBy('tm.user_id')
+            ->pluck('tm.user_id');
+
+        foreach ($otherUserIds as $otherUserId) {
+            $other = User::query()->find((int) $otherUserId);
+            if ($other !== null && $this->authorization->hasRole('tenant_admin', $other, $tenantId)) {
+                return;
+            }
+        }
+
+        throw new DomainException('The last active tenant administrator cannot be suspended or revoked.');
+    }
+
     private function transition(
         int $tenantId,
         int $userId,
@@ -67,6 +93,14 @@ final class TenantMembershipService
         $actorId = $actor instanceof User ? $actor->id : $actor;
 
         DB::transaction(function () use ($tenantId, $userId, $targetStatus, $actorId, $reason): void {
+            // A tenant row is the serialization mutex for membership lifecycle
+            // changes. It prevents two concurrent administrators from
+            // suspending/revoking each other as the last active tenant admins.
+            $tenant = DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            if ($tenant === null) {
+                throw new RuntimeException('Tenant does not exist.');
+            }
+
             $membership = DB::table('tenant_memberships')
                 ->where('tenant_id', $tenantId)
                 ->where('user_id', $userId)
@@ -99,6 +133,13 @@ final class TenantMembershipService
                 throw new DomainException(
                     sprintf('Tenant membership cannot transition from "%s" to "%s".', $currentStatus, $targetStatus)
                 );
+            }
+
+            if (
+                $currentStatus === TenantMembership::STATUS_ACTIVE
+                && in_array($targetStatus, [TenantMembership::STATUS_SUSPENDED, TenantMembership::STATUS_REVOKED], true)
+            ) {
+                $this->assertNotLastActiveTenantAdmin($tenantId, $userId);
             }
 
             DB::table('tenant_memberships')
