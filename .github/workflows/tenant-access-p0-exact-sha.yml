@@ -24,8 +24,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: tenant-access-p0-${{ github.event.pull_request.head.sha }}
-  cancel-in-progress: false
+  group: tenant-access-p0-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   focused-http:
