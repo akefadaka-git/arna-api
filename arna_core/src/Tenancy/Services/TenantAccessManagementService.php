@@ -39,15 +39,15 @@ final class TenantAccessManagementService
 
     private function role(int $id): Role
     {
-        return Role::query()->where('scope', 'tenant')->where(function ($query): void {
-                $query->whereNull('tenant_id')->orWhere('tenant_id', $this->tenantId());
-            })->where('is_active', true)->findOrFail($id);
+        return Role::query()->where('scope', 'tenant')->where('tenant_id', $this->tenantId())
+            ->where('is_active', true)->findOrFail($id);
     }
 
     private function permission(int $id): Permission
     {
-        return Permission::query()->where('scope', 'tenant')->where('tenant_id', $this->tenantId())
-            ->where('is_active', true)->findOrFail($id);
+        return Permission::query()->where('scope', 'tenant')->where(function ($query): void {
+                $query->whereNull('tenant_id')->orWhere('tenant_id', $this->tenantId());
+            })->where('is_active', true)->findOrFail($id);
     }
 
     private function validRole(Role $role): bool
