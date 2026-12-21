@@ -1090,4 +1090,35 @@ final class AdminTenantAccessHttpTest extends TestCase
             \Illuminate\Support\Carbon::setTestNow();
         }
     }
+
+    #[Test]
+    public function tenant_role_assignment_cannot_delegate_application_or_platform_scope_permissions(): void
+    {
+        $applicationPermission = Permission::query()->create([
+            'name_en' => 'Application Admin Permission',
+            'slug' => 'application-admin-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'application',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Protected Tenant Role',
+            'slug' => 'protected-tenant-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($applicationPermission->id, ['assigned_at' => now()]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Application-scoped authority requires separate owner-controlled assignment',
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseMissing('tenant_user_role_assignments', [
+            'tenant_id' => $this->tenantA->id,
+            'user_id' => $this->member->id,
+            'role_id' => $role->id,
+        ]);
+    }
 }
