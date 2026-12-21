@@ -404,7 +404,7 @@ jobs:
       ONLINE_VOTE_MYSQL_DATABASE: arna_a4_1_${{ matrix.shard }}_ci
       ONLINE_VOTE_MYSQL_USERNAME: root
       ONLINE_VOTE_MYSQL_PASSWORD: root
-      TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      TARGET_SHA: ${{ inputs.target_sha || github.sha }}
       A4_SHARD: ${{ matrix.shard }}
       A4_TEST_PATH: ${{ matrix.test_path }}
       A4_TEST_TIMEOUT_MINUTES: ${{ matrix.timeout_minutes }}
