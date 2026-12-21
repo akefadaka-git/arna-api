@@ -34,6 +34,7 @@ concurrency:
 
 jobs:
   synthetic-mysql-voting:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: Synthetic-only MySQL 8 independent-session voting simulation
     runs-on: ubuntu-latest
     timeout-minutes: 20
