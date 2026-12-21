@@ -4,7 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       target_sha:
-        description: Exact commit SHA to check out and verify without merging or pushing
+        description: Exact 40-character commit SHA to verify
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      target_sha:
+        description: Exact 40-character commit SHA to verify
         required: true
         type: string
 
@@ -12,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-api-exact-sha-${{ github.event.pull_request.number || github.workflow }}
+  group: arna-api-exact-sha-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
