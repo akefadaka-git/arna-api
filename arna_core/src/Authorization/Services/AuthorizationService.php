@@ -422,7 +422,7 @@ final class AuthorizationService
             ? $this->resolveApplicationId($applicationSlug)
             : null;
 
-        return $user->roles()
+        $hasLegacyRole = $user->roles()
             ->where('slug', $roleSlug)
             ->where('is_active', true)
             ->when(
@@ -442,6 +442,80 @@ final class AuthorizationService
                 });
             })
             ->exists();
+
+        return $hasLegacyRole || $this->hasTenantScopedAssignedRole($user, $roleSlug, $tenantId, $applicationId);
+    }
+
+    private function hasTenantScopedAssignedRole(
+        User $user,
+        string $roleSlug,
+        int|string|null $tenantId,
+        ?int $applicationId
+    ): bool {
+        if ($tenantId === null) {
+            return false;
+        }
+
+        $tenantId = (int) $tenantId;
+        if (!DB::table('tenant_memberships')->where('tenant_id', $tenantId)
+            ->where('user_id', $user->id)->where('status', 'active')->exists()) {
+            return false;
+        }
+
+        $now = now()->toDateTimeString();
+        $applyWindow = static function ($query, string $alias) use ($now) {
+            return $query->where($alias.'.status', 'active')
+                ->whereNull($alias.'.revoked_at')
+                ->where(fn ($q) => $q->whereNull($alias.'.starts_at')->orWhere($alias.'.starts_at', '<=', $now))
+                ->where(fn ($q) => $q->whereNull($alias.'.ends_at')->orWhere($alias.'.ends_at', '>', $now));
+        };
+        $applyRole = static function ($query, string $alias) use ($tenantId, $roleSlug, $applicationId) {
+            return $query->where($alias.'.slug', $roleSlug)
+                ->where($alias.'.scope', 'tenant')
+                ->where($alias.'.tenant_id', $tenantId)
+                ->where($alias.'.is_active', true)
+                ->when($applicationId !== null, fn ($q) => $q->where(function ($scope) use ($alias, $applicationId) {
+                    $scope->whereNull($alias.'.application_id')->orWhere($alias.'.application_id', $applicationId);
+                }));
+        };
+
+        $direct = DB::table('tenant_user_role_assignments as a')
+            ->join('tenant_memberships as tm', function ($join): void {
+                $join->on('tm.tenant_id', '=', 'a.tenant_id')->on('tm.user_id', '=', 'a.user_id');
+            })
+            ->join('roles as r', 'r.id', '=', 'a.role_id')
+            ->where('a.tenant_id', $tenantId)->where('a.user_id', $user->id)->where('tm.status', 'active');
+        if ($applyRole($applyWindow($direct, 'a')->join('roles as r2', 'r2.id', '=', 'a.role_id'), 'r2')->exists()) {
+            return true;
+        }
+
+        $group = DB::table('tenant_group_memberships as gm')
+            ->join('tenant_memberships as tm', function ($join): void {
+                $join->on('tm.tenant_id', '=', 'gm.tenant_id')->on('tm.user_id', '=', 'gm.user_id');
+            })
+            ->join('tenant_groups as g', 'g.id', '=', 'gm.group_id')
+            ->join('tenant_group_role_assignments as a', function ($join): void {
+                $join->on('a.tenant_id', '=', 'gm.tenant_id')->on('a.group_id', '=', 'gm.group_id');
+            })
+            ->join('roles as r', 'r.id', '=', 'a.role_id')
+            ->where('gm.tenant_id', $tenantId)->where('gm.user_id', $user->id)
+            ->where('gm.status', 'active')->where('tm.status', 'active')->where('g.is_active', true)
+            ->where('r.slug', $roleSlug)->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)->where('r.is_active', true)
+            ->when($applicationId !== null, fn ($q) => $q->where(function ($scope) use ($applicationId) {
+                $scope->whereNull('r.application_id')->orWhere('r.application_id', $applicationId);
+            }));
+        if ($applyWindow($group, 'a')->exists()) {
+            return true;
+        }
+
+        $policy = DB::table('tenant_policy_assignments as a')
+            ->join('roles as r', 'r.id', '=', 'a.role_id')
+            ->where('a.tenant_id', $tenantId)->where('a.assignment_type', 'role')
+            ->where('r.slug', $roleSlug)->where('r.scope', 'tenant')->where('r.tenant_id', $tenantId)->where('r.is_active', true)
+            ->when($applicationId !== null, fn ($q) => $q->where(function ($scope) use ($applicationId) {
+                $scope->whereNull('r.application_id')->orWhere('r.application_id', $applicationId);
+            }));
+        return $applyWindow($policy, 'a')->exists();
     }
 
     /**
