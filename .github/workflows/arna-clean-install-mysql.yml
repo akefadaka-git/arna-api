@@ -15,120 +15,16 @@ name: ARNA clean-install MySQL verification
 # SQLite tests clear only ephemeral reconciliation rows before rollback.
 
 on:
-  push:
-    branches: [main, 'integration/**']
-  pull_request:
-    # Include active stacked implementation bases so exact-head MySQL gates run on their PRs.
-    branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry, a5/production-readiness-hardening-20261215]
-    paths:
-      - ".github/workflows/arna-clean-install-mysql.yml"
-      - ".github/workflows/arna-a4-synthetic-backup-restore.yml"
-      - "bootstrap/app.php"
-      - "arna_core/src/Exceptions/ErrorCodeRegistry.php"
-      - "arna_core/src/Monitoring/ErrorDiagnosticEngine.php"
-      - "tests/Unit/ErrorDiagnosticEngineTest.php"
-      - "database/migrations/**"
-      - "arna_core/src/**/Database/Migrations/**"
-      - "arna_core/src/**/Providers/**"
-      - "arna_core/src/Domains/Finance/**"
-      - "arna_core/src/Domains/Task/**"
-      - "arna_core/src/Calendar/**"
-      - "arna_core/src/Localization/Calendar/Contracts/**"
-      - "arna_core/src/Migrations/**"
-      - "tests/Feature/Calendar*.php"
-      - "tests/Feature/FirstPartySsoCookieTest.php"
-      - "tests/Feature/ApplicationAccessRouteBoundaryTest.php"
-      - "tests/Feature/D08TaskManagementTest.php"
-      - "tests/Feature/CalendarTaskLinkTest.php"
-      - "app/Providers/AppServiceProvider.php"
-      - "tests/Unit/CalendarPermissionCatalogueTest.php"
-      - "tests/Unit/EthiopianCalendarTest.php"
-      - "bootstrap/providers.php"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
-      - "config/app.php"
-      - "database/seeders/**"
-      - "app/Console/Commands/RotateDemoSeederCredentials.php"
-      - "tests/Feature/RotateDemoSeederCredentialsTest.php"
-      - "tests/Unit/DemoSeederGuardTest.php"
-      - "tests/Concerns/LoanDatabaseMigrations.php"
-      - "tests/Feature/PersonIdentityContractTest.php"
-      - "tests/Feature/WebsiteAuthenticationParityTest.php"
-      - "tests/Feature/PersonApiIntegrationTest.php"
-      - "tests/Feature/PersonIdentityMySqlConcurrencyTest.php"
-      - "tests/Feature/GovernanceInvariantsMySqlConcurrencyTest.php"
-      - "tests/Feature/ArnaBaselineSeederTest.php"
-      - "tests/Feature/CommunicationAnnouncementsTest.php"
-      - "tests/Feature/OrganizationDomainTest.php"
-      - "tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php"
-      - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareHoldingServiceTest.php"
-      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionNominationConcurrencyTest.php"
-      - ".github/workflows/arna-a5-mysql-8.0.32-sharded.yml"
-      - "arna_core/src/Domains/Organization/**"
-      - "app/Http/Controllers/PersonController.php"
-      - "app/Http/Controllers/PublicContentController.php"
-      - "arna_core/src/Domains/PublicContent/**"
-      - "tests/Feature/PublicContentModerationTest.php"
-      - "tests/Feature/CorporateSiteLayoutTest.php"
-      - "app/Http/Controllers/CorporateSiteLayoutController.php"
-      - "routes/console.php"
-      - "routes/api.php"
-      - "app/Http/Controllers/ExecutiveOverviewController.php"
-      - "arna_core/src/Authorization/ExecutiveOverviewAccessPolicy.php"
-      - "arna_core/src/Domains/Finance/Providers/FinanceServiceProvider.php"
-      - "tests/Feature/ExecutiveOverview*.php"
-      - ".github/workflows/executive-overview-a4-api.yml"
-      - "arna_core/src/Domains/People/**"
-      - "arna_core/src/Auth/Models/User.php"
-      - "arna_core/src/Tenancy/Services/TenantMembershipService.php"
-      - "tests/Feature/TenantMembershipLifecycleTest.php"
-      - "tests/Feature/TenantMembershipMySqlConcurrencyTest.php"
-      - "arna_core/src/Domains/Shareholder/Models/Shareholder.php"
-      - "arna_core/src/Domains/Governance/Models/GovernanceMembership.php"
-      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionCommitteeSecurityController.php"
-      - "arna_core/src/Domains/Governance/Services/GovernanceElectionCommitteeSecurityService.php"
-      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCommitteeSecurityTest.php"
-      - "arna_core/src/Domains/Governance/Database/Migrations/2026_11_18_100000_create_governance_elections_foundation.php"
-      - "arna_core/src/Domains/FileManagement/Services/FileService.php"
-      - "arna_core/src/Domains/Governance/Database/Seeders/GovernancePermissionsSeeder.php"
-      - "arna_core/src/Domains/Governance/Database/Seeders/GovernanceRolesSeeder.php"
-      - "arna_core/src/Domains/Governance/Models/GovernanceElection.php"
-      - "arna_core/src/Domains/Governance/Models/GovernanceElectionLifecycleTransition.php"
-      - "arna_core/src/Domains/Governance/Services/GovernanceElectionLifecycleService.php"
-      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionController.php"
-      - "arna_core/src/Domains/Governance/Events/GovernanceElectionLifecycleChanged.php"
-      - "arna_core/src/Domains/Governance/Listeners/AuditGovernanceElectionLifecycleEvent.php"
-      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionLifecycleTest.php"
-      - "arna_core/src/Domains/Governance/Routes/api.php"
-      - "arna_core/src/Domains/Governance/Services/GovernanceElectionShareholderSourceService.php"
-      - "arna_core/src/Domains/Governance/Services/GovernanceElectionSourceSnapshotService.php"
-      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionSourceSnapshotController.php"
-      - "arna_core/src/Domains/Governance/Models/GovernanceElectionSourceSnapshot*.php"
-      - "arna_core/src/Domains/Governance/Database/Migrations/2026_11_27_000001_create_governance_election_source_snapshots.php"
-      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php"
-      - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionShareholderSourceServiceTest.php"
-      - "arna_core/src/Domains/Governance/Database/Seeders/GovernancePermissionsSeeder.php"
-      - "docs/governance/board-election/A3.3-SHAREHOLDER-SOURCE-SNAPSHOT-IMPLEMENTATION.md"
-      - ".github/workflows/arna-election-source-snapshot-mysql.yml"
-      # Any Loan production code, migration, route, policy, service, or test
-      # change must run this financial-integrity gate.
-      - "arna_core/src/Domains/Documents/**"
-      - "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
-      - "tests/Feature/DocumentWorkflowMySqlConcurrencyTest.php"
-      - "docs/documents/**"
-      - "arna_core/src/Domains/Loan/**"
-      - "tests/Feature/LoanRepaymentMySqlConcurrencyTest.php"
-      - "arna_core/src/Notifications/**"
-      - "database/migrations/*create_platform_notifications_table.php"
-      - "app/Http/Controllers/NotificationController.php"
-      - "tests/Feature/CentralNotificationsTest.php"
-      - "app/Http/Controllers/LocalePreferenceController.php"
-      - "tests/Feature/LocalePreferenceTest.php"
   workflow_dispatch:
     inputs:
       target_sha:
-        description: "Exact 40-character commit SHA to test"
+        description: Exact 40-character commit SHA to verify
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      target_sha:
+        description: Exact 40-character commit SHA to verify
         required: true
         type: string
 
@@ -136,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-clean-install-${{ github.event.pull_request.number || github.workflow }}
+  group: arna-clean-install-${{ inputs.target_sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -183,7 +79,7 @@ jobs:
           HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           set -euo pipefail
-          if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" || "${EVENT_NAME}" == "workflow_call" ]]; then
             expected_sha="${INPUT_SHA}"
           elif [[ "${EVENT_NAME}" == "pull_request" ]]; then
             expected_sha="${{ github.event.pull_request.head.sha }}"
