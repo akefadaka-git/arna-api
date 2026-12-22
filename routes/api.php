@@ -1201,6 +1201,7 @@ Route::middleware([
 
         $membershipController = TenantMembershipAdminController::class;
         Route::get('/memberships', [$membershipController, 'index'])->middleware('auth.permission:platform.access.memberships.read')->name('memberships.index');
+        Route::get('/memberships/{user}', [$membershipController, 'show'])->whereNumber('user')->middleware('auth.permission:platform.access.memberships.read')->name('memberships.show');
         Route::post('/memberships/{user}/suspend', [$membershipController, 'suspend'])->whereNumber('user')->middleware('auth.permission:platform.access.memberships.manage')->name('memberships.suspend');
         Route::post('/memberships/{user}/reactivate', [$membershipController, 'reactivate'])->whereNumber('user')->middleware('auth.permission:platform.access.memberships.manage')->name('memberships.reactivate');
         Route::post('/memberships/{user}/revoke', [$membershipController, 'revoke'])->whereNumber('user')->middleware('auth.permission:platform.access.memberships.manage')->name('memberships.revoke');
