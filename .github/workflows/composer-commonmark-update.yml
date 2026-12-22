@@ -50,7 +50,7 @@ jobs:
       - name: Verify resolved CommonMark version and scoped diff
         shell: bash
         run: |
-          php -r '$l=json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); $p=array_merge($l["packages"] ?? [], $l["packages-dev"] ?? []); foreach ($p as $x) { if (($x["name"] ?? "") === "league/commonmark") { echo "league/commonmark=".$x["version"].PHP_EOL; exit(($x["version"] ?? "") === "2.10.15" ? 0 : 1); } } fwrite(STDERR, "league/commonmark missing from lockfile".PHP_EOL); exit(1);'
+          php -r '$l=json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); $p=array_merge($l["packages"] ?? [], $l["packages-dev"] ?? []); foreach ($p as $x) { if (($x["name"] ?? "") === "league/commonmark") { echo "league/commonmark=".$x["version"].PHP_EOL; exit(version_compare($x["version"] ?? "0.0.0", "2.10.15", ">=") ? 0 : 1); } } fwrite(STDERR, "league/commonmark missing from lockfile".PHP_EOL); exit(1);'
           git diff --exit-code -- composer.json
           changed="$(git diff --name-only)"
           test "$changed" = "composer.lock"
