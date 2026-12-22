@@ -43,7 +43,12 @@ final class UniversalDashboardV2RuntimeService
                 'application_id' => $envelope['node']['application_id'],
                 'application_slug' => $envelope['node']['application_slug'],
                 'domain_id' => $envelope['node']['domain_id'],
+                'dashboard_family_id' => $envelope['node']['dashboard_family_id'],
+                'audience_profile_ids' => $envelope['node']['audience_profile_ids'],
+                'entry_permission' => $envelope['node']['entry_permission'],
                 'sort_order' => $envelope['node']['sort_order'],
+                'feature_flag' => $envelope['node']['feature_flag'],
+                'metadata_version' => $envelope['node']['metadata_version'],
                 'projection_id' => $envelope['projection']['projection_id'],
                 'projection_scope' => $envelope['projection']['scope'],
                 'container_only' => !$this->access->nodeAuthorized($user, $envelope),
@@ -94,6 +99,8 @@ final class UniversalDashboardV2RuntimeService
                 $widget = [
                     'widget_id' => $id,
                     'status' => $status,
+                    'observed_at' => $observed?->format(DATE_ATOM),
+                    'generated_at' => $asOf->format(DATE_ATOM),
                     'freshness' => [
                         'max_age_seconds' => $maxAge,
                         'observed_at' => $observed?->format(DATE_ATOM),
@@ -138,6 +145,8 @@ final class UniversalDashboardV2RuntimeService
         return [
             'widget_id' => $id,
             'status' => 'unavailable',
+            'observed_at' => null,
+            'generated_at' => (new DateTimeImmutable())->format(DATE_ATOM),
             'freshness' => ['max_age_seconds' => $maxAge, 'observed_at' => null, 'generated_at' => (new DateTimeImmutable())->format(DATE_ATOM), 'is_stale' => false],
             'lineage' => $lineage,
             'error_code' => $code,
