@@ -76,6 +76,34 @@ final class TenantMembershipAdminController extends Controller
         return $this->ok($query->paginate(50)->toArray());
     }
 
+    public function show(int $user): JsonResponse
+    {
+        $membership = DB::table('tenant_memberships as tm')
+            ->join('users as u', 'u.id', '=', 'tm.user_id')
+            ->where('tm.tenant_id', $this->tenantId())
+            ->where('tm.user_id', $user)
+            ->first([
+                'tm.tenant_id',
+                'tm.user_id',
+                'tm.status',
+                'tm.joined_at',
+                'tm.created_at',
+                'tm.updated_at',
+                'u.email',
+                'u.first_name_am',
+                'u.father_name_am',
+                'u.grandfather_name_am',
+                'u.first_name_en',
+                'u.father_name_en',
+                'u.grandfather_name_en',
+                'u.is_active as account_is_active',
+            ]);
+
+        abort_if($membership === null, 404, 'Tenant membership was not found.');
+
+        return $this->ok((array) $membership);
+    }
+
     public function suspend(Request $request, int $user): JsonResponse
     {
         $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:2000']]);
