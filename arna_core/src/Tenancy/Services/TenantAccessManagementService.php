@@ -438,17 +438,37 @@ final class TenantAccessManagementService
         }
     }
 
-    public function auditTrail(): array
+    public function auditTrail(?int $targetUserId = null): array
     {
-        return SecurityEvent::query()
+        $query = SecurityEvent::query()
             ->where('tenant_id', $this->tenantId())
             ->where(function ($query): void {
                 $query->where('event_type', 'like', 'tenant.access.%')
                     ->orWhere('event_type', 'like', 'tenant.membership.%');
-            })
-            ->orderByDesc('created_at')
-            ->paginate(50)
-            ->toArray();
+            });
+
+        if ($targetUserId !== null) {
+            // Include both actions performed by the selected user and events
+            // whose structured audit payload identifies them as the target.
+            $this->tenantUserForAudit($targetUserId);
+            $query->where(function ($events) use ($targetUserId): void {
+                $events->where('user_id', $targetUserId)
+                    ->orWhere('event_data->target_user_id', $targetUserId)
+                    ->orWhere('event_data->member_user_id', $targetUserId)
+                    ->orWhere(function ($subject) use ($targetUserId): void {
+                        $subject->where('event_data->subject_type', 'user')
+                            ->where('event_data->subject_id', $targetUserId);
+                    });
+            });
+        }
+
+        return $query->orderByDesc('created_at')->paginate(50)->toArray();
+    }
+
+    private function tenantUserForAudit(int $userId): void
+    {
+        abort_unless(DB::table('tenant_memberships')->where('tenant_id', $this->tenantId())
+            ->where('user_id', $userId)->exists(), 404, 'Tenant membership was not found.');
     }
 
     private function like(string $column, string $term, $query): void
