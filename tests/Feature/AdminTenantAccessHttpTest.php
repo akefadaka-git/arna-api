@@ -1003,6 +1003,10 @@ final class AdminTenantAccessHttpTest extends TestCase
 
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
             'role_id' => $tenantAdminRole->id,
+        ])->assertUnprocessable();
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $tenantAdminRole->id,
             'reason' => 'Assign the only tenant administrator role for guard coverage',
         ])->assertCreated();
 
