@@ -89,6 +89,52 @@ final class UniversalDashboardV2AccessPolicyTest extends TestCase
         self::assertFalse($policy->nodeAuthorized($user, $envelope));
     }
 
+    #[Test]
+    public function tenant_projection_cannot_consume_a_platform_scoped_widget(): void
+    {
+        $user = $this->userWithMembership(true);
+        $gate = Mockery::mock(DashboardPermissionGate::class);
+        $gate->shouldReceive('hasFamilyEntryPermission')->once()->andReturnTrue();
+        $gate->shouldNotReceive('hasPlatformWidgetPermission');
+        $gate->shouldNotReceive('hasTenantWidgetPermission');
+
+        $envelope = $this->envelope('tenant', 'tenant');
+        $envelope['manifest']['widgets'] = [$this->widget('platform', 'not-applicable', 'not-applicable')];
+        $policy = new UniversalDashboardV2AccessPolicy($gate, $this->tenantContext(7));
+
+        self::assertSame([], $policy->visibleWidgets($user, $envelope));
+    }
+
+    #[Test]
+    public function tenant_projection_fails_closed_for_unresolved_entity_and_resource_scopes(): void
+    {
+        $user = $this->userWithMembership(true);
+        $gate = Mockery::mock(DashboardPermissionGate::class);
+        $gate->shouldReceive('hasFamilyEntryPermission')->once()->andReturnTrue();
+        $gate->shouldNotReceive('hasTenantWidgetPermission');
+
+        $envelope = $this->envelope('tenant', 'tenant');
+        $envelope['manifest']['widgets'] = [$this->widget('trusted-context', 'authorized-set', 'policy-filtered')];
+        $policy = new UniversalDashboardV2AccessPolicy($gate, $this->tenantContext(7));
+
+        self::assertSame([], $policy->visibleWidgets($user, $envelope));
+    }
+
+    private function widget(string $tenantScope, string $entityScope, string $resourceScope): array
+    {
+        return [
+            'widget_id' => 'test.metric',
+            'provider_key' => 'test.metric',
+            'permission' => 'test.metric.view',
+            'audience_profile_ids' => ['manager'],
+            'classification' => 'internal',
+            'scope' => ['tenant' => $tenantScope, 'entity' => $entityScope, 'resource' => $resourceScope, 'currency' => 'not-applicable'],
+            'freshness' => ['max_age_seconds' => 60],
+            'lineage' => ['source_domain' => 'test', 'source_key' => 'test.metric', 'calculation_version' => 'v1'],
+            'enabled' => true,
+        ];
+    }
+
     private function userWithMembership(bool $member): User
     {
         $relation = Mockery::mock(BelongsToMany::class);
