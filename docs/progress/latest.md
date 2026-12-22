@@ -1,6 +1,6 @@
-# ARNA OS — Daily Repository Progress Report (2026-12-21)
+# ARNA OS — Daily Repository Progress Report (2026-12-22)
 
-**Generated:** 2026-12-21T03:16:20.997481+03:00  
+**Generated:** 2026-12-22T05:31:37.110933+03:00  
 **Repositories:** akefadaka-git/arna-api, akefadaka-git/arna-app  
 **Assessment mode:** read-only repository metadata and workflow evidence; no source-code mutation.
 
@@ -50,15 +50,15 @@
 - Default branch: `main`
 - Open PRs: 54
 - PRs merged in last 30 days: 40
-- Failed/action-required workflow runs in last 14 days: 22
-- Cancelled workflow runs in last 14 days: 22
-- Currently queued/in-progress workflow runs in sampled page: 3
-- Most recent commit in sampled 30 commits: 2026-12-19T23:42:04+00:00
+- Failed/action-required workflow runs in last 14 days: 1
+- Cancelled workflow runs in last 14 days: 4
+- Currently queued/in-progress workflow runs in sampled page: 1
+- Most recent commit in sampled 30 commits: 2026-12-21T01:04:56+00:00
 
 **Open pull requests (sample, up to 12):**
-- [Draft] A3.5 Legal Content published-only public read API
-- ARNA API integration: Platform Directory, Communications and Tenant Access
 - feat(platform): keep all registered applications enabled
+- [Draft] P0 tenant access administration on current main
+- [Draft] A3.5 Legal Content published-only public read API
 - docs(finance): reconcile CoA seeder initialization path
 - test(governance): add Form 03 HTTP persistence acceptance
 - docs(governance): correct 24-form sequential implementation baseline
@@ -84,18 +84,7 @@
 - integration: consolidate Policy v2 authorization foundation
 
 **Failed workflows (sample, up to 12):**
-- Legal Content A3.5 public read verification #31
-- Legal Content A3.5 public read verification #30
-- Legal Content A3.5 public read verification #29
-- Platform directory API exact-SHA verification #10
-- ARNA Communications Hub exact-SHA acceptance #44
-- ARNA targeted regression remediation #30
-- ARNA clean-install MySQL verification #5508
-- ARNA Full PHPUnit Suite #1946
-- ARNA API exact-SHA verification #1842
-- ARNA Form 01 clean-install MySQL exact-SHA revalidation #192
-- ARNA API exact-SHA verification #1841
-- ARNA Full PHPUnit Suite #1945
+- .github/workflows/exact-sha-verification.yml #1933
 
 ### akefadaka-git/arna-app
 
@@ -151,8 +140,8 @@
 
 ## Recommendations and enhancement priorities
 
-- **akefadaka-git/arna-api:** triage 22 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
-- **akefadaka-git/arna-api:** inspect 22 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
+- **akefadaka-git/arna-api:** triage 1 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-api:** inspect 4 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
 - **akefadaka-git/arna-api:** review 54 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
 - **akefadaka-git/arna-app:** triage 17 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
 - **akefadaka-git/arna-app:** inspect 7 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
