@@ -59,6 +59,13 @@ final class UniversalDashboardV2AccessPolicy
         if (($node['lifecycle_state'] ?? null) !== 'active' || ($manifest['lifecycle'] ?? null) !== 'published') {
             return false;
         }
+        $publishedAt = $manifest['published_at'] ?? null;
+        if (!is_string($publishedAt) || $publishedAt === '') return false;
+        try {
+            if (new \\DateTimeImmutable($publishedAt) > new \\DateTimeImmutable()) return false;
+        } catch (\\Throwable) {
+            return false;
+        }
         if (($projection['audience'] ?? null) !== 'authenticated' || ($projection['public_safe'] ?? true) !== false) {
             return false;
         }
