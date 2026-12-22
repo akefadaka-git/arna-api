@@ -1,0 +1,120 @@
+name: ARNA workflow static validation (exact SHA)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: "Exact remediation commit SHA to validate"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-workflow-static-validation-${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  static-validation:
+    name: YAML parse and actionlint (20 remediation workflows)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TARGET_SHA: ${{ inputs.target_sha }}
+      BASE_SHA: 1570cd34b5b2cc8863b298ba51bb515d17bb8228
+    steps:
+      - name: Validate requested SHA format
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::target_sha must be a full 40-character commit SHA"; exit 1; }
+
+      - name: Check out exact target SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Assert exact checkout and collect the 20 remediation files
+        id: files
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA" || { echo "::error::Expected $TARGET_SHA but checked out $actual"; exit 1; }
+          git cat-file -e "$BASE_SHA^{commit}"
+          git diff --name-only "$BASE_SHA" "$TARGET_SHA" -- '.github/workflows/*.yml' '.github/workflows/*.yaml' > /tmp/changed-workflows.txt
+          count="$(wc -l < /tmp/changed-workflows.txt | tr -d ' ')"
+          test "$count" = "20" || { echo "::error::Expected exactly 20 changed workflow files; found $count"; cat /tmp/changed-workflows.txt; exit 1; }
+          while IFS= read -r file; do
+            test -f "$file" || { echo "::error::Missing workflow file: $file"; exit 1; }
+          done < /tmp/changed-workflows.txt
+          mkdir -p artifacts
+          cp /tmp/changed-workflows.txt artifacts/validated-workflow-files.txt
+          echo "Validated target SHA: $actual" | tee artifacts/validation-summary.txt
+          echo "Changed workflow files: $count" | tee -a artifacts/validation-summary.txt
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Parse every changed workflow as YAML
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check PyYAML
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          files = [line.strip() for line in Path("/tmp/changed-workflows.txt").read_text().splitlines() if line.strip()]
+          failures = []
+          for name in files:
+              try:
+                  with Path(name).open(encoding="utf-8") as stream:
+                      document = yaml.load(stream, Loader=yaml.BaseLoader)
+                  if not isinstance(document, dict):
+                      raise ValueError("top-level YAML document must be a mapping")
+                  missing = {"name", "on", "jobs"} - set(document)
+                  if missing:
+                      raise ValueError(f"missing top-level keys: {', '.join(sorted(missing))}")
+                  if not isinstance(document["jobs"], dict) or not document["jobs"]:
+                      raise ValueError("jobs must be a non-empty mapping")
+                  print(f"PASS YAML: {name}")
+              except Exception as exc:
+                  failures.append((name, str(exc)))
+                  print(f"FAIL YAML: {name}: {exc}")
+          Path("artifacts/yaml-parse-results.txt").write_text(
+              f"Files checked: {len(files)}\nFailures: {len(failures)}\n" +
+              "".join(f"FAIL {name}: {reason}\n" for name, reason in failures),
+              encoding="utf-8",
+          )
+          if failures:
+              raise SystemExit(1)
+          PY
+
+      - name: Set up Go for actionlint
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Install and run actionlint
+        shell: bash
+        run: |
+          set -euo pipefail
+          go install github.com/rhysd/actionlint/cmd/actionlint@latest
+          "$(go env GOPATH)/bin/actionlint" -version | tee artifacts/actionlint-version.txt
+          mapfile -t files < /tmp/changed-workflows.txt
+          "$(go env GOPATH)/bin/actionlint" "${files[@]}" 2>&1 | tee artifacts/actionlint-results.txt
+
+      - name: Upload exact-SHA validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-workflow-static-validation-${{ inputs.target_sha }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
