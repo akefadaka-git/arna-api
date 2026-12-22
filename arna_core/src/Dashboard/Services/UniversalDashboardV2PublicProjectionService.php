@@ -27,7 +27,12 @@ final class UniversalDashboardV2PublicProjectionService
                     'application_id' => $envelope['node']['application_id'],
                     'application_slug' => $envelope['node']['application_slug'],
                     'domain_id' => $envelope['node']['domain_id'],
+                    'dashboard_family_id' => $envelope['node']['dashboard_family_id'],
+                    'audience_profile_ids' => $envelope['node']['audience_profile_ids'],
+                    'entry_permission' => null,
                     'sort_order' => $envelope['node']['sort_order'],
+                    'feature_flag' => $envelope['node']['feature_flag'],
+                    'metadata_version' => $envelope['node']['metadata_version'],
                     'projection_id' => $envelope['projection']['projection_id'],
                     'projection_scope' => 'public-published',
                 ];
@@ -48,6 +53,8 @@ final class UniversalDashboardV2PublicProjectionService
             $widgets[] = [
                 'widget_id' => $widget['widget_id'],
                 'status' => 'unavailable',
+                'observed_at' => null,
+                'generated_at' => (new DateTimeImmutable())->format(DATE_ATOM),
                 'freshness' => [
                     'max_age_seconds' => $widget['freshness']['max_age_seconds'],
                     'observed_at' => null,
