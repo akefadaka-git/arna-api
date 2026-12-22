@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      TARGET_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.target_sha || '875a195f53f4fe9e9fbd92a6491e15266bdb4087' }}
+      TARGET_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.target_sha || '0a2c9a5dcacdb16d816420baf7a3b0fcdca4998f' }}
       BASE_SHA: 1570cd34b5b2cc8863b298ba51bb515d17bb8228
     steps:
       - name: Validate requested SHA format
