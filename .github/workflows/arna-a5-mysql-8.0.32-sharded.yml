@@ -18,6 +18,8 @@ on:
       - "composer.lock"
       - "database/migrations/**"
       - "database/seeders/**"
+      - "!tests/Feature/DashboardFamilyRuntimeRouteTest.php"
+      - "!.github/workflows/arna-a5-mysql-8.0.32-sharded.yml"
   workflow_dispatch:
     inputs:
       target_sha:
