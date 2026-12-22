@@ -586,6 +586,18 @@ Route::middleware([
             ->name('composition');
     });
 
+// Public-published v2 projection. This surface is independent of Sanctum
+// and can expose only server-allowlisted public envelopes.
+Route::middleware(['throttle:60,1'])
+    ->prefix('public/dashboard/v2/nodes')
+    ->name('api.public.dashboard.runtime.v2.nodes.')
+    ->group(static function (): void {
+        Route::get('/', [\\App\\Http\\Controllers\\Dashboard\\PublicUniversalDashboardV2Controller::class, 'index'])->name('index');
+        Route::get('/{nodeId}/composition', [\\App\\Http\\Controllers\\Dashboard\\PublicUniversalDashboardV2Controller::class, 'composition'])
+            ->where('nodeId', '[a-z][a-z0-9:-]*')
+            ->name('composition');
+    });
+
 // Authenticated Universal Dashboard v2 runtime. Every node/widget is re-authorized
 // server-side; the hierarchy is not an authorization inheritance mechanism.
 Route::middleware([
