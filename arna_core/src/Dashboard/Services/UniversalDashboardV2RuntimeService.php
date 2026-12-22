@@ -29,7 +29,7 @@ final class UniversalDashboardV2RuntimeService
     {
         $visible = array_values(array_filter(
             $this->access->visibleNodes($user, $this->nodes),
-            fn (array $envelope): bool => $this->hasActiveAncestors($envelope),
+            fn (array $envelope): bool => $this->isActiveAndPublished($envelope) && $this->hasActiveAncestors($envelope),
         ));
         return [
             'contract_version' => '2.0.0',
@@ -125,6 +125,12 @@ final class UniversalDashboardV2RuntimeService
             'status' => $widgets === [] ? 'unavailable' : (count(array_filter($widgets, static fn (array $w): bool => in_array($w['status'], ['available', 'empty', 'not_applicable'], true))) === count($widgets) ? 'complete' : 'partial'),
             'widgets' => $widgets,
         ];
+    }
+
+    private function isActiveAndPublished(array $envelope): bool
+    {
+        return ($envelope['node']['lifecycle_state'] ?? null) === 'active'
+            && ($envelope['manifest']['lifecycle'] ?? null) === 'published';
     }
 
     private function hasActiveAncestors(array $envelope): bool
