@@ -17,11 +17,6 @@ on:
       - "tests/Feature/**Tenant**.php"
       - "tests/Feature/C09/**"
       - "tests/Unit/TenantResolverTest.php"
-      - "!routes/api.php"
-      - "!tests/Feature/DashboardFamilyRuntimeRouteTest.php"
-      - "!tests/Unit/Dashboard/**"
-      - "!tests/Integration/MySql/DashboardWidgetProviderExecutorMySqlTest.php"
-
   workflow_dispatch:
     inputs:
       target_sha:
