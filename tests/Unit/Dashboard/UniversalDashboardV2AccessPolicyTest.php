@@ -120,6 +120,48 @@ final class UniversalDashboardV2AccessPolicyTest extends TestCase
         self::assertSame([], $policy->visibleWidgets($user, $envelope));
     }
 
+    #[Test]
+    public function application_node_cannot_escalate_to_platform_projection_scope(): void
+    {
+        $user = Mockery::mock(User::class);
+        $gate = Mockery::mock(DashboardPermissionGate::class);
+        $gate->shouldNotReceive('hasPlatformWidgetPermission');
+        $gate->shouldNotReceive('hasFamilyEntryPermission');
+
+        $envelope = $this->envelope('platform', 'platform');
+        $envelope['node']['node_type'] = 'application';
+        $policy = new UniversalDashboardV2AccessPolicy($gate, new TenantContextService());
+
+        self::assertFalse($policy->nodeAuthorized($user, $envelope));
+    }
+
+    #[Test]
+    public function platform_node_cannot_downgrade_to_tenant_projection_scope(): void
+    {
+        $user = Mockery::mock(User::class);
+        $gate = Mockery::mock(DashboardPermissionGate::class);
+        $gate->shouldNotReceive('hasPlatformWidgetPermission');
+        $gate->shouldNotReceive('hasFamilyEntryPermission');
+
+        $envelope = $this->envelope('tenant', 'tenant');
+        $envelope['node']['node_type'] = 'platform';
+        $policy = new UniversalDashboardV2AccessPolicy($gate, new TenantContextService());
+
+        self::assertFalse($policy->nodeAuthorized($user, $envelope));
+    }
+
+    #[Test]
+    public function tenant_projection_never_falls_back_to_platform_permission(): void
+    {
+        $user = $this->userWithMembership(true);
+        $gate = Mockery::mock(DashboardPermissionGate::class);
+        $gate->shouldReceive('hasFamilyEntryPermission')->once()->andReturn(false);
+        $gate->shouldNotReceive('hasPlatformWidgetPermission');
+
+        $policy = new UniversalDashboardV2AccessPolicy($gate, $this->tenantContext(7));
+        self::assertFalse($policy->nodeAuthorized($user, $this->envelope('tenant', 'tenant')));
+    }
+
     private function widget(string $tenantScope, string $entityScope, string $resourceScope): array
     {
         return [
