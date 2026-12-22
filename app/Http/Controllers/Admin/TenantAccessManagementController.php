@@ -183,7 +183,7 @@ final class TenantAccessManagementController extends Controller
     {
         $data = $request->validate([
             'role_id' => ['required', 'integer', 'min:1'],
-            'reason' => ['nullable', 'string', 'max:2000'],
+            'reason' => ['required', 'string', 'min:3', 'max:2000'],
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
         ]);
@@ -196,7 +196,7 @@ final class TenantAccessManagementController extends Controller
         $data = $request->validate([
             'permission_id' => ['required', 'integer', 'min:1'],
             'scope_type' => ['nullable', 'string', 'in:tenant'],
-            'reason' => ['nullable', 'string', 'max:2000'],
+            'reason' => ['required', 'string', 'min:3', 'max:2000'],
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
         ]);
