@@ -989,6 +989,56 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
     #[Test]
+    public function tenant_membership_detail_is_scoped_and_access_audit_can_be_filtered_by_target_member(): void
+    {
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/memberships/'.$this->member->id)
+            ->assertOk()
+            ->assertJsonPath('data.tenant_id', $this->tenantA->id)
+            ->assertJsonPath('data.user_id', $this->member->id)
+            ->assertJsonPath('data.status', 'active')
+            ->assertJsonPath('data.email', $this->member->email);
+
+        $foreign = User::factory()->create(['is_active' => true]);
+        DB::table('tenant_memberships')->insert([
+            'tenant_id' => $this->tenantB->id,
+            'user_id' => $foreign->id,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/memberships/'.$foreign->id)
+            ->assertNotFound();
+
+        $role = Role::query()->create([
+            'name_en' => 'Audited Member Role',
+            'slug' => 'audited-member-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Grant member role for target-filter audit coverage',
+        ])->assertCreated();
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->admin->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Grant actor role for target-filter audit exclusion',
+        ])->assertCreated();
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/audit?user_id='.$this->member->id)
+            ->assertOk()
+            ->assertJsonFragment(['event_type' => 'tenant.access.user.role_assigned'])
+            ->assertJsonFragment(['target_user_id' => $this->member->id])
+            ->assertJsonMissing(['target_user_id' => $this->admin->id]);
+    }
+
+    #[Test]
     public function tenant_admin_cannot_suspend_or_revoke_the_last_active_tenant_admin(): void
     {
         $tenantAdmin = Role::query()->create([
