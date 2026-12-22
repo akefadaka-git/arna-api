@@ -28,7 +28,7 @@ final class UniversalDashboardV2AccessPolicyTest extends TestCase
         $user = Mockery::mock(User::class);
         $gate = Mockery::mock(DashboardPermissionGate::class);
         $gate->shouldReceive('hasPlatformWidgetPermission')->once()
-            ->with('platform.dashboard.view', ['platform_admin'], $user)->andReturnTrue();
+            ->with('platform.dashboard.view', ['platform_admin'], $user)->andReturn(true);
         $gate->shouldNotReceive('hasFamilyEntryPermission');
         $gate->shouldNotReceive('hasTenantWidgetPermission');
 
@@ -42,7 +42,7 @@ final class UniversalDashboardV2AccessPolicyTest extends TestCase
         $user = $this->userWithMembership(true);
         $gate = Mockery::mock(DashboardPermissionGate::class);
         $gate->shouldReceive('hasFamilyEntryPermission')->once()
-            ->with('workspace.dashboard.view', ['manager'], $user, 7)->andReturnTrue();
+            ->with('workspace.dashboard.view', ['manager'], $user, 7)->andReturn(true);
         $gate->shouldNotReceive('hasPlatformWidgetPermission');
 
         $context = $this->tenantContext(7);
@@ -94,7 +94,7 @@ final class UniversalDashboardV2AccessPolicyTest extends TestCase
     {
         $user = $this->userWithMembership(true);
         $gate = Mockery::mock(DashboardPermissionGate::class);
-        $gate->shouldReceive('hasFamilyEntryPermission')->once()->andReturnTrue();
+        $gate->shouldReceive('hasFamilyEntryPermission')->once()->andReturn(true);
         $gate->shouldNotReceive('hasPlatformWidgetPermission');
         $gate->shouldNotReceive('hasTenantWidgetPermission');
 
@@ -110,7 +110,7 @@ final class UniversalDashboardV2AccessPolicyTest extends TestCase
     {
         $user = $this->userWithMembership(true);
         $gate = Mockery::mock(DashboardPermissionGate::class);
-        $gate->shouldReceive('hasFamilyEntryPermission')->once()->andReturnTrue();
+        $gate->shouldReceive('hasFamilyEntryPermission')->once()->andReturn(true);
         $gate->shouldNotReceive('hasTenantWidgetPermission');
 
         $envelope = $this->envelope('tenant', 'tenant');
