@@ -16,7 +16,7 @@ final class PublicUniversalDashboardV2Controller extends Controller
     {
         $data = $this->publicProjection->discover();
         return response()->json(['success' => true, 'data' => $data])
-            ->header('Cache-Control', 'public, max-age=60');
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function composition(string $nodeId): JsonResponse
