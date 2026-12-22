@@ -47,6 +47,8 @@ on:
       - "composer.lock"
       - "phpunit.xml"
 
+      - "!arna_core/src/Authorization/Services/AuthorizationService.php"
+      - "!.github/workflows/arna-membership-authorization-reconcile.yml"
 permissions:
   contents: read
 
