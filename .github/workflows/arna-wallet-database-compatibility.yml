@@ -75,7 +75,7 @@ jobs:
             --env MYSQL_ROOT_PASSWORD="$DB_PASSWORD" \
             --env MYSQL_DATABASE="$DB_DATABASE" \
             "$DATABASE_IMAGE"
-          for attempt in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if [ "$DATABASE_KIND" = "mariadb" ]; then
               if docker exec "$container_name" healthcheck.sh --connect --innodb_initialized; then
                 echo "$DATABASE_KIND is ready"
