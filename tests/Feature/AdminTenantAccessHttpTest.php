@@ -854,6 +854,7 @@ final class AdminTenantAccessHttpTest extends TestCase
         self::assertFalse($hasPermission($rolePermission->slug));
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
             'role_id' => $role->id,
+            'reason' => 'Grant direct role for authorization cache invalidation test',
         ])->assertCreated();
         self::assertTrue($hasPermission($rolePermission->slug));
         self::assertTrue($hasRole($role->slug));
@@ -865,6 +866,7 @@ final class AdminTenantAccessHttpTest extends TestCase
         self::assertFalse($hasPermission($directPermission->slug));
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
             'permission_id' => $directPermission->id,
+            'reason' => 'Grant direct permission for authorization cache invalidation test',
         ])->assertCreated();
         self::assertTrue($hasPermission($directPermission->slug));
 
@@ -984,6 +986,34 @@ final class AdminTenantAccessHttpTest extends TestCase
         $this->assertDatabaseHas('tenant_memberships', [
             'tenant_id' => $this->tenantB->id,
             'user_id' => $foreign->id,
+            'status' => 'active',
+        ]);
+    }
+
+    #[Test]
+    public function direct_role_revocation_cannot_remove_the_last_active_tenant_administrator(): void
+    {
+        $tenantAdminRole = Role::query()->create([
+            'name_en' => 'Tenant Administrator',
+            'slug' => 'tenant_admin',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $tenantAdminRole->id,
+            'reason' => 'Assign the only tenant administrator role for guard coverage',
+        ])->assertCreated();
+
+        $this->withHeaders($this->tenantHeaders())->deleteJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles/'.$tenantAdminRole->id, [
+            'reason' => 'Attempt to revoke the last active tenant administrator role',
+        ])->assertConflict();
+
+        $this->assertDatabaseHas('tenant_user_role_assignments', [
+            'tenant_id' => $this->tenantA->id,
+            'user_id' => $this->member->id,
+            'role_id' => $tenantAdminRole->id,
             'status' => 'active',
         ]);
     }
@@ -1144,6 +1174,7 @@ final class AdminTenantAccessHttpTest extends TestCase
         self::assertFalse($hasPermission());
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
             'role_id' => $role->id,
+            'reason' => 'Grant direct role for cache clearing verification',
         ])->assertCreated();
 
         self::assertTrue($hasPermission());
