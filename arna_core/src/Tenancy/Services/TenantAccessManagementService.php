@@ -327,14 +327,16 @@ final class TenantAccessManagementService
                         ->where('tm.user_id', '<>', $userId)
                         ->pluck('tm.user_id');
 
+                    $hasOtherActiveAdmin = false;
                     foreach ($otherAdminIds as $otherAdminId) {
                         $otherAdmin = User::query()->find((int) $otherAdminId);
                         if ($otherAdmin !== null && $this->authorization->hasRole('tenant_admin', $otherAdmin, $this->tenantId())) {
-                            continue 2;
+                            $hasOtherActiveAdmin = true;
+                            break;
                         }
                     }
 
-                    abort(409, 'The last active tenant administrator role cannot be revoked.');
+                    abort_unless($hasOtherActiveAdmin, 409, 'The last active tenant administrator role cannot be revoked.');
                 }
             }
 
