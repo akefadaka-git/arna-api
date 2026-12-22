@@ -20,7 +20,8 @@ final class UniversalDashboardV2PublicProjectionService
                 $visible[] = [
                     'node_id' => $envelope['node']['node_id'],
                     'node_type' => $envelope['node']['node_type'],
-                    // Public projection is a separate root; do not expose private platform ancestry.\n                    'parent_node_id' => null,
+                    // Public projection is a separate root; do not expose private platform ancestry.
+                    'parent_node_id' => null,
                     'label_key' => $envelope['node']['label_key'],
                     'lifecycle_state' => 'active',
                     'application_id' => $envelope['node']['application_id'],
