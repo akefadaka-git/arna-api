@@ -27,7 +27,7 @@ final class UniversalDashboardV2RuntimeService
 
     public function discover(User $user): array
     {
-        $visible = $this->access->visibleNodes($user, $this->nodes);
+        $visible = array_values(array_filter(\n            $this->access->visibleNodes($user, $this->nodes),\n            fn (array $envelope): bool => $this->hasActiveAncestors($envelope),\n        ));
         return [
             'contract_version' => '2.0.0',
             'generated_at' => (new DateTimeImmutable())->format(DATE_ATOM),
@@ -51,7 +51,7 @@ final class UniversalDashboardV2RuntimeService
     public function compose(User $user, string $nodeId): array
     {
         $envelope = $this->nodes->find($nodeId);
-        if ($envelope === null || !$this->access->nodeAuthorized($user, $envelope)) {
+        if ($envelope === null || !$this->hasActiveAncestors($envelope) || !$this->access->nodeAuthorized($user, $envelope)) {
             throw new NotFoundHttpException();
         }
 
@@ -115,6 +115,19 @@ final class UniversalDashboardV2RuntimeService
             'status' => $widgets === [] ? 'unavailable' : (count(array_filter($widgets, static fn (array $w): bool => in_array($w['status'], ['available', 'empty', 'not_applicable'], true))) === count($widgets) ? 'complete' : 'partial'),
             'widgets' => $widgets,
         ];
+    }
+
+    private function hasActiveAncestors(array $envelope): bool
+    {
+        $parentId = $envelope['node']['parent_node_id'] ?? null;
+        while ($parentId !== null) {
+            $parent = $this->nodes->find($parentId);
+            if ($parent === null ||
+                ($parent['node']['lifecycle_state'] ?? null) !== 'active' ||
+                ($parent['manifest']['lifecycle'] ?? null) !== 'published') return false;
+            $parentId = $parent['node']['parent_node_id'] ?? null;
+        }
+        return true;
     }
 
     private function errorWidget(string $id, int $maxAge, array $lineage, string $code): array
