@@ -18,8 +18,6 @@ on:
       - "composer.lock"
       - "database/migrations/**"
       - "database/seeders/**"
-      - "!tests/Feature/DashboardFamilyRuntimeRouteTest.php"
-
   workflow_dispatch:
     inputs:
       target_sha:
