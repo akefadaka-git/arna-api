@@ -189,6 +189,18 @@ final class CoreServiceProvider extends ServiceProvider
             new UniversalDashboardV2NodeRegistry((array) config('dashboard.v2_nodes', []), $app->make(UniversalDashboardV2ContractValidator::class))
         );
 
+        $this->app->singleton(\\MaaleArna\\Arna\\Core\\Dashboard\\Security\\UniversalDashboardV2AccessPolicy::class);
+        $this->app->singleton(\\MaaleArna\\Arna\\Core\\Dashboard\\Services\\UniversalDashboardV2RuntimeService::class, static fn ($app) =>
+            new \\MaaleArna\\Arna\\Core\\Dashboard\\Services\\UniversalDashboardV2RuntimeService(
+                $app->make(UniversalDashboardV2NodeRegistry::class),
+                $app->make(\\MaaleArna\\Arna\\Core\\Dashboard\\Security\\UniversalDashboardV2AccessPolicy::class),
+                $app->make(DashboardWidgetProviderRegistry::class),
+                $app->make(DashboardWidgetProviderExecutor::class),
+                (int) config('dashboard.provider_budgets.per_provider_ms', 1200),
+                (int) config('dashboard.provider_budgets.family_total_ms', 2000),
+            )
+        );
+
         // --- Security --------------------------------------------------------
 
         $this->app->singleton(
