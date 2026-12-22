@@ -12,6 +12,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
+use MaaleArna\Arna\Core\Security\Models\SecurityEvent;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -812,8 +813,10 @@ final class AdminTenantAccessHttpTest extends TestCase
     #[Test]
     public function access_mutation_rolls_back_when_security_event_persistence_fails(): void
     {
-        $this->mock(\MaaleArna\Arna\Core\Security\Services\SecurityEventService::class, function ($mock): void {
-            $mock->shouldReceive('log')->once()->andReturn(null);
+        SecurityEvent::creating(static function (SecurityEvent $event): void {
+            if ($event->event_type === 'tenant.access.group.created') {
+                throw new \RuntimeException('Simulated security event persistence failure.');
+            }
         });
 
         $response = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
