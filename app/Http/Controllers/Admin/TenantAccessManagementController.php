@@ -29,14 +29,14 @@ final class TenantAccessManagementController extends Controller
 
     public function revokeUserRole(Request $request, int $user, int $role): JsonResponse
     {
-        $data = $request->validate(['reason' => ['nullable', 'string', 'max:2000']]);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:2000']]);
         $this->service->revokeUserRole($user, $role, (int) $request->user()->id, $data['reason'] ?? null);
         return $this->ok(['revoked' => true]);
     }
 
     public function revokeUserPermission(Request $request, int $user, int $permission): JsonResponse
     {
-        $data = $request->validate(['reason' => ['nullable', 'string', 'max:2000']]);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:2000']]);
         $this->service->revokePermission('user', $user, $permission, (int) $request->user()->id, $data['reason'] ?? null);
         return $this->ok(['revoked' => true]);
     }
