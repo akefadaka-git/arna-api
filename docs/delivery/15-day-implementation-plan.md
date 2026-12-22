@@ -20,6 +20,7 @@
 8. **Daily control:** start each day by checking the prior day's exit criteria; end with a dated report, exact SHAs, workflow links/states, blockers, percentage and next action.
 9. **Hourly control:** inspect existing in-flight workflows and PR state first. Avoid launching duplicate tests. Publish a concise hourly status in the active project chat and update the rolling repository report only when there is a material state change.
 10. **Schedule integrity:** if a critical dependency or gate cannot pass, report the evidence and impact immediately; re-sequence work or revise the delivery date instead of lowering acceptance standards.
+11. **Dispositioned workflow records:** exclude owner-dispositioned stale/orphaned queue records from routine active-run inventories and readiness reports; never rerun, duplicate or replace them. Preserve their diagnostic details only in the dedicated escalation evidence record. This exclusion does not waive current-candidate exact-SHA gates.
 
 ## 2. Day-by-day execution plan
 
