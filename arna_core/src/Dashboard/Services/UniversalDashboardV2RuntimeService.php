@@ -27,7 +27,10 @@ final class UniversalDashboardV2RuntimeService
 
     public function discover(User $user): array
     {
-        $visible = array_values(array_filter(\n            $this->access->visibleNodes($user, $this->nodes),\n            fn (array $envelope): bool => $this->hasActiveAncestors($envelope),\n        ));
+        $visible = array_values(array_filter(
+            $this->access->visibleNodes($user, $this->nodes),
+            fn (array $envelope): bool => $this->hasActiveAncestors($envelope),
+        ));
         return [
             'contract_version' => '2.0.0',
             'generated_at' => (new DateTimeImmutable())->format(DATE_ATOM),
