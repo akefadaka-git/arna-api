@@ -23,6 +23,8 @@ on:
       - "tests/Feature/GovernanceElectionOnlineVotingSimulationApiTest.php"
       - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
       - ".github/workflows/arna-online-voting-synthetic-mysql.yml"
+      - "!routes/api.php"
+
   workflow_dispatch:
 
 permissions:

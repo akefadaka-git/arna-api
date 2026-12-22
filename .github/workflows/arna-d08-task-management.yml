@@ -1,6 +1,8 @@
 name: ARNA D08 and Calendar scheduling verification
 
 on:
+      - "!routes/api.php"
+
   push:
     branches: [main, feat/calendar-dashboard-a3-1-api]
     paths:

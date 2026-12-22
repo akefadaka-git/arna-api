@@ -1,0 +1,371 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ARNA Dashboard Runtime API",
+    "version": "1.0.0",
+    "description": "Authenticated, read-only dashboard family discovery and composition. Contract version 1.0.0."
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "ARNA API base path"
+    }
+  ],
+  "security": [
+    {
+      "sanctumBearer": []
+    }
+  ],
+  "paths": {
+    "/dashboard/v1/families": {
+      "get": {
+        "operationId": "discoverDashboardFamilies",
+        "summary": "Discover dashboard families visible to the authenticated principal",
+        "description": "Returns only families for which the principal currently has an authorized audience and at least one visible widget. The list is sorted by family_id. An empty list is a successful response. Tenant and platform scope are resolved from trusted server context; clients cannot select a tenant, legal entity, currency, audience, permission, or provider.",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/FamilyDiscoverySuccess"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/dashboard/v1/families/{familyId}/composition": {
+      "get": {
+        "operationId": "getDashboardFamilyComposition",
+        "summary": "Compose one authorized dashboard family",
+        "description": "Re-evaluates family audience, tenant membership, and every widget permission on each request. Widgets without current authorization are omitted. If the family is unknown or no widgets remain visible, the API returns the same 404 response. Provider selection and scope are server-controlled.",
+        "parameters": [
+          {
+            "name": "familyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^db[0-9]{2}\\.[a-z][a-z0-9-]*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/FamilyCompositionSuccess"
+          },
+          "400": {
+            "$ref": "#/components/responses/TenantRequired"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/TenantAccessDenied"
+          },
+          "404": {
+            "$ref": "#/components/responses/FamilyNotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sanctumBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Sanctum token",
+        "description": "Use the existing ARNA Sanctum-authenticated session/token. Stateful SPA requests remain subject to the existing Sanctum cookie and CSRF rules."
+      }
+    },
+    "headers": {
+      "CacheControl": {
+        "schema": {
+          "type": "string",
+          "const": "private, no-store"
+        },
+        "description": "Sensitive dashboard responses must not be stored by browsers, proxies, or shared caches."
+      },
+      "Pragma": {
+        "schema": {
+          "type": "string",
+          "const": "no-cache"
+        }
+      },
+      "Vary": {
+        "schema": {
+          "type": "string",
+          "const": "Authorization, Cookie"
+        },
+        "description": "Prevent cache variation across authenticated principals or session contexts."
+      }
+    },
+    "schemas": {
+      "SuccessEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "success",
+          "data"
+        ],
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "data": {
+            "type": "object"
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "success",
+          "error"
+        ],
+        "properties": {
+          "success": {
+            "const": false
+          },
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message",
+              "request_id",
+              "timestamp"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "request_id": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "FamilyDiscoveryData": {
+        "$ref": "./dashboard-family-discovery-v1.schema.json"
+      },
+      "FamilyCompositionData": {
+        "$ref": "./dashboard-family-composition-v1.schema.json"
+      }
+    },
+    "responses": {
+      "FamilyDiscoverySuccess": {
+        "description": "Visible family list; may be empty.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/CacheControl"
+          },
+          "Pragma": {
+            "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FamilyDiscoveryData"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "FamilyCompositionSuccess": {
+        "description": "Composed family with authorized widgets only.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/CacheControl"
+          },
+          "Pragma": {
+            "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/FamilyCompositionData"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "TenantRequired": {
+        "description": "The selected family requires a trusted tenant context.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/CacheControl"
+          },
+          "Pragma": {
+            "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Unauthenticated": {
+        "description": "Authentication is required.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/CacheControl"
+          },
+          "Pragma": {
+            "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "TenantAccessDenied": {
+        "description": "The authenticated principal is not a member of the resolved tenant.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/CacheControl"
+          },
+          "Pragma": {
+            "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "FamilyNotFound": {
+        "description": "Family does not exist, is outside the principal's audience, or has no currently visible widgets.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/CacheControl"
+          },
+          "Pragma": {
+            "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Request rate limit exceeded.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/CacheControl"
+          },
+          "Pragma": {
+            "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Sanitized internal error; no provider exception, SQL, or stack details are returned.",
+        "headers": {
+          "Cache-Control": {
+            "$ref": "#/components/headers/CacheControl"
+          },
+          "Pragma": {
+            "$ref": "#/components/headers/Pragma"
+          },
+          "Vary": {
+            "$ref": "#/components/headers/Vary"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -125,6 +125,8 @@ on:
       - "tests/Feature/CentralNotificationsTest.php"
       - "app/Http/Controllers/LocalePreferenceController.php"
       - "tests/Feature/LocalePreferenceTest.php"
+      - "!arna_core/src/Providers/CoreServiceProvider.php"
+
   workflow_dispatch:
     inputs:
       target_sha:

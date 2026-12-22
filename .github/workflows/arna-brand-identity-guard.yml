@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   verify:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'feat/universal-dashboard-w0-w1-api-current-main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

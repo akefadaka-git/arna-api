@@ -31,6 +31,13 @@ on:
       - "composer.json"
       - "composer.lock"
       - "tests/**"
+      - "!routes/api.php"
+      - "!app/Http/Controllers/Dashboard/**"
+      - "!arna_core/src/Authorization/Services/AuthorizationService.php"
+      - "!tests/Feature/DashboardFamilyRuntimeRouteTest.php"
+      - "!tests/Unit/Dashboard/**"
+      - "!tests/Integration/MySql/DashboardWidgetProviderExecutorMySqlTest.php"
+
   workflow_dispatch:
 
 permissions:

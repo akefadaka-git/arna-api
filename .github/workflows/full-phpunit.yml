@@ -64,7 +64,7 @@ jobs:
         id: resolve
         shell: bash
         env:
-          DISPATCH_TARGET_SHA: ${{ github.event.inputs.target_sha || github.event.workflow_run.head_sha || '' }}
+          DISPATCH_TARGET_SHA: ${{ github.event.inputs.target_sha || github.event.workflow_run.head_sha || github.event.pull_request.head.sha || '' }}
         run: |
           set -euo pipefail
           target_sha="${DISPATCH_TARGET_SHA}"
@@ -174,6 +174,13 @@ jobs:
             "arna_core/src/Exceptions/TenantException.php"
             "arna_core/src/Tenancy/Services/TenantContextService.php"
             "arna_core/src/Tenancy/Middleware/TenantContextMiddleware.php"
+            "arna_core/src/Dashboard/Contracts/UniversalDashboardV2ContractValidator.php"
+            "arna_core/src/Dashboard/Registry/UniversalDashboardV2NodeRegistry.php"
+            "arna_core/src/Dashboard/Contracts/DashboardFamilyManifestValidator.php"
+            "arna_core/src/Dashboard/Services/DashboardFamilyCompositionService.php"
+            "app/Http/Controllers/Dashboard/DashboardFamilyController.php"
+            "routes/api.php"
+            "tests/Unit/Dashboard/UniversalDashboardV2NodeRegistryTest.php"
             "tests/Unit/TenantContextServiceTest.php"
           )
           for php_file in "${php_files[@]}"; do
@@ -216,5 +223,128 @@ jobs:
             storage/logs/phpunit-junit.xml
             storage/logs/phpunit-console.log
             .phpunit.cache/
+          if-no-files-found: warn
+          retention-days: 14
+
+  dashboard-mysql-acceptance:
+    name: Dashboard provider executor — MySQL 8.0.32
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'feat/universal-dashboard-w0-w1-api-current-main'
+    needs: full-phpunit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_dashboard_v2_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_dashboard_v2_ci
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      TARGET_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Check out and assert exact paired API SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Record exact SHA and MySQL environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          {
+            echo "requested_sha=$TARGET_SHA"
+            echo "checked_out_sha=$actual"
+            echo "tree_sha=$(git rev-parse HEAD^{tree})"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "mysql_version=$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot -Nse 'SELECT VERSION()')"
+          } | tee "$RUNNER_TEMP/dashboard-mysql-metadata.txt"
+          cat "$RUNNER_TEMP/dashboard-mysql-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress --no-scripts
+          php artisan package:discover --ansi
+
+      - name: Prepare PHPUnit configuration pinned to the isolated MySQL database
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          source = Path("phpunit.xml").read_text()
+          source, n1 = re.subn(
+              r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1mysql\2', source, count=1
+          )
+          source, n2 = re.subn(
+              r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2),
+              source, count=1
+          )
+          if (n1, n2) != (1, 1):
+              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
+          Path(".phpunit.mysql.dashboard.xml").write_text(source)
+          PY
+          grep -F "value=\"$DB_DATABASE\"" .phpunit.mysql.dashboard.xml
+
+      - name: Migrate fresh isolated dashboard schema
+        shell: bash
+        run: php artisan migrate:fresh --force
+
+      - name: Run DashboardWidgetProviderExecutor MySQL acceptance
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p storage/logs
+          vendor/bin/phpunit --configuration=".phpunit.mysql.dashboard.xml" --colors=never \
+            --log-junit=storage/logs/dashboard-mysql-junit.xml \
+            tests/Integration/MySql/DashboardWidgetProviderExecutorMySqlTest.php 2>&1 | tee storage/logs/dashboard-mysql-console.log
+
+      - name: Upload exact-SHA dashboard MySQL evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-dashboard-mysql-${{ env.TARGET_SHA }}-${{ github.run_id }}
+          path: |
+            storage/logs/dashboard-mysql-junit.xml
+            storage/logs/dashboard-mysql-console.log
+            ${{ runner.temp }}/dashboard-mysql-metadata.txt
           if-no-files-found: warn
           retention-days: 14

@@ -1,0 +1,688 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.maalearna.com.et/schemas/dashboard/universal-dashboard-v2.schema.json",
+  "title": "ARNA Universal Dashboard Node and Manifest Contract",
+  "description": "Version 2 contract for the role-aware Global to Executive to Platform to Application to Domain dashboard graph. Registry metadata is not an authorization grant.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "node",
+    "manifest",
+    "projection"
+  ],
+  "properties": {
+    "contract_version": {
+      "const": "2.0.0"
+    },
+    "node": {
+      "$ref": "#/$defs/node"
+    },
+    "manifest": {
+      "$ref": "#/$defs/manifest"
+    },
+    "projection": {
+      "$ref": "#/$defs/projection"
+    }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node_id",
+        "node_type",
+        "parent_node_id",
+        "label_key",
+        "application_id",
+        "application_slug",
+        "domain_id",
+        "dashboard_family_id",
+        "audience_profile_ids",
+        "entry_permission",
+        "lifecycle_state",
+        "sort_order",
+        "feature_flag",
+        "metadata_version"
+      ],
+      "properties": {
+        "node_id": {
+          "type": "string",
+          "pattern": "^(global:main|executive:main|platform:main|app:[a-z0-9-]+|domain:D[0-9]{2}|audience:[A-Za-z0-9._:-]+|dashboard:DB[0-9]{2}\\.[a-z0-9-]+|department:[A-Za-z0-9._:-]+|functional:[A-Za-z0-9._:/-]+)$"
+        },
+        "node_type": {
+          "enum": [
+            "global",
+            "executive",
+            "platform",
+            "application",
+            "domain",
+            "department",
+            "functional",
+            "audience_view"
+          ]
+        },
+        "parent_node_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "application_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "application_slug": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "domain_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^D[0-9]{2}$"
+        },
+        "dashboard_family_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^DB[0-9]{2}$"
+        },
+        "audience_profile_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "entry_permission": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lifecycle_state": {
+          "enum": [
+            "draft",
+            "active",
+            "suspended",
+            "retired"
+          ]
+        },
+        "sort_order": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "feature_flag": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "metadata_version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "node_type": {
+                "const": "global"
+              }
+            },
+            "required": [
+              "node_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "node_id": {
+                "const": "global:main"
+              },
+              "parent_node_id": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "node_type": {
+                "const": "executive"
+              }
+            },
+            "required": [
+              "node_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "node_id": {
+                "const": "executive:main"
+              },
+              "parent_node_id": {
+                "const": "global:main"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "node_type": {
+                "const": "platform"
+              }
+            },
+            "required": [
+              "node_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "node_id": {
+                "const": "platform:main"
+              },
+              "parent_node_id": {
+                "const": "executive:main"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "node_type": {
+                "const": "application"
+              }
+            },
+            "required": [
+              "node_type",
+              "application_slug"
+            ]
+          },
+          "then": {
+            "properties": {
+              "parent_node_id": {
+                "const": "platform:main"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "node_type": {
+                "const": "audience_view"
+              }
+            },
+            "required": [
+              "node_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "node_id": {
+                "pattern": "^audience:[A-Za-z0-9._:-]+$"
+              },
+              "parent_node_id": {
+                "const": "executive:main"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "projection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "projection_id",
+        "classification",
+        "public_safe",
+        "audience",
+        "scope"
+      ],
+      "properties": {
+        "projection_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "classification": {
+          "enum": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ]
+        },
+        "public_safe": {
+          "type": "boolean"
+        },
+        "audience": {
+          "enum": [
+            "authenticated",
+            "public"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "global-authorized",
+            "platform",
+            "tenant",
+            "legal-entity",
+            "own-record",
+            "public-published"
+          ]
+        },
+        "public_allowlist_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "audience": {
+                "const": "public"
+              }
+            },
+            "required": [
+              "audience"
+            ]
+          },
+          "then": {
+            "properties": {
+              "classification": {
+                "const": "public"
+              },
+              "public_safe": {
+                "const": true
+              },
+              "scope": {
+                "const": "public-published"
+              },
+              "public_allowlist_id": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "audience": {
+                "const": "authenticated"
+              }
+            },
+            "required": [
+              "audience"
+            ]
+          },
+          "then": {
+            "properties": {
+              "public_safe": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifest_id",
+        "manifest_version",
+        "compatibility",
+        "widgets",
+        "layout",
+        "cache_policy",
+        "lifecycle",
+        "published_at",
+        "rollback_manifest_version"
+      ],
+      "properties": {
+        "manifest_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manifest_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "compatibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "minimum_client_contract",
+            "maximum_client_contract",
+            "legacy_v1_adapter"
+          ],
+          "properties": {
+            "minimum_client_contract": {
+              "type": "string"
+            },
+            "maximum_client_contract": {
+              "type": "string"
+            },
+            "legacy_v1_adapter": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        },
+        "widgets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/widget"
+          },
+          "uniqueItems": true
+        },
+        "layout": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "breakpoints"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "responsive-grid",
+                "single-column",
+                "table"
+              ]
+            },
+            "breakpoints": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "role_templates_allowed": {
+              "type": "boolean"
+            },
+            "user_layouts_allowed": {
+              "type": "boolean"
+            }
+          }
+        },
+        "cache_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "visibility",
+            "max_age_seconds",
+            "vary_by"
+          ],
+          "properties": {
+            "visibility": {
+              "enum": [
+                "private-no-store",
+                "private-scoped",
+                "public-cacheable"
+              ]
+            },
+            "max_age_seconds": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "vary_by": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "principal",
+                  "tenant",
+                  "entity",
+                  "audience",
+                  "application",
+                  "widget",
+                  "period",
+                  "schema-version"
+                ]
+              },
+              "uniqueItems": true
+            }
+          }
+        },
+        "lifecycle": {
+          "enum": [
+            "draft",
+            "published",
+            "suspended",
+            "retired"
+          ]
+        },
+        "published_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "rollback_manifest_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "widget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "widget_id",
+        "provider_key",
+        "schema_version",
+        "domain_id",
+        "permission",
+        "audience_profile_ids",
+        "classification",
+        "scope",
+        "visualization",
+        "lineage",
+        "freshness",
+        "drilldown"
+      ],
+      "properties": {
+        "widget_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schema_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "domain_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^D[0-9]{2}$"
+        },
+        "permission": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "audience_profile_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "classification": {
+          "enum": [
+            "public",
+            "internal",
+            "confidential",
+            "restricted"
+          ]
+        },
+        "scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tenant",
+            "entity",
+            "resource"
+          ],
+          "properties": {
+            "tenant": {
+              "enum": [
+                "trusted-context",
+                "platform",
+                "public"
+              ]
+            },
+            "entity": {
+              "enum": [
+                "authorized-set",
+                "single-authorized",
+                "not-applicable"
+              ]
+            },
+            "currency": {
+              "enum": [
+                "single",
+                "explicit-conversion",
+                "not-applicable"
+              ]
+            },
+            "resource": {
+              "enum": [
+                "policy-filtered",
+                "own-record",
+                "aggregate-only",
+                "not-applicable"
+              ]
+            }
+          }
+        },
+        "visualization": {
+          "enum": [
+            "metric",
+            "bar",
+            "line",
+            "donut",
+            "table",
+            "trend",
+            "queue",
+            "status",
+            "custom"
+          ]
+        },
+        "lineage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source_domain",
+            "source_key",
+            "calculation_version"
+          ],
+          "properties": {
+            "source_domain": {
+              "type": "string"
+            },
+            "source_key": {
+              "type": "string"
+            },
+            "source_table_refs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "calculation_version": {
+              "type": "string"
+            }
+          }
+        },
+        "freshness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "observed_at",
+            "generated_at",
+            "max_age_seconds"
+          ],
+          "properties": {
+            "observed_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "generated_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "max_age_seconds": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "stale_behavior": {
+              "enum": [
+                "mark-stale",
+                "omit",
+                "unavailable"
+              ]
+            }
+          }
+        },
+        "drilldown": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "route_id",
+            "requires_independent_authorization"
+          ],
+          "properties": {
+            "route_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "requires_independent_authorization": {
+              "const": true
+            }
+          }
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  }
+}

@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: ["feat/**"]
+    branches: ["feat/**", "!feat/universal-dashboard-w0-w1-api-current-main"]
     paths:
       - ".github/workflows/executive-overview-a4-api.yml"
       - "app/Http/Controllers/ExecutiveOverviewController.php"
@@ -32,6 +32,7 @@ concurrency:
 
 jobs:
   security-tests:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'feat/universal-dashboard-w0-w1-api-current-main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:

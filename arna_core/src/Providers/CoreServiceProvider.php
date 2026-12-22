@@ -15,6 +15,19 @@ use MaaleArna\Arna\Core\Audit\Services\AuditService;
 use MaaleArna\Arna\Core\Auth\Events\FailedLogin;
 use MaaleArna\Arna\Core\Authorization\Events\RolePermissionsChanged;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
+use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardFamilyManifestValidator;
+use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardPermissionGate;
+use MaaleArna\Arna\Core\Dashboard\Security\AuthorizationServiceDashboardPermissionGate;
+use MaaleArna\Arna\Core\Dashboard\Services\DashboardWidgetProviderExecutor;
+use MaaleArna\Arna\Core\Dashboard\Providers\PeopleWorkforceActiveDashboardProvider;
+use MaaleArna\Arna\Core\Domains\People\Services\WorkforceAggregateProvider;
+use MaaleArna\Arna\Core\Dashboard\Registry\DashboardFamilyRegistry;
+use MaaleArna\Arna\Core\Dashboard\Registry\DashboardWidgetProviderRegistry;
+use MaaleArna\Arna\Core\Dashboard\Security\DashboardFamilyAccessPolicy;
+use MaaleArna\Arna\Core\Dashboard\Services\DashboardFamilyCompositionService;
+use MaaleArna\Arna\Core\Dashboard\Contracts\UniversalDashboardV2ContractValidator;
+use MaaleArna\Arna\Core\Dashboard\Registry\UniversalDashboardV2NodeRegistry;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarNotificationReminderAdapter;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarOrganizationActivityAdapter;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarTaskDeadlineAdapter;
@@ -70,6 +83,7 @@ final class CoreServiceProvider extends ServiceProvider
             $this->getConfigPath('arna.php'),
             'arna'
         );
+        $this->mergeConfigFrom($this->getConfigPath('dashboard.php'), 'dashboard');
 
         $this->registerCoreBindings();
     }
@@ -89,6 +103,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishes([
             $this->getConfigPath('arna.php') => config_path('arna.php'),
         ], self::CONFIG_PUBLISH_TAG);
+        $this->publishes([$this->getConfigPath('dashboard.php') => config_path('dashboard.php')], 'dashboard-config');
 
         $this->registerEventListeners();
     }
@@ -139,6 +154,40 @@ final class CoreServiceProvider extends ServiceProvider
         $this->app->singleton(CalendarTaskDeadlineAdapter::class);
         $this->app->singleton(CalendarNotificationReminderAdapter::class);
         $this->app->singleton(CalendarOrganizationActivityAdapter::class);
+
+        // --- Dashboard v1.1 runtime and v2 contract registry ----------------
+        $this->app->singleton(DashboardFamilyManifestValidator::class);
+        $this->app->singleton(DashboardFamilyRegistry::class, static fn ($app): DashboardFamilyRegistry =>
+            new DashboardFamilyRegistry((array) config('dashboard.families', []), $app->make(DashboardFamilyManifestValidator::class))
+        );
+        $this->app->singleton(DashboardWidgetProviderRegistry::class, static fn ($app): DashboardWidgetProviderRegistry =>
+            new DashboardWidgetProviderRegistry($app->tagged('dashboard.widget.providers'))
+        );
+        $this->app->singleton(DashboardPermissionGate::class, static fn ($app): DashboardPermissionGate =>
+            new AuthorizationServiceDashboardPermissionGate(
+                $app->make(AuthorizationService::class),
+                $app->make(ExecutiveOverviewAccessPolicy::class),
+            )
+        );
+        $this->app->singleton(DashboardWidgetProviderExecutor::class);
+        $this->app->singleton(WorkforceAggregateProvider::class);
+        $this->app->singleton(PeopleWorkforceActiveDashboardProvider::class);
+        $this->app->tag([PeopleWorkforceActiveDashboardProvider::class], 'dashboard.widget.providers');
+        $this->app->singleton(DashboardFamilyAccessPolicy::class);
+        $this->app->singleton(DashboardFamilyCompositionService::class, static fn ($app): DashboardFamilyCompositionService =>
+            new DashboardFamilyCompositionService(
+                $app->make(DashboardFamilyRegistry::class),
+                $app->make(DashboardWidgetProviderRegistry::class),
+                $app->make(DashboardFamilyAccessPolicy::class),
+                $app->make(DashboardWidgetProviderExecutor::class),
+                (int) config('dashboard.provider_budgets.per_provider_ms', 1200),
+                (int) config('dashboard.provider_budgets.family_total_ms', 2000),
+            )
+        );
+        $this->app->singleton(UniversalDashboardV2ContractValidator::class);
+        $this->app->singleton(UniversalDashboardV2NodeRegistry::class, static fn ($app): UniversalDashboardV2NodeRegistry =>
+            new UniversalDashboardV2NodeRegistry((array) config('dashboard.v2_nodes', []), $app->make(UniversalDashboardV2ContractValidator::class))
+        );
 
         // --- Security --------------------------------------------------------
 

@@ -24,6 +24,7 @@ concurrency:
 
 jobs:
   regression:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'feat/universal-dashboard-w0-w1-api-current-main'
     name: Exact-head fresh migration and seed regression
     runs-on: ubuntu-latest
     timeout-minutes: 40

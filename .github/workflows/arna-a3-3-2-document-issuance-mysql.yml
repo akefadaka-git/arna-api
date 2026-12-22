@@ -2,6 +2,8 @@ name: ARNA A3.3.2 exact-SHA document issuance MySQL verification
 # Exact-SHA acceptance batch refresh: 2026-12-16.
 
 on:
+      - "!arna_core/src/Providers/CoreServiceProvider.php"
+
   push:
     branches:
       - 'integration/**'

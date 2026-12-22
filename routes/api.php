@@ -571,6 +571,21 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class])->group(static 
 });
 
 // =============================================================================
+// Authenticated, read-only dashboard family runtime (v1.1 compatibility surface).
+Route::middleware([
+    'auth:sanctum',
+    RequirePasswordChange::class,
+    'throttle:60,1',
+    \MaaleArna\\Arna\\Core\\Dashboard\\Http\\Middleware\\DashboardPrivateNoStoreMiddleware::class,
+])->prefix('dashboard/v1/families')
+    ->name('api.dashboard.runtime.families.')
+    ->group(static function (): void {
+        Route::get('/', [\App\\Http\\Controllers\\Dashboard\\DashboardFamilyController::class, 'index'])->name('index');
+        Route::get('/{familyId}/composition', [\App\\Http\\Controllers\\Dashboard\\DashboardFamilyController::class, 'composition'])
+            ->where('familyId', 'db[0-9]{2}\\.[a-z][a-z0-9-]*')
+            ->name('composition');
+    });
+
 // Corporate Site CMS Administration — platform-wide, permission-gated
 // =============================================================================
 Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:public-content.review'])

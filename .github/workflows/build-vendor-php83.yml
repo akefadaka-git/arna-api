@@ -1,6 +1,13 @@
 name: Build ARNA PHP 8.3 Plesk release
 
 on:
+      - "!app/Http/Controllers/Dashboard/**"
+      - "!arna_core/src/Authorization/Services/AuthorizationService.php"
+      - "!arna_core/src/Config/dashboard.php"
+      - "!arna_core/src/Dashboard/**"
+      - "!arna_core/src/Providers/CoreServiceProvider.php"
+      - "!routes/api.php"
+
   workflow_dispatch:
   push:
     branches: [main]

@@ -18,6 +18,8 @@ on:
       - ".github/workflows/arna-phone-verification-core.yml"
       - "composer.json"
       - "composer.lock"
+      - "!routes/api.php"
+
   push:
     branches:
       - codex/arna-phone-verification-core

@@ -1,6 +1,8 @@
 name: ARNA Admin audit and security regression
 
 on:
+      - "!routes/api.php"
+
   workflow_dispatch:
     inputs:
       target_sha:

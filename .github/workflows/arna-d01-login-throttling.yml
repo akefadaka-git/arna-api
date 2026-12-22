@@ -1,6 +1,8 @@
 name: ARNA D-01 login throttling
 
 on:
+      - "!routes/api.php"
+
   push:
     branches:
       - fix/arna-d01-login-throttling

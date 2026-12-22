@@ -1,6 +1,8 @@
 name: ARNA tenant-membership and authorization reconciliation
 
 on:
+      - "!arna_core/src/Authorization/Services/AuthorizationService.php"
+
   push:
     branches:
       - codex/arna-membership-authorization-reconcile

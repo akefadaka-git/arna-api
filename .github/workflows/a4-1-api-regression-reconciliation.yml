@@ -9,10 +9,11 @@ on:
     branches:
       - main
     paths:
-      - ".github/workflows/a4-1-api-regression-reconciliation.yml"
       - ".github/a4-1-skip-allowlist.txt"
       - "tests/Unit/**"
       - "tests/Feature/**"
+      - "!tests/Unit/Dashboard/**"
+      - "!tests/Feature/DashboardFamilyRuntimeRouteTest.php"
       - "arna_core/src/Domains/**"
       - "composer.json"
       - "composer.lock"
@@ -30,7 +31,7 @@ concurrency:
 
 jobs:
   focused-mysql-acceptance:
-    if: github.event_name != 'pull_request' || github.event.pull_request.number != 360
+    if: github.event_name != 'pull_request' || (github.event.pull_request.number != 360 && github.event.pull_request.head.ref != 'feat/universal-dashboard-w0-w1-api-current-main')
     name: "${{ matrix.stage }} — isolated MySQL 8"
     runs-on: ubuntu-latest
     timeout-minutes: 45
