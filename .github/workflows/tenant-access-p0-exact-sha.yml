@@ -1,10 +1,33 @@
 name: ARNA tenant access P0 exact-SHA acceptance
 
 on:
+  push:
+    branches: ["ci/membership-detail-validation-2026-12-22"]
+    paths:
+      - ".github/workflows/tenant-access-p0-exact-sha.yml"
+      - "app/Http/Controllers/Admin/**"
+      - "app/Http/Middleware/TenantAccessActiveAccount.php"
+      - "arna_core/src/Authorization/**"
+      - "arna_core/src/Listeners/InvalidateAuthorizationCacheListener.php"
+      - "arna_core/src/Tenancy/**"
+      - "database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php"
+      - "database/seeders/**"
+      - "routes/api.php"
+      - "tests/Feature/AdminTenantAccessHttpTest.php"
+      - "tests/Feature/TenantMembership*.php"
+      - "tests/Unit/AuthorizationServiceTest.php"
+      - "tests/Unit/TenantAccessPermissionSeederTest.php"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
   workflow_dispatch:
     inputs:
       target_sha:
         description: Optional exact commit SHA to validate (defaults to the workflow ref SHA).
+        required: false
+        type: string
+      app_target_sha:
+        description: Exact App commit SHA used for the cross-repository membership contract.
         required: false
         type: string
   pull_request:
@@ -49,6 +72,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       LOG_CHANNEL: null
+      COMPOSER_NO_AUDIT: "1"
       TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Checkout exact target commit
@@ -86,12 +110,25 @@ jobs:
           php -l database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php
           php -l tests/Feature/AdminTenantAccessHttpTest.php
           php -l tests/Unit/TenantAccessPermissionSeederTest.php
+          php -l arna_core/src/Tenancy/Models/TenantGroup.php
+          php -l tests/Feature/TenantMembershipTest.php
+          php -l tests/Feature/TenantMembershipLifecycleTest.php
+          php -l tests/Feature/TenantMembershipMySqlConcurrencyTest.php
+          php -l tests/Unit/AuthorizationServiceTest.php
       - name: Run focused tenant access HTTP tests
         run: |
           mkdir -p build/tenant-access
           vendor/bin/phpunit --colors=never --log-junit=build/tenant-access/http-sqlite.junit.xml tests/Feature/AdminTenantAccessHttpTest.php
       - name: Run tenant access permission seeder unit test
         run: vendor/bin/phpunit --colors=never --log-junit=build/tenant-access/permission-seeder.junit.xml tests/Unit/TenantAccessPermissionSeederTest.php
+      - name: Run authorization and membership SQLite regression suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          for suite in tests/Feature/TenantMembershipTest.php tests/Feature/TenantMembershipLifecycleTest.php tests/Unit/AuthorizationServiceTest.php; do
+            name="$(basename "$suite" .php)"
+            vendor/bin/phpunit --colors=never --log-junit="build/tenant-access/$name-sqlite.junit.xml" "$suite"
+          done
       - name: Upload focused HTTP evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -133,6 +170,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       LOG_CHANNEL: null
+      COMPOSER_NO_AUDIT: "1"
       TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Checkout exact target commit
@@ -187,11 +225,171 @@ jobs:
         run: |
           mkdir -p build/tenant-access
           vendor/bin/phpunit --configuration=.phpunit.mysql.tenant-access.xml --colors=never --log-junit=build/tenant-access/http-mysql.junit.xml tests/Feature/AdminTenantAccessHttpTest.php
+      - name: Run tenant membership MySQL concurrency acceptance
+        run: |
+          vendor/bin/phpunit --configuration=.phpunit.mysql.tenant-access.xml --colors=never --log-junit=build/tenant-access/membership-concurrency-mysql.junit.xml tests/Feature/TenantMembershipMySqlConcurrencyTest.php
       - name: Upload focused MySQL evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: tenant-access-p0-mysql-${{ env.TARGET_SHA }}
           path: build/tenant-access/
+          if-no-files-found: warn
+          retention-days: 14
+
+  composer-security-audit:
+    name: Composer locked-dependency security audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: testing
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      COMPOSER_NO_AUDIT: "1"
+      TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+      - name: Verify exact tested SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          echo "Verified exact SHA: $actual"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, mysqli, openssl, pcntl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Validate and install locked dependencies without suppressing the explicit audit gate
+        run: |
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress
+      - name: Audit locked Composer dependencies
+        shell: bash
+        run: |
+          set +e
+          mkdir -p build/tenant-access
+          composer audit --locked --format=plain > build/tenant-access/composer-audit.txt 2>&1
+          audit_status=$?
+          set -e
+          cat build/tenant-access/composer-audit.txt
+          printf 'composer_audit_exit_code=%s\n' "$audit_status" > build/tenant-access/composer-audit-status.txt
+          if [ "$audit_status" -ne 0 ]; then
+            echo "::error::Locked Composer dependencies contain security advisories."
+            exit "$audit_status"
+          fi
+      - name: Upload Composer audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenant-access-composer-audit-${{ env.TARGET_SHA }}
+          path: build/tenant-access/
+          if-no-files-found: warn
+          retention-days: 14
+
+  app-api-integration:
+    name: App–API membership endpoint and permission contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
+      APP_TARGET_SHA: ${{ inputs.app_target_sha || '9cb31c4e9429758789cb0c4cc6120132facc5fac' }}
+    steps:
+      - name: Checkout exact API target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+      - name: Checkout exact App target commit
+        uses: actions/checkout@v4
+        with:
+          repository: akefadaka-git/arna-app
+          ref: ${{ env.APP_TARGET_SHA }}
+          path: app
+          persist-credentials: false
+      - name: Verify exact App and API SHAs
+        shell: bash
+        run: |
+          set -euo pipefail
+          api_actual="$(git rev-parse HEAD)"
+          app_actual="$(git -C app rev-parse HEAD)"
+          test "$api_actual" = "$TARGET_SHA"
+          test "$app_actual" = "$APP_TARGET_SHA"
+          echo "Verified API SHA: $api_actual"
+          echo "Verified App SHA: $app_actual"
+          mkdir -p build/app-api-integration
+          printf 'api_sha=%s\napp_sha=%s\n' "$api_actual" "$app_actual" > build/app-api-integration/sha-pair.txt
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run the App membership UI contract against the exact App checkout
+        run: node --test app/tests/admin-tenant-access-ui-contract.test.mjs
+      - name: Verify App endpoint paths and API route authorization contract
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const ui = fs.readFileSync('app/src/router/pages/AdminTenantAccessRoute.vue', 'utf8');
+          const routes = fs.readFileSync('routes/api.php', 'utf8');
+          const expectedApiRoutes = [
+            "Route::get('/memberships',",
+            "Route::get('/memberships/{user}',",
+            "Route::post('/memberships/{user}/suspend',",
+            "Route::post('/memberships/{user}/reactivate',",
+            "Route::post('/memberships/{user}/revoke',",
+            "Route::get('/users/{user}/assignments',",
+            "Route::get('/audit',",
+            "Route::post('/users/{user}/roles',",
+            "Route::delete('/users/{user}/roles/{role}',",
+            "Route::post('/users/{user}/permissions',",
+            "Route::delete('/users/{user}/permissions/{permission}',",
+            "Route::get('/roles',",
+            "Route::get('/permissions',"
+          ];
+          const expectedUiEndpoints = [
+            "/api/admin/tenant-access/memberships/${row.user_id}",
+            "/api/admin/tenant-access/users/${row.user_id}/assignments",
+            "/api/admin/tenant-access/audit",
+            "/api/admin/tenant-access/roles",
+            "/api/admin/tenant-access/permissions"
+          ];
+          const expectedGuards = [
+            "TenantAccessActiveAccount::class",
+            "'tenant.membership'",
+            "'auth.permission:app.admin.access'",
+            "auth.permission:platform.access.memberships.read",
+            "auth.permission:platform.access.memberships.manage",
+            "auth.permission:platform.access.audit.read",
+            "auth.permission:platform.access.overrides.manage"
+          ];
+          const missing = [
+            ...expectedApiRoutes.filter(value => !routes.includes(value)).map(value => "API route: " + value),
+            ...expectedUiEndpoints.filter(value => !ui.includes(value)).map(value => "App endpoint: " + value),
+            ...expectedGuards.filter(value => !routes.includes(value)).map(value => "API guard: " + value)
+          ];
+          if (missing.length) {
+            console.error("App–API contract mismatch:", missing.join("\n"));
+            process.exit(1);
+          }
+          fs.writeFileSync(
+            'build/app-api-integration/contract-summary.txt',
+            'App–API endpoint and authorization contract passed.\n' +
+            expectedApiRoutes.join('\n') + '\n'
+          );
+          console.log("App–API endpoint and authorization contract passed.");
+          NODE
+      - name: Upload App–API integration evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tenant-access-app-api-integration-${{ env.TARGET_SHA }}-${{ env.APP_TARGET_SHA }}
+          path: build/app-api-integration/
           if-no-files-found: warn
           retention-days: 14
