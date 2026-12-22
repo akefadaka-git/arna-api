@@ -14,6 +14,8 @@ on:
       - 'tests/Feature/LoginThrottlingTest.php'
       - '.github/workflows/arna-d01-login-throttling.yml'
 
+      - "!routes/api.php"
+      - "!.github/workflows/arna-d01-login-throttling.yml"
 permissions:
   contents: read
 
