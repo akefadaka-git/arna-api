@@ -74,7 +74,7 @@ jobs:
       - name: Verify PHP runtime diagnostic output
         run: |
           php scripts/a5-php-runtime-diagnostic.php > "${RUNNER_TEMP}/a5-runtime.json"
-          # shellcheck disable=SC2016 -- PHP code is intentionally single-quoted to preserve literal PHP variables.
+          # shellcheck disable=SC2016
           php -r '$d=json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR); if (($d["php_version"] ?? "") === "" || ($d["sapi"] ?? "") !== "cli" || !array_key_exists("curl", $d["required_extensions"] ?? [])) { fwrite(STDERR, "Runtime diagnostic output invalid.\\n"); exit(1); } echo "Runtime diagnostic structure: PASS\\n";' "${RUNNER_TEMP}/a5-runtime.json"
       - name: Confirm template fails closed
         run: |
