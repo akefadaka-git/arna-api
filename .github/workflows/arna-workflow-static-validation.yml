@@ -50,7 +50,8 @@ jobs:
           actual="$(git rev-parse HEAD)"
           test "$actual" = "$TARGET_SHA" || { echo "::error::Expected $TARGET_SHA but checked out $actual"; exit 1; }
           git cat-file -e "$BASE_SHA^{commit}"
-          git diff --name-only "$BASE_SHA" "$TARGET_SHA" -- '.github/workflows/*.yml' '.github/workflows/*.yaml' > /tmp/changed-workflows.txt | grep -vFx '.github/workflows/arna-workflow-static-validation.yml' > /tmp/changed-workflows.txt
+          git diff --name-only "$BASE_SHA" "$TARGET_SHA" -- '.github/workflows/*.yml' '.github/workflows/*.yaml' > /tmp/all-changed-workflows.txt
+          grep -vFx '.github/workflows/arna-workflow-static-validation.yml' /tmp/all-changed-workflows.txt > /tmp/changed-workflows.txt
           count="$(wc -l < /tmp/changed-workflows.txt | tr -d ' ')"
           test "$count" = "20" || { echo "::error::Expected exactly 20 changed workflow files; found $count"; cat /tmp/changed-workflows.txt; exit 1; }
           while IFS= read -r file; do
