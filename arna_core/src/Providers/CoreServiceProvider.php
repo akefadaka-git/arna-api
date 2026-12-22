@@ -201,6 +201,12 @@ final class CoreServiceProvider extends ServiceProvider
             )
         );
 
+        $this->app->singleton(\\MaaleArna\\Arna\\Core\\Dashboard\\Services\\UniversalDashboardV2PublicProjectionService::class, static fn ($app) =>
+            new \\MaaleArna\\Arna\\Core\\Dashboard\\Services\\UniversalDashboardV2PublicProjectionService(
+                $app->make(UniversalDashboardV2NodeRegistry::class)
+            )
+        );
+
         // --- Security --------------------------------------------------------
 
         $this->app->singleton(
