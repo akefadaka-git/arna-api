@@ -24,7 +24,13 @@ on:
       - "database/seeders/Data/RolePermissionGrants.php"
       - "database/seeders/PermissionSeeder.php"
       - "arna_core/src/Domains/Task/**"
+      - "arna_core/src/Calendar/**"
+      - "app/Providers/AppServiceProvider.php"
       - "tests/Feature/D08TaskManagementTest.php"
+      - "tests/Feature/CalendarTaskLinkTest.php"
+      - "tests/Feature/CalendarAppointmentBookingTest.php"
+      - "tests/Feature/CalendarHttpAuthorizationTest.php"
+      - "tests/Feature/CalendarReservationConcurrencyTest.php"
 
 permissions:
   contents: read
