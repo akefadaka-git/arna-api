@@ -255,7 +255,8 @@
         "classification",
         "public_safe",
         "audience",
-        "scope"
+        "scope",
+        "public_allowlist_id"
       ],
       "properties": {
         "projection_id": {
