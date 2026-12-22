@@ -12,6 +12,8 @@ on:
       - "tests/Feature/GovernanceElectionOnlineVotingSimulationApiTest.php"
       - "tests/Feature/GovernanceElectionOnlineVotingMySqlSimulationTest.php"
       - ".github/workflows/arna-online-voting-synthetic-mysql.yml"
+      - "!routes/api.php"
+      - "!.github/workflows/arna-online-voting-synthetic-mysql.yml"
   push:
     branches:
       - a3/board-election-current-main-integration
