@@ -54,7 +54,8 @@ final class UniversalDashboardV2NodeRegistry
                 'application' => ['platform'],
                 'domain' => ['application'],
                 'department' => ['application', 'domain'],
-                'functional' => ['domain', 'department'],\n                'audience_view' => ['executive'],
+                'functional' => ['domain', 'department'],
+                'audience_view' => ['executive'],
                 default => [],
             };
             if (!in_array($parentType, $allowed, true)) throw new InvalidArgumentException("Dashboard node $id has an invalid parent type.");
