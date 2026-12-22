@@ -169,7 +169,10 @@ final class UniversalDashboardV2ContractValidator
                 $this->fail('node.node_id', 'application node requires matching app:<slug>, application_slug and application_id');
             }
         }
-        if ($type === 'audience_view' && preg_match('/^audience:[A-Za-z0-9._:-]+$/D', $id) !== 1) {\n            $this->fail('node.node_id', 'has an invalid audience-view identity');\n        }\n        if (in_array($type, ['department', 'functional'], true) && preg_match('/^(department|functional):[A-Za-z0-9._:-]+$/D', $id) !== 1) {
+        if ($type === 'audience_view' && preg_match('/^audience:[A-Za-z0-9._:-]+$/D', $id) !== 1) {
+            $this->fail('node.node_id', 'has an invalid audience-view identity');
+        }
+        if (in_array($type, ['department', 'functional'], true) && preg_match('/^(department|functional):[A-Za-z0-9._:-]+$/D', $id) !== 1) {
             $this->fail('node.node_id', 'has an invalid department/functional identity');
         }
         if ($type === 'domain') {
