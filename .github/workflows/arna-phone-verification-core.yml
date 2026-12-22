@@ -34,8 +34,11 @@ jobs:
           ref: ${{ github.event.pull_request.head.ref == 'main' && github.sha || github.event.pull_request.head.sha || github.sha }}
       - name: Verify checkout SHA
         shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.ref == 'main' && github.sha || github.event.pull_request.head.sha || github.sha }}
         run: |
-          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.ref == 'main' && github.sha || github.event.pull_request.head.sha || github.sha }}"
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
