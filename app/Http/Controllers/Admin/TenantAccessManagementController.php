@@ -62,9 +62,13 @@ final class TenantAccessManagementController extends Controller
         return $this->ok(['revoked' => true]);
     }
 
-    public function auditTrail(): JsonResponse
+    public function auditTrail(Request $request): JsonResponse
     {
-        return $this->ok($this->service->auditTrail());
+        $filters = $request->validate([
+            'user_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        return $this->ok($this->service->auditTrail(isset($filters['user_id']) ? (int) $filters['user_id'] : null));
     }
 
     public function groups(): JsonResponse
