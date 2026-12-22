@@ -21,6 +21,8 @@ on:
       - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceAuthorityGrantTest.php"
       - "docs/documents/**"
 
+      - "!arna_core/src/Providers/CoreServiceProvider.php"
+      - "!.github/workflows/arna-a3-3-2-document-issuance-mysql.yml"
 permissions:
   contents: read
 
