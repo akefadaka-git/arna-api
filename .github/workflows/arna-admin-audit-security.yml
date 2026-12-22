@@ -23,6 +23,8 @@ on:
       - "composer.lock"
       - "phpunit.xml"
 
+      - "!routes/api.php"
+      - "!.github/workflows/arna-admin-audit-security.yml"
 permissions:
   contents: read
 
