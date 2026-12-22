@@ -989,6 +989,50 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
     #[Test]
+    public function membership_reads_and_direct_assignment_writes_require_their_specific_permissions(): void
+    {
+        $limitedRole = Role::query()->create([
+            'name_en' => 'Limited Tenant Admin Surface',
+            'slug' => 'limited-tenant-admin-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $adminSurface = Permission::query()->firstOrCreate(
+            ['slug' => 'app.admin.access', 'tenant_id' => $this->tenantA->id],
+            ['name_en' => 'Admin surface', 'scope' => 'tenant', 'is_active' => true],
+        );
+        $limitedRole->permissions()->attach($adminSurface->id, ['assigned_at' => now()]);
+        $this->member->roles()->attach($limitedRole->id, ['assigned_at' => now(), 'assigned_by' => $this->admin->id]);
+
+        $targetRole = Role::query()->create([
+            'name_en' => 'Protected Assignment Target',
+            'slug' => 'protected-assignment-target-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+
+        Sanctum::actingAs($this->member);
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/memberships/'.$this->member->id)
+            ->assertForbidden();
+
+        $this->withHeaders($this->tenantHeaders())
+            ->postJson('/api/admin/tenant-access/users/'.$this->admin->id.'/roles', [
+                'role_id' => $targetRole->id,
+                'reason' => 'A limited administrator must not grant roles',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('tenant_user_role_assignments', [
+            'tenant_id' => $this->tenantA->id,
+            'user_id' => $this->admin->id,
+            'role_id' => $targetRole->id,
+        ]);
+    }
+
+    #[Test]
     public function tenant_membership_detail_is_scoped_and_access_audit_can_be_filtered_by_target_member(): void
     {
         $this->withHeaders($this->tenantHeaders())
