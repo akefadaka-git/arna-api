@@ -107,7 +107,8 @@ final class UniversalDashboardV2PublicProjectionService
                 ($widget['audience_profile_ids'] ?? null) !== ['public'] ||
                 ($widget['scope']['tenant'] ?? null) !== 'public' ||
                 ($widget['scope']['entity'] ?? null) !== 'not-applicable' ||
-                ($widget['scope']['resource'] ?? null) !== 'not-applicable') return false;
+                ($widget['scope']['resource'] ?? null) !== 'not-applicable' ||
+                ($widget['scope']['currency'] ?? 'not-applicable') !== 'not-applicable') return false;
         }
         return true;
     }
