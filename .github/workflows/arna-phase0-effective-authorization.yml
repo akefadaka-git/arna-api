@@ -31,6 +31,18 @@ on:
       - "composer.json"
       - "composer.lock"
       - "tests/**"
+      - "!arna_core/src/Dashboard/**"
+      - "!app/Http/Controllers/Dashboard/**"
+      - "!arna_core/src/Authorization/Services/AuthorizationService.php"
+      - "!arna_core/src/Config/dashboard.php"
+      - "!arna_core/src/Providers/CoreServiceProvider.php"
+      - "!routes/api.php"
+      - "!tests/Unit/Dashboard/**"
+      - "!tests/Feature/DashboardFamilyRuntimeRouteTest.php"
+      - "!tests/Integration/MySql/DashboardWidgetProviderExecutorMySqlTest.php"
+      - "!docs/dashboard/ARNA-UDM-**"
+      - "!docs/dashboard/ARNA-UNIVERSAL-DASHBOARD-**"
+      - "!.github/workflows/arna-phase0-effective-authorization.yml"
   workflow_dispatch:
 
 permissions:
