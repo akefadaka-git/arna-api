@@ -85,10 +85,13 @@ jobs:
           php -l routes/api.php
           php -l database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php
           php -l tests/Feature/AdminTenantAccessHttpTest.php
+          php -l tests/Unit/TenantAccessPermissionSeederTest.php
       - name: Run focused tenant access HTTP tests
         run: |
           mkdir -p build/tenant-access
           vendor/bin/phpunit --colors=never --log-junit=build/tenant-access/http-sqlite.junit.xml tests/Feature/AdminTenantAccessHttpTest.php
+      - name: Run tenant access permission seeder unit test
+        run: vendor/bin/phpunit --colors=never --log-junit=build/tenant-access/permission-seeder.junit.xml tests/Unit/TenantAccessPermissionSeederTest.php
       - name: Upload focused HTTP evidence
         if: always()
         uses: actions/upload-artifact@v4
