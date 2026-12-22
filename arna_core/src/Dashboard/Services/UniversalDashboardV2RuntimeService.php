@@ -31,7 +31,7 @@ final class UniversalDashboardV2RuntimeService
         return [
             'contract_version' => '2.0.0',
             'generated_at' => (new DateTimeImmutable())->format(DATE_ATOM),
-            'nodes' => array_map(static fn (array $envelope): array => [
+            'nodes' => array_map(fn (array $envelope): array => [
                 'node_id' => $envelope['node']['node_id'],
                 'node_type' => $envelope['node']['node_type'],
                 'parent_node_id' => $envelope['node']['parent_node_id'],
@@ -43,7 +43,7 @@ final class UniversalDashboardV2RuntimeService
                 'sort_order' => $envelope['node']['sort_order'],
                 'projection_id' => $envelope['projection']['projection_id'],
                 'projection_scope' => $envelope['projection']['scope'],
-                'container_only' => !is_string($envelope['node']['entry_permission'] ?? null),
+                'container_only' => !$this->access->nodeAuthorized($user, $envelope),
             ], $visible),
         ];
     }
