@@ -171,6 +171,7 @@ jobs:
       QUEUE_CONNECTION: sync
       LOG_CHANNEL: null
       COMPOSER_NO_AUDIT: "1"
+      ARNA_RUN_MYSQL_CONCURRENCY: "1"
       TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
     steps:
       - name: Checkout exact target commit
