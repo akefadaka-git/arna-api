@@ -301,13 +301,43 @@ final class TenantAccessManagementService
     {
         DB::transaction(function () use ($userId, $roleId, $actorId, $reason): void {
             $user = $this->tenantUserForRevocation($userId);
-            abort_unless(DB::table('roles')->where('id', $roleId)->where('scope', 'tenant')
-                ->where('tenant_id', $this->tenantId())->exists(), 404);
+            $role = Role::query()->where('id', $roleId)->where('scope', 'tenant')
+                ->where('tenant_id', $this->tenantId())->firstOrFail();
             $row = DB::table('tenant_user_role_assignments')->where('tenant_id', $this->tenantId())
                 ->where('user_id', $user->id)->where('role_id', $roleId)->where('status', 'active')->lockForUpdate()->first();
             if ($row === null) {
                 return;
             }
+
+            $membershipStatus = DB::table('tenant_memberships')->where('tenant_id', $this->tenantId())
+                ->where('user_id', $userId)->value('status');
+            if ($role->slug === 'tenant_admin' && $membershipStatus === 'active' && $user->is_active) {
+                $effectiveRoles = $this->assignments($userId)['roles'];
+                $hasAnotherSource = collect($effectiveRoles)->contains(
+                    fn (array $assignment): bool => (int) $assignment['role_id'] === $roleId
+                        && $assignment['source_type'] !== 'user',
+                );
+
+                if (!$hasAnotherSource) {
+                    $otherAdminIds = DB::table('tenant_memberships as tm')
+                        ->join('users as u', 'u.id', '=', 'tm.user_id')
+                        ->where('tm.tenant_id', $this->tenantId())
+                        ->where('tm.status', 'active')
+                        ->where('u.is_active', true)
+                        ->where('tm.user_id', '<>', $userId)
+                        ->pluck('tm.user_id');
+
+                    foreach ($otherAdminIds as $otherAdminId) {
+                        $otherAdmin = User::query()->find((int) $otherAdminId);
+                        if ($otherAdmin !== null && $this->authorization->hasRole('tenant_admin', $otherAdmin, $this->tenantId())) {
+                            continue 2;
+                        }
+                    }
+
+                    abort(409, 'The last active tenant administrator role cannot be revoked.');
+                }
+            }
+
             DB::table('tenant_user_role_assignments')->where('id', $row->id)->update([
                 'status' => 'revoked', 'revoked_by' => $actorId, 'revoked_at' => now(),
                 'reason' => $reason, 'updated_at' => now(),
