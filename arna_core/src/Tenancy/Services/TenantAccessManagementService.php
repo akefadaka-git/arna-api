@@ -313,12 +313,16 @@ final class TenantAccessManagementService
                 ->where('user_id', $userId)->value('status');
             if ($role->slug === 'tenant_admin' && $membershipStatus === 'active' && $user->is_active) {
                 $effectiveRoles = $this->assignments($userId)['roles'];
+                $hasEffectiveDirectRole = collect($effectiveRoles)->contains(
+                    fn (array $assignment): bool => (int) $assignment['role_id'] === $roleId
+                        && $assignment['source_type'] === 'user',
+                );
                 $hasAnotherSource = collect($effectiveRoles)->contains(
                     fn (array $assignment): bool => (int) $assignment['role_id'] === $roleId
                         && $assignment['source_type'] !== 'user',
                 );
 
-                if (!$hasAnotherSource) {
+                if ($hasEffectiveDirectRole && !$hasAnotherSource) {
                     $otherAdminIds = DB::table('tenant_memberships as tm')
                         ->join('users as u', 'u.id', '=', 'tm.user_id')
                         ->where('tm.tenant_id', $this->tenantId())
