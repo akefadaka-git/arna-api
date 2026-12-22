@@ -119,7 +119,7 @@ final class UniversalDashboardV2AccessPolicy
             }
 
             $allowed = match ($scope['tenant'] ?? null) {
-                'platform' => $projectionScope === 'platform'
+                'platform' => in_array($projectionScope, ['platform', 'global-authorized'], true)
                     && $this->permissions->hasPlatformWidgetPermission($widget['permission'], $audiences, $user),
                 'trusted-context' => $projectionScope === 'tenant'
                     && $tenantId !== null
