@@ -33,6 +33,8 @@ on:
       - "routes/api.php"
       - "tests/Feature/D08TaskManagementTest.php"
 
+      - "!routes/api.php"
+      - "!.github/workflows/arna-d08-task-management.yml"
 permissions:
   contents: read
 
