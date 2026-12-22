@@ -129,8 +129,15 @@ final class UniversalDashboardV2RuntimeService
 
     private function isActiveAndPublished(array $envelope): bool
     {
-        return ($envelope['node']['lifecycle_state'] ?? null) === 'active'
-            && ($envelope['manifest']['lifecycle'] ?? null) === 'published';
+        if (($envelope['node']['lifecycle_state'] ?? null) !== 'active' ||
+            ($envelope['manifest']['lifecycle'] ?? null) !== 'published') return false;
+        $publishedAt = $envelope['manifest']['published_at'] ?? null;
+        if (!is_string($publishedAt) || $publishedAt === '') return false;
+        try {
+            return new DateTimeImmutable($publishedAt) <= new DateTimeImmutable();
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private function hasActiveAncestors(array $envelope): bool
@@ -138,9 +145,7 @@ final class UniversalDashboardV2RuntimeService
         $parentId = $envelope['node']['parent_node_id'] ?? null;
         while ($parentId !== null) {
             $parent = $this->nodes->find($parentId);
-            if ($parent === null ||
-                ($parent['node']['lifecycle_state'] ?? null) !== 'active' ||
-                ($parent['manifest']['lifecycle'] ?? null) !== 'published') return false;
+            if ($parent === null || !$this->isActiveAndPublished($parent)) return false;
             $parentId = $parent['node']['parent_node_id'] ?? null;
         }
         return true;
