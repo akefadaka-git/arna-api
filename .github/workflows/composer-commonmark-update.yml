@@ -1,0 +1,76 @@
+name: ARNA targeted CommonMark lockfile remediation
+
+on:
+  push:
+    branches:
+      - automation/pr407-reconcile-commonmark-20261222
+    paths:
+      - .github/workflows/composer-commonmark-update.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arna-commonmark-lockfile-remediation
+  cancel-in-progress: false
+
+jobs:
+  update-and-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout remediation branch
+        uses: actions/checkout@v4
+        with:
+          ref: automation/pr407-reconcile-commonmark-20261222
+          fetch-depth: 0
+
+      - name: Set up PHP and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, dom, curl, zip
+
+      - name: Record Composer and PHP versions
+        run: |
+          php --version
+          composer --version
+
+      - name: Update only league/commonmark and its dependencies
+        run: composer update league/commonmark --with-dependencies --minimal-changes --no-interaction --prefer-dist
+
+      - name: Validate Composer manifests and lockfile
+        run: composer validate --check-lock
+
+      - name: Audit the complete locked dependency set
+        run: composer audit --locked --format=plain
+
+      - name: Verify resolved CommonMark version and scoped diff
+        shell: bash
+        run: |
+          php -r '$l=json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); $p=array_merge($l["packages"] ?? [], $l["packages-dev"] ?? []); foreach ($p as $x) { if (($x["name"] ?? "") === "league/commonmark") { echo "league/commonmark=".$x["version"].PHP_EOL; exit(($x["version"] ?? "") === "2.10.15" ? 0 : 1); } } fwrite(STDERR, "league/commonmark missing from lockfile".PHP_EOL); exit(1);'
+          git diff --exit-code -- composer.json
+          changed="$(git diff --name-only)"
+          test "$changed" = "composer.lock"
+          git diff --check
+
+      - name: Commit the Composer-generated lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add composer.lock
+          git commit -m "fix(deps): remediate league/commonmark advisory"
+          git push origin HEAD:automation/pr407-reconcile-commonmark-20261222
+
+      - name: Preserve generated lockfile evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-commonmark-composer-evidence
+          path: |
+            composer.lock
+            composer.json
+          if-no-files-found: error
+          retention-days: 14
