@@ -33,3 +33,8 @@ Append a timestamped entry only when there is a material change in workflow stat
 - Canonical A3.1 architecture decision and reconciliation requirements recorded in [PR #375 comment](https://github.com/akefadaka-git/arna-api/pull/375#issuecomment-7858792974): `user_has_roles` is the membership pivot; `user_role_assignments` is its mandatory scope/effectivity child. Remove pivot-only authorization fallback and route API writes through one lifecycle service.
 - Next: finish the current #242 run without rerunning successful stages; make only the proven A4.1 shard-selection correction. Then reconcile the PR #373 endpoint and policy-v2 child assignment writes, repair only affected authorization fixtures, and run focused A3.1 acceptance before any consolidation.
 - No merge, production migration or deployment performed.
+
+
+## Reporting and workflow disposition policy — 2026-12-22
+
+Stale/orphaned workflow queue records that have been owner-dispositioned as non-operational are intentionally omitted from routine hourly reports, active-run inventories, readiness calculations and blocker summaries. Do not rerun, duplicate or create replacement runs for them. Preserve immutable identifiers and diagnostic details only in the dedicated operational escalation evidence record at `docs/audit/GITHUB_ACTIONS_STALE_QUEUE_ESCALATION_EVIDENCE_2026-12-22.md`. Any historical count discrepancy should be explained generically as an intentional reporting exclusion; do not reproduce the records in routine status updates. This exception does not waive exact-SHA acceptance for current candidates.

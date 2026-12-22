@@ -177,3 +177,8 @@ The assessment samples at most 100 PRs, 100 workflow runs and 30 commits per rep
 ## Next action
 
 Review failed/cancelled workflow evidence and the highest-risk open PRs; record any accepted milestone changes in the scorecard through the normal Owner approval process.
+
+
+## Reporting clarification — 2026-12-22
+
+Historical workflow totals in the generated snapshot above are retained as a point-in-time sample. Stale/orphaned queue records formally dispositioned by the owner are intentionally excluded from current operational reporting, active-run counts, validation readiness and blocker summaries. They are not to be rerun, duplicated or treated as active work. The diagnostic evidence is retained separately in the repository's operational escalation record. This clarification does not alter any current candidate's exact-SHA acceptance status.
