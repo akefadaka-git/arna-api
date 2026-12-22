@@ -586,6 +586,22 @@ Route::middleware([
             ->name('composition');
     });
 
+// Authenticated Universal Dashboard v2 runtime. Every node/widget is re-authorized
+// server-side; the hierarchy is not an authorization inheritance mechanism.
+Route::middleware([
+    'auth:sanctum',
+    RequirePasswordChange::class,
+    'throttle:60,1',
+    \\MaaleArna\\Arna\\Core\\Dashboard\\Http\\Middleware\\DashboardPrivateNoStoreMiddleware::class,
+])->prefix('dashboard/v2/nodes')
+    ->name('api.dashboard.runtime.v2.nodes.')
+    ->group(static function (): void {
+        Route::get('/', [\\App\\Http\\Controllers\\Dashboard\\UniversalDashboardV2Controller::class, 'index'])->name('index');
+        Route::get('/{nodeId}/composition', [\\App\\Http\\Controllers\\Dashboard\\UniversalDashboardV2Controller::class, 'composition'])
+            ->where('nodeId', '[a-z][a-z0-9:-]*')
+            ->name('composition');
+    });
+
 // Corporate Site CMS Administration — platform-wide, permission-gated
 // =============================================================================
 Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:public-content.review'])
