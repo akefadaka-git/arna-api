@@ -9,6 +9,8 @@ return [
         'family_total_ms' => 2000,
     ],
     'v2_nodes' => [],
+    // Server-owned IDs only; empty until publication approval is recorded.
+    'v2_public_allowlists' => [],
     'families' => [[
         'schema_version' => '1.1.0',
         'family_id' => 'db02.executive',
