@@ -119,16 +119,16 @@ jobs:
           allowlist = Path(".github/a4-1-skip-allowlist.txt").read_text()
           feature = Path("tests/Feature/TenantIsolationTest.php").read_text()
           unit = Path("tests/Unit/TenantResolverTest.php").read_text()
-          expected = "feature-4|Tests\\Feature\\TenantIsolationTest::tenant_context_resolved_from_subdomain|Subdomain resolution is covered by TenantResolverTest (unit)."
+          expected = "feature-2|Tests\\Feature\\TenantIsolationTest::tenant_context_resolved_from_subdomain|Subdomain resolution is covered by TenantResolverTest (unit)."
           if expected not in allowlist.splitlines():
-              raise SystemExit("Feature 4 skip entry is missing or its shard, test ID, or exact reason differs.")
+              raise SystemExit("Feature 2 skip entry is missing or its shard, test ID, or exact reason differs.")
           if "public function tenant_context_resolved_from_subdomain" not in feature:
-              raise SystemExit("The allowlisted Feature 4 test method is missing.")
+              raise SystemExit("The allowlisted Feature 2 test method is missing.")
           if "Subdomain resolution is covered by TenantResolverTest (unit)." not in feature:
-              raise SystemExit("Feature 4 skip reason does not match the allowlist.")
+              raise SystemExit("Feature 2 skip reason does not match the allowlist.")
           if "function test_resolve_from_subdomain" not in unit:
               raise SystemExit("Delegated TenantResolverTest subdomain coverage is missing.")
-          print("Feature 4 skip allowlist and delegated unit coverage verified.")
+          print("Feature 2 skip allowlist and delegated unit coverage verified.")
           PY
 
       - name: Verify exact SHA and run only affected tests

@@ -812,8 +812,12 @@ final class AdminTenantAccessHttpTest extends TestCase
     #[Test]
     public function access_mutation_rolls_back_when_security_event_persistence_fails(): void
     {
-        $this->mock(\MaaleArna\Arna\Core\Security\Services\SecurityEventService::class, function ($mock): void {
-            $mock->shouldReceive('log')->once()->andReturn(null);
+        DB::connection()->beforeExecuting(static function (string $query): void {
+            $normalized = strtolower(ltrim($query));
+
+            if (str_starts_with($normalized, 'insert') && str_contains($normalized, 'security_events')) {
+                throw new \RuntimeException('Injected security-event persistence failure.');
+            }
         });
 
         $response = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
