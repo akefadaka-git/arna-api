@@ -4,6 +4,16 @@ name: ARNA G-01 tenant isolation regression gate
 on:
   push:
     branches: [main]
+    paths:
+      - "arna_core/src/Tenancy/**"
+      - "arna_core/src/Auth/**"
+      - "arna_core/src/Domains/**/Tests/**/Tenant*Test.php"
+      - "app/Http/Middleware/TenantAccessActiveAccount.php"
+      - "routes/api.php"
+      - "database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php"
+      - "tests/Feature/**Tenant**.php"
+      - "tests/Feature/C09/**"
+      - "tests/Unit/TenantResolverTest.php"
   pull_request:
     branches: [main]
     paths:
