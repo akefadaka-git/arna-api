@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\Arna\Core\Dashboard\Security;
+namespace MaaleArna\\Arna\\Core\\Dashboard\\Security;
 
-use MaaleArna\Arna\Core\Auth\Models\User;
-use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardPermissionGate;
-use MaaleArna\Arna\Core\Dashboard\Registry\UniversalDashboardV2NodeRegistry;
-use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use DateTimeImmutable;
+use Throwable;
+use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
+use MaaleArna\\Arna\\Core\\Dashboard\\Contracts\\DashboardPermissionGate;
+use MaaleArna\\Arna\\Core\\Dashboard\\Registry\\UniversalDashboardV2NodeRegistry;
+use MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantContextService;
 
 /**
  * Applies the v2 projection boundary independently to every node and widget.
@@ -30,8 +32,8 @@ final class UniversalDashboardV2AccessPolicy
             }
         }
 
-        // Expose ancestors only as navigation containers when a descendant is
-        // independently authorized. This is not authorization inheritance.
+        // Ancestors may be returned only as navigation containers for an
+        // independently authorized descendant. This never grants composition access.
         $visible = $authorized;
         foreach ($authorized as $envelope) {
             $parent = $envelope['node']['parent_node_id'];
@@ -52,9 +54,9 @@ final class UniversalDashboardV2AccessPolicy
 
     public function nodeAuthorized(User $user, array $envelope): bool
     {
-        $node = $envelope['node'];
-        $manifest = $envelope['manifest'];
-        $projection = $envelope['projection'];
+        $node = $envelope['node'] ?? [];
+        $manifest = $envelope['manifest'] ?? [];
+        $projection = $envelope['projection'] ?? [];
 
         if (($node['lifecycle_state'] ?? null) !== 'active' || ($manifest['lifecycle'] ?? null) !== 'published') {
             return false;
@@ -62,8 +64,8 @@ final class UniversalDashboardV2AccessPolicy
         $publishedAt = $manifest['published_at'] ?? null;
         if (!is_string($publishedAt) || $publishedAt === '') return false;
         try {
-            if (new \\DateTimeImmutable($publishedAt) > new \\DateTimeImmutable()) return false;
-        } catch (\\Throwable) {
+            if (new DateTimeImmutable($publishedAt) > new DateTimeImmutable()) return false;
+        } catch (Throwable) {
             return false;
         }
         if (($projection['audience'] ?? null) !== 'authenticated' || ($projection['public_safe'] ?? true) !== false) {
@@ -75,15 +77,24 @@ final class UniversalDashboardV2AccessPolicy
         $audiences = $node['audience_profile_ids'] ?? [];
         if (!is_array($audiences) || $audiences === []) return false;
 
+        $nodeType = $node['node_type'] ?? null;
         $scope = $projection['scope'] ?? null;
-        if (in_array($scope, ['platform', 'global-authorized'], true)) {
+
+        // Projection scope and hierarchy level must agree. A tenant/application
+        // node cannot opt into platform authority by changing its manifest scope.
+        if ($scope === 'platform') {
+            if ($nodeType !== 'platform') return false;
             return $this->permissions->hasPlatformWidgetPermission($permission, $audiences, $user);
         }
-
-        if (!in_array($scope, ['tenant', 'legal-entity', 'own-record'], true)) return false;
-        // No entity/record resolver exists in the current dashboard permission
-        // contract. Do not treat tenant permission as entity/record authorization.
-        if ($scope !== 'tenant') return false;
+        if ($scope === 'global-authorized') {
+            if (!in_array($nodeType, ['global', 'executive', 'audience_view'], true)) return false;
+            return $this->permissions->hasPlatformWidgetPermission($permission, $audiences, $user);
+        }
+        if ($scope !== 'tenant' || !in_array($nodeType, ['application', 'domain', 'department', 'functional'], true)) {
+            // Legal-entity and own-record scopes need dedicated resolvers and
+            // are intentionally denied until those resolvers exist.
+            return false;
+        }
 
         $tenantId = $this->trustedTenantId();
         if ($tenantId === null || !$user->activeTenants()->where('tenants.id', $tenantId)->exists()) {
@@ -104,7 +115,7 @@ final class UniversalDashboardV2AccessPolicy
 
         foreach ($envelope['manifest']['widgets'] as $widget) {
             if (($widget['enabled'] ?? true) !== true) continue;
-            if (($widget['classification'] ?? null) === 'restricted') continue;
+            if (in_array(($widget['classification'] ?? null), ['confidential', 'restricted'], true)) continue;
             if (($widget['permission'] ?? null) === null) continue;
             $audiences = $widget['audience_profile_ids'] ?? [];
             if (!is_array($audiences) || $audiences === []) continue;
@@ -112,7 +123,7 @@ final class UniversalDashboardV2AccessPolicy
             $scope = $widget['scope'] ?? [];
             if (($scope['entity'] ?? null) !== 'not-applicable' ||
                 ($scope['resource'] ?? null) !== 'not-applicable' ||
-                !in_array($scope['currency'] ?? 'not-applicable', ['not-applicable'], true)) {
+                ($scope['currency'] ?? 'not-applicable') !== 'not-applicable') {
                 // Entity, resource-policy and currency resolvers are not yet
                 // implemented for v2. Fail closed rather than widening scope.
                 continue;
@@ -128,7 +139,9 @@ final class UniversalDashboardV2AccessPolicy
                 default => false,
             };
 
-            if ($allowed) $visible[] = ['definition' => $widget, 'tenant_id' => $scope['tenant'] === 'trusted-context' ? $tenantId : null];
+            if ($allowed) {
+                $visible[] = ['definition' => $widget, 'tenant_id' => $scope['tenant'] === 'trusted-context' ? $tenantId : null];
+            }
         }
 
         return $visible;
