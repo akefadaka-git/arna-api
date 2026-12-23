@@ -1199,6 +1199,11 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::post('/groups/{groupId}/roles', [$controller, 'storeGroupRole'])->whereNumber('groupId')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.roles.store');
         Route::post('/groups/{groupId}/permissions', [$controller, 'storeGroupPermission'])->whereNumber('groupId')->middleware('auth.permission:platform.access.overrides.manage')->name('groups.permissions.store');
         Route::delete('/group-role-assignments/{assignmentId}', [$controller, 'revokeGroupRole'])->whereNumber('assignmentId')->middleware('auth.permission:platform.access.assignments.manage')->name('group-role-assignments.revoke');
+        Route::delete('/user-role-assignments/{assignmentId}', [$controller, 'revokeUserRole'])->whereNumber('assignmentId')->middleware('auth.permission:platform.access.assignments.manage')->name('user-role-assignments.revoke');
+        Route::delete('/scoped-permission-assignments/{assignmentId}', [$controller, 'revokeScopedPermission'])->whereNumber('assignmentId')->middleware('auth.permission:platform.access.overrides.manage')->name('scoped-permission-assignments.revoke');
+        Route::delete('/tenant-policy-assignments/{assignmentId}', [$controller, 'revokeTenantPolicy'])->whereNumber('assignmentId')->middleware('auth.permission:platform.access.assignments.manage')->name('tenant-policy-assignments.revoke');
+
+        Route::get('/audit-history', [$controller, 'auditHistory'])->middleware('auth.permission:platform.access.audit.read')->name('audit-history.index');
 
         Route::get('/roles', [$controller, 'roles'])->middleware('auth.permission:platform.access.assignments.read')->name('roles.index');
         Route::get('/roles/{roleId}', [$controller, 'showRole'])->whereNumber('roleId')->middleware('auth.permission:platform.access.assignments.read')->name('roles.show');
