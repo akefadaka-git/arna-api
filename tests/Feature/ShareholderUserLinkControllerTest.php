@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
@@ -146,5 +147,7 @@ final class ShareholderUserLinkControllerTest extends TestCase
         $this->operator->permissions()->syncWithoutDetaching([
             $permission->id => ['assigned_at' => now()],
         ]);
+
+        app(AuthorizationService::class)->clearUserCache($this->operator);
     }
 }
