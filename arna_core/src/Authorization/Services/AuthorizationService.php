@@ -224,13 +224,19 @@ final class AuthorizationService
                 ->where('slug', $permissionSlug)
                 ->where('is_active', true)
                 ->when(
-                    $tenantId !== null,
+                    $isTenantScopedPermission,
+                    fn ($query) => $query->where('scope', 'tenant')->where('tenant_id', $tenantId),
                     function ($query) use ($tenantId) {
-                        $query->where(function ($q) use ($tenantId) {
-                            $q->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
-                        });
-                    },
-                    fn ($query) => $query->whereNull('tenant_id')
+                        $query->when(
+                            $tenantId !== null,
+                            function ($nested) use ($tenantId) {
+                                $nested->where(function ($q) use ($tenantId) {
+                                    $q->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
+                                });
+                            },
+                            fn ($nested) => $nested->whereNull('tenant_id')
+                        );
+                    }
                 )
                 ->when($applicationId !== null, function ($query) use ($applicationId) {
                     $query->where(function ($q) use ($applicationId) {
