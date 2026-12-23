@@ -215,3 +215,10 @@ Working branch head at this note: `e3f2ae6c1a879c65fa611d9b601398530c3d7d75`.
 - The four API permissions are seeded and granted through the existing role-scope grant policy; the MySQL baseline seeder test asserts those grants.
 
 The ordered workflow runs triggered for earlier candidate SHAs, including `15e323b80d651d64a8c6c7968d59f635ad3690b9`, predate this final authorization-boundary follow-up and are superseded. Final validation must use the updated PR head after this addendum commit.
+
+
+### Seeded-permission validation added to Gate 2 — 2026-12-23
+
+The ordered workflow now runs `ArnaBaselineSeederTest` on disposable MySQL 8.0.32 before the persistence-constraint/concurrency tests, uploads a separate JUnit artifact, and resets the schema before the constraint suite. This verifies that the four tenant-access permissions are not merely present in the catalogue but are actually granted to the intended seeded administrator roles. The seeder test runs on MySQL rather than being silently skipped by the SQLite full-regression configuration.
+
+The workflow change is part of the final candidate after the authorization-boundary follow-up; all runs on earlier SHAs remain superseded.
