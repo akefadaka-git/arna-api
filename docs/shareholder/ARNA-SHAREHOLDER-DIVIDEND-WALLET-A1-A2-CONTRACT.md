@@ -314,3 +314,131 @@ The inspected current-main `AnnualDividendDistributionService` accepts `pro_rata
 4. Keep Finance as entitlement/payable owner and Wallet as spendable-balance owner. Settlement must be a hand-off/event with independent reconciliation.
 5. The capital-day calculation requires new verified paid-up capital tranche/instalment evidence unless an existing canonical subscription/payment record is found and accepted during the remaining A2 schema reconciliation.
 6. Existing Wallet role permissions and the shareholder role's own-wallet access still require explicit reconciliation; no administrative wallet adjustment grant is to be given to shareholders.
+
+
+## 13. A2.2 cross-domain migration and seeder reconciliation (2026-12-23)
+
+### 13.1 Branch coverage and baseline inventory
+
+The branch audit compared branch heads against the exact current-main baselines:
+
+- API main: `e48bde4c4f753191f79aa82d6b14ab10bce0d3e6`
+- App main: `a1bcafe76d179f5d13278017b9603952f97cc285`
+- Enumerated branch refs: 324 API and 210 App.
+- Compared branch heads across both repositories, including domain-focused and non-domain branch names. One API comparison for `feat/a3-shareholder-register-provenance` returned GitHub 404 and remains an inaccessible reference; it is not treated as verified source.
+- App branch comparisons found no migration or seeder file changes. The App repository is the UI/client layer for this scope; schema and permission seeders are API-owned.
+- API current-main recursive tree is complete (`truncated=false)): 146 PHP migration files (including one Governance test-only migration fixture) and 47 PHP seeder files. The rest of the migration paths include a non-PHP namespace placeholder.
+
+This is a source/branch comparison. It is not proof that any migration has been applied to a database. No live database was inspected or modified and no migration was executed.
+
+### 13.2 Current-main schema ownership inventory
+
+| Domain / layer | Current-main migration inventory | Current-main seeder inventory | Reconciliation |
+|---|---:|---:|---|
+| Shareholder | 7 | 3 | Share classes, shareholders, holdings, append-only holding entries, certificates, number reconciliation and register evidence |
+| Finance | 27 | 4 | GL, dividend distributions, tax assessments, payment batches, cancellation/replacement, class weights, tax remittance, reinvestment and accounting |
+| Wallet | 6 | 2 | Wallet, obligations, payments, allocations, allocation reversals and wallet entries |
+| Governance | 26 (includes 1 test fixture) | 7 | Meetings, authority, elections, source snapshots, proxies, entitlements and ballot foundations |
+| Loan | 9 | 4 | Adjacent domain; retain its independent owner and avoid cross-domain seeder overwrite |
+| Documents | No domain-owned migrations in the current tree | 2 | Uses platform document/files schema and its own permission/grant seeders |
+| Platform / global | 66 database migration files plus 4 Calendar migrations and 1 Policy migration | 25 platform seeders | Users, tenants, roles, permissions, audit/security, files, People identity links, notifications, documents, preferences, integrations and seeder registry |
+
+The mainline shareholder ledger stores signed share quantity and before/after quantity balances. Its `occurred_at` is a DATETIME and posted entries have no `updated_at`; reversals link to original entries. It is a sound quantity ledger, but it does not prove when subscription money was received or when capital became fully paid.
+
+The current People schema includes the canonical Person record, domain-to-Person links, tenant access and person-document links. It does not contain a shareholder profile-photo field or a complete People contact-point/relationship/participation set in the current-main tree.
+
+The register evidence tables preserve tenant-level source references, issuer, source hash, page/date, received time, submitter and append-only decisions. They do not themselves bind each evidence record to a specific shareholder's legal registration date or create a shareholder-level statutory register row.
+
+### 13.3 Branch-only migration and seeder findings
+
+These are candidates or historical lineages, not current-main capabilities:
+
+| Branch / lineage | Branch-only changes detected | Divergence / disposition |
+|---|---|---|
+| `feat/dividend-dual-modes-a3-1` | Adds dividend calculation-mode migration and historical payment/adjustment lifecycle migration | 75 ahead / 185 behind. Schema-only relative to main; no matching seeder/service/controller/UI completion in this branch diff. Selectively reconcile, do not merge wholesale. |
+| `feat/production-identity-shareholder-init` | Adds share subscription and subscription-event migrations; modifies shareholder migration; adds production identity import records | 66 ahead / 775 behind. Request/approval events are not a paid-up instalment ledger and do not prove each payment receipt or fully-paid effective date. |
+| `feat/shareholder-statutory-register-identity` | Adds registered-address/register metadata migration and modifies `ShareholderSeeder` | 15 ahead / 2431 behind. Potential source for field-level design only; old base lineage must not be merged. |
+| `feat/people-domain-phase-2-api` | Adds Person contact points, relationships and participations; adds `PeopleDomainSeeder`; updates central role/permission seeders | 201 ahead / 2706 behind and uses the old `mases_core` path. Useful requirements reference, not a safe migration package. |
+| `feat/account-identity-avatar-a3-1-2026-12-13` and related account branches | Adds `users.avatar_path` | 22 ahead / 297 behind. Raw path string, not a canonical Files/media foreign-key contract. Do not adopt as the shareholder photo solution. |
+| `feat/shareholder-lifecycle-communications-a3-2` | Adds shareholder notification-delivery migration | 41 ahead / 183 behind. Delivery evidence must be selectively reconciled with the current Notification/Communication outbox. |
+| `fix/authorization-matrix-20261215` / release variants | Changes Wallet role matrix and core role grants; the Wallet variant adds shareholder own-wallet and own-statement read grants | Branch-only; not current main. Good candidate for selective RBAC port after current-main contract tests. |
+| `work/a3.1-authz-policy-v2-20261217` and related branches | Adds user-role assignment scope migration and updates permission/role catalogues and grants | Branch-only; requires independent tenancy/scope migration review and backfill proof. |
+| Repeated Governance election branches | Repeated older Governance migrations and seeder deltas under `mases_core` | Many are hundreds or thousands of commits behind and duplicate one another. Do not import duplicate tables or old namespace paths into `arna_core`. |
+
+Other branches add unrelated platform, Calendar, Legal Content, Admin, Documents, OCR, Finance GL and Governance migrations/seeders. Their repeated branch snapshots were compared; none supplies the missing daily paid-up-capital dividend calculation or a Finance-to-Wallet dividend posting adapter on current main.
+
+### 13.4 Seeder and RBAC reconciliation
+
+Current main composes the platform permission catalogue with domain-owned permission catalogues and grant maps. The Shareholder and Wallet role seeders use domain-prefix composite synchronization: each replaces only its own domain's grants and preserves other domains' permissions. This is the correct pattern; do not reintroduce bare `sync($domainPermissionIds)` calls.
+
+Current-main facts:
+
+- `ShareholderPermissionsSeeder` owns the 13 shareholder/share-class/holding/certificate permissions.
+- The central `PermissionCatalogue` additionally registers shareholder import submit/review/approve and register-evidence submit/verify permissions. These sensitive permissions have no default role grants; this is intentional fail-closed behavior and needs explicit approved assignment.
+- `ShareholderRolesSeeder` grants the shareholder role its three own-record permissions: `shareholder.view_own`, `share_holding.view_own`, `certificate.view_own`.
+- `WalletPermissionsSeeder` defines own-wallet and own-statement permissions. Current-main `WalletRolesSeeder` grants those two permissions to `manager`, but omits `shareholder`. Consequently the current Shareholder role does not receive the own-wallet grants required by the Portal. The authorization-matrix branch adds the shareholder row, but it is not on main.
+- The executable ShareHoldingPolicy and CertificatePolicy consume own-record permissions. Comments in the Shareholder seeder claiming those grants are inert are stale and must be corrected alongside contract tests.
+- Finance permission catalogues and grants do not define dividend-specific permissions. Dividend administration routes currently reuse broad `finance.entity.view`, `finance.entity.manage`, `finance.journal.post` and `finance.report.view`. This is too coarse for historical entry, calculation, tax review, approval, settlement and cancellation segregation.
+- Finance manager currently receives broad Finance entity management and journal posting grants. Service-level maker/checker rules exist for selected operations, but there is no complete dividend-specific RBAC matrix.
+- The shareholder's own wallet and dividend identity endpoints resolve direct `user_id` only. They do not resolve a legal-entity shareholder through `representative_user_id`; representative context must be a distinct, explicit endpoint/selection flow, never a lookup into the representative's personal wallet.
+
+Required RBAC design: shareholder receives own wallet/statement read only; registrar gets register and ownership workflow permissions; historical dividend preparer, reviewer and approver are separate; tax assessment, dividend calculation, dividend approval, payment execution, wallet posting and audit access are independently scoped. No shareholder gets wallet adjustment, dividend approval, tax override or share-ledger write rights.
+
+### 13.5 Material current-main functional gaps
+
+1. **Paid-up capital:** no canonical capital-tranche/instalment receipt ledger was found. Shareholding entries store quantity, and the Finance subscription-balance aggregate stores an outstanding balance, but neither establishes each verified payment date and fully-paid effective date.
+2. **Automatic dividend basis:** current `AnnualDividendDistributionService` accepts only `pro_rata_shares`. It snapshots eligible shares at a record date from the share ledger; it does not calculate capital-days or share-days across the financial year.
+3. **Historical regime:** current service requires historical distributions to use `reinvestment_only`; ordinary historical cash/bank settlement is rejected. The separate historical payment lifecycle migration is branch-only. The main service therefore does not yet satisfy 2016–2018 manual historical entry and settlement.
+4. **Historical unknown amounts:** the dual-mode branch makes some historical fields nullable, but the base dividend item `gross_amount` remains NOT NULL. A historical record whose gross amount is unknown cannot be faithfully inserted without a fabricated placeholder unless that base constraint is redesigned.
+5. **Wallet integration:** Wallet already has one wallet per tenant/shareholder and an append-only ledger. Its current entry/reference contract has no dividend-payable/settlement source type and no proven unique dividend source-event idempotency key. Finance's `dividend.declared` / `dividend.settled` integration events are registered but the posting adapter is inactive.
+6. **Reinvestment bypass:** current `DividendReinvestmentService` directly applies dividend entitlement to subscription balances or creates ShareHoldingService subscription/transfer entries and Finance journals. It does not debit the shareholder's Wallet. It must not be represented in the Portal as a wallet purchase.
+7. **Reserve:** the distribution service accepts a supplied distributable-profit amount and checks the declared distribution does not exceed it. There is no reserve calculation/policy snapshot in the dividend schema/service; the reserve must be calculated and evidenced before the distributable pool is approved.
+8. **Calendar:** distribution dates are parsed as Gregorian dates by Carbon; financial year is a string. There is no explicit Ethiopian-calendar conversion/version or E.C. boundary acceptance contract.
+9. **Tax:** recipient-specific assessments and legal-basis references exist, including effective dates. The current service has date-based statutory rate logic and a transition-window fail-closed rule. Historical E.C. records require year-specific source evidence and cannot be bulk-assigned today's tax rule.
+10. **Profile photo:** no current-main Person/Shareholder photo relation exists. The branch-only `users.avatar_path` proposal is not an adequate canonical media relationship.
+11. **Representative self-service:** `/shareholders/me/dividends` filters direct shareholder `user_id`; `/wallets/me` also resolves direct user linkage. A legal-entity representative cannot use these routes to view the entity's dividend statement or wallet.
+12. **Tenant referential integrity:** several Finance/Wallet tables store tenant and related IDs as separate foreign keys. Controllers and services often add explicit tenant predicates, but the database does not consistently enforce composite tenant-consistent foreign keys. A2.3 must map each cross-tenant relation and either add safe composite constraints where possible or prove service-level enforcement with negative MySQL tests.
+
+### 13.6 Existing regression tests and uncovered cases
+
+Current-main Shareholder tests include:
+- Feature: `ShareholderRegistryTest`, `ShareHoldingTest`, `CertificateTest`, `TenantIsolationTest`.
+- Unit: `ShareholderServiceTest`, `ShareHoldingServiceTest`, `ShareholderImportPreviewServiceTest`, `ShareholderImportReviewPolicyTest`.
+- Application feature: `ShareholderImportReviewPersistenceTest`, `ShareholderMigrationDiscoveryTest`, `ShareholderNumberReconciliationTest`, `ShareholderSeedNumberInitializationTest`, and `ShareholderRegisterEvidencePersistenceTest`.
+
+Current-main Finance dividend tests include:
+- `DividendCancellationTest`
+- `DividendTaxComplianceTest`
+- `DividendShareClassWeightTest`
+- `DividendLifecycleMySqlRegressionTest`
+
+These cover meaningful existing foundations, but do not establish:
+- per-instalment fully-paid capital-days, E.C. calendar boundaries and mid-year transfers;
+- historical 2016–2018 manual import, unknown-value preservation, multi-payment settlement and wallet-credit reconciliation;
+- statutory reserve calculation and residual allocation;
+- dividend wallet source-event idempotency and concurrent retry safety;
+- wallet debit → Finance receipt → subscription allotment → paid-up evidence atomic reconciliation;
+- existing-share buyer debit/seller settlement and paired ledger entries;
+- representative-context dividend/wallet reads;
+- shareholder Wallet role seeding and policy/route/permission matrix;
+- composite tenant-FK mismatch rejection across all related aggregates.
+
+No App branch has a schema migration/seeder; App branch candidates contain UI work only. Current App main has no dividend Portal route. Dividend UI branches are substantially behind main and need selective component/API-contract port, not wholesale merge.
+
+### 13.7 A2.2 disposition and required design corrections
+
+**Reuse current main:** Shareholder identity and quantity ledger; certificate records; register evidence provenance; Finance dividend distribution/tax/payable/payment/reinvestment aggregates; Wallet aggregate and append-only entries; central permission catalogue; composite domain seeder synchronization; canonical Person and Files services.
+
+**Do not port wholesale:** old `mases_core` branches, duplicate Governance migrations, legacy dividend engine branch, raw `users.avatar_path` photo migration, unreviewed user-role-assignment migration, or stale subscription workflow migrations.
+
+**Required next design corrections before A3:**
+1. Define a canonical paid-up capital tranche and instalment evidence model, reusing verified Finance receipts/payment allocation sources where they can prove amount/date; do not create a duplicate cash ledger.
+2. Define immutable annual calculation snapshots with explicit E.C. period boundaries, capital-days/share-days, method, class rules, GA resolution, reserve, tax, gross/net and rounding/residual evidence.
+3. Define historical 2016–2018 manual entry and payment events, including source evidence, partial settlements, wallet/bank/cash/reinvestment distinction and unknown values.
+4. Define a Wallet-owned dividend settlement command/source event, durable idempotency and journal reconciliation. Do not use generic Wallet adjustment or direct Finance writes.
+5. Define Wallet-mediated subscription and secondary-transfer settlement with Shareholder ledger posting only after approved financial settlement.
+6. Add shareholder own-wallet grants through a reviewed current-main seeder correction; add representative-context read endpoints and policies.
+7. Split Finance dividend permissions and enforce preparer/reviewer/approver/poster separation.
+8. Define canonical profile photo metadata/reference through Files/Person, with tenant/access controls.
+9. Add MySQL contract tests for all cross-domain constraints, idempotency and concurrency before migrations are proposed.
+
