@@ -20,7 +20,7 @@ The completed full PHPUnit run reported 14 failures and 2 errors in the tenant-a
 
 `MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantGroup`
 
-The test file and route file are byte-identical at baseline and candidate. These failures therefore cannot be attributed to the UDME changes. The missing model path on baseline is an independent pre-existing defect. The route contract and actual registered routes must be reconciled before changing either tests or implementation; do not make assertions pass by weakening authorization or changing expected status codes without a contract decision.
+The test file and route file are byte-identical at baseline and candidate. A recursive baseline tree inspection confirms that the tenant-access test imports `MaaleArna\\Arna\\Core\\Tenancy\\Models\\TenantGroup`, but no `TenantGroup` class exists anywhere in the baseline tree; the actual tenancy models live under `arna_core/src/Tenancy/Models` and include `Tenant.php` and `TenantMembership.php`. More importantly, the baseline `routes/api.php` contains no `/admin/tenant-access` route registration at all: its tenant-scoped group starts with the executive overview and launcher. The tenant-access HTTP tests therefore target an API surface absent from the recorded baseline. These are confirmed baseline implementation/test-contract gaps, not changes introduced by UDME. R1 must establish the intended owner/controller/service contract and then implement the missing tenant-access API surface plus canonical model/relationship as required; do not merely rewrite tests to expect 404/405 or weaken authorization.
 
 ### Skip policy
 
@@ -36,8 +36,8 @@ Loan-1 and Loan-2 each reached the configured 45-minute timeout (exit 124); JUni
 
 1. Capture the full JUnit failure/error details and exact test method names.
 2. Enumerate registered tenant-access routes from the baseline application and compare them with the paths/methods asserted by `AdminTenantAccessHttpTest`.
-3. Trace each 404/405 to route registration, prefix/middleware, or test expectation; document the intended contract before editing.
-4. Resolve the missing `TenantGroup` class against the canonical tenancy model location and PSR-4 namespace. If the domain intentionally uses a different model, update the tests to the canonical model only after confirming the relationship and tenant scoping.
+3. Baseline route inspection confirms no `/admin/tenant-access` route registrations. Identify the intended route/controller/service source of truth, then implement the missing routes and handlers according to the established authorization contract.
+4. Baseline recursive tree inspection confirms no `TenantGroup` class exists anywhere. Establish the canonical ownership, persistence model, migration/schema, relationships and tenancy semantics before adding a model. The expected `Core\\Tenancy\\Models` namespace/path is not canonical in this repository; current tenancy models are under `MaaleArna\\Arna\\Core\\Tenancy\\Models` only if supported by an explicit PSR-4 mapping, otherwise align with actual `MaaleArna\\Arna\\Core\\Tenancy\\Models` mapping and `arna_core/src/Tenancy/Models` path.
 5. Preserve tenant isolation, non-disclosure of foreign identifiers, permission checks, private/no-store response headers, and negative authorization cases.
 6. Add focused tests for every corrected route and the missing-model resolution. Run the tenant-access suite on baseline-derived code and the remediation candidate.
 
@@ -87,3 +87,11 @@ Acceptance: all Loan tests execute, no timeout, no missing/empty JUnit, no test 
 ## Current disposition
 
 This document records the baseline-referenced remediation plan and evidence classification. It does not claim that R1–R3 have been implemented or that validation gates have passed. W1 is blocked pending exact-SHA passing evidence for all three work packages.
+
+
+## Additional baseline confirmation (recursive Git tree and route source)
+
+- The recursive baseline tree contains no `TenantGroup.php` or any `TenantGroup` symbol path.
+- Canonical tenancy model directory at baseline is `arna_core/src/Tenancy/Models`, containing `Tenant.php` and `TenantMembership.php`; tenant services/middleware are under `arna_core/src/Tenancy`.
+- `routes/api.php` at baseline has no `/admin/tenant-access` route declarations. The route comment documents the generic tenant-scoped middleware but does not implement the tested tenant-access API.
+- Therefore R1 is an API-surface implementation gap at baseline, not merely a stale test fixture. It must be treated as a separate product/security change with route/controller/service/model/schema review. Any schema or migration changes remain confined to disposable CI validation until separately authorized; no production migration is authorized by this remediation.
