@@ -211,11 +211,20 @@ final class WalletService
             ]);
         }
 
-        return DB::transaction(function () use ($wallet, $amount, $settlementId, $idempotencyKey, $createdBy, $occurredAt): WalletEntry {
-            Wallet::query()->whereKey($wallet->id)->lockForUpdate()->firstOrFail();
+        return DB::transaction(function () use ($tenantId, $shareholderId, $wallet, $amount, $settlementId, $idempotencyKey, $createdBy, $occurredAt): WalletEntry {
+            $lockedWallet = Wallet::query()->whereKey($wallet->id)->lockForUpdate()->firstOrFail();
+            if ((int) $lockedWallet->tenant_id !== $tenantId
+                || (int) $lockedWallet->shareholder_id !== $shareholderId
+                || !$lockedWallet->is_active
+                || $lockedWallet->closed_at !== null
+                || strtoupper((string) $lockedWallet->currency) !== 'ETB') {
+                throw ValidationException::withMessages([
+                    'wallet' => ['The Wallet must remain active, ETB-denominated and bound to the same tenant/shareholder through settlement.'],
+                ]);
+            }
 
             $existing = WalletEntry::query()
-                ->where('wallet_id', $wallet->id)
+                ->where('wallet_id', $lockedWallet->id)
                 ->where('idempotency_key', $idempotencyKey)
                 ->first();
 
@@ -231,7 +240,7 @@ final class WalletService
             }
 
             $entry = $this->recordEntry(
-                wallet: $wallet,
+                wallet: $lockedWallet,
                 signedQuantity: $amount,
                 entryType: WalletEntryType::DividendCredit,
                 component: null,
@@ -365,16 +374,20 @@ final class WalletService
         $this->assertEntryIsPersisted($entry);
 
         return DB::transaction(function () use ($entry, $createdBy, $description): WalletEntry {
-            $original = WalletEntry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
-            $this->assertEntryIsNotReversal($original);
-            $this->assertEntryNotAlreadyReversed($original);
-
-            $wallet = $original->wallet;
+            // Preserve the ledger lock order: wallet first, then source entry.
+            $wallet = Wallet::query()->whereKey((int) $entry->wallet_id)->lockForUpdate()->first();
             if ($wallet === null) {
                 throw ValidationException::withMessages([
                     'entry_id' => ['The entry has no associated wallet.'],
                 ]);
             }
+
+            $original = WalletEntry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
+            if ((int) $original->wallet_id !== (int) $wallet->id) {
+                throw ConflictHttpException('The Wallet entry identity changed while the reversal was being locked.');
+            }
+            $this->assertEntryIsNotReversal($original);
+            $this->assertEntryNotAlreadyReversed($original);
 
             $negated = bcmul((string) $original->signed_quantity, '-1', self::MAX_DECIMAL_SCALE);
             $reversal = $this->recordEntry(
