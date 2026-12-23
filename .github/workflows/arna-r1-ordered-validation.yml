@@ -50,6 +50,8 @@ jobs:
   mysql-migration:
     name: "1 — Fresh MySQL 8.0.32 migration"
     runs-on: ubuntu-latest
+    env:
+      DB_DATABASE: arna_r1_migration
     timeout-minutes: 30
     outputs:
       target_sha: ${{ steps.exact.outputs.sha }}
@@ -121,6 +123,8 @@ jobs:
     name: "2 — MySQL database constraint tests"
     needs: mysql-migration
     runs-on: ubuntu-latest
+    env:
+      DB_DATABASE: arna_r1_constraints
     timeout-minutes: 30
     services:
       mysql:
@@ -189,6 +193,8 @@ jobs:
     name: "3 — Focused tenant-access HTTP acceptance"
     needs: mysql-constraints
     runs-on: ubuntu-latest
+    env:
+      DB_DATABASE: arna_r1_http
     timeout-minutes: 30
     services:
       mysql:
