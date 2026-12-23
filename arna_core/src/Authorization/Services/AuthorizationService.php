@@ -394,6 +394,7 @@ final class AuthorizationService
         return $user->roles()
             ->where('slug', $roleSlug)
             ->where('is_active', true)
+            ->where('scope', '<>', 'tenant')
             ->when(
                 $tenantId !== null,
                 function ($query) use ($tenantId) {
