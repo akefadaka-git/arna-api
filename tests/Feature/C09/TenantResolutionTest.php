@@ -605,32 +605,20 @@ final class TenantResolutionTest extends TestCase
         // The user is a member of A only.
         $user->tenants()->attach($tenantA->id);
 
-        // Grant the `shareholder.view` permission via a platform-scoped
-        // role. The role has `tenant_id = null`, so it applies in every
-        // tenant the user is scoped to. This isolates the test from the
-        // permission-grant path and keeps the assertion focused on the
-        // tenant-resolution behaviour the C-09 fix changes.
+        // The legacy direct grant is explicitly owned by tenant A. This
+        // keeps the test focused on trusted tenant resolution while ensuring
+        // the permission cannot bleed into tenant B.
         $permission = Permission::create([
             'slug' => 'shareholder.view',
             'name_en' => 'View shareholders',
             'name_am' => 'ባለአክሲዮኖችን ማየት',
             'scope' => 'tenant',
-            'tenant_id' => null,
+            'tenant_id' => $tenantA->id,
             'is_active' => true,
             'is_system' => false,
         ]);
 
-        $role = Role::create([
-            'slug' => 'shareholder-viewer-' . uniqid(),
-            'name_en' => 'Shareholder Viewer',
-            'name_am' => 'የባለአክሲዮን ተመልካች',
-            'scope' => 'platform',
-            'tenant_id' => null,
-            'is_active' => true,
-        ]);
-
-        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
-        $user->roles()->attach($role->id, ['assigned_at' => now()]);
+        $user->permissions()->attach($permission->id);
 
         // One shareholder in each tenant, distinguished by a sentinel
         // string in `first_name_en` so the response content can be
