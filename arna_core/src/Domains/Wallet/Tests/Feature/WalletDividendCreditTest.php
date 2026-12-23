@@ -60,7 +60,7 @@ final class WalletDividendCreditTest extends TestCase
     public function test_dividend_credit_requires_matching_active_etb_wallet(): void
     {
         [$tenant, $actor, $shareholder, $wallet] = $this->fixture();
-        $wallet->forceFill(['currency' => 'USD'])->save();
+        DB::table('wallets')->where('id', $wallet->id)->update(['currency' => 'USD']);
 
         $this->expectException(ValidationException::class);
         app(WalletService::class)->creditDividendSettlement((int) $tenant->id, (int) $shareholder->id, $wallet->fresh(), '125.5000', 91, 'dividend-wallet:'.$tenant->id.':91', (int) $actor->id);
