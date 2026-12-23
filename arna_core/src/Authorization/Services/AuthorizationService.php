@@ -206,16 +206,6 @@ final class AuthorizationService
             $hasDirect = $user->permissions()
                 ->where('slug', $permissionSlug)
                 ->where('is_active', true)
-                ->when(
-                    $tenantId !== null,
-                    function ($query) use ($tenantId) {
-                        $query->where(function ($q) use ($tenantId) {
-                            $q->where('tenant_id', $tenantId)
-                                ->orWhereNull('tenant_id');
-                        });
-                    },
-                    fn ($query) => $query->whereNull('tenant_id')
-                )
                 ->when($applicationId !== null, function ($query) use ($applicationId) {
                     $query->where(function ($q) use ($applicationId) {
                         $q->where('application_id', $applicationId)
@@ -239,16 +229,24 @@ final class AuthorizationService
                 ->whereNull('deleted_at')
                 ->exists();
 
+            // A tenant-scoped permission may be inherited from an
+            // application role only when that role is explicitly bound to
+            // the same tenant. Tenant roles themselves must be assigned via
+            // tenant_user_role_assignments and are resolved below.
+            $roles = $user->roles()->where('is_active', true);
             if ($isTenantScopedPermission) {
-                return false;
+                $roles->where('scope', 'application')->where('tenant_id', $tenantId);
+            } else {
+                $roles->where(function ($query) use ($tenantId) {
+                    $query->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
+                });
             }
 
             // ------------------------------------------------------------
-            // Path B — legacy/global permissions inherited via legacy roles.
-            // Tenant-specific role grants are resolved separately below.
+            // Path B — legacy/global and tenant-bound application roles.
+            // Tenant-scoped roles are never read from the legacy pivot.
             // ------------------------------------------------------------
-            return $user->roles()
-                ->where('is_active', true)
+            return $roles
                 ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
                     $query->where('slug', $permissionSlug)
                         ->where('is_active', true)
@@ -332,6 +330,26 @@ final class AuthorizationService
             ? $this->resolveApplicationId($applicationSlug)
             : null;
 
+        $tenantRoleExists = $tenantId !== null && Role::query()
+            ->where('slug', $roleSlug)->where('scope', 'tenant')->where('tenant_id', $tenantId)
+            ->where('is_active', true)->whereNull('deleted_at')->exists();
+
+        if ($tenantRoleExists) {
+            $tenantContext = app(TenantContextService::class);
+            if (! $tenantContext->hasTenant()) {
+                return false;
+            }
+
+            $access = app(TenantEffectiveAccessResolver::class)->resolveForCurrentTenant($user);
+            foreach ($access['roles'] as $role) {
+                if ($role['slug'] === $roleSlug) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         return $user->roles()
             ->where('slug', $roleSlug)
             ->where('is_active', true)
@@ -339,8 +357,9 @@ final class AuthorizationService
                 $tenantId !== null,
                 function ($query) use ($tenantId) {
                     $query->where(function ($q) use ($tenantId) {
-                        $q->where('tenant_id', $tenantId)
-                            ->orWhereNull('tenant_id');
+                        $q->where(function ($tenantRole) use ($tenantId) {
+                            $tenantRole->where('scope', 'application')->where('tenant_id', $tenantId);
+                        })->orWhereNull('tenant_id');
                     });
                 },
                 fn ($query) => $query->whereNull('tenant_id')
