@@ -277,6 +277,11 @@ jobs:
     needs: [mysql-migration, mysql-http]
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    # The broad regression suite is hermetic SQLite; MySQL behavior is validated in Gates 1–3.
+    env:
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      DB_FOREIGN_KEYS: "true"
     steps:
       - name: Checkout same exact candidate
         uses: actions/checkout@v4
