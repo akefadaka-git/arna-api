@@ -381,8 +381,8 @@ jobs:
           from pathlib import Path
           import os, re
           source = Path("phpunit.xml").read_text()
-          source, n1 = re.subn(r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)', r'\\1mysql\\2', source, count=1)
-          source, n2 = re.subn(r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)', lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2), source, count=1)
+          source, n1 = re.subn(r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)', r'\1mysql\2', source, count=1)
+          source, n2 = re.subn(r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)', lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2), source, count=1)
           if (n1, n2) != (1, 1):
               raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
           Path(".phpunit.mysql.r1.xml").write_text(source)
