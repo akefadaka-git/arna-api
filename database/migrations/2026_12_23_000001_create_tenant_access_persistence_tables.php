@@ -85,7 +85,7 @@ return new class extends Migration
             $table->foreign(['tenant_id', 'user_id'], 'tenant_user_roles_member_fk')
                 ->references(['tenant_id', 'user_id'])->on('tenant_memberships')->restrictOnDelete()->cascadeOnUpdate();
             $table->foreign(['tenant_id', 'role_id'], 'tenant_user_roles_role_fk')
-                ->references(['tenant_id', 'id'])->on('roles')->restrictOnDelete()->cascadeOnUpdate();
+                ->references(['tenant_id', 'id'])->on('roles')->restrictOnDelete()->restrictOnUpdate();
             $table->unique(
                 ['tenant_id', 'user_id', 'role_id', 'active_assignment_key'],
                 'tenant_user_roles_active_unique'
@@ -123,7 +123,7 @@ return new class extends Migration
             $table->foreign('tenant_id', 'scoped_permissions_tenant_fk')
                 ->references('id')->on('tenants')->restrictOnDelete()->cascadeOnUpdate();
             $table->foreign(['tenant_id', 'permission_id'], 'scoped_permissions_permission_fk')
-                ->references(['tenant_id', 'id'])->on('permissions')->restrictOnDelete()->cascadeOnUpdate();
+                ->references(['tenant_id', 'id'])->on('permissions')->restrictOnDelete()->restrictOnUpdate();
             $table->unique(
                 ['tenant_id', 'subject_type', 'subject_id', 'permission_id', 'scope_type', 'active_assignment_key'],
                 'scoped_permissions_active_unique'

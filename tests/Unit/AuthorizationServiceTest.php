@@ -11,6 +11,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -79,6 +80,8 @@ final class AuthorizationServiceTest extends TestCase
     #[Test]
     public function it_returns_false_when_user_lacks_permission(): void
     {
+        app(TenantContextService::class)->clearTenant();
+
         $has = $this->service->hasPermission('non.existent', $this->user);
         $this->assertFalse($has);
     }

@@ -12,6 +12,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantEffectiveAccessResolver;
 
 /**
@@ -736,6 +737,14 @@ final class AuthorizationService
     {
         $user = $this->resolveUser($user);
         if ($user === null) {
+            return false;
+        }
+
+        // Legacy/global permission checks may run without tenant middleware.
+        // Never call requireTenant() in that context: a missing tenant means
+        // there is no tenant-ledger grant to resolve, not a tenant exception.
+        $tenantContext = app(TenantContextService::class);
+        if (!$tenantContext->hasTenant()) {
             return false;
         }
 
