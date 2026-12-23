@@ -258,6 +258,8 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
     #[Test]
     public function unique_active_keys_protect_group_role_scoped_permission_and_policy_history(): void
     {
+        $this->requireMysqlChecks();
+
         $groupMembership = [
             'tenant_id' => $this->tenantA->id,
             'group_id' => $this->groupA->id,
