@@ -6,6 +6,7 @@ namespace MaaleArna\Arna\Core\Authorization\Services;
 
 use Illuminate\Contracts\Cache\Repository as CacheContract;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -227,11 +228,24 @@ final class AuthorizationService
                 return true;
             }
 
+            // Tenant-scoped role grants must come from the tenant assignment
+            // ledger, never from the legacy/global user_has_roles pivot.
+            // Legacy direct user permission grants remain supported above.
+            $isTenantScopedPermission = $tenantId !== null && Permission::query()
+                ->where('slug', $permissionSlug)
+                ->where('scope', 'tenant')
+                ->where('tenant_id', $tenantId)
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->exists();
+
+            if ($isTenantScopedPermission) {
+                return false;
+            }
+
             // ------------------------------------------------------------
-            // Path B — permissions inherited via roles.
-            // For every role the user holds, check if any of its attached
-            // permissions matches the requested slug, subject to the same
-            // tenant and application scoping rules as Path A.
+            // Path B — legacy/global permissions inherited via legacy roles.
+            // Tenant-specific role grants are resolved separately below.
             // ------------------------------------------------------------
             return $user->roles()
                 ->where('is_active', true)
@@ -518,6 +532,80 @@ final class AuthorizationService
      *
      * @param User $user
      */
+    /**
+     * Invalidate cached permission decisions for every user affected by a role lifecycle change.
+     * Tenant-ledger reads bypass this cache; legacy role holders still require targeted invalidation.
+     */
+    public function clearRoleCache(Role $role): void
+    {
+        $userIds = DB::table('user_has_roles')->where('role_id', $role->id)->pluck('user_id')->all();
+        $userIds = array_merge($userIds, DB::table('tenant_user_role_assignments')
+            ->where('tenant_id', $role->tenant_id)->where('role_id', $role->id)->pluck('user_id')->all());
+        $groupUsers = DB::table('tenant_group_role_assignments as ga')
+            ->join('tenant_group_memberships as gm', function ($join): void {
+                $join->on('gm.tenant_id', '=', 'ga.tenant_id')->on('gm.group_id', '=', 'ga.group_id');
+            })->where('ga.tenant_id', $role->tenant_id)->where('ga.role_id', $role->id)
+            ->where('gm.status', 'active')->pluck('gm.user_id')->all();
+        $policyUsers = DB::table('tenant_policy_assignments as pa')
+            ->join('tenant_memberships as tm', 'tm.tenant_id', '=', 'pa.tenant_id')
+            ->where('pa.tenant_id', $role->tenant_id)->where('pa.assignment_type', 'role')
+            ->where('pa.role_id', $role->id)->where('tm.status', 'active')->pluck('tm.user_id')->all();
+
+        $this->clearUserCachesById(array_merge($userIds, $groupUsers, $policyUsers));
+    }
+
+    /**
+     * Invalidate cached permission decisions for every user affected by a permission lifecycle change.
+     */
+    public function clearPermissionCache(Permission $permission): void
+    {
+        $userIds = DB::table('user_has_permissions')->where('permission_id', $permission->id)->pluck('user_id')->all();
+        $legacyRoleUsers = DB::table('user_has_roles as ur')
+            ->join('role_has_permissions as rp', 'rp.role_id', '=', 'ur.role_id')
+            ->where('rp.permission_id', $permission->id)->pluck('ur.user_id')->all();
+
+        $directUsers = DB::table('scoped_permission_assignments')->where('tenant_id', $permission->tenant_id)
+            ->where('permission_id', $permission->id)->where('subject_type', 'user')->pluck('subject_id')->all();
+        $groupUsers = DB::table('scoped_permission_assignments as a')
+            ->join('tenant_group_memberships as gm', function ($join): void {
+                $join->on('gm.tenant_id', '=', 'a.tenant_id')->on('gm.group_id', '=', 'a.subject_id');
+            })->where('a.tenant_id', $permission->tenant_id)->where('a.permission_id', $permission->id)
+            ->where('a.subject_type', 'group')->where('gm.status', 'active')->pluck('gm.user_id')->all();
+        $policyUsers = DB::table('tenant_policy_assignments as pa')
+            ->join('tenant_memberships as tm', 'tm.tenant_id', '=', 'pa.tenant_id')
+            ->where('pa.tenant_id', $permission->tenant_id)->where('pa.assignment_type', 'permission')
+            ->where('pa.permission_id', $permission->id)->where('tm.status', 'active')->pluck('tm.user_id')->all();
+
+        $roleIds = DB::table('role_has_permissions')->where('permission_id', $permission->id)->pluck('role_id')->all();
+        $tenantRoleUsers = [];
+        if ($roleIds !== []) {
+            $tenantRoleUsers = DB::table('tenant_user_role_assignments')->where('tenant_id', $permission->tenant_id)
+                ->whereIn('role_id', $roleIds)->pluck('user_id')->all();
+            $tenantGroupRoleUsers = DB::table('tenant_group_role_assignments as ga')
+                ->join('tenant_group_memberships as gm', function ($join): void {
+                    $join->on('gm.tenant_id', '=', 'ga.tenant_id')->on('gm.group_id', '=', 'ga.group_id');
+                })->where('ga.tenant_id', $permission->tenant_id)->whereIn('ga.role_id', $roleIds)
+                ->where('gm.status', 'active')->pluck('gm.user_id')->all();
+            $tenantPolicyRoleUsers = DB::table('tenant_policy_assignments as pa')
+                ->join('tenant_memberships as tm', 'tm.tenant_id', '=', 'pa.tenant_id')
+                ->where('pa.tenant_id', $permission->tenant_id)->where('pa.assignment_type', 'role')
+                ->whereIn('pa.role_id', $roleIds)->where('tm.status', 'active')->pluck('tm.user_id')->all();
+            $tenantRoleUsers = array_merge($tenantRoleUsers, $tenantGroupRoleUsers, $tenantPolicyRoleUsers);
+        }
+
+        $this->clearUserCachesById(array_merge($userIds, $legacyRoleUsers, $directUsers, $groupUsers, $policyUsers, $tenantRoleUsers));
+    }
+
+    private function clearUserCachesById(array $userIds): void
+    {
+        foreach (array_unique(array_filter(array_map('intval', $userIds))) as $userId) {
+            $user = User::query()->find($userId);
+            if ($user !== null) {
+                $this->clearUserCache($user);
+            }
+        }
+    }
+
     public function clearUserCache(User $user): void
     {
         $registryKey = $this->registryKeyFor($user);
