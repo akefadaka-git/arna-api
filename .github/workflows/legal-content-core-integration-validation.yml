@@ -1,0 +1,122 @@
+name: Legal Content core integration validation
+
+on:
+  push:
+    branches:
+      - feat/legal-content-core-main-integration
+    paths:
+      - ".github/workflows/legal-content-core-integration-validation.yml"
+      - "arna_core/src/Domains/LegalContent/**"
+      - "database/migrations/2026_12_20_000004_add_legal_authority_binding_reference_keys.php"
+      - "database/migrations/2026_12_20_000005_create_legal_content_core_tables.php"
+      - "database/migrations/2026_12_20_000006_create_legal_content_review_evidence_authority_tables.php"
+      - "database/seeders/Data/PermissionCatalogue.php"
+      - "routes/api.php"
+      - "tests/Feature/LegalContentMigrationTest.php"
+      - "tests/Feature/LegalContentWorkflowTest.php"
+      - "tests/Unit/LegalContentCanonicalizerTest.php"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: legal-content-core-integration-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sqlite:
+    name: Clean SQLite migration and Legal Content regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact tested SHA
+        run: |
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          echo "Validated SHA: ${GITHUB_SHA}"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, mbstring, openssl, pdo_sqlite, sqlite3, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Prepare clean SQLite database
+        run: |
+          mkdir -p storage/framework
+          rm -f storage/framework/legal-content-validation.sqlite
+          touch storage/framework/legal-content-validation.sqlite
+          echo "DB_CONNECTION=sqlite" >> "$GITHUB_ENV"
+          echo "DB_DATABASE=$GITHUB_WORKSPACE/storage/framework/legal-content-validation.sqlite" >> "$GITHUB_ENV"
+          echo "APP_ENV=testing" >> "$GITHUB_ENV"
+          echo "APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" >> "$GITHUB_ENV"
+      - name: Run clean SQLite migrations
+        run: php artisan migrate:fresh --force
+      - name: Run Legal Content regression suites on SQLite
+        run: |
+          php artisan test --compact tests/Feature/LegalContentMigrationTest.php
+          php artisan test --compact tests/Feature/LegalContentWorkflowTest.php
+          php artisan test --compact tests/Unit/LegalContentCanonicalizerTest.php
+
+  mysql:
+    name: Clean MySQL 8.0.32 migration and Legal Content regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_legal_content_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact tested SHA
+        run: |
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          echo "Validated SHA: ${GITHUB_SHA}"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, mbstring, openssl, pdo_mysql, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Run clean MySQL 8.0.32 migrations
+        env:
+          APP_ENV: testing
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: arna_legal_content_test
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: php artisan migrate:fresh --force
+      - name: Run Legal Content regression suites on MySQL 8.0.32
+        env:
+          APP_ENV: testing
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: arna_legal_content_test
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: |
+          php artisan test --compact tests/Feature/LegalContentMigrationTest.php
+          php artisan test --compact tests/Feature/LegalContentWorkflowTest.php
+          php artisan test --compact tests/Unit/LegalContentCanonicalizerTest.php
