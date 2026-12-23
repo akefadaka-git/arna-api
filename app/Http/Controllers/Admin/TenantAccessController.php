@@ -301,12 +301,6 @@ final class TenantAccessController extends Controller
             ->unionAll(DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)->where('assignment_type', 'permission')
                 ->selectRaw("'tenant_policy_permission' AS assignment_type, 'tenant' AS subject_type, tenant_id AS subject_id, NULL AS group_id, NULL AS role_id, permission_id, id, status, assigned_at, assigned_by, reason, valid_from, valid_until, revoked_at, revoked_by, revocation_reason, expired_at, created_at, updated_at"));
 
-        $query = DB::query()->fromSub($history, 'tenant_access_history');
-        $query->when($request->query('status'), fn ($q, $status) => $q->where('status', $status))
-            ->when($request->query('assignment_type'), fn ($q, $type) => $q->where('assignment_type', $type))
-            ->when($request->query('subject_type'), fn ($q, $type) => $q->where('subject_type', $type))
-            ->when($request->query('subject_id'), fn ($q, $id) => $q->where('subject_id', (int) $id));
-
         $data = $request->validate([
             'status' => ['sometimes', 'in:active,revoked,expired'],
             'assignment_type' => ['sometimes', 'in:user_role,group_membership,group_role,scoped_permission,tenant_policy_role,tenant_policy_permission'],
@@ -315,7 +309,7 @@ final class TenantAccessController extends Controller
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ]);
 
-        // Rebuild the query only from validated filters; all rows remain tenant-scoped.
+        // Filters are validated before they are applied; every source query is tenant-scoped.
         $query = DB::query()->fromSub($history, 'tenant_access_history');
         foreach (['status', 'assignment_type', 'subject_type', 'subject_id'] as $filter) {
             if (array_key_exists($filter, $data)) {
