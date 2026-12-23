@@ -24,6 +24,17 @@ return new class extends Migration
             $table->index(['tenant_id', 'document_id', 'effective_at'], 'lcp_public_read_idx');
         });
 
+        // SQLite's table-rebuild ALTER implementation drops triggers attached
+        // to the rebuilt table. Migration 000006 installed these two guards;
+        // recreate them after the publication-table alteration. MySQL's
+        // native ALTER TABLE preserves the existing trigger definitions.
+        if (DB::getDriverName() === 'sqlite') {
+            DB::unprepared('DROP TRIGGER IF EXISTS legal_content_publications_no_update');
+            DB::unprepared('DROP TRIGGER IF EXISTS legal_content_publications_no_delete');
+            DB::unprepared("CREATE TRIGGER legal_content_publications_no_update BEFORE UPDATE ON legal_content_publications BEGIN SELECT RAISE(ABORT, 'Legal Content records are append-only'); END");
+            DB::unprepared("CREATE TRIGGER legal_content_publications_no_delete BEFORE DELETE ON legal_content_publications BEGIN SELECT RAISE(ABORT, 'Legal Content records are append-only'); END");
+        }
+
         Schema::create('legal_content_publication_events', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
@@ -90,6 +101,11 @@ return new class extends Migration
 
     public function down(): void
     {
+        foreach (['legal_content_publications_no_update', 'legal_content_publications_no_delete'] as $trigger) {
+            if (DB::getDriverName() === 'sqlite') {
+                DB::unprepared("DROP TRIGGER IF EXISTS {$trigger}");
+            }
+        }
         Schema::dropIfExists('legal_content_public_site_binding_events');
         Schema::dropIfExists('legal_content_public_site_bindings');
         Schema::dropIfExists('legal_content_publication_events');
@@ -102,5 +118,9 @@ return new class extends Migration
         Schema::table('legal_content_approval_decisions', function (Blueprint $table): void {
             $table->dropUnique('lcad_tenant_id_unique');
         });
+        if (DB::getDriverName() === 'sqlite') {
+            DB::unprepared("CREATE TRIGGER legal_content_publications_no_update BEFORE UPDATE ON legal_content_publications BEGIN SELECT RAISE(ABORT, 'Legal Content records are append-only'); END");
+            DB::unprepared("CREATE TRIGGER legal_content_publications_no_delete BEFORE DELETE ON legal_content_publications BEGIN SELECT RAISE(ABORT, 'Legal Content records are append-only'); END");
+        }
     }
 };
