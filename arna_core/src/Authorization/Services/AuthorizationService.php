@@ -210,6 +210,13 @@ final class AuthorizationService
                 ->where('is_active', true)
                 ->whereNull('deleted_at')
                 ->exists();
+            $isTenantSpecificPermission = $tenantId !== null && Permission::query()
+                ->where('slug', $permissionSlug)
+                ->where('scope', 'tenant')
+                ->where('tenant_id', $tenantId)
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->exists();
 
             // ------------------------------------------------------------
             // Path A — direct permissions.
@@ -251,12 +258,24 @@ final class AuthorizationService
                         ->exists();
             }
 
-            // A tenant-scoped permission may be inherited from an
-            // application role only when that role is explicitly bound to
-            // the same tenant. Tenant roles themselves must be assigned via
-            // tenant_user_role_assignments and are resolved below.
-            $roles = $user->roles()->where('is_active', true)->where('scope', '<>', 'tenant');
             if ($isTenantScopedPermission) {
+                $hasActiveMembership = $tenantId !== null && DB::table('tenant_memberships')
+                    ->where('tenant_id', $tenantId)
+                    ->where('user_id', $user->id)
+                    ->where('status', 'active')
+                    ->exists();
+                if (! $hasActiveMembership) {
+                    return false;
+                }
+            }
+
+            // Tenant-specific roles are always resolved from the tenant
+            // assignment ledger. A shared tenant permission (tenant_id NULL)
+            // may still be inherited from a platform/global role; a
+            // tenant-bound permission may only come from a matching
+            // application role or the tenant assignment ledger.
+            $roles = $user->roles()->where('is_active', true)->where('scope', '<>', 'tenant');
+            if ($isTenantSpecificPermission) {
                 $roles->where('scope', 'application')->where('tenant_id', $tenantId);
             } else {
                 $roles->where(function ($query) use ($tenantId) {
