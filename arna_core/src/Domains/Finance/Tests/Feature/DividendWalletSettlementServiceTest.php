@@ -121,10 +121,12 @@ final class DividendWalletSettlementServiceTest extends TestCase
                 'created_by' => $maker->id, 'approved_by' => $checker->id, 'approved_at' => now(),
             ]);
         }
-        $shareholder = Shareholder::query()->create([
-            'tenant_id' => $tenant->id, 'shareholder_type' => 'individual',
-            'first_name_en' => 'Dividend Wallet Shareholder', 'is_active' => true,
+        $shareholderId = (int) DB::table('shareholders')->insertGetId([
+            'tenant_id' => $tenant->id, 'shareholder_number' => 'SH-DIV-WALLET-001',
+            'shareholder_type' => 'individual', 'first_name_en' => 'Dividend Wallet Shareholder',
+            'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
         ]);
+        $shareholder = Shareholder::query()->findOrFail($shareholderId);
         $wallet = Wallet::query()->create([
             'tenant_id' => $tenant->id, 'shareholder_id' => $shareholder->id,
             'currency' => 'ETB', 'current_balance' => '0.0000', 'is_active' => true, 'opened_at' => now(),
