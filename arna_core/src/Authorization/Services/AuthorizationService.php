@@ -873,7 +873,12 @@ final class AuthorizationService
         // Never call requireTenant() in that context: a missing tenant means
         // there is no tenant-ledger grant to resolve, not a tenant exception.
         $tenantContext = app(TenantContextService::class);
-        if (!$tenantContext->hasTenant()) {
+        $tenantId = $tenantContext->getTenantId();
+        if ($tenantId === null
+            || ! $user->is_active
+            || $user->deleted_at !== null
+            || ! DB::table('tenant_memberships')->where('tenant_id', $tenantId)
+                ->where('user_id', $user->id)->where('status', 'active')->exists()) {
             return false;
         }
 
