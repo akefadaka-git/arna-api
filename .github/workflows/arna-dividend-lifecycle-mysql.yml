@@ -11,6 +11,9 @@ on:
       - "arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php"
       - "arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php"
       - "arna_core/src/Domains/Finance/Services/DividendWalletSettlementService.php"
+      - "arna_core/src/Domains/Finance/Http/Controllers/DividendPaymentController.php"
+      - "arna_core/src/Domains/Finance/Routes/api.php"
+      - "arna_core/src/Domains/Finance/Providers/FinanceServiceProvider.php"
       - "arna_core/src/Domains/Finance/Services/GovernancePenaltySettlementService.php"
       - "arna_core/src/Domains/Finance/Models/ShareholderDividendPayable.php"
       - "arna_core/src/Domains/Finance/Models/GovernanceSettlementAccountMapping.php"
@@ -104,6 +107,9 @@ jobs:
           php -l arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php
           php -l arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php
           php -l arna_core/src/Domains/Finance/Services/DividendWalletSettlementService.php
+          php -l arna_core/src/Domains/Finance/Http/Controllers/DividendPaymentController.php
+          php -l arna_core/src/Domains/Finance/Routes/api.php
+          php -l arna_core/src/Domains/Finance/Providers/FinanceServiceProvider.php
           php -l arna_core/src/Domains/Finance/Services/GovernancePenaltySettlementService.php
           php -l arna_core/src/Domains/Finance/Models/ShareholderDividendPayable.php
           php -l arna_core/src/Domains/Finance/Models/GovernanceSettlementAccountMapping.php
@@ -125,6 +131,9 @@ jobs:
 
       - name: Run every migration on fresh disposable MySQL
         run: php artisan migrate:fresh --force -vvv
+
+      - name: Verify dividend Wallet API routes are registered
+        run: php artisan route:list --path=dividend-wallet-settlements --except-vendor
 
       - name: Run historical, Wallet, dividend payment and reinvestment regressions
         run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountSchemaTest.php arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendPaymentServiceTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendReinvestmentJournalTest.php
