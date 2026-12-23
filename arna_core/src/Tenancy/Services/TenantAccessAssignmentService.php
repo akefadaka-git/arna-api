@@ -49,7 +49,7 @@ final class TenantAccessAssignmentService
         $record = DB::transaction(function () use ($tenant, $actor, $groupId, $userId, $reason, $validFrom, $validUntil) {
             $group = TenantGroup::query()->where('tenant_id', $tenant->id)->lockForUpdate()->findOrFail($groupId);
             abort_unless($group->is_active && $group->deleted_at === null, 404);
-            $this->assertTenantMember($tenant, $userId, true);
+            $this->assertTenantMember($tenant, $userId, true, true);
             $this->expirePrior(TenantGroupMembership::query()->where('tenant_id', $tenant->id)
                 ->where('group_id', $group->id)->where('user_id', $userId));
 
@@ -119,7 +119,7 @@ final class TenantAccessAssignmentService
 
         [$record, $userIds] = DB::transaction(function () use ($tenant, $actor, $subjectType, $subjectId, $permissionId, $reason, $validFrom, $validUntil) {
             if ($subjectType === ScopedPermissionAssignment::SUBJECT_USER) {
-                $this->assertTenantMember($tenant, $subjectId, true);
+                $this->assertTenantMember($tenant, $subjectId, true, true);
                 $userIds = [$subjectId];
             } else {
                 $group = TenantGroup::query()->where('tenant_id', $tenant->id)->lockForUpdate()->findOrFail($subjectId);
@@ -240,15 +240,15 @@ final class TenantAccessAssignmentService
         return $tenant;
     }
 
-    private function assertTenantMember(Tenant $tenant, int $userId, bool $lock = false): void
+    private function assertTenantMember(Tenant $tenant, int $userId, bool $lock = false, bool $conceal = false): void
     {
         $query = DB::table('tenant_memberships')->where('tenant_id', $tenant->id)
             ->where('user_id', $userId)->where('status', 'active');
         if ($lock) {
             $query->lockForUpdate();
         }
-        abort_unless($query->exists(), 403);
-        abort_unless(User::query()->whereKey($userId)->where('is_active', true)->whereNull('deleted_at')->exists(), 403);
+        abort_unless($query->exists(), $conceal ? 404 : 403);
+        abort_unless(User::query()->whereKey($userId)->where('is_active', true)->whereNull('deleted_at')->exists(), $conceal ? 404 : 403);
     }
 
     private function eligibleRole(Tenant $tenant, int $roleId): Role

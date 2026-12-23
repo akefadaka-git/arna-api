@@ -190,7 +190,7 @@ final class AuthorizationService
         //      checks on the same key perform zero writes.
         $this->addUserCacheKey($user, $cacheKey);
 
-        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
+        $legacyAllowed = $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
             $user,
             $permissionSlug,
             $tenantId,
@@ -266,6 +266,15 @@ final class AuthorizationService
                 })
                 ->exists();
         });
+
+        // Tenant-ledger grants are resolved on every check, outside the
+        // shared legacy permission cache, so expiry/revocation takes effect
+        // immediately and new direct/group/policy assignments are honored.
+        if ($legacyAllowed) {
+            return true;
+        }
+
+        return $tenantId !== null && $this->hasTenantPermission($permissionSlug, $user);
     }
 
     /**

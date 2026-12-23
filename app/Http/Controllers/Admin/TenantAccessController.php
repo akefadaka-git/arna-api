@@ -251,9 +251,11 @@ final class TenantAccessController extends Controller
                     'role_id' => $source['role_id'], 'assignment_id' => $source['id'], 'slug' => $permission['slug']];
             }
         }
-        $groups = DB::table('tenant_group_memberships as gm')->join('tenant_groups as g', 'g.id', '=', 'gm.group_id')
+        $groupQuery = DB::table('tenant_group_memberships as gm')->join('tenant_groups as g', 'g.id', '=', 'gm.group_id')
             ->where('gm.tenant_id', $tenantId)->where('gm.user_id', $userId)->where('gm.status', 'active')
-            ->where('g.is_active', true)->whereNull('g.deleted_at')->select('g.id', 'g.slug')->get();
+            ->where('g.is_active', true)->whereNull('g.deleted_at');
+        $this->applyValidity($groupQuery, 'gm');
+        $groups = $groupQuery->select('g.id', 'g.slug')->get();
 
         return $this->ok(['roles' => $roles, 'permissions' => $permissions, 'groups' => $groups]);
     }
