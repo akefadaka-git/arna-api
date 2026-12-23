@@ -118,6 +118,30 @@ final class TenantAccessController extends Controller
         return $this->ok(['id' => (int) $record->id, 'status' => $record->status]);
     }
 
+    public function revokeUserRole(Request $request, int $assignmentId): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:1000']]);
+        $record = $this->assignments->revoke($request->user(), 'user_role', $assignmentId, $data['reason']);
+
+        return $this->ok(['id' => (int) $record->id, 'status' => $record->status]);
+    }
+
+    public function revokeScopedPermission(Request $request, int $assignmentId): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:1000']]);
+        $record = $this->assignments->revoke($request->user(), 'scoped_permission', $assignmentId, $data['reason']);
+
+        return $this->ok(['id' => (int) $record->id, 'status' => $record->status]);
+    }
+
+    public function revokeTenantPolicy(Request $request, int $assignmentId): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:1000']]);
+        $record = $this->assignments->revoke($request->user(), 'tenant_policy', $assignmentId, $data['reason']);
+
+        return $this->ok(['id' => (int) $record->id, 'status' => $record->status]);
+    }
+
     public function storeGroupPermission(Request $request, int $groupId): JsonResponse
     {
         $data = $request->validate(['permission_id' => ['required', 'integer'], 'scope_type' => ['sometimes', 'in:tenant'],
@@ -258,6 +282,49 @@ final class TenantAccessController extends Controller
         $groups = $groupQuery->select('g.id', 'g.slug')->get();
 
         return $this->ok(['roles' => $roles, 'permissions' => $permissions, 'groups' => $groups]);
+    }
+
+    public function auditHistory(Request $request): JsonResponse
+    {
+        $tenantId = (int) $this->tenant()->id;
+
+        $history = DB::table('tenant_user_role_assignments')->where('tenant_id', $tenantId)
+            ->selectRaw("'user_role' AS assignment_type, 'user' AS subject_type, user_id AS subject_id, NULL AS group_id, role_id, NULL AS permission_id, id, status, assigned_at, assigned_by, reason, valid_from, valid_until, revoked_at, revoked_by, revocation_reason, expired_at, created_at, updated_at")
+            ->unionAll(DB::table('tenant_group_memberships')->where('tenant_id', $tenantId)
+                ->selectRaw("'group_membership' AS assignment_type, 'user' AS subject_type, user_id AS subject_id, group_id, NULL AS role_id, NULL AS permission_id, id, status, assigned_at, assigned_by, reason, valid_from, valid_until, revoked_at, revoked_by, revocation_reason, expired_at, created_at, updated_at"))
+            ->unionAll(DB::table('tenant_group_role_assignments')->where('tenant_id', $tenantId)
+                ->selectRaw("'group_role' AS assignment_type, 'group' AS subject_type, group_id AS subject_id, group_id, role_id, NULL AS permission_id, id, status, assigned_at, assigned_by, reason, valid_from, valid_until, revoked_at, revoked_by, revocation_reason, expired_at, created_at, updated_at"))
+            ->unionAll(DB::table('scoped_permission_assignments')->where('tenant_id', $tenantId)
+                ->selectRaw("'scoped_permission' AS assignment_type, subject_type, subject_id, CASE WHEN subject_type = 'group' THEN subject_id ELSE NULL END AS group_id, NULL AS role_id, permission_id, id, status, assigned_at, assigned_by, reason, valid_from, valid_until, revoked_at, revoked_by, revocation_reason, expired_at, created_at, updated_at"))
+            ->unionAll(DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)->where('assignment_type', 'role')
+                ->selectRaw("'tenant_policy_role' AS assignment_type, 'tenant' AS subject_type, tenant_id AS subject_id, NULL AS group_id, role_id, NULL AS permission_id, id, status, assigned_at, assigned_by, reason, valid_from, valid_until, revoked_at, revoked_by, revocation_reason, expired_at, created_at, updated_at"))
+            ->unionAll(DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)->where('assignment_type', 'permission')
+                ->selectRaw("'tenant_policy_permission' AS assignment_type, 'tenant' AS subject_type, tenant_id AS subject_id, NULL AS group_id, NULL AS role_id, permission_id, id, status, assigned_at, assigned_by, reason, valid_from, valid_until, revoked_at, revoked_by, revocation_reason, expired_at, created_at, updated_at"));
+
+        $query = DB::query()->fromSub($history, 'tenant_access_history');
+        $query->when($request->query('status'), fn ($q, $status) => $q->where('status', $status))
+            ->when($request->query('assignment_type'), fn ($q, $type) => $q->where('assignment_type', $type))
+            ->when($request->query('subject_type'), fn ($q, $type) => $q->where('subject_type', $type))
+            ->when($request->query('subject_id'), fn ($q, $id) => $q->where('subject_id', (int) $id));
+
+        $data = $request->validate([
+            'status' => ['sometimes', 'in:active,revoked,expired'],
+            'assignment_type' => ['sometimes', 'in:user_role,group_membership,group_role,scoped_permission,tenant_policy_role,tenant_policy_permission'],
+            'subject_type' => ['sometimes', 'in:user,group,tenant'],
+            'subject_id' => ['sometimes', 'integer', 'min:1'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        // Rebuild the query only from validated filters; all rows remain tenant-scoped.
+        $query = DB::query()->fromSub($history, 'tenant_access_history');
+        foreach (['status', 'assignment_type', 'subject_type', 'subject_id'] as $filter) {
+            if (array_key_exists($filter, $data)) {
+                $query->where($filter, $data[$filter]);
+            }
+        }
+
+        return $this->ok($query->orderByDesc('created_at')->orderByDesc('id')
+            ->paginate((int) ($data['per_page'] ?? 25)));
     }
 
     private function tenant(): Tenant
