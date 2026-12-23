@@ -42,6 +42,7 @@ final class WalletService
      *     payment_received    → ['Payment']
      *     adjustment          → ['Wallet']
      *     reversal            → ['WalletEntry']
+     *     dividend_credit     → ['DividendWalletSettlement']
      *
      * PHASE 2C (CR-2C-WALLET-REFTYPE-001):
      *
@@ -447,6 +448,7 @@ final class WalletService
      * @param CarbonInterface|null      $occurredAt      Business time; defaults to now.
      * @param string|null               $description
      * @param int|null                  $reversedEntryId Set only for reversal entries.
+     * @param string|null               $idempotencyKey  Stable source key for replay-safe entries.
      * @return WalletEntry
      *
      * @throws ValidationException
@@ -517,7 +519,7 @@ final class WalletService
             'reference_id'      => $referenceId,
             'reversed_entry_id' => $reversedEntryId,
             'idempotency_key'    => $idempotencyKey,
-            'occurred_at       => $occurredAt !== null
+            'occurred_at'       => $occurredAt !== null
                 ? Carbon::instance($occurredAt)
                 : $now,
             'created_at'        => $now,
