@@ -670,3 +670,105 @@ A3 starts only after contract acceptance and explicit decisions are recorded:
 **A2.3 acceptance checklist:** domain ownership/no-duplicate-ledger rules accepted; logical model accepted; permission matrix accepted; API/error/idempotency contracts accepted; migration dependency/order accepted; unresolved legal/accounting decisions assigned and not silently defaulted.
 
 **A2.3 status:** design package drafted, not owner-approved. No source implementation, migration, seeder, live database operation, CI workflow, merge or deployment is authorized by this document.
+
+
+## 15. A2.3 owner review and policy decision register (2026-12-23)
+
+**Owner disposition:** The owner has directed review and acceptance of A2.3 and authorized A3 to begin with M0 read-only schema preflight only. Accordingly, the cross-domain architecture, aggregate ownership, API boundaries, proposed least-privilege model and dependency-first migration strategy in §14 are **ACCEPTED AS THE A3 DESIGN BASELINE**, subject to the controlling policy resolutions and legal/accounting holds below. Acceptance is not authorization to implement, run migrations, backfill, post dividends, alter Wallet balances, merge or deploy.
+
+### 15.1 Company-source decisions now resolved
+
+The Library source `የማሌ ዓርና አክስዩን ማኅበር መተዳደሪያ ደንብና መመሥረቻ ጽሑፍ.docx` is the recovered company founding/governance source. It includes the bylaws and memorandum/founding provisions. The original signed/stamped source remains controlling if any transcription/OCR wording differs.
+
+| Decision | Accepted design disposition | Source / qualification |
+|---|---|---|
+| Accounting year | Ethiopian Calendar Hamle 1 through Sene 30 | Company source, Article 8. Preserve E.C. label and canonical Gregorian instants. |
+| Profit basis | Dividends only from net profits in an approved balance sheet, after the specified deductions, prior losses and approved reserves | Company source, Articles 9.1–9.3; Commercial Code Arts. 432 and 438. No dividend from unapproved or unsupported profit. |
+| Distribution basis | Default allocation is proportional to paid-up share capital, not subscribed-but-unpaid capital | Company source, Article 9.4(b). Use an eligibility/record-date snapshot explicitly approved by the GA for each distribution. |
+| Distribution authority | GA resolution controls whether to distribute, the distribution/payment method and payment date. Board/CEO actions are subordinate and cannot substitute for GA authority. | Company source, Articles 11 and 12; Commercial Code Art. 438. The payment date must comply with the statutory four-month limit. |
+| Transfer validity | Share transfers are permitted under the Commercial Code; they have no effect against the company until entered in the shareholder register. | Company source, Article 6.3. Record effective registration time and evidence. |
+| Historical data treatment | 2016–2018 E.C. dividends are manually entered per shareholder from source evidence; do not reconstruct or recalculate unknown historic amounts. Preserve actual payment method/date and provenance. | Explicit owner direction carried forward from prior project decisions. |
+| Automated period | From 2019 E.C. onward, the system may calculate and allocate distributions automatically, but only using the GA-approved method and record date for each distribution. | Owner direction, constrained by Article 9.4 and Commercial Code Art. 438. |
+| E.C. processing | E.C.-first business dates, Hamle–Sene financial-year boundaries, `Africa/Addis_Ababa` interpretation and versioned conversion to UTC instants. | Company Article 8 plus owner platform convention. Calendar library/version must pass boundary tests before calculation use. |
+| Wallet-funded share subscription | If a shareholder elects to use an existing dividend Wallet credit to subscribe for new shares, record a Wallet debit, Finance receipt/allocation and then approved Shareholder allotment with one correlation chain. | Owner's prior workflow direction. Wallet debit alone does not create shares. |
+
+### 15.2 Dividend method conflict: paid-up capital vs. capital-days
+
+The company source's Article 9.4(b) says the residual profit is distributed in proportion to **paid-up share capital**. The Commercial Code Art. 436 points distribution to the memorandum after the statutory legal reserve, and Art. 438 gives the GA authority to decide the distribution method and payment date.
+
+Therefore the system's **default** method is pro-rata paid-up capital at the GA-approved eligibility/record date. The earlier proposed universal capital-days/share-days default is rejected as unsupported by the current company-source clause.
+
+The owner's previously requested days-held/fully-paid model is preserved as a supported **alternative calculation method**, not the default. It may be selected for a particular distribution only where the GA resolution expressly authorizes the time-weighted method and its eligibility/period rules, and legal review confirms consistency with the governing memorandum and law. Until then, no time-weighted calculation is to be used for a posted entitlement.
+
+The calculation model must distinguish subscribed capital, paid-up capital, paid-up share quantity and the date evidence became effective. A payment timestamp is not automatically the legal effective date if settlement/clearance or evidence approval occurred later.
+
+### 15.3 Reserve rule: company clause and statutory classification hold
+
+Company Article 9.4(a) states that 5% of annual net profit is retained each year until the reserve reaches 20% of total capital. Commercial Code Art. 434 states 5% of net profit is transferred to the legal reserve until that legal reserve reaches 5% of company capital, and Art. 436 requires transfer to the statutory legal reserve before distribution.
+
+These provisions create a classification/interpretation question: whether the company's 20% clause validly extends the legal reserve or should be implemented as a statutory legal reserve plus a supplementary/company reserve. The system must not silently label the entire 20% as statutory legal reserve without legal confirmation.
+
+**Interim accounting design (no policy invention):**
+1. Model statutory legal reserve and company/additional reserve as distinct reserve categories and retain source clause, policy version, opening balance and movement history.
+2. Apply one annual 5%-of-net-profit allocation, not two stacked 5% deductions for the same profit.
+3. Ensure the statutory legal-reserve balance meets the Commercial Code 5%-of-capital floor; if it falls below that floor, record the required restoration.
+4. Track the company Article 9.4 20%-of-total-capital target separately. Do not classify the excess above the statutory threshold or release it for distribution until Ethiopian corporate counsel confirms the correct legal treatment and any required GA resolution.
+5. Reserve calculation must precede the dividend pool and must reconcile to approved financial statements.
+
+**Hold:** Legal counsel/Finance must confirm the 20% clause's legal classification, the exact capital denominator (authorized/total vs. subscribed/paid-up), and treatment of opening balances/shortfalls. The 20% target is a company-source obligation to be preserved in the model, not a permission to invent the accounting classification.
+
+### 15.4 Tax rules: effective-date schedule, not a single hardcoded rate
+
+- Under Income Tax Proclamation 979/2016, the Ministry of Revenue technical notes state a 10% gross dividend tax for resident recipients and specified non-resident permanent-establishment cases.
+- Income Tax Amendment Proclamation 1395/2025 replaces the dividend provision with a 15% rate, effective 8 July 2025 for the relevant amendment provisions. The amended provision includes a group-company exception with its own definition/conditions.
+- Tax is assessed against the legally relevant derivation/receipt event and the recipient's legal type, residency, permanent-establishment/group status and exemption evidence. Do not apply the current 15% rate retrospectively to older receipts or assume every shareholder is an individual.
+
+**Accepted implementation rule:** store effective-dated tax rules and source/legal references; the calculation run snapshots the rule version and shareholder classification. For a resident individual dividend derived under the pre-amendment rule, 10% is the historical statutory starting point; for a dividend derived under the amended rule, 15% is the starting point, subject to applicable exemptions and recipient facts. Any special, non-resident, corporate/group or disputed case is fail-closed for Finance/tax review. Final per-year tax mapping requires Finance/tax counsel validation before any distribution is approved or posted.
+
+### 15.5 Governance and source-document limits
+
+- Prior project context identifies GA Resolution 0001/2019 dated ጥቅምት 26/2019 and the 7th GA on ነሐሴ 01/2018. The resolution's signed text and dividend-specific decision were not located in the retrieved source set. Its date/number alone does not prove that a dividend method, record date, reserve exception or payment date was approved.
+- The company source gives the annual financial-year period and profit allocation basis, but does not itself establish a historical distribution for each year.
+- A GA resolution must be attached to every distribution, with resolution date, exact approved method, eligibility/record date, amount/pool, class scope, payment method and due date. The system rejects a distribution without this authority.
+- Commercial Code Art. 438 requires the GA to fix the payment method and date and limits payment date to no later than four months after the distribution resolution. A payment schedule beyond that limit requires legal review, not a software override.
+- The company source Article 6.3 confirms registration is the operative transfer event. It does not establish a universal wallet-only settlement rule. Secondary transfers may reference independently verified permitted settlement evidence; Wallet settlement is used only when the parties actually choose the ARNA Wallet channel. Primary subscription funded from Wallet follows §15.1.
+
+### 15.6 Decisions still reserved to legal/Finance/GA evidence
+
+These are not technical defaults and are not fabricated here:
+1. Whether Article 9.4's 20% reserve is a legally valid extension of legal reserve or supplementary reserve; denominator and opening-balance treatment.
+2. Per-distribution GA-approved method/record date; whether any specific year/class uses time-weighted paid-up capital rather than the Article 9.4(b) default.
+3. Signed text and operative scope of Resolution 0001/2019 and any other dividend-specific GA resolutions.
+4. Tax treatment for corporate/group, non-resident, permanent-establishment, exempt, deceased/estate and other special recipient categories by effective date.
+5. Historic 2016–2018 per-shareholder source amounts, receipt dates, tax deductions and settlement proof; no source data is assumed to exist merely because the import workflow is designed.
+6. Secondary transfer pre-emption/approval/price/fees/tax details not settled by Article 6.3 alone.
+7. Final legal-entity signatory and representative authorization evidence for wallet access and payment instructions.
+8. Final physical permission identifiers after catalogue collision and role assignment review.
+
+### 15.7 M0 read-only schema preflight — initial source-level result
+
+**Baseline re-confirmed:** API `main` remains `e48bde4c4f753191f79aa82d6b14ab10bce0d3e6` (latest commit returned by repository commit search). No newer main commit was found. The commit itself changes only two progress-documentation files.
+
+**Exact source inventory at that SHA:**
+- 146 PHP migration files across the repository's production/test migration paths: 66 in `database/migrations`, 27 Finance, 25 Governance production, 1 Governance test fixture, 9 Loan, 7 Shareholder, 6 Wallet, 4 Calendar, and 1 Policy.
+- No duplicate migration basenames were found.
+- Nine timestamp groups contain more than one distinct migration filename. These are not filename collisions, but their lexical execution order and dependency assumptions must be checked during clean-install validation.
+- Domain seeder files remain separated by domain. Existing Wallet and Shareholder role/permission seeders must preserve domain-prefix composite synchronization.
+
+**Read-only schema observations from exact migration source:**
+- Finance dividend distributions already store financial-year label, GA resolution reference/date, declared date, record date, payment due date, declared pool, allocation method, withholding rate and snapshot digest. Distribution items store eligible share quantity, gross, withholding and net; historical support adds source category/reference/reason.
+- The current dividend item schema requires gross/withholding/net amounts and does not by itself preserve unknown historical amounts as NULL. Historical support is metadata-only; it does not resolve the nullable-amount gap.
+- Current Wallet entry schema defines only obligation-recorded, payment-received, adjustment and reversal entry types. There is no dedicated dividend source-event/idempotency contract in this baseline.
+- Finance's ledger foundation demonstrates tenant-consistent composite foreign keys for selected ledger aggregates, but dividend distribution items and other cross-domain links use independent foreign keys and require tenant-mismatch review.
+- People has a canonical person record and person-document links. No canonical profile-image relation was established by the inspected source migrations.
+- Governance meeting/attendance records exist, but this source inspection did not locate a dedicated dividend-resolution aggregate proving the historic resolution's contents.
+
+**M0 boundary:** This is repository-source inspection only. No live database connection or read-only database metadata snapshot was available in this session. Therefore applied migration history, deployed schema drift, live orphan rows, existing index collisions and production data preconditions remain unverified. No database query, migration, seed, backfill or write was executed.
+
+**M0 status:** Source-level preflight completed; live-schema/data preflight blocked pending an authorized read-only database metadata channel. Continue with source-level dependency mapping and produce a query-only inspection plan; do not connect to or mutate production by guessing credentials or host.
+
+### 15.8 A2.3 acceptance and A3 entry gate
+
+**Accepted:** §14 architecture baseline, with §15.1–§15.7 as controlling policy clarifications and limitations. The Article 9.4(b) paid-up-capital record-date method supersedes the prior unqualified time-weighted default. The reserve categories are separated pending legal classification. Tax is effective-dated. The GA resolution is mandatory per distribution.
+
+**A3 authorized next activity:** M0 read-only schema preflight only. M0 may inspect repository migration source, migration ordering, schema declarations, seeders, table/FK/index definitions and prepare read-only SQL metadata/orphan/collision queries. It must not execute migrations, seeders, backfills, data repair or any production write. No later M1–M11 implementation package is authorized by this acceptance.
