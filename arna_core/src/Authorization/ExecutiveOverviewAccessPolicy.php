@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Authorization;
 
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantEffectiveAccessResolver;
