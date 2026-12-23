@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -292,6 +293,38 @@ final class AuthorizationServiceTest extends TestCase
         $this->service->clearPermissionCache($permission);
 
         $this->assertFalse($this->service->hasPermission('cache.direct.permission', $this->user));
+    }
+
+
+
+    #[Test]
+    public function tenant_role_checks_use_the_tenant_assignment_ledger_not_legacy_role_pivots(): void
+    {
+        $role = Role::create([
+            'slug' => 'ledger-tenant-role-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Ledger Tenant Role',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $this->user->roles()->attach($role->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+
+        $this->assertFalse($this->service->hasRole($role->slug, $this->user, $this->tenant->id));
+
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $this->tenant->id,
+            'user_id' => $this->user->id,
+            'role_id' => $role->id,
+            'status' => 'active',
+            'assigned_at' => now(),
+            'reason' => 'Authorize role through tenant assignment ledger',
+            'valid_from' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->assertTrue($this->service->hasRole($role->slug, $this->user, $this->tenant->id));
     }
 
 
