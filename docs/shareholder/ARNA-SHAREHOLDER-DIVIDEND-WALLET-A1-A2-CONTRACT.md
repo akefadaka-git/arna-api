@@ -442,3 +442,231 @@ No App branch has a schema migration/seeder; App branch candidates contain UI wo
 8. Define canonical profile photo metadata/reference through Files/Person, with tenant/access controls.
 9. Add MySQL contract tests for all cross-domain constraints, idempotency and concurrency before migrations are proposed.
 
+
+
+## 14. A2.3 canonical cross-domain design freeze (2026-12-23)
+
+**Disposition:** Proposed canonical design for A3 implementation planning. This freezes domain ownership, logical records, lifecycle invariants, authorization boundaries, API contracts and migration dependency order. It does not authorize implementation or production change. Logical names below must be mapped to existing physical schema during A3 preflight.
+
+### 14.1 Canonical ownership and aggregate boundaries
+
+| Aggregate / record family | Authoritative owner | Responsibility | Must not own |
+|---|---|---|---|
+| Person, legal identity, contact points, person links | People | Canonical person/legal-entity identity, verified contacts, representation relationships | Share balance, dividend entitlement, wallet balance |
+| Media and profile image | Files/Media, referenced by People | File metadata, storage key, visibility, access, lifecycle and audit | Duplicated image binary or arbitrary path on shareholder |
+| Shareholder profile and statutory register | Shareholder | Legal shareholder record, register attributes, evidence links, Person/legal-entity link | Cash receipt ledger or dividend amount |
+| Share class and ownership ledger | Shareholder | Class terms reference, allotment/transfer/reversal, quantity and effective ownership intervals | Proof of payment unless linked to Finance evidence |
+| Subscription and paid-up evidence | Finance | Subscription obligation, receipt allocation, payment evidence, paid-up tranche and fully-paid effective date | Second cash/bank ledger; share ownership |
+| GA resolution and policy decision | Governance | Meeting/resolution, approved parameters, evidence, effective dates and authority | Computed balances or financial posting |
+| Dividend distribution/calculation/payable/tax | Finance | Distributable pool, reserve assessment, immutable calculation versions, entitlements, tax, payable and journals | Wallet spendable balance or share quantity |
+| Wallet and wallet ledger | Wallet | Wallet ownership, available/reserved balance, append-only credits/debits/reversals and idempotent settlement inbox | Dividend eligibility, tax calculation, share allotment |
+| Cross-domain delivery | Owning domain + outbox/inbox | Durable source event, idempotency, retries, correlation and reconciliation | Direct cross-domain table mutation |
+
+**Canonical identity key:** Domain records are tenant-scoped and reference canonical Person/legal entity through the People domain-link contract. Shareholder identity is a legal registry identity. A legal-entity shareholder may have authorized representatives; a representative is an actor, not the shareholder or wallet owner.
+
+**No duplicate ledgers:** Finance receipt/payment records remain evidence of money received; Wallet entries remain evidence of wallet movements; ShareHoldingEntry remains evidence of share quantity/ownership movements. Cross-domain records store immutable references and reconciliation status, not copied balances.
+
+**Effective dating:** Ownership, paid-up tranche, policy, tax and representation relationships carry effective-from and optional effective-to instants, source timezone and provenance. Corrections use linked reversal/replacement or a new version, never mutation of posted history.
+
+### 14.2 Canonical logical data model
+
+The following is the minimum logical model. It is conceptual until mapped against current-main models and migrations.
+
+#### A. Capital obligation and paid-up evidence — Finance-owned
+
+1. **CapitalSubscription:** tenant, shareholder, share class, subscription/allotment reference, approved quantity, unit price, subscribed amount, currency, approval state, effective date, Governance decision and Shareholder ownership-event reference.
+2. **CapitalInstalment:** subscription, sequence, amount due, due date and status. This is an obligation schedule, not payment proof.
+3. **CapitalReceiptAllocation:** existing posted Finance receipt/payment-allocation reference, subscription/instalment, allocated amount, actual cleared/received date, reversal reference, evidence and posting status. The receipt remains in the canonical Finance receipt ledger.
+4. **PaidUpCapitalTranche:** tenant, shareholder, class, subscription, capital amount, eligible share quantity, fully-paid effective instant, ownership interval, evidence status and provenance. A tranche becomes eligible only when verified receipt allocations meet its approved paid-up amount and settlement conditions.
+5. **CapitalEvidenceDecision:** submit/review/approve/reject decision, actor, timestamp, reason and immutable evidence digest. Maker cannot approve own evidence where separation is required.
+
+Partial instalments remain receipt allocations but do not make the full subscription paid. Proportional paid-up shares are permitted only where legal terms and an approved rule explicitly support them. Refunds, reversals, chargebacks and forfeitures create linked compensating evidence and affect only a new unapproved calculation version.
+
+#### B. Ownership and share movements — Shareholder-owned
+
+Reuse existing Shareholder, ShareHolding and append-only ShareHoldingEntry structures. Allotment/transfer entries carry Finance subscription/settlement references where relevant, a common operation/correlation ID, class, quantity, effective instant and paired source entry for transfers.
+
+- **Primary allotment:** requires approved subscription and verified Finance settlement/paid-up evidence before ownership ledger posting. Part-paid allotment requires explicit legal and approved workflow support; unpaid amount remains visible and excluded from fully-paid dividend basis.
+- **Secondary transfer:** seller transfer-out and buyer transfer-in share transfer ID, quantity, class, effective instant and approval evidence. It changes ownership, not company paid-up capital. Buyer debit and seller settlement are Finance/Wallet events, not new subscription receipts.
+- **Reversal:** linked compensating entries; no deletion or in-place edit of posted ledger entries.
+
+#### C. Dividend decision, calculation and payable — Finance-owned
+
+1. **DividendDistribution:** tenant, E.C. financial-year label plus canonical start/end instants, status, class scope, distributable pool, currency, method, GA resolution, policy version and approval state.
+2. **DividendPolicySnapshot:** immutable method, capital-days/share-days basis, rate or per-share amount or fixed pool, class weights/preferences, eligibility rule, date convention, precision, rounding/residual policy, formula version and source decision.
+3. **DividendCalculationRun:** distribution, monotonic version, input cutoff, source watermarks, calendar-conversion version, formula version, actor, status, input digest and reproducibility metadata.
+4. **DividendCalculationItem:** shareholder, class, eligible interval segments, paid-up capital/share-day totals, unrounded and rounded gross, tax references, deductions, net payable and explanation/evidence digest. Unknown historical facts remain NULL with explicit unknown/unverified reason; zero is not a substitute for unknown.
+5. **DividendPayable:** approved entitlement and outstanding amount, currency, shareholder, distribution/calculation version, due date, status and accounting obligation/journal reference. A payable is not a Wallet credit.
+6. **DividendSettlement:** payable, method (cash, bank, wallet, reinvestment), amount, currency, actual settlement date, external reference, Wallet source-event ID where relevant, journal reference, status and reversal link. Multiple partial settlements are supported; settled total cannot exceed approved payable after approved adjustments.
+7. **DividendAdjustment:** append-only approved adjustment, reason, evidence, prior/new values and authorizer.
+
+Historical 2016–2018 uses the same distribution/payable/settlement envelope but allows nullable gross, tax and net components when source evidence does not establish them. Each amount has separate provenance/verification status. Historical cash, bank, wallet and reinvestment are distinct settlement methods.
+
+#### D. Reserve and tax — Finance-owned, Governance decision referenced
+
+- **ReserveAssessmentSnapshot:** financial year, opening reserve, approved basis, effective statutory/company-articles policy version, percentage/target/cap, calculation, source financial statements, approval and resulting distributable pool.
+- **TaxAssessmentSnapshot:** shareholder classification, jurisdiction, effective date, tax basis, statutory source/legal reference, rate, exemption evidence, gross base, tax amount, reviewer and remittance reference.
+- Company reserve is applied before the distributable dividend pool. Shareholder tax is applied to gross entitlement after allocation. Neither is deducted twice.
+- The previously discussed reserve target of up to 20% of share capital remains a configurable candidate only, pending applicable law, company articles and GA confirmation. No tax rate or historical reserve rule is frozen here.
+
+#### E. Wallet source-event and settlement — Wallet-owned
+
+1. **WalletSettlementInbox:** unique tenant + source system + source event/idempotency key, payload hash, event type, wallet owner, amount/currency, state, received time, attempts, last error and correlation ID.
+2. **WalletLedgerEntry:** existing append-only ledger, extended only after entry-type/reference compatibility review; source event, approved settlement, idempotency key and Finance journal linkage must be queryable.
+3. **WalletSettlementReceipt:** durable Wallet result referencing the created ledger entry and accepted source payload hash.
+
+Idempotency semantics:
+- same tenant/key + same payload hash: return original result without another ledger entry;
+- same tenant/key + different payload hash: reject as conflict and audit;
+- concurrent same-key requests: one durable winner; all others resolve to that result;
+- transient failure: retry same key; never generate a new key for the same business settlement;
+- reversal: new linked reversal event, never delete or mutate the original entry.
+
+Only an approved Finance payable settlement may request a dividend Wallet credit. Wallet verifies owner/tenant, allowed source type, amount/currency, authorization and idempotency. Finance never inserts or updates Wallet rows. Finance consumes the Wallet result for reconciliation.
+
+#### F. Legal-entity representation and profile media
+
+A legal-entity shareholder wallet is owned by the legal entity's shareholder account, never the representative's personal wallet. Representative context is explicit, selected from currently effective approved relationships, tenant-scoped and audited. Each request authorizes both actor and represented shareholder.
+
+Profile image is a canonical Files/Media object referenced through People/person profile. Shareholder may expose an approved display reference but does not own the binary or arbitrary path. File access enforces tenant, visibility, consent/policy and lifecycle.
+
+### 14.3 Dividend calculation and temporal contract
+
+The immutable approved policy snapshot selects one method per class unless the GA resolution explicitly defines a hybrid and its order:
+
+- **Capital-days:** sum of verified eligible fully-paid capital × eligible calendar days.
+- **Share-days:** sum of verified eligible fully-paid shares × eligible calendar days.
+- **Rate on capital:** approved effective-dated annual rate on time-weighted fully-paid capital, only where class terms and GA/legal basis authorize it.
+- **Per-share:** approved amount per eligible fully-paid share with explicit temporal weighting/record-date policy.
+- **Fixed pool:** GA-approved class pool allocated by capital-days or share-days, with class preferences applied first.
+
+Use half-open intervals [start, end): financial-year start included and next-year start excluded. Convert E.C. year/month/day to canonical Gregorian instants using a versioned, tested Ethiopian-calendar conversion service/library. Preserve original E.C. labels and source dates. Interpret source dates in the approved tenant business timezone, persist UTC instants and conversion version. Derive actual financial-year day count; never hardcode 365.
+
+For each tranche, eligible interval is the intersection of financial year, paid-up interval, legal ownership interval, class/policy interval and GA-approved eligibility constraints. Mid-year receipt enters only from verified fully-paid effective instant; a transfer partitions ownership intervals with no overlap. Snapshot every segment and source evidence. Use decimal/fixed-point arithmetic only. Rounding and residual allocation are explicit, deterministic and reconcile to the approved pool. Recalculation creates a new version; approval binds to one immutable version and digest.
+
+A2.3 does not select the method, rate, record-date rule, reserve percentage or tax rate for any specific year. Those remain policy/legal/GA evidence gates.
+
+### 14.4 Authorization matrix — proposed permission contract
+
+Permission names are proposed stable identifiers. Implementation must check the central PermissionCatalogue for collisions and align naming conventions. Role membership alone is insufficient: tenant scope, ownership/representation, resource state and maker-checker rules are also enforced.
+
+| Capability / proposed permission | Shareholder | Representative | Registrar | Finance preparer | Finance reviewer | Finance approver | Wallet poster/service | Auditor |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Own profile/holdings/certificates read: existing own-record permissions | Own | Represented only | Scoped | No | No | No | No | Read-only |
+| Own wallet/statement read: wallet.view_own, wallet.statement.view_own | Own | Represented only | No | No | No | No | No | Read-only |
+| Register read/manage: shareholder.register.view/manage | No | No | Yes | No | Assigned review | No | No | Read-only |
+| Register evidence submit/review/verify | No | No | Submit/review split | No | Assigned | Delegated verify | No | Read-only |
+| Subscription prepare/review/approve: finance.subscription.* | No | No | No | Prepare | Review | Approve | No | Read-only |
+| Paid-up evidence submit/review/approve: finance.capital_evidence.* | No | No | No | Submit | Review | Approve | No | Read-only |
+| Historical dividend prepare/review | No | No | No | Prepare | Review | No | No | Read-only |
+| Dividend calculation: finance.dividend.calculate | No | No | No | Prepare | Review | No | No | Read-only |
+| Tax assess/review: finance.dividend.tax.* | No | No | No | Assess | Review | Delegated exception only | No | Read-only |
+| Dividend approve: finance.dividend.approve | No | No | No | No | No | Yes | No | Read-only |
+| Settlement prepare/review/authorize: finance.dividend.settlement.* | No | No | No | Prepare | Review | Authorize | No | Read-only |
+| Request Wallet settlement: finance.dividend.wallet.request | No | No | No | No | No | Authorized Finance only | Accept validated event | Read-only |
+| Wallet source event post/reverse: wallet.source_event.* | No | No | No | No | No | No | Yes, service identity | Read-only |
+| Allotment/transfer approve and post: shareholding.* | No | No | Authorized registrar workflow | No | Review | Delegated legal/GA authority | No | Read-only |
+| Audit trail: audit.read | No | No | Scoped | Scoped | Scoped | Scoped | Service logs | Yes |
+
+**Mandatory separation:** historical preparer or calculation preparer cannot be sole reviewer and approver. Settlement authorization is distinct from Wallet posting. Wallet service cannot approve Finance entitlement. Auditor is read-only. Super-admin/platform-admin does not bypass tenant, representation, maker-checker or audit controls. Shareholder/representative grants are read-only; never grant wallet adjustment, tax override, dividend approval, register verification or share-ledger write.
+
+**Current-main remediation:** grant own-wallet and own-statement read permissions (exact canonical IDs to be confirmed) to shareholder role via Wallet's domain-prefix composite seeder, preserving other domain grants. Add policy and route tests. This is a design decision, not a seeder change.
+
+### 14.5 API contracts — versioned logical contract, implementation pending
+
+All endpoints are authenticated, tenant-scoped and policy-authorized. Mutations require an idempotency key and optimistic version/ETag where relevant. Money is returned as decimal strings plus currency. No API accepts a client-supplied authoritative balance.
+
+**Shareholder self-service**
+- GET /api/v1/shareholders/me — directly linked shareholder profile.
+- GET /api/v1/shareholders/me/holdings — own holdings and effective ownership summary.
+- GET /api/v1/shareholders/me/dividends — own statements, payable/settlement breakdown and source status.
+- GET /api/v1/wallets/me and GET /api/v1/wallets/me/statement — own wallet and ledger statement.
+- GET /api/v1/representation-contexts — active approved legal-entity contexts for authenticated actor.
+- GET /api/v1/representation-contexts/{shareholderId}/dividends and /wallet — explicit represented-entity context; requires active representation, scope, purpose and audit. Never infer representative's personal wallet.
+
+**Registrar and capital evidence**
+- POST /api/v1/shareholders/{id}/capital-subscriptions — prepare subscription linked to approved allotment/terms.
+- POST /api/v1/capital-subscriptions/{id}/instalments — schedule/record amount due; not a receipt.
+- POST /api/v1/capital-subscriptions/{id}/receipt-allocations — link an existing posted Finance receipt/payment allocation; cannot create a second cash receipt.
+- POST /api/v1/paid-up-capital-evidence/{id}/submit, /review, /approve — controlled lifecycle with distinct actors.
+- POST /api/v1/share-transfers and POST /api/v1/share-transfers/{id}/approve — transfer request/approval; settlement and paired ownership entries are separate transitions.
+
+**Finance dividends**
+- POST /api/v1/dividend-distributions — prepare distribution and bind Governance resolution reference.
+- PUT /api/v1/dividend-distributions/{id}/policy — set draft class/method parameters; immutable once calculation starts or approval occurs.
+- POST /api/v1/dividend-distributions/{id}/reserve-assessments — attach reserve snapshot and evidence.
+- POST /api/v1/dividend-distributions/{id}/calculate — create immutable calculation version; return run ID, version, digest and exceptions.
+- GET /api/v1/dividend-distributions/{id}/calculations/{version} — inspect inputs, segments, totals and explanation.
+- POST /api/v1/dividend-distributions/{id}/calculations/{version}/review and /approve — separate review and approval.
+- POST /api/v1/dividend-payables/{id}/settlements — prepare cash/bank/wallet/reinvestment settlement; wallet method emits authorized Wallet source event, not a direct table write.
+- POST /api/v1/dividend-payables/{id}/adjustments — propose linked adjustment with separate review/approval.
+- GET /api/v1/dividend-reconciliation/{distributionId} — payable ↔ settlement ↔ Wallet ledger ↔ journal reconciliation.
+
+**Wallet-owned internal source-event interface**
+- POST /internal/v1/wallets/{walletId}/source-events — accept source_system, source_event_id, idempotency_key, payload_hash, event_type, amount, currency, owner_reference, finance_payable_reference, correlation_id and verified authorization context.
+- GET /internal/v1/wallet-source-events/{sourceEventId} — retrieve durable result/status.
+- POST /internal/v1/wallet-source-events/{sourceEventId}/reversals — linked reversal under independent authorization.
+
+This interface is service-to-service, not a Portal endpoint. Reject unsupported event types and mismatched tenant/owner/payable/currency/amount. Same key/same payload returns original result; same key/different payload returns conflict. Finance consumes the Wallet result; Wallet never calculates entitlement or tax.
+
+**Common response contract:** 403 for missing permission or invalid representation authority without disclosing cross-tenant existence; 404 for absent/out-of-scope resources; 409 for idempotency payload conflict, stale version, invalid transition, duplicate transfer pair or finalized distribution; 422 for missing evidence, invalid E.C. date, unpaid capital, tax-policy gap or pool mismatch. 202 only when a source event is durably queued but not posted, with event ID/state. Errors carry stable machine code, correlation ID and safe field details.
+
+### 14.6 Lifecycle/state contracts
+
+- **Capital evidence:** draft → submitted → under_review → approved/rejected → reconciled. Approval requires receipt allocation and evidence checks. Post-approval correction is linked reversal/new evidence version.
+- **Dividend distribution:** draft → policy_locked → reserve_verified → calculated → under_review → approved → payable_posted → partially_settled/settled. Rejected/cancelled states retain history and linked reversals. New calculation invalidates prior review/approval.
+- **Dividend settlement:** prepared → authorized → submitted_to_wallet/submitted_to_bank → posted/failed/reversed. Wallet is posted only after durable Wallet ledger result. Retry uses same key.
+- **Subscription:** proposed → approved → payment_pending → partially_paid/fully_paid → allotment_authorized → allotted → reconciled. Fully-paid instant derives from verified receipt allocations and approved settlement rules, not user-entered dates alone.
+- **Secondary transfer:** proposed → ownership_verified → approved → buyer_funds_reserved → seller_settled → paired_ownership_posted → reconciled. No ownership change before settlement conditions and approvals; failure remains pending/reconcilable.
+
+### 14.7 Tenant integrity, concurrency and audit
+
+- Every cross-domain FK must be tenant-consistent. Prefer composite unique parent keys and composite FKs where MySQL schema/data permit. Otherwise enforce tenant equality transactionally and prove it with negative MySQL tests; document each exception.
+- Tenant ID is part of all unique idempotency keys, source references and business uniqueness constraints.
+- Use row locks or atomic unique constraints for settlement, transfer pairing and payable updates. Retries must not double-credit, debit, settle or post shares.
+- Persist outbox/inbox in the same local transaction as owning-domain transition. Delivery is at-least-once with idempotent consumers; do not claim distributed ACID.
+- Correlation ID links Finance, Wallet and Shareholder records; causation/source-event ID distinguishes original and reversal.
+- Audit actor/service identity, represented shareholder context, tenant, before/after state, payload hash, evidence digest, reason, timestamp and approval chain. Never log secrets or full sensitive identity documents.
+- Posted financial/ownership events are never physically deleted.
+
+### 14.8 Migration dependency and execution order — A3 plan only
+
+Dependency-first and additive. Every package requires exact-baseline schema inspection, duplicate-object detection, data preconditions, recovery design, MySQL clean-install and upgrade-path tests, tenant-integrity tests and explicit owner approval. This plan is not permission to execute migrations.
+
+| Order | Package | Dependencies | Scope / constraints | Exit gate |
+|---:|---|---|---|---|
+| M0 | Read-only baseline preflight | A2.3 | Reconfirm exact API SHA; inventory migrations/tables/FKs/indexes/seeders; detect collisions and data preconditions | Signed schema map; zero unclassified collisions |
+| M1 | Identity/media links | Existing People + Files | Add only missing canonical Person/legal-entity/representative/media relations; tenant-safe refs | Identity uniqueness, representative and file access tests |
+| M2 | Subscription/paid-up evidence | M1 + Finance receipts + Shareholder ownership | Subscription obligation, instalment schedule, receipt allocation refs, tranche and fully-paid evidence; no cash ledger | Receipt reconciliation, partial payment and reversal tests |
+| M3 | Governance resolution binding | Governance + M2 | Bind GA resolution and approved distribution terms; add metadata only if absent | Authority, effective date, resolution evidence and tenant tests |
+| M4 | Dividend calculation/version snapshots | M2 + M3 + existing Finance dividend tables | Method/version snapshot, E.C. period, eligible segments, reserve snapshot, nullable historical unknown support | Deterministic calculation, calendar, reserve, tax and reproducibility tests |
+| M5 | Historical settlement lifecycle | M4 + existing Finance payable/payment structures | Historical source facts, unknown/provenance, partial settlement/adjustment, cash/bank/reinvestment | Historical import, duplicate and partial settlement tests |
+| M6 | Wallet source-event/idempotency | Existing Wallet + M5 | Durable inbox/unique key, dividend source type, ledger/result/reversal linkage | Retry, conflict, concurrency, reversal and journal reconciliation |
+| M7 | Subscription and transfer orchestration | M2 + M6 + Shareholder ledger | Wallet funding, Finance receipt, allotment/paid-up evidence; buyer/seller settlement and paired transfer refs | No double shares/capital; retry/compensation tests |
+| M8 | Permission/policy/seeder | M1–M7 | Dividend least privilege, shareholder own-wallet grants, representation policies, maker-checker/service identities | Full role × permission × resource-state × tenant matrix |
+| M9 | Read models/API/Portal | M1–M8 | Versioned endpoints, reconciliation views, statements and UI routes | API, authorization, reconciliation and frontend tests |
+| M10 | Backfill/reconciliation tooling | M1–M9 | Dry-run mappings, evidence-based import and exception report; no guessed dates/amounts | Owner-approved mapping, counts, checksums and reversible batch plan |
+| M11 | Deployment readiness, not deployment | All gates | Exact-SHA CI, clean install, upgrade simulation, artifacts, security and rollback evidence | Separate explicit owner deployment authorization |
+
+M2 must reference existing Finance receipts, not create a cash ledger. M4 must not calculate from current holdings alone. M6 must not use generic Wallet adjustment. M7 must not post ownership before required settlement/approval. M8 may be staged for tests but grants must not be applied before corresponding policies exist. M10 is not a live backfill.
+
+**Migration engineering rules:** additive changes first; read-only orphan/collision query before new unique/composite FK; bounded idempotent backfills with validation; never drop/rewrite historical financial or ownership facts. No destructive down migration against populated ledgers. Seeders use domain-prefix composite synchronization and never wipe unrelated grants.
+
+### 14.9 A3 implementation gates and unresolved owner decisions
+
+A3 starts only after contract acceptance and explicit decisions are recorded:
+
+1. Applicable dividend method per E.C. year and share class, supported by GA resolution.
+2. Exact E.C. financial-year boundaries, conversion source/version, timezone and interval convention.
+3. Reserve percentage/target/cap per year and legal/company-articles basis; confirm or reject candidate up-to-20%-of-share-capital policy.
+4. Tax rates, exemptions and shareholder classifications per year with authoritative legal references and remittance process.
+5. Treatment of part-paid shares, proportional paid-up tranches, unpaid calls, refunds, forfeitures, bonus shares and disputed ownership.
+6. Historical 2016–2018 evidence standard, unknown-value handling, approver authority and available source records.
+7. Legal-entity Wallet ownership, signatory/representative rules and supported settlement methods.
+8. Secondary transfer settlement, seller payout, fees/tax and legal completion criteria.
+9. Exact canonical permission identifiers and role assignment after catalogue collision check.
+10. Physical migration mapping and tenant composite-FK feasibility after baseline schema/data preflight.
+
+**A2.3 acceptance checklist:** domain ownership/no-duplicate-ledger rules accepted; logical model accepted; permission matrix accepted; API/error/idempotency contracts accepted; migration dependency/order accepted; unresolved legal/accounting decisions assigned and not silently defaulted.
+
+**A2.3 status:** design package drafted, not owner-approved. No source implementation, migration, seeder, live database operation, CI workflow, merge or deployment is authorized by this document.
