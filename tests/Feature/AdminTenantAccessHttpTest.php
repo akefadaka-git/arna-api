@@ -553,4 +553,109 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
 
+
+    #[Test]
+    public function all_tenant_assignment_kinds_can_be_revoked_without_deleting_history_and_are_auditable(): void
+    {
+        $role = Role::query()->create([
+            'name_en' => 'Lifecycle Revocation Role',
+            'slug' => 'lifecycle-revocation-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $permission = Permission::query()->create([
+            'name_en' => 'Lifecycle Revocation Permission',
+            'slug' => 'lifecycle-revocation-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $group = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
+            'name' => 'Lifecycle Revocation Group',
+            'slug' => 'lifecycle-revocation-group',
+        ])->assertCreated();
+        $groupId = (int) $group->json('data.id');
+
+        $userRole = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Grant direct role for revocation test',
+        ])->assertCreated();
+        $userPermission = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'reason' => 'Grant direct permission for revocation test',
+        ])->assertCreated();
+        $groupPermission = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/permissions', [
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'reason' => 'Grant group permission for revocation test',
+        ])->assertCreated();
+        $policyRole = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Grant policy role for revocation test',
+        ])->assertCreated();
+        $policyPermission = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'Grant policy permission for revocation test',
+        ])->assertCreated();
+
+        $revocations = [
+            ['/api/admin/tenant-access/user-role-assignments/'.$userRole->json('data.id'), 'user_role'],
+            ['/api/admin/tenant-access/scoped-permission-assignments/'.$userPermission->json('data.id'), 'scoped_permission'],
+            ['/api/admin/tenant-access/scoped-permission-assignments/'.$groupPermission->json('data.id'), 'scoped_permission'],
+            ['/api/admin/tenant-access/tenant-policy-assignments/'.$policyRole->json('data.id'), 'tenant_policy'],
+            ['/api/admin/tenant-access/tenant-policy-assignments/'.$policyPermission->json('data.id'), 'tenant_policy'],
+        ];
+
+        foreach ($revocations as [$url]) {
+            $this->withHeaders($this->tenantHeaders())->deleteJson($url, [
+                'reason' => 'Revoked by lifecycle acceptance test',
+            ])->assertOk()->assertJsonPath('data.status', 'revoked');
+        }
+
+        foreach ([
+            ['tenant_user_role_assignments', $userRole->json('data.id')],
+            ['scoped_permission_assignments', $userPermission->json('data.id')],
+            ['scoped_permission_assignments', $groupPermission->json('data.id')],
+            ['tenant_policy_assignments', $policyRole->json('data.id')],
+            ['tenant_policy_assignments', $policyPermission->json('data.id')],
+        ] as [$table, $id]) {
+            $this->assertDatabaseHas($table, [
+                'id' => $id,
+                'tenant_id' => $this->tenantA->id,
+                'status' => 'revoked',
+                'revoked_by' => $this->admin->id,
+                'revocation_reason' => 'Revoked by lifecycle acceptance test',
+            ]);
+        }
+
+        $history = $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/audit-history?status=revoked&per_page=100')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonCount(5, 'data.data');
+
+        $history->assertJsonFragment(['assignment_type' => 'user_role']);
+        $history->assertJsonFragment(['assignment_type' => 'scoped_permission']);
+        $history->assertJsonFragment(['assignment_type' => 'tenant_policy_role']);
+        $history->assertJsonFragment(['assignment_type' => 'tenant_policy_permission']);
+        self::assertStringContainsString('private', (string) $history->headers->get('Cache-Control'));
+        self::assertStringContainsString('no-store', (string) $history->headers->get('Cache-Control'));
+    }
+
+    #[Test]
+    public function tenant_access_audit_history_requires_the_dedicated_audit_permission(): void
+    {
+        $role = $this->admin->roles()->where('tenant_id', $this->tenantA->id)->firstOrFail();
+        $permission = Permission::query()->where('tenant_id', $this->tenantA->id)
+            ->where('slug', 'platform.access.audit.read')->firstOrFail();
+        $role->permissions()->detach($permission->id);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/audit-history')
+            ->assertForbidden();
+    }
+
+
 }
