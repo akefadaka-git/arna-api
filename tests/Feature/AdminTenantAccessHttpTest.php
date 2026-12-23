@@ -743,25 +743,29 @@ final class AdminTenantAccessHttpTest extends TestCase
             'reason' => 'Duplicate tenant policy permission',
         ])->assertStatus(409);
 
-        $expired = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
-            'role_id' => $role->id,
+        $expiringRole = Role::query()->create([
+            'name_en' => 'Expired Replacement Role',
+            'slug' => 'expired-replacement-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $elapsed = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $expiringRole->id,
             'reason' => 'Create elapsed role assignment history',
             'starts_at' => now()->subDay()->toISOString(),
             'ends_at' => now()->subSecond()->toISOString(),
-        ])->assertStatus(409);
-
-        // Revoke the existing active assignment, then re-grant the same target.
-        $active = DB::table('tenant_user_role_assignments')->where('tenant_id', $this->tenantA->id)
-            ->where('user_id', $this->member->id)->where('role_id', $role->id)->where('status', 'active')->first();
-        $this->withHeaders($this->tenantHeaders())->deleteJson('/api/admin/tenant-access/user-role-assignments/'.$active->id, [
-            'reason' => 'End role before replacement',
-        ])->assertOk();
-        $replacement = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
-            'role_id' => $role->id,
-            'reason' => 'Re-grant after prior revocation',
         ])->assertCreated();
+        $replacement = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $expiringRole->id,
+            'reason' => 'Replace elapsed role assignment',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('tenant_user_role_assignments', [
+            'id' => $elapsed->json('data.id'),
+            'status' => 'expired',
+        ]);
         self::assertSame('active', $replacement->json('data.status'));
-        self::assertNotNull($expired);
     }
 
 
