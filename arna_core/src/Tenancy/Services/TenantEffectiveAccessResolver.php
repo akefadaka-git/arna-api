@@ -136,7 +136,7 @@ final class TenantEffectiveAccessResolver
         $legacy = DB::table('user_has_permissions as up')
             ->join('permissions as p', 'p.id', '=', 'up.permission_id')
             ->where('up.user_id', $user->id)->where('p.scope', 'tenant')
-            ->where(fn ($q) => $q->where('p.tenant_id', $tenant->id)->orWhereNull('p.tenant_id'))
+            ->where('p.tenant_id', $tenant->id)
             ->where('p.is_active', true)->whereNull('p.deleted_at')
             ->select('p.id', 'p.slug', 'p.name_am', 'p.name_en', 'up.permission_id')->get();
         foreach ($legacy as $permission) {
