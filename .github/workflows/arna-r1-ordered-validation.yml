@@ -17,6 +17,9 @@ on:
       - "composer.lock"
       - "phpunit.xml"
       - ".github/scripts/validate_phpunit_evidence.py"
+  push:
+    branches:
+      - fix/a4-1-baseline-validation-remediation-2026-12-23
   workflow_dispatch:
     inputs:
       target_sha:
