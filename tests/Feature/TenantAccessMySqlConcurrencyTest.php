@@ -50,6 +50,7 @@ final class TenantAccessMySqlConcurrencyTest extends TestCase
             'tenant_id' => $tenant->id,
             'user_id' => $member->id,
             'status' => 'active',
+            'joined_at' => now(),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
