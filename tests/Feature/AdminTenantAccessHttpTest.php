@@ -829,7 +829,8 @@ final class AdminTenantAccessHttpTest extends TestCase
             'name_en' => 'Lifecycle Effective Permission',
             'slug' => 'lifecycle-effective-permission-'.bin2hex(random_bytes(3)),
             'scope' => 'tenant',
-            'tenant_id' => $this->tenantA->id,
+            // Shared catalogue permissions are tenant-effective only through a tenant-owned role grant.
+            'tenant_id' => null,
             'is_active' => true,
         ]);
         $role = Role::query()->create([
