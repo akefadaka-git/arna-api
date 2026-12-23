@@ -273,17 +273,17 @@ final class AuthorizationService
             }
 
             // Tenant-specific roles are always resolved from the tenant
-            // assignment ledger. A shared tenant permission (tenant_id NULL)
-            // may still be inherited from a platform/global role; a
-            // tenant-bound permission may only come from a matching
-            // application role or the tenant assignment ledger.
-            $roles = $user->roles()->where('is_active', true)->where('scope', '<>', 'tenant');
-            if ($isTenantSpecificPermission) {
+            // assignment ledger. Application roles may grant tenant-scoped
+            // permissions only when the role is bound to this same tenant.
+            // Platform/global roles cannot grant tenant-scoped permissions.
+            $roles = $user->roles()->where('is_active', true);
+            if ($isTenantScopedPermission) {
                 $roles->where('scope', 'application')->where('tenant_id', $tenantId);
             } else {
-                $roles->where(function ($query) use ($tenantId) {
-                    $query->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
-                });
+                $roles->where('scope', '<>', 'tenant')
+                    ->where(function ($query) use ($tenantId) {
+                        $query->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
+                    });
             }
 
             // ------------------------------------------------------------
