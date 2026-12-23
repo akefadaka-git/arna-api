@@ -120,3 +120,5 @@ jobs:
           php artisan test --compact tests/Feature/LegalContentMigrationTest.php
           php artisan test --compact tests/Feature/LegalContentWorkflowTest.php
           php artisan test --compact tests/Unit/LegalContentCanonicalizerTest.php
+
+# Branch-scoped validation workflow; test databases are ephemeral CI services only.
