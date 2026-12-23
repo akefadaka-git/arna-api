@@ -146,9 +146,9 @@ return new class extends Migration
             $table->foreign('tenant_id', 'tenant_policy_tenant_fk')
                 ->references('id')->on('tenants')->restrictOnDelete()->cascadeOnUpdate();
             $table->foreign(['tenant_id', 'role_id'], 'tenant_policy_role_fk')
-                ->references(['tenant_id', 'id'])->on('roles')->restrictOnDelete()->cascadeOnUpdate();
+                ->references(['tenant_id', 'id'])->on('roles')->restrictOnDelete()->restrictOnUpdate();
             $table->foreign(['tenant_id', 'permission_id'], 'tenant_policy_permission_fk')
-                ->references(['tenant_id', 'id'])->on('permissions')->restrictOnDelete()->cascadeOnUpdate();
+                ->references(['tenant_id', 'id'])->on('permissions')->restrictOnDelete()->restrictOnUpdate();
             $table->unique(
                 ['tenant_id', 'assignment_type', 'active_target_id', 'active_assignment_key'],
                 'tenant_policy_active_unique'
