@@ -121,6 +121,7 @@ jobs:
           php -l arna_core/src/Domains/Wallet/Listeners/AuditWalletEvent.php
           php -l arna_core/src/Domains/Wallet/Providers/WalletServiceProvider.php
           php -l arna_core/src/Domains/Wallet/Database/Migrations/2026_09_11_100060_create_wallet_entries_table.php
+          php -l arna_core/src/Domains/Wallet/Database/Migrations/2026_12_23_150000_add_wallet_entry_idempotency.php
           php -l arna_core/src/Domains/Finance/Database/Migrations/2026_12_23_130000_add_historical_dividend_item_evidence.php
           php -l arna_core/src/Domains/Finance/Database/Migrations/2026_12_23_140000_create_dividend_wallet_settlements.php
           php -l arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountSchemaTest.php
