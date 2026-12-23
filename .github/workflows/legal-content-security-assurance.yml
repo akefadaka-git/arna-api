@@ -1,0 +1,149 @@
+name: ARNA Legal Content exact-SHA security assurance
+
+on:
+  push:
+    branches:
+      - test/legal-content-mysql-immutability-security
+    paths:
+      - ".github/workflows/legal-content-security-assurance.yml"
+      - "arna_core/src/Domains/LegalContent/**"
+      - "database/migrations/2026_12_20_000004_add_legal_authority_binding_reference_keys.php"
+      - "database/migrations/2026_12_20_000005_create_legal_content_core_tables.php"
+      - "database/migrations/2026_12_20_000006_create_legal_content_review_evidence_authority_tables.php"
+      - "database/seeders/Data/PermissionCatalogue.php"
+      - "routes/api.php"
+      - "tests/Feature/LegalContentMigrationTest.php"
+      - "tests/Feature/LegalContentWorkflowTest.php"
+      - "tests/Feature/LegalContentMySqlAppendOnlyTest.php"
+      - "tests/Unit/LegalContentCanonicalizerTest.php"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: legal-content-security-assurance-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sqlite-security:
+    name: SQLite Legal Content authorization and lifecycle security
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact tested SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          echo "Validated SHA: ${GITHUB_SHA}"
+      - name: Prepare dotenv file
+        run: touch .env
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, mbstring, openssl, pdo_sqlite, sqlite3, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Prepare disposable SQLite database
+        run: |
+          mkdir -p storage/framework build/test-results
+          rm -f storage/framework/legal-content-security.sqlite
+          touch storage/framework/legal-content-security.sqlite
+          {
+            echo "DB_CONNECTION=sqlite"
+            echo "DB_DATABASE=$GITHUB_WORKSPACE/storage/framework/legal-content-security.sqlite"
+            echo "APP_ENV=testing"
+            echo "APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          } >> "$GITHUB_ENV"
+      - name: Prepare PHPUnit configuration
+        run: sed 's/ force="true"//g' phpunit.xml > phpunit.ci.xml
+      - name: Run SQLite security and regression suites
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --configuration=phpunit.ci.xml --fail-on-warning --log-junit=build/test-results/sqlite-migration.xml tests/Feature/LegalContentMigrationTest.php
+          vendor/bin/phpunit --configuration=phpunit.ci.xml --fail-on-warning --log-junit=build/test-results/sqlite-workflow-security.xml tests/Feature/LegalContentWorkflowTest.php
+          vendor/bin/phpunit --configuration=phpunit.ci.xml --fail-on-warning --log-junit=build/test-results/sqlite-append-only.xml tests/Feature/LegalContentMySqlAppendOnlyTest.php
+          vendor/bin/phpunit --configuration=phpunit.ci.xml --fail-on-warning --log-junit=build/test-results/sqlite-canonicalizer.xml tests/Unit/LegalContentCanonicalizerTest.php
+      - name: Upload SQLite security evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: legal-content-security-sqlite-junit
+          path: build/test-results/*.xml
+          if-no-files-found: warn
+
+  mysql-security:
+    name: MySQL 8.0.32 Legal Content security and immutability
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_legal_content_security_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact tested SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          echo "Validated SHA: ${GITHUB_SHA}"
+      - name: Prepare dotenv file
+        run: touch .env
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, mbstring, openssl, pdo_mysql, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Prepare PHPUnit configuration
+        run: |
+          mkdir -p build/test-results
+          sed 's/ force="true"//g' phpunit.xml > phpunit.ci.xml
+      - name: Run MySQL 8.0.32 security and regression suites
+        env:
+          APP_ENV: testing
+          APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: arna_legal_content_security_test
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --configuration=phpunit.ci.xml --fail-on-warning --log-junit=build/test-results/mysql-migration.xml tests/Feature/LegalContentMigrationTest.php
+          vendor/bin/phpunit --configuration=phpunit.ci.xml --fail-on-warning --log-junit=build/test-results/mysql-workflow-security.xml tests/Feature/LegalContentWorkflowTest.php
+          vendor/bin/phpunit --configuration=phpunit.ci.xml --fail-on-warning --log-junit=build/test-results/mysql-append-only-enforcement.xml tests/Feature/LegalContentMySqlAppendOnlyTest.php
+          vendor/bin/phpunit --configuration=phpunit.ci.xml --fail-on-warning --log-junit=build/test-results/mysql-canonicalizer.xml tests/Unit/LegalContentCanonicalizerTest.php
+      - name: Upload MySQL security evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: legal-content-security-mysql-junit
+          path: build/test-results/*.xml
+          if-no-files-found: warn
+
+# Exact-SHA assurance only. The workflow uses disposable CI databases and does
+# not approve corporate authority, approval, signing, publication, or cutover.
