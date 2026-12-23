@@ -9,7 +9,7 @@ This remediation is deliberately separate from Universal Dashboard Management En
 - Baseline SHA: `ba07789ab147ea3101a1be9f7351f6715b151602`
 - W0 candidate SHA under investigation: `2e0c8420e3b10d22f629f4a02eaf00783e2c7889`
 - Baseline relationship: W0 candidate is based directly on the recorded main SHA.
-- Baseline comparison: `tests/Feature/AdminTenantAccessHttpTest.php` and `routes/api.php` have identical Git blob SHAs on baseline and W0 candidate. The expected `arna_core/src/Core/Tenancy/Models/TenantGroup.php` path is absent on baseline.
+- Baseline comparison: `tests/Feature/AdminTenantAccessHttpTest.php` and `routes/api.php` have identical Git blob SHAs on baseline and W0 candidate. The expected `arna_core/src/Tenancy/Models/TenantGroup.php` path is absent on baseline.
 - Scope: test/application baseline defects and CI validation reliability only. No production data, schema, permission, or deployment changes.
 
 ## Evidence inventory
@@ -95,3 +95,42 @@ This document records the baseline-referenced remediation plan and evidence clas
 - Canonical tenancy model directory at baseline is `arna_core/src/Tenancy/Models`, containing `Tenant.php` and `TenantMembership.php`; tenant services/middleware are under `arna_core/src/Tenancy`.
 - `routes/api.php` at baseline has no `/admin/tenant-access` route declarations. The route comment documents the generic tenant-scoped middleware but does not implement the tested tenant-access API.
 - Therefore R1 is an API-surface implementation gap at baseline, not merely a stale test fixture. It must be treated as a separate product/security change with route/controller/service/model/schema review. Any schema or migration changes remain confined to disposable CI validation until separately authorized; no production migration is authorized by this remediation.
+
+
+## R1 architecture reconciliation — baseline review
+
+### Existing tenancy and authorization authorities
+
+The baseline Composer PSR-4 map is explicit:
+
+- `MaaleArna\\Arna\\Core\\` → `arna_core/src/`.
+- Therefore the canonical location for a tenancy model is `arna_core/src/Tenancy/Models`, not a nested `Core/Tenancy` directory.
+- Existing tenancy primitives are `Tenant`, `TenantMembership`, `TenantContextService`, `TenantContextMiddleware`, and `TenantMembershipMiddleware`.
+- `TenantContextMiddleware` resolves an active tenant and clears stale singleton state. `TenantMembershipMiddleware` enforces active membership after authentication and context resolution.
+- Existing RBAC authorities are `Role`, `Permission`, and `AuthorizationService`. Roles already carry `scope` and `tenant_id`; permissions carry `scope` and `tenant_id`.
+- Existing legacy user-role and user-permission relations use `user_has_roles` and `user_has_permissions`. These pivots are not tenant-assignment ledgers: neither stores a tenant ID, lifecycle status, validity window, or revocation reason. They must not be repurposed as tenant-specific assignment records.
+- The existing authorization service resolves permission checks against the trusted tenant context; tenant membership is a separate middleware responsibility. R1 must preserve this separation and must not trust a request-supplied `tenant_id` or actor identifier.
+
+### Contract enumerated from the existing HTTP acceptance suite
+
+The baseline test file contains 17 test methods. Its observable contract includes:
+
+- Group collection/detail/create, group membership add/revoke, group role add/revoke, and group permission assignment.
+- Tenant-scoped role and permission collection/detail/search.
+- Direct user role and permission assignment; tenant policy role and permission assignment.
+- Effective assignment readback combining direct-user, group, tenant-policy, role-derived and legacy direct-permission sources.
+- Tenant user search across persisted Amharic and English name fields and email, restricted to active tenant members.
+- Tenant context required (400), active membership required (403), permission required (403), and foreign tenant resources concealed as 404.
+- Server-derived tenant and actor authority; request-supplied tenant/actor fields are ignored.
+- Private/no-store response caching; inactive permissions, expired assignments, revoked assignments, suspended/revoked memberships and inactive users are excluded.
+- Literal treatment of SQL LIKE wildcards in role/permission search.
+
+The suite asserts the following persistence tables, none of which exists in the baseline migration tree: `tenant_groups`, `tenant_group_memberships`, `tenant_user_role_assignments`, `tenant_group_role_assignments`, `scoped_permission_assignments`, and `tenant_policy_assignments`. The recursive baseline tree also confirms that no migration creates these tables.
+
+### R1 implementation gate
+
+This review establishes that the acceptance suite describes a new tenant access-management subsystem, not a missing thin controller over existing persistence. The suite supplies endpoint behavior and several column-level assertions, but it does not define the complete schema contract (foreign-key/delete semantics, uniqueness and concurrency rules, audit retention, status transitions, assignment validity constraints, or how existing effective-permission resolution incorporates group and tenant-policy grants).
+
+Those decisions are security- and data-model-significant. In particular, adding six new assignment tables and wiring group/policy grants into effective authorization without a canonical schema and lifecycle contract could create inconsistent revocation, duplicate grants, privilege inheritance or cache invalidation behavior. The legacy global pivots cannot safely stand in for tenant-specific ledgers.
+
+**Disposition:** R1 contract reconciliation is complete; R1 implementation is not yet safe to claim or merge. The remaining implementation gate is an approved persistence/lifecycle contract for the six tenant-access records and explicit integration rules for effective authorization/cache invalidation. Once that contract is established, implementation can proceed on this baseline-derived branch with migrations, models, service/controller/routes and negative tenant-isolation tests. This is repository code only; it does not authorize running migrations against production. R2 and R3 remain independent work packages and are not prerequisites for developing R1, but all three must pass exact-SHA validation before W0 closure.
