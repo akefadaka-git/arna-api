@@ -354,6 +354,12 @@ Artisan::command('calendar:dispatch-reminders {--limit=100}', function (Calendar
 
 Schedule::command('calendar:dispatch-reminders --limit=100')->everyMinute()->withoutOverlapping();
 
+if (config('shareholder.enabled', true)) {
+    Schedule::command('shareholder:retry-notification-deliveries --limit=100')
+        ->everyFiveMinutes()
+        ->withoutOverlapping();
+}
+
 
 /*
  * Temporary, read-only production login lookup diagnostic.
