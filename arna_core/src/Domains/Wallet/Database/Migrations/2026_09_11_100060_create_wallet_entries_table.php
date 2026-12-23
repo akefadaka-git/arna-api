@@ -381,6 +381,10 @@ return new class extends Migration
                   ->nullable()
                   ->comment('Source object identifier');
 
+            $table->string('idempotency_key', 128)
+                  ->nullable()
+                  ->comment('Stable cross-domain idempotency key for replay-safe source credits');
+
             // -----------------------------------------------------------------
             // Free-text description.
             // -----------------------------------------------------------------
@@ -458,6 +462,16 @@ return new class extends Migration
             $table->index(
                 ['reference_type', 'reference_id'],
                 'we_reference_index',
+            );
+
+            $table->unique(
+                ['wallet_id', 'idempotency_key'],
+                'we_wallet_idempotency_uq',
+            );
+
+            $table->unique(
+                'reversed_entry_id',
+                'we_reversed_entry_uq',
             );
         });
 

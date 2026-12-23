@@ -9,10 +9,12 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use LogicException;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Domains\Wallet\Enums\ObligationComponent;
 use MaaleArna\Arna\Core\Domains\Wallet\Enums\WalletEntryType;
+use MaaleArna\Arna\Core\Domains\Wallet\Events\DividendCredited;
 use MaaleArna\Arna\Core\Domains\Wallet\Events\WalletAdjusted;
 use MaaleArna\Arna\Core\Domains\Wallet\Events\WalletEntryReversed;
 use MaaleArna\Arna\Core\Domains\Wallet\Events\WalletOpened;
@@ -73,6 +75,7 @@ final class WalletService
         'payment_received'    => ['Payment', 'LoanRepayment'],
         'adjustment'          => ['Wallet'],
         'reversal'            => ['WalletEntry'],
+        'dividend_credit'     => ['DividendWalletSettlement'],
 
         // ---------------------------------------------------------------------
         // Phase 2C discharge entries (CR-2C-WALLET-OBLIGATION-LIFECYCLE-001).
@@ -171,6 +174,77 @@ final class WalletService
             $this->dispatchAfterCommit(new WalletOpened($wallet));
 
             return $wallet->refresh();
+        });
+    }
+
+    /**
+     * Credit a shareholder wallet from a Finance-approved dividend settlement.
+     * The Finance adapter validates payable and settlement approvals; this
+     * method enforces wallet identity, positive value and ledger idempotency.
+     */
+    public function creditDividendSettlement(
+        int $tenantId,
+        int $shareholderId,
+        Wallet $wallet,
+        string $amount,
+        int $settlementId,
+        string $idempotencyKey,
+        int $createdBy,
+        ?CarbonInterface $occurredAt = null,
+    ): WalletEntry {
+        $this->assertWalletPersisted($wallet);
+        $this->assertSignedQuantityIsWellFormed($amount);
+
+        if (bccomp($amount, '0.0000', self::MAX_DECIMAL_SCALE) <= 0
+            || $settlementId < 1
+            || trim($idempotencyKey) === ''
+            || strlen($idempotencyKey) > 128
+            || (int) $wallet->tenant_id !== $tenantId
+            || (int) $wallet->shareholder_id !== $shareholderId
+            || !$wallet->is_active
+            || $wallet->closed_at !== null
+            || strtoupper((string) $wallet->currency) !== 'ETB') {
+            throw ValidationException::withMessages([
+                'dividend_settlement' => ['A positive ETB dividend settlement, matching active tenant/shareholder wallet and bounded idempotency key are required.'],
+            ]);
+        }
+
+        return DB::transaction(function () use ($wallet, $amount, $settlementId, $idempotencyKey, $createdBy, $occurredAt): WalletEntry {
+            Wallet::query()->whereKey($wallet->id)->lockForUpdate()->firstOrFail();
+
+            $existing = WalletEntry::query()
+                ->where('wallet_id', $wallet->id)
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+
+            if ($existing !== null) {
+                if ($existing->entry_type !== WalletEntryType::DividendCredit
+                    || $existing->reference_type !== 'DividendWalletSettlement'
+                    || (string) $existing->reference_id !== (string) $settlementId
+                    || bccomp((string) $existing->signed_quantity, $amount, self::MAX_DECIMAL_SCALE) !== 0) {
+                    throw new ConflictHttpException('The dividend wallet idempotency key is already bound to a different settlement or amount.');
+                }
+
+                return $existing;
+            }
+
+            $entry = $this->recordEntry(
+                wallet: $wallet,
+                signedQuantity: $amount,
+                entryType: WalletEntryType::DividendCredit,
+                component: null,
+                referenceType: 'DividendWalletSettlement',
+                referenceId: (string) $settlementId,
+                createdBy: $createdBy,
+                occurredAt: $occurredAt,
+                description: 'Approved shareholder dividend credited to Wallet',
+                reversedEntryId: null,
+                idempotencyKey: $idempotencyKey,
+            );
+
+            $this->dispatchAfterCommit(new DividendCredited($entry));
+
+            return $entry;
         });
     }
 
@@ -287,38 +361,31 @@ final class WalletService
         ?string $description = null,
     ): WalletEntry {
         $this->assertEntryIsPersisted($entry);
-        $this->assertEntryIsNotReversal($entry);
-        $this->assertEntryNotAlreadyReversed($entry);
 
-        $wallet = $entry->wallet;
+        return DB::transaction(function () use ($entry, $createdBy, $description): WalletEntry {
+            $original = WalletEntry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
+            $this->assertEntryIsNotReversal($original);
+            $this->assertEntryNotAlreadyReversed($original);
 
-        if ($wallet === null) {
-            throw ValidationException::withMessages([
-                'entry_id' => ['The entry has no associated wallet.'],
-            ]);
-        }
+            $wallet = $original->wallet;
+            if ($wallet === null) {
+                throw ValidationException::withMessages([
+                    'entry_id' => ['The entry has no associated wallet.'],
+                ]);
+            }
 
-        $negated = bcmul((string) $entry->signed_quantity, '-1', self::MAX_DECIMAL_SCALE);
-
-        return DB::transaction(function () use (
-            $wallet,
-            $entry,
-            $negated,
-            $createdBy,
-            $description,
-        ): WalletEntry {
+            $negated = bcmul((string) $original->signed_quantity, '-1', self::MAX_DECIMAL_SCALE);
             $reversal = $this->recordEntry(
                 wallet: $wallet,
                 signedQuantity: $negated,
                 entryType: WalletEntryType::Reversal,
                 component: null,
                 referenceType: $this->primaryReferenceType(WalletEntryType::Reversal),
-                referenceId: (string) $entry->id,
+                referenceId: (string) $original->id,
                 createdBy: $createdBy,
                 occurredAt: null,
-                description: $description
-                    ?? sprintf('Reversal of entry #%d', $entry->id),
-                reversedEntryId: (int) $entry->id,
+                description: $description ?? sprintf('Reversal of entry #%d', $original->id),
+                reversedEntryId: (int) $original->id,
             );
 
             $this->dispatchAfterCommit(new WalletEntryReversed($reversal));
@@ -396,6 +463,7 @@ final class WalletService
         ?CarbonInterface $occurredAt = null,
         ?string $description = null,
         ?int $reversedEntryId = null,
+        ?string $idempotencyKey = null,
     ): WalletEntry {
         if (DB::transactionLevel() === 0) {
             throw new LogicException(
@@ -409,6 +477,9 @@ final class WalletService
 
         $this->assertWalletPersisted($wallet);
         $this->assertSignedQuantityIsWellFormed($signedQuantity);
+        if ($idempotencyKey !== null && (trim($idempotencyKey) === '' || strlen($idempotencyKey) > 128)) {
+            throw ValidationException::withMessages(['idempotency_key' => ['The idempotency key must contain 1–128 characters.']]);
+        }
         $this->assertReferenceTypePermitted($entryType, $referenceType);
         $this->assertReversalConsistency(
             entryType: $entryType,
@@ -445,7 +516,8 @@ final class WalletService
             'reference_type'    => $referenceType,
             'reference_id'      => $referenceId,
             'reversed_entry_id' => $reversedEntryId,
-            'occurred_at'       => $occurredAt !== null
+            'idempotency_key'    => $idempotencyKey,
+            'occurred_at       => $occurredAt !== null
                 ? Carbon::instance($occurredAt)
                 : $now,
             'created_at'        => $now,
