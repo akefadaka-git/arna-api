@@ -127,7 +127,8 @@ final class DividendWalletSettlementServiceTest extends TestCase
         }
         $shareholderId = (int) DB::table('shareholders')->insertGetId([
             'tenant_id' => $tenant->id, 'shareholder_number' => 'SH-DIV-WALLET-001',
-            'shareholder_type' => 'individual', 'first_name_en' => 'Dividend Wallet Shareholder',
+            'shareholder_type' => 'individual', 
+            'first_name_am' => 'አበበ', 'father_name_am' => 'ከበደ', 'first_name_en' => 'Dividend Wallet Shareholder',
             'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
         ]);
         $shareholder = Shareholder::query()->findOrFail($shareholderId);
