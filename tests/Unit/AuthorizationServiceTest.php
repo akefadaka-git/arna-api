@@ -378,4 +378,33 @@ final class AuthorizationServiceTest extends TestCase
     }
 
 
+
+    #[Test]
+    public function platform_roles_cannot_grant_a_tenant_owned_permission_row(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'tenant.owned.permission',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $role = Role::create([
+            'slug' => 'platform-role-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Platform Role',
+            'scope' => 'platform',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id);
+        $this->user->roles()->attach($role->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+
+        $this->assertFalse($this->service->hasPermission(
+            'tenant.owned.permission',
+            $this->user,
+            $this->tenant->id
+        ));
+    }
+
+
 }
