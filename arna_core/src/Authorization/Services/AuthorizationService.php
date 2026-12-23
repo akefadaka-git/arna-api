@@ -206,6 +206,15 @@ final class AuthorizationService
             $hasDirect = $user->permissions()
                 ->where('slug', $permissionSlug)
                 ->where('is_active', true)
+                ->when(
+                    $tenantId !== null,
+                    function ($query) use ($tenantId) {
+                        $query->where(function ($q) use ($tenantId) {
+                            $q->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
+                        });
+                    },
+                    fn ($query) => $query->whereNull('tenant_id')
+                )
                 ->when($applicationId !== null, function ($query) use ($applicationId) {
                     $query->where(function ($q) use ($applicationId) {
                         $q->where('application_id', $applicationId)
