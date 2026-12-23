@@ -268,7 +268,8 @@ final class TenantAccessAssignmentService
             ->where('rp.role_id', $role->id)
             ->where(function ($query) use ($tenant): void {
                 $query->where('p.is_active', false)->orWhereNotNull('p.deleted_at')
-                    ->orWhere('p.scope', '<>', 'tenant')->orWhereNull('p.tenant_id')->orWhere('p.tenant_id', '<>', $tenant->id);
+                    ->orWhere('p.scope', '<>', 'tenant')
+                    ->orWhere(fn ($permission) => $permission->whereNotNull('p.tenant_id')->where('p.tenant_id', '<>', $tenant->id));
             })->exists();
         if ($invalidPermission) {
             throw ValidationException::withMessages(['role_id' => 'The role contains a permission that is inactive or outside this tenant.']);
