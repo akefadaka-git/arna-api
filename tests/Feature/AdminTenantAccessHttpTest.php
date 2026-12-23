@@ -654,6 +654,31 @@ final class AdminTenantAccessHttpTest extends TestCase
             ]);
         }
 
+        $foreignUser = User::factory()->create(['is_active' => true]);
+        $foreignUser->tenants()->attach($this->tenantB->id, ['status' => 'active', 'joined_at' => now()]);
+        $foreignRole = Role::query()->create([
+            'name_en' => 'Foreign Audit Role',
+            'slug' => 'foreign-audit-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantB->id,
+            'is_active' => true,
+        ]);
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $this->tenantB->id,
+            'user_id' => $foreignUser->id,
+            'role_id' => $foreignRole->id,
+            'status' => 'revoked',
+            'assigned_at' => now()->subDay(),
+            'assigned_by' => $this->admin->id,
+            'reason' => 'Foreign tenant audit fixture',
+            'valid_from' => now()->subDay(),
+            'revoked_at' => now(),
+            'revoked_by' => $this->admin->id,
+            'revocation_reason' => 'Foreign tenant audit fixture',
+            'created_at' => now()->subDay(),
+            'updated_at' => now(),
+        ]);
+
         $history = $this->withHeaders($this->tenantHeaders())
             ->getJson('/api/admin/tenant-access/audit-history?status=revoked&per_page=100')
             ->assertOk()
@@ -666,6 +691,7 @@ final class AdminTenantAccessHttpTest extends TestCase
         $history->assertJsonFragment(['assignment_type' => 'scoped_permission']);
         $history->assertJsonFragment(['assignment_type' => 'tenant_policy_role']);
         $history->assertJsonFragment(['assignment_type' => 'tenant_policy_permission']);
+        $history->assertJsonMissing(['role_id' => $foreignRole->id]);
         self::assertStringContainsString('private', (string) $history->headers->get('Cache-Control'));
         self::assertStringContainsString('no-store', (string) $history->headers->get('Cache-Control'));
     }
