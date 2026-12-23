@@ -238,7 +238,7 @@ final class AuthorizationServiceTest extends TestCase
         $permission = Permission::factory()->create([
             'slug' => 'tenant.only.permission',
             'scope' => 'tenant',
-            'tenant_id' => $this->tenant->id,
+            'tenant_id' => null,
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->id);
