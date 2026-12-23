@@ -35,7 +35,7 @@ final class Role extends Model
         };
 
         static::updated(static function (Role $record) use ($invalidate): void {
-            if ($record->wasChanged(['is_active', 'deleted_at'])) {
+            if ($record->wasChanged(['is_active', 'deleted_at', 'scope', 'tenant_id', 'application_id'])) {
                 $invalidate($record);
             }
         });
