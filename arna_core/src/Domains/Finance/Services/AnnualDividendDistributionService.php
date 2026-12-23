@@ -303,12 +303,105 @@ final class AnnualDividendDistributionService
         });
     }
 
+    /**
+     * Import one evidenced historical shareholder record without deriving
+     * monetary values from current share balances or a distribution total.
+     * Unknown amounts remain NULL; a known zero must be supplied explicitly.
+     *
+     * @param array{eligible_share_quantity:string|int|float,gross_amount?:string|int|float|null,withholding_amount?:string|int|float|null,net_amount?:string|int|float|null,evidence_reference:string,import_reason:string} $data
+     */
+    public function recordHistoricalItem(
+        int $tenantId,
+        int $distributionId,
+        int $shareholderId,
+        int $actorId,
+        array $data,
+    ): DividendDistributionItem {
+        return DB::transaction(function () use ($tenantId, $distributionId, $shareholderId, $actorId, $data) {
+            $distribution = DividendDistribution::query()
+                ->where('tenant_id', $tenantId)
+                ->lockForUpdate()
+                ->findOrFail($distributionId);
+
+            if (!$distribution->is_historical
+                || $distribution->payment_method !== 'reinvestment_only'
+                || $distribution->status !== 'draft'
+                || (int) $distribution->created_by !== $actorId) {
+                throw ValidationException::withMessages([
+                    'distribution' => 'Historical shareholder records can only be imported by the distribution maker into an evidenced, draft, reinvestment-only historical distribution.',
+                ]);
+            }
+            if ($distribution->items()->where('shareholder_id', $shareholderId)->exists()) {
+                throw new ConflictHttpException('A historical shareholder record already exists for this distribution; correct it through a controlled replacement, not an overwrite.');
+            }
+
+            $shareholderExists = DB::table('shareholders')
+                ->where('tenant_id', $tenantId)
+                ->where('id', $shareholderId)
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->exists();
+            if (!$shareholderExists) {
+                throw ValidationException::withMessages(['shareholder_id' => 'The shareholder must be active and belong to the resolved tenant.']);
+            }
+
+            $evidenceReference = trim((string) ($data['evidence_reference'] ?? ''));
+            $importReason = trim((string) ($data['import_reason'] ?? ''));
+            if ($evidenceReference === '' || $importReason === '') {
+                throw ValidationException::withMessages(['evidence_reference' => 'Every historical shareholder record requires its own documentary reference and import reason.']);
+            }
+
+            $shares = $this->money((string) ($data['eligible_share_quantity'] ?? ''));
+            if (bccomp($shares, '0.0000', 4) <= 0) {
+                throw ValidationException::withMessages(['eligible_share_quantity' => 'The evidenced historical eligible share quantity must be positive.']);
+            }
+
+            $amountKeys = ['gross_amount', 'withholding_amount', 'net_amount'];
+            $provided = array_map(static fn (string $key): bool => array_key_exists($key, $data) && $data[$key] !== null, $amountKeys);
+            if (count(array_unique($provided)) !== 1) {
+                throw ValidationException::withMessages(['amounts' => 'Historical monetary amounts must either all remain unknown or be supplied together as a complete gross, withholding and net set.']);
+            }
+
+            $amounts = ['gross_amount' => null, 'withholding_amount' => null, 'net_amount' => null];
+            if ($provided[0]) {
+                foreach ($amountKeys as $key) {
+                    $amount = $this->money((string) $data[$key]);
+                    if (bccomp($amount, '0.0000', 4) < 0) {
+                        throw ValidationException::withMessages([$key => 'A known historical monetary amount cannot be negative.']);
+                    }
+                    $amounts[$key] = $amount;
+                }
+                if (bccomp(
+                    bcadd((string) $amounts['net_amount'], (string) $amounts['withholding_amount'], 4),
+                    (string) $amounts['gross_amount'],
+                    4
+                ) !== 0) {
+                    throw ValidationException::withMessages(['amounts' => 'Known historical gross, withholding and net amounts must reconcile exactly.']);
+                }
+            }
+
+            return DividendDistributionItem::query()->create([
+                'tenant_id' => $tenantId,
+                'distribution_id' => $distributionId,
+                'shareholder_id' => $shareholderId,
+                'eligible_share_quantity' => $shares,
+                'weighted_share_quantity' => $shares,
+                ...$amounts,
+                'historical_evidence_reference' => $evidenceReference,
+                'historical_import_reason' => $importReason,
+            ]);
+        });
+    }
+
     public function snapshotAndCalculate(int $tenantId, int $distributionId, int $actorId): DividendDistribution
     {
         return DB::transaction(function () use ($tenantId, $distributionId, $actorId) {
             $d = DividendDistribution::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($distributionId);
             if ($d->status !== 'draft' || (int) $d->created_by !== $actorId) {
                 throw new ConflictHttpException('Only the distribution maker may snapshot a draft distribution.');
+            }
+            if ($d->is_historical) {
+                throw new ConflictHttpException('Historical distributions must be entered as individually evidenced shareholder records; automated pro-rata calculation is prohibited.');
             }
             if ($d->items()->exists()) {
                 throw new ConflictHttpException('A distribution snapshot already exists and is immutable.');
@@ -482,6 +575,9 @@ final class AnnualDividendDistributionService
                 throw ValidationException::withMessages(['distribution' => 'A calculated distribution must be approved by an officer other than its maker.']);
             }
             $items = $d->items()->lockForUpdate()->orderBy('shareholder_id')->get();
+            if ($items->contains(fn ($item) => $item->gross_amount === null || $item->withholding_amount === null || $item->net_amount === null)) {
+                throw new ConflictHttpException('A distribution containing unknown historical monetary amounts cannot be approved or posted.');
+            }
             if ($items->count() !== (int) $d->snapshot_row_count || $items->isEmpty()
                 || $items->contains(fn ($item) => $item->tax_assessment_id === null || $item->tax_rate_bps === null)) {
                 throw new ConflictHttpException('The immutable distribution snapshot is incomplete.');
