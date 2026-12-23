@@ -201,3 +201,17 @@ Authorization boundary clarification for the shared permission catalogue:
 - Direct scoped-permission and tenant-policy permission assignments remain tenant-owned and are enforced by tenant-aware foreign keys.
 
 The earlier push/PR workflow pair on SHA `bd01093f84f0647ba48f6758fbb90d4ca26ff7f4` predates this permission-catalogue and authorization-policy follow-up. Those runs are superseded and must not be used as final R1 validation evidence. The final ordered five-gate run must use the updated candidate SHA.
+
+
+### Final authorization-boundary follow-up — 2026-12-23
+
+Working branch head at this note: `e3f2ae6c1a879c65fa611d9b601398530c3d7d75`.
+
+- Added an explicit active-tenant check alongside active tenant membership for tenant-scoped direct, application-role, platform-role, and ledger-derived permission decisions.
+- Platform/global legacy roles can grant only shared tenant-catalogue permissions (`scope=tenant`, `tenant_id=NULL`) and only within a tenant where the user has active membership. They cannot grant tenant-owned permission rows.
+- Tenant-bound application roles remain limited to the same tenant. Tenant-scoped roles continue to resolve only from the tenant assignment ledger.
+- The direct legacy user-permission path requires `tenant_id` to exactly match the resolved tenant; shared catalogue rows do not become direct user grants.
+- `User::hasRole()` and `User::hasPermission()`, Executive Overview widget authorization, and People identity management now use the canonical tenant-aware boundary or the tenant effective-access resolver.
+- The four API permissions are seeded and granted through the existing role-scope grant policy; the MySQL baseline seeder test asserts those grants.
+
+The ordered workflow runs triggered for earlier candidate SHAs, including `15e323b80d651d64a8c6c7968d59f635ad3690b9`, predate this final authorization-boundary follow-up and are superseded. Final validation must use the updated PR head after this addendum commit.
