@@ -179,3 +179,25 @@ Implemented in the working branch:
 The above describes repository changes only. **No ordered validation run has yet been started for this working branch.** The previously successful five-gate run on `d4766febb001eb9d1cae2d7782ffa314d37fab01` remains historical evidence and must not be represented as validation of these changes.
 
 The next validation must run the ordered five-gate workflow from Gate 1 on the final exact SHA after R1.1–R1.3 implementation review. Inspect all five jobs, JUnit reports, skip reasons, MySQL concurrency output, and diagnostics. PR #414 remains draft/unmerged; no production migrations, data changes, permission grants, or deployment are authorized.
+
+
+### Permission catalogue and seeded administrator integration — follow-up
+
+The final integration review identified that the new route permission slugs also needed to be present in the canonical permission catalogue. The working branch now adds:
+
+- `platform.access.assignments.read`
+- `platform.access.assignments.manage`
+- `platform.access.overrides.manage`
+- `platform.access.audit.read`
+
+The existing `scope:tenant` role grants provide these permissions to `platform_admin` and `tenant_admin`; the `super_admin` wildcard grant also includes them. `ArnaBaselineSeederTest` now asserts the catalogue rows and all three seeded role grants.
+
+Authorization boundary clarification for the shared permission catalogue:
+
+- Tenant-scoped role grants continue to come from the tenant assignment ledger.
+- Tenant-bound application roles may grant tenant permissions only when bound to the resolved tenant.
+- Platform/global roles may grant shared tenant-catalogue permission rows (`scope=tenant`, `tenant_id=NULL`) only for a user with active membership in the resolved tenant; they cannot grant a tenant-owned permission row.
+- Legacy direct user-permission grants require a tenant-owned permission row whose `tenant_id` exactly matches the resolved tenant.
+- Direct scoped-permission and tenant-policy permission assignments remain tenant-owned and are enforced by tenant-aware foreign keys.
+
+The earlier push/PR workflow pair on SHA `bd01093f84f0647ba48f6758fbb90d4ca26ff7f4` predates this permission-catalogue and authorization-policy follow-up. Those runs are superseded and must not be used as final R1 validation evidence. The final ordered five-gate run must use the updated candidate SHA.
