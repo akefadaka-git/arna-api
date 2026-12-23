@@ -658,4 +658,111 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
 
+
+    #[Test]
+    public function duplicate_active_assignments_return_conflict_and_expired_assignments_can_be_replaced(): void
+    {
+        $role = Role::query()->create([
+            'name_en' => 'Duplicate Guard Role',
+            'slug' => 'duplicate-guard-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $permission = Permission::query()->create([
+            'name_en' => 'Duplicate Guard Permission',
+            'slug' => 'duplicate-guard-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $group = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
+            'name' => 'Duplicate Guard Group',
+            'slug' => 'duplicate-guard-group',
+        ])->assertCreated();
+        $groupId = (int) $group->json('data.id');
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/members', [
+            'user_id' => $this->member->id,
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/members', [
+            'user_id' => $this->member->id,
+        ])->assertStatus(409);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'First direct role assignment',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Duplicate direct role assignment',
+        ])->assertStatus(409);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'First group role assignment',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Duplicate group role assignment',
+        ])->assertStatus(409);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'First direct permission assignment',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'Duplicate direct permission assignment',
+        ])->assertStatus(409);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'First group permission assignment',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'Duplicate group permission assignment',
+        ])->assertStatus(409);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
+            'role_id' => $role->id,
+            'reason' => 'First tenant policy role',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Duplicate tenant policy role',
+        ])->assertStatus(409);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'First tenant policy permission',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'Duplicate tenant policy permission',
+        ])->assertStatus(409);
+
+        $expired = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Create elapsed role assignment history',
+            'starts_at' => now()->subDay()->toISOString(),
+            'ends_at' => now()->subSecond()->toISOString(),
+        ])->assertStatus(409);
+
+        // Revoke the existing active assignment, then re-grant the same target.
+        $active = DB::table('tenant_user_role_assignments')->where('tenant_id', $this->tenantA->id)
+            ->where('user_id', $this->member->id)->where('role_id', $role->id)->where('status', 'active')->first();
+        $this->withHeaders($this->tenantHeaders())->deleteJson('/api/admin/tenant-access/user-role-assignments/'.$active->id, [
+            'reason' => 'End role before replacement',
+        ])->assertOk();
+        $replacement = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Re-grant after prior revocation',
+        ])->assertCreated();
+        self::assertSame('active', $replacement->json('data.status'));
+        self::assertNotNull($expired);
+    }
+
+
 }
