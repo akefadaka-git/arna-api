@@ -300,6 +300,7 @@ final class LegalContentPublicReadService
             return null;
         }
 
+        $sectionIdsByLocale = [];
         foreach (['am', 'en'] as $requiredLocale) {
             $snapshot = $localeRows[$requiredLocale];
             if ($snapshot->format_version !== 'legal-sections-v1'
@@ -317,6 +318,23 @@ final class LegalContentPublicReadService
                 || !is_array($structured['sections'] ?? null) || $structured['sections'] === []) {
                 return null;
             }
+
+            $sectionIds = [];
+            foreach ($structured['sections'] as $section) {
+                if (!is_array($section) || !is_string($section['id'] ?? null)
+                    || preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $section['id']) !== 1) {
+                    return null;
+                }
+                $sectionIds[] = $section['id'];
+            }
+            if (count(array_unique($sectionIds)) !== count($sectionIds)) {
+                return null;
+            }
+            $sectionIdsByLocale[$requiredLocale] = $sectionIds;
+        }
+
+        if ($sectionIdsByLocale['am'] !== $sectionIdsByLocale['en']) {
+            return null;
         }
 
         try {
