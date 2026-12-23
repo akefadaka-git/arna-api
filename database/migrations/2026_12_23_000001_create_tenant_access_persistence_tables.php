@@ -52,7 +52,8 @@ return new class extends Migration
             $table->string('status', 16)->default('active');
             $table->timestamp('assigned_at')->useCurrent();
             $table->foreignId('assigned_by')->nullable()->constrained('users')->nullOnDelete();
-            $table->text('reason');
+            $table->text('reason')->nullable();
+            $table->timestamp('joined_at')->nullable()->useCurrent();
             $table->timestamp('valid_from')->useCurrent();
             $table->timestamp('valid_until')->nullable();
             $table->timestamp('revoked_at')->nullable();

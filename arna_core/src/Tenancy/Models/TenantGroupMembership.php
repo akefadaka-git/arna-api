@@ -18,14 +18,14 @@ final class TenantGroupMembership extends Model
 
     protected $fillable = [
         'tenant_id', 'group_id', 'user_id', 'status', 'assigned_at', 'assigned_by',
-        'reason', 'valid_from', 'valid_until', 'revoked_at', 'revoked_by',
+        'reason', 'joined_at', 'valid_from', 'valid_until', 'revoked_at', 'revoked_by',
         'revocation_reason', 'expired_at',
     ];
 
     protected $casts = [
         'tenant_id' => 'integer', 'group_id' => 'integer', 'user_id' => 'integer',
         'assigned_by' => 'integer', 'revoked_by' => 'integer',
-        'assigned_at' => 'datetime', 'valid_from' => 'datetime', 'valid_until' => 'datetime',
+        'assigned_at' => 'datetime', 'joined_at' => 'datetime', 'valid_from' => 'datetime', 'valid_until' => 'datetime',
         'revoked_at' => 'datetime', 'expired_at' => 'datetime',
     ];
 

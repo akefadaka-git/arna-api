@@ -717,4 +717,27 @@ final class AuthorizationService
             $this->cache->put($registryKey, array_values($keys), self::REGISTRY_DURATION);
         }
     }
+
+    /**
+     * Check a permission using the tenant-specific assignment ledger.
+     * This path uses trusted tenant context and bypasses shared permission cache.
+     */
+    public function hasTenantPermission(string $permissionSlug, ?User $user = null): bool
+    {
+        $user = $this->resolveUser($user);
+        if ($user === null) {
+            return false;
+        }
+
+        $access = app(\\MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantEffectiveAccessResolver::class)
+            ->resolveForCurrentTenant($user);
+
+        foreach ($access['permissions'] as $permission) {
+            if ($permission['slug'] === $permissionSlug) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

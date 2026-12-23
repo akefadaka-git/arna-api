@@ -20,7 +20,7 @@
 - All six tables have an immutable numeric primary key, `tenant_id`, timestamps, and tenant-scoped uniqueness/indexes appropriate to their subject and target.
 - Every tenant-owned relationship is constrained by a composite tenant-aware foreign key wherever the referenced table supports it. A child row may never point to a group, user membership, role, or permission owned by a different tenant.
 - Assignment records use `status` with the values `active`, `revoked`, and `expired`. Expiry is a persisted lifecycle transition performed transactionally before a replacement grant; `expired_at` records that transition. Only active rows with `valid_from <= now` and (`valid_until IS NULL OR valid_until > now`) are effective.
-- Assignment creation records `assigned_at`, `assigned_by`, and a non-empty `reason`. Revocation is a state transition, not a delete: it records `revoked_at`, `revoked_by`, and `revocation_reason`. Historical rows remain queryable to authorized audit readers.
+- Assignment creation records `assigned_at`, `assigned_by`, and a non-empty `reason`. Group-membership `reason` is nullable only for compatibility with historical fixture/import rows; the tenant-access API supplies a server-generated reason when a caller omits one. Revocation is a state transition, not a delete: it records `revoked_at`, `revoked_by`, and `revocation_reason`. Historical rows remain queryable to authorized audit readers.
 - `valid_from` defaults to assignment time; `valid_until` is nullable and must be later than `valid_from`. Expired and revoked rows never contribute to effective access.
 - Re-adding an assignment must not erase its prior revocation or expiry evidence. The persistence layer must allow multiple historical rows while enforcing at most one row in the active lifecycle state for a tenant/subject/target tuple. On MySQL 8, use a nullable generated active-key column (1 for active, NULL otherwise) with a unique index over tenant, subject, target, and active key; confirm exact generated-column support in the project's test MySQL version before migration implementation.
 - Foreign keys for tenant-owned resource relationships use restrictive deletion semantics; tenant groups and assignment history are not cascade-deleted. User/actor references use nullable attribution where account deletion policy requires it, preserving the historical row and reason.
@@ -53,7 +53,7 @@ Membership history between a tenant group and a user who is an active member of 
 Required columns:
 - `id`, `tenant_id`, `group_id`, `user_id`
 - `status` (`active`, `revoked`, or `expired`)
-- `assigned_at`, `assigned_by`
+- `assigned_at`, `assigned_by`, compatibility `joined_at`
 - `valid_from`, `valid_until`
 - `revoked_at`, `revoked_by`, `revocation_reason`, `expired_at`
 - `created_at`, `updated_at`

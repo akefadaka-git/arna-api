@@ -136,7 +136,7 @@ final class TenantEffectiveAccessResolver
             ->where('p.is_active', true)->whereNull('p.deleted_at')
             ->select('p.id', 'p.slug', 'p.name_am', 'p.name_en', 'up.permission_id')->get();
         foreach ($legacy as $permission) {
-            $permissionGrants[] = $this->grant($permission, 'legacy_direct_permission', (int) $permission->permission_id);
+            $permissionGrants[] = $this->grant($permission, 'legacy_user', (int) $permission->permission_id);
         }
 
         $effective = [];

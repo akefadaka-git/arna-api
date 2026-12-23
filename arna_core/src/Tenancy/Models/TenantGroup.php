@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Tenancy\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class TenantGroup extends Model
 {
+    use SoftDeletes;
     protected $table = 'tenant_groups';
 
     protected $fillable = ['tenant_id', 'name', 'slug', 'is_active', 'created_by', 'updated_by'];
