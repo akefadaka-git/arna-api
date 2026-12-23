@@ -276,11 +276,11 @@ final class TenantAccessController extends Controller
         if ($term === null || trim($term) === '') {
             return;
         }
-        $like = '%'.addcslashes(trim($term), '%_\\\\').'%';
+        $like = '%'.addcslashes(trim($term), '%_\\').'%';
         $query->where(function ($nested) use ($columns, $like): void {
             foreach ($columns as $index => $column) {
                 $clause = $column.' LIKE ? ESCAPE ?';
-                $bindings = [$like, '\\\\'];
+                $bindings = [$like, '\\'];
                 $index === 0
                     ? $nested->whereRaw($clause, $bindings)
                     : $nested->orWhereRaw($clause, $bindings);
