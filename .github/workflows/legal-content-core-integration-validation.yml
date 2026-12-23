@@ -146,3 +146,4 @@ jobs:
           if-no-files-found: warn
 
 # Branch-scoped validation workflow; test databases are ephemeral CI services only.
+# Each suite emits JUnit and warnings fail the regression gate.
