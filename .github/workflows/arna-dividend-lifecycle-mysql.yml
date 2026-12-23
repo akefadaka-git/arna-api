@@ -10,6 +10,15 @@ on:
       - ".github/workflows/arna-dividend-lifecycle-mysql.yml"
       - "arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php"
       - "arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php"
+      - "arna_core/src/Domains/Finance/Services/DividendWalletSettlementService.php"
+      - "arna_core/src/Domains/Finance/Services/GovernancePenaltySettlementService.php"
+      - "arna_core/src/Domains/Finance/Models/ShareholderDividendPayable.php"
+      - "arna_core/src/Domains/Finance/Models/GovernanceSettlementAccountMapping.php"
+      - "arna_core/src/Domains/Shareholder/Http/Controllers/MyDividendStatementsController.php"
+      - "arna_core/src/Domains/Wallet/**"
+      - "arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php"
+      - "arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php"
+      - "arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php"
       - "arna_core/src/Domains/Finance/Database/Migrations/*dividend*"
       - "tests/Feature/DividendLifecycleMySqlRegressionTest.php"
       - "composer.json"
@@ -89,14 +98,36 @@ jobs:
       - name: Install exact locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
-      - name: Lint dividend services and regression tests
+      - name: Lint dividend, Wallet and settlement source
         run: |
+          set -euo pipefail
           php -l arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php
           php -l arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php
+          php -l arna_core/src/Domains/Finance/Services/DividendWalletSettlementService.php
+          php -l arna_core/src/Domains/Finance/Services/GovernancePenaltySettlementService.php
+          php -l arna_core/src/Domains/Finance/Models/ShareholderDividendPayable.php
+          php -l arna_core/src/Domains/Finance/Models/GovernanceSettlementAccountMapping.php
+          php -l arna_core/src/Domains/Shareholder/Http/Controllers/MyDividendStatementsController.php
+          php -l arna_core/src/Domains/Wallet/Services/WalletService.php
+          php -l arna_core/src/Domains/Wallet/Models/WalletEntry.php
+          php -l arna_core/src/Domains/Wallet/Enums/WalletEntryType.php
+          php -l arna_core/src/Domains/Wallet/Events/DividendCredited.php
+          php -l arna_core/src/Domains/Wallet/Listeners/AuditWalletEvent.php
+          php -l arna_core/src/Domains/Wallet/Providers/WalletServiceProvider.php
+          php -l arna_core/src/Domains/Wallet/Database/Migrations/2026_09_11_100060_create_wallet_entries_table.php
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_12_23_130000_add_historical_dividend_item_evidence.php
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_12_23_140000_create_dividend_wallet_settlements.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountSchemaTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php
+          php -l arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php
           php -l tests/Feature/DividendLifecycleMySqlRegressionTest.php
 
       - name: Run every migration on fresh disposable MySQL
-        run: php artisan migrate --force -vvv
+        run: php artisan migrate:fresh --force -vvv
+
+      - name: Run historical, Wallet, dividend payment and reinvestment regressions
+        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountSchemaTest.php arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendPaymentServiceTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendReinvestmentJournalTest.php
 
       - name: Run cancellation, posting and MySQL lock-order regressions
         env:
