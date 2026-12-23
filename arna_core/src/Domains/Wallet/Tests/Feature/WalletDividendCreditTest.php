@@ -85,7 +85,8 @@ final class WalletDividendCreditTest extends TestCase
         $actor = User::factory()->create();
         $shareholderId = (int) DB::table('shareholders')->insertGetId([
             'tenant_id' => $tenant->id, 'shareholder_number' => 'SH-WALLET-DIV-001',
-            'shareholder_type' => 'individual', 'first_name_en' => 'Dividend Wallet Test',
+            'shareholder_type' => 'individual', 
+            'first_name_am' => 'አበበ', 'father_name_am' => 'ከበደ', 'first_name_en' => 'Dividend Wallet Test',
             'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
         ]);
         $shareholder = Shareholder::query()->findOrFail($shareholderId);
