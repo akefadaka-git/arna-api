@@ -10,7 +10,7 @@ use MaaleArna\Arna\Core\Domains\Documents\Database\Seeders\DocumentsRolePermissi
 /**
  * RolePermissionGrants
  *
- * The mapping of which permissions each of the twelve platform roles
+ * The mapping of which permissions each of the eighteen platform roles
  * holds. This is the join-table data the seeder writes into the
  * role-to-permission pivot; the pivot's name is discovered from the
  * Role model at runtime (typically `role_has_permissions` or
@@ -131,5 +131,23 @@ final class RolePermissionGrants
             'file.view', 'file.list', 'file.download', 'file.upload', 'file.update',
             'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
         ],
+        // Executive operational access is deliberately narrower than CEO.
+        'coo' => ['app.launcher.access', 'app.app.access', 'app.calendar.access', 'calendar.view', 'task.view'],
+        // Audit is read-only; security-event resolution and all mutation grants remain excluded.
+        'auditor' => ['app.launcher.access', 'app.app.access', 'audit.view'],
+        // Committee data is withheld until body-membership-scoped endpoints are available.
+        'committee' => ['app.launcher.access', 'app.app.access'],
+        // CFO receives Finance read/report capabilities only; no posting, reversal, approval or execution.
+        'cfo' => [
+            'app.launcher.access', 'app.app.access', 'app.finance.access',
+            'finance.entity.view', 'finance.account.view', 'finance.period.view',
+            'finance.journal.view', 'finance.report.view', 'finance.document.view',
+            'finance.dimension.view', 'finance.ai.view', 'finance.subledger.view',
+            'finance.integration.view',
+        ],
+        // Department tasks remain limited to the existing own/assigned task contract pending unit-scoped policies.
+        'department_head' => ['app.launcher.access', 'app.app.access', 'task.view'],
+        // Chair-specific actions require a matching active Governance appointment and authority grant.
+        'committee_chair' => ['app.launcher.access', 'app.app.access'],
     ];
 }
