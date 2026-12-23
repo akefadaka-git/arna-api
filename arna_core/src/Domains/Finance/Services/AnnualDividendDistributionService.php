@@ -665,7 +665,7 @@ final class AnnualDividendDistributionService
                     ->where('tenant_id', $tenantId)->where('legal_entity_id', $d->legal_entity_id)
                     ->where('distribution_reference', $d->distribution_reference)
                     ->orderBy('id')->lockForUpdate()->get([
-                        'id', 'cash_paid_amount', 'penalty_offset_amount', 'reinvested_amount',
+                        'id', 'cash_paid_amount', 'penalty_offset_amount', 'reinvested_amount', 'wallet_credited_amount',
                     ]);
                 $reinvestments = DB::table('finance_dividend_reinvestments')
                     ->where('tenant_id', $tenantId)->where('distribution_id', $d->id)
@@ -684,6 +684,7 @@ final class AnnualDividendDistributionService
                     bccomp((string) $payable->cash_paid_amount, '0.0000', 4) > 0
                     || bccomp((string) $payable->penalty_offset_amount, '0.0000', 4) > 0
                     || bccomp((string) ($payable->reinvested_amount ?? '0.0000'), '0.0000', 4) > 0
+                    || bccomp((string) ($payable->wallet_credited_amount ?? '0.0000'), '0.0000', 4) > 0
                 );
                 $hasReinvestmentLifecycle = $reinvestments->contains(fn ($row) =>
                     in_array((string) $row->status, ['pending', 'approved', 'posted'], true)
