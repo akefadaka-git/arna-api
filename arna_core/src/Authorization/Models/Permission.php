@@ -6,6 +6,8 @@ namespace MaaleArna\Arna\Core\Authorization\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -54,6 +56,25 @@ final class Permission extends Model
 {
     use SoftDeletes;
     use HasFactory; // Enables model factory support
+
+    protected static function booted(): void
+    {
+        $invalidate = static function (Permission $record): void {
+            DB::afterCommit(static function () use ($record): void {
+                app(AuthorizationService::class)->clearPermissionCache($record);
+            });
+        };
+
+        static::updated(static function (Permission $record) use ($invalidate): void {
+            if ($record->wasChanged(['is_active', 'deleted_at'])) {
+                $invalidate($record);
+            }
+        });
+
+        static::deleted(static function (Permission $record) use ($invalidate): void {
+            $invalidate($record);
+        });
+    }
 
     /**
      * The table associated with the model.
