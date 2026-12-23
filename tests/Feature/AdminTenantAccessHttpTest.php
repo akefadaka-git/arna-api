@@ -40,7 +40,18 @@ final class AdminTenantAccessHttpTest extends TestCase
             $permission=Permission::query()->firstOrCreate(['slug'=>$slug,'tenant_id'=>$this->tenantA->id],['name_en'=>$slug,'scope'=>'tenant','is_active'=>true]);
             $role->permissions()->attach($permission->id,['assigned_at'=>now()]);
         }
-        $this->admin->roles()->attach($role->id,['assigned_at'=>now(),'assigned_by'=>$this->admin->id]);
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $this->tenantA->id,
+            'user_id' => $this->admin->id,
+            'role_id' => $role->id,
+            'status' => 'active',
+            'assigned_at' => now(),
+            'assigned_by' => $this->admin->id,
+            'reason' => 'Tenant access HTTP test administrator role',
+            'valid_from' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
         Sanctum::actingAs($this->admin);
     }
 
