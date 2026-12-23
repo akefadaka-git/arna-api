@@ -203,7 +203,15 @@ jobs:
               raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
           Path(".phpunit.mysql.r1.xml").write_text(source)
           PY
-      - name: Fresh schema then assert database-enforced constraints
+      - name: Fresh schema then validate seeded tenant-access permissions
+        env:
+          DB_DATABASE: arna_r1_constraints
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          mkdir -p storage/logs
+          vendor/bin/phpunit --configuration=.phpunit.mysql.r1.xml --colors=never --log-junit=storage/logs/r1-seeder-permissions.xml tests/Feature/ArnaBaselineSeederTest.php
+      - name: Reset schema then assert database-enforced constraints
         env:
           DB_DATABASE: arna_r1_constraints
         run: |
@@ -211,6 +219,14 @@ jobs:
           php artisan migrate:fresh --force
           mkdir -p storage/logs
           ARNA_RUN_MYSQL_CONCURRENCY=1 vendor/bin/phpunit --configuration=.phpunit.mysql.r1.xml --colors=never --log-junit=storage/logs/r1-mysql-constraints.xml tests/Feature/TenantAccessPersistenceConstraintsTest.php tests/Feature/TenantAccessMySqlConcurrencyTest.php
+      - name: Upload seeded-permission JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-r1-seeder-permissions-${{ needs.mysql-migration.outputs.target_sha }}
+          path: storage/logs/r1-seeder-permissions.xml
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload constraint JUnit
         if: always()
         uses: actions/upload-artifact@v4
