@@ -330,10 +330,25 @@ jobs:
           retention-days: 14
 
   security-tests:
-    name: "5 — Security regression tests"
+    name: "5 — MySQL security regression tests"
     needs: [mysql-migration, full-phpunit]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    env:
+      DB_DATABASE: arna_r1_security
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_r1_security
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
     steps:
       - name: Checkout same exact candidate
         uses: actions/checkout@v4
@@ -348,21 +363,38 @@ jobs:
           actual="$(git rev-parse HEAD)"
           test "$actual" = "$target_sha"
           echo "Validated candidate SHA: $actual" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Set up PHP 8.3
+      - name: Set up PHP 8.3 with MySQL extensions
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_sqlite, session, tokenizer, xml, zip
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
           tools: composer:v2
           coverage: none
-      - name: Install dependencies
+      - name: Install dependencies and prepare MySQL PHPUnit config
+        env:
+          DB_DATABASE: arna_r1_security
         run: |
+          set -euo pipefail
           touch .env
           composer install --prefer-dist --no-interaction --no-progress
-      - name: Run Admin audit/security feature tests
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          source = Path("phpunit.xml").read_text()
+          source, n1 = re.subn(r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)', r'\\1mysql\\2', source, count=1)
+          source, n2 = re.subn(r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)', lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2), source, count=1)
+          if (n1, n2) != (1, 1):
+              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
+          Path(".phpunit.mysql.r1.xml").write_text(source)
+          PY
+      - name: Fresh MySQL schema then run Admin audit/security tests
+        env:
+          DB_DATABASE: arna_r1_security
         run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
           mkdir -p storage/logs
-          vendor/bin/phpunit --log-junit=storage/logs/r1-security-junit.xml tests/Feature/AdminAuditSecurityTest.php tests/Feature/AuditSecurityTest.php tests/Unit/SecurityEventServiceTest.php
+          vendor/bin/phpunit --configuration=.phpunit.mysql.r1.xml --log-junit=storage/logs/r1-security-junit.xml tests/Feature/AdminAuditSecurityTest.php tests/Feature/AuditSecurityTest.php tests/Unit/SecurityEventServiceTest.php
       - name: Upload security JUnit
         if: always()
         uses: actions/upload-artifact@v4
