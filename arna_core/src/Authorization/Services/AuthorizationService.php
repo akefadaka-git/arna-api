@@ -201,12 +201,9 @@ final class AuthorizationService
             // Tenant-scoped role grants must come from the tenant assignment
             // ledger, never from the legacy/global user_has_roles pivot.
             // Legacy direct user permission grants remain supported above.
-            $isTenantScopedPermission = $tenantId !== null && Permission::query()
+            $isTenantScopedPermission = Permission::query()
                 ->where('slug', $permissionSlug)
                 ->where('scope', 'tenant')
-                ->where(function ($query) use ($tenantId): void {
-                    $query->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
-                })
                 ->where('is_active', true)
                 ->whereNull('deleted_at')
                 ->exists();
