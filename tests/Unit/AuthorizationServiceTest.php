@@ -231,8 +231,8 @@ final class AuthorizationServiceTest extends TestCase
         $role = Role::create([
             'slug' => 'legacy-tenant-role-'.bin2hex(random_bytes(3)),
             'name_en' => 'Legacy Tenant Role',
-            'scope' => 'global',
-            'tenant_id' => null,
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
             'is_active' => true,
         ]);
         $permission = Permission::factory()->create([
