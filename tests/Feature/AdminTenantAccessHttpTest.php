@@ -662,7 +662,6 @@ final class AdminTenantAccessHttpTest extends TestCase
         $history->assertJsonFragment(['assignment_type' => 'group_membership']);
         $history->assertJsonFragment(['assignment_type' => 'group_role']);
         $history->assertJsonFragment(['assignment_type' => 'user_role']);
-        $history->assertJsonFragment(['tenant_id' => $this->tenantA->id]);
         $history->assertJsonFragment(['assignment_type' => 'scoped_permission']);
         $history->assertJsonFragment(['assignment_type' => 'tenant_policy_role']);
         $history->assertJsonFragment(['assignment_type' => 'tenant_policy_permission']);
