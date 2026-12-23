@@ -207,6 +207,13 @@ final class AuthorizationService
                 ->where('is_active', true)
                 ->whereNull('deleted_at')
                 ->exists();
+            $isTenantSpecificPermission = $tenantId !== null && Permission::query()
+                ->where('slug', $permissionSlug)
+                ->where('scope', 'tenant')
+                ->where('tenant_id', $tenantId)
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->exists();
 
             // ------------------------------------------------------------
             // Path A — direct permissions.
@@ -265,13 +272,23 @@ final class AuthorizationService
                 }
             }
 
-            // Tenant-specific roles are always resolved from the tenant
-            // assignment ledger. Application roles may grant tenant-scoped
-            // permissions only when the role is bound to this same tenant.
-            // Platform/global roles cannot grant tenant-scoped permissions.
+            // Tenant-scoped roles are always resolved from the tenant
+            // assignment ledger. Tenant-bound application roles may grant
+            // tenant permissions; platform/global roles may grant only the
+            // shared catalogue form (tenant_id NULL), never tenant-owned rows.
             $roles = $user->roles()->where('is_active', true);
             if ($isTenantScopedPermission) {
-                $roles->where('scope', 'application')->where('tenant_id', $tenantId);
+                $roles->where(function ($scope) use ($tenantId, $isTenantSpecificPermission): void {
+                    $scope->where(function ($application) use ($tenantId): void {
+                        $application->where('scope', 'application')->where('tenant_id', $tenantId);
+                    });
+
+                    if (! $isTenantSpecificPermission) {
+                        $scope->orWhere(function ($platform): void {
+                            $platform->whereIn('scope', ['platform', 'global'])->whereNull('tenant_id');
+                        });
+                    }
+                });
             } else {
                 $roles->where('scope', '<>', 'tenant')
                     ->where(function ($query) use ($tenantId) {
