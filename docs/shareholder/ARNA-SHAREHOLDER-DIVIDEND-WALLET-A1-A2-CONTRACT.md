@@ -772,3 +772,48 @@ These are not technical defaults and are not fabricated here:
 **Accepted:** §14 architecture baseline, with §15.1–§15.7 as controlling policy clarifications and limitations. The Article 9.4(b) paid-up-capital record-date method supersedes the prior unqualified time-weighted default. The reserve categories are separated pending legal classification. Tax is effective-dated. The GA resolution is mandatory per distribution.
 
 **A3 authorized next activity:** M0 read-only schema preflight only. M0 may inspect repository migration source, migration ordering, schema declarations, seeders, table/FK/index definitions and prepare read-only SQL metadata/orphan/collision queries. It must not execute migrations, seeders, backfills, data repair or any production write. No later M1–M11 implementation package is authorized by this acceptance.
+
+
+### 15.9 M0 source migration discovery and dependency-order review
+
+A recursive tree inspection at API SHA `e48bde4c4f753191f79aa82d6b14ab10bce0d3e6` enumerated 146 actual PHP migration files:
+
+| Migration path | Count |
+|---|---:|
+| `database/migrations` | 66 |
+| Finance domain | 27 |
+| Governance domain (production) | 25 |
+| Governance test-only fixture | 1 |
+| Loan domain | 9 |
+| Shareholder domain | 7 |
+| Wallet domain | 6 |
+| Calendar core | 4 |
+| Policy domain | 1 |
+| **Total** | **146** |
+
+The same source tree contains 47 PHP seeder files: Documents 2, Finance 4, Governance 7, Loan 4, Shareholder 3, Wallet 2, and platform/database seeders 25.
+
+**Migration discovery checks:**
+- No duplicate migration basenames exist across the 146 migration files.
+- Nine timestamp groups contain multiple different filenames. Same timestamp is not itself a collision because the basenames differ; Laravel's discovered migration ordering must still be checked for dependency correctness. The groups are:
+  - `2026_10_28_000001`: create person document links / enforce active person-domain uniqueness.
+  - `2026_11_01_000001`: create calendar core / create communication announcements.
+  - `2026_11_12_000004`: create Finance inbox events / rekey calendar recurring reminders.
+  - `2026_11_27_000001`: create Governance election source snapshots / create calendar appointment reschedule proposals.
+  - `2026_11_22_000001`: corporate-site updated_by / auth device sessions / document evidence capture intents.
+  - `2026_12_10_000001`: file workspace features / user preferences.
+  - `2026_12_12_000001`: platform integrations / tenant monitoring and delivery.
+  - `2026_12_12_000002`: monitoring execution leases / platform provider adapters and health checks.
+  - `2026_12_12_000003`: platform integration webhooks / monitoring history immutability.
+- The existing `ShareholderMigrationDiscoveryTest` verifies that the Shareholder provider registers its domain migration path and that the business-number migration is discovered once and ordered after its prerequisite. It does not provide a full Finance/Wallet/Governance cross-domain migration-order test.
+- Finance, Governance, Shareholder and Wallet service providers declare domain migration loading from their `Database/Migrations` directories when enabled. A3 must preserve those provider boundaries and avoid a second migration authority.
+
+**M0 order risks to carry forward:**
+1. Add a cross-domain migration-discovery test that enumerates all enabled domain paths, asserts each migration basename is unique, and verifies prerequisites in the combined Laravel migration order.
+2. For every same-timestamp group, explicitly prove whether the lexical order is safe; do not rename or retimestamp existing migrations during M0.
+3. Confirm that the Governance test-only fixture is never loaded in production migration paths.
+4. Validate that the Finance dividend base migration's payable FK prerequisite is registered before its use in a clean-install run.
+5. Validate the Finance outbox/inbox and Wallet migration/provider activation order before any future cross-domain event integration.
+6. Verify migration provider enabled/disabled behavior and the exact `migrate:status`/migration repository result on a non-production clean-install environment before any A3 migration package is proposed.
+
+**M0 completion definition:** repository source inventory, migration basename/timestamp analysis and provider/discovery review are complete. The live-schema portion remains blocked until an authorized read-only metadata source is available; no applied migration state, live schema drift, orphan rows, duplicate data or production indexes have been asserted.
