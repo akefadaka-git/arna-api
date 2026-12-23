@@ -150,7 +150,12 @@ jobs:
           persist-credentials: false
       - name: Assert exact SHA
         run: |
-          test "$(git rev-parse HEAD)" = "${{ needs.mysql-migration.outputs.target_sha }}"
+          set -euo pipefail
+          target_sha="${{ needs.mysql-migration.outputs.target_sha }}"
+          test -n "$target_sha"
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$target_sha"
+          echo "Validated candidate SHA: $actual" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
@@ -194,7 +199,7 @@ jobs:
 
   mysql-http:
     name: "3 — Focused tenant-access HTTP acceptance"
-    needs: mysql-constraints
+    needs: [mysql-migration, mysql-constraints]
     runs-on: ubuntu-latest
     env:
       DB_DATABASE: arna_r1_http
@@ -220,7 +225,12 @@ jobs:
           persist-credentials: false
       - name: Assert exact SHA
         run: |
-          test "$(git rev-parse HEAD)" = "${{ needs.mysql-migration.outputs.target_sha }}"
+          set -euo pipefail
+          target_sha="${{ needs.mysql-migration.outputs.target_sha }}"
+          test -n "$target_sha"
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$target_sha"
+          echo "Validated candidate SHA: $actual" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
@@ -264,7 +274,7 @@ jobs:
 
   full-phpunit:
     name: "4 — Full PHPUnit and JUnit reconciliation"
-    needs: mysql-http
+    needs: [mysql-migration, mysql-http]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -275,7 +285,12 @@ jobs:
           persist-credentials: false
       - name: Assert exact SHA
         run: |
-          test "$(git rev-parse HEAD)" = "${{ needs.mysql-migration.outputs.target_sha }}"
+          set -euo pipefail
+          target_sha="${{ needs.mysql-migration.outputs.target_sha }}"
+          test -n "$target_sha"
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$target_sha"
+          echo "Validated candidate SHA: $actual" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
@@ -311,7 +326,7 @@ jobs:
 
   security-tests:
     name: "5 — Security regression tests"
-    needs: full-phpunit
+    needs: [mysql-migration, full-phpunit]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -322,7 +337,12 @@ jobs:
           persist-credentials: false
       - name: Assert exact SHA
         run: |
-          test "$(git rev-parse HEAD)" = "${{ needs.mysql-migration.outputs.target_sha }}"
+          set -euo pipefail
+          target_sha="${{ needs.mysql-migration.outputs.target_sha }}"
+          test -n "$target_sha"
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$target_sha"
+          echo "Validated candidate SHA: $actual" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
         with:
