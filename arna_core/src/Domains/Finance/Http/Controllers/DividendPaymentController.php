@@ -206,7 +206,7 @@ final class DividendPaymentController extends Controller
                 'resource_ref' => ['shareholder_id' => (int) $settlement->shareholder_id, 'wallet_settlement_id' => $settlementId],
                 'dedupe_key' => 'dividend-wallet-credited:'.$tenantId.':'.$settlementId,
             ]);
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             Log::warning('Dividend Wallet notification could not be published.', [
                 'tenant_id' => $tenantId, 'wallet_settlement_id' => $settlementId,
                 'exception' => $exception->getMessage(),
