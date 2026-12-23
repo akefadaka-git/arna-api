@@ -572,33 +572,6 @@ final class AuthorizationService
     // =========================================================================
 
     /**
-     * Clear every authorization cache entry belonging to a specific user.
-     *
-     * This method MUST be called by any code that changes what a user can
-     * do. That includes, but is not limited to:
-     *
-     *   - Attaching or detaching a role from a user.
-     *   - Attaching or detaching a direct permission from a user.
-     *   - Modifying a role's permission set (which affects every user who
-     *     holds that role — those users' caches must be cleared too; this
-     *     method alone is not sufficient for that case).
-     *   - Deactivating or deleting a user.
-     *   - Moving a user between tenants.
-     *
-     * Invalidation algorithm:
-     *
-     *   1. Read the registry of cache keys for this user.
-     *   2. Delete every key in the registry in one `deleteMultiple` call.
-     *   3. Forget the registry key itself, so it does not accumulate stale
-     *      entries over time.
-     *
-     * If the registry is empty (e.g. the user has never had a permission
-     * check performed against them), step 2 is skipped and only step 3 runs.
-     * Forgetting a non-existent key is a no-op on every Laravel cache driver.
-     *
-     * @param User $user
-     */
-    /**
      * Invalidate cached permission decisions for every user affected by a role lifecycle change.
      * Tenant-ledger reads bypass this cache; legacy role holders still require targeted invalidation.
      */
@@ -672,6 +645,11 @@ final class AuthorizationService
         }
     }
 
+    /**
+     * Clear every tracked authorization cache entry belonging to a user.
+     * Call after direct grants, legacy role changes, membership transitions,
+     * or any other mutation that changes the user's effective permissions.
+     */
     public function clearUserCache(User $user): void
     {
         $registryKey = $this->registryKeyFor($user);
