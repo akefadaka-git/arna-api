@@ -254,19 +254,12 @@ final class AuthorizationService
                 return $tenantId !== null
                     && $user->is_active
                     && $user->deleted_at === null
-                    && DB::table('tenant_memberships')
-                        ->where('tenant_id', $tenantId)
-                        ->where('user_id', $user->id)
-                        ->where('status', 'active')
-                        ->exists();
+                    && $this->hasActiveTenantMembership($user, $tenantId);
             }
 
             if ($isTenantScopedPermission) {
-                $hasActiveMembership = $tenantId !== null && DB::table('tenant_memberships')
-                    ->where('tenant_id', $tenantId)
-                    ->where('user_id', $user->id)
-                    ->where('status', 'active')
-                    ->exists();
+                $hasActiveMembership = $tenantId !== null
+                    && $this->hasActiveTenantMembership($user, $tenantId);
                 if (! $hasActiveMembership) {
                     return false;
                 }
@@ -394,8 +387,7 @@ final class AuthorizationService
                 || (int) $tenantContext->getTenantId() !== (int) $tenantId
                 || ! $user->is_active
                 || $user->deleted_at !== null
-                || ! DB::table('tenant_memberships')->where('tenant_id', $tenantId)
-                    ->where('user_id', $user->id)->where('status', 'active')->exists()) {
+                || ! $this->hasActiveTenantMembership($user, (int) $tenantId)) {
                 return false;
             }
 
@@ -875,6 +867,21 @@ final class AuthorizationService
     }
 
     /**
+     * A tenant-scoped authorization result requires both an active tenant
+     * and an active membership row for the user.
+     */
+    private function hasActiveTenantMembership(User $user, int $tenantId): bool
+    {
+        return DB::table('tenant_memberships as tm')
+            ->join('tenants as t', 't.id', '=', 'tm.tenant_id')
+            ->where('tm.tenant_id', $tenantId)
+            ->where('tm.user_id', $user->id)
+            ->where('tm.status', 'active')
+            ->where('t.is_active', true)
+            ->exists();
+    }
+
+    /**
      * Check a permission using the tenant-specific assignment ledger.
      * This path uses trusted tenant context and bypasses shared permission cache.
      */
@@ -893,8 +900,7 @@ final class AuthorizationService
         if ($tenantId === null
             || ! $user->is_active
             || $user->deleted_at !== null
-            || ! DB::table('tenant_memberships')->where('tenant_id', $tenantId)
-                ->where('user_id', $user->id)->where('status', 'active')->exists()) {
+            || ! $this->hasActiveTenantMembership($user, (int) $tenantId)) {
             return false;
         }
 
