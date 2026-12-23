@@ -357,4 +357,25 @@ final class AuthorizationServiceTest extends TestCase
     }
 
 
+
+    #[Test]
+    public function legacy_direct_grants_do_not_treat_shared_catalogue_permissions_as_tenant_owned(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'shared.catalogue.direct.grant',
+            'scope' => 'tenant',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $this->user->permissions()->attach($permission->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+
+        $this->assertFalse($this->service->hasPermission(
+            'shared.catalogue.direct.grant',
+            $this->user,
+            $this->tenant->id
+        ));
+    }
+
+
 }
