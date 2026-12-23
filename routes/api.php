@@ -1189,7 +1189,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     ->prefix('admin/tenant-access')
     ->name('api.admin.tenant-access.')
     ->group(static function (): void {
-        $controller = \\App\\Http\\Controllers\\Admin\\TenantAccessController::class;
+        $controller = \App\Http\Controllers\Admin\TenantAccessController::class;
 
         Route::get('/groups', [$controller, 'groups'])->middleware('auth.permission:platform.access.assignments.read')->name('groups.index');
         Route::post('/groups', [$controller, 'storeGroup'])->middleware('auth.permission:platform.access.assignments.manage')->name('groups.store');

@@ -730,7 +730,7 @@ final class AuthorizationService
             return false;
         }
 
-        $access = app(\\MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantEffectiveAccessResolver::class)
+        $access = app(TenantEffectiveAccessResolver::class)
             ->resolveForCurrentTenant($user);
 
         foreach ($access['permissions'] as $permission) {
