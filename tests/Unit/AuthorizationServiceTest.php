@@ -328,4 +328,33 @@ final class AuthorizationServiceTest extends TestCase
     }
 
 
+
+    #[Test]
+    public function tenant_scoped_direct_grants_require_active_tenant_membership(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'membership.required.permission',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $this->user->permissions()->attach($permission->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+
+        $this->assertTrue($this->service->hasPermission(
+            'membership.required.permission',
+            $this->user,
+            $this->tenant->id
+        ));
+
+        $this->user->tenants()->detach($this->tenant->id);
+
+        $this->assertFalse($this->service->hasPermission(
+            'membership.required.permission',
+            $this->user,
+            $this->tenant->id
+        ));
+    }
+
+
 }
