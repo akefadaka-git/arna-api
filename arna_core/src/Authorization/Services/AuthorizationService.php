@@ -12,6 +12,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantEffectiveAccessResolver;
 
 /**
  * =============================================================================
