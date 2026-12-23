@@ -46,6 +46,17 @@ final class WalletDividendCreditTest extends TestCase
         $service->creditDividendSettlement((int) $tenant->id, (int) $shareholder->id, $wallet->fresh(), '126.0000', 91, $key, (int) $actor->id);
     }
 
+    public function test_a_dividend_credit_cannot_be_reversed_twice(): void
+    {
+        [$tenant, $actor, $shareholder, $wallet] = $this->fixture();
+        $service = app(WalletService::class);
+        $credit = $service->creditDividendSettlement((int) $tenant->id, (int) $shareholder->id, $wallet, '125.5000', 91, 'dividend-wallet:'.$tenant->id.':91', (int) $actor->id);
+        $service->reverseEntry($credit, (int) $actor->id);
+
+        $this->expectException(ValidationException::class);
+        $service->reverseEntry($credit, (int) $actor->id);
+    }
+
     public function test_dividend_credit_requires_matching_active_etb_wallet(): void
     {
         [$tenant, $actor, $shareholder, $wallet] = $this->fixture();
