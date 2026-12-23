@@ -283,3 +283,34 @@ The following must be confirmed from company articles, GA resolutions, finance r
 - **A5:** prepare deployment handoff only after acceptance. No merge, production data changes or deployment without explicit authorization.
 
 **Current disposition:** This document is a design baseline only. It does not authorize migrations, production posting, merging, deployment or changes to live shareholder balances.
+
+
+## 12. Exact-main reconciliation notes (read-only, 2026-12-23)
+
+The following implementation facts were confirmed after this contract was drafted and must constrain A2/A3 design:
+
+### Wallet domain already has a shareholder-owned wallet aggregate
+
+- `wallets` is unique per `(tenant_id, shareholder_id)`; it is single-currency and its `current_balance` is a projection.
+- `wallet_entries` is the append-only source of truth. Entries carry signed quantity, before/after balance, source `reference_type/reference_id`, optional reversal link, business occurrence time and actor.
+- `WalletService` is the sole ledger writer. It locks the wallet row and writes the entry and balance projection in one transaction using decimal arithmetic.
+- Existing wallet entry types are limited to `obligation_recorded`, `payment_received`, `adjustment` and `reversal` in the current schema/service contract. The permitted reference-type map does not currently include a dividend payable or dividend settlement source.
+- `adjust()` is a privileged operator adjustment and must not be repurposed as the normal dividend credit adapter. A dividend credit needs an explicit, authorized source-event operation with a permitted source type, approval/evidence, idempotency and accounting linkage.
+- The wallet ledger's `reference_type/reference_id` pair is source traceability, but the reviewed schema does not establish a unique dividend idempotency constraint. The A2 design must specify where uniqueness is enforced (wallet-side source-event inbox/unique key or a formally approved equivalent) and prove same-key/same-payload retry versus same-key/different-payload conflict.
+
+### Finance integration boundary is stricter than a direct cross-domain write
+
+The current Finance domain integration registry declares Shareholder source events including `dividend.declared` and `dividend.settled`, but its posting adapter is `inactive`. Finance accounting architecture states that Wallet owns wallet entries and Finance consumes approved, uniquely identified source events; Finance must not directly mutate Wallet tables. Therefore the dividend-to-wallet path must be a Wallet-owned command/adapter or a documented source-event consumer, not a direct insert/update from Finance.
+
+### Current dividend allocation capability is narrower than the proposed target
+
+The inspected current-main `AnnualDividendDistributionService` accepts `pro_rata_shares` only. It rejects other allocation methods. The current automatic distribution path uses a shareholder record date and eligible share quantities; it does not yet prove daily time-weighted paid-up capital or instalment-level eligibility. The annual distribution model's current fields and existing share-class-weight support should be reused where valid, but they do not substitute for a verified paid-up capital tranche history.
+
+### Consequence for A2/A3
+
+1. Reuse the existing Wallet aggregate and append-only ledger; do not create a second wallet or dividend wallet balance.
+2. Do not write dividend credits through generic `adjustment` entries.
+3. Add a dedicated, permission-controlled Wallet source-event operation for approved dividend settlements, with a durable idempotency key and payload hash; decide whether this requires a new entry type, a narrowly scoped event/reference extension, or an existing payment/obligation lifecycle extension after inspecting the full Wallet contract and accounting semantics.
+4. Keep Finance as entitlement/payable owner and Wallet as spendable-balance owner. Settlement must be a hand-off/event with independent reconciliation.
+5. The capital-day calculation requires new verified paid-up capital tranche/instalment evidence unless an existing canonical subscription/payment record is found and accepted during the remaining A2 schema reconciliation.
+6. Existing Wallet role permissions and the shareholder role's own-wallet access still require explicit reconciliation; no administrative wallet adjustment grant is to be given to shareholders.
