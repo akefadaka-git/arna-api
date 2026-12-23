@@ -66,7 +66,7 @@ final class Permission extends Model
         };
 
         static::updated(static function (Permission $record) use ($invalidate): void {
-            if ($record->wasChanged(['is_active', 'deleted_at'])) {
+            if ($record->wasChanged(['is_active', 'deleted_at', 'scope', 'tenant_id', 'application_id', 'slug'])) {
                 $invalidate($record);
             }
         });
