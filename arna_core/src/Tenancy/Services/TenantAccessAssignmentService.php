@@ -301,8 +301,16 @@ final class TenantAccessAssignmentService
     private function expirePrior($query): void
     {
         $now = now();
-        $query->where('status', 'active')->whereNotNull('valid_until')->where('valid_until', '<=', $now)
+
+        // The caller holds a lock on the stable parent row (tenant member,
+        // group, or tenant), serializing attempts for this assignment target.
+        // Expire elapsed rows first, then reject any still-active lifecycle row.
+        (clone $query)->where('status', 'active')->whereNotNull('valid_until')->where('valid_until', '<=', $now)
             ->update(['status' => 'expired', 'expired_at' => $now, 'updated_at' => $now]);
+
+        if ((clone $query)->where('status', 'active')->exists()) {
+            abort(409, 'An active assignment already exists for this tenant subject and target.');
+        }
     }
 
     private function clearUserCaches(array $userIds): void
