@@ -1,6 +1,6 @@
-# ARNA OS — Daily Repository Progress Report (2026-12-22)
+# ARNA OS — Daily Repository Progress Report (2026-12-23)
 
-**Generated:** 2026-12-22T05:31:37.110933+03:00  
+**Generated:** 2026-12-23T04:20:09.281486+03:00  
 **Repositories:** akefadaka-git/arna-api, akefadaka-git/arna-app  
 **Assessment mode:** read-only repository metadata and workflow evidence; no source-code mutation.
 
@@ -48,28 +48,30 @@
 ### akefadaka-git/arna-api
 
 - Default branch: `main`
-- Open PRs: 54
-- PRs merged in last 30 days: 40
-- Failed/action-required workflow runs in last 14 days: 1
-- Cancelled workflow runs in last 14 days: 4
-- Currently queued/in-progress workflow runs in sampled page: 1
-- Most recent commit in sampled 30 commits: 2026-12-21T01:04:56+00:00
+- Open PRs: 59
+- PRs merged in last 30 days: 35
+- Failed/action-required workflow runs in last 14 days: 10
+- Cancelled workflow runs in last 14 days: 41
+- Currently queued/in-progress workflow runs in sampled page: 21
+- Most recent commit in sampled 30 commits: 2026-12-22T13:23:55+00:00
 
 **Open pull requests (sample, up to 12):**
-- feat(platform): keep all registered applications enabled
-- [Draft] P0 tenant access administration on current main
 - [Draft] A3.5 Legal Content published-only public read API
+- A4.1 baseline validation remediation plan
+- [Draft] P0 tenant access administration on current main
+- [DRAFT] UDME v2 W0 API contract foundation
+- [DRAFT] Close Universal Admin A2; freeze UDME v2 and W0/W1 plan
+- docs(dashboard): refresh Universal Dashboard master plan v2.0
+- ci: remediate overlapping workflow triggers and validate exact SHA
+- feat(platform): keep all registered applications enabled
 - docs(finance): reconcile CoA seeder initialization path
 - test(governance): add Form 03 HTTP persistence acceptance
 - docs(governance): correct 24-form sequential implementation baseline
 - feat(core): establish ARNA D01-D30 platform foundation
-- test(governance): complete Form 02 receipt HTTP acceptance
-- feat(admin-access): tenant access management
-- test(mysql): repair Governance and ShareHolding concurrency evidence
-- [DRAFT] Bound loan MySQL test schema lifecycle
-- [DRAFT] feat(governance): shared append-only record ledger (A3.1)
 
 **PRs merged in last 30 days (sample, up to 12):**
+- docs: exclude stale Actions queue records from routine reporting
+- chore: sync current main documentation into tenant-access branch
 - A3.1: Add read-only platform identity and tenant directories
 - Sync API integration baseline into Tenant Access remediation branch
 - Sync API integration baseline into Communications branch
@@ -80,35 +82,42 @@
 - Fix nomination migration probe PHP syntax and gate it explicitly
 - [Draft] A3.1 tenant-scoped Admin assignment and group lifecycle
 - integration: consolidate canonical Governance voter-register lifecycle
-- integration: consolidate secure Governance nomination intake
-- integration: consolidate Policy v2 authorization foundation
 
 **Failed workflows (sample, up to 12):**
-- .github/workflows/exact-sha-verification.yml #1933
+- ARNA Form 01 clean-install MySQL exact-SHA revalidation #283
+- ARNA Full PHPUnit Suite #2051
+- ARNA shareholder seed-number initialization regression #4404
+- ARNA Executive Overview A4 API security verification #3220
+- ARNA Form 01 clean-install MySQL exact-SHA revalidation #282
+- ARNA Full PHPUnit Suite #2050
+- ARNA Executive Overview A4 API security verification #3219
+- ARNA Form 01 clean-install MySQL exact-SHA revalidation #281
+- ARNA Full PHPUnit Suite #2049
+- ARNA Executive Overview A4 API security verification #3218
 
 ### akefadaka-git/arna-app
 
 - Default branch: `main`
-- Open PRs: 41
-- PRs merged in last 30 days: 47
-- Failed/action-required workflow runs in last 14 days: 17
-- Cancelled workflow runs in last 14 days: 7
+- Open PRs: 44
+- PRs merged in last 30 days: 44
+- Failed/action-required workflow runs in last 14 days: 22
+- Cancelled workflow runs in last 14 days: 0
 - Currently queued/in-progress workflow runs in sampled page: 0
 - Most recent commit in sampled 30 commits: 2026-12-17T02:18:05+00:00
 
 **Open pull requests (sample, up to 12):**
+- [DRAFT] UDME v2 W0 App contract foundation
+- [DRAFT] Close Universal Admin App A2 source crosswalk and W0/W1 plan
+- docs(dashboard): refresh Universal Dashboard App integration plan v2.0
+- ARNA UI integration: Admin Identity + Communications on merged AppShell
 - test(governance): add Form 03 browser and print acceptance
 - [Draft] A3.5 Public Legal Center integration foundation
 - feat(launcher): show every enabled platform application
-- ARNA UI integration: Admin Identity + Communications on merged AppShell
 - [Draft] A3.4 Legal & Compliance Admin Console foundation
 - test(governance): add Form 02 receipt browser acceptance
 - feat(governance): complete Form 01 nomination and consent print workflow
 - [DRAFT] feat(governance): typed record history client (A3.1)
 - integration: reconcile Board Election shareholder source workspace
-- [Draft] A3.2 — Welcome-first authenticated journey and Launcher
-- docs(admin): specify centralized access-control management pages
-- feat(governance): implement paired Form 04 final candidate-list approval
 
 **PRs merged in last 30 days (sample, up to 12):**
 - A3: Enforce canonical role application-entry matrix in Governance UI
@@ -125,27 +134,26 @@
 - ARNA AppShell — correct drawer edge anchoring and sidebar regression fixtures
 
 **Failed workflows (sample, up to 12):**
-- ARNA Form 03 App and API exact-SHA acceptance #20
-- Frontend verification #8046
-- Frontend verification #8045
-- Frontend verification #8042
-- ARNA Form 03 App and API exact-SHA acceptance #19
-- Frontend verification #8041
-- ARNA Form 03 App and API exact-SHA acceptance #18
-- Frontend verification #8040
-- Frontend verification #8039
-- Legal Public Center integration verification #12
-- Legal Public Center integration verification #11
-- Frontend verification #8031
+- ARNA Executive Overview A4 frontend verification #2491
+- ARNA Executive Overview A4 frontend verification #2490
+- Frontend verification #8082
+- Frontend verification #8081
+- ARNA Executive Overview A4 frontend verification #2489
+- Frontend verification #8080
+- Frontend verification #8079
+- Frontend verification #8078
+- Frontend verification #8077
+- ARNA Executive Overview A4 frontend verification #2488
+- ARNA Executive Overview A4 frontend verification #2487
+- Frontend verification #8076
 
 ## Recommendations and enhancement priorities
 
-- **akefadaka-git/arna-api:** triage 1 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
-- **akefadaka-git/arna-api:** inspect 4 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
-- **akefadaka-git/arna-api:** review 54 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
-- **akefadaka-git/arna-app:** triage 17 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
-- **akefadaka-git/arna-app:** inspect 7 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
-- **akefadaka-git/arna-app:** review 41 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
+- **akefadaka-git/arna-api:** triage 10 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-api:** inspect 41 cancelled workflow run(s); determine whether they represent superseded work or missing verification.
+- **akefadaka-git/arna-api:** review 59 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
+- **akefadaka-git/arna-app:** triage 22 failed/action-required workflow run(s) from the last 14 days; inspect exact run logs and repair only with authorization.
+- **akefadaka-git/arna-app:** review 44 open pull request(s) against acceptance criteria; do not equate open PR count with completion.
 - Continue closing domain acceptance gaps before expanding scope: security, tenant isolation, lifecycle, concurrency, clean-install and cross-domain integration.
 - Prioritize Finance accounting integrity, Governance authority lifecycle, Calendar reservations/concurrency and Communication approval/publishing controls.
 - Improve frontend/API contract tests and production observability; require reproducible evidence for every readiness claim.
@@ -177,8 +185,3 @@ The assessment samples at most 100 PRs, 100 workflow runs and 30 commits per rep
 ## Next action
 
 Review failed/cancelled workflow evidence and the highest-risk open PRs; record any accepted milestone changes in the scorecard through the normal Owner approval process.
-
-
-## Reporting clarification — 2026-12-22
-
-Historical workflow totals in the generated snapshot above are retained as a point-in-time sample. Stale/orphaned queue records formally dispositioned by the owner are intentionally excluded from current operational reporting, active-run counts, validation readiness and blocker summaries. They are not to be rerun, duplicated or treated as active work. The diagnostic evidence is retained separately in the repository's operational escalation record. This clarification does not alter any current candidate's exact-SHA acceptance status.
