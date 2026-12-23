@@ -193,6 +193,7 @@ final class WalletService
         int $createdBy,
         ?CarbonInterface $occurredAt = null,
     ): WalletEntry {
+        $idempotencyKey = trim($idempotencyKey);
         $this->assertWalletPersisted($wallet);
         $this->assertSignedQuantityIsWellFormed($amount);
 
