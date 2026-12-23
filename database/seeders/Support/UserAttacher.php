@@ -7,9 +7,11 @@ namespace Database\Seeders\Support;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
- * Idempotent pivot helper for tenant membership and role assignment; records joined_at, assigned_at and assigned_by.
+ * Idempotent helper for tenant membership and scoped role assignment; tenant roles use the tenant assignment ledger.
  *
  * @package Database\Seeders\Support
  */
@@ -79,9 +81,46 @@ final class UserAttacher
             return;
         }
 
-        /*
-         * Existence check. Same rationale as the tenant attach.
-         */
+        if ($role->scope === 'tenant') {
+            $tenantId = (int) $role->tenant_id;
+            $member = DB::table('tenant_memberships')
+                ->where('tenant_id', $tenantId)
+                ->where('user_id', $user->id)
+                ->where('status', 'active')
+                ->exists();
+
+            if (! $member) {
+                throw new RuntimeException('A tenant-scoped role can only be seeded for an active tenant member.');
+            }
+
+            $exists = DB::table('tenant_user_role_assignments')
+                ->where('tenant_id', $tenantId)
+                ->where('user_id', $user->id)
+                ->where('role_id', $role->id)
+                ->where('status', 'active')
+                ->exists();
+
+            if ($exists) {
+                return;
+            }
+
+            DB::table('tenant_user_role_assignments')->insert([
+                'tenant_id' => $tenantId,
+                'user_id' => $user->id,
+                'role_id' => $role->id,
+                'status' => 'active',
+                'assigned_at' => now(),
+                'assigned_by' => $assignedBy?->id,
+                'reason' => 'Seeded tenant role assignment',
+                'valid_from' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return;
+        }
+
+        // Platform and application roles remain on the legacy/global RBAC pivot.
         if ($user->roles()->where('role_id', $role->id)->exists()) {
             return;
         }
