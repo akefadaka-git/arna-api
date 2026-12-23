@@ -223,4 +223,76 @@ final class AuthorizationServiceTest extends TestCase
         $this->expectException(AuthorizationException::class);
         $this->service->requirePermission('files.upload', null);
     }
+
+    #[Test]
+    public function legacy_role_pivots_cannot_grant_tenant_scoped_permissions(): void
+    {
+        $role = Role::create([
+            'slug' => 'legacy-tenant-role-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Legacy Tenant Role',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $permission = Permission::factory()->create([
+            'slug' => 'tenant.only.permission',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id);
+        $this->user->roles()->attach($role->id);
+
+        $this->assertFalse($this->service->hasPermission(
+            'tenant.only.permission',
+            $this->user,
+            $this->tenant->id
+        ));
+    }
+
+    #[Test]
+    public function role_lifecycle_cache_invalidation_removes_cached_legacy_role_grants(): void
+    {
+        $role = Role::create([
+            'slug' => 'cache-role-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Cache Role',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $permission = Permission::factory()->create([
+            'slug' => 'cache.role.permission',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id);
+        $this->user->roles()->attach($role->id);
+
+        $this->assertTrue($this->service->hasPermission('cache.role.permission', $this->user));
+        $role->update(['is_active' => false]);
+        $this->service->clearRoleCache($role);
+
+        $this->assertFalse($this->service->hasPermission('cache.role.permission', $this->user));
+    }
+
+    #[Test]
+    public function permission_lifecycle_cache_invalidation_removes_cached_direct_grants(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'cache.direct.permission',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $this->user->permissions()->attach($permission->id);
+
+        $this->assertTrue($this->service->hasPermission('cache.direct.permission', $this->user));
+        $permission->update(['is_active' => false]);
+        $this->service->clearPermissionCache($permission);
+
+        $this->assertFalse($this->service->hasPermission('cache.direct.permission', $this->user));
+    }
+
+
 }
