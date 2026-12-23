@@ -22,7 +22,7 @@ final class ShareholderDividendPayable extends Model
     protected $fillable = [
         'tenant_id', 'legal_entity_id', 'shareholder_id', 'distribution_reference',
         'declared_on', 'due_on', 'net_payable_amount', 'cash_paid_amount',
-        'penalty_offset_amount', 'reinvested_amount', 'status', 'approval_reference', 'created_by', 'approved_by', 'approved_at',
+        'penalty_offset_amount', 'reinvested_amount', 'wallet_credited_amount', 'status', 'approval_reference', 'created_by', 'approved_by', 'approved_at',
     ];
 
     protected $casts = [
@@ -35,6 +35,7 @@ final class ShareholderDividendPayable extends Model
         'cash_paid_amount' => 'decimal:4',
         'penalty_offset_amount' => 'decimal:4',
         'reinvested_amount' => 'decimal:4',
+        'wallet_credited_amount' => 'decimal:4',
         'created_by' => 'integer',
         'approved_by' => 'integer',
         'approved_at' => 'datetime',
@@ -60,6 +61,7 @@ final class ShareholderDividendPayable extends Model
         return bcsub(
             bcsub((string) $this->net_payable_amount, (string) $this->cash_paid_amount, 4),
             bcadd((string) $this->penalty_offset_amount, (string) ($this->reinvested_amount ?? '0'), 4),
+            (string) ($this->wallet_credited_amount ?? '0'), 4),
             4
         );
     }
