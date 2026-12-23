@@ -81,6 +81,16 @@ final class ShareholderUserLinkControllerTest extends TestCase
             ->assertJsonMissing(['id' => $inactive->id])
             ->assertJsonMissing(['id' => $foreign->id]);
 
+        // Create permission alone must not reveal existing shareholder links.
+        $this->actingAs($this->operator, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $this->tenant->id)
+            ->getJson(route('api.shareholders.user-links.index', [
+                'for_shareholder' => $shareholder->id,
+            ]))
+            ->assertForbidden();
+
+        $this->grant('shareholder.update');
+
         $currentProfile = $this->actingAs($this->operator, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $this->tenant->id)
             ->getJson(route('api.shareholders.user-links.index', [

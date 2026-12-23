@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Domains\Shareholder\Http\Controllers;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
@@ -47,10 +48,16 @@ final class ShareholderUserLinkController extends Controller
 
         $currentShareholder = null;
         if ($forShareholderId !== null) {
+            if (!$authorization->hasPermission('shareholder.update', $actor, $tenantId)) {
+                abort(403, 'Shareholder profile-update permission is required to retain existing account links.');
+            }
+
             $currentShareholder = Shareholder::query()
                 ->where('tenant_id', $tenantId)
                 ->whereKey($forShareholderId)
                 ->firstOrFail();
+
+            Gate::authorize('update', $currentShareholder);
         }
 
         $currentLinkedIds = array_values(array_filter([
