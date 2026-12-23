@@ -13,6 +13,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -791,6 +792,46 @@ final class AdminTenantAccessHttpTest extends TestCase
             'status' => 'expired',
         ]);
         self::assertSame('active', $replacement->json('data.status'));
+    }
+
+
+
+    #[Test]
+    public function tenant_ledger_authorization_stops_grants_after_role_or_permission_deactivation(): void
+    {
+        $permission = Permission::query()->create([
+            'name_en' => 'Lifecycle Effective Permission',
+            'slug' => 'lifecycle-effective-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Lifecycle Effective Role',
+            'slug' => 'lifecycle-effective-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Grant tenant role for lifecycle resolution test',
+        ])->assertCreated();
+
+        app(TenantContextService::class)->setTenantById((int) $this->tenantA->id);
+        $authorization = app(AuthorizationService::class);
+        $this->assertTrue($authorization->hasPermission($permission->slug, $this->member, $this->tenantA->id));
+
+        $permission->update(['is_active' => false]);
+        $this->assertFalse($authorization->hasPermission($permission->slug, $this->member, $this->tenantA->id));
+
+        $permission->update(['is_active' => true]);
+        $this->assertTrue($authorization->hasPermission($permission->slug, $this->member, $this->tenantA->id));
+
+        $role->update(['is_active' => false]);
+        $this->assertFalse($authorization->hasPermission($permission->slug, $this->member, $this->tenantA->id));
     }
 
 
