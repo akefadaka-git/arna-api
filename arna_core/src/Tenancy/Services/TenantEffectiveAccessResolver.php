@@ -84,7 +84,8 @@ final class TenantEffectiveAccessResolver
         foreach ($roles as $role) {
             $rolePermissions = DB::table('role_has_permissions as rp')
                 ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
-                ->where('rp.role_id', $role['id'])->where('p.scope', 'tenant')->where('p.tenant_id', $tenant->id)
+                ->where('rp.role_id', $role['id'])->where('p.scope', 'tenant')
+                ->where(fn ($q) => $q->where('p.tenant_id', $tenant->id)->orWhereNull('p.tenant_id'))
                 ->where('p.is_active', true)->whereNull('p.deleted_at')
                 ->select('p.id', 'p.slug', 'p.name_am', 'p.name_en')->get();
             foreach ($rolePermissions as $permission) {
@@ -97,7 +98,8 @@ final class TenantEffectiveAccessResolver
             ->where('a.tenant_id', $tenant->id)->where('a.subject_type', 'user')->where('a.subject_id', $user->id)
             ->where('a.scope_type', 'tenant')->where('a.status', 'active')->where('a.valid_from', '<=', $now)
             ->where(fn ($q) => $q->whereNull('a.valid_until')->orWhere('a.valid_until', '>', $now))
-            ->where('p.scope', 'tenant')->where('p.tenant_id', $tenant->id)->where('p.is_active', true)->whereNull('p.deleted_at')
+            ->where('p.scope', 'tenant')->where(fn ($q) => $q->where('p.tenant_id', $tenant->id)->orWhereNull('p.tenant_id'))
+            ->where('p.is_active', true)->whereNull('p.deleted_at')
             ->select('p.id', 'p.slug', 'p.name_am', 'p.name_en', 'a.id as assignment_id')->get();
         foreach ($direct as $permission) {
             $permissionGrants[] = $this->grant($permission, 'user', (int) $permission->assignment_id);
@@ -132,7 +134,8 @@ final class TenantEffectiveAccessResolver
 
         $legacy = DB::table('user_has_permissions as up')
             ->join('permissions as p', 'p.id', '=', 'up.permission_id')
-            ->where('up.user_id', $user->id)->where('p.scope', 'tenant')->where('p.tenant_id', $tenant->id)
+            ->where('up.user_id', $user->id)->where('p.scope', 'tenant')
+            ->where(fn ($q) => $q->where('p.tenant_id', $tenant->id)->orWhereNull('p.tenant_id'))
             ->where('p.is_active', true)->whereNull('p.deleted_at')
             ->select('p.id', 'p.slug', 'p.name_am', 'p.name_en', 'up.permission_id')->get();
         foreach ($legacy as $permission) {
