@@ -116,7 +116,8 @@ final class TenantEffectiveAccessResolver
             ->where('gm.valid_from', '<=', $now)->where(fn ($q) => $q->whereNull('gm.valid_until')->orWhere('gm.valid_until', '>', $now))
             ->where('a.valid_from', '<=', $now)->where(fn ($q) => $q->whereNull('a.valid_until')->orWhere('a.valid_until', '>', $now))
             ->where('g.is_active', true)->whereNull('g.deleted_at')
-            ->where('p.scope', 'tenant')->where('p.tenant_id', $tenant->id)->where('p.is_active', true)->whereNull('p.deleted_at')
+            ->where('p.scope', 'tenant')->where(fn ($q) => $q->where('p.tenant_id', $tenant->id)->orWhereNull('p.tenant_id'))
+            ->where('p.is_active', true)->whereNull('p.deleted_at')
             ->select('p.id', 'p.slug', 'p.name_am', 'p.name_en', 'a.id as assignment_id')->get();
         foreach ($groupDirect as $permission) {
             $permissionGrants[] = $this->grant($permission, 'group', (int) $permission->assignment_id);
