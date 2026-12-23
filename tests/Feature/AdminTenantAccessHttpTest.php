@@ -576,6 +576,14 @@ final class AdminTenantAccessHttpTest extends TestCase
             'slug' => 'lifecycle-revocation-group',
         ])->assertCreated();
         $groupId = (int) $group->json('data.id');
+        $groupMember = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/members', [
+            'user_id' => $this->member->id,
+            'reason' => 'Add group member for revocation audit',
+        ])->assertCreated();
+        $groupRole = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Grant group role for revocation audit',
+        ])->assertCreated();
 
         $userRole = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
             'role_id' => $role->id,
@@ -601,6 +609,8 @@ final class AdminTenantAccessHttpTest extends TestCase
         ])->assertCreated();
 
         $revocations = [
+            ['/api/admin/tenant-access/groups/'.$groupId.'/members/'.$this->member->id, 'group_member'],
+            ['/api/admin/tenant-access/group-role-assignments/'.$groupRole->json('data.id'), 'group_role'],
             ['/api/admin/tenant-access/user-role-assignments/'.$userRole->json('data.id'), 'user_role'],
             ['/api/admin/tenant-access/scoped-permission-assignments/'.$userPermission->json('data.id'), 'scoped_permission'],
             ['/api/admin/tenant-access/scoped-permission-assignments/'.$groupPermission->json('data.id'), 'scoped_permission'],
@@ -615,6 +625,8 @@ final class AdminTenantAccessHttpTest extends TestCase
         }
 
         foreach ([
+            ['tenant_group_memberships', $groupMember->json('data.id')],
+            ['tenant_group_role_assignments', $groupRole->json('data.id')],
             ['tenant_user_role_assignments', $userRole->json('data.id')],
             ['scoped_permission_assignments', $userPermission->json('data.id')],
             ['scoped_permission_assignments', $groupPermission->json('data.id')],
@@ -634,9 +646,12 @@ final class AdminTenantAccessHttpTest extends TestCase
             ->getJson('/api/admin/tenant-access/audit-history?status=revoked&per_page=100')
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonCount(5, 'data.data');
+            ->assertJsonCount(7, 'data.data');
 
+        $history->assertJsonFragment(['assignment_type' => 'group_membership']);
+        $history->assertJsonFragment(['assignment_type' => 'group_role']);
         $history->assertJsonFragment(['assignment_type' => 'user_role']);
+        $history->assertJsonFragment(['tenant_id' => $this->tenantA->id]);
         $history->assertJsonFragment(['assignment_type' => 'scoped_permission']);
         $history->assertJsonFragment(['assignment_type' => 'tenant_policy_role']);
         $history->assertJsonFragment(['assignment_type' => 'tenant_policy_permission']);
