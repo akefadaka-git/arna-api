@@ -233,7 +233,9 @@ final class AuthorizationService
             $isTenantScopedPermission = $tenantId !== null && Permission::query()
                 ->where('slug', $permissionSlug)
                 ->where('scope', 'tenant')
-                ->where('tenant_id', $tenantId)
+                ->where(function ($query) use ($tenantId): void {
+                    $query->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
+                })
                 ->where('is_active', true)
                 ->whereNull('deleted_at')
                 ->exists();
