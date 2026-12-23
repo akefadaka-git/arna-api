@@ -207,13 +207,6 @@ final class AuthorizationService
                 ->where('is_active', true)
                 ->whereNull('deleted_at')
                 ->exists();
-            $isTenantSpecificPermission = $tenantId !== null && Permission::query()
-                ->where('slug', $permissionSlug)
-                ->where('scope', 'tenant')
-                ->where('tenant_id', $tenantId)
-                ->where('is_active', true)
-                ->whereNull('deleted_at')
-                ->exists();
 
             // ------------------------------------------------------------
             // Path A — direct permissions.
