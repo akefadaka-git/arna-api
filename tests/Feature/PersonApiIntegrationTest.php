@@ -554,16 +554,12 @@ final class PersonApiIntegrationTest extends TestCase
         $role = Role::query()->create([
             'name_en' => 'Tenant People Manager',
             'slug' => 'tenant-people-manager-'.$tenant->getKey(),
-            'scope' => 'tenant',
+            'scope' => 'application',
             'tenant_id' => $tenant->getKey(),
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->getKey(), ['assigned_at' => now()]);
-        DB::table('tenant_user_role_assignments')->insert([
-            'tenant_id' => $tenant->getKey(), 'user_id' => $actor->getKey(), 'role_id' => $role->getKey(),
-            'status' => 'active', 'assigned_at' => now(), 'reason' => 'People API tenant role fixture',
-            'valid_from' => now(), 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        $actor->roles()->attach($role->getKey(), ['assigned_at' => now()]);
 
         return [$tenant, $actor];
     }
