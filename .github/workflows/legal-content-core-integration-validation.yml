@@ -147,3 +147,5 @@ jobs:
 
 # Branch-scoped validation workflow; test databases are ephemeral CI services only.
 # Each suite emits JUnit and warnings fail the regression gate.
+
+# Re-trigger after correcting CI database selection and dotenv setup.
