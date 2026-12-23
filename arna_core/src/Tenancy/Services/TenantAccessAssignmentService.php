@@ -244,10 +244,16 @@ final class TenantAccessAssignmentService
     {
         $query = DB::table('tenant_memberships')->where('tenant_id', $tenant->id)
             ->where('user_id', $userId)->where('status', 'active');
+
         if ($lock) {
-            $query->lockForUpdate();
+            // Use a concrete locking read rather than EXISTS so InnoDB locks
+            // the tenant-membership row that serializes concurrent grants.
+            $membership = $query->lockForUpdate()->first();
+            abort_unless($membership !== null, $conceal ? 404 : 403);
+        } else {
+            abort_unless($query->exists(), $conceal ? 404 : 403);
         }
-        abort_unless($query->exists(), $conceal ? 404 : 403);
+
         abort_unless(User::query()->whereKey($userId)->where('is_active', true)->whereNull('deleted_at')->exists(), $conceal ? 404 : 403);
     }
 
