@@ -244,7 +244,7 @@ final class AuthorizationService
             // application role only when that role is explicitly bound to
             // the same tenant. Tenant roles themselves must be assigned via
             // tenant_user_role_assignments and are resolved below.
-            $roles = $user->roles()->where('is_active', true);
+            $roles = $user->roles()->where('is_active', true)->where('scope', '<>', 'tenant');
             if ($isTenantScopedPermission) {
                 $roles->where('scope', 'application')->where('tenant_id', $tenantId);
             } else {
