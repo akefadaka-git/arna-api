@@ -294,7 +294,12 @@ final class CommunicationAnnouncementsTest extends TestCase
                 'is_active' => true,
             ]);
             $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
-            $user->roles()->attach($role->id, ['assigned_at' => now(), 'assigned_by' => $user->id]);
+            DB::table('tenant_user_role_assignments')->insert([
+                'tenant_id' => $tenant->id, 'user_id' => $user->id, 'role_id' => $role->id,
+                'status' => 'active', 'assigned_at' => now(), 'assigned_by' => $user->id,
+                'reason' => 'Communication announcement tenant role fixture',
+                'valid_from' => now(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
         }
 
         return [$tenant, $user];
