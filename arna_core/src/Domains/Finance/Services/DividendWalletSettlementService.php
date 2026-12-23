@@ -42,6 +42,7 @@ final class DividendWalletSettlementService
         string $idempotencyKey,
     ): array {
         $value = $this->money($amount);
+        $effectiveDate = CarbonImmutable::parse($effectiveDate)->toDateString();
         $reference = trim($settlementReference);
         $evidence = trim($evidenceReference);
         $key = trim($idempotencyKey);
@@ -53,6 +54,19 @@ final class DividendWalletSettlementService
         }
 
         return DB::transaction(function () use ($tenantId, $payableId, $actorId, $value, $effectiveDate, $reference, $evidence, $key): array {
+            $itemLookup = DB::table('finance_dividend_distribution_items')
+                ->where('tenant_id', $tenantId)->where('payable_id', $payableId)->first();
+            if (!$itemLookup) {
+                throw ValidationException::withMessages(['payable_id' => 'The payable has no Finance distribution allocation.']);
+            }
+
+            // Distribution is the serialization root shared by cash and
+            // reinvestment settlement paths.
+            $distribution = DB::table('finance_dividend_distributions')
+                ->where('tenant_id', $tenantId)->where('id', (int) $itemLookup->distribution_id)
+                ->lockForUpdate()->first();
+            // Re-check after the distribution lock: concurrent retries may have
+            // committed the same source key while this request was waiting.
             $existing = DB::table('finance_dividend_wallet_settlements')
                 ->where('tenant_id', $tenantId)->where('idempotency_key', $key)->first();
             if ($existing !== null) {
@@ -66,18 +80,11 @@ final class DividendWalletSettlementService
                 }
                 return $this->result($existing, true);
             }
-
-            $itemLookup = DB::table('finance_dividend_distribution_items')
-                ->where('tenant_id', $tenantId)->where('payable_id', $payableId)->first();
-            if (!$itemLookup) {
-                throw ValidationException::withMessages(['payable_id' => 'The payable has no Finance distribution allocation.']);
+            $referenceUsed = DB::table('finance_dividend_wallet_settlements')
+                ->where('tenant_id', $tenantId)->where('settlement_reference', $reference)->exists();
+            if ($referenceUsed) {
+                throw new ConflictHttpException('The dividend Wallet settlement reference has already been used in this tenant.');
             }
-
-            // Distribution is the serialization root shared by cash and
-            // reinvestment settlement paths.
-            $distribution = DB::table('finance_dividend_distributions')
-                ->where('tenant_id', $tenantId)->where('id', (int) $itemLookup->distribution_id)
-                ->lockForUpdate()->first();
             $item = DB::table('finance_dividend_distribution_items')
                 ->where('tenant_id', $tenantId)->where('distribution_id', (int) $itemLookup->distribution_id)
                 ->where('id', (int) $itemLookup->id)->lockForUpdate()->first();
@@ -99,8 +106,14 @@ final class DividendWalletSettlementService
             $tax = DB::table('finance_dividend_tax_assessments')
                 ->where('tenant_id', $tenantId)->where('distribution_id', $distribution->id)
                 ->where('shareholder_id', $payable->shareholder_id)->where('id', $item->tax_assessment_id)->first();
-            if (!$tax) {
-                throw ValidationException::withMessages(['tax_assessment' => 'A matching recipient-specific Finance tax assessment is required.']);
+            $statutoryRate = $effectiveDate >= '2025-08-07' ? 1500 : ($effectiveDate < '2025-07-08' ? 1000 : null);
+            if (!$tax || $statutoryRate === null
+                || (int) $item->tax_rate_bps !== (int) $tax->withholding_rate_bps
+                || (string) $tax->effective_from > $effectiveDate
+                || ($tax->evidence_expires_on !== null && (string) $tax->evidence_expires_on < $effectiveDate)
+                || ($tax->treatment === 'statutory' && (int) $tax->withholding_rate_bps !== $statutoryRate)
+                || ($tax->treatment === 'treaty' && (int) $tax->withholding_rate_bps > $statutoryRate)) {
+                throw ValidationException::withMessages(['tax_assessment' => 'The recipient-specific tax assessment is missing, expired, not yet effective or inconsistent with the actual Wallet settlement date.']);
             }
             if ($payable->status !== ShareholderDividendPayable::STATUS_PAYABLE
                 || $payable->approved_by === null || $payable->approved_at === null

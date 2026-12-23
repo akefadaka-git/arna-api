@@ -58,12 +58,11 @@ final class ShareholderDividendPayable extends Model
 
     public function remainingPayable(): string
     {
-        return bcsub(
-            bcsub((string) $this->net_payable_amount, (string) $this->cash_paid_amount, 4),
-            bcadd((string) $this->penalty_offset_amount, (string) ($this->reinvested_amount ?? '0'), 4),
-            (string) ($this->wallet_credited_amount ?? '0'), 4),
-            4
-        );
+        $remaining = bcsub((string) $this->net_payable_amount, (string) $this->cash_paid_amount, 4);
+        $remaining = bcsub($remaining, (string) $this->penalty_offset_amount, 4);
+        $remaining = bcsub($remaining, (string) ($this->reinvested_amount ?? '0.0000'), 4);
+
+        return bcsub($remaining, (string) ($this->wallet_credited_amount ?? '0.0000'), 4);
     }
 
     public function isEligibleForPenaltyOffset(): bool
