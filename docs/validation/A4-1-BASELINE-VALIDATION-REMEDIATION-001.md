@@ -134,3 +134,48 @@ This review establishes that the acceptance suite describes a new tenant access-
 Those decisions are security- and data-model-significant. In particular, adding six new assignment tables and wiring group/policy grants into effective authorization without a canonical schema and lifecycle contract could create inconsistent revocation, duplicate grants, privilege inheritance or cache invalidation behavior. The legacy global pivots cannot safely stand in for tenant-specific ledgers.
 
 **Disposition:** R1 contract reconciliation is complete; R1 implementation is not yet safe to claim or merge. The remaining implementation gate is an approved persistence/lifecycle contract for the six tenant-access records and explicit integration rules for effective authorization/cache invalidation. Once that contract is established, implementation can proceed on this baseline-derived branch with migrations, models, service/controller/routes and negative tenant-isolation tests. This is repository code only; it does not authorize running migrations against production. R2 and R3 remain independent work packages and are not prerequisites for developing R1, but all three must pass exact-SHA validation before W0 closure.
+
+
+## R1.1–R1.3 implementation progress — 2026-12-23
+
+**Working branch:** `fix/r1-lifecycle-audit-api-2026-12-23`  
+**Working branch head at this note:** `bb5259d84909e829cbaebdacd46f4ca6a247981d`  
+**PR #414:** remains open, draft, and unmerged.
+
+This addendum supersedes the earlier implementation-readiness statement only as a progress record. It does not erase the original baseline findings or claim that the new implementation has passed validation.
+
+### R1.1 — Assignment lifecycle API and audit history
+
+Implemented in the working branch:
+
+- Added tenant-scoped revocation endpoints for direct user-role assignments, scoped permission assignments (user and group subjects), and tenant-policy assignments. Existing group-membership and group-role revocation operations remain available.
+- Every revocation requires a reason, is attributed to the authenticated actor, preserves the row, and uses the existing tenant-scoped assignment service.
+- Added `GET /api/admin/tenant-access/audit-history`, protected by `platform.access.audit.read`.
+- Audit history unions all six persistence tables, returns assignment type, subject/target identifiers, lifecycle state, assignment/revocation attribution and reasons, validity timestamps, and is tenant-filtered before pagination.
+- Added HTTP coverage for revoking every assignment type, retaining revoked rows, audit filtering, private/no-store headers, audit permission denial, and cross-tenant history non-disclosure.
+
+### R1.2 — Authorization and cache assurance
+
+Implemented in the working branch:
+
+- Tenant-scoped role checks now resolve tenant roles from the tenant assignment ledger; the legacy `user_has_roles` pivot is not treated as a tenant assignment ledger.
+- Tenant-scoped permission checks require active tenant membership. Legacy direct permission grants are accepted only for a tenant-owned permission matching the resolved tenant. Tenant-bound application roles remain a separate application-role path; platform/global roles cannot grant tenant-scoped permissions.
+- Tenant-ledger effective access is resolved outside the shared legacy permission cache. The legacy permission cache namespace was versioned to prevent reuse of pre-remediation decisions.
+- Role and permission model lifecycle observers invalidate affected users' caches after commit when activation, deletion, scope, tenant, or application ownership changes.
+- Tenant membership transitions now schedule user-cache invalidation after the membership state and its security event commit.
+- Added regression tests for legacy-pivot isolation, tenant-ledger role resolution, active-membership requirements, deactivation behavior, and cache invalidation methods.
+
+### R1.3 — MySQL constraints and concurrency assurance
+
+Implemented in the working branch:
+
+- Assignment creation now expires elapsed active rows before checking for an existing active row and returns HTTP 409 for a duplicate active target.
+- Grant operations use concrete InnoDB locking reads on the stable tenant membership row; group and tenant assignment paths retain their parent-row locks. The active-key unique indexes remain the final database-level guard.
+- Expanded MySQL-only constraint coverage for invalid lifecycle states, validity windows, revocation/expiry metadata, policy target shape, scoped permission type, and active-key uniqueness across assignment categories.
+- Added a dedicated two-worker, independent-MySQL-session test for concurrent duplicate direct-role grants and wired it into Gate 2 with `pcntl`.
+
+### Validation status and restrictions
+
+The above describes repository changes only. **No ordered validation run has yet been started for this working branch.** The previously successful five-gate run on `d4766febb001eb9d1cae2d7782ffa314d37fab01` remains historical evidence and must not be represented as validation of these changes.
+
+The next validation must run the ordered five-gate workflow from Gate 1 on the final exact SHA after R1.1–R1.3 implementation review. Inspect all five jobs, JUnit reports, skip reasons, MySQL concurrency output, and diagnostics. PR #414 remains draft/unmerged; no production migrations, data changes, permission grants, or deployment are authorized.
