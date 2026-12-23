@@ -70,6 +70,10 @@ final class DividendWalletSettlementServiceTest extends TestCase
         $this->assertSame('0.0000', DB::table('finance_shareholder_dividend_payables')->where('id', $payable->id)->value('wallet_credited_amount'));
         $this->assertSame('payable', DB::table('finance_shareholder_dividend_payables')->where('id', $payable->id)->value('status'));
         $this->assertDatabaseCount('wallet_entries', 2);
+
+        $replay = $service->reverse((int) $tenant->id, (int) $result['settlement_id'], (int) $reverser->id, today()->toDateString(), 'Corrected recipient wallet allocation');
+        $this->assertTrue($replay['idempotent_replay']);
+        $this->assertDatabaseCount('wallet_entries', 2);
     }
 
     #[Test]
