@@ -82,9 +82,18 @@ jobs:
       - name: Install locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
       - name: Run Legal Content migration and workflow regressions
-        run: vendor/bin/phpunit tests/Feature/LegalContentMigrationTest.php tests/Feature/LegalContentWorkflowTest.php tests/Feature/LegalContentPublicReadTest.php tests/Feature/LegalContentCorsTest.php
+        run: |
+          mkdir -p build/junit
+          vendor/bin/phpunit tests/Feature/LegalContentMigrationTest.php tests/Feature/LegalContentWorkflowTest.php tests/Feature/LegalContentPublicReadTest.php tests/Feature/LegalContentCorsTest.php --log-junit build/junit/legal-content-sqlite.xml
       - name: Run Legal Content canonicalizer unit tests
-        run: vendor/bin/phpunit tests/Unit/LegalContentCanonicalizerTest.php
+        run: vendor/bin/phpunit tests/Unit/LegalContentCanonicalizerTest.php --log-junit build/junit/legal-content-canonicalizer-sqlite.xml
+      - name: Upload SQLite JUnit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: legal-content-a3-7-sqlite-junit
+          path: build/junit/*.xml
+          if-no-files-found: error
 
   mysql-8-migration:
     name: Clean MySQL 8.0.32 migration acceptance
@@ -152,3 +161,16 @@ jobs:
           php artisan config:clear
           php artisan migrate:fresh --force
           php artisan migrate:status
+      - name: Run public-read authorization and bilingual publication tests on MySQL 8.0.32
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/junit
+          vendor/bin/phpunit tests/Feature/LegalContentPublicReadTest.php --log-junit build/junit/legal-content-public-read-mysql.xml
+      - name: Upload MySQL JUnit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: legal-content-a3-7-mysql-junit
+          path: build/junit/*.xml
+          if-no-files-found: error
