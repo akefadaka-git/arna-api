@@ -288,18 +288,13 @@ final class CommunicationAnnouncementsTest extends TestCase
             $role = Role::create([
                 'name_en' => 'Test '.$slug,
                 'slug' => 'test-'.$user->id.'-'.str_replace('.', '-', $slug),
-                'scope' => 'tenant',
+                'scope' => 'application',
                 'tenant_id' => $tenant->id,
                 'application_id' => null,
                 'is_active' => true,
             ]);
             $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
-            DB::table('tenant_user_role_assignments')->insert([
-                'tenant_id' => $tenant->id, 'user_id' => $user->id, 'role_id' => $role->id,
-                'status' => 'active', 'assigned_at' => now(), 'assigned_by' => $user->id,
-                'reason' => 'Communication announcement tenant role fixture',
-                'valid_from' => now(), 'created_at' => now(), 'updated_at' => now(),
-            ]);
+            $user->roles()->attach($role->id, ['assigned_at' => now(), 'assigned_by' => $user->id]);
         }
 
         return [$tenant, $user];
