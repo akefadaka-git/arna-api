@@ -14,6 +14,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Models\JournalEntry;
 use MaaleArna\Arna\Core\Domains\Finance\Models\ShareholderDividendPayable;
 use MaaleArna\Arna\Core\Domains\Wallet\Models\Wallet;
 use MaaleArna\Arna\Core\Domains\Wallet\Models\WalletEntry;
+use MaaleArna\Arna\Core\Domains\Wallet\Enums\WalletEntryType;
 use MaaleArna\Arna\Core\Domains\Wallet\Services\WalletService;
 
 final class DividendWalletSettlementService
@@ -92,6 +93,8 @@ final class DividendWalletSettlementService
                 ->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($payableId);
 
             if (!$distribution || (int) $distribution->legal_entity_id !== (int) $payable->legal_entity_id
+                || (string) $payable->distribution_reference !== (string) $distribution->distribution_reference
+                || $distribution->approved_by === null || $distribution->approved_at === null
                 || !in_array((string) $distribution->status, ['approved', 'posted', 'partially_paid'], true)
                 || (bool) $distribution->is_historical
                 || (string) $distribution->payment_method === 'reinvestment_only') {
@@ -117,7 +120,10 @@ final class DividendWalletSettlementService
             }
             if ($payable->status !== ShareholderDividendPayable::STATUS_PAYABLE
                 || $payable->approved_by === null || $payable->approved_at === null
-                || in_array($actorId, [(int) $payable->created_by, (int) $payable->approved_by], true)) {
+                || in_array($actorId, array_map('intval', array_filter([
+                    $distribution->created_by, $distribution->approved_by,
+                    $payable->created_by, $payable->approved_by,
+                ])), true)) {
                 throw ValidationException::withMessages(['payable' => 'Wallet settlement requires an approved payable and an independent settlement officer.']);
             }
 
@@ -224,6 +230,12 @@ final class DividendWalletSettlementService
      */
     public function reverse(int $tenantId, int $settlementId, int $actorId, string $effectiveDate, string $reason): array
     {
+        $effectiveDate = CarbonImmutable::parse($effectiveDate)->toDateString();
+        $reason = trim($reason);
+        if ($reason === '' || strlen($reason) > 500) {
+            throw ValidationException::withMessages(['reason' => 'A reversal reason of 1–500 characters is required.']);
+        }
+
         return DB::transaction(function () use ($tenantId, $settlementId, $actorId, $effectiveDate, $reason): array {
             $lookup = DB::table('finance_dividend_wallet_settlements')
                 ->where('tenant_id', $tenantId)->where('id', $settlementId)->first();
@@ -242,7 +254,7 @@ final class DividendWalletSettlementService
                 ->where('tenant_id', $tenantId)->where('id', $settlementId)->lockForUpdate()->first();
 
             if ($settlement->status === 'reversed') {
-                if ((string) $settlement->reversal_reason !== trim($reason)) {
+                if ((string) $settlement->reversal_reason !== $reason) {
                     throw new ConflictHttpException('The dividend Wallet settlement was already reversed for a different reason.');
                 }
                 return [
@@ -253,13 +265,22 @@ final class DividendWalletSettlementService
                 ];
             }
             if (!$distribution || !$item || $settlement->status !== 'posted'
-                || in_array($actorId, [(int) $settlement->created_by, (int) $settlement->posted_by, (int) $payable->created_by, (int) $payable->approved_by], true)
-                || trim($reason) === '') {
+                || in_array($actorId, array_map('intval', array_filter([
+                    $settlement->created_by, $settlement->posted_by,
+                    $distribution->created_by, $distribution->approved_by,
+                    $payable->created_by, $payable->approved_by,
+                ])), true)) {
                 throw ValidationException::withMessages(['settlement' => 'A posted settlement must be reversed by an independent officer with a documented reason.']);
             }
 
             $originalWalletEntry = WalletEntry::query()->whereKey((int) $settlement->wallet_entry_id)->firstOrFail();
-            $walletReversal = $this->wallets->reverseEntry($originalWalletEntry, $actorId, 'Dividend Wallet settlement reversal: '.trim($reason));
+            if ($originalWalletEntry->entry_type !== WalletEntryType::DividendCredit
+                || $originalWalletEntry->reference_type !== 'DividendWalletSettlement'
+                || (string) $originalWalletEntry->reference_id !== (string) $settlementId
+                || bccomp((string) $originalWalletEntry->signed_quantity, (string) $settlement->amount, 4) !== 0) {
+                throw new ConflictHttpException('The original Wallet ledger entry does not match this Finance dividend settlement.');
+            }
+            $walletReversal = $this->wallets->reverseEntry($originalWalletEntry, $actorId, 'Dividend Wallet settlement reversal: '.$reason);
             $journalReversal = $this->journals->reverse(
                 $tenantId, $actorId, (int) $settlement->journal_entry_id,
                 'DIV-WALLET-REV-'.$settlementId, $effectiveDate, trim($reason)
@@ -276,7 +297,7 @@ final class DividendWalletSettlementService
 
             DB::table('finance_dividend_wallet_settlements')->where('tenant_id', $tenantId)->where('id', $settlementId)->update([
                 'status' => 'reversed', 'reversed_by' => $actorId, 'reversed_at' => now(),
-                'reversal_reason' => trim($reason), 'reversal_wallet_entry_id' => (int) $walletReversal->id,
+                'reversal_reason' => $reason, 'reversal_wallet_entry_id' => (int) $walletReversal->id,
                 'reversal_journal_entry_id' => (int) $journalReversal->id, 'updated_at' => now(),
             ]);
 
