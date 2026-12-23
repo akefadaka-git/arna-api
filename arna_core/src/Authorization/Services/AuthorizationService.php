@@ -175,7 +175,7 @@ final class AuthorizationService
         // Every dimension of the check appears in the key, so different
         // contexts (same user, different tenant) never collide.
         $cacheKey = sprintf(
-            'auth:permission:%d:%s:%s:%s',
+            'auth:permission:v2:%d:%s:%s:%s',
             $user->id,
             $permissionSlug,
             $tenantId ?: 'null',
