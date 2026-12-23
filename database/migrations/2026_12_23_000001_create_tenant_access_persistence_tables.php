@@ -141,6 +141,7 @@ return new class extends Migration
             $table->unsignedBigInteger('role_id')->nullable();
             $table->unsignedBigInteger('permission_id')->nullable();
             $this->assignmentLifecycle($table);
+            $table->unsignedBigInteger('active_target_id')->storedAs("CASE WHEN assignment_type = 'role' THEN role_id ELSE permission_id END");
 
             $table->foreign('tenant_id', 'tenant_policy_tenant_fk')
                 ->references('id')->on('tenants')->restrictOnDelete()->cascadeOnUpdate();
@@ -149,7 +150,7 @@ return new class extends Migration
             $table->foreign(['tenant_id', 'permission_id'], 'tenant_policy_permission_fk')
                 ->references(['tenant_id', 'id'])->on('permissions')->restrictOnDelete()->cascadeOnUpdate();
             $table->unique(
-                ['tenant_id', 'assignment_type', 'role_id', 'permission_id', 'active_assignment_key'],
+                ['tenant_id', 'assignment_type', 'active_target_id', 'active_assignment_key'],
                 'tenant_policy_active_unique'
             );
             $table->index(['tenant_id', 'assignment_type', 'status'], 'tenant_policy_type_status_index');
