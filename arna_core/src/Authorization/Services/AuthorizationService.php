@@ -377,7 +377,12 @@ final class AuthorizationService
 
         if ($tenantRoleExists) {
             $tenantContext = app(TenantContextService::class);
-            if (! $tenantContext->hasTenant()) {
+            if (! $tenantContext->hasTenant()
+                || (int) $tenantContext->getTenantId() !== (int) $tenantId
+                || ! $user->is_active
+                || $user->deleted_at !== null
+                || ! DB::table('tenant_memberships')->where('tenant_id', $tenantId)
+                    ->where('user_id', $user->id)->where('status', 'active')->exists()) {
                 return false;
             }
 
