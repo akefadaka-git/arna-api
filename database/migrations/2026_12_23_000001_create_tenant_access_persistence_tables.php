@@ -155,23 +155,27 @@ return new class extends Migration
             $table->index(['tenant_id', 'assignment_type', 'status'], 'tenant_policy_type_status_index');
         });
 
-        // MySQL 8.0.16+ enforces CHECK constraints. The supported CI MySQL
-        // target is 8.0.32; the exact constraint set is exercised in the MySQL job.
-        foreach ([
-            'tenant_group_memberships',
-            'tenant_user_role_assignments',
-            'tenant_group_role_assignments',
-            'scoped_permission_assignments',
-            'tenant_policy_assignments',
-        ] as $table) {
-            DB::statement("ALTER TABLE {$table} ADD CONSTRAINT {$table}_status_check CHECK (status IN ('active', 'revoked', 'expired'))");
-            DB::statement("ALTER TABLE {$table} ADD CONSTRAINT {$table}_validity_check CHECK (valid_until IS NULL OR valid_until > valid_from)");
-            DB::statement("ALTER TABLE {$table} ADD CONSTRAINT {$table}_revocation_check CHECK ((status = 'revoked' AND revoked_at IS NOT NULL AND revocation_reason IS NOT NULL) OR (status <> 'revoked' AND revoked_at IS NULL AND revocation_reason IS NULL))");
-            DB::statement("ALTER TABLE {$table} ADD CONSTRAINT {$table}_expiry_check CHECK ((status = 'expired' AND expired_at IS NOT NULL) OR (status <> 'expired' AND expired_at IS NULL))");
-        }
+        // MySQL 8.0.16+ enforces CHECK constraints. SQLite's test driver
+        // cannot add CHECK constraints after table creation; equivalent
+        // validation is covered by service tests there. MySQL 8.0.32 CI
+        // exercises the database-enforced constraints.
+        if (DB::getDriverName() === 'mysql') {
+            foreach ([
+                'tenant_group_memberships',
+                'tenant_user_role_assignments',
+                'tenant_group_role_assignments',
+                'scoped_permission_assignments',
+                'tenant_policy_assignments',
+            ] as $table) {
+                DB::statement("ALTER TABLE {$table} ADD CONSTRAINT {$table}_status_check CHECK (status IN ('active', 'revoked', 'expired'))");
+                DB::statement("ALTER TABLE {$table} ADD CONSTRAINT {$table}_validity_check CHECK (valid_until IS NULL OR valid_until > valid_from)");
+                DB::statement("ALTER TABLE {$table} ADD CONSTRAINT {$table}_revocation_check CHECK ((status = 'revoked' AND revoked_at IS NOT NULL AND revocation_reason IS NOT NULL) OR (status <> 'revoked' AND revoked_at IS NULL AND revocation_reason IS NULL))");
+                DB::statement("ALTER TABLE {$table} ADD CONSTRAINT {$table}_expiry_check CHECK ((status = 'expired' AND expired_at IS NOT NULL) OR (status <> 'expired' AND expired_at IS NULL))");
+            }
 
-        DB::statement("ALTER TABLE scoped_permission_assignments ADD CONSTRAINT scoped_permissions_scope_check CHECK (scope_type = 'tenant')");
-        DB::statement("ALTER TABLE tenant_policy_assignments ADD CONSTRAINT tenant_policy_target_check CHECK ((assignment_type = 'role' AND role_id IS NOT NULL AND permission_id IS NULL) OR (assignment_type = 'permission' AND permission_id IS NOT NULL AND role_id IS NULL))");
+            DB::statement("ALTER TABLE scoped_permission_assignments ADD CONSTRAINT scoped_permissions_scope_check CHECK (scope_type = 'tenant')");
+            DB::statement("ALTER TABLE tenant_policy_assignments ADD CONSTRAINT tenant_policy_target_check CHECK ((assignment_type = 'role' AND role_id IS NOT NULL AND permission_id IS NULL) OR (assignment_type = 'permission' AND permission_id IS NOT NULL AND role_id IS NULL))");
+        }
     }
 
     /**
