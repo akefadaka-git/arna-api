@@ -1179,6 +1179,41 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::post('/deliveries/{id}/retry', [$controller, 'retryDelivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.retry')->name('deliveries.retry');
     });
 
+
+/**
+ * Tenant-scoped RBAC administration. Membership is checked before the
+ * application-admin permission so missing context returns 400 and inactive
+ * membership is denied before tenant resources are read.
+ */
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
+    ->prefix('admin/tenant-access')
+    ->name('api.admin.tenant-access.')
+    ->group(static function (): void {
+        $controller = \\App\\Http\\Controllers\\Admin\\TenantAccessController::class;
+
+        Route::get('/groups', [$controller, 'groups'])->middleware('auth.permission:platform.access.assignments.read')->name('groups.index');
+        Route::post('/groups', [$controller, 'storeGroup'])->middleware('auth.permission:platform.access.assignments.manage')->name('groups.store');
+        Route::get('/groups/{groupId}', [$controller, 'showGroup'])->whereNumber('groupId')->middleware('auth.permission:platform.access.assignments.read')->name('groups.show');
+        Route::post('/groups/{groupId}/members', [$controller, 'storeGroupMember'])->whereNumber('groupId')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.members.store');
+        Route::delete('/groups/{groupId}/members/{userId}', [$controller, 'revokeGroupMember'])->whereNumber('groupId')->whereNumber('userId')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.members.revoke');
+        Route::post('/groups/{groupId}/roles', [$controller, 'storeGroupRole'])->whereNumber('groupId')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.roles.store');
+        Route::post('/groups/{groupId}/permissions', [$controller, 'storeGroupPermission'])->whereNumber('groupId')->middleware('auth.permission:platform.access.overrides.manage')->name('groups.permissions.store');
+        Route::delete('/group-role-assignments/{assignmentId}', [$controller, 'revokeGroupRole'])->whereNumber('assignmentId')->middleware('auth.permission:platform.access.assignments.manage')->name('group-role-assignments.revoke');
+
+        Route::get('/roles', [$controller, 'roles'])->middleware('auth.permission:platform.access.assignments.read')->name('roles.index');
+        Route::get('/roles/{roleId}', [$controller, 'showRole'])->whereNumber('roleId')->middleware('auth.permission:platform.access.assignments.read')->name('roles.show');
+        Route::get('/permissions', [$controller, 'permissions'])->middleware('auth.permission:platform.access.assignments.read')->name('permissions.index');
+
+        Route::post('/users/{userId}/roles', [$controller, 'storeUserRole'])->whereNumber('userId')->middleware('auth.permission:platform.access.assignments.manage')->name('users.roles.store');
+        Route::post('/users/{userId}/permissions', [$controller, 'storeUserPermission'])->whereNumber('userId')->middleware('auth.permission:platform.access.overrides.manage')->name('users.permissions.store');
+        Route::get('/users', [$controller, 'users'])->middleware('auth.permission:platform.access.assignments.read')->name('users.index');
+        Route::get('/users/{userId}', [$controller, 'showUser'])->whereNumber('userId')->middleware('auth.permission:platform.access.assignments.read')->name('users.show');
+        Route::get('/users/{userId}/assignments', [$controller, 'userAssignments'])->whereNumber('userId')->middleware('auth.permission:platform.access.assignments.read')->name('users.assignments');
+
+        Route::post('/policies/roles', [$controller, 'storePolicyRole'])->middleware('auth.permission:platform.access.assignments.manage')->name('policies.roles.store');
+        Route::post('/policies/permissions', [$controller, 'storePolicyPermission'])->middleware('auth.permission:platform.access.overrides.manage')->name('policies.permissions.store');
+    });
+
 Route::fallback(static function (): never {
     throw new NotFoundHttpException('The requested endpoint does not exist.');
 })->name('api.fallback');
