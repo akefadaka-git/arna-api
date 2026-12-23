@@ -147,3 +147,5 @@ jobs:
 
 # Exact-SHA assurance only. The workflow uses disposable CI databases and does
 # not approve corporate authority, approval, signing, publication, or cutover.
+
+# Re-run the assurance gate against the corrected MySQL fixture test source.
