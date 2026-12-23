@@ -1179,6 +1179,27 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::post('/deliveries/{id}/retry', [$controller, 'retryDelivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.retry')->name('deliveries.retry');
     });
 
+// Legal Content Management — tenant-scoped administrative workflow.
+// Corporate approval/signing/publication and public-read routes are intentionally absent.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
+    ->prefix('admin/legal-content')
+    ->name('api.admin.legal-content.')
+    ->group(static function (): void {
+        $controller = \MaaleArna\Arna\Core\Domains\LegalContent\Http\Controllers\LegalContentController::class;
+        Route::get('/', [$controller, 'index'])->middleware('auth.permission:legal.content.view')->name('index');
+        Route::post('/', [$controller, 'store'])->middleware('auth.permission:legal.content.create')->name('store');
+        Route::get('/{document}', [$controller, 'show'])->whereNumber('document')->middleware('auth.permission:legal.content.view')->name('show');
+        // Metadata updates are event-recorded and limited to draft/returned documents.
+        Route::patch('/{document}/metadata', [$controller, 'metadata'])->whereNumber('document')->middleware('auth.permission:legal.content.update')->name('metadata.update');
+        Route::post('/{document}/versions', [$controller, 'version'])->whereNumber('document')->middleware('auth.permission:legal.content.version')->name('versions.store');
+        Route::post('/{document}/submit', [$controller, 'submit'])->whereNumber('document')->middleware('auth.permission:legal.content.submit')->name('submit');
+        Route::post('/{document}/reviews', [$controller, 'review'])->whereNumber('document')->middleware('auth.permission:legal.content.review')->name('reviews.store');
+        Route::post('/{document}/return', [$controller, 'returnForRevision'])->whereNumber('document')->middleware('auth.permission:legal.content.review')->name('return');
+        Route::post('/{document}/reject', [$controller, 'reject'])->whereNumber('document')->middleware('auth.permission:legal.content.review')->name('reject');
+        Route::post('/{document}/evidence-links', [$controller, 'evidence'])->whereNumber('document')->middleware('auth.permission:legal.content.evidence.link')->name('evidence-links.store');
+        Route::get('/{document}/events', [$controller, 'events'])->whereNumber('document')->middleware('auth.permission:legal.content.events.view')->name('events.index');
+    });
+
 Route::fallback(static function (): never {
     throw new NotFoundHttpException('The requested endpoint does not exist.');
 })->name('api.fallback');
