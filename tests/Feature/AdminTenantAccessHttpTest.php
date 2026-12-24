@@ -667,4 +667,70 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
 
+    #[Test]
+    public function effective_assignments_exclude_soft_deleted_groups_and_foreign_tenant_roles(): void
+    {
+        $permission = Permission::query()->create([
+            'name_en' => 'Tenant A Effective Permission',
+            'slug' => 'tenant-a-effective-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+
+        $foreignRole = Role::query()->create([
+            'name_en' => 'Tenant B Foreign Role',
+            'slug' => 'tenant-b-foreign-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantB->id,
+            'is_active' => true,
+        ]);
+        $foreignRole->permissions()->attach($permission->id, ['assigned_at' => now()]);
+
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $this->tenantA->id,
+            'user_id' => $this->member->id,
+            'role_id' => $foreignRole->id,
+            'status' => 'active',
+            'assigned_by' => $this->admin->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $deletedGroup = TenantGroup::query()->create([
+            'tenant_id' => $this->tenantA->id,
+            'name' => 'Deleted Effective Group',
+            'slug' => 'deleted-effective-group',
+            'is_active' => true,
+        ]);
+        DB::table('tenant_group_memberships')->insert([
+            'tenant_id' => $this->tenantA->id,
+            'group_id' => $deletedGroup->id,
+            'user_id' => $this->member->id,
+            'status' => 'active',
+            'joined_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('tenant_group_role_assignments')->insert([
+            'tenant_id' => $this->tenantA->id,
+            'group_id' => $deletedGroup->id,
+            'role_id' => $this->admin->roles()->firstOrFail()->id,
+            'status' => 'active',
+            'assigned_by' => $this->admin->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $deletedGroup->delete();
+
+        $response = $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/assignments')
+            ->assertOk();
+
+        $response->assertJsonMissing(['role_id' => $foreignRole->id]);
+        $response->assertJsonMissing(['permission_id' => $permission->id]);
+        $response->assertJsonMissing(['slug' => 'deleted-effective-group']);
+    }
+
+
 }
