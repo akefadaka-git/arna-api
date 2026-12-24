@@ -82,12 +82,17 @@ final class GovernanceBodyRepository
         int $tenantId,
         array $filters = [],
         int $perPage = self::DEFAULT_PER_PAGE,
-        array $with = []
+        array $with = [],
+        ?array $allowedBodyIds = null
     ): LengthAwarePaginator {
         $perPage = max(1, min($perPage, self::MAX_PER_PAGE));
 
         $query = GovernanceBody::query()
             ->where('tenant_id', $tenantId);
+
+        if ($allowedBodyIds !== null) {
+            $query->whereIn('id', $allowedBodyIds);
+        }
 
         $this->applyFilters($query, $filters);
 
