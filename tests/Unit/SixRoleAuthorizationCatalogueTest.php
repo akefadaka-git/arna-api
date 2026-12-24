@@ -103,6 +103,23 @@ final class SixRoleAuthorizationCatalogueTest extends TestCase
     }
 
     #[Test]
+    public function department_and_committee_roles_receive_only_their_policy_scoped_read_permissions(): void
+    {
+        $department = RolePermissionGrants::MAP['department_head'];
+        $this->assertContains('organization.unit.view', $department);
+        $this->assertContains('organization.assignment.view', $department);
+        $this->assertNotContains('organization.unit.manage', $department);
+        $this->assertNotContains('organization.assignment.manage', $department);
+
+        foreach (['committee', 'committee_chair'] as $role) {
+            $grants = RolePermissionGrants::MAP[$role];
+            $this->assertContains('governance.body.view', $grants);
+            $this->assertNotContains('governance.body.manage', $grants);
+            $this->assertNotContains('governance.election.committee.administer', $grants);
+        }
+    }
+
+    #[Test]
     public function organization_policy_permissions_are_registered_once_as_tenant_scoped(): void
     {
         $expected = [
