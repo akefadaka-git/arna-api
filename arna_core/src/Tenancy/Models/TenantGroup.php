@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use MaaleArna\Arna\Core\Auth\Models\User;
 
@@ -48,6 +49,17 @@ final class TenantGroup extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class, 'tenant_id');
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function memberships(): HasMany
+    {
+        return $this->hasMany(TenantGroupMembership::class, 'group_id')
+            ->where('tenant_id', $this->tenant_id);
     }
 
     public function activeMembers(): BelongsToMany
