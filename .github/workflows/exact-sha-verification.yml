@@ -3,6 +3,8 @@ name: ARNA API exact-SHA verification
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [feat/p0-six-role-rbac-a2-a3]
   workflow_dispatch:
     inputs:
       target_sha:
@@ -248,7 +250,7 @@ jobs:
   shared-brand-assets:
     name: Verify live shared ARNA brand assets against approved app build
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     timeout-minutes: 5
     steps:
       - name: Check out exact API pull request revision
