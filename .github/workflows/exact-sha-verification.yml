@@ -315,7 +315,7 @@ jobs:
               if address not in seen:
                   print(address)
                   seen.add(address)
-')"
+          ')"
                 if test -n "$candidate_ips"; then
                   resolved_ips="$candidate_ips"
                   echo "$name: obtained IPv4 answers from $doh_host" >&2
