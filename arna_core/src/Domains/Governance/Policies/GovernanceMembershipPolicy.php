@@ -30,7 +30,7 @@ final class GovernanceMembershipPolicy
         }
 
         return !$this->isCommitteeScoped($user, $tenantId)
-            || $this->hasActiveMembership($user, (int) $body->id, null, false);
+            || $this->hasActiveMembership($user, (int) $body->id, null, $user->hasRole('committee_chair', $tenantId));
     }
 
     public function view(User $user, GovernanceMembership $membership): bool
