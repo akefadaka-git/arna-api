@@ -285,7 +285,7 @@ jobs:
               done
               while IFS= read -r ip; do
                 [[ -n "$ip" ]] && resolved_ips+=("$ip")
-              done < <(dig +time=4 +tries=1 +short A "@$resolver" "$host" 2>/dev/null | grep -E '^[0-9]+(\\.[0-9]+){3}        shell: bash
+              done < <(dig +time=4 +tries=1 +short A "@$resolver" "$host" 2>/dev/null | grep -E '^[0-9]+(\.[0-9]+){3}        shell: bash
         run: |
           set -euo pipefail
           verify_asset() {
@@ -319,10 +319,10 @@ jobs:
             echo "Independent DNS queries not run: dig unavailable and installation failed."
           fi
           echo "=== HTTPS by independently resolved IPv4 (TLS SNI and Host preserved) ==="
-          if (\x24{#resolved_ips[@]} -eq 0); then
+          if (${#resolved_ips[@]} -eq 0); then
             echo "No IPv4 address obtained from independent DNS; direct-IP HTTPS test unavailable."
           else
-            for ip in "\x24{resolved_ips[@]}"; do
+            for ip in "${resolved_ips[@]}"; do
               echo "--- IP=$ip ---"
               curl --silent --show-error --location --max-redirs 3 --connect-timeout 10 --max-time 20 --output /dev/null --write-out 'http_code=%{http_code} remote_ip=%{remote_ip} ssl_verify=%{ssl_verify_result}\\n' --resolve "$host:443:$ip" "https://$host/" 2>&1 || true
             done
