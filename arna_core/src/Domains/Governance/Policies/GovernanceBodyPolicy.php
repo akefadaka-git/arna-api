@@ -154,11 +154,17 @@ final class GovernanceBodyPolicy
             return false;
         }
 
-        return $this->authorization->hasPermission(
+        if (!$this->authorization->hasPermission(
             permissionSlug: self::PERMISSION_VIEW,
             user: $user,
             tenantId: $tenantId,
-        );
+        )) {
+            return false;
+        }
+
+        $visible = $this->visibleBodyIds($user, $tenantId);
+
+        return $visible === null || $visible !== [];
     }
 
     // =========================================================================
@@ -196,11 +202,62 @@ final class GovernanceBodyPolicy
             return false;
         }
 
-        return $this->authorization->hasPermission(
+        if (!$this->authorization->hasPermission(
             permissionSlug: self::PERMISSION_VIEW,
             user: $user,
             tenantId: $tenantId,
-        );
+        )) {
+            return false;
+        }
+
+        $visible = $this->visibleBodyIds($user, $tenantId);
+
+        return $visible === null || in_array((int) $body->id, $visible, true);
+    }
+
+    /**
+     * Null denotes ordinary tenant-scoped Governance readers. Committee roles
+     * receive only bodies with a current active membership; chairs additionally
+     * require the membership's active appointment to match body and position.
+     *
+     * @return list<int>|null
+     */
+    public function visibleBodyIds(User $user, ?int $tenantId = null): ?array
+    {
+        $tenantId ??= $this->resolveTenantId();
+        if ($tenantId === null) {
+            return [];
+        }
+
+        $isChair = $user->hasRole('committee_chair', $tenantId);
+        $isCommittee = $user->hasRole('committee', $tenantId);
+        if (!$isChair && !$isCommittee) {
+            return null;
+        }
+        if (!$user->is_active) {
+            return [];
+        }
+
+        $today = now()->toDateString();
+        $query = GovernanceMembership::query()
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $user->getKey())
+            ->where('status', 'active')
+            ->whereDate('start_date', '<=', $today)
+            ->where(fn ($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', $today));
+
+        if ($isChair) {
+            $query->whereNotNull('governance_appointment_id')
+                ->whereHas('appointment', function ($q) use ($today): void {
+                    $q->where('status', 'active')
+                        ->whereDate('effective_date', '<=', $today)
+                        ->whereColumn('governance_appointments.governance_body_id', 'governance_memberships.governance_body_id')
+                        ->whereColumn('governance_appointments.governance_position_id', 'governance_memberships.governance_position_id');
+                });
+        }
+
+        return $query->distinct()->orderBy('governance_body_id')
+            ->pluck('governance_body_id')->map(fn ($id) => (int) $id)->values()->all();
     }
 
     // =========================================================================
