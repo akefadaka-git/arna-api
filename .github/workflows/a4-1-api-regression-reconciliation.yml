@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
           - stage: shareholder-seed
@@ -312,7 +312,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
-      fail-fast: false
+      fail-fast: true
       matrix:
         include:
           - shard: unit
@@ -483,6 +483,7 @@ jobs:
           php artisan migrate:fresh --force 2>&1 | tee "$RUNNER_TEMP/a4-1-$A4_SHARD-migrate.log"
 
       - name: Run shard with live test progress and MySQL sampling
+        continue-on-error: ${{ matrix.continue_on_error || false }}
         shell: bash
         env:
           ARNA_TEST_DIAGNOSTIC_LOG: ${{ runner.temp }}/a4-1-${{ matrix.shard }}-phases.jsonl
@@ -602,6 +603,7 @@ jobs:
 
       - name: Validate JUnit and report skipped and slow tests
         if: always()
+        continue-on-error: ${{ matrix.continue_on_error || false }}
         shell: bash
         env:
           ARNA_TEST_DIAGNOSTIC_LOG: ${{ runner.temp }}/a4-1-${{ matrix.shard }}-phases.jsonl
