@@ -272,10 +272,6 @@ jobs:
           echo "=== System resolver lookup ==="
           getent ahosts "$host" 2>&1 || true
           echo "=== Independent DNS lookups ==="
-          if ! command -v dig >/dev/null 2>&1; then
-            echo "dig unavailable; attempting to install bind9-dnsutils"
-            sudo apt-get update -qq && sudo apt-get install -y -qq bind9-dnsutils
-          fi
           resolved_ips=()
           if command -v dig >/dev/null 2>&1; then
             for resolver in 1.1.1.1 8.8.8.8; do
@@ -285,46 +281,18 @@ jobs:
               done
               while IFS= read -r ip; do
                 [[ -n "$ip" ]] && resolved_ips+=("$ip")
-              done < <(dig +time=4 +tries=1 +short A "@$resolver" "$host" 2>/dev/null | grep -E '^[0-9]+(\.[0-9]+){3}        shell: bash
-        run: |
-          set -euo pipefail
-          verify_asset() {
-            local name="$1"
-            local url="$2"
-            local expected_sha256="$3"
-            local file
-            file="$(mktemp)"
-            # Bounded retries absorb transient transport resets; all response and digest assertions below remain mandatory.
-            local response
-            response="$(curl --fail --location --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --retry-max-time 100 --max-time 30 --output "$file" --write-out '%{http_code}|%{content_type}' "$url")"
-            local status="${response%%|*}"
-            local content_type="${response#*|}"
-            test "$status" = "200"
-            case "$content_type" in
-              image/png*) ;;
-              *) echo "$name returned unexpected Content-Type: $content_type" >&2; exit 1 ;;
-            esac
-            test "$(file --brief --mime-type "$file")" = "image/png"
-            local actual_sha256
-            actual_sha256="$(sha256sum "$file" | cut -d ' ' -f 1)"
-            test "$actual_sha256" = "$expected_sha256"
-            echo "$name: HTTP $status; $content_type; SHA-256 $actual_sha256"
-            rm -f "$file"
-          }
-          verify_asset "ARNA corporate logo" "https://www.maalearna.com.et/logo.png" "2bdbb4b1e920fd63b0f1739b81bcca5402c435cd66b41feb850431d72e499fb8"
-          verify_asset "ARNA favicon" "https://www.maalearna.com.et/favicon.png" "5cd4e935d451747ad4f749e0c00648693f9a5c27e3051397c60064e24f72754e"
-)
+              done < <(dig +time=4 +tries=1 +short A "@$resolver" "$host" 2>/dev/null | grep -E '^[0-9]{1,3}(\.[0-9]{1,3}){3}$')
             done
           else
-            echo "Independent DNS queries not run: dig unavailable and installation failed."
+            echo "dig unavailable; independent DNS queries and direct-IP HTTPS checks skipped."
           fi
           echo "=== HTTPS by independently resolved IPv4 (TLS SNI and Host preserved) ==="
-          if (${#resolved_ips[@]} -eq 0); then
+          if [ "${#resolved_ips[@]}" -eq 0 ]; then
             echo "No IPv4 address obtained from independent DNS; direct-IP HTTPS test unavailable."
           else
             for ip in "${resolved_ips[@]}"; do
               echo "--- IP=$ip ---"
-              curl --silent --show-error --location --max-redirs 3 --connect-timeout 10 --max-time 20 --output /dev/null --write-out 'http_code=%{http_code} remote_ip=%{remote_ip} ssl_verify=%{ssl_verify_result}\\n' --resolve "$host:443:$ip" "https://$host/" 2>&1 || true
+              curl --silent --show-error --location --max-redirs 3 --connect-timeout 10 --max-time 20 --output /dev/null --write-out 'http_code=%{http_code} remote_ip=%{remote_ip} ssl_verify=%{ssl_verify_result}\n' --resolve "$host:443:$ip" "https://$host/" 2>&1 || true
             done
           fi
           echo "=== End runner diagnostics ==="
