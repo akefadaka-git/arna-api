@@ -45,8 +45,8 @@ final class GovernanceMembershipPolicy
             || $this->hasActiveMembership(
                 $user,
                 (int) $membership->governance_body_id,
-                (int) $membership->governance_position_id,
-                false,
+                null,
+                $user->hasRole('committee_chair', $tenantId),
             );
     }
 
