@@ -272,17 +272,61 @@ jobs:
             file="$(mktemp)"
             trap 'rm -f "$file"' RETURN
 
-            # Resolve the origin through Cloudflare DoH when the runner's configured
-            # resolver cannot resolve it. Pin only the connection IP; curl still
-            # verifies the original hostname's TLS certificate and HTTP response.
-            local dns_json
-            dns_json="$(curl --fail --silent --show-error --retry 2 --retry-all-errors --max-time 20 \
-              --resolve cloudflare-dns.com:443:1.1.1.1 \
-              --header 'accept: application/dns-json' \
-              "https://cloudflare-dns.com/dns-query?name=${host}&type=A")"
-            local resolved_ips
-            resolved_ips="$(printf '%s' "$dns_json" | python3 -c 'import ipaddress,json,sys; data=json.load(sys.stdin); print("\n".join(str(ipaddress.ip_address(r["data"])) for r in data.get("Answer",[]) if r.get("type")==1))')"
-            test -n "$resolved_ips" || { echo "$name: DoH returned no IPv4 address for $host" >&2; return 1; }
+            # Prefer the runner's configured resolver. If it is unavailable, use
+            # independent DNS-over-HTTPS providers; never change authoritative DNS.
+            # Pin only the connection IP so curl still validates the original host's
+            # TLS certificate/SNI and HTTP Host header.
+            local resolved_ips=""
+            if command -v getent >/dev/null 2>&1; then
+              resolved_ips="$(getent ahostsv4 "$host" 2>/dev/null | awk '{print $1}' | sort -u || true)"
+            fi
+
+            if test -z "$resolved_ips"; then
+              local doh_host doh_ip doh_url dns_json candidate_ips
+              local -a doh_hosts=("cloudflare-dns.com" "dns.google")
+              local -a doh_ips=("1.1.1.1" "8.8.8.8")
+              local -a doh_urls=("https://cloudflare-dns.com/dns-query?name=${host}&type=A" "https://dns.google/resolve?name=${host}&type=A")
+              local i
+              for i in "${!doh_hosts[@]}"; do
+                doh_host="${doh_hosts[$i]}"
+                doh_ip="${doh_ips[$i]}"
+                doh_url="${doh_urls[$i]}"
+                if ! dns_json="$(curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \
+                  --resolve "$doh_host:443:$doh_ip" \
+                  --header 'accept: application/dns-json' "$doh_url" 2>/dev/null)"; then
+                  echo "$name: DNS-over-HTTPS request failed via $doh_host; trying next resolver" >&2
+                  continue
+                fi
+                candidate_ips="$(printf '%s' "$dns_json" | python3 -c '
+import ipaddress, json, sys
+try:
+    data = json.load(sys.stdin)
+except (ValueError, TypeError):
+    sys.exit(0)
+if data.get("Status") != 0:
+    sys.exit(0)
+seen = set()
+for record in data.get("Answer", []) or []:
+    if str(record.get("type")) != "1":
+        continue
+    try:
+        address = str(ipaddress.IPv4Address(record.get("data", "")))
+    except (ipaddress.AddressValueError, TypeError):
+        continue
+    if address not in seen:
+        print(address)
+        seen.add(address)
+')"
+                if test -n "$candidate_ips"; then
+                  resolved_ips="$candidate_ips"
+                  echo "$name: obtained IPv4 answers from $doh_host" >&2
+                  break
+                fi
+                echo "$name: $doh_host returned no usable IPv4 answer (or nonzero DNS status); trying next resolver" >&2
+              done
+            fi
+
+            test -n "$resolved_ips" || { echo "$name: no usable IPv4 address from runner DNS or fallback resolvers for $host" >&2; return 1; }
 
             local response=""
             local ip
