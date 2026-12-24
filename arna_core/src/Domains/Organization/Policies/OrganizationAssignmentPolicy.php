@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Organization\\Policies;
+namespace MaaleArna\Arna\Core\Domains\Organization\Policies;
 
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Domains\\Organization\\Models\\OrganizationAssignment;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationAssignment;
 
 final class OrganizationAssignmentPolicy
 {
