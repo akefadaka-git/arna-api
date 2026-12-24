@@ -553,4 +553,118 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
 
+    #[Test]
+    public function read_only_administrator_can_read_but_cannot_mutate_any_tenant_access_assignments(): void
+    {
+        $readOnlyRole = Role::query()->create([
+            'name_en' => 'HTTP Read Only Admin',
+            'slug' => 'http-read-only-admin-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+
+        foreach (['app.admin.access', 'platform.access.assignments.read'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug, 'tenant_id' => $this->tenantA->id],
+                ['name_en' => $slug, 'scope' => 'tenant', 'is_active' => true],
+            );
+            $readOnlyRole->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        }
+
+        $this->admin->roles()->detach();
+        $this->admin->roles()->attach($readOnlyRole->id, [
+            'assigned_at' => now(),
+            'assigned_by' => $this->admin->id,
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/groups')
+            ->assertOk();
+
+        $this->withHeaders($this->tenantHeaders())
+            ->postJson('/api/admin/tenant-access/groups', [
+                'name' => 'Read Only Must Not Create',
+                'slug' => 'read-only-must-not-create',
+            ])
+            ->assertForbidden();
+
+        $group = TenantGroup::query()->create([
+            'tenant_id' => $this->tenantA->id,
+            'name' => 'Read Only Membership Target',
+            'slug' => 'read-only-membership-target',
+            'is_active' => true,
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->postJson('/api/admin/tenant-access/groups/'.$group->id.'/members', [
+                'user_id' => $this->member->id,
+            ])
+            ->assertForbidden();
+
+        $this->withHeaders($this->tenantHeaders())
+            ->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+                'role_id' => 1,
+            ])
+            ->assertForbidden();
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/assignments')
+            ->assertForbidden();
+    }
+
+    #[Test]
+    public function app_admin_access_without_assignment_read_permission_cannot_read_groups(): void
+    {
+        $appOnlyRole = Role::query()->create([
+            'name_en' => 'HTTP App Admin Only',
+            'slug' => 'http-app-admin-only-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'app.admin.access', 'tenant_id' => $this->tenantA->id],
+            ['name_en' => 'app.admin.access', 'scope' => 'tenant', 'is_active' => true],
+        );
+        $appOnlyRole->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->admin->roles()->detach();
+        $this->admin->roles()->attach($appOnlyRole->id, [
+            'assigned_at' => now(),
+            'assigned_by' => $this->admin->id,
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/groups')
+            ->assertForbidden();
+    }
+
+    #[Test]
+    public function inactive_account_is_denied_before_tenant_access_management(): void
+    {
+        $this->admin->forceFill(['is_active' => false])->save();
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/groups')
+            ->assertForbidden()
+            ->assertJsonPath('error.code', 'AUTH_ACCOUNT_INACTIVE');
+    }
+
+    #[Test]
+    public function active_account_without_active_tenant_membership_is_denied(): void
+    {
+        $outside = User::factory()->create(['is_active' => true]);
+        $role = $this->admin->roles()->firstOrFail();
+        $outside->roles()->attach($role->id, [
+            'assigned_at' => now(),
+            'assigned_by' => $this->admin->id,
+        ]);
+        Sanctum::actingAs($outside);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/groups')
+            ->assertForbidden();
+    }
+
+
 }
