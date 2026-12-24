@@ -1,10 +1,7 @@
 name: ARNA API exact-SHA verification
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [feat/p0-six-role-rbac-a2-a3]
+  # Deliberate, single-workflow execution only. No push or pull_request fan-out.
   workflow_dispatch:
     inputs:
       target_sha:
@@ -16,18 +13,17 @@ permissions:
   contents: read
 
 concurrency:
-  # Keep active evidence jobs running; a newer pending run supersedes stale pending work.
-  group: arna-exact-sha-verification-${{ github.event.pull_request.number || github.workflow }}
-  cancel-in-progress: false
+  # A newer explicit request cancels an older run of this same workflow.
+  group: arna-exact-sha-verification-${{ github.workflow }}
+  cancel-in-progress: true
 
 env:
-  TARGET_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
+  TARGET_SHA: ${{ github.event.inputs.target_sha || github.sha }}
 
 jobs:
   phpunit:
     name: PHPUnit (isolated SQLite)
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
     timeout-minutes: 25
     steps:
       - name: Checkout exact API SHA
@@ -72,8 +68,8 @@ jobs:
 
   mysql-clean-install:
     name: MySQL 8 clean install and migration regression
+    needs: phpunit
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
     timeout-minutes: 29
     services:
       mysql:
@@ -249,8 +245,9 @@ jobs:
 
   shared-brand-assets:
     name: Verify live shared ARNA brand assets against approved app build
+    needs: mysql-clean-install
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    if: github.event_name == 'workflow_dispatch'
     timeout-minutes: 5
     steps:
       - name: Check out exact API pull request revision
@@ -300,24 +297,24 @@ jobs:
                   continue
                 fi
                 candidate_ips="$(printf '%s' "$dns_json" | python3 -c '
-import ipaddress, json, sys
-try:
-    data = json.load(sys.stdin)
-except (ValueError, TypeError):
-    sys.exit(0)
-if data.get("Status") != 0:
-    sys.exit(0)
-seen = set()
-for record in data.get("Answer", []) or []:
-    if str(record.get("type")) != "1":
-        continue
-    try:
-        address = str(ipaddress.IPv4Address(record.get("data", "")))
-    except (ipaddress.AddressValueError, TypeError):
-        continue
-    if address not in seen:
-        print(address)
-        seen.add(address)
+          import ipaddress, json, sys
+          try:
+              data = json.load(sys.stdin)
+          except (ValueError, TypeError):
+              sys.exit(0)
+          if data.get("Status") != 0:
+              sys.exit(0)
+          seen = set()
+          for record in data.get("Answer", []) or []:
+              if str(record.get("type")) != "1":
+                  continue
+              try:
+                  address = str(ipaddress.IPv4Address(record.get("data", "")))
+              except (ipaddress.AddressValueError, TypeError):
+                  continue
+              if address not in seen:
+                  print(address)
+                  seen.add(address)
 ')"
                 if test -n "$candidate_ips"; then
                   resolved_ips="$candidate_ips"
