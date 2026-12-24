@@ -1,7 +1,12 @@
 name: ARNA API exact-SHA verification
 
 on:
-  # Deliberate, single-workflow execution only. No push or pull_request fan-out.
+  # Remote, isolated trigger: only this workflow file on this exact branch.
+  push:
+    branches:
+      - fix/exact-sha-workflow-isolation-fail-fast
+    paths:
+      - .github/workflows/exact-sha-verification.yml
   workflow_dispatch:
     inputs:
       target_sha:
@@ -18,7 +23,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  TARGET_SHA: ${{ github.event.inputs.target_sha || github.sha }}
+  TARGET_SHA: ${{ github.event.inputs.target_sha || '4de854bd960cfafa1917119373e06302ffe0eb71' }}
 
 jobs:
   phpunit:
@@ -247,7 +252,7 @@ jobs:
     name: Verify live shared ARNA brand assets against approved app build
     needs: mysql-clean-install
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     timeout-minutes: 5
     steps:
       - name: Check out exact API pull request revision
