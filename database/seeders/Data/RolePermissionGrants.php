@@ -136,7 +136,7 @@ final class RolePermissionGrants
         // Audit is read-only; security-event resolution and all mutation grants remain excluded.
         'auditor' => ['app.launcher.access', 'app.app.access', 'audit.view'],
         // Committee data is withheld until body-membership-scoped endpoints are available.
-        'committee' => ['app.launcher.access', 'app.app.access'],
+        'committee' => ['app.launcher.access', 'app.app.access', 'governance.body.view'],
         // CFO receives Finance read/report capabilities only; no posting, reversal, approval or execution.
         'cfo' => [
             'app.launcher.access', 'app.app.access', 'app.finance.access',
@@ -146,8 +146,8 @@ final class RolePermissionGrants
             'finance.integration.view',
         ],
         // Department tasks remain limited to the existing own/assigned task contract pending unit-scoped policies.
-        'department_head' => ['app.launcher.access', 'app.app.access', 'task.view'],
+        'department_head' => ['app.launcher.access', 'app.app.access', 'task.view', 'organization.unit.view', 'organization.assignment.view'],
         // Chair-specific actions require a matching active Governance appointment and authority grant.
-        'committee_chair' => ['app.launcher.access', 'app.app.access'],
+        'committee_chair' => ['app.launcher.access', 'app.app.access', 'governance.body.view'],
     ];
 }
