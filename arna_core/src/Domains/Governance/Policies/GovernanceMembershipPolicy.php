@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Policies;
+namespace MaaleArna\Arna\Core\Domains\Governance\Policies;
 
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Models\\GovernanceBody;
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Models\\GovernanceMembership;
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\GovernanceAuthorityGrantService;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceBody;
+use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceMembership;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceAuthorityGrantService;
 
 final class GovernanceMembershipPolicy
 {
