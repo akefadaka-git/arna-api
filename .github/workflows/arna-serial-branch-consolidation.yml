@@ -81,7 +81,8 @@ jobs:
                 ahead="$(git rev-list --count "$main_sha..$branch_sha")"
                 files="$(git diff --name-only "$main_sha...$branch_sha" | wc -l | tr -d ' ')"
               fi
-              printf '%09d %09d %s\n' "$ahead" "$files" "$branch" >> "$candidates"
+              behind="$(git rev-list --count "$branch_sha..$main_sha")"
+              printf '%09d %09d %09d %s\n' "$ahead" "$files" "$behind" "$branch" >> "$candidates"
             done < <(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin/)
 
             if [[ ! -s "$candidates" ]]; then
@@ -90,14 +91,14 @@ jobs:
               break
             fi
 
-            candidate="$(sort -k1,1n -k2,2n -k3 "$candidates" | head -n 1)"
+            candidate="$(sort -k1,1n -k2,2n -k3,3n -k4 "$candidates" | head -n 1)"
             rm -f "$candidates"
-            read -r ahead files branch <<< "$candidate"
+            read -r ahead files behind branch <<< "$candidate"
 
             branch_sha="$(git rev-parse "refs/remotes/origin/$branch")"
             echo "### Candidate $((processed + 1)): `$branch`" >> "$SUMMARY"
             echo "- Exact source SHA: `$branch_sha`" >> "$SUMMARY"
-            echo "- Unique commits: $ahead; changed files: $files" >> "$SUMMARY"
+            echo "- Unique commits: $ahead; changed files: $files; commits behind main: $behind" >> "$SUMMARY"
 
             all_prs="$(gh pr list --repo "$REPO" --state all --head "$branch" --limit 1000 --json number,state,mergedAt,headRefName,baseRefName,url)"
             open_pr="$(jq -r '[.[] | select(.state == "OPEN")] | first | .number // empty' <<< "$all_prs")"
