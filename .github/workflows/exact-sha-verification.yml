@@ -3,6 +3,8 @@ name: ARNA API exact-SHA verification
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [feat/p0-six-role-rbac-a2-a3]
   workflow_dispatch:
     inputs:
       target_sha:
@@ -248,7 +250,7 @@ jobs:
   shared-brand-assets:
     name: Verify live shared ARNA brand assets against approved app build
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     timeout-minutes: 5
     steps:
       - name: Check out exact API pull request revision
@@ -266,24 +268,91 @@ jobs:
             local name="$1"
             local url="$2"
             local expected_sha256="$3"
+            local host="${url#https://}"
+            host="${host%%/*}"
             local file
             file="$(mktemp)"
-            # Bounded retries absorb transient transport resets; all response and digest assertions below remain mandatory.
-            local response
-            response="$(curl --fail --location --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --retry-max-time 100 --max-time 30 --output "$file" --write-out '%{http_code}|%{content_type}' "$url")"
+            trap 'rm -f "$file"' RETURN
+
+            # Prefer the runner's configured resolver. If it is unavailable, use
+            # independent DNS-over-HTTPS providers; never change authoritative DNS.
+            # Pin only the connection IP so curl still validates the original host's
+            # TLS certificate/SNI and HTTP Host header.
+            local resolved_ips=""
+            if command -v getent >/dev/null 2>&1; then
+              resolved_ips="$(getent ahostsv4 "$host" 2>/dev/null | awk '{print $1}' | sort -u || true)"
+            fi
+
+            if test -z "$resolved_ips"; then
+              local doh_host doh_ip doh_url dns_json candidate_ips
+              local -a doh_hosts=("cloudflare-dns.com" "dns.google")
+              local -a doh_ips=("1.1.1.1" "8.8.8.8")
+              local -a doh_urls=("https://cloudflare-dns.com/dns-query?name=${host}&type=A" "https://dns.google/resolve?name=${host}&type=A")
+              local i
+              for i in "${!doh_hosts[@]}"; do
+                doh_host="${doh_hosts[$i]}"
+                doh_ip="${doh_ips[$i]}"
+                doh_url="${doh_urls[$i]}"
+                if ! dns_json="$(curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \
+                  --resolve "$doh_host:443:$doh_ip" \
+                  --header 'accept: application/dns-json' "$doh_url" 2>/dev/null)"; then
+                  echo "$name: DNS-over-HTTPS request failed via $doh_host; trying next resolver" >&2
+                  continue
+                fi
+                candidate_ips="$(printf '%s' "$dns_json" | python3 -c '
+import ipaddress, json, sys
+try:
+    data = json.load(sys.stdin)
+except (ValueError, TypeError):
+    sys.exit(0)
+if data.get("Status") != 0:
+    sys.exit(0)
+seen = set()
+for record in data.get("Answer", []) or []:
+    if str(record.get("type")) != "1":
+        continue
+    try:
+        address = str(ipaddress.IPv4Address(record.get("data", "")))
+    except (ipaddress.AddressValueError, TypeError):
+        continue
+    if address not in seen:
+        print(address)
+        seen.add(address)
+')"
+                if test -n "$candidate_ips"; then
+                  resolved_ips="$candidate_ips"
+                  echo "$name: obtained IPv4 answers from $doh_host" >&2
+                  break
+                fi
+                echo "$name: $doh_host returned no usable IPv4 answer (or nonzero DNS status); trying next resolver" >&2
+              done
+            fi
+
+            test -n "$resolved_ips" || { echo "$name: no usable IPv4 address from runner DNS or fallback resolvers for $host" >&2; return 1; }
+
+            local response=""
+            local ip
+            while IFS= read -r ip; do
+              test -n "$ip" || continue
+              if response="$(curl --fail --location --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --retry-max-time 100 --max-time 30 --resolve "$host:443:$ip" --output "$file" --write-out '%{http_code}|%{content_type}' "$url")"; then
+                break
+              fi
+              response=""
+            done <<< "$resolved_ips"
+            test -n "$response" || { echo "$name: all DoH-resolved origin addresses failed" >&2; return 1; }
+
             local status="${response%%|*}"
             local content_type="${response#*|}"
             test "$status" = "200"
             case "$content_type" in
               image/png*) ;;
-              *) echo "$name returned unexpected Content-Type: $content_type" >&2; exit 1 ;;
+              *) echo "$name returned unexpected Content-Type: $content_type" >&2; return 1 ;;
             esac
             test "$(file --brief --mime-type "$file")" = "image/png"
             local actual_sha256
             actual_sha256="$(sha256sum "$file" | cut -d ' ' -f 1)"
             test "$actual_sha256" = "$expected_sha256"
             echo "$name: HTTP $status; $content_type; SHA-256 $actual_sha256"
-            rm -f "$file"
           }
           verify_asset "ARNA corporate logo" "https://www.maalearna.com.et/logo.png" "2bdbb4b1e920fd63b0f1739b81bcca5402c435cd66b41feb850431d72e499fb8"
           verify_asset "ARNA favicon" "https://www.maalearna.com.et/favicon.png" "5cd4e935d451747ad4f749e0c00648693f9a5c27e3051397c60064e24f72754e"
