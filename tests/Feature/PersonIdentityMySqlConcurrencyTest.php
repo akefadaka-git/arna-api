@@ -388,7 +388,7 @@ final class PersonIdentityMySqlConcurrencyTest extends TestCase
             DB::table('governance_bodies')->where('id', $bodyId)->delete();
             DB::table('person_tenant_accesses')->where('person_id', $person->getKey())->delete();
             Person::withTrashed()->whereKey($person->getKey())->forceDelete();
-            DB::table('user_has_roles')->where('user_id', $actor->getKey())->delete();
+            DB::table('tenant_user_role_assignments')->where('tenant_id', $tenant->getKey())->where('user_id', $actor->getKey())->delete();
             DB::table('role_has_permissions')->where('role_id', $role->getKey())->delete();
             DB::table('tenant_memberships')->where('tenant_id', $tenant->getKey())->where('user_id', $actor->getKey())->delete();
             DB::table('roles')->where('id', $role->getKey())->delete();

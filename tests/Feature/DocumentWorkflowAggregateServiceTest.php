@@ -526,7 +526,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
         $actor = User::factory()->create(['is_active' => true, 'default_tenant_id' => $tenantId]);
         $this->actingAs($actor);
         \Laravel\Sanctum\Sanctum::actingAs($actor, ['*']);
-        $actor->tenants()->attach($tenantId, ['joined_at' => now()]);
+        $actor->tenants()->attach($tenantId, ['joined_at' => now(), 'status' => 'active']);
         $fileId = $this->file($tenantId, (int) $actor->getKey());
 
         foreach (['documents.create', 'documents.submit', 'documents.review'] as $slug) {
