@@ -195,13 +195,19 @@ jobs:
           composer install --prefer-dist --no-interaction --no-progress
           python3 - <<'PY'
           from pathlib import Path
-          import os, re
+          import os
           source = Path("phpunit.xml").read_text()
-          source, n1 = re.subn(r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)', r'\1mysql\2', source, count=1)
-          source, n2 = re.subn(r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)', lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2), source, count=1)
-          if (n1, n2) != (1, 1):
-              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
+          replacements = {
+              'name="DB_CONNECTION"          value="sqlite" force="true"': 'name="DB_CONNECTION"          value="mysql" force="true"',
+              'name="DB_DATABASE"            value=":memory:" force="true"': f'name="DB_DATABASE"            value="{os.environ["DB_DATABASE"]}" force="true"',
+          }
+          for old, new in replacements.items():
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one forced PHPUnit setting {old!r}; got {count}")
+              source = source.replace(old, new, 1)
           Path(".phpunit.mysql.r1.xml").write_text(source)
+          print("Verified and replaced exactly one forced DB_CONNECTION and DB_DATABASE entry.")
           PY
       - name: Fresh schema then validate seeded tenant-access permissions
         env:
@@ -286,13 +292,19 @@ jobs:
           composer install --prefer-dist --no-interaction --no-progress
           python3 - <<'PY'
           from pathlib import Path
-          import os, re
+          import os
           source = Path("phpunit.xml").read_text()
-          source, n1 = re.subn(r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)', r'\1mysql\2', source, count=1)
-          source, n2 = re.subn(r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)', lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2), source, count=1)
-          if (n1, n2) != (1, 1):
-              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
+          replacements = {
+              'name="DB_CONNECTION"          value="sqlite" force="true"': 'name="DB_CONNECTION"          value="mysql" force="true"',
+              'name="DB_DATABASE"            value=":memory:" force="true"': f'name="DB_DATABASE"            value="{os.environ["DB_DATABASE"]}" force="true"',
+          }
+          for old, new in replacements.items():
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one forced PHPUnit setting {old!r}; got {count}")
+              source = source.replace(old, new, 1)
           Path(".phpunit.mysql.r1.xml").write_text(source)
+          print("Verified and replaced exactly one forced DB_CONNECTION and DB_DATABASE entry.")
           PY
       - name: Fresh schema then run tenant-access HTTP acceptance
         env:
@@ -418,13 +430,19 @@ jobs:
           composer install --prefer-dist --no-interaction --no-progress
           python3 - <<'PY'
           from pathlib import Path
-          import os, re
+          import os
           source = Path("phpunit.xml").read_text()
-          source, n1 = re.subn(r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)', r'\1mysql\2', source, count=1)
-          source, n2 = re.subn(r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)', lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2), source, count=1)
-          if (n1, n2) != (1, 1):
-              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
+          replacements = {
+              'name="DB_CONNECTION"          value="sqlite" force="true"': 'name="DB_CONNECTION"          value="mysql" force="true"',
+              'name="DB_DATABASE"            value=":memory:" force="true"': f'name="DB_DATABASE"            value="{os.environ["DB_DATABASE"]}" force="true"',
+          }
+          for old, new in replacements.items():
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one forced PHPUnit setting {old!r}; got {count}")
+              source = source.replace(old, new, 1)
           Path(".phpunit.mysql.r1.xml").write_text(source)
+          print("Verified and replaced exactly one forced DB_CONNECTION and DB_DATABASE entry.")
           PY
       - name: Fresh MySQL schema then run Admin audit/security tests
         env:
