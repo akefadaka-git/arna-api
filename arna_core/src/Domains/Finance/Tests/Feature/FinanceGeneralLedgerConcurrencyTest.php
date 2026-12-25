@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Database\QueryException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Finance\Models\AccountingPeriod;
 use MaaleArna\Arna\Core\Domains\Finance\Models\JournalEntry;
@@ -256,6 +257,15 @@ final class FinanceGeneralLedgerConcurrencyTest extends TestCase
 
         $this->assertSame(1, count(array_filter($results, static fn (array $r): bool => $r['outcome'] === 'success')));
         $this->assertSame(1, count(array_filter($results, static fn (array $r): bool => $r['outcome'] === 'exception')));
+        foreach ($results as $result) {
+            if ($result['outcome'] === 'exception') {
+                $this->assertNotSame(
+                    QueryException::class,
+                    $result['exception'],
+                    'A competing opening-balance import must resolve through the locked mapping/provenance contract, not an InnoDB deadlock.',
+                );
+            }
+        }
         $this->assertSame(1, JournalEntry::query()
             ->where('tenant_id', $tenant->id)
             ->where('legal_entity_id', $entity->id)
