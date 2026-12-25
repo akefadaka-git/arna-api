@@ -113,7 +113,12 @@ final class PersonIdentityMySqlConcurrencyTest extends TestCase
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->getKey(), ['assigned_at' => now()]);
-        $actor->roles()->attach($role->getKey(), ['assigned_at' => now()]);
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $tenant->getKey(), 'user_id' => $actor->getKey(), 'role_id' => $role->getKey(),
+            'status' => 'active', 'assigned_at' => now(), 'assigned_by' => $actor->getKey(),
+            'reason' => 'Person identity MySQL concurrency fixture: tenant role grant.',
+            'valid_from' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         $person = Person::query()->create(['first_name_en' => 'Employee Link Concurrency']);
         DB::table('person_tenant_accesses')->insert([
@@ -208,7 +213,7 @@ final class PersonIdentityMySqlConcurrencyTest extends TestCase
             DB::table('employees')->whereIn('id', $employeeIds)->delete();
             DB::table('person_tenant_accesses')->where('person_id', $person->getKey())->delete();
             Person::withTrashed()->whereKey($person->getKey())->forceDelete();
-            DB::table('user_has_roles')->where('user_id', $actor->getKey())->delete();
+            DB::table('tenant_user_role_assignments')->where('tenant_id', $tenant->getKey())->where('user_id', $actor->getKey())->delete();
             DB::table('role_has_permissions')->where('role_id', $role->getKey())->delete();
             DB::table('tenant_memberships')->where('tenant_id', $tenant->getKey())->where('user_id', $actor->getKey())->delete();
             DB::table('roles')->where('id', $role->getKey())->delete();

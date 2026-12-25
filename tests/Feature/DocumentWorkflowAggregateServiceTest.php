@@ -543,7 +543,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
                 'is_active' => true,
                 'is_system' => false,
             ]);
-            $actor->permissions()->attach($permission->id, ['assigned_at' => now()]);
+            $this->grantTenantPermissionFixture($actor, $permission, (int) $tenantId);
         }
 
         $bodyId = (int) DB::table('governance_bodies')->insertGetId([

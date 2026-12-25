@@ -71,11 +71,11 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 'permission_id' => $permission->getKey(),
             ], ['assigned_at' => now()]);
         }
-        DB::table('user_has_roles')->insert([
-            'user_id' => $actor->getKey(),
-            'role_id' => $role->getKey(),
-            'assigned_at' => now(),
-            'assigned_by' => $actor->getKey(),
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $tenant->getKey(), 'user_id' => $actor->getKey(), 'role_id' => $role->getKey(),
+            'status' => 'active', 'assigned_at' => now(), 'assigned_by' => $actor->getKey(),
+            'reason' => 'Organization hierarchy MySQL concurrency fixture: tenant role grant.',
+            'valid_from' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
         $token = $actor->createToken('organization-hierarchy-concurrency')->plainTextToken;
 

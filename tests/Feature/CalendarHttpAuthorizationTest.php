@@ -52,10 +52,7 @@ final class CalendarHttpAuthorizationTest extends TestCase
                 'is_active' => true,
                 'is_system' => false,
             ]);
-            $user->permissions()->attach($permission->id, [
-                'assigned_at' => now(),
-                'assigned_by' => $user->id,
-            ]);
+            $this->grantTenantPermissionFixture($user, $permission, (int) $tenant->id);
         }
     }
 
