@@ -187,7 +187,7 @@ final class GovernanceInvariantsMySqlConcurrencyTest extends TestCase
             ],
         );
         $createdPermission = $permission->wasRecentlyCreated;
-        $actor->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantPermissionFixture($actor, $permission, (int) $tenant->id, 'Governance invariants MySQL concurrency fixture: explicit tenant direct grant.');
 
         $people = [];
         foreach ([1, 2] as $n) {
@@ -232,7 +232,9 @@ final class GovernanceInvariantsMySqlConcurrencyTest extends TestCase
             DB::table('governance_seats')->where('id', $seat->id)->delete();
             DB::table('person_tenant_accesses')->whereIn('person_id', $people)->delete();
             DB::table('people')->whereIn('id', $people)->delete();
-            DB::table('user_has_permissions')->where('user_id', $actor->id)->delete();
+            DB::table('scoped_permission_assignments')->where('tenant_id', $tenant->id)
+                ->where('subject_type', 'user')->where('subject_id', $actor->id)
+                ->where('permission_id', $permission->id)->delete();
             DB::table('tenant_memberships')->where('user_id', $actor->id)->delete();
             DB::table('users')->where('id', $actor->id)->delete();
             DB::table('governance_positions')->where('id', $position->id)->delete();

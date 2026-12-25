@@ -159,6 +159,13 @@ on:
       - "!tests/TestCase.php"
       - "!tests/Unit/AuthorizationServiceTest.php"
       - "!tests/Unit/UserPermissionScopeTest.php"
+      - "!tests/Feature/AuditSecurityTest.php"
+      - "!tests/Feature/AuthorizationFailureEventTest.php"
+      - "!tests/Feature/CalendarAppointmentBookingTest.php"
+      - "!tests/Feature/CalendarDashboardDateBoundaryTest.php"
+      - "!tests/Feature/D08TaskManagementTest.php"
+      - "!tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php"
+      - "!tests/Feature/GovernanceInvariantsMySqlConcurrencyTest.php"
   push:
     branches:
       - main

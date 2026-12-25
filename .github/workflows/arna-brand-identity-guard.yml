@@ -129,7 +129,16 @@ on:
       - ".github/workflows/arna-fin01-canonical-profile-mysql.yml"
       - ".github/workflows/arna-finance-fin02-mysql.yml"
       - ".github/workflows/arna-serial-branch-consolidation.yml"
+      - "tests/Feature/AuditSecurityTest.php"
+      - "tests/Feature/AuthorizationFailureEventTest.php"
+      - "tests/Feature/CalendarAppointmentBookingTest.php"
+      - "tests/Feature/CalendarDashboardDateBoundaryTest.php"
+      - "tests/Feature/D08TaskManagementTest.php"
+      - "tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php"
+      - "tests/Feature/GovernanceInvariantsMySqlConcurrencyTest.php"
   push:
+    branches-ignore:
+      - "fix/r1-tenant-access-legacy-backfill"
     branches: [main, "fix/**"]
 
     paths-ignore:

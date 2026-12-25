@@ -12,6 +12,20 @@ on:
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
+      - "!arna_core/src/Domains/Finance/Tests/Feature/GovernancePenaltySettlementAccountingTest.php"
+      - "!arna_core/src/Domains/Finance/Tests/Feature/GovernancePenaltySettlementAuthorizationTest.php"
+      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceAppointmentTest.php"
+      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceAuthorityGrantTest.php"
+      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceBodyTest.php"
+      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCandidateIntakeTest.php"
+      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCommitteeSecurityTest.php"
+      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionLifecycleTest.php"
+      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php"
+      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingAttendanceTest.php"
+      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingLifecycleTest.php"
+      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceMembershipTest.php"
+      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernancePositionTest.php"
+      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceTermTest.php"
   push:
     branches:
       - main

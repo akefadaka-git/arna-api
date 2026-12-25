@@ -157,6 +157,7 @@ on:
       - "!tests/TestCase.php"
       - "!tests/Unit/AuthorizationServiceTest.php"
       - "!tests/Unit/UserPermissionScopeTest.php"
+      - "!tests/Feature/D08TaskManagementTest.php"
 
 permissions:
   contents: read

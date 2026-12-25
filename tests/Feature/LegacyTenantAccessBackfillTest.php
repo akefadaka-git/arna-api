@@ -32,6 +32,8 @@ final class LegacyTenantAccessBackfillTest extends TestCase
         $inactiveTenantUser = User::factory()->create(['is_active' => true]);
         $inactiveUser = User::factory()->create(['is_active' => false]);
         $expiredLedgerUser = User::factory()->create(['is_active' => true]);
+        $expiredDirectLedgerUser = User::factory()->create(['is_active' => true]);
+        $revokedDirectLedgerUser = User::factory()->create(['is_active' => true]);
         $assigner = User::factory()->create(['is_active' => true]);
 
         $joinedAt = now()->subDays(10);
@@ -45,6 +47,8 @@ final class LegacyTenantAccessBackfillTest extends TestCase
             ['tenant_id' => $inactiveTenant->id, 'user_id' => $inactiveTenantUser->id, 'status' => 'active', 'joined_at' => $joinedAt, 'created_at' => $joinedAt, 'updated_at' => $joinedAt],
             ['tenant_id' => $tenantA->id, 'user_id' => $inactiveUser->id, 'status' => 'active', 'joined_at' => $joinedAt, 'created_at' => $joinedAt, 'updated_at' => $joinedAt],
             ['tenant_id' => $tenantA->id, 'user_id' => $expiredLedgerUser->id, 'status' => 'active', 'joined_at' => $joinedAt, 'created_at' => $joinedAt, 'updated_at' => $joinedAt],
+            ['tenant_id' => $tenantA->id, 'user_id' => $expiredDirectLedgerUser->id, 'status' => 'active', 'joined_at' => $joinedAt, 'created_at' => $joinedAt, 'updated_at' => $joinedAt],
+            ['tenant_id' => $tenantA->id, 'user_id' => $revokedDirectLedgerUser->id, 'status' => 'active', 'joined_at' => $joinedAt, 'created_at' => $joinedAt, 'updated_at' => $joinedAt],
         ]);
 
         $roleA = Role::create([
@@ -103,6 +107,8 @@ final class LegacyTenantAccessBackfillTest extends TestCase
 
         DB::table('user_has_permissions')->insert([
             ['user_id' => $activeUser->id, 'permission_id' => $tenantPermissionA->id, 'assigned_at' => $assignedAt, 'assigned_by' => $assigner->id, 'created_at' => $assignedAt, 'updated_at' => $assignedAt],
+            ['user_id' => $expiredDirectLedgerUser->id, 'permission_id' => $tenantPermissionA->id, 'assigned_at' => $assignedAt, 'assigned_by' => $assigner->id, 'created_at' => $assignedAt, 'updated_at' => $assignedAt],
+            ['user_id' => $revokedDirectLedgerUser->id, 'permission_id' => $tenantPermissionA->id, 'assigned_at' => $assignedAt, 'assigned_by' => $assigner->id, 'created_at' => $assignedAt, 'updated_at' => $assignedAt],
             ['user_id' => $activeUser->id, 'permission_id' => $sharedPermission->id, 'assigned_at' => $assignedAt, 'assigned_by' => $assigner->id, 'created_at' => $assignedAt, 'updated_at' => $assignedAt],
             ['user_id' => $multiTenantUser->id, 'permission_id' => $sharedPermission->id, 'assigned_at' => $assignedAt, 'assigned_by' => $assigner->id, 'created_at' => $assignedAt, 'updated_at' => $assignedAt],
             ['user_id' => $otherTenantUser->id, 'permission_id' => $tenantPermissionA->id, 'assigned_at' => $assignedAt, 'assigned_by' => $assigner->id, 'created_at' => $assignedAt, 'updated_at' => $assignedAt],
@@ -131,6 +137,28 @@ final class LegacyTenantAccessBackfillTest extends TestCase
             'expired_at' => $expiredAt,
             'created_at' => $assignedAt,
             'updated_at' => $assignedAt,
+        ]);
+
+        $directExpiry = now()->subHour();
+        DB::table('scoped_permission_assignments')->insert([
+            [
+                'tenant_id' => $tenantA->id, 'subject_type' => 'user', 'subject_id' => $expiredDirectLedgerUser->id,
+                'permission_id' => $tenantPermissionA->id, 'scope_type' => 'tenant', 'status' => 'expired',
+                'assigned_at' => $assignedAt, 'assigned_by' => $assigner->id,
+                'reason' => 'Existing expired direct grant must remain expired.', 'valid_from' => $assignedAt,
+                'valid_until' => $directExpiry, 'revoked_at' => null, 'revoked_by' => null,
+                'revocation_reason' => null, 'expired_at' => $directExpiry,
+                'created_at' => $assignedAt, 'updated_at' => $assignedAt,
+            ],
+            [
+                'tenant_id' => $tenantA->id, 'subject_type' => 'user', 'subject_id' => $revokedDirectLedgerUser->id,
+                'permission_id' => $tenantPermissionA->id, 'scope_type' => 'tenant', 'status' => 'revoked',
+                'assigned_at' => $assignedAt, 'assigned_by' => $assigner->id,
+                'reason' => 'Existing revoked direct grant must remain revoked.', 'valid_from' => $assignedAt,
+                'valid_until' => null, 'revoked_at' => $directExpiry, 'revoked_by' => $assigner->id,
+                'revocation_reason' => 'Revoked before the backfill.', 'expired_at' => null,
+                'created_at' => $assignedAt, 'updated_at' => $assignedAt,
+            ],
         ]);
 
         $migration = require database_path('migrations/2026_12_25_000001_backfill_legacy_tenant_access_assignments.php');
@@ -171,6 +199,17 @@ final class LegacyTenantAccessBackfillTest extends TestCase
         $this->assertNotNull($directGrant);
         $this->assertSame('active', $directGrant->status);
         $this->assertSame($assigner->id, $directGrant->assigned_by);
+        $this->assertSame($assignedAt->toDateTimeString(), (string) $directGrant->valid_from);
+
+        foreach ([[$expiredDirectLedgerUser, 'expired'], [$revokedDirectLedgerUser, 'revoked']] as [$subject, $status]) {
+            $this->assertDatabaseHas('scoped_permission_assignments', [
+                'tenant_id' => $tenantA->id, 'subject_type' => 'user', 'subject_id' => $subject->id,
+                'permission_id' => $tenantPermissionA->id, 'status' => $status,
+            ]);
+            $this->assertSame(1, DB::table('scoped_permission_assignments')
+                ->where('tenant_id', $tenantA->id)->where('subject_type', 'user')
+                ->where('subject_id', $subject->id)->where('permission_id', $tenantPermissionA->id)->count());
+        }
 
         $this->assertDatabaseHas('scoped_permission_assignments', [
             'tenant_id' => $tenantA->id, 'subject_type' => 'user',
@@ -211,5 +250,14 @@ final class LegacyTenantAccessBackfillTest extends TestCase
         ]);
         $this->assertSame(1, DB::table('tenant_user_role_assignments')
             ->where('tenant_id', $tenantA->id)->where('user_id', $activeUser->id)->where('role_id', $roleA->id)->count());
+        foreach ([[$expiredDirectLedgerUser, 'expired'], [$revokedDirectLedgerUser, 'revoked']] as [$subject, $status]) {
+            $this->assertDatabaseHas('scoped_permission_assignments', [
+                'tenant_id' => $tenantA->id, 'subject_type' => 'user', 'subject_id' => $subject->id,
+                'permission_id' => $tenantPermissionA->id, 'status' => $status,
+            ]);
+            $this->assertSame(1, DB::table('scoped_permission_assignments')
+                ->where('tenant_id', $tenantA->id)->where('subject_type', 'user')
+                ->where('subject_id', $subject->id)->where('permission_id', $tenantPermissionA->id)->count());
+        }
     }
 }
