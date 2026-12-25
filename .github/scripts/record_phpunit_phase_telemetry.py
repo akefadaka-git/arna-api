@@ -12,7 +12,7 @@ from pathlib import Path
 
 EVENT = re.compile(
     r"^(Test Preparation Started|Test Prepared|Test Passed|Test Failed|"
-    r"Test Errored|Test Skipped|Test Finished) \\((.+)\\)$"
+    r"Test Errored|Test Skipped|Test Finished) \((.+)\)$"
 )
 
 
@@ -27,7 +27,7 @@ def main() -> int:
         for raw in sys.stdin:
             sys.stdout.write(raw)
             sys.stdout.flush()
-            line = re.sub(r"\\x1b\\[[0-9;]*m", "", raw.rstrip("\\r\\n")).strip()
+            line = re.sub(r"\x1b\[[0-9;]*m", "", raw.rstrip("\r\n")).strip()
             match = EVENT.match(line)
             if not match:
                 continue
@@ -39,7 +39,7 @@ def main() -> int:
                 "phase": phase,
                 "test_id": test_id,
             }
-            stream.write(json.dumps(record, ensure_ascii=False) + "\\n")
+            stream.write(json.dumps(record, ensure_ascii=False) + "\n")
             stream.flush()
 
     return 0
