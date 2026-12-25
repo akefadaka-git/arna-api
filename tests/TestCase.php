@@ -5,6 +5,7 @@ namespace Tests;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Auth\Services\AdaptiveStepUpContext;
 
 abstract class TestCase extends BaseTestCase
@@ -133,4 +134,4 @@ abstract class TestCase extends BaseTestCase
         ]);
     }
 
-}\n
+}
