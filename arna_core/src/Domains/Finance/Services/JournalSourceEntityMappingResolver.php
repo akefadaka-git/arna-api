@@ -65,10 +65,11 @@ final class JournalSourceEntityMappingResolver implements JournalSourceReference
             $this->rejectReference();
         }
 
-        // Serialize posting validation with mapping revocation/reassignment.
-        // Revocation takes the same row lock, so a post cannot race past a
-        // concurrently committed revocation.
-        $mapping = JournalSourceEntityMapping::query()
+        // Resolve the candidate without a locking read. Locking through the
+        // composite source index plus the entity EXISTS predicate can acquire
+        // secondary-index and primary-row locks in opposing order under
+        // concurrent opening-balance imports.
+        $mappingId = JournalSourceEntityMapping::query()
             ->where('tenant_id', $tenantId)
             ->where('legal_entity_id', $legalEntityId)
             ->where('source_type', $sourceType->value)
@@ -76,15 +77,40 @@ final class JournalSourceEntityMappingResolver implements JournalSourceReference
             ->where('status', JournalSourceEntityMapping::STATUS_APPROVED)
             ->whereNotNull('approved_by')
             ->whereNotNull('approved_at')
-            ->whereHas('entity', static function ($query) use ($tenantId, $legalEntityId): void {
-                $query->where('tenant_id', $tenantId)
-                    ->whereKey($legalEntityId)
-                    ->where('status', 'active');
-            })
+            ->value('id');
+
+        if ($mappingId === null) {
+            $this->rejectReference();
+        }
+
+        // Revoke/reassignment serialization uses one stable primary-key lock.
+        // The locking read is current under InnoDB, so a committed revocation
+        // between lookup and lock is observed before the posting is accepted.
+        $mapping = JournalSourceEntityMapping::query()
+            ->whereKey((int) $mappingId)
+            ->where('tenant_id', $tenantId)
             ->lockForUpdate()
             ->first();
 
-        if (!$mapping) {
+        if (
+            !$mapping
+            || (int) $mapping->legal_entity_id !== $legalEntityId
+            || $mapping->source_type !== $sourceType->value
+            || (string) $mapping->source_id !== $sourceId
+            || $mapping->status !== JournalSourceEntityMapping::STATUS_APPROVED
+            || $mapping->approved_by === null
+            || $mapping->approved_at === null
+        ) {
+            $this->rejectReference();
+        }
+
+        $entityIsActive = DB::table('legal_entities')
+            ->where('tenant_id', $tenantId)
+            ->where('id', $legalEntityId)
+            ->where('status', 'active')
+            ->exists();
+
+        if (!$entityIsActive) {
             $this->rejectReference();
         }
     }
