@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 use MaaleArna\Arna\Core\Domains\Finance\Contracts\FinancialReportContract;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -36,7 +37,7 @@ final class ExecutiveOverviewController
             ], 400);
         }
 
-        // Enforce the frozen audience using current role pivots.
+        // Enforce the frozen audience using the tenant assignment ledger.
         if (!$this->audience->allows($user, (int) $tenantId)) {
             return response()->json([
                 'success' => false,
@@ -53,7 +54,7 @@ final class ExecutiveOverviewController
         $asOf = $validated['as_of'] ?? now()->toDateString();
         $widgets = [];
 
-        // Use current pivots so stale authorization cache cannot retain Finance access.
+        // AuthorizationService resolves tenant-ledger grants live and invalidates legacy cache entries on lifecycle changes.
         if ($this->hasFreshTenantPermission($user, 'finance.report.view', (int) $tenantId)) {
             $entities = LegalEntity::query()
                 ->where('tenant_id', (int) $tenantId)
@@ -130,88 +131,25 @@ final class ExecutiveOverviewController
     }
 
 
-    /** Checks the tenant-scoped workforce grant against current pivots. */
+    /** Checks the tenant-scoped workforce grant through the canonical authorization authority. */
     private function hasFreshPeopleWorkforcePermission(User $user, int $tenantId): bool
     {
-        $direct = $user->permissions()
-            ->where('permissions.slug', 'people.workforce.view')
-            ->where('permissions.scope', 'tenant')
-            ->where('permissions.is_active', true)
-            ->whereNull('permissions.application_id')
-            ->where(function ($scope) use ($tenantId): void {
-                $scope->whereNull('permissions.tenant_id')
-                    ->orWhere('permissions.tenant_id', $tenantId);
-            })
-            ->exists();
-
-        if ($direct) {
-            return true;
-        }
-
-        return $user->roles()
-            ->where('roles.is_active', true)
-            ->whereIn('roles.scope', ['tenant', 'application'])
-            ->where(function ($scope) use ($tenantId): void {
-                $scope->whereNull('roles.tenant_id')
-                    ->orWhere('roles.tenant_id', $tenantId);
-            })
-            ->where(function ($application): void {
-                $application->whereNull('roles.application_id')
-                    ->orWhereHas('application', static fn ($app) => $app
-                        ->where('slug', 'people')
-                        ->where('is_active', true));
-            })
-            ->whereHas('permissions', static function ($query) use ($tenantId): void {
-                $query->where('permissions.slug', 'people.workforce.view')
-                    ->where('permissions.scope', 'tenant')
-                    ->where('permissions.is_active', true)
-                    ->whereNull('permissions.application_id')
-                    ->where(function ($scope) use ($tenantId): void {
-                        $scope->whereNull('permissions.tenant_id')
-                            ->orWhere('permissions.tenant_id', $tenantId);
-                    });
-            })
-            ->exists();
+        return app(AuthorizationService::class)->hasPermission(
+            'people.workforce.view',
+            $user,
+            $tenantId,
+            'people',
+        );
     }
 
-    /** Checks active direct or Finance-role grants for this tenant. */
+    /** Checks Finance permissions through the canonical authorization authority. */
     private function hasFreshTenantPermission(User $user, string $permission, int $tenantId): bool
     {
-        $direct = $user->permissions()
-            ->where('permissions.slug', $permission)
-            ->where('permissions.scope', 'tenant')
-            ->where('permissions.is_active', true)
-            ->where(function ($scope) use ($tenantId): void {
-                $scope->whereNull('permissions.tenant_id')
-                    ->orWhere('permissions.tenant_id', $tenantId);
-            })
-            ->exists();
-
-        if ($direct) {
-            return true;
-        }
-
-        return $user->roles()
-            ->where('roles.is_active', true)
-            ->where(function ($scope) use ($tenantId): void {
-                $scope->whereNull('roles.tenant_id')
-                    ->orWhere('roles.tenant_id', $tenantId);
-            })
-            ->where(function ($application): void {
-                $application->whereNull('roles.application_id')
-                    ->orWhereHas('application', static fn ($app) => $app
-                        ->where('slug', 'finance')
-                        ->where('is_active', true));
-            })
-            ->whereHas('permissions', static function ($query) use ($permission, $tenantId): void {
-                $query->where('permissions.slug', $permission)
-                    ->where('permissions.scope', 'tenant')
-                    ->where('permissions.is_active', true)
-                    ->where(function ($scope) use ($tenantId): void {
-                        $scope->whereNull('permissions.tenant_id')
-                            ->orWhere('permissions.tenant_id', $tenantId);
-                    });
-            })
-            ->exists();
+        return app(AuthorizationService::class)->hasPermission(
+            $permission,
+            $user,
+            $tenantId,
+            'finance',
+        );
     }
 }

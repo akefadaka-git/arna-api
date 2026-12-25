@@ -288,7 +288,7 @@ final class CommunicationAnnouncementsTest extends TestCase
             $role = Role::create([
                 'name_en' => 'Test '.$slug,
                 'slug' => 'test-'.$user->id.'-'.str_replace('.', '-', $slug),
-                'scope' => 'tenant',
+                'scope' => 'application',
                 'tenant_id' => $tenant->id,
                 'application_id' => null,
                 'is_active' => true,

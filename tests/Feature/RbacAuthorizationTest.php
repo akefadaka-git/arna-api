@@ -9,8 +9,10 @@ use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\WithFaker;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
@@ -270,7 +272,11 @@ final class RbacAuthorizationTest extends TestCase
             'tenant_id' => $tenant->id,
         ]);
         $role->permissions()->attach($permission->id);
-        $user->roles()->attach($role->id);
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $tenant->id, 'user_id' => $user->id, 'role_id' => $role->id,
+            'status' => 'active', 'assigned_at' => now(), 'reason' => 'RBAC tenant role fixture',
+            'valid_from' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         $this->actingAs($user, 'sanctum');
 
@@ -480,7 +486,12 @@ final class RbacAuthorizationTest extends TestCase
             'tenant_id' => $tenant->id,
         ]);
         $role->permissions()->attach($permission->id);
-        $user->roles()->attach($role->id);
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $tenant->id, 'user_id' => $user->id, 'role_id' => $role->id,
+            'status' => 'active', 'assigned_at' => now(), 'reason' => 'RBAC tenant role service fixture',
+            'valid_from' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
 
         $this->assertTrue($this->authService->hasPermission('test.role.service', $user, $tenant->id));
         $this->assertTrue($this->authService->hasPermission('test.role.service', $user, $tenant->id));

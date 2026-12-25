@@ -23,6 +23,21 @@ final class ExecutiveOverviewRouteTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function grantTenantRole(Tenant $tenant, User $user, Role $role): void
+    {
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $tenant->id,
+            'user_id' => $user->id,
+            'role_id' => $role->id,
+            'status' => 'active',
+            'assigned_at' => now(),
+            'reason' => 'Executive overview tenant role fixture',
+            'valid_from' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     #[Test]
     public function ceo_can_open_the_overview_but_receives_no_finance_or_hidden_widget_metadata(): void
     {
@@ -36,7 +51,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
         $entryPermission = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
             'scope' => 'tenant',
-            'tenant_id' => null,
+            'tenant_id' => $tenant->id,
             'is_active' => true,
         ]);
         $ceo = Role::create([
@@ -54,7 +69,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'is_active' => true,
         ]);
         $ceo->permissions()->attach([$entryPermission->id, $managePermission->id]);
-        $user->roles()->attach($ceo->id);
+        $this->grantTenantRole($tenant, $user, $ceo);
 
         $response = $this->actingAs($user, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $tenant->id)
@@ -174,20 +189,20 @@ final class ExecutiveOverviewRouteTest extends TestCase
 
         $entryPermission = Permission::factory()->create([
             'slug' => 'dashboard.executive.view', 'scope' => 'tenant',
-            'tenant_id' => null, 'is_active' => true,
+            'tenant_id' => $tenant->id, 'is_active' => true,
         ]);
         // Test fixture only: attach the registered permission explicitly
         // to exercise the independently authorized workforce aggregate.
         $workforcePermission = Permission::factory()->create([
             'slug' => 'people.workforce.view', 'scope' => 'tenant',
-            'tenant_id' => null, 'application_id' => null, 'is_active' => true,
+            'tenant_id' => $tenant->id, 'application_id' => null, 'is_active' => true,
         ]);
         $ceo = Role::create([
             'name_am' => 'fixture', 'name_en' => 'fixture', 'slug' => 'ceo',
             'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => true,
         ]);
         $ceo->permissions()->attach([$entryPermission->id, $workforcePermission->id]);
-        $user->roles()->attach($ceo->id);
+        $this->grantTenantRole($tenant, $user, $ceo);
 
         foreach ([
             [$tenant->id, 'EMP-ACTIVE-1', true, null],
@@ -234,7 +249,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
         $entryPermission = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
             'scope' => 'tenant',
-            'tenant_id' => null,
+            'tenant_id' => $tenant->id,
             'is_active' => true,
         ]);
         $workforcePermission = Permission::factory()->create([
@@ -253,7 +268,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'is_active' => true,
         ]);
         $ceo->permissions()->attach([$entryPermission->id, $workforcePermission->id]);
-        $user->roles()->attach($ceo->id);
+        $this->grantTenantRole($tenant, $user, $ceo);
 
         $request = fn () => $this->actingAs($user, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $tenant->id)
@@ -288,7 +303,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
         $entryPermission = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
             'scope' => 'tenant',
-            'tenant_id' => null,
+            'tenant_id' => $tenant->id,
             'is_active' => true,
         ]);
         $ceo = Role::create([
@@ -300,7 +315,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'is_active' => true,
         ]);
         $ceo->permissions()->attach($entryPermission->id);
-        $user->roles()->attach($ceo->id);
+        $this->grantTenantRole($tenant, $user, $ceo);
 
         $workforcePermission = Permission::factory()->create([
             'slug' => 'people.workforce.view',
@@ -347,13 +362,13 @@ final class ExecutiveOverviewRouteTest extends TestCase
         $entryPermission = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
             'scope' => 'tenant',
-            'tenant_id' => null,
+            'tenant_id' => $tenant->id,
             'is_active' => true,
         ]);
         $workforcePermission = Permission::factory()->create([
             'slug' => 'people.workforce.view',
             'scope' => 'tenant',
-            'tenant_id' => null,
+            'tenant_id' => $tenant->id,
             'application_id' => null,
             'is_active' => true,
         ]);
@@ -368,7 +383,8 @@ final class ExecutiveOverviewRouteTest extends TestCase
         ]);
         $executiveRole->permissions()->attach($entryPermission->id);
         $role->permissions()->attach($workforcePermission->id);
-        $user->roles()->attach([$executiveRole->id, $role->id]);
+        $this->grantTenantRole($tenant, $user, $executiveRole);
+        $user->roles()->attach($role->id);
 
         DB::table('employees')->insert([
             'tenant_id' => $tenant->id,
@@ -428,7 +444,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
         $entryPermission = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
             'scope' => 'tenant',
-            'tenant_id' => null,
+            'tenant_id' => $tenant->id,
             'is_active' => true,
         ]);
         $user->permissions()->attach($entryPermission->id);
