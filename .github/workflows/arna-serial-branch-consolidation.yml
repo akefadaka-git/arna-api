@@ -101,7 +101,8 @@ jobs:
             echo "- Unique commits: $ahead; changed files: $files; commits behind main: $behind" >> "$SUMMARY"
 
             all_prs="$(gh pr list --repo "$REPO" --state all --head "$branch" --limit 1000 --json number,state,mergedAt,headRefName,baseRefName,url)"
-            open_pr="$(jq -r '[.[] | select(.state == "OPEN")] | first | .number // empty' <<< "$all_prs")"
+            all_open_prs="$(gh pr list --repo "$REPO" --state open --limit 1000 --json number,headRefName,baseRefName,url)"
+            open_pr="$(jq -r --arg b "$branch" '[.[] | select(.headRefName == $b or .baseRefName == $b)] | first | .number // empty' <<< "$all_open_prs")"
 
             merged_pr="$(jq -r '[.[] | select(.state == "CLOSED" and .mergedAt != null and .baseRefName == "main")] | first | .number // empty' <<< "$all_prs")"
             if [[ -n "$merged_pr" && -z "$open_pr" ]]; then
