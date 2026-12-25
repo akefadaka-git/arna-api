@@ -79,6 +79,7 @@ final class TenantFeatureRegistryTest extends TestCase
             'is_system' => false,
         ]);
         $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        app(AuthorizationService::class)->clearUserCache($user);
 
         $this->assertTrue(
             app(AuthorizationService::class)->canAccessApplication($application->slug, $user),
