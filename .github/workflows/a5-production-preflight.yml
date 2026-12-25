@@ -137,6 +137,7 @@ on:
       - "!.github/workflows/arna-online-voting-synthetic-mysql.yml"
       - "!.github/workflows/build-vendor-php83.yml"
       - "!.github/workflows/arna-brand-identity-guard.yml"
+      - "!tests/Unit/UserPermissionScopeTest.php"
   push:
     branches:
       - "main"
