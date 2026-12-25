@@ -175,25 +175,41 @@ final class TenantIntegrationOperationsTest extends TestCase
         $tenantA = Tenant::factory()->create(['is_active' => true]);
         $tenantB = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true]);
-        $user->tenants()->attach([$tenantA->id, $tenantB->id]);
+        $user->tenants()->attach($tenantA->id, ['status' => 'active', 'joined_at' => now()]);
+        $user->tenants()->attach($tenantB->id, ['status' => 'active', 'joined_at' => now()]);
         $this->grant($user, 'app.admin.access');
-        foreach (['integration.connection.view', 'integration.connection.manage', 'integration.webhook.view',
-            'integration.webhook.manage', 'integration.delivery.view', 'integration.delivery.retry'] as $slug) {
-            $this->grant($user, $slug);
+        foreach ([$tenantA, $tenantB] as $tenant) {
+            foreach (['integration.connection.view', 'integration.connection.manage', 'integration.webhook.view',
+                'integration.webhook.manage', 'integration.delivery.view', 'integration.delivery.retry'] as $slug) {
+                $this->grant($user, $slug, $tenant);
+            }
         }
         return [$user, $tenantA, $tenantB];
     }
 
-    private function grant(User $user, string $slug): void
+    private function grant(User $user, string $slug, ?Tenant $tenant = null): void
     {
+        $applicationScoped = str_starts_with($slug, 'app.');
+        $tenantId = $applicationScoped ? null : (int) ($tenant?->id ?? 0);
+        if (! $applicationScoped && $tenantId === 0) {
+            throw new \\LogicException('Tenant integration permission fixtures require an explicit tenant.');
+        }
+
         $permission = Permission::query()->firstOrCreate(
-            ['slug' => $slug, 'tenant_id' => null],
-            ['scope' => str_starts_with($slug, 'app.') ? 'application' : 'tenant',
-                'application_id' => null, 'is_active' => true, 'is_system' => false],
+            ['slug' => $slug, 'tenant_id' => $tenantId ?: null],
+            ['scope' => $applicationScoped ? 'application' : 'tenant',
+                'tenant_id' => $tenantId ?: null, 'application_id' => null,
+                'is_active' => true, 'is_system' => false],
         );
-        $user->permissions()->syncWithoutDetaching([
-            $permission->id => ['assigned_at' => now(), 'assigned_by' => $user->id],
-        ]);
+
+        if ($applicationScoped) {
+            $user->permissions()->syncWithoutDetaching([
+                $permission->id => ['assigned_at' => now(), 'assigned_by' => $user->id],
+            ]);
+            return;
+        }
+
+        $this->grantTenantPermissionFixture($user, $permission, $tenantId);
     }
 
     private function activeConnection(User $user, Tenant $tenant): int

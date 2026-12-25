@@ -344,17 +344,19 @@ final class OrganizationDomainTest extends TestCase
         );
         foreach ($permissionSlugs as $slug) {
             $permission = Permission::query()->firstOrCreate(
-                ['slug' => $slug],
+                ['slug' => $slug, 'tenant_id' => $tenant->id],
                 ['name_en' => $slug, 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'category' => 'organization']
             );
             DB::table('role_has_permissions')->updateOrInsert([
                 'role_id' => $role->id, 'permission_id' => $permission->id,
             ], []);
         }
-        DB::table('user_has_roles')->updateOrInsert(
-            ['user_id' => $user->id, 'role_id' => $role->id],
-            ['assigned_at' => now(), 'assigned_by' => $user->id]
-        );
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $tenant->id, 'user_id' => $user->id, 'role_id' => $role->id,
+            'status' => 'active', 'assigned_at' => now(), 'assigned_by' => $user->id,
+            'reason' => 'Organization feature fixture: tenant role grant.', 'valid_from' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         return $user;
     }
@@ -374,7 +376,12 @@ final class OrganizationDomainTest extends TestCase
                 'role_id' => $role->id, 'permission_id' => $permission->id,
             ], []);
         }
-        DB::table('user_has_roles')->updateOrInsert(['user_id' => $user->id, 'role_id' => $role->id], ['assigned_at' => now(), 'assigned_by' => $user->id]);
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $tenant->id, 'user_id' => $user->id, 'role_id' => $role->id,
+            'status' => 'active', 'assigned_at' => now(), 'assigned_by' => $user->id,
+            'reason' => 'Organization manager fixture: tenant role grant.', 'valid_from' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
         return [$tenant, $user];
     }
 }

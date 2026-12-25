@@ -212,7 +212,7 @@ final class RbacAuthorizationTest extends TestCase
             'scope' => 'tenant',
             'tenant_id' => $tenant->id,
         ]);
-        $user->permissions()->attach($permission->id);
+        $this->grantTenantPermissionFixture($user, $permission, (int) $tenant->id);
 
         $this->actingAs($user, 'sanctum');
 
@@ -372,7 +372,8 @@ final class RbacAuthorizationTest extends TestCase
             'scope' => 'tenant',
             'tenant_id' => $tenantA->id,
         ]);
-        $user->permissions()->attach($permission->id);
+        $this->grantTenantPermissionFixture($user, $permission, (int) $tenantA->id);
+        app(TenantContextService::class)->setTenantById((int) $tenantA->id);
 
         // Assert permission is valid for tenantA
         $this->assertTrue(
@@ -463,7 +464,8 @@ final class RbacAuthorizationTest extends TestCase
             'scope' => 'tenant',
             'tenant_id' => $tenant->id,
         ]);
-        $user->permissions()->attach($permission->id);
+        $this->grantTenantPermissionFixture($user, $permission, (int) $tenant->id);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
 
         $this->assertTrue($this->authService->hasPermission('test.service', $user, $tenant->id));
         $this->assertFalse($this->authService->hasPermission('test.missing', $user, $tenant->id));

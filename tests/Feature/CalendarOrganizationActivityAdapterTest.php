@@ -35,10 +35,12 @@ final class CalendarOrganizationActivityAdapterTest extends TestCase
             'role_id' => $role->id,
             'permission_id' => $permission->id,
         ], []);
-        \Illuminate\Support\Facades\DB::table('user_has_roles')->updateOrInsert([
-            'user_id' => $actor->id,
-            'role_id' => $role->id,
-        ], ['assigned_at' => now(), 'assigned_by' => $actor->id]);
+        \Illuminate\Support\Facades\DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $tenant->id, 'user_id' => $actor->id, 'role_id' => $role->id,
+            'status' => 'active', 'assigned_at' => now(), 'assigned_by' => $actor->id,
+            'reason' => 'Calendar organization activity fixture: tenant role grant.',
+            'valid_from' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         $teamId = \Illuminate\Support\Facades\DB::table('organization_units')->insertGetId([
             'tenant_id' => $tenant->id,

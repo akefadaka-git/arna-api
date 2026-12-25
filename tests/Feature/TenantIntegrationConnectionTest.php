@@ -96,7 +96,8 @@ final class TenantIntegrationConnectionTest extends TestCase
         $tenantA = Tenant::factory()->create(['is_active' => true]);
         $tenantB = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true]);
-        $user->tenants()->attach([$tenantA->id, $tenantB->id]);
+        $user->tenants()->attach($tenantA->id, ['status' => 'active', 'joined_at' => now()]);
+        $user->tenants()->attach($tenantB->id, ['status' => 'active', 'joined_at' => now()]);
         $this->grant($user, 'app.admin.access', 'application', null);
         foreach ([$tenantA, $tenantB] as $tenant) {
             $this->grant($user, 'integration.connection.view', 'tenant', $tenant->id);
@@ -108,9 +109,17 @@ final class TenantIntegrationConnectionTest extends TestCase
     private function grant(User $user, string $slug, string $scope, ?int $tenantId): void
     {
         $permission = Permission::query()->firstOrCreate(
-            ['slug' => $slug, 'tenant_id' => null],
-            ['scope' => $scope, 'application_id' => null, 'is_active' => true, 'is_system' => false],
+            ['slug' => $slug, 'tenant_id' => $tenantId],
+            ['scope' => $scope, 'tenant_id' => $tenantId, 'application_id' => null,
+                'is_active' => true, 'is_system' => false],
         );
+        if ($scope === 'tenant') {
+            if ($tenantId === null) {
+                throw new \\LogicException('Tenant integration permissions require an explicit tenant.');
+            }
+            $this->grantTenantPermissionFixture($user, $permission, $tenantId);
+            return;
+        }
         $user->permissions()->syncWithoutDetaching([
             $permission->id => ['assigned_at' => now(), 'assigned_by' => $user->id],
         ]);

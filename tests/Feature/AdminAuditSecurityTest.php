@@ -144,17 +144,22 @@ final class AdminAuditSecurityTest extends TestCase
 
     private function grant(string $slug, string $scope = 'tenant'): Permission
     {
+        $tenantId = $scope === 'tenant' ? (int) $this->tenant->id : null;
         $permission = Permission::factory()->create([
             'slug' => $slug,
             'scope' => $scope,
-            'tenant_id' => null,
+            'tenant_id' => $tenantId,
             'is_active' => true,
             'is_system' => $slug === 'app.admin.access',
         ]);
-        $this->actor->permissions()->attach($permission->id, [
-            'assigned_at' => now(),
-            'assigned_by' => $this->actor->id,
-        ]);
+        if ($scope === 'tenant') {
+            $this->grantTenantPermissionFixture($this->actor, $permission, $tenantId);
+        } else {
+            $this->actor->permissions()->attach($permission->id, [
+                'assigned_at' => now(),
+                'assigned_by' => $this->actor->id,
+            ]);
+        }
 
         return $permission;
     }
