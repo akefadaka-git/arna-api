@@ -114,7 +114,7 @@ final class UserPermissionScopeTest extends TestCase
     }
 
     #[Test]
-    public function expired_and_revoked_scoped_direct_assignments_are_denied(): void
+    public function time_expired_and_revoked_scoped_direct_assignments_are_denied(): void
     {
         $expiredPermission = Permission::factory()->create([
             'slug' => 'records.expired-ledger.'.bin2hex(random_bytes(3)),
@@ -138,7 +138,7 @@ final class UserPermissionScopeTest extends TestCase
                 'subject_id' => $this->user->id,
                 'permission_id' => $expiredPermission->id,
                 'scope_type' => 'tenant',
-                'status' => 'expired',
+                'status' => 'active',
                 'assigned_at' => $assignedAt,
                 'assigned_by' => null,
                 'reason' => 'Expired assignment regression fixture.',
@@ -147,7 +147,7 @@ final class UserPermissionScopeTest extends TestCase
                 'revoked_at' => null,
                 'revoked_by' => null,
                 'revocation_reason' => null,
-                'expired_at' => $expiredAt,
+                'expired_at' => null,
                 'created_at' => $assignedAt,
                 'updated_at' => $assignedAt,
             ],
@@ -173,6 +173,83 @@ final class UserPermissionScopeTest extends TestCase
         ]);
 
         $this->assertFalse($this->authorization->hasPermission($expiredPermission->slug, $this->user, $this->tenant->id));
+        $this->assertFalse($this->authorization->hasPermission($revokedPermission->slug, $this->user, $this->tenant->id));
+    }
+
+    #[Test]
+    public function time_expired_and_revoked_tenant_role_assignments_do_not_grant_roles_or_permissions(): void
+    {
+        $expiredRole = Role::create([
+            'slug' => 'expired-tenant-role-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Expired Tenant Role',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $revokedRole = Role::create([
+            'slug' => 'revoked-tenant-role-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Revoked Tenant Role',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $expiredPermission = Permission::factory()->create([
+            'slug' => 'records.expired-role-permission.'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $revokedPermission = Permission::factory()->create([
+            'slug' => 'records.revoked-role-permission.'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $expiredRole->permissions()->attach($expiredPermission->id);
+        $revokedRole->permissions()->attach($revokedPermission->id);
+
+        $assignedAt = now()->subDay();
+        $expiredAt = now()->subMinute();
+        DB::table('tenant_user_role_assignments')->insert([
+            [
+                'tenant_id' => $this->tenant->id,
+                'user_id' => $this->user->id,
+                'role_id' => $expiredRole->id,
+                'status' => 'active',
+                'assigned_at' => $assignedAt,
+                'assigned_by' => null,
+                'reason' => 'Time-expired tenant role regression fixture.',
+                'valid_from' => $assignedAt,
+                'valid_until' => $expiredAt,
+                'revoked_at' => null,
+                'revoked_by' => null,
+                'revocation_reason' => null,
+                'expired_at' => null,
+                'created_at' => $assignedAt,
+                'updated_at' => $assignedAt,
+            ],
+            [
+                'tenant_id' => $this->tenant->id,
+                'user_id' => $this->user->id,
+                'role_id' => $revokedRole->id,
+                'status' => 'revoked',
+                'assigned_at' => $assignedAt,
+                'assigned_by' => null,
+                'reason' => 'Revoked tenant role regression fixture.',
+                'valid_from' => $assignedAt,
+                'valid_until' => null,
+                'revoked_at' => $expiredAt,
+                'revoked_by' => null,
+                'revocation_reason' => 'Explicitly revoked in fixture.',
+                'expired_at' => null,
+                'created_at' => $assignedAt,
+                'updated_at' => $assignedAt,
+            ],
+        ]);
+
+        $this->assertFalse($this->authorization->hasRole($expiredRole->slug, $this->user, $this->tenant->id));
+        $this->assertFalse($this->authorization->hasPermission($expiredPermission->slug, $this->user, $this->tenant->id));
+        $this->assertFalse($this->authorization->hasRole($revokedRole->slug, $this->user, $this->tenant->id));
         $this->assertFalse($this->authorization->hasPermission($revokedPermission->slug, $this->user, $this->tenant->id));
     }
 
