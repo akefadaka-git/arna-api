@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Listeners;
 
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Events\RolePermissionsChanged;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
@@ -178,10 +179,32 @@ final class InvalidateAuthorizationCacheListener
     public function handle(RolePermissionsChanged $event): void
     {
         try {
+            $userIds = DB::table('user_has_roles')
+                ->select('user_id')
+                ->where('role_id', $event->roleId)
+                ->union(
+                    DB::table('tenant_user_role_assignments')
+                        ->select('user_id')
+                        ->where('role_id', $event->roleId)
+                )
+                ->union(
+                    DB::table('tenant_group_role_assignments as a')
+                        ->join('tenant_group_memberships as gm', function ($join): void {
+                            $join->on('gm.tenant_id', '=', 'a.tenant_id')->on('gm.group_id', '=', 'a.group_id');
+                        })
+                        ->select('gm.user_id')
+                        ->where('a.role_id', $event->roleId)
+                )
+                ->union(
+                    DB::table('tenant_policy_assignments as a')
+                        ->join('tenant_memberships as tm', 'tm.tenant_id', '=', 'a.tenant_id')
+                        ->select('tm.user_id')
+                        ->where('a.assignment_type', 'role')
+                        ->where('a.role_id', $event->roleId)
+                );
+
             User::query()
-                ->whereHas('roles', function ($query) use ($event): void {
-                    $query->where('roles.id', $event->roleId);
-                })
+                ->whereIn('id', $userIds)
                 ->chunkById(self::CHUNK_SIZE, function ($users): void {
                     foreach ($users as $user) {
                         $this->authorizationService->clearUserCache($user);
