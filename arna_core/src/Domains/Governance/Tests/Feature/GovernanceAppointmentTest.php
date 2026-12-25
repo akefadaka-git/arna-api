@@ -986,15 +986,13 @@ final class GovernanceAppointmentTest extends TestCase
             'description_en' => $name,
             'category'       => 'governance',
             'scope'          => 'tenant',
-            'tenant_id'      => null,
+            'tenant_id'          => $this->tenant->id,
             'application_id' => null,
             'is_active'      => true,
             'is_system'      => true,
         ]);
 
-        $this->user->permissions()->attach($permission->id, [
-            'assigned_at' => now(),
-        ]);
+        $this->grantTenantPermissionFixture($this->user, $permission, (int) $this->tenant->id);
 
         return $permission;
     }

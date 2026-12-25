@@ -92,12 +92,29 @@ abstract class TestCase extends BaseTestCase
      * This helper refuses cross-tenant or inactive-membership fixtures instead of
      * silently creating a grant the production resolver must reject.
      */
-    protected function grantTenantPermissionFixture(
+    /**
+     * Assign a collection of tenant-scoped permissions using the same guarded fixture path.
+     *
+     * @param array<int, Permission|int> $permissions
+     */
+    protected function grantTenantPermissionsFixture(
         User $user,
-        Permission $permission,
+        array $permissions,
         int $tenantId,
         string $reason = 'Feature-test fixture: explicit tenant-scoped permission grant.',
     ): void {
+        foreach ($permissions as $permission) {
+            $this->grantTenantPermissionFixture($user, $permission, $tenantId, $reason);
+        }
+    }
+
+    protected function grantTenantPermissionFixture(
+        User $user,
+        Permission|int $permission,
+        int $tenantId,
+        string $reason = 'Feature-test fixture: explicit tenant-scoped permission grant.',
+    ): void {
+        $permission = $permission instanceof Permission ? $permission : Permission::query()->findOrFail($permission);
         if ((int) $permission->tenant_id !== $tenantId) {
             throw new \\LogicException('Tenant permission fixtures must use a permission owned by the same tenant.');
         }

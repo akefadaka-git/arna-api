@@ -60,7 +60,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $this->admin = $this->createUser('meeting-admin');
         $this->admin->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $this->admin->permissions()->attach([$view->id, $meetingView->id, $meetingCreate->id, $this->bodyManagePermission->id, $this->proxySubmitPermission->id, $this->proxyReviewPermission->id, $this->proxyApprovePermission->id, $this->proxyRejectPermission->id, $this->proxyCreateOwnPermission->id, $this->proxyViewOwnPermission->id]);
+        $this->grantTenantPermissionsFixture($this->admin, [$view->id, $meetingView->id, $meetingCreate->id, $this->bodyManagePermission->id, $this->proxySubmitPermission->id, $this->proxyReviewPermission->id, $this->proxyApprovePermission->id, $this->proxyRejectPermission->id, $this->proxyCreateOwnPermission->id, $this->proxyViewOwnPermission->id], (int) $this->tenant->id);
         $this->admin->load('permissions');
 
         $this->plainUser = $this->createUser('meeting-plain');
@@ -313,7 +313,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $reviewer = $this->createUser('proxy-reviewer');
         $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $reviewer->permissions()->attach([$this->proxyReviewPermission->id, $this->proxyApprovePermission->id]);
+        $this->grantTenantPermissionsFixture($reviewer, [$this->proxyReviewPermission->id, $this->proxyApprovePermission->id], (int) $this->tenant->id);
         $reviewer->load('permissions');
         Sanctum::actingAs($reviewer, ['*']);
 
@@ -364,7 +364,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $reviewer = $this->createUser('proxy-review-only');
         $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $reviewer->permissions()->attach($this->proxyReviewPermission->id);
+        $this->grantTenantPermissionFixture($reviewer, $this->proxyReviewPermission, (int) $this->tenant->id);
         $reviewer->load('permissions');
         Sanctum::actingAs($reviewer, ['*']);
 
@@ -389,7 +389,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $rejector = $this->createUser('proxy-reject-only');
         $rejector->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $rejector->permissions()->attach([$this->proxyReviewPermission->id, $this->proxyRejectPermission->id]);
+        $this->grantTenantPermissionsFixture($rejector, [$this->proxyReviewPermission->id, $this->proxyRejectPermission->id], (int) $this->tenant->id);
         $rejector->load('permissions');
         Sanctum::actingAs($rejector, ['*']);
 
@@ -405,7 +405,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $meetingId = $this->createMeeting('BOARD-PROXY-SUBMIT-BOUNDARY');
         $bodyManager = $this->createUser('body-manager-without-proxy-submit');
         $bodyManager->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $bodyManager->permissions()->attach($this->bodyManagePermission->id);
+        $this->grantTenantPermissionFixture($bodyManager, $this->bodyManagePermission, (int) $this->tenant->id);
         $bodyManager->load('permissions');
         Sanctum::actingAs($bodyManager, ['*']);
 
@@ -431,7 +431,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $bodyManager = $this->createUser('body-manager-without-proxy-approval');
         $bodyManager->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $bodyManager->permissions()->attach($this->bodyManagePermission->id);
+        $this->grantTenantPermissionFixture($bodyManager, $this->bodyManagePermission, (int) $this->tenant->id);
         $bodyManager->load('permissions');
         Sanctum::actingAs($bodyManager, ['*']);
 
@@ -665,7 +665,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $reviewer = $this->createUser('meeting-reviewer');
         $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $reviewer->permissions()->attach($this->admin->permissions->pluck('id')->all());
+        $this->grantTenantPermissionsFixture($reviewer, $this->admin->permissions->pluck('id')->all(), (int) $this->tenant->id);
         $reviewer->load('permissions');
         Sanctum::actingAs($reviewer, ['*']);
         $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
@@ -718,7 +718,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $reviewer = $this->createUser('penalty-dispute-reviewer');
         $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $reviewer->permissions()->attach($this->admin->permissions->pluck('id')->all());
+        $this->grantTenantPermissionsFixture($reviewer, $this->admin->permissions->pluck('id')->all(), (int) $this->tenant->id);
         $reviewer->load('permissions');
         Sanctum::actingAs($reviewer, ['*']);
         $this->withHeaders(['X-Tenant-ID' => (string) $this->tenant->id])
@@ -817,7 +817,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         DB::table('shareholders')->where('id', $this->shareholderId)
             ->update(['user_id' => $this->admin->id]);
         $updateOwnPermission = $this->createPermission('governance.proxy.update_own');
-        $this->admin->permissions()->attach($updateOwnPermission->id);
+        $this->grantTenantPermissionFixture($this->admin, $updateOwnPermission, (int) $this->tenant->id);
         $this->admin->load('permissions');
         Sanctum::actingAs($this->admin, ['*']);
         $appointmentMeetingId = $this->createGeneralAssemblyMeeting('GA-PROXY-LIFECYCLE');
@@ -894,7 +894,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $identityVerifier = $this->createUser('proxy-identity-verifier');
         $identityVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
         $identityPermission = $this->createPermission('governance.proxy.verify_identity');
-        $identityVerifier->permissions()->attach($identityPermission->id);
+        $this->grantTenantPermissionFixture($identityVerifier, $identityPermission, (int) $this->tenant->id);
         $identityVerifier->load('permissions');
         Sanctum::actingAs($identityVerifier, ['*']);
         $this->withHeaders($headers)
@@ -905,7 +905,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $documentVerifier = $this->createUser('proxy-document-verifier');
         $documentVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
         $documentPermission = $this->createPermission('governance.proxy.verify_document');
-        $documentVerifier->permissions()->attach($documentPermission->id);
+        $this->grantTenantPermissionFixture($documentVerifier, $documentPermission, (int) $this->tenant->id);
         $documentVerifier->load('permissions');
         Sanctum::actingAs($documentVerifier, ['*']);
         foreach ([$instrument, $identity] as $documentResponse) {
@@ -924,7 +924,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $reviewer = $this->createUser('proxy-lifecycle-reviewer');
         $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $reviewer->permissions()->attach($this->proxyReviewPermission->id);
+        $this->grantTenantPermissionFixture($reviewer, $this->proxyReviewPermission, (int) $this->tenant->id);
         $reviewer->load('permissions');
         Sanctum::actingAs($reviewer, ['*']);
         $this->withHeaders($headers)
@@ -934,7 +934,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $approver = $this->createUser('proxy-lifecycle-approver');
         $approver->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $approver->permissions()->attach($this->proxyApprovePermission->id);
+        $this->grantTenantPermissionFixture($approver, $this->proxyApprovePermission, (int) $this->tenant->id);
         $approver->load('permissions');
         Sanctum::actingAs($approver, ['*']);
         $this->withHeaders($headers)
@@ -957,7 +957,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             ->update(['user_id' => $this->admin->id]);
         $updatePermission = $this->createPermission('governance.proxy.update_own');
         $viewPermission = $this->createPermission('governance.proxy.view');
-        $this->admin->permissions()->attach([$updatePermission->id, $viewPermission->id]);
+        $this->grantTenantPermissionsFixture($this->admin, [$updatePermission->id, $viewPermission->id], (int) $this->tenant->id);
         $this->admin->load('permissions');
         Sanctum::actingAs($this->admin, ['*']);
         $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
@@ -976,7 +976,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $otherApplicant = $this->createUser('proxy-non-owner');
         $otherApplicant->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $otherApplicant->permissions()->attach($updatePermission->id);
+        $this->grantTenantPermissionFixture($otherApplicant, $updatePermission, (int) $this->tenant->id);
         $otherApplicant->load('permissions');
         Sanctum::actingAs($otherApplicant, ['*']);
         $this->withHeaders($headers)->patchJson(route('api.governance.proxy-authorizations.update', [
@@ -1046,7 +1046,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $suspender = $this->createUser('proxy-suspender');
         $suspender->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
         $suspendPermission = $this->createPermission('governance.proxy.suspend');
-        $suspender->permissions()->attach($suspendPermission->id);
+        $this->grantTenantPermissionFixture($suspender, $suspendPermission, (int) $this->tenant->id);
         $suspender->load('permissions');
         Sanctum::actingAs($suspender, ['*']);
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.suspend', [
@@ -1060,7 +1060,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $revoker = $this->createUser('proxy-revoker');
         $revoker->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
         $revokePermission = $this->createPermission('governance.proxy.revoke');
-        $revoker->permissions()->attach($revokePermission->id);
+        $this->grantTenantPermissionFixture($revoker, $revokePermission, (int) $this->tenant->id);
         $revoker->load('permissions');
         Sanctum::actingAs($revoker, ['*']);
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.revoke', [
@@ -1102,7 +1102,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $suspendPermission = $this->createPermission('governance.proxy.suspend');
         $revokePermission = $this->createPermission('governance.proxy.revoke');
-        $this->admin->permissions()->attach([$suspendPermission->id, $revokePermission->id]);
+        $this->grantTenantPermissionsFixture($this->admin, [$suspendPermission->id, $revokePermission->id], (int) $this->tenant->id);
         $this->admin->load('permissions');
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.suspend', [
             'authorization' => $authorizationId,
@@ -1191,11 +1191,11 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $updateOwnPermission = $this->createPermission('governance.proxy.update_own');
         $identityPermission = $this->createPermission('governance.proxy.verify_identity');
         $documentPermission = $this->createPermission('governance.proxy.verify_document');
-        $this->admin->permissions()->attach([
+        $this->grantTenantPermissionsFixture($this->admin, [
             $updateOwnPermission->id,
             $identityPermission->id,
             $documentPermission->id,
-        ]);
+        ], (int) $this->tenant->id);
         $this->admin->load('permissions');
         Sanctum::actingAs($this->admin, ['*']);
         $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
@@ -1253,7 +1253,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $identityVerifier = $this->createUser('proxy-independence-identity');
         $identityVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $identityVerifier->permissions()->attach([$identityPermission->id, $documentPermission->id, $this->proxyReviewPermission->id]);
+        $this->grantTenantPermissionsFixture($identityVerifier, [$identityPermission->id, $documentPermission->id, $this->proxyReviewPermission->id], (int) $this->tenant->id);
         $identityVerifier->load('permissions');
         Sanctum::actingAs($identityVerifier, ['*']);
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.verify-identity', [
@@ -1269,7 +1269,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $documentVerifier = $this->createUser('proxy-independence-document');
         $documentVerifier->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $documentVerifier->permissions()->attach($documentPermission->id);
+        $this->grantTenantPermissionFixture($documentVerifier, $documentPermission, (int) $this->tenant->id);
         $documentVerifier->load('permissions');
         Sanctum::actingAs($documentVerifier, ['*']);
         $this->withHeaders($headers)->postJson(route('api.governance.proxy-authorizations.verify-documents', [
@@ -1294,7 +1294,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $viewPermission = $this->createPermission('governance.proxy.view');
         $updatePermission = $this->createPermission('governance.proxy.update_own');
         $uploadPermission = $this->createPermission('file.upload');
-        $this->admin->permissions()->attach([$updatePermission->id, $uploadPermission->id]);
+        $this->grantTenantPermissionsFixture($this->admin, [$updatePermission->id, $uploadPermission->id], (int) $this->tenant->id);
         $this->admin->load('permissions');
         Sanctum::actingAs($this->admin, ['*']);
         Storage::fake('local');
@@ -1354,7 +1354,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'event_type' => 'document.downloaded',
         ]);
 
-        $this->plainUser->permissions()->attach($this->proxyViewOwnPermission->id);
+        $this->grantTenantPermissionFixture($this->plainUser, $this->proxyViewOwnPermission, (int) $this->tenant->id);
         $this->plainUser->load('permissions');
         Sanctum::actingAs($this->plainUser, ['*']);
         $this->withHeaders($headers)->get(route('api.governance.proxy-authorizations.show', ['authorization' => $authorizationId]))->assertForbidden();
@@ -1365,7 +1365,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
 
         $reviewer = $this->createUser('proxy-evidence-reviewer');
         $reviewer->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $reviewer->permissions()->attach($viewPermission->id);
+        $this->grantTenantPermissionFixture($reviewer, $viewPermission, (int) $this->tenant->id);
         $reviewer->load('permissions');
         Sanctum::actingAs($reviewer, ['*']);
         $indexResponse = $this->withHeaders($headers)->getJson(route('api.governance.proxy-authorizations.index'))->assertOk();
@@ -1583,7 +1583,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'description_en' => $slug,
             'category' => 'governance',
             'scope' => 'tenant',
-            'tenant_id' => null,
+            'tenant_id'          => $this->tenant->id,
             'application_id' => null,
             'is_active' => true,
             'is_system' => true,
@@ -1594,7 +1594,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
     {
         DB::table('shareholders')->where('id', $this->shareholderId)->update(['user_id' => $this->admin->id]);
         $updatePermission = $this->createPermission('governance.proxy.update_own');
-        $this->admin->permissions()->attach($updatePermission->id);
+        $this->grantTenantPermissionFixture($this->admin, $updatePermission, (int) $this->tenant->id);
         $this->admin->load('permissions');
         Sanctum::actingAs($this->admin, ['*']);
         $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
@@ -1704,7 +1704,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $rejectPermission = $this->proxyRejectPermission;
         $rejector = $this->createUser('canonical-proxy-rejector');
         $rejector->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $rejector->permissions()->attach($rejectPermission->id);
+        $this->grantTenantPermissionFixture($rejector, $rejectPermission, (int) $this->tenant->id);
         $rejector->load('permissions');
         Sanctum::actingAs($rejector, ['*']);
 
@@ -1727,7 +1727,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
         $approvePermission = $this->proxyApprovePermission;
         $approverOnly = $this->createUser('canonical-proxy-approver-only');
         $approverOnly->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
-        $approverOnly->permissions()->attach($approvePermission->id);
+        $this->grantTenantPermissionFixture($approverOnly, $approvePermission, (int) $this->tenant->id);
         $approverOnly->load('permissions');
         Sanctum::actingAs($approverOnly, ['*']);
 

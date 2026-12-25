@@ -53,12 +53,12 @@ final class GovernanceMeetingLifecycleTest extends TestCase
             'description_en' => 'Manage meetings',
             'category' => 'governance',
             'scope' => 'tenant',
-            'tenant_id' => null,
+            'tenant_id'          => $this->tenant->id,
             'application_id' => null,
             'is_active' => true,
             'is_system' => true,
         ]);
-        $this->actor->permissions()->attach($permission->id);
+        $this->grantTenantPermissionFixture($this->actor, $permission, (int) $this->tenant->id);
         $this->actor->load('permissions');
 
         $this->unprivileged = User::create([

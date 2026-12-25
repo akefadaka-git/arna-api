@@ -164,10 +164,10 @@ final class GovernanceTermTest extends TestCase
         ]);
 
         $this->admin->tenants()->attach($this->tenantA->id, ['joined_at' => now()]);
-        $this->admin->permissions()->attach([
+        $this->grantTenantPermissionsFixture($this->admin, [
             $viewPermission->id,
             $managePermission->id,
-        ]);
+        ], (int) $this->tenantA->id);
         $this->admin->load('permissions');
 
         // ---------------------------------------------------------------------
@@ -879,7 +879,7 @@ final class GovernanceTermTest extends TestCase
             'description_en' => $label,
             'category'       => 'governance',
             'scope'          => 'tenant',
-            'tenant_id'      => null,
+            'tenant_id'          => $this->tenantA->id,
             'application_id' => null,
             'is_active'      => true,
             'is_system'      => true,
