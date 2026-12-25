@@ -6,6 +6,8 @@ namespace MaaleArna\Arna\Core\Authorization\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -23,6 +25,25 @@ final class Role extends Model
 {
     use SoftDeletes;
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        $invalidate = static function (Role $record): void {
+            DB::afterCommit(static function () use ($record): void {
+                app(AuthorizationService::class)->clearRoleCache($record);
+            });
+        };
+
+        static::updated(static function (Role $record) use ($invalidate): void {
+            if ($record->wasChanged(['is_active', 'deleted_at', 'scope', 'tenant_id', 'application_id'])) {
+                $invalidate($record);
+            }
+        });
+
+        static::deleted(static function (Role $record) use ($invalidate): void {
+            $invalidate($record);
+        });
+    }
 
     /**
      * The table associated with the model.

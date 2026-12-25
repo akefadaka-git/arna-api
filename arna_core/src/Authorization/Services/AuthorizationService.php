@@ -6,12 +6,15 @@ namespace MaaleArna\Arna\Core\Authorization\Services;
 
 use Illuminate\Contracts\Cache\Repository as CacheContract;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantEffectiveAccessResolver;
 
 /**
  * =============================================================================
@@ -172,7 +175,7 @@ final class AuthorizationService
         // Every dimension of the check appears in the key, so different
         // contexts (same user, different tenant) never collide.
         $cacheKey = sprintf(
-            'auth:permission:%d:%s:%s:%s',
+            'auth:permission:v2:%d:%s:%s:%s',
             $user->id,
             $permissionSlug,
             $tenantId ?: 'null',
@@ -189,12 +192,29 @@ final class AuthorizationService
         //      checks on the same key perform zero writes.
         $this->addUserCacheKey($user, $cacheKey);
 
-        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
+        $legacyAllowed = $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
             $user,
             $permissionSlug,
             $tenantId,
             $applicationId
         ) {
+            // Tenant-scoped role grants must come from the tenant assignment
+            // ledger, never from the legacy/global user_has_roles pivot.
+            // Legacy direct user permission grants remain supported above.
+            $isTenantScopedPermission = Permission::query()
+                ->where('slug', $permissionSlug)
+                ->where('scope', 'tenant')
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->exists();
+            $isTenantSpecificPermission = $tenantId !== null && Permission::query()
+                ->where('slug', $permissionSlug)
+                ->where('scope', 'tenant')
+                ->where('tenant_id', $tenantId)
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->exists();
+
             // ------------------------------------------------------------
             // Path A — direct permissions.
             // A user may hold a permission without it being attached to
@@ -204,14 +224,19 @@ final class AuthorizationService
                 ->where('slug', $permissionSlug)
                 ->where('is_active', true)
                 ->when(
-                    $tenantId !== null,
+                    $isTenantScopedPermission,
+                    fn ($query) => $query->where('scope', 'tenant')->where('tenant_id', $tenantId),
                     function ($query) use ($tenantId) {
-                        $query->where(function ($q) use ($tenantId) {
-                            $q->where('tenant_id', $tenantId)
-                                ->orWhereNull('tenant_id');
-                        });
-                    },
-                    fn ($query) => $query->whereNull('tenant_id')
+                        $query->when(
+                            $tenantId !== null,
+                            function ($nested) use ($tenantId) {
+                                $nested->where(function ($q) use ($tenantId) {
+                                    $q->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
+                                });
+                            },
+                            fn ($nested) => $nested->whereNull('tenant_id')
+                        );
+                    }
                 )
                 ->when($applicationId !== null, function ($query) use ($applicationId) {
                     $query->where(function ($q) use ($applicationId) {
@@ -222,17 +247,53 @@ final class AuthorizationService
                 ->exists();
 
             if ($hasDirect) {
-                return true;
+                if (! $isTenantScopedPermission) {
+                    return true;
+                }
+
+                return $tenantId !== null
+                    && $user->is_active
+                    && $user->deleted_at === null
+                    && $this->hasActiveTenantMembership($user, $tenantId);
+            }
+
+            if ($isTenantScopedPermission) {
+                $hasActiveMembership = $tenantId !== null
+                    && $this->hasActiveTenantMembership($user, $tenantId);
+                if (! $hasActiveMembership) {
+                    return false;
+                }
+            }
+
+            // Tenant-scoped roles are always resolved from the tenant
+            // assignment ledger. Tenant-bound application roles may grant
+            // tenant permissions; platform/global roles may grant only the
+            // shared catalogue form (tenant_id NULL), never tenant-owned rows.
+            $roles = $user->roles()->where('is_active', true);
+            if ($isTenantScopedPermission) {
+                $roles->where(function ($scope) use ($tenantId, $isTenantSpecificPermission): void {
+                    $scope->where(function ($application) use ($tenantId): void {
+                        $application->where('scope', 'application')->where('tenant_id', $tenantId);
+                    });
+
+                    if (! $isTenantSpecificPermission) {
+                        $scope->orWhere(function ($platform): void {
+                            $platform->whereIn('scope', ['platform', 'global'])->whereNull('tenant_id');
+                        });
+                    }
+                });
+            } else {
+                $roles->where('scope', '<>', 'tenant')
+                    ->where(function ($query) use ($tenantId) {
+                        $query->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
+                    });
             }
 
             // ------------------------------------------------------------
-            // Path B — permissions inherited via roles.
-            // For every role the user holds, check if any of its attached
-            // permissions matches the requested slug, subject to the same
-            // tenant and application scoping rules as Path A.
+            // Path B — legacy/global and tenant-bound application roles.
+            // Tenant-scoped roles are never read from the legacy pivot.
             // ------------------------------------------------------------
-            return $user->roles()
-                ->where('is_active', true)
+            return $roles
                 ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
                     $query->where('slug', $permissionSlug)
                         ->where('is_active', true)
@@ -265,6 +326,15 @@ final class AuthorizationService
                 })
                 ->exists();
         });
+
+        // Tenant-ledger grants are resolved on every check, outside the
+        // shared legacy permission cache, so expiry/revocation takes effect
+        // immediately and new direct/group/policy assignments are honored.
+        if ($legacyAllowed) {
+            return true;
+        }
+
+        return $tenantId !== null && $this->hasTenantPermission($permissionSlug, $user);
     }
 
     /**
@@ -307,15 +377,41 @@ final class AuthorizationService
             ? $this->resolveApplicationId($applicationSlug)
             : null;
 
+        $tenantRoleExists = $tenantId !== null && Role::query()
+            ->where('slug', $roleSlug)->where('scope', 'tenant')->where('tenant_id', $tenantId)
+            ->where('is_active', true)->whereNull('deleted_at')->exists();
+
+        if ($tenantRoleExists) {
+            $tenantContext = app(TenantContextService::class);
+            if (! $tenantContext->hasTenant()
+                || (int) $tenantContext->getTenantId() !== (int) $tenantId
+                || ! $user->is_active
+                || $user->deleted_at !== null
+                || ! $this->hasActiveTenantMembership($user, (int) $tenantId)) {
+                return false;
+            }
+
+            $access = app(TenantEffectiveAccessResolver::class)->resolveForCurrentTenant($user);
+            foreach ($access['roles'] as $role) {
+                if ($role['slug'] === $roleSlug) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         return $user->roles()
             ->where('slug', $roleSlug)
             ->where('is_active', true)
+            ->where('scope', '<>', 'tenant')
             ->when(
                 $tenantId !== null,
                 function ($query) use ($tenantId) {
                     $query->where(function ($q) use ($tenantId) {
-                        $q->where('tenant_id', $tenantId)
-                            ->orWhereNull('tenant_id');
+                        $q->where(function ($tenantRole) use ($tenantId) {
+                            $tenantRole->where('scope', 'application')->where('tenant_id', $tenantId);
+                        })->orWhereNull('tenant_id');
                     });
                 },
                 fn ($query) => $query->whereNull('tenant_id')
@@ -481,31 +577,83 @@ final class AuthorizationService
     // =========================================================================
 
     /**
-     * Clear every authorization cache entry belonging to a specific user.
-     *
-     * This method MUST be called by any code that changes what a user can
-     * do. That includes, but is not limited to:
-     *
-     *   - Attaching or detaching a role from a user.
-     *   - Attaching or detaching a direct permission from a user.
-     *   - Modifying a role's permission set (which affects every user who
-     *     holds that role — those users' caches must be cleared too; this
-     *     method alone is not sufficient for that case).
-     *   - Deactivating or deleting a user.
-     *   - Moving a user between tenants.
-     *
-     * Invalidation algorithm:
-     *
-     *   1. Read the registry of cache keys for this user.
-     *   2. Delete every key in the registry in one `deleteMultiple` call.
-     *   3. Forget the registry key itself, so it does not accumulate stale
-     *      entries over time.
-     *
-     * If the registry is empty (e.g. the user has never had a permission
-     * check performed against them), step 2 is skipped and only step 3 runs.
-     * Forgetting a non-existent key is a no-op on every Laravel cache driver.
-     *
-     * @param User $user
+     * Invalidate cached permission decisions for every user affected by a role lifecycle change.
+     * Tenant-ledger reads bypass this cache; legacy role holders still require targeted invalidation.
+     */
+    public function clearRoleCache(Role $role): void
+    {
+        $userIds = DB::table('user_has_roles')->where('role_id', $role->id)->pluck('user_id')->all();
+        $userIds = array_merge($userIds, DB::table('tenant_user_role_assignments')
+            ->where('tenant_id', $role->tenant_id)->where('role_id', $role->id)->pluck('user_id')->all());
+        $groupUsers = DB::table('tenant_group_role_assignments as ga')
+            ->join('tenant_group_memberships as gm', function ($join): void {
+                $join->on('gm.tenant_id', '=', 'ga.tenant_id')->on('gm.group_id', '=', 'ga.group_id');
+            })->where('ga.tenant_id', $role->tenant_id)->where('ga.role_id', $role->id)
+            ->where('gm.status', 'active')->pluck('gm.user_id')->all();
+        $policyUsers = DB::table('tenant_policy_assignments as pa')
+            ->join('tenant_memberships as tm', 'tm.tenant_id', '=', 'pa.tenant_id')
+            ->where('pa.tenant_id', $role->tenant_id)->where('pa.assignment_type', 'role')
+            ->where('pa.role_id', $role->id)->where('tm.status', 'active')->pluck('tm.user_id')->all();
+
+        $this->clearUserCachesById(array_merge($userIds, $groupUsers, $policyUsers));
+    }
+
+    /**
+     * Invalidate cached permission decisions for every user affected by a permission lifecycle change.
+     */
+    public function clearPermissionCache(Permission $permission): void
+    {
+        $userIds = DB::table('user_has_permissions')->where('permission_id', $permission->id)->pluck('user_id')->all();
+        $legacyRoleUsers = DB::table('user_has_roles as ur')
+            ->join('role_has_permissions as rp', 'rp.role_id', '=', 'ur.role_id')
+            ->where('rp.permission_id', $permission->id)->pluck('ur.user_id')->all();
+
+        $directUsers = DB::table('scoped_permission_assignments')->where('tenant_id', $permission->tenant_id)
+            ->where('permission_id', $permission->id)->where('subject_type', 'user')->pluck('subject_id')->all();
+        $groupUsers = DB::table('scoped_permission_assignments as a')
+            ->join('tenant_group_memberships as gm', function ($join): void {
+                $join->on('gm.tenant_id', '=', 'a.tenant_id')->on('gm.group_id', '=', 'a.subject_id');
+            })->where('a.tenant_id', $permission->tenant_id)->where('a.permission_id', $permission->id)
+            ->where('a.subject_type', 'group')->where('gm.status', 'active')->pluck('gm.user_id')->all();
+        $policyUsers = DB::table('tenant_policy_assignments as pa')
+            ->join('tenant_memberships as tm', 'tm.tenant_id', '=', 'pa.tenant_id')
+            ->where('pa.tenant_id', $permission->tenant_id)->where('pa.assignment_type', 'permission')
+            ->where('pa.permission_id', $permission->id)->where('tm.status', 'active')->pluck('tm.user_id')->all();
+
+        $roleIds = DB::table('role_has_permissions')->where('permission_id', $permission->id)->pluck('role_id')->all();
+        $tenantRoleUsers = [];
+        if ($roleIds !== []) {
+            $tenantRoleUsers = DB::table('tenant_user_role_assignments')->where('tenant_id', $permission->tenant_id)
+                ->whereIn('role_id', $roleIds)->pluck('user_id')->all();
+            $tenantGroupRoleUsers = DB::table('tenant_group_role_assignments as ga')
+                ->join('tenant_group_memberships as gm', function ($join): void {
+                    $join->on('gm.tenant_id', '=', 'ga.tenant_id')->on('gm.group_id', '=', 'ga.group_id');
+                })->where('ga.tenant_id', $permission->tenant_id)->whereIn('ga.role_id', $roleIds)
+                ->where('gm.status', 'active')->pluck('gm.user_id')->all();
+            $tenantPolicyRoleUsers = DB::table('tenant_policy_assignments as pa')
+                ->join('tenant_memberships as tm', 'tm.tenant_id', '=', 'pa.tenant_id')
+                ->where('pa.tenant_id', $permission->tenant_id)->where('pa.assignment_type', 'role')
+                ->whereIn('pa.role_id', $roleIds)->where('tm.status', 'active')->pluck('tm.user_id')->all();
+            $tenantRoleUsers = array_merge($tenantRoleUsers, $tenantGroupRoleUsers, $tenantPolicyRoleUsers);
+        }
+
+        $this->clearUserCachesById(array_merge($userIds, $legacyRoleUsers, $directUsers, $groupUsers, $policyUsers, $tenantRoleUsers));
+    }
+
+    private function clearUserCachesById(array $userIds): void
+    {
+        foreach (array_unique(array_filter(array_map('intval', $userIds))) as $userId) {
+            $user = User::query()->find($userId);
+            if ($user !== null) {
+                $this->clearUserCache($user);
+            }
+        }
+    }
+
+    /**
+     * Clear every tracked authorization cache entry belonging to a user.
+     * Call after direct grants, legacy role changes, membership transitions,
+     * or any other mutation that changes the user's effective permissions.
      */
     public function clearUserCache(User $user): void
     {
@@ -716,5 +864,55 @@ final class AuthorizationService
             $keys[] = $cacheKey;
             $this->cache->put($registryKey, array_values($keys), self::REGISTRY_DURATION);
         }
+    }
+
+    /**
+     * A tenant-scoped authorization result requires both an active tenant
+     * and an active membership row for the user.
+     */
+    private function hasActiveTenantMembership(User $user, int $tenantId): bool
+    {
+        return DB::table('tenant_memberships as tm')
+            ->join('tenants as t', 't.id', '=', 'tm.tenant_id')
+            ->where('tm.tenant_id', $tenantId)
+            ->where('tm.user_id', $user->id)
+            ->where('tm.status', 'active')
+            ->where('t.is_active', true)
+            ->exists();
+    }
+
+    /**
+     * Check a permission using the tenant-specific assignment ledger.
+     * This path uses trusted tenant context and bypasses shared permission cache.
+     */
+    public function hasTenantPermission(string $permissionSlug, ?User $user = null): bool
+    {
+        $user = $this->resolveUser($user);
+        if ($user === null) {
+            return false;
+        }
+
+        // Legacy/global permission checks may run without tenant middleware.
+        // Never call requireTenant() in that context: a missing tenant means
+        // there is no tenant-ledger grant to resolve, not a tenant exception.
+        $tenantContext = app(TenantContextService::class);
+        $tenantId = $tenantContext->getTenantId();
+        if ($tenantId === null
+            || ! $user->is_active
+            || $user->deleted_at !== null
+            || ! $this->hasActiveTenantMembership($user, (int) $tenantId)) {
+            return false;
+        }
+
+        $access = app(TenantEffectiveAccessResolver::class)
+            ->resolveForCurrentTenant($user);
+
+        foreach ($access['permissions'] as $permission) {
+            if ($permission['slug'] === $permissionSlug) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

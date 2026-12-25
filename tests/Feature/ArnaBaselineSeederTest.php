@@ -129,6 +129,28 @@ final class ArnaBaselineSeederTest extends TestCase
         // authority; those require explicit role-spec entries.
         $superAdminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
         $this->runSeeder(RolePermissionSeeder::class);
+
+        $tenantAccessSlugs = [
+            'platform.access.assignments.read',
+            'platform.access.assignments.manage',
+            'platform.access.overrides.manage',
+            'platform.access.audit.read',
+        ];
+        $tenantAccessPermissionIds = DB::table('permissions')
+            ->whereIn('slug', $tenantAccessSlugs)
+            ->pluck('id');
+        $this->assertCount(4, $tenantAccessPermissionIds, 'The tenant-access API permissions must be part of the canonical permission catalogue.');
+
+        foreach (['super_admin', 'platform_admin', 'tenant_admin'] as $roleSlug) {
+            $role = Role::query()->where('slug', $roleSlug)->firstOrFail();
+            $this->assertSame(
+                4,
+                DB::table('role_has_permissions')->where('role_id', $role->id)
+                    ->whereIn('permission_id', $tenantAccessPermissionIds)->count(),
+                "{$roleSlug} must receive the canonical tenant-access administration grants.",
+            );
+        }
+
         $proxyPermissionIds = DB::table('permissions')
             ->where('slug', 'like', 'governance.proxy.%')
             ->pluck('id');

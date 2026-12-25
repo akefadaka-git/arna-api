@@ -14,6 +14,8 @@ use MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
 use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantEffectiveAccessResolver;
 
 final class PersonIdentityService
 {
@@ -558,9 +560,7 @@ final class PersonIdentityService
 
     private function assertManagePermission(int $tenantId, User $actor): void
     {
-        // Direct user grants have no tenant dimension in the current pivot.
-        // Accept them only for a genuinely global permission; tenant-scoped
-        // people.manage must flow through a role scoped to this tenant.
+        // A direct legacy grant is accepted only for a genuinely global permission.
         $direct = $actor->permissions()
             ->where('slug', 'people.manage')
             ->where('scope', 'global')
@@ -568,19 +568,28 @@ final class PersonIdentityService
             ->where('is_active', true)
             ->exists();
 
-        $viaRole = $actor->roles()
-            ->where('tenant_id', $tenantId)
-            ->whereHas('permissions', function ($query) use ($tenantId): void {
-                // Permission definitions are shared catalogue rows with a
-                // null tenant_id; the assigned Role carries the tenant scope.
-                $query->where('slug', 'people.manage')
-                    ->whereIn('scope', ['global', 'tenant'])
-                    ->whereNull('permissions.tenant_id')
-                    ->where('is_active', true);
-            })
-            ->exists();
+        $tenantContext = app(TenantContextService::class);
+        $viaTenantRole = false;
+        if ($tenantContext->hasTenant() && (int) $tenantContext->getTenantId() === $tenantId) {
+            $access = app(TenantEffectiveAccessResolver::class)->resolveForCurrentTenant($actor);
+            $tenantRoleIds = collect($access['roles'])->pluck('id')->map(static fn ($id): int => (int) $id);
+            $viaTenantRole = $tenantRoleIds->isNotEmpty()
+                && collect($access['permissions'])->contains(
+                    static function (array $permission) use ($tenantRoleIds): bool {
+                        if ($permission['slug'] !== 'people.manage') {
+                            return false;
+                        }
 
-        if (! $direct && ! $viaRole) {
+                        return collect($permission['sources'])->contains(
+                            static fn (array $source): bool => $source['type'] === 'role'
+                                && $source['role_id'] !== null
+                                && $tenantRoleIds->contains((int) $source['role_id'])
+                        );
+                    }
+                );
+        }
+
+        if (! $direct && ! $viaTenantRole) {
             throw new DomainException('The tenant-scoped people.manage permission is required for identity operations.');
         }
     }
