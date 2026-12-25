@@ -100,7 +100,7 @@ jobs:
             open_pr="$(jq -r '[.[] | select(.state == "OPEN" and .baseRefName == "main")] | first | .number // empty' <<< "$all_prs")"
 
             merged_pr="$(jq -r '[.[] | select(.state == "CLOSED" and .mergedAt != null and .baseRefName == "main")] | first | .number // empty' <<< "$all_prs")"
-            if [[ -n "$merged_pr" ]]; then
+            if [[ -n "$merged_pr" && -z "$open_pr" ]]; then
               merged_pr_json="$(gh api "repos/$REPO/pulls/$merged_pr")"
               merged_head="$(jq -r '.head.sha // ""' <<< "$merged_pr_json")"
               merged_commit="$(jq -r '.merge_commit_sha // ""' <<< "$merged_pr_json")"
