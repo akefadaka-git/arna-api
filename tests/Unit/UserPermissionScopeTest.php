@@ -49,7 +49,7 @@ final class UserPermissionScopeTest extends TestCase
             'tenant_id' => $this->tenant->id,
         ]);
 
-        $this->user->permissions()->attach($permission->id);
+        $this->grantTenantPermissionFixture($this->user, $permission, (int) $this->tenant->id);
 
         $this->assertTrue(
             $this->authorization->hasPermission('records.view', $this->user, $this->tenant->id)
