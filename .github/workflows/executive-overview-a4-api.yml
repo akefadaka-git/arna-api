@@ -275,6 +275,7 @@ on:
       - "!tests/Feature/TenantIntegrationOperationsTest.php"
       - "!tests/TestCase.php"
       - "!tests/Unit/AuthorizationServiceTest.php"
+      - "!tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php"
       - "!tests/Unit/UserPermissionScopeTest.php"
   workflow_dispatch:
     inputs:
