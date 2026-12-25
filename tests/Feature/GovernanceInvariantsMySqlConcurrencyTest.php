@@ -170,7 +170,7 @@ final class GovernanceInvariantsMySqlConcurrencyTest extends TestCase
             'is_active' => true,
             'default_tenant_id' => $tenant->id,
         ]);
-        $actor->tenants()->attach($tenant->id, ['joined_at' => now()]);
+        $actor->tenants()->attach($tenant->id, ['joined_at' => now(), 'status' => 'active']);
         $permission = Permission::query()->firstOrCreate(
             ['slug' => 'governance.body.manage'],
             [
