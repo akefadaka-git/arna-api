@@ -2,19 +2,21 @@
 
 declare(strict_types=1);
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use Database\Seeders\ApplicationSeeder;
-use Database\Seeders\Data\PermissionCatalogue;
-use Database\Seeders\Data\RoleCatalogue;
-use Database\Seeders\PermissionSeeder;
-use Database\Seeders\RolePermissionSeeder;
-use Database\Seeders\RoleSeeder;
-use Database\Seeders\TenantSeeder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
-use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
-use Tests\TestCase;
+use Database\\Seeders\\ApplicationSeeder;
+use Database\\Seeders\\Data\\PermissionCatalogue;
+use Database\\Seeders\\Data\\RoleCatalogue;
+use Database\\Seeders\\PermissionSeeder;
+use Database\\Seeders\\RolePermissionSeeder;
+use Database\\Seeders\\RoleSeeder;
+use Database\\Seeders\\TenantSeeder;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Illuminate\\Support\\Facades\\DB;
+use InvalidArgumentException;
+use MaaleArna\\Arna\\Core\\Authorization\\ExecutiveOverviewAccessPolicy;
+use MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication;
+use Tests\\TestCase;
 
 final class TenantAuthorizationSeederContractTest extends TestCase
 {
@@ -92,6 +94,32 @@ final class TenantAuthorizationSeederContractTest extends TestCase
         $this->assertSame(0, DB::table('tenant_memberships')->count());
         $this->assertSame(0, DB::table('user_has_roles')->count());
         $this->assertSame(0, DB::table('user_has_permissions')->count());
+    }
+
+    public function test_missing_application_reference_fails_before_any_permission_is_written(): void
+    {
+        try {
+            app(PermissionSeeder::class)->seed([]);
+            $this->fail('Expected unresolved application references to be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('cannot resolve a persisted application', $exception->getMessage());
+        }
+
+        $this->assertSame(0, DB::table('permissions')->count());
+    }
+
+    public function test_unpersisted_application_reference_fails_before_any_permission_is_written(): void
+    {
+        try {
+            app(PermissionSeeder::class)->seed([
+                'portal' => new PlatformApplication(),
+            ]);
+            $this->fail('Expected an unpersisted application model to be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('cannot resolve a persisted application', $exception->getMessage());
+        }
+
+        $this->assertSame(0, DB::table('permissions')->count());
     }
 
     public function test_executive_overview_permission_is_not_inherited_by_unapproved_roles(): void
