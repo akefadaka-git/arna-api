@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
@@ -45,9 +46,25 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
                 'is_active' => true,
                 'is_system' => false,
             ]);
-            $actor->permissions()->attach($permission->id, [
-                'assigned_at' => now(),
+            $assignedAt = now();
+            DB::table('scoped_permission_assignments')->insert([
+                'tenant_id' => $tenant->id,
+                'subject_type' => 'user',
+                'subject_id' => $actor->id,
+                'permission_id' => $permission->id,
+                'scope_type' => 'tenant',
+                'status' => 'active',
+                'assigned_at' => $assignedAt,
                 'assigned_by' => $actor->id,
+                'reason' => 'Calendar dashboard tenant permission fixture.',
+                'valid_from' => $assignedAt,
+                'valid_until' => null,
+                'revoked_at' => null,
+                'revoked_by' => null,
+                'revocation_reason' => null,
+                'expired_at' => null,
+                'created_at' => $assignedAt,
+                'updated_at' => $assignedAt,
             ]);
         }
         // Permission cache keys are user/tenant scoped; RefreshDatabase can reuse IDs
