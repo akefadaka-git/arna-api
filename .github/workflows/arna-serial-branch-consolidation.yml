@@ -64,7 +64,7 @@ jobs:
 
             candidates="$(mktemp)"
             while IFS= read -r branch; do
-              [[ -n "$branch" && "$branch" != "main" ]] || continue
+              [[ -n "$branch" && "$branch" != "main" && "$branch" != "HEAD" ]] || continue
               grep -Fxq "$branch" "$protected_file" && continue
               grep -Fxq "$branch" "$skipped_file" && continue
               ref="refs/remotes/origin/$branch"
@@ -98,6 +98,29 @@ jobs:
 
             all_prs="$(gh pr list --repo "$REPO" --state all --head "$branch" --limit 1000 --json number,state,mergedAt,headRefName,baseRefName,url)"
             open_pr="$(jq -r '[.[] | select(.state == "OPEN" and .baseRefName == "main")] | first | .number // empty' <<< "$all_prs")"
+
+            merged_pr="$(jq -r '[.[] | select(.state == "CLOSED" and .mergedAt != null and .baseRefName == "main")] | first | .number // empty' <<< "$all_prs")"
+            if [[ -n "$merged_pr" ]]; then
+              merged_pr_json="$(gh api "repos/$REPO/pulls/$merged_pr")"
+              merged_head="$(jq -r '.head.sha // ""' <<< "$merged_pr_json")"
+              merged_commit="$(jq -r '.merge_commit_sha // ""' <<< "$merged_pr_json")"
+              if [[ "$merged_head" == "$branch_sha" && "$merged_commit" =~ ^[0-9a-fA-F]{40}$ ]] && git merge-base --is-ancestor "$merged_commit" "$main_sha"; then
+                ref_path="$(BRANCH="$branch" python3 -c 'import os,urllib.parse; print(urllib.parse.quote(os.environ["BRANCH"], safe=""))')"
+                current_sha="$(gh api "repos/$REPO/git/ref/heads/$ref_path" --jq '.object.sha')"
+                [[ "$current_sha" == "$branch_sha" ]] || { echo "::error::Branch moved during merged-PR cleanup; refusing deletion."; exit 1; }
+                gh api --method DELETE "repos/$REPO/git/refs/heads/$ref_path"
+                if gh api "repos/$REPO/git/ref/heads/$ref_path" >/dev/null 2>&1; then
+                  echo "::error::Merged-PR branch deletion could not be verified."
+                  exit 1
+                fi
+                echo "- Deleted safely: exact source SHA was merged through PR #$merged_pr; merge commit $merged_commit is in main." >> "$SUMMARY"
+                processed=$((processed + 1))
+                continue
+              else
+                echo "- STOPPED: closed merged PR #$merged_pr does not prove this exact branch head is contained in main." >> "$SUMMARY"
+                break
+              fi
+            fi
 
             if [[ "$ahead" -eq 0 ]]; then
               if [[ -n "$open_pr" ]]; then
