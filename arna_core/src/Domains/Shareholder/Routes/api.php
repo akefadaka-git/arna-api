@@ -11,6 +11,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Http\Controllers\MyDividendStatement
 use MaaleArna\Arna\Core\Domains\Shareholder\Http\Controllers\ShareClassController;
 use MaaleArna\Arna\Core\Domains\Shareholder\Http\Controllers\ShareHoldingController;
 use MaaleArna\Arna\Core\Domains\Shareholder\Http\Controllers\ShareholderController;
+use MaaleArna\Arna\Core\Domains\Shareholder\Http\Controllers\ShareholderUserLinkController;
 
 /*
 |--------------------------------------------------------------------------
@@ -178,6 +179,12 @@ Route::name('api.shareholders.')->group(static function (): void {
 
     Route::get('/me', [MyShareholderController::class, 'show'])
         ->name('me');
+
+    // Minimal account directory for shareholder registration and profile links.
+    // The controller enforces shareholder.create OR shareholder.update and
+    // resolves the tenant exclusively from trusted middleware context.
+    Route::get('/user-links', [ShareholderUserLinkController::class, 'index'])
+        ->name('user-links.index');
 
     Route::get('/me/dividends', [MyDividendStatementsController::class, 'index'])
         ->name('me.dividends.index');
