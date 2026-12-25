@@ -282,19 +282,25 @@ final class GovernanceElectionAuthorityCommitteeIntegrationTest extends TestCase
 
     private function grant(User $user, string $slug): void
     {
-        $permission = Permission::query()->firstOrCreate(['slug' => $slug], [
+        $tenantIds = DB::table('tenant_memberships')->where('user_id', $user->id)
+            ->where('status', 'active')->pluck('tenant_id')->all();
+        if (count($tenantIds) !== 1) {
+            throw new \\LogicException('Election fixture users require exactly one active tenant membership.');
+        }
+        $tenantId = (int) $tenantIds[0];
+        $permission = Permission::query()->firstOrCreate(['slug' => $slug, 'tenant_id' => $tenantId], [
             'name_am' => $slug,
             'name_en' => $slug,
             'description_am' => $slug,
             'description_en' => $slug,
             'category' => 'governance',
             'scope' => 'tenant',
-            'tenant_id' => null,
+            'tenant_id' => $tenantId,
             'application_id' => null,
             'is_active' => true,
             'is_system' => true,
         ]);
-        $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantPermissionFixture($user, $permission, $tenantId);
     }
 
     private function publishedFile(Tenant $tenant, User $owner, string $bytes): File

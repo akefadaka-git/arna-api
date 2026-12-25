@@ -69,10 +69,10 @@ final class GovernancePenaltySettlementAccountingTest extends TestCase
         $reportPermission = Permission::query()->create([
             'slug'=>'finance.report.view','name_am'=>'Finance report view','name_en'=>'Finance report view',
             'description_am'=>'Finance report view','description_en'=>'Finance report view','category'=>'finance',
-            'scope'=>'tenant','tenant_id'=>null,'application_id'=>null,'is_active'=>true,'is_system'=>true,
+            'scope'=>'tenant','tenant_id'=>$tenant->id,'application_id'=>null,'is_active'=>true,'is_system'=>true,
         ]);
         $maker->tenants()->attach($tenant->id,['joined_at'=>now()]);
-        $maker->permissions()->attach($reportPermission->id);
+        $this->grantTenantPermissionFixture($maker, $reportPermission, (int) $tenant->id);
         $maker->load('permissions');
         $this->app->instance('tenant',$tenant);
         $this->app->instance('arna.tenant',$tenant);

@@ -472,14 +472,14 @@ final class LoanProductTest extends TestCase
             'description_en' => $label,
             'category'       => 'loan',
             'scope'          => 'tenant',
-            'tenant_id'      => null,
+            'tenant_id'      => $this->tenant->id,
             'application_id' => null,
             'is_active'      => true,
             'is_system'      => true,
         ]);
 
         foreach ($recipients as $user) {
-            $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+            $this->grantTenantPermissionFixture($user, $permission, (int) $this->tenant->id);
         }
 
         return $permission;

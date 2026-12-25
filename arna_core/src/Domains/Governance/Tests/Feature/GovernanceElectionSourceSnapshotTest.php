@@ -201,7 +201,7 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
 
         foreach ($permissions as $slug) {
             $permission = Permission::query()->firstOrCreate(
-                ['slug' => $slug],
+                ['slug' => $slug, 'tenant_id' => $tenant->id],
                 [
                     'name_am' => $slug,
                     'name_en' => $slug,
@@ -209,13 +209,13 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
                     'description_en' => $slug,
                     'category' => 'governance',
                     'scope' => 'tenant',
-                    'tenant_id' => null,
+                    'tenant_id' => $tenant->id,
                     'application_id' => null,
                     'is_active' => true,
                     'is_system' => true,
                 ],
             );
-            $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+            $this->grantTenantPermissionFixture($user, $permission, (int) $tenant->id);
         }
 
         return [$tenant, $user];

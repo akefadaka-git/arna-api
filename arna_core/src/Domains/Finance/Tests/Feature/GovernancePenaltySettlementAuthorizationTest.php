@@ -39,7 +39,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
             'description_en'=>'Finance account view',
             'category'=>'finance',
             'scope'=>'tenant',
-            'tenant_id'=>null,
+            'tenant_id'=>$this->tenant->id,
             'application_id'=>null,
             'is_active'=>true,
             'is_system'=>true,
@@ -47,7 +47,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
 
         $this->financeViewer = User::factory()->create();
         $this->financeViewer->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
-        $this->financeViewer->permissions()->attach($permission->id);
+        $this->grantTenantPermissionFixture($this->financeViewer, $permission, (int) $this->tenant->id);
         $this->financeViewer->load('permissions');
 
         $this->app->instance('tenant',$this->tenant);
@@ -79,7 +79,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
                 'description_en'=>$slug,
                 'category'=>'finance',
                 'scope'=>'tenant',
-                'tenant_id'=>null,
+                'tenant_id'=>$this->tenant->id,
                 'application_id'=>null,
                 'is_active'=>true,
                 'is_system'=>true,
@@ -87,7 +87,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         }
         $legacyManager = User::factory()->create();
         $legacyManager->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
-        $legacyManager->permissions()->attach(array_map(static fn ($p) => $p->id, $permissions));
+        $this->grantTenantPermissionsFixture($legacyManager, array_map(static fn ($p) => $p->id, $permissions), (int) $this->tenant->id);
         $legacyManager->load('permissions');
         Sanctum::actingAs($legacyManager,['*']);
 
@@ -109,23 +109,23 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         $configure = Permission::create([
             'slug'=>'finance.governance_settlement.configure','name_am'=>'Configure','name_en'=>'Configure',
             'description_am'=>'Configure','description_en'=>'Configure','category'=>'finance','scope'=>'tenant',
-            'tenant_id'=>null,'application_id'=>null,'is_active'=>true,'is_system'=>true,
+            'tenant_id'=>$this->tenant->id,'application_id'=>null,'is_active'=>true,'is_system'=>true,
         ]);
         $approve = Permission::create([
             'slug'=>'finance.governance_settlement.approve','name_am'=>'Approve','name_en'=>'Approve',
             'description_am'=>'Approve','description_en'=>'Approve','category'=>'finance','scope'=>'tenant',
-            'tenant_id'=>null,'application_id'=>null,'is_active'=>true,'is_system'=>true,
+            'tenant_id'=>$this->tenant->id,'application_id'=>null,'is_active'=>true,'is_system'=>true,
         ]);
         $execute = Permission::create([
             'slug'=>'finance.governance_settlement.execute','name_am'=>'Execute','name_en'=>'Execute',
             'description_am'=>'Execute','description_en'=>'Execute','category'=>'finance','scope'=>'tenant',
-            'tenant_id'=>null,'application_id'=>null,'is_active'=>true,'is_system'=>true,
+            'tenant_id'=>$this->tenant->id,'application_id'=>null,'is_active'=>true,'is_system'=>true,
         ]);
         $headers=['X-Tenant-ID'=>(string)$this->tenant->id];
 
         $configurator=User::factory()->create();
         $configurator->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
-        $configurator->permissions()->attach($configure->id);
+        $this->grantTenantPermissionFixture($configurator, $configure, (int) $this->tenant->id);
         $configurator->load('permissions');
         Sanctum::actingAs($configurator,['*']);
         $this->withHeaders($headers)
@@ -140,7 +140,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
 
         $approver=User::factory()->create();
         $approver->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
-        $approver->permissions()->attach($approve->id);
+        $this->grantTenantPermissionFixture($approver, $approve, (int) $this->tenant->id);
         $approver->load('permissions');
         Sanctum::actingAs($approver,['*']);
         $this->withHeaders($headers)
@@ -152,7 +152,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
 
         $executor=User::factory()->create();
         $executor->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
-        $executor->permissions()->attach($execute->id);
+        $this->grantTenantPermissionFixture($executor, $execute, (int) $this->tenant->id);
         $executor->load('permissions');
         Sanctum::actingAs($executor,['*']);
         $this->withHeaders($headers)

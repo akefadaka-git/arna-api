@@ -579,13 +579,13 @@ final class TenantIsolationTest extends TestCase
             'description_en' => $label,
             'category'       => 'shareholder',
             'scope'          => 'tenant',
-            'tenant_id'      => null,
+            'tenant_id'      => $this->tenantA->id,
             'application_id' => null,
             'is_active'      => true,
             'is_system'      => true,
         ]);
 
-        $this->admin->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantPermissionFixture($this->admin, $permission, (int) $this->tenantA->id);
 
         return $permission;
     }
