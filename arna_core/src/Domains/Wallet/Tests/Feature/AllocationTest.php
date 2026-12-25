@@ -817,10 +817,7 @@ final class AllocationTest extends TestCase
             ->where('slug', 'wallet.allocation.reverse')
             ->firstOrFail();
 
-        $this->userWithoutPermission->permissions()->attach(
-            $reversePermission->id,
-            ['assigned_at' => now()],
-        );
+         $this->grantTenantPermissionFixture($this->userWithoutPermission, $reversePermission, (int) $this->tenant->id);
 
         Sanctum::actingAs($this->userWithoutPermission, ['*']);
 

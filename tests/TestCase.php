@@ -86,4 +86,51 @@ abstract class TestCase extends BaseTestCase
 
         return parent::postJson($uri, $data, $headers, $options);
     }
-}
+    /**
+     * Create an explicit tenant-scoped direct permission grant for a feature-test fixture.
+     * This helper refuses cross-tenant or inactive-membership fixtures instead of
+     * silently creating a grant the production resolver must reject.
+     */
+    protected function grantTenantPermissionFixture(
+        User $user,
+        Permission $permission,
+        int $tenantId,
+        string $reason = 'Feature-test fixture: explicit tenant-scoped permission grant.',
+    ): void {
+        if ((int) $permission->tenant_id !== $tenantId) {
+            throw new \\LogicException('Tenant permission fixtures must use a permission owned by the same tenant.');
+        }
+
+        $activeMembership = DB::table('tenant_memberships')
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $user->getKey())
+            ->where('status', 'active')
+            ->exists();
+
+        if (! $activeMembership) {
+            throw new \\LogicException('Tenant permission fixtures require an active membership in the same tenant.');
+        }
+
+        $now = now();
+        DB::table('scoped_permission_assignments')->insertOrIgnore([
+            'tenant_id' => $tenantId,
+            'subject_type' => 'user',
+            'subject_id' => (int) $user->getKey(),
+            'permission_id' => (int) $permission->getKey(),
+            'scope_type' => 'tenant',
+            'status' => 'active',
+            'assigned_at' => $now,
+            'assigned_by' => null,
+            'reason' => $reason,
+            'valid_from' => $now,
+            'valid_until' => null,
+            'revoked_at' => null,
+            'revoked_by' => null,
+            'revocation_reason' => null,
+            'expired_at' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    }
+
+}\n
