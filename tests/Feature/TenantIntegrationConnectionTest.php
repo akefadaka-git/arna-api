@@ -115,7 +115,7 @@ final class TenantIntegrationConnectionTest extends TestCase
         );
         if ($scope === 'tenant') {
             if ($tenantId === null) {
-                throw new \\LogicException('Tenant integration permissions require an explicit tenant.');
+                throw new \LogicException('Tenant integration permissions require an explicit tenant.');
             }
             $this->grantTenantPermissionFixture($user, $permission, $tenantId);
             return;

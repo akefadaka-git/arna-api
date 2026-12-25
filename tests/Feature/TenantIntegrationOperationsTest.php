@@ -192,7 +192,7 @@ final class TenantIntegrationOperationsTest extends TestCase
         $applicationScoped = str_starts_with($slug, 'app.');
         $tenantId = $applicationScoped ? null : (int) ($tenant?->id ?? 0);
         if (! $applicationScoped && $tenantId === 0) {
-            throw new \\LogicException('Tenant integration permission fixtures require an explicit tenant.');
+            throw new \LogicException('Tenant integration permission fixtures require an explicit tenant.');
         }
 
         $permission = Permission::query()->firstOrCreate(

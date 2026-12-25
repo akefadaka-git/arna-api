@@ -109,18 +109,28 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
             'scope' => 'tenant', 'tenant_id' => null, 'is_active' => true,
         ]);
 
-        DB::table('scoped_permission_assignments')->insert([
-            'tenant_id' => $this->tenantA->id,
-            'subject_type' => 'user',
-            'subject_id' => $this->userA->id,
-            'permission_id' => $shared->id,
-            'scope_type' => 'tenant',
-            'reason' => 'Shared catalogue permission scoped to tenant A.',
-        ]);
-
         app(TenantContextService::class)->setTenantById((int) $this->tenantA->id);
+        $assignment = app(TenantAccessAssignmentService::class)->assignScopedPermission(
+            $this->userA, 'user', (int) $this->userA->id, (int) $shared->id,
+            'Shared catalogue permission scoped to tenant A.',
+        );
+        $this->assertSame((int) $this->tenantA->id, (int) $assignment->tenant_id);
+
+
         $access = app(TenantEffectiveAccessResolver::class)->resolveForCurrentTenant($this->userA);
         $this->assertContains($shared->slug, array_column($access['permissions'], 'slug'));
+    }
+
+    #[Test]
+    public function assignment_service_rejects_a_permission_owned_by_another_tenant(): void
+    {
+        app(TenantContextService::class)->setTenantById((int) $this->tenantA->id);
+
+        $this->expectException(HttpException::class);
+        app(TenantAccessAssignmentService::class)->assignScopedPermission(
+            $this->userA, 'user', (int) $this->userA->id, (int) $this->permissionB->id,
+            'Reject foreign tenant permission.',
+        );
     }
 
     #[Test]

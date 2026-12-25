@@ -45,8 +45,8 @@ final class FileSecurityTest extends TestCase
     private function givePermission(User $user, string $permissionSlug, Tenant $tenant): void
     {
         $permission = Permission::firstOrCreate(
-            ['slug' => $permissionSlug, 'tenant_id' => $tenant->id],
-            ['name' => $permissionSlug, 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => true]
+            ['slug' => $permissionSlug],
+            ['name' => $permissionSlug, 'scope' => 'tenant', 'tenant_id' => null, 'is_active' => true]
         );
 
         DB::table('scoped_permission_assignments')->insertOrIgnore([

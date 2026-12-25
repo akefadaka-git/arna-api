@@ -105,8 +105,8 @@ abstract class TestCase extends BaseTestCase
 
     /**
      * Create an explicit tenant-scoped direct permission grant for a feature-test fixture.
-     * This helper refuses cross-tenant or inactive-membership fixtures instead of
-     * silently creating a grant the production resolver must reject.
+     * This helper accepts shared catalogue permissions or permissions owned by the
+     * same tenant, and refuses cross-tenant or inactive-membership fixtures.
      */
     protected function grantTenantPermissionFixture(
         User $user,
