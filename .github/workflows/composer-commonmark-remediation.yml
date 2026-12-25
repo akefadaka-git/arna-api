@@ -106,6 +106,7 @@ jobs:
           echo "Candidate ancestor: $CANDIDATE_SHA"
 
       - name: Install locked dependencies
+        id: install
         if: steps.lock.outputs.continue_validation == 'true'
         run: composer install --prefer-dist --no-interaction --no-progress
 
@@ -118,7 +119,7 @@ jobs:
         run: composer test
 
       - name: Laravel Pint style verification
-        if: steps.lock.outputs.continue_validation == 'true'
+        if: always() && steps.lock.outputs.continue_validation == 'true' && steps.install.outcome == 'success'
         run: vendor/bin/pint --test
 
       - name: Publish exact-SHA acceptance summary
