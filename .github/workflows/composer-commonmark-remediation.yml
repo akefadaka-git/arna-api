@@ -1,0 +1,138 @@
+name: ARNA CommonMark remediation and exact-SHA acceptance
+
+on:
+  push:
+    branches:
+      - chore/commonmark-2-11-1-validation-20261225
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arna-commonmark-remediation-exact-sha
+  cancel-in-progress: false
+
+jobs:
+  remediate-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact branch revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Verify integration ancestry and exact revision
+        id: exact
+        shell: bash
+        env:
+          CANDIDATE_SHA: 9e4d1a6dea9e0e1a10ca39c0ecb34c30473bd223
+          EVENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EVENT_SHA"
+          git merge-base --is-ancestor "$CANDIDATE_SHA" "$actual"
+          echo "candidate_sha=$CANDIDATE_SHA" >> "$GITHUB_OUTPUT"
+          echo "tested_sha=$actual" >> "$GITHUB_OUTPUT"
+          echo "Integration tree HEAD: $actual"
+          echo "Required candidate ancestor: $CANDIDATE_SHA"
+
+      - name: Set up PHP 8.3 and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+          extensions: bcmath, ctype, curl, dom, fileinfo, intl, mbstring, openssl, pdo_mysql, pdo_sqlite, tokenizer, xml, zip
+          coverage: none
+
+      - name: Verify direct Composer constraint and inspect locked version
+        id: lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -r '$j=json_decode(file_get_contents("composer.json"), true, 512, JSON_THROW_ON_ERROR); if (($j["require"]["league/commonmark"] ?? null) !== "^2.11.1") { fwrite(STDERR, "Direct league/commonmark constraint must be ^2.11.1\n"); exit(1); }'
+          locked="$(php -r '$l=json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach (array_merge($l["packages"] ?? [], $l["packages-dev"] ?? []) as $p) { if (($p["name"] ?? "") === "league/commonmark") { echo $p["version"]; exit; } } exit(2);')"
+          echo "Existing locked league/commonmark: $locked"
+          if php -r 'exit(version_compare($argv[1], "2.11.1", ">=") ? 0 : 1);' "$locked"; then
+            echo "continue_validation=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "continue_validation=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Regenerate composer.lock using Composer
+        if: steps.lock.outputs.continue_validation == 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          composer update league/commonmark --with-dependencies --minimal-changes --no-interaction --prefer-dist
+          composer validate --check-lock --no-check-publish
+          locked="$(php -r '$l=json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach (array_merge($l["packages"] ?? [], $l["packages-dev"] ?? []) as $p) { if (($p["name"] ?? "") === "league/commonmark") { echo $p["version"]; exit; } } exit(2);')"
+          echo "Composer-generated league/commonmark lock: $locked"
+          php -r 'exit(version_compare($argv[1], "2.11.1", ">=") ? 0 : 1);' "$locked"
+          git diff --check
+          changed="$(git diff --name-only)"
+          test "$changed" = "composer.lock"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add composer.lock
+          git commit -m "fix(deps): regenerate lock for CommonMark 2.11.1"
+          new_sha="$(git rev-parse HEAD)"
+          git push origin HEAD:refs/heads/chore/commonmark-2-11-1-validation-20261225
+          {
+            echo "## CommonMark lock regeneration"
+            echo "- Composer-generated lock committed: `$new_sha`"
+            echo "- league/commonmark: `$locked`"
+            echo "- The push starts a separate exact-SHA acceptance run."
+            echo "- The original consolidation candidate remains unmerged and undeleted."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify exact tested SHA and Composer manifest
+        if: steps.lock.outputs.continue_validation == 'true'
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.sha }}
+          CANDIDATE_SHA: 9e4d1a6dea9e0e1a10ca39c0ecb34c30473bd223
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EVENT_SHA"
+          git merge-base --is-ancestor "$CANDIDATE_SHA" "$actual"
+          composer validate --check-lock --no-check-publish
+          php -r '$l=json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR); foreach (array_merge($l["packages"] ?? [], $l["packages-dev"] ?? []) as $p) { if (($p["name"] ?? "") === "league/commonmark") { echo "league/commonmark=".$p["version"].PHP_EOL; exit(version_compare($p["version"], "2.11.1", ">=") ? 0 : 1); } } exit(2);'
+          echo "Exact acceptance SHA: $actual"
+          echo "Candidate ancestor: $CANDIDATE_SHA"
+
+      - name: Install locked dependencies
+        if: steps.lock.outputs.continue_validation == 'true'
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Composer security audit
+        if: steps.lock.outputs.continue_validation == 'true'
+        run: composer audit --locked --no-interaction
+
+      - name: Full Composer test suite
+        if: steps.lock.outputs.continue_validation == 'true'
+        run: composer test
+
+      - name: Laravel Pint style verification
+        if: steps.lock.outputs.continue_validation == 'true'
+        run: vendor/bin/pint --test
+
+      - name: Publish exact-SHA acceptance summary
+        if: always() && steps.lock.outputs.continue_validation == 'true'
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.sha }}
+          CANDIDATE_SHA: 9e4d1a6dea9e0e1a10ca39c0ecb34c30473bd223
+        run: |
+          {
+            echo "## CommonMark exact-SHA acceptance"
+            echo "- Tested integration tree SHA: `$EVENT_SHA`"
+            echo "- Required candidate SHA contained as ancestor: `$CANDIDATE_SHA`"
+            echo "- Direct constraint: `league/commonmark ^2.11.1`"
+            echo "- Composer lock was generated by Composer in the preceding remediation run."
+            echo "- Gates: composer validate, composer audit, composer test, vendor/bin/pint --test."
+            echo "- No merge or branch deletion is performed by this workflow."
+          } >> "$GITHUB_STEP_SUMMARY"
