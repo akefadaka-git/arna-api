@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -246,9 +247,25 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
         $this->configuredEntity($tenant);
 
         $role->revokePermissionTo($permissions['finance.report.view']);
-        $user->permissions()->attach($permissions['finance.report.view']->id, [
-            'assigned_at' => now(),
+        $assignedAt = now();
+        DB::table('scoped_permission_assignments')->insert([
+            'tenant_id' => $tenant->id,
+            'subject_type' => 'user',
+            'subject_id' => $user->id,
+            'permission_id' => $permissions['finance.report.view']->id,
+            'scope_type' => 'tenant',
+            'status' => 'active',
+            'assigned_at' => $assignedAt,
             'assigned_by' => $user->id,
+            'reason' => 'Direct finance report grant through tenant-scoped assignment ledger.',
+            'valid_from' => $assignedAt,
+            'valid_until' => null,
+            'revoked_at' => null,
+            'revoked_by' => null,
+            'revocation_reason' => null,
+            'expired_at' => null,
+            'created_at' => $assignedAt,
+            'updated_at' => $assignedAt,
         ]);
 
         $response = $this->actingAs($user, 'sanctum')
