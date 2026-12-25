@@ -403,8 +403,8 @@ final class AdminTenantAccessHttpTest extends TestCase
         $legacyResponse = $this->withHeaders($this->tenantHeaders())
             ->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/assignments')
             ->assertOk();
-        $legacyResponse->assertJsonFragment([
-            'source_type' => 'legacy_user',
+        // Legacy direct pivots remain for history but are not effective tenant assignments.
+        $legacyResponse->assertJsonMissing([
             'permission_id' => $legacyPermission->id,
         ]);
         $response->assertJsonFragment(['id' => $groupId, 'slug' => 'inherited-access-group']);
