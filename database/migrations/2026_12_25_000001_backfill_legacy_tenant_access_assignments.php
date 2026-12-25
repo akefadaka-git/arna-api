@@ -35,6 +35,15 @@ return new class extends Migration
                     ->on('membership.tenant_id', '=', 'role.tenant_id');
             })
             ->join('users as user', 'user.id', '=', 'legacy.user_id')
+            ->join('tenants as tenant', 'tenant.id', '=', 'role.tenant_id')
+            ->where('tenant.is_active', true)
+            ->whereNull('tenant.deleted_at')
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw('1')->from('tenant_user_role_assignments as existing')
+                    ->whereColumn('existing.tenant_id', 'role.tenant_id')
+                    ->whereColumn('existing.user_id', 'legacy.user_id')
+                    ->whereColumn('existing.role_id', 'legacy.role_id');
+            })
             ->where('role.scope', 'tenant')
             ->whereNotNull('role.tenant_id')
             ->where('role.is_active', true)
@@ -80,6 +89,17 @@ return new class extends Migration
             ->join('permissions as permission', 'permission.id', '=', 'legacy.permission_id')
             ->join('tenant_memberships as membership', 'membership.user_id', '=', 'legacy.user_id')
             ->join('users as user', 'user.id', '=', 'legacy.user_id')
+            ->join('tenants as tenant', 'tenant.id', '=', 'membership.tenant_id')
+            ->where('tenant.is_active', true)
+            ->whereNull('tenant.deleted_at')
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw('1')->from('scoped_permission_assignments as existing')
+                    ->where('existing.subject_type', 'user')
+                    ->whereColumn('existing.tenant_id', 'membership.tenant_id')
+                    ->whereColumn('existing.subject_id', 'legacy.user_id')
+                    ->whereColumn('existing.permission_id', 'legacy.permission_id')
+                    ->where('existing.scope_type', 'tenant');
+            })
             ->where('permission.scope', 'tenant')
             ->whereNotNull('permission.tenant_id')
             ->whereColumn('permission.tenant_id', 'membership.tenant_id')
