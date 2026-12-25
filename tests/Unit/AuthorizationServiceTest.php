@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -79,6 +81,8 @@ final class AuthorizationServiceTest extends TestCase
     #[Test]
     public function it_returns_false_when_user_lacks_permission(): void
     {
+        app(TenantContextService::class)->clearTenant();
+
         $has = $this->service->hasPermission('non.existent', $this->user);
         $this->assertFalse($has);
     }
@@ -220,4 +224,187 @@ final class AuthorizationServiceTest extends TestCase
         $this->expectException(AuthorizationException::class);
         $this->service->requirePermission('files.upload', null);
     }
+
+    #[Test]
+    public function legacy_role_pivots_cannot_grant_tenant_scoped_permissions(): void
+    {
+        $role = Role::create([
+            'slug' => 'legacy-tenant-role-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Legacy Tenant Role',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $permission = Permission::factory()->create([
+            'slug' => 'tenant.only.permission',
+            'scope' => 'tenant',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id);
+        $this->user->roles()->attach($role->id);
+
+        $this->assertFalse($this->service->hasPermission(
+            'tenant.only.permission',
+            $this->user,
+            $this->tenant->id
+        ));
+    }
+
+    #[Test]
+    public function role_lifecycle_cache_invalidation_removes_cached_legacy_role_grants(): void
+    {
+        $role = Role::create([
+            'slug' => 'cache-role-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Cache Role',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $permission = Permission::factory()->create([
+            'slug' => 'cache.role.permission',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id);
+        $this->user->roles()->attach($role->id);
+
+        $this->assertTrue($this->service->hasPermission('cache.role.permission', $this->user));
+        $role->update(['is_active' => false]);
+        $this->service->clearRoleCache($role);
+
+        $this->assertFalse($this->service->hasPermission('cache.role.permission', $this->user));
+    }
+
+    #[Test]
+    public function permission_lifecycle_cache_invalidation_removes_cached_direct_grants(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'cache.direct.permission',
+            'scope' => 'global',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $this->user->permissions()->attach($permission->id);
+
+        $this->assertTrue($this->service->hasPermission('cache.direct.permission', $this->user));
+        $permission->update(['is_active' => false]);
+        $this->service->clearPermissionCache($permission);
+
+        $this->assertFalse($this->service->hasPermission('cache.direct.permission', $this->user));
+    }
+
+
+
+    #[Test]
+    public function tenant_role_checks_use_the_tenant_assignment_ledger_not_legacy_role_pivots(): void
+    {
+        $role = Role::create([
+            'slug' => 'ledger-tenant-role-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Ledger Tenant Role',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $this->user->roles()->attach($role->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+
+        $this->assertFalse($this->service->hasRole($role->slug, $this->user, $this->tenant->id));
+
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $this->tenant->id,
+            'user_id' => $this->user->id,
+            'role_id' => $role->id,
+            'status' => 'active',
+            'assigned_at' => now(),
+            'reason' => 'Authorize role through tenant assignment ledger',
+            'valid_from' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->assertTrue($this->service->hasRole($role->slug, $this->user, $this->tenant->id));
+    }
+
+
+
+    #[Test]
+    public function tenant_scoped_direct_grants_require_active_tenant_membership(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'membership.required.permission',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $this->user->permissions()->attach($permission->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+
+        $this->assertTrue($this->service->hasPermission(
+            'membership.required.permission',
+            $this->user,
+            $this->tenant->id
+        ));
+
+        $this->user->tenants()->detach($this->tenant->id);
+
+        $this->assertFalse($this->service->hasPermission(
+            'membership.required.permission',
+            $this->user,
+            $this->tenant->id
+        ));
+    }
+
+
+
+    #[Test]
+    public function legacy_direct_grants_do_not_treat_shared_catalogue_permissions_as_tenant_owned(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'shared.catalogue.direct.grant',
+            'scope' => 'tenant',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $this->user->permissions()->attach($permission->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+
+        $this->assertFalse($this->service->hasPermission(
+            'shared.catalogue.direct.grant',
+            $this->user,
+            $this->tenant->id
+        ));
+    }
+
+
+
+    #[Test]
+    public function platform_roles_cannot_grant_a_tenant_owned_permission_row(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'tenant.owned.permission',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $role = Role::create([
+            'slug' => 'platform-role-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Platform Role',
+            'scope' => 'platform',
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id);
+        $this->user->roles()->attach($role->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+
+        $this->assertFalse($this->service->hasPermission(
+            'tenant.owned.permission',
+            $this->user,
+            $this->tenant->id
+        ));
+    }
+
+
 }

@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Tenancy\Services;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use RuntimeException;
@@ -131,6 +132,16 @@ final class TenantMembershipService
                     'Tenant membership transition was rolled back because its security event could not be persisted.'
                 );
             }
+
+            // Membership status is an authorization boundary. Invalidate only
+            // after the state transition commits so no concurrent request can
+            // repopulate a stale permission result from the pre-transition row.
+            DB::afterCommit(static function () use ($userId): void {
+                $user = User::query()->find($userId);
+                if ($user !== null) {
+                    app(AuthorizationService::class)->clearUserCache($user);
+                }
+            });
         });
     }
 }

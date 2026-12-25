@@ -10,12 +10,14 @@ use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceRolePermissionGr
 use Database\Seeders\Data\RolePermissionGrants;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -33,6 +35,26 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
             'scope' => 'tenant',
             'is_active' => true,
         ], $attributes));
+    }
+
+    private function assignTenantRole(Tenant $tenant, User $user, Role $role): void
+    {
+        DB::table('tenant_memberships')->updateOrInsert(
+            ['tenant_id' => $tenant->id, 'user_id' => $user->id],
+            ['status' => 'active', 'created_at' => now(), 'updated_at' => now()],
+        );
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $tenant->id,
+            'user_id' => $user->id,
+            'role_id' => $role->id,
+            'status' => 'active',
+            'assigned_at' => now(),
+            'reason' => 'Executive overview tenant role fixture',
+            'valid_from' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
     }
 
     private function makePlatformApplication(string $slug): PlatformApplication
@@ -194,11 +216,12 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
         $permission = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
             'scope' => 'tenant',
+            'tenant_id' => $tenantA->id,
             'is_active' => true,
             'is_system' => false,
         ]);
         $ceo->permissions()->attach($permission->id);
-        $user->roles()->attach($ceo->id);
+        $this->assignTenantRole($tenantA, $user, $ceo);
 
         $policy = new ExecutiveOverviewAccessPolicy();
 
@@ -224,10 +247,13 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
         $permission = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
             'scope' => 'tenant',
+            'tenant_id' => $tenant->id,
             'is_active' => true,
             'is_system' => false,
         ]);
         $validRole->permissions()->attach($permission->id);
+        $user->tenants()->attach($tenant->id);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $user->roles()->attach($validRole->id);
 
         $policy = new ExecutiveOverviewAccessPolicy();
@@ -249,11 +275,14 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
             'tenant_id' => $tenant->id,
             'is_active' => true,
         ]);
+        $user->tenants()->attach($tenant->id);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $user->roles()->attach($ceo->id);
 
         $directGrant = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
             'scope' => 'tenant',
+            'tenant_id' => $tenant->id,
             'is_active' => true,
             'is_system' => false,
         ]);
@@ -267,6 +296,8 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
     {
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true]);
+        $user->tenants()->attach($tenant->id);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $platformAdmin = $this->createRole([
             'slug' => 'platform_admin',
             'scope' => 'platform',
@@ -278,6 +309,7 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
         $directGrant = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
             'scope' => 'tenant',
+            'tenant_id' => $tenant->id,
             'is_active' => true,
             'is_system' => false,
         ]);
@@ -291,9 +323,9 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true]);
         $role = $this->createRole(['slug' => 'ceo', 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => false]);
-        $permission = Permission::factory()->create(['slug' => 'dashboard.executive.view', 'scope' => 'tenant', 'is_active' => true, 'is_system' => false]);
+        $permission = Permission::factory()->create(['slug' => 'dashboard.executive.view', 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => true, 'is_system' => false]);
         $role->permissions()->attach($permission->id);
-        $user->roles()->attach($role->id);
+        $this->assignTenantRole($tenant, $user, $role);
         $this->assertFalse((new ExecutiveOverviewAccessPolicy())->allows($user, (int) $tenant->id));
     }
 
@@ -303,9 +335,9 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true]);
         $role = $this->createRole(['slug' => 'ceo', 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => true]);
-        $permission = Permission::factory()->create(['slug' => 'dashboard.executive.view', 'scope' => 'tenant', 'is_active' => false, 'is_system' => false]);
+        $permission = Permission::factory()->create(['slug' => 'dashboard.executive.view', 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => false, 'is_system' => false]);
         $role->permissions()->attach($permission->id);
-        $user->roles()->attach($role->id);
+        $this->assignTenantRole($tenant, $user, $role);
         $this->assertFalse((new ExecutiveOverviewAccessPolicy())->allows($user, (int) $tenant->id));
     }
 
@@ -318,7 +350,7 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
         $role = $this->createRole(['slug' => 'ceo', 'scope' => 'tenant', 'tenant_id' => $tenantA->id, 'is_active' => true]);
         $permission = Permission::factory()->create(['slug' => 'dashboard.executive.view', 'scope' => 'tenant', 'tenant_id' => $tenantB->id, 'is_active' => true, 'is_system' => false]);
         $role->permissions()->attach($permission->id);
-        $user->roles()->attach($role->id);
+        $this->assignTenantRole($tenantA, $user, $role);
         $this->assertFalse((new ExecutiveOverviewAccessPolicy())->allows($user, (int) $tenantA->id));
     }
 

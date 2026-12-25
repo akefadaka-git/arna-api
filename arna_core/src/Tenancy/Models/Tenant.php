@@ -118,6 +118,24 @@ final class Tenant extends Model
         return $this->hasMany(TenantMembership::class, 'tenant_id');
     }
 
+    /** Tenant access groups owned by this tenant. */
+    public function accessGroups(): HasMany
+    {
+        return $this->hasMany(TenantGroup::class, 'tenant_id');
+    }
+
+    /** Direct tenant role grants owned by this tenant. */
+    public function userRoleAssignments(): HasMany
+    {
+        return $this->hasMany(TenantUserRoleAssignment::class, 'tenant_id');
+    }
+
+    /** Tenant-wide role and permission policy grants. */
+    public function policyAssignments(): HasMany
+    {
+        return $this->hasMany(TenantPolicyAssignment::class, 'tenant_id');
+    }
+
     /**
      * Create a new factory instance for the model.
      *
