@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Security\Models\SecurityEvent;
@@ -127,7 +128,26 @@ final class AuthorizationFailureEventTest extends TestCase
             'scope'     => 'tenant',
             'tenant_id' => $this->tenant->id,
         ]);
-        $this->user->permissions()->attach($permission->id);
+        $assignedAt = now();
+        DB::table('scoped_permission_assignments')->insert([
+            'tenant_id' => $this->tenant->id,
+            'subject_type' => 'user',
+            'subject_id' => $this->user->id,
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'status' => 'active',
+            'assigned_at' => $assignedAt,
+            'assigned_by' => $this->user->id,
+            'reason' => 'Authorization failure event tenant grant fixture.',
+            'valid_from' => $assignedAt,
+            'valid_until' => null,
+            'revoked_at' => null,
+            'revoked_by' => null,
+            'revocation_reason' => null,
+            'expired_at' => null,
+            'created_at' => $assignedAt,
+            'updated_at' => $assignedAt,
+        ]);
 
         $this->registerPermissionRoute('test.allowed');
 
