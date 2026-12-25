@@ -26,6 +26,7 @@ on:
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceMembershipTest.php"
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernancePositionTest.php"
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceTermTest.php"
+      - "!.github/workflows/arna-governance-body-regression.yml"
   push:
     branches:
       - main

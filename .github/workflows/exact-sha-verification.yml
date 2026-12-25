@@ -136,6 +136,8 @@ on:
       - "tests/Feature/D08TaskManagementTest.php"
       - "tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php"
       - "tests/Feature/GovernanceInvariantsMySqlConcurrencyTest.php"
+      - ".github/workflows/arna-a4-evidence-remediation.yml"
+      - ".github/workflows/arna-governance-body-regression.yml"
   workflow_dispatch:
     inputs:
       target_sha:

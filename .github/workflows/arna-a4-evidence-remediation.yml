@@ -13,6 +13,7 @@ on:
       - "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
       - "docs/security/A4-FILESYSTEM-TRANSACTION-BOUNDARY.md"
       - "!tests/Feature/DocumentWorkflowAggregateServiceTest.php"
+      - "!.github/workflows/arna-a4-evidence-remediation.yml"
 
 permissions:
   contents: read
