@@ -47,8 +47,8 @@ final class TenantFeatureRegistryTest extends TestCase
         }
 
         $this->assertSame(
-            $applications->count(),
-            $applications->keys()->unique()->count(),
+            count($applications),
+            count(array_unique(array_keys($applications))),
             'Application slugs must be unique registry keys.',
         );
     }
