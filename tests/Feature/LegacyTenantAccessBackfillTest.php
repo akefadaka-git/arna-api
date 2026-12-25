@@ -24,11 +24,16 @@ final class LegacyTenantAccessBackfillTest extends TestCase
         $tenantB = Tenant::factory()->create(['is_active' => true]);
         $activeUser = User::factory()->create(['is_active' => true]);
         $suspendedUser = User::factory()->create(['is_active' => true]);
+        $multiTenantUser = User::factory()->create(['is_active' => true]);
 
         DB::table('tenant_memberships')->insert([
             ['tenant_id' => $tenantA->id, 'user_id' => $activeUser->id, 'status' => 'active',
                 'joined_at' => now(), 'created_at' => now(), 'updated_at' => now()],
             ['tenant_id' => $tenantA->id, 'user_id' => $suspendedUser->id, 'status' => 'suspended',
+                'joined_at' => now(), 'created_at' => now(), 'updated_at' => now()],
+            ['tenant_id' => $tenantA->id, 'user_id' => $multiTenantUser->id, 'status' => 'active',
+                'joined_at' => now(), 'created_at' => now(), 'updated_at' => now()],
+            ['tenant_id' => $tenantB->id, 'user_id' => $multiTenantUser->id, 'status' => 'active',
                 'joined_at' => now(), 'created_at' => now(), 'updated_at' => now()],
         ]);
 
@@ -63,6 +68,8 @@ final class LegacyTenantAccessBackfillTest extends TestCase
                 'assigned_at' => $assignedAt, 'assigned_by' => null, 'created_at' => $assignedAt, 'updated_at' => $assignedAt],
             ['user_id' => $activeUser->id, 'permission_id' => $sharedPermission->id,
                 'assigned_at' => $assignedAt, 'assigned_by' => null, 'created_at' => $assignedAt, 'updated_at' => $assignedAt],
+            ['user_id' => $multiTenantUser->id, 'permission_id' => $sharedPermission->id,
+                'assigned_at' => $assignedAt, 'assigned_by' => null, 'created_at' => $assignedAt, 'updated_at' => $assignedAt],
         ]);
 
         $migration = require database_path('migrations/2026_12_25_000001_backfill_legacy_tenant_access_assignments.php');
@@ -87,9 +94,13 @@ final class LegacyTenantAccessBackfillTest extends TestCase
             ->where('subject_id', $activeUser->id)->where('permission_id', $tenantPermission->id)->first();
         $this->assertNotNull($directGrant);
         $this->assertSame('active', $directGrant->status);
-        $this->assertDatabaseMissing('scoped_permission_assignments', [
+        $this->assertDatabaseHas('scoped_permission_assignments', [
             'tenant_id' => $tenantA->id, 'subject_type' => 'user',
             'subject_id' => $activeUser->id, 'permission_id' => $sharedPermission->id,
+        ]);
+        $this->assertDatabaseMissing('scoped_permission_assignments', [
+            'subject_type' => 'user', 'subject_id' => $multiTenantUser->id,
+            'permission_id' => $sharedPermission->id,
         ]);
 
         DB::table('tenant_user_role_assignments')->where('id', $roleGrant->id)->update([
