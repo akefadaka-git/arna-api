@@ -102,18 +102,42 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
     }
 
     #[Test]
-    public function scoped_permission_composite_foreign_key_rejects_a_foreign_tenant_permission(): void
+    public function shared_catalogue_permissions_can_be_scoped_to_a_tenant_assignment(): void
     {
-        $this->expectException(QueryException::class);
+        $shared = Permission::factory()->create([
+            'slug' => 'shared-ledger-permission-'.bin2hex(random_bytes(4)),
+            'scope' => 'tenant', 'tenant_id' => null, 'is_active' => true,
+        ]);
 
+        DB::table('scoped_permission_assignments')->insert([
+            'tenant_id' => $this->tenantA->id,
+            'subject_type' => 'user',
+            'subject_id' => $this->userA->id,
+            'permission_id' => $shared->id,
+            'scope_type' => 'tenant',
+            'reason' => 'Shared catalogue permission scoped to tenant A.',
+        ]);
+
+        app(TenantContextService::class)->setTenantById((int) $this->tenantA->id);
+        $access = app(TenantEffectiveAccessResolver::class)->resolveForCurrentTenant($this->userA);
+        $this->assertContains($shared->slug, array_column($access['permissions'], 'slug'));
+    }
+
+    #[Test]
+    public function cross_tenant_owned_permission_rows_are_never_effective_in_another_tenant(): void
+    {
         DB::table('scoped_permission_assignments')->insert([
             'tenant_id' => $this->tenantA->id,
             'subject_type' => 'user',
             'subject_id' => $this->userA->id,
             'permission_id' => $this->permissionB->id,
             'scope_type' => 'tenant',
-            'reason' => 'Cross-tenant permission must be rejected',
+            'reason' => 'Raw cross-tenant row must remain ineffective.',
         ]);
+
+        app(TenantContextService::class)->setTenantById((int) $this->tenantA->id);
+        $access = app(TenantEffectiveAccessResolver::class)->resolveForCurrentTenant($this->userA);
+        $this->assertNotContains($this->permissionB->slug, array_column($access['permissions'], 'slug'));
     }
 
     #[Test]

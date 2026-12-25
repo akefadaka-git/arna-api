@@ -101,7 +101,19 @@ return new class extends Migration
                     ->where('existing.scope_type', 'tenant');
             })
             ->where('permission.scope', 'tenant')
-            ->whereColumn('permission.tenant_id', 'membership.tenant_id')
+            ->where(function ($query): void {
+                $query->whereColumn('permission.tenant_id', 'membership.tenant_id')
+                    ->orWhereNull('permission.tenant_id');
+            })
+            ->where(function ($query): void {
+                $query->whereNotNull('permission.tenant_id')
+                    ->orWhereNotExists(function ($ambiguous): void {
+                        $ambiguous->selectRaw('1')->from('tenant_memberships as other_membership')
+                            ->whereColumn('other_membership.user_id', 'legacy.user_id')
+                            ->where('other_membership.status', 'active')
+                            ->whereColumn('other_membership.tenant_id', '<>', 'membership.tenant_id');
+                    });
+            })
             ->where('permission.is_active', true)
             ->whereNull('permission.deleted_at')
             ->where('membership.status', 'active')

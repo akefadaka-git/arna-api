@@ -122,8 +122,11 @@ return new class extends Migration
 
             $table->foreign('tenant_id', 'scoped_permissions_tenant_fk')
                 ->references('id')->on('tenants')->restrictOnDelete()->cascadeOnUpdate();
-            $table->foreign(['tenant_id', 'permission_id'], 'scoped_permissions_permission_fk')
-                ->references(['tenant_id', 'id'])->on('permissions')->restrictOnDelete()->restrictOnUpdate();
+            // Permission catalogue rows may be shared (tenant_id NULL). The
+            // assignment's tenant_id remains the authorization scope; the
+            // resolver enforces permission ownership (same tenant or shared).
+            $table->foreign('permission_id', 'scoped_permissions_permission_fk')
+                ->references('id')->on('permissions')->restrictOnDelete()->restrictOnUpdate();
             $table->unique(
                 ['tenant_id', 'subject_type', 'subject_id', 'permission_id', 'scope_type', 'active_assignment_key'],
                 'scoped_permissions_active_unique'

@@ -109,8 +109,8 @@ final class TenantIntegrationConnectionTest extends TestCase
     private function grant(User $user, string $slug, string $scope, ?int $tenantId): void
     {
         $permission = Permission::query()->firstOrCreate(
-            ['slug' => $slug, 'tenant_id' => $tenantId],
-            ['scope' => $scope, 'tenant_id' => $tenantId, 'application_id' => null,
+            ['slug' => $slug],
+            ['scope' => $scope, 'tenant_id' => null, 'application_id' => null,
                 'is_active' => true, 'is_system' => false],
         );
         if ($scope === 'tenant') {

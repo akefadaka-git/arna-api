@@ -94,7 +94,7 @@ final class LegacyTenantAccessBackfillTest extends TestCase
             ->where('subject_id', $activeUser->id)->where('permission_id', $tenantPermission->id)->first();
         $this->assertNotNull($directGrant);
         $this->assertSame('active', $directGrant->status);
-        $this->assertDatabaseMissing('scoped_permission_assignments', [
+        $this->assertDatabaseHas('scoped_permission_assignments', [
             'tenant_id' => $tenantA->id, 'subject_type' => 'user',
             'subject_id' => $activeUser->id, 'permission_id' => $sharedPermission->id,
         ]);

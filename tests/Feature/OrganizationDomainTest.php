@@ -344,8 +344,8 @@ final class OrganizationDomainTest extends TestCase
         );
         foreach ($permissionSlugs as $slug) {
             $permission = Permission::query()->firstOrCreate(
-                ['slug' => $slug, 'tenant_id' => $tenant->id],
-                ['name_en' => $slug, 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'category' => 'organization']
+                ['slug' => $slug],
+                ['name_en' => $slug, 'scope' => 'tenant', 'tenant_id' => null, 'category' => 'organization']
             );
             DB::table('role_has_permissions')->updateOrInsert([
                 'role_id' => $role->id, 'permission_id' => $permission->id,

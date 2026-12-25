@@ -128,7 +128,7 @@ final class TenantAccessAssignmentService
                     ->where('group_id', $group->id)->pluck('user_id')->all();
             }
 
-            $permission = $this->eligiblePermission($tenant, $permissionId);
+            $permission = $this->eligibleScopedPermission($tenant, $permissionId);
             $query = ScopedPermissionAssignment::query()->where('tenant_id', $tenant->id)
                 ->where('subject_type', $subjectType)->where('subject_id', $subjectId)
                 ->where('permission_id', $permission->id)->where('scope_type', ScopedPermissionAssignment::SCOPE_TENANT);
@@ -276,6 +276,18 @@ final class TenantAccessAssignmentService
         }
 
         return $role;
+    }
+
+    private function eligibleScopedPermission(Tenant $tenant, int $permissionId): Permission
+    {
+        $permission = Permission::query()->whereKey($permissionId)
+            ->where('scope', 'tenant')->where('is_active', true)->whereNull('deleted_at')
+            ->where(function ($query) use ($tenant): void {
+                $query->whereNull('tenant_id')->orWhere('tenant_id', $tenant->id);
+            })->first();
+        abort_if($permission === null, 404, 'An active shared or tenant-owned permission is required.');
+
+        return $permission;
     }
 
     private function eligiblePermission(Tenant $tenant, int $permissionId): Permission

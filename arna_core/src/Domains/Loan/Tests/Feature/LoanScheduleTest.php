@@ -788,7 +788,7 @@ final class LoanScheduleTest extends TestCase
     private function createLoanPermission(string $slug, string $label, array $recipients = []): Permission
     {
         $permission = Permission::firstOrCreate(
-            ['slug' => $slug],
+            ['slug' => $slug, 'tenant_id' => $this->tenant->id],
             [
                 'name_am'        => null,
                 'name_en'        => $label,
@@ -796,7 +796,7 @@ final class LoanScheduleTest extends TestCase
                 'description_en' => $label,
                 'category'       => 'loan',
                 'scope'          => 'tenant',
-                'tenant_id'      => null,
+                'tenant_id'      => $this->tenant->id,
                 'application_id' => null,
                 'is_active'      => true,
                 'is_system'      => true,
@@ -806,9 +806,7 @@ final class LoanScheduleTest extends TestCase
         $recipients = $recipients === [] ? [$this->admin] : $recipients;
 
         foreach ($recipients as $user) {
-            $user->permissions()->syncWithoutDetaching([
-                $permission->id => ['assigned_at' => now()],
-            ]);
+            $this->grantTenantPermissionFixture($user, $permission, (int) $this->tenant->id);
         }
 
         return $permission;

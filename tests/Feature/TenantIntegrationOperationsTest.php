@@ -196,9 +196,9 @@ final class TenantIntegrationOperationsTest extends TestCase
         }
 
         $permission = Permission::query()->firstOrCreate(
-            ['slug' => $slug, 'tenant_id' => $tenantId ?: null],
+            ['slug' => $slug],
             ['scope' => $applicationScoped ? 'application' : 'tenant',
-                'tenant_id' => $tenantId ?: null, 'application_id' => null,
+                'tenant_id' => null, 'application_id' => null,
                 'is_active' => true, 'is_system' => false],
         );
 

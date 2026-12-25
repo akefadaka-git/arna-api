@@ -115,7 +115,7 @@ abstract class TestCase extends BaseTestCase
         string $reason = 'Feature-test fixture: explicit tenant-scoped permission grant.',
     ): void {
         $permission = $permission instanceof Permission ? $permission : Permission::query()->findOrFail($permission);
-        if ((int) $permission->tenant_id !== $tenantId) {
+        if ($permission->tenant_id !== null && (int) $permission->tenant_id !== $tenantId) {
             throw new \LogicException('Tenant permission fixtures must use a permission owned by the same tenant.');
         }
 
