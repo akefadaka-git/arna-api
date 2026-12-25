@@ -7,19 +7,17 @@ namespace MaaleArna\Arna\Core\Domains\Finance\Database\Seeders;
 /**
  * Finance-owned permission grants contributed to platform role definitions.
  *
- * Shared platform roles receive only Finance application access here.
- * Finance-specific roles receive their complete Finance and shared-service
- * grants here. The platform role-grant registry composes these rows.
+ * Shared application entry is defined centrally in the platform role catalogue.
+ * Finance-specific roles receive their Finance domain grants here. The platform
+ * role-grant registry composes these rows.
  */
 final class FinanceRolePermissionGrants
 {
     /** @var array<string, list<string>> */
     public const MAP = [
-        'tenant_admin' => ['app.finance.access'],
-        'manager' => ['app.finance.access'],
+        'tenant_admin' => [],
+        'manager' => [],
         'finance_manager' => [
-            'app.finance.access',
-            'file.upload', 'file.download', 'file.view', 'file.list',
             'user.profile.view',
             'finance.entity.view', 'finance.entity.manage',
             'finance.account.view', 'finance.account.manage',
@@ -37,13 +35,12 @@ final class FinanceRolePermissionGrants
             'finance.governance_settlement.approve',
             'finance.governance_settlement.execute',
         ],
-        'board' => ['app.finance.access'],
-        'president' => ['app.finance.access'],
+        'board' => [],
+        'president' => [],
         'cashier' => [
-            'app.finance.access', 'user.profile.view',
-            'file.view', 'file.list', 'file.download', 'file.upload',
+            'user.profile.view',
             'finance.governance_settlement.execute',
         ],
-        'ceo' => ['app.finance.access'],
+        'ceo' => [],
     ];
 }
