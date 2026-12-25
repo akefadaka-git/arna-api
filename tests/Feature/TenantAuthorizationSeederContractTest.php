@@ -2,21 +2,21 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use Database\\Seeders\\ApplicationSeeder;
-use Database\\Seeders\\Data\\PermissionCatalogue;
-use Database\\Seeders\\Data\\RoleCatalogue;
-use Database\\Seeders\\PermissionSeeder;
-use Database\\Seeders\\RolePermissionSeeder;
-use Database\\Seeders\\RoleSeeder;
-use Database\\Seeders\\TenantSeeder;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\DB;
+use Database\Seeders\ApplicationSeeder;
+use Database\Seeders\Data\PermissionCatalogue;
+use Database\Seeders\Data\RoleCatalogue;
+use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RolePermissionSeeder;
+use Database\Seeders\RoleSeeder;
+use Database\Seeders\TenantSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use MaaleArna\\Arna\\Core\\Authorization\\ExecutiveOverviewAccessPolicy;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication;
-use Tests\\TestCase;
+use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
+use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
+use Tests\TestCase;
 
 final class TenantAuthorizationSeederContractTest extends TestCase
 {
