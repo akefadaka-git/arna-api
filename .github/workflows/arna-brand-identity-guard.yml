@@ -139,9 +139,7 @@ on:
       - ".github/workflows/arna-a4-evidence-remediation.yml"
       - ".github/workflows/arna-governance-body-regression.yml"
   push:
-    branches-ignore:
-      - "fix/r1-tenant-access-legacy-backfill"
-    branches: [main, "fix/**"]
+    branches: [main, "fix/**", "!fix/r1-tenant-access-legacy-backfill"]
 
     paths-ignore:
       - ".github/workflows/arna-r1-ordered-validation.yml"
