@@ -5,6 +5,9 @@ on:
     - cron: "17 2 * * *"
   pull_request_review:
     types: [submitted]
+  pull_request:
+    branches: [main]
+    types: [synchronize, reopened, ready_for_review]
 
 permissions:
   contents: write
@@ -143,8 +146,59 @@ jobs:
             fi
 
             if [[ -n "$open_pr" ]]; then
-              echo "- STOPPED: open PR #$open_pr exists. Its review and CI gates must be completed through the PR; this workflow will not bypass them." >> "$SUMMARY"
-              break
+              pr_json="$(gh api "repos/$REPO/pulls/$open_pr")"
+              pr_head="$(jq -r '.head.sha // ""' <<< "$pr_json")"
+              pr_base="$(jq -r '.base.ref // ""' <<< "$pr_json")"
+              pr_base_sha="$(jq -r '.base.sha // ""' <<< "$pr_json")"
+              pr_head_repo="$(jq -r '.head.repo.full_name // ""' <<< "$pr_json")"
+              pr_draft="$(jq -r '.draft' <<< "$pr_json")"
+              pr_mergeable="$(jq -r '.mergeable' <<< "$pr_json")"
+              [[ "$pr_head" == "$branch_sha" && "$pr_base" == "main" && "$pr_base_sha" == "$main_sha" && "$pr_head_repo" == "$REPO" && "$pr_draft" == "false" && "$pr_mergeable" == "true" ]] || {
+                echo "- STOPPED: PR #$open_pr is stale, draft, non-mergeable, cross-repository, or based on a different main SHA. Branch retained." >> "$SUMMARY"
+                break
+              }
+
+              timeout 45m gh pr checks "$open_pr" --repo "$REPO" --watch --fail-fast --interval 10
+              checks="$(gh pr checks "$open_pr" --repo "$REPO" --json name,state,bucket)"
+              jq -e 'length > 0 and all(.[]; .bucket == "pass")' <<< "$checks" >/dev/null || {
+                echo "- STOPPED: PR #$open_pr does not have a complete set of passing checks. Branch retained." >> "$SUMMARY"
+                break
+              }
+
+              review_decision="$(gh pr view "$open_pr" --repo "$REPO" --json reviewDecision --jq '.reviewDecision')"
+              if [[ "$review_decision" != "APPROVED" ]]; then
+                echo "- WAITING: PR #$open_pr has passing checks but does not yet have an approved review. Submit the required review to resume automatically." >> "$SUMMARY"
+                break
+              fi
+
+              threads="$(gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}}}}}' -F owner=akefadaka-git -F name=arna-api -F number="$open_pr")"
+              jq -e '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage == false and ([.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)] | length == 0)' <<< "$threads" >/dev/null || {
+                echo "- STOPPED: PR #$open_pr has unresolved or incompletely enumerated review threads. Branch retained." >> "$SUMMARY"
+                break
+              }
+
+              gh pr merge "$open_pr" --repo "$REPO" --squash --subject "[skip ci] Consolidate $branch" --body "Merged after exact-head checks passed and review was approved. Serial branch consolidation."
+              merged_json="$(gh api "repos/$REPO/pulls/$open_pr")"
+              merged_commit="$(jq -r '.merge_commit_sha // ""' <<< "$merged_json")"
+              [[ "$(jq -r '.merged' <<< "$merged_json")" == "true" && "$merged_commit" =~ ^[0-9a-fA-F]{40}$ ]] || {
+                echo "::error::GitHub did not confirm PR #$open_pr merged."
+                exit 1
+              }
+
+              ref_path="$(BRANCH="$branch" python3 -c 'import os,urllib.parse; print(urllib.parse.quote(os.environ["BRANCH"], safe=""))')"
+              if current_sha="$(gh api "repos/$REPO/git/ref/heads/$ref_path" --jq '.object.sha' 2>/dev/null)"; then
+                [[ "$current_sha" == "$branch_sha" ]] || { echo "::error::Source branch moved during PR merge; refusing deletion."; exit 1; }
+                gh api --method DELETE "repos/$REPO/git/refs/heads/$ref_path"
+              fi
+              if gh api "repos/$REPO/git/ref/heads/$ref_path" >/dev/null 2>&1; then
+                echo "::error::Merged PR source branch deletion could not be verified."
+                exit 1
+              fi
+
+              echo "- MERGED PR #$open_pr after all checks passed and review was approved." >> "$SUMMARY"
+              echo "- Merge commit: $merged_commit; exact source SHA: $branch_sha; branch ref absence verified." >> "$SUMMARY"
+              processed=$((processed + 1))
+              continue
             fi
 
             closed_unmerged="$(jq -r '[.[] | select(.state == "CLOSED" and .mergedAt == null)] | length' <<< "$all_prs")"
