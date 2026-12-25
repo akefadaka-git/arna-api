@@ -1,4 +1,5 @@
 name: ARNA CommonMark remediation and exact-SHA acceptance
+# Follow-up push runs the full acceptance gates against the Composer-generated lock commit.
 
 on:
   push:
