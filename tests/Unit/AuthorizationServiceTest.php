@@ -257,7 +257,7 @@ final class AuthorizationServiceTest extends TestCase
         $role = Role::create([
             'slug' => 'cache-role-'.bin2hex(random_bytes(3)),
             'name_en' => 'Cache Role',
-            'scope' => 'global',
+            'scope' => 'platform',
             'tenant_id' => null,
             'is_active' => true,
         ]);
