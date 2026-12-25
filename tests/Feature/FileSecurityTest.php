@@ -42,13 +42,32 @@ final class FileSecurityTest extends TestCase
     /**
      * Give a global permission to a user.
      */
-    private function givePermission(User $user, string $permissionSlug): void
+    private function givePermission(User $user, string $permissionSlug, Tenant $tenant): void
     {
         $permission = Permission::firstOrCreate(
             ['slug' => $permissionSlug],
-            ['name' => $permissionSlug, 'scope' => 'tenant', 'tenant_id' => null]
+            ['name' => $permissionSlug, 'scope' => 'tenant', 'tenant_id' => null, 'is_active' => true]
         );
-        $user->permissions()->attach($permission->id);
+
+        DB::table('scoped_permission_assignments')->insertOrIgnore([
+            'tenant_id' => $tenant->id,
+            'subject_type' => 'user',
+            'subject_id' => $user->id,
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'status' => 'active',
+            'assigned_at' => now(),
+            'assigned_by' => null,
+            'reason' => 'FileSecurityTest fixture: explicit tenant-scoped direct grant.',
+            'valid_from' => now(),
+            'valid_until' => null,
+            'revoked_at' => null,
+            'revoked_by' => null,
+            'revocation_reason' => null,
+            'expired_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     /**
@@ -62,7 +81,7 @@ final class FileSecurityTest extends TestCase
         $user = User::factory()->create();
         $user->tenants()->attach($tenant->id);
         foreach ($permissions as $perm) {
-            $this->givePermission($user, $perm);
+            $this->givePermission($user, $perm, $tenant);
         }
         return ['user' => $user, 'tenant' => $tenant];
     }
@@ -134,7 +153,7 @@ final class FileSecurityTest extends TestCase
         $tenantB = Tenant::factory()->create();
         $user = User::factory()->create();
         $user->tenants()->attach($tenantA->id);
-        $this->givePermission($user, 'file.upload');
+        $this->givePermission($user, 'file.upload', $tenantA);
         $this->actingAs($user, 'sanctum');
 
         $uploadedFile = UploadedFile::fake()->create('document.pdf', 100, 'application/pdf');
