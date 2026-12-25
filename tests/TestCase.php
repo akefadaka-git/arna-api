@@ -116,10 +116,6 @@ abstract class TestCase extends BaseTestCase
     ): void {
         $permission = $permission instanceof Permission ? $permission : Permission::query()->findOrFail($permission);
         if ($permission->scope !== 'tenant' || ! $permission->is_active || $permission->deleted_at !== null) {
-            throw new \\LogicException('Tenant permission fixtures require an active tenant-scoped permission.');
-        }
-
-        if ($permission->scope !== 'tenant' || ! $permission->is_active || $permission->deleted_at !== null) {
             throw new \LogicException('Tenant permission fixtures require an active tenant-scoped permission.');
         }
 
