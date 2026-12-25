@@ -61,6 +61,7 @@ on:
       - "!.github/workflows/arna-phase0-effective-authorization.yml"
       - "!.github/workflows/arna-phone-verification-core.yml"
       - "!.github/workflows/arna-r1-ordered-validation.yml"
+      - "!.github/workflows/arna-serial-branch-consolidation.yml"
       - "!.github/workflows/arna-shareholder-import-preview.yml"
       - "!.github/workflows/arna-shareholder-register-evidence.yml"
       - "!.github/workflows/arna-shareholder-seed-number-initialization.yml"
