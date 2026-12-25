@@ -262,7 +262,24 @@ final class PersonIdentityMySqlConcurrencyTest extends TestCase
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->getKey(), ['assigned_at' => now()]);
-        $actor->roles()->attach($role->getKey(), ['assigned_at' => now()]);
+        $assignedAt = now();
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $tenant->getKey(),
+            'user_id' => $actor->getKey(),
+            'role_id' => $role->getKey(),
+            'status' => 'active',
+            'assigned_at' => $assignedAt,
+            'assigned_by' => $actor->getKey(),
+            'reason' => 'Person identity MySQL concurrency tenant role fixture.',
+            'valid_from' => $assignedAt,
+            'valid_until' => null,
+            'revoked_at' => null,
+            'revoked_by' => null,
+            'revocation_reason' => null,
+            'expired_at' => null,
+            'created_at' => $assignedAt,
+            'updated_at' => $assignedAt,
+        ]);
 
         $person = Person::query()->create(['first_name_en' => 'Governance Link Concurrency']);
         DB::table('person_tenant_accesses')->insert([
