@@ -597,7 +597,26 @@ final class RbacAuthorizationTest extends TestCase
             'tenant_id' => $tenant->id,
             'is_system' => true,
         ]);
-        $user->permissions()->attach($adminPermission->id);
+        $assignedAt = now();
+        DB::table('scoped_permission_assignments')->insert([
+            'tenant_id' => $tenant->id,
+            'subject_type' => 'user',
+            'subject_id' => $user->id,
+            'permission_id' => $adminPermission->id,
+            'scope_type' => 'tenant',
+            'status' => 'active',
+            'assigned_at' => $assignedAt,
+            'assigned_by' => $user->id,
+            'reason' => 'RBAC direct tenant grant isolation fixture.',
+            'valid_from' => $assignedAt,
+            'valid_until' => null,
+            'revoked_at' => null,
+            'revoked_by' => null,
+            'revocation_reason' => null,
+            'expired_at' => null,
+            'created_at' => $assignedAt,
+            'updated_at' => $assignedAt,
+        ]);
 
         $user2 = User::factory()->create();
         $user2->tenants()->attach($tenant->id);
