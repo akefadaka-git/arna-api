@@ -1,0 +1,195 @@
+name: ARNA A1 Tenant Authorization MySQL Acceptance
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/arna-a1-tenant-authorization-mysql.yml"
+      - "database/migrations/**"
+      - "database/seeders/**"
+      - "arna_core/src/Authorization/**"
+      - "arna_core/src/Tenancy/**"
+      - "tests/Feature/TenantAuthorization*"
+      - "tests/Feature/TenantFeatureRegistryTest.php"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/arna-a1-tenant-authorization-mysql.yml"
+      - "database/migrations/**"
+      - "database/seeders/**"
+      - "arna_core/src/Authorization/**"
+      - "arna_core/src/Tenancy/**"
+      - "tests/Feature/TenantAuthorization*"
+      - "tests/Feature/TenantFeatureRegistryTest.php"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-a1-tenant-authorization-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  detect-a1-scope:
+    name: Detect A1 authorization changes
+    runs-on: ubuntu-latest
+    outputs:
+      has_a1_changes: ${{ steps.scope.outputs.has_a1_changes }}
+    steps:
+      - name: Check out exact candidate commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect tenant authorization implementation changes
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            git diff --name-only "${PR_BASE_SHA}" HEAD > /tmp/changed-files.txt
+          elif [[ "${PUSH_BEFORE_SHA}" =~ ^0+$ ]]; then
+            git diff-tree --no-commit-id --name-only -r HEAD > /tmp/changed-files.txt
+          else
+            git diff --name-only "${PUSH_BEFORE_SHA}" HEAD > /tmp/changed-files.txt
+          fi
+
+          if grep -E '^(database/migrations/.*(tenant|authorization|role|permission|feature)|database/seeders/(RoleSeeder|PermissionSeeder|Tenant.*|Feature.*)|arna_core/src/(Authorization|Tenancy)/|tests/Feature/TenantAuthorization|tests/Feature/TenantFeatureRegistryTest\.php)' /tmp/changed-files.txt; then
+            echo "has_a1_changes=true" >> "$GITHUB_OUTPUT"
+            echo "A1 authorization implementation changes detected."
+          else
+            echo "has_a1_changes=false" >> "$GITHUB_OUTPUT"
+            echo "A1 gate registered. No A1 implementation files changed; MySQL acceptance remains dormant."
+          fi
+
+      - name: Publish gate scope result
+        if: always()
+        run: |
+          {
+            echo "## A1 tenant authorization gate"
+            echo "This registration-only change does not claim A1 acceptance."
+            echo "The disposable MySQL job runs only when tenant-authorization implementation or acceptance-test files change."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  a1-mysql-acceptance:
+    name: Fresh disposable MySQL 8.0.32 A1 acceptance
+    needs: detect-a1-scope
+    if: needs.detect-a1-scope.outputs.has_a1_changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_a1_acceptance
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_a1_acceptance
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - name: Check out exact candidate commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate and install locked dependencies
+        run: |
+          set -euo pipefail
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Verify disposable MySQL 8.0.32 and empty schema
+        run: |
+          set -euo pipefail
+          version="$(mysql --protocol=tcp -h127.0.0.1 -uroot -proot -NBe 'SELECT VERSION()')"
+          echo "MySQL server: $version"
+          [[ "$version" =~ ^8\.0\.32([-.+]|$) ]]
+          tables="$(mysql -h127.0.0.1 -uroot -proot arna_a1_acceptance -Nse 'SHOW TABLES' | wc -l)"
+          test "$tables" -eq 0
+
+      - name: Require the complete A1 acceptance suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            tests/Feature/TenantAuthorizationAssignmentsMySqlTest.php
+            tests/Feature/TenantAuthorizationSeederContractTest.php
+            tests/Feature/TenantFeatureRegistryTest.php
+            tests/Feature/TenantAuthorizationSettingsBoundaryTest.php
+          )
+          missing=()
+          for file in "${required[@]}"; do
+            [[ -f "$file" ]] || missing+=("$file")
+          done
+          if (( ${#missing[@]} > 0 )); then
+            printf '::error::A1 implementation changed without its complete acceptance suite. Missing: %s\n' "${missing[*]}"
+            exit 1
+          fi
+
+      - name: Run all registered migrations on empty disposable MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          php artisan migrate --force -vvv 2>&1 | tee artifacts/migrate-first-pass.log
+
+      - name: Run tenant assignment schema, tenant isolation, lifecycle and audit atomicity tests
+        run: vendor/bin/phpunit --log-junit artifacts/a1-assignments-junit.xml tests/Feature/TenantAuthorizationAssignmentsMySqlTest.php
+
+      - name: Run role, permission, approved-role catalogue and seeder repeatability tests
+        run: vendor/bin/phpunit --log-junit artifacts/a1-seeder-contract-junit.xml tests/Feature/TenantAuthorizationSeederContractTest.php
+
+      - name: Run feature registry, entitlement and dependency-boundary tests
+        run: vendor/bin/phpunit --log-junit artifacts/a1-feature-registry-junit.xml tests/Feature/TenantFeatureRegistryTest.php
+
+      - name: Run settings ownership and authorization-separation tests
+        run: vendor/bin/phpunit --log-junit artifacts/a1-settings-boundary-junit.xml tests/Feature/TenantAuthorizationSettingsBoundaryTest.php
+
+      - name: Verify migration idempotence and final schema state
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate --force -vvv 2>&1 | tee artifacts/migrate-second-pass.log
+          php artisan migrate:status > artifacts/migration-status.txt
+          mysql -h127.0.0.1 -uroot -proot arna_a1_acceptance -e 'SHOW TABLES' > artifacts/mysql-tables.txt
+
+      - name: Upload A1 MySQL acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-a1-tenant-authorization-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
