@@ -119,6 +119,10 @@ abstract class TestCase extends BaseTestCase
             throw new \\LogicException('Tenant permission fixtures require an active tenant-scoped permission.');
         }
 
+        if ($permission->scope !== 'tenant' || ! $permission->is_active || $permission->deleted_at !== null) {
+            throw new \LogicException('Tenant permission fixtures require an active tenant-scoped permission.');
+        }
+
         if ($permission->tenant_id !== null && (int) $permission->tenant_id !== $tenantId) {
             throw new \LogicException('Tenant permission fixtures require a shared or same-tenant permission.');
         }
