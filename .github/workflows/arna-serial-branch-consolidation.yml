@@ -1,0 +1,185 @@
+name: ARNA serial branch consolidation
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: write
+  pull-requests: read
+  checks: read
+  actions: read
+
+concurrency:
+  group: arna-api-serial-branch-consolidation
+  cancel-in-progress: false
+
+jobs:
+  consolidate:
+    if: github.repository == 'akefadaka-git/arna-api'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout complete repository history
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: bcmath, ctype, curl, dom, fileinfo, intl, mbstring, pdo, pdo_sqlite, sqlite3, tokenizer, xml
+          coverage: none
+
+      - name: Process the smallest safe branch, strictly one at a time
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          gh auth setup-git
+
+          SUMMARY="$GITHUB_STEP_SUMMARY"
+          echo "## ARNA branch consolidation" >> "$SUMMARY"
+          echo "- Repository: $REPO" >> "$SUMMARY"
+          echo "- Mode: serial; no parallel branch processing" >> "$SUMMARY"
+          echo "- Validation: PHP 8.3, Composer audit, full PHPUnit suite, Laravel Pint" >> "$SUMMARY"
+
+          protected_file="$(mktemp)"
+          skipped_file="$(mktemp)"
+          : > "$skipped_file"
+          gh api --paginate "repos/$REPO/branches?per_page=100" --jq '.[] | select(.protected == true) | .name' > "$protected_file"
+
+          processed=0
+          while true; do
+            git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
+            main_sha="$(git rev-parse refs/remotes/origin/main)"
+
+            candidates="$(mktemp)"
+            while IFS= read -r branch; do
+              [[ -n "$branch" && "$branch" != "main" ]] || continue
+              grep -Fxq "$branch" "$protected_file" && continue
+              grep -Fxq "$branch" "$skipped_file" && continue
+              ref="refs/remotes/origin/$branch"
+              git show-ref --verify --quiet "$ref" || continue
+
+              branch_sha="$(git rev-parse "$ref")"
+              if git merge-base --is-ancestor "$branch_sha" "$main_sha"; then
+                ahead=0
+                files=0
+              else
+                ahead="$(git rev-list --count "$main_sha..$branch_sha")"
+                files="$(git diff --name-only "$main_sha...$branch_sha" | wc -l | tr -d ' ')"
+              fi
+              printf '%09d %09d %s\n' "$ahead" "$files" "$branch" >> "$candidates"
+            done < <(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin/)
+
+            if [[ ! -s "$candidates" ]]; then
+              echo "- Result: no remaining unprotected, unblocked source branches." >> "$SUMMARY"
+              rm -f "$candidates"
+              break
+            fi
+
+            candidate="$(sort -k1,1n -k2,2n -k3 "$candidates" | head -n 1)"
+            rm -f "$candidates"
+            read -r ahead files branch <<< "$candidate"
+
+            branch_sha="$(git rev-parse "refs/remotes/origin/$branch")"
+            echo "### Candidate $((processed + 1)): `$branch`" >> "$SUMMARY"
+            echo "- Exact source SHA: `$branch_sha`" >> "$SUMMARY"
+            echo "- Unique commits: $ahead; changed files: $files" >> "$SUMMARY"
+
+            all_prs="$(gh pr list --repo "$REPO" --state all --head "$branch" --limit 1000 --json number,state,mergedAt,headRefName,baseRefName,url)"
+            open_pr="$(jq -r '[.[] | select(.state == "OPEN" and .baseRefName == "main")] | first | .number // empty' <<< "$all_prs")"
+
+            if [[ "$ahead" -eq 0 ]]; then
+              if [[ -n "$open_pr" ]]; then
+                echo "- Retained: open PR #$open_pr references this already-contained branch." >> "$SUMMARY"
+                echo "$branch" >> "$skipped_file"
+                continue
+              fi
+
+              ref_path="$(BRANCH="$branch" python3 -c 'import os,urllib.parse; print(urllib.parse.quote(os.environ["BRANCH"], safe=""))')"
+              current_sha="$(gh api "repos/$REPO/git/ref/heads/$ref_path" --jq '.object.sha')"
+              [[ "$current_sha" == "$branch_sha" ]] || { echo "::error::Branch moved during cleanup; refusing deletion."; exit 1; }
+              gh api --method DELETE "repos/$REPO/git/refs/heads/$ref_path"
+              if gh api "repos/$REPO/git/ref/heads/$ref_path" >/dev/null 2>&1; then
+                echo "::error::Branch deletion could not be verified."
+                exit 1
+              fi
+              echo "- Deleted safely: branch tip was already an ancestor of main; no unique commits were removed." >> "$SUMMARY"
+              processed=$((processed + 1))
+              continue
+            fi
+
+            if [[ -n "$open_pr" ]]; then
+              echo "- STOPPED: open PR #$open_pr exists. Its review and CI gates must be completed through the PR; this workflow will not bypass them." >> "$SUMMARY"
+              break
+            fi
+
+            closed_unmerged="$(jq -r '[.[] | select(.state == "CLOSED" and .mergedAt == null)] | length' <<< "$all_prs")"
+            if [[ "$closed_unmerged" -gt 0 ]]; then
+              echo "- STOPPED: a previously closed, unmerged PR exists for this branch. Manual reconciliation is required; no work was discarded." >> "$SUMMARY"
+              break
+            fi
+
+            changed_paths="$(git diff --name-only "$main_sha...$branch_sha")"
+            if grep -E '^(database/(migrations|seeders)/|arna_core/.*/Database/(Migrations|Seeders)/|composer\.(json|lock)$|\.github/workflows/|config/database\.php$|phpunit\.xml$)' <<< "$changed_paths" >/dev/null; then
+              echo "- STOPPED: branch changes migrations, seeders, dependency locks, workflow policy, database configuration, or PHPUnit configuration. Dedicated review and database-specific verification are required." >> "$SUMMARY"
+              break
+            fi
+
+            git checkout -B main "$main_sha"
+            if ! git merge --no-ff --no-commit "refs/remotes/origin/$branch"; then
+              git merge --abort || true
+              echo "- STOPPED: merge conflict. Source branch retained unchanged." >> "$SUMMARY"
+              break
+            fi
+
+            if [[ -f .env.example && ! -f .env ]]; then cp .env.example .env; fi
+            composer install --no-interaction --prefer-dist --no-progress
+            composer audit --no-interaction
+            composer test
+            vendor/bin/pint --test
+
+            git fetch origin main
+            [[ "$(git rev-parse refs/remotes/origin/main)" == "$main_sha" ]] || {
+              git merge --abort || true
+              echo "- STOPPED: main moved during validation. Candidate must be re-evaluated against the new main SHA." >> "$SUMMARY"
+              break
+            }
+            current_branch_sha="$(git ls-remote origin "refs/heads/$branch" | awk 'NR==1 {print $1}')"
+            [[ "$current_branch_sha" == "$branch_sha" ]] || {
+              git merge --abort || true
+              echo "- STOPPED: source branch moved during validation. Candidate must be re-evaluated." >> "$SUMMARY"
+              break
+            }
+
+            git commit -m "[skip ci] Merge branch '$branch' into main after serial validation"
+            merge_sha="$(git rev-parse HEAD)"
+            git push origin HEAD:refs/heads/main
+
+            ref_path="$(BRANCH="$branch" python3 -c 'import os,urllib.parse; print(urllib.parse.quote(os.environ["BRANCH"], safe=""))')"
+            current_sha="$(gh api "repos/$REPO/git/ref/heads/$ref_path" --jq '.object.sha')"
+            [[ "$current_sha" == "$branch_sha" ]] || { echo "::error::Source branch moved after merge; refusing deletion."; exit 1; }
+            gh api --method DELETE "repos/$REPO/git/refs/heads/$ref_path"
+            if gh api "repos/$REPO/git/ref/heads/$ref_path" >/dev/null 2>&1; then
+              echo "::error::Merged source branch deletion could not be verified."
+              exit 1
+            fi
+
+            echo "- MERGED and deleted after validation." >> "$SUMMARY"
+            echo "- Merge commit: `$merge_sha`" >> "$SUMMARY"
+            echo "- Test evidence: Composer audit, `composer test`, and `vendor/bin/pint --test` passed on the merged tree." >> "$SUMMARY"
+            processed=$((processed + 1))
+          done
+
+          echo "- Branches processed in this run: $processed" >> "$SUMMARY"
+          echo "- Protected branches were excluded; blocked branches were retained." >> "$SUMMARY"
