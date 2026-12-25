@@ -116,7 +116,7 @@ abstract class TestCase extends BaseTestCase
     ): void {
         $permission = $permission instanceof Permission ? $permission : Permission::query()->findOrFail($permission);
         if ($permission->tenant_id !== null && (int) $permission->tenant_id !== $tenantId) {
-            throw new \LogicException('Tenant permission fixtures must use a permission owned by the same tenant.');
+            throw new \LogicException('Tenant permission fixtures require a shared or same-tenant permission.');
         }
 
         $activeMembership = DB::table('tenant_memberships')

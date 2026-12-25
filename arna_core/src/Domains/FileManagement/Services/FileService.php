@@ -997,12 +997,12 @@ final class FileService
      *
      *   3. PERMISSION — the platform's single permission authority,
      *      `AuthorizationService::hasPermission()`, resolves the
-     *      requested slug. That service merges direct grants (from
-     *      `user_has_permissions`) with role-derived grants (from
-     *      `user_has_roles` → `role_has_permissions`) and applies the
-     *      tenant-scope fallback — a grant qualifies when its
-     *      `tenant_id` equals the requested tenant OR is null
-     *      (platform-wide). See the class docblock §"1.0.1 — C-10
+     *      requested slug. That service resolves tenant-scoped direct grants from the assignment
+     *      ledger and role-derived grants from ledger-backed tenant roles.
+     *      Legacy direct-permission pivots do not authorize tenant permissions;
+     *      legacy application/global role grants remain subject to their
+     *      non-tenant scope rules. Shared catalogue permissions are tenant-
+     *      scoped only through an explicit ledger assignment. See the class docblock §"1.0.1 — C-10
      *      remediation" for why the earlier direct-pivot query was
      *      wrong.
      *
