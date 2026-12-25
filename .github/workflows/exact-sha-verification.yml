@@ -128,6 +128,7 @@ on:
       - ".github/workflows/arna-election-source-snapshot-mysql.yml"
       - ".github/workflows/arna-fin01-canonical-profile-mysql.yml"
       - ".github/workflows/arna-finance-fin02-mysql.yml"
+      - ".github/workflows/arna-serial-branch-consolidation.yml"
   workflow_dispatch:
     inputs:
       target_sha:
