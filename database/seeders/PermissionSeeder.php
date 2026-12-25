@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Database\\Seeders;
+namespace Database\Seeders;
 
-use Database\\Seeders\\Data\\PermissionCatalogue;
-use Illuminate\\Database\\Seeder;
+use Database\Seeders\Data\PermissionCatalogue;
+use Illuminate\Database\Seeder;
 use InvalidArgumentException;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 
 /**
  * Seeds platform permissions, including application-scoped access grants.
