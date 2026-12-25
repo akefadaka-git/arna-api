@@ -68,7 +68,8 @@ final class AuthorizationServiceTest extends TestCase
             'tenant_id' => $this->tenant->id,
         ]);
 
-        $this->user->permissions()->attach($permission->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+        $this->grantTenantPermissionFixture($this->user, $permission, (int) $this->tenant->id);
 
         $has = $this->service->hasPermission(
             'files.upload',
@@ -161,7 +162,8 @@ final class AuthorizationServiceTest extends TestCase
             'tenant_id' => $this->tenant->id,
         ]);
 
-        $this->user->permissions()->attach($permission->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+        $this->grantTenantPermissionFixture($this->user, $permission, (int) $this->tenant->id);
 
         // Correct tenant – no exception.
         $this->service->requirePermission('files.upload', $this->user, $this->tenant->id);
@@ -238,12 +240,14 @@ final class AuthorizationServiceTest extends TestCase
         $permission = Permission::factory()->create([
             'slug' => 'tenant.only.permission',
             'scope' => 'tenant',
-            'tenant_id' => null,
+            'tenant_id' => $this->tenant->id,
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->id);
         $this->user->roles()->attach($role->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
 
+        $this->assertFalse($this->service->hasRole($role->slug, $this->user, $this->tenant->id));
         $this->assertFalse($this->service->hasPermission(
             'tenant.only.permission',
             $this->user,
@@ -325,6 +329,19 @@ final class AuthorizationServiceTest extends TestCase
         ]);
 
         $this->assertTrue($this->service->hasRole($role->slug, $this->user, $this->tenant->id));
+
+        DB::table('tenant_user_role_assignments')->where('tenant_id', $this->tenant->id)
+            ->where('user_id', $this->user->id)->where('role_id', $role->id)
+            ->update(['status' => 'revoked', 'revoked_at' => now(), 'revocation_reason' => 'Regression test revocation.']);
+        $this->assertFalse($this->service->hasRole($role->slug, $this->user, $this->tenant->id));
+
+        DB::table('tenant_user_role_assignments')->insert([
+            'tenant_id' => $this->tenant->id, 'user_id' => $this->user->id, 'role_id' => $role->id,
+            'status' => 'active', 'assigned_at' => now(), 'reason' => 'Expired ledger grant regression.',
+            'valid_from' => now()->subDays(2), 'valid_until' => now()->subDay(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->assertFalse($this->service->hasRole($role->slug, $this->user, $this->tenant->id));
     }
 
 
@@ -338,7 +355,7 @@ final class AuthorizationServiceTest extends TestCase
             'tenant_id' => $this->tenant->id,
             'is_active' => true,
         ]);
-        $this->user->permissions()->attach($permission->id);
+        $this->grantTenantPermissionFixture($this->user, $permission, (int) $this->tenant->id);
         app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
 
         $this->assertTrue($this->service->hasPermission(
@@ -357,6 +374,25 @@ final class AuthorizationServiceTest extends TestCase
     }
 
 
+
+    #[Test]
+    public function legacy_direct_permission_pivots_cannot_authorize_tenant_owned_permissions(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'legacy.direct.tenant.permission',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $this->user->permissions()->attach($permission->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+
+        $this->assertFalse($this->service->hasPermission(
+            'legacy.direct.tenant.permission',
+            $this->user,
+            $this->tenant->id
+        ));
+    }
 
     #[Test]
     public function legacy_direct_grants_do_not_treat_shared_catalogue_permissions_as_tenant_owned(): void

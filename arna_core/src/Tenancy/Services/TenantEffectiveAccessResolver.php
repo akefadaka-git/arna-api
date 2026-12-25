@@ -133,16 +133,6 @@ final class TenantEffectiveAccessResolver
             $permissionGrants[] = $this->grant($permission, 'tenant_policy', (int) $permission->assignment_id);
         }
 
-        $legacy = DB::table('user_has_permissions as up')
-            ->join('permissions as p', 'p.id', '=', 'up.permission_id')
-            ->where('up.user_id', $user->id)->where('p.scope', 'tenant')
-            ->where('p.tenant_id', $tenant->id)
-            ->where('p.is_active', true)->whereNull('p.deleted_at')
-            ->select('p.id', 'p.slug', 'p.name_am', 'p.name_en', 'up.permission_id')->get();
-        foreach ($legacy as $permission) {
-            $permissionGrants[] = $this->grant($permission, 'legacy_user', (int) $permission->permission_id);
-        }
-
         $effective = [];
         foreach ($permissionGrants as $grant) {
             $id = $grant['id'];

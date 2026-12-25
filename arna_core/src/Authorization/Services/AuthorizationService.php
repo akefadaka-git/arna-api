@@ -200,7 +200,7 @@ final class AuthorizationService
         ) {
             // Tenant-scoped role grants must come from the tenant assignment
             // ledger, never from the legacy/global user_has_roles pivot.
-            // Legacy direct user permission grants remain supported above.
+            // Legacy direct pivots are considered only for non-tenant scopes; tenant-scoped grants must be ledger-backed.
             $isTenantScopedPermission = Permission::query()
                 ->where('slug', $permissionSlug)
                 ->where('scope', 'tenant')
@@ -217,10 +217,10 @@ final class AuthorizationService
 
             // ------------------------------------------------------------
             // Path A — direct permissions.
-            // A user may hold a permission without it being attached to
-            // any of their roles. Check the direct pivot first.
+            // Direct legacy pivots remain valid only for non-tenant scopes.
+            // Tenant-scoped direct grants are resolved below from the ledger.
             // ------------------------------------------------------------
-            $hasDirect = $user->permissions()
+            $hasDirect = ! $isTenantScopedPermission && $user->permissions()
                 ->where('slug', $permissionSlug)
                 ->where('is_active', true)
                 ->when(
