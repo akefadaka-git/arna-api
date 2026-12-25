@@ -10,7 +10,7 @@
 
 1. The six tables in this contract are the authoritative persistence for tenant-specific groups, assignments, and tenant policies.
 2. Existing `roles`, `permissions`, and `role_has_permissions` remain the role/permission catalogue and role-to-permission relation.
-3. Existing `user_has_roles` and `user_has_permissions` remain legacy/global-compatible relations. They are not rewritten, repurposed, or treated as tenant assignment ledgers.
+3. Existing `user_has_roles` and `user_has_permissions` remain unchanged legacy relations. They are not tenant assignment ledgers, and legacy direct user-permission pivots are not an effective tenant-permission source. Legacy application/global role paths remain separately scoped.
 4. Tenant-specific role grants are stored only in `tenant_user_role_assignments` and `tenant_group_role_assignments`; tenant-specific direct/group permission grants are stored in `scoped_permission_assignments`; tenant defaults/policies are stored in `tenant_policy_assignments`.
 5. Tenant and actor identity are derived only from the authenticated request, resolved `TenantContextService`, and authenticated user. Request body `tenant_id`, `actor_id`, `created_by`, and equivalent authority fields are ignored.
 6. Canonical model namespace/path is `MaaleArna\\Arna\\Core\\Tenancy\\Models` / `arna_core/src/Tenancy/Models`.
@@ -18,7 +18,7 @@
 ## 2. Common lifecycle contract
 
 - All six tables have an immutable numeric primary key, `tenant_id`, timestamps, and tenant-scoped uniqueness/indexes appropriate to their subject and target.
-- Every tenant-owned relationship is constrained by a composite tenant-aware foreign key wherever the referenced table supports it. A child row may never point to a group, user membership, role, or permission owned by a different tenant.
+- Every tenant-owned relationship is constrained by a composite tenant-aware foreign key wherever the referenced table supports it. A child row may never point to a group, user membership, or role owned by a different tenant. `scoped_permission_assignments` may reference a shared catalogue permission (`permissions.tenant_id IS NULL`) or a permission owned by the same tenant; tenant-owned foreign permissions are rejected by the assignment service and excluded by the effective-access resolver.
 - Assignment records use `status` with the values `active`, `revoked`, and `expired`. Expiry is a persisted lifecycle transition performed transactionally before a replacement grant; `expired_at` records that transition. Only active rows with `valid_from <= now` and (`valid_until IS NULL OR valid_until > now`) are effective.
 - Assignment creation records `assigned_at`, `assigned_by`, and a non-empty `reason`. Group-membership `reason` is nullable only for compatibility with historical fixture/import rows; the tenant-access API supplies a server-generated reason when a caller omits one. Revocation is a state transition, not a delete: it records `revoked_at`, `revoked_by`, and `revocation_reason`. Historical rows remain queryable to authorized audit readers.
 - `valid_from` defaults to assignment time; `valid_until` is nullable and must be later than `valid_from`. Expired and revoked rows never contribute to effective access.
@@ -114,7 +114,7 @@ Required columns:
 - timestamps
 
 Constraints and semantics:
-- Permission must have `scope='tenant'`, matching `tenant_id`, be active, and not be soft-deleted.
+- Permission must have `scope='tenant'`, be active, and not be soft-deleted. A shared catalogue permission (`tenant_id IS NULL`) may be assigned within a tenant; a tenant-owned permission must have `tenant_id` equal to the assignment tenant. The assignment table references `permissions.id` directly because shared catalogue rows do not carry a tenant owner; the assignment service enforces ownership and the resolver independently filters to shared or matching-tenant permissions.
 - Because `subject_id` is polymorphic, enforce tenant ownership in the service transaction: a user subject must have an active tenant membership; a group subject must belong to the resolved tenant. Do not accept arbitrary morph classes.
 - One active assignment per tenant/subject type/subject ID/permission/scope; preserve history.
 - User and group permission grants are independent of role grants and are labelled by source in effective assignment readback.
@@ -148,7 +148,7 @@ For a target user in the resolved tenant, the explainable effective assignment r
 4. Active permissions derived from each eligible role's `role_has_permissions` relation (`source_type=role`, retaining the originating `role_id`).
 5. Direct user and group scoped permission assignments (`source_type=user` / `group`).
 6. Active tenant policy permission assignments (`source_type=tenant_policy`).
-7. Legacy direct user permission grants from `user_has_permissions`, included as a separately identified legacy source only when the permission itself is tenant-scoped to the resolved tenant and active. The legacy pivot remains unchanged.
+7. No legacy direct-pivot source. Eligible legacy direct permission rows are copied into `scoped_permission_assignments` by a forward-only backfill. Tenant-owned permissions are scoped only to their owning tenant. Shared catalogue permissions are backfilled only when the user has exactly one active tenant membership; ambiguous multi-tenant grants are skipped. Legacy pivots remain intact for audit/history but cannot independently authorize tenant access.
 
 The resolver must:
 - Require a resolved tenant and active tenant membership before returning tenant-effective access.

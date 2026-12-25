@@ -159,7 +159,7 @@ Implemented in the working branch:
 Implemented in the working branch:
 
 - Tenant-scoped role checks now resolve tenant roles from the tenant assignment ledger; the legacy `user_has_roles` pivot is not treated as a tenant assignment ledger.
-- Tenant-scoped permission checks require active tenant membership. Legacy direct permission grants are accepted only for a tenant-owned permission matching the resolved tenant. Tenant-bound application roles remain a separate application-role path; platform/global roles cannot grant tenant-scoped permissions.
+- Tenant-scoped permission checks require active tenant membership. Legacy direct user-permission pivots cannot independently authorize tenant permissions; eligible legacy rows are backfilled into the scoped assignment ledger. Tenant-bound application roles remain a separate application-role path; platform/global roles cannot grant tenant-owned permission rows.
 - Tenant-ledger effective access is resolved outside the shared legacy permission cache. The legacy permission cache namespace was versioned to prevent reuse of pre-remediation decisions.
 - Role and permission model lifecycle observers invalidate affected users' caches after commit when activation, deletion, scope, tenant, or application ownership changes.
 - Tenant membership transitions now schedule user-cache invalidation after the membership state and its security event commit.
@@ -197,8 +197,8 @@ Authorization boundary clarification for the shared permission catalogue:
 - Tenant-scoped role grants continue to come from the tenant assignment ledger.
 - Tenant-bound application roles may grant tenant permissions only when bound to the resolved tenant.
 - Platform/global roles may grant shared tenant-catalogue permission rows (`scope=tenant`, `tenant_id=NULL`) only for a user with active membership in the resolved tenant; they cannot grant a tenant-owned permission row.
-- Legacy direct user-permission grants require a tenant-owned permission row whose `tenant_id` exactly matches the resolved tenant.
-- Direct scoped-permission and tenant-policy permission assignments remain tenant-owned and are enforced by tenant-aware foreign keys.
+- Legacy direct user-permission pivots are not an authorization source for tenant permissions. A forward-only migration backfills tenant-owned grants only to their owning tenant and shared-catalogue grants only when the user has exactly one active tenant membership; ambiguous multi-tenant rows remain ungranted.
+- Scoped direct-permission assignments may reference shared tenant-catalogue permissions or same-tenant-owned permissions; the assignment service rejects foreign-owned permissions and the effective resolver filters to shared or matching-tenant rows. Tenant-policy permission assignments remain tenant-owned and use tenant-aware foreign keys.
 
 The earlier push/PR workflow pair on SHA `bd01093f84f0647ba48f6758fbb90d4ca26ff7f4` predates this permission-catalogue and authorization-policy follow-up. Those runs are superseded and must not be used as final R1 validation evidence. The final ordered five-gate run must use the updated candidate SHA.
 
@@ -210,7 +210,7 @@ Working branch head at this note: `e3f2ae6c1a879c65fa611d9b601398530c3d7d75`.
 - Added an explicit active-tenant check alongside active tenant membership for tenant-scoped direct, application-role, platform-role, and ledger-derived permission decisions.
 - Platform/global legacy roles can grant only shared tenant-catalogue permissions (`scope=tenant`, `tenant_id=NULL`) and only within a tenant where the user has active membership. They cannot grant tenant-owned permission rows.
 - Tenant-bound application roles remain limited to the same tenant. Tenant-scoped roles continue to resolve only from the tenant assignment ledger.
-- The direct legacy user-permission path requires `tenant_id` to exactly match the resolved tenant; shared catalogue rows do not become direct user grants.
+- Legacy direct user-permission pivots no longer participate in effective tenant access. Shared catalogue direct grants become effective only after an explicit tenant-scoped ledger assignment; ambiguous legacy multi-tenant grants are skipped by backfill.
 - `User::hasRole()` and `User::hasPermission()`, Executive Overview widget authorization, and People identity management now use the canonical tenant-aware boundary or the tenant effective-access resolver.
 - The four API permissions are seeded and granted through the existing role-scope grant policy; the MySQL baseline seeder test asserts those grants.
 
