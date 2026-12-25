@@ -43,7 +43,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Detect tenant authorization implementation changes
+      - name: Detect tenant authorization implementation and nested seeders
         id: scope
         shell: bash
         env:
@@ -63,10 +63,10 @@ jobs:
           # and DatabaseSeeder itself; case-insensitive matching avoids naming-case gaps.
           if grep -Ei '^(database/migrations/.*(tenant|authorization|role|permission|feature|access|membership|group)|database/seeders/.*(role|permission|tenant|feature|authorization|access|group).*\.php|database/seeders/DatabaseSeeder\.php|arna_core/src/(Authorization|Tenancy)/|tests/Feature/TenantAuthorization|tests/Feature/TenantFeatureRegistryTest\.php)' /tmp/changed-files.txt; then
             echo "has_a1_changes=true" >> "$GITHUB_OUTPUT"
-            echo "A1 authorization implementation changes detected."
+            echo "A1 authorization implementation or nested catalogue seeder changes detected."
           else
             echo "has_a1_changes=false" >> "$GITHUB_OUTPUT"
-            echo "A1 gate registered. No A1 implementation files changed; MySQL acceptance remains dormant."
+            echo "A1 gate registered. No A1 implementation or relevant nested seeder files changed; MySQL acceptance remains dormant."
           fi
 
       - name: Publish gate scope result
