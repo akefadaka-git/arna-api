@@ -1,0 +1,95 @@
+name: ARNA R1 failed HTTP acceptance job only
+
+on:
+  push:
+    branches:
+      - fix/r1-http-audit-role-fixture
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-r1-http-acceptance-retry-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  mysql-http:
+    name: "3 — Focused tenant-access HTTP acceptance (failed job only)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TARGET_SHA: ${{ github.sha }}
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      DB_DATABASE: arna_r1_http_retry
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_r1_http_retry
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - name: Checkout exact corrective candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+      - name: Assert exact SHA
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          echo "Validated corrective candidate SHA: $actual" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install dependencies and prepare MySQL PHPUnit config
+        run: |
+          set -euo pipefail
+          touch .env
+          composer install --prefer-dist --no-interaction --no-progress
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          source = Path("phpunit.xml").read_text()
+          source, n1 = re.subn(r'(<env\\s+name="DB_CONNECTION"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)', r'\\1mysql\\2', source, count=1)
+          source, n2 = re.subn(r'(<env\\s+name="DB_DATABASE"\\s+value=")[^"]+("[^>]*force="true"\\s*/?>)', lambda m: m.group(1) + os.environ["DB_DATABASE"] + m.group(2), source, count=1)
+          if (n1, n2) != (1, 1):
+              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1}, {n2}")
+          Path(".phpunit.mysql.r1.xml").write_text(source)
+          PY
+      - name: Fresh schema then run the previously failed HTTP acceptance suite
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          mkdir -p storage/logs
+          vendor/bin/phpunit --configuration=.phpunit.mysql.r1.xml --colors=never --log-junit=storage/logs/r1-http-acceptance.xml tests/Feature/AdminTenantAccessHttpTest.php
+      - name: Upload HTTP acceptance JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-r1-http-acceptance-retry-${{ env.TARGET_SHA }}
+          path: storage/logs/r1-http-acceptance.xml
+          if-no-files-found: warn
+          retention-days: 14
