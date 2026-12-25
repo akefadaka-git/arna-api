@@ -2,7 +2,7 @@
 
 **Status:** Mandatory repository operating policy  
 **Scope:** `main` and every pull-request branch that is an active merge candidate  
-**Effective:** When this policy is merged to `main`; candidate branches must carry the same policy revision before their validation is started.
+**Effective:** Canonical on `main` from the commit that adds this document; candidate branches must carry the same policy revision before their validation is started.
 
 ## Non-negotiable execution rules
 
