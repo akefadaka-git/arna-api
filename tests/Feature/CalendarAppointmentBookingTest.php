@@ -64,9 +64,25 @@ final class CalendarAppointmentBookingTest extends TestCase
                     'is_system' => false,
                 ],
             );
-            $user->permissions()->attach($permission->id, [
-                'assigned_at' => now(),
+            $assignedAt = now();
+            DB::table('scoped_permission_assignments')->insert([
+                'tenant_id' => $tenant->id,
+                'subject_type' => 'user',
+                'subject_id' => $user->id,
+                'permission_id' => $permission->id,
+                'scope_type' => 'tenant',
+                'status' => 'active',
+                'assigned_at' => $assignedAt,
                 'assigned_by' => $user->id,
+                'reason' => 'Calendar booking tenant permission fixture.',
+                'valid_from' => $assignedAt,
+                'valid_until' => null,
+                'revoked_at' => null,
+                'revoked_by' => null,
+                'revocation_reason' => null,
+                'expired_at' => null,
+                'created_at' => $assignedAt,
+                'updated_at' => $assignedAt,
             ]);
         }
     }
