@@ -59,8 +59,9 @@ jobs:
           else
             git diff --name-only "${PUSH_BEFORE_SHA}" HEAD > /tmp/changed-files.txt
           fi
-
-          if grep -E '^(database/migrations/.*(tenant|authorization|role|permission|feature)|database/seeders/(RoleSeeder|PermissionSeeder|Tenant.*|Feature.*)|arna_core/src/(Authorization|Tenancy)/|tests/Feature/TenantAuthorization|tests/Feature/TenantFeatureRegistryTest\.php)' /tmp/changed-files.txt; then
+          # Match nested catalogue seeders (for example Data/RolePermissionGrants.php)
+          # and DatabaseSeeder itself; case-insensitive matching avoids naming-case gaps.
+          if grep -Ei '^(database/migrations/.*(tenant|authorization|role|permission|feature|access|membership|group)|database/seeders/.*(role|permission|tenant|feature|authorization|access|group).*\.php|database/seeders/DatabaseSeeder\.php|arna_core/src/(Authorization|Tenancy)/|tests/Feature/TenantAuthorization|tests/Feature/TenantFeatureRegistryTest\.php)' /tmp/changed-files.txt; then
             echo "has_a1_changes=true" >> "$GITHUB_OUTPUT"
             echo "A1 authorization implementation changes detected."
           else
