@@ -239,10 +239,7 @@ final class AllocationTest extends TestCase
             ->where('slug', 'wallet.allocation.create')
             ->firstOrFail();
 
-        $this->userWithCreateOnly->permissions()->attach(
-            $createPermission->id,
-            ['assigned_at' => now()],
-        );
+         $this->grantTenantPermission($this->userWithCreateOnly, $createPermission);
 
         $this->admin->load('permissions');
         $this->userWithCreateOnly->load('permissions');
@@ -1356,6 +1353,30 @@ final class AllocationTest extends TestCase
      * Named `createWalletPermission()` — not `createPermission()` — to
      * avoid a method-name collision with the base Tests\TestCase.
      */
+    private function grantTenantPermission(User $user, Permission $permission): void
+    {
+        $now = now();
+        \\Illuminate\\Support\\Facades\\DB::table('scoped_permission_assignments')->insertOrIgnore([
+            'tenant_id' => (int) $permission->tenant_id,
+            'subject_type' => 'user',
+            'subject_id' => (int) $user->id,
+            'permission_id' => (int) $permission->id,
+            'scope_type' => 'tenant',
+            'status' => 'active',
+            'assigned_at' => $now,
+            'assigned_by' => null,
+            'reason' => 'Domain feature test fixture: explicit tenant-scoped direct permission.',
+            'valid_from' => $now,
+            'valid_until' => null,
+            'revoked_at' => null,
+            'revoked_by' => null,
+            'revocation_reason' => null,
+            'expired_at' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    }
+
     private function createWalletPermission(string $slug, string $label): Permission
     {
         $permission = Permission::create([
@@ -1366,13 +1387,13 @@ final class AllocationTest extends TestCase
             'description_en' => $label,
             'category'       => 'wallet',
             'scope'          => 'tenant',
-            'tenant_id'      => null,
+            'tenant_id'      => $this->tenant->id,
             'application_id' => null,
             'is_active'      => true,
             'is_system'      => true,
         ]);
 
-        $this->admin->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantPermission($this->admin, $permission);
 
         return $permission;
     }
