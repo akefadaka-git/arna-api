@@ -239,7 +239,7 @@ final class AllocationTest extends TestCase
             ->where('slug', 'wallet.allocation.create')
             ->firstOrFail();
 
-         $this->grantTenantPermissionFixture($this->userWithCreateOnly, $createPermission);
+         $this->grantTenantPermissionFixture($this->userWithCreateOnly, $createPermission, (int) $this->tenant->id);
 
         $this->admin->load('permissions');
         $this->userWithCreateOnly->load('permissions');

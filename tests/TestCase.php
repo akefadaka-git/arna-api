@@ -88,6 +88,22 @@ abstract class TestCase extends BaseTestCase
         return parent::postJson($uri, $data, $headers, $options);
     }
     /**
+     * Assign a collection of tenant-scoped permissions using the same guarded fixture path.
+     *
+     * @param array<int, Permission|int> $permissions
+     */
+    protected function grantTenantPermissionsFixture(
+        User $user,
+        array $permissions,
+        int $tenantId,
+        string $reason = 'Feature-test fixture: explicit tenant-scoped permission grant.',
+    ): void {
+        foreach ($permissions as $permission) {
+            $this->grantTenantPermissionFixture($user, $permission, $tenantId, $reason);
+        }
+    }
+
+    /**
      * Create an explicit tenant-scoped direct permission grant for a feature-test fixture.
      * This helper refuses cross-tenant or inactive-membership fixtures instead of
      * silently creating a grant the production resolver must reject.
@@ -116,7 +132,7 @@ abstract class TestCase extends BaseTestCase
     ): void {
         $permission = $permission instanceof Permission ? $permission : Permission::query()->findOrFail($permission);
         if ((int) $permission->tenant_id !== $tenantId) {
-            throw new \\LogicException('Tenant permission fixtures must use a permission owned by the same tenant.');
+            throw new \LogicException('Tenant permission fixtures must use a permission owned by the same tenant.');
         }
 
         $activeMembership = DB::table('tenant_memberships')
@@ -126,7 +142,7 @@ abstract class TestCase extends BaseTestCase
             ->exists();
 
         if (! $activeMembership) {
-            throw new \\LogicException('Tenant permission fixtures require an active membership in the same tenant.');
+            throw new \LogicException('Tenant permission fixtures require an active membership in the same tenant.');
         }
 
         $now = now();

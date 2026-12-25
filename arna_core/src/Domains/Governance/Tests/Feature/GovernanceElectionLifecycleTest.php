@@ -806,12 +806,12 @@ final class GovernanceElectionLifecycleTest extends TestCase
         ]);
         $recorder->tenants()->attach($tenant->id, ['joined_at' => now()]);
         foreach (['governance.election.manage', 'file.view', 'file.download'] as $slug) {
-            $permission = Permission::query()->firstOrCreate(['slug' => $slug], [
+            $permission = Permission::query()->firstOrCreate(['slug' => $slug, 'tenant_id' => $tenant->id], [
                 'name_am' => $slug, 'name_en' => $slug, 'description_am' => $slug, 'description_en' => $slug,
-                'category' => 'governance', 'scope' => 'tenant', 'tenant_id' => null,
+                'category' => 'governance', 'scope' => 'tenant', 'tenant_id' => $tenant->id,
                 'application_id' => null, 'is_active' => true, 'is_system' => true,
             ]);
-            $recorder->permissions()->attach($permission->id, ['assigned_at' => now()]);
+            $this->grantTenantPermissionFixture($recorder, $permission, (int) $tenant->id);
         }
 
         $service = app(GovernanceElectionAuthorityService::class);
@@ -907,7 +907,7 @@ final class GovernanceElectionLifecycleTest extends TestCase
                     'is_system' => true,
                 ]
             );
-            $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+            $this->grantTenantPermissionFixture($user, $permission, (int) $tenant->id);
         }
 
         return [$tenant, $user];

@@ -198,7 +198,7 @@ final class ObligationTest extends TestCase
             'Record obligation',
         );
 
-         $this->grantTenantPermissionFixture($this->userWithCreateOnly, $createPermission);
+         $this->grantTenantPermissionFixture($this->userWithCreateOnly, $createPermission, (int) $this->tenant->id);
 
         $this->admin->load('permissions');
         $this->userWithCreateOnly->load('permissions');

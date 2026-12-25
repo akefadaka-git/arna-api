@@ -146,8 +146,14 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
 
     private function grantPermission(User $actor, string $permissionSlug): void
     {
+        $tenantIds = DB::table('tenant_memberships')->where('user_id', $actor->id)
+            ->where('status', 'active')->pluck('tenant_id')->all();
+        if (count($tenantIds) !== 1) {
+            throw new \\LogicException('This fixture requires exactly one active tenant membership.');
+        }
+        $tenantId = (int) $tenantIds[0];
         $permission = Permission::query()->firstOrCreate(
-            ['slug' => $permissionSlug],
+            ['slug' => $permissionSlug, 'tenant_id' => $tenantId],
             [
                 'name_am' => $permissionSlug,
                 'name_en' => $permissionSlug,
@@ -155,16 +161,13 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
                 'description_en' => $permissionSlug,
                 'category' => 'shareholder_register',
                 'scope' => 'tenant',
-                'tenant_id' => null,
+                'tenant_id' => $tenantId,
                 'application_id' => null,
                 'is_active' => true,
                 'is_system' => false,
             ],
         );
-        $actor->permissions()->syncWithoutDetaching([$permission->id => [
-            'assigned_at' => now(),
-            'assigned_by' => $actor->id,
-        ]]);
+        $this->grantTenantPermissionFixture($actor, $permission, $tenantId);
     }
 
     private function tenantActor(Tenant $tenant, string $permissionSlug): User
@@ -195,10 +198,7 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
                 'is_system' => false,
             ],
         );
-        $actor->permissions()->attach($permission->id, [
-            'assigned_at' => now(),
-            'assigned_by' => $actor->id,
-        ]);
+        $this->grantTenantPermissionFixture($actor, $permission, (int) $tenant->id);
 
         return $actor;
     }

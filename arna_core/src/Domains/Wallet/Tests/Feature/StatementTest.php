@@ -898,7 +898,7 @@ final class StatementTest extends TestCase
         ]);
 
         foreach ($recipients as $user) {
-            $this->grantTenantPermissionFixture($user, $permission);
+            $this->grantTenantPermissionFixture($user, $permission, (int) $this->tenant->id);
         }
 
         return $permission;

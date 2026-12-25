@@ -228,15 +228,15 @@ final class ShareholderImportReviewPersistenceTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $this->grantPermission($actor, $permissionSlug);
+        $this->grantPermission($actor, $permissionSlug, (int) $tenant->id);
 
         return $actor;
     }
 
-    private function grantPermission(User $actor, string $slug): void
+    private function grantPermission(User $actor, string $slug, int $tenantId): void
     {
         $permission = Permission::query()->firstOrCreate(
-            ['slug' => $slug],
+            ['slug' => $slug, 'tenant_id' => $tenantId],
             [
                 'name_am' => $slug,
                 'name_en' => $slug,
@@ -244,17 +244,14 @@ final class ShareholderImportReviewPersistenceTest extends TestCase
                 'description_en' => $slug,
                 'category' => 'shareholder_import',
                 'scope' => 'tenant',
-                'tenant_id' => null,
+                'tenant_id' => $tenantId,
                 'application_id' => null,
                 'is_active' => true,
                 'is_system' => false,
             ],
         );
 
-        $actor->permissions()->attach($permission->id, [
-            'assigned_at' => now(),
-            'assigned_by' => $actor->id,
-        ]);
+        $this->grantTenantPermissionFixture($actor, $permission, $tenantId);
     }
 
     /** @return array<string,mixed> */

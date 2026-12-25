@@ -197,7 +197,7 @@ final class PaymentTest extends TestCase
             'Record payment',
         );
 
-         $this->grantTenantPermissionFixture($this->userWithRecordOnly, $recordPermission);
+         $this->grantTenantPermissionFixture($this->userWithRecordOnly, $recordPermission, (int) $this->tenant->id);
 
         $this->admin->load('permissions');
         $this->userWithRecordOnly->load('permissions');

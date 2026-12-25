@@ -1076,7 +1076,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
     private function grant(User $user, string $slug): void
     {
         $permission = Permission::query()->firstOrCreate(
-            ['slug' => $slug],
+            ['slug' => $slug, 'tenant_id' => $this->tenant->id],
             [
                 'name_am' => $slug,
                 'name_en' => $slug,
@@ -1084,13 +1084,13 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
                 'description_en' => $slug,
                 'category' => 'governance',
                 'scope' => 'tenant',
-                'tenant_id' => null,
+                'tenant_id' => $this->tenant->id,
                 'application_id' => null,
                 'is_active' => true,
                 'is_system' => true,
             ],
         );
-        $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantPermissionFixture($user, $permission, (int) $this->tenant->id);
     }
     public function test_form02_records_not_accepted_receipt_only_after_committee_action_and_exposes_nominator_identity(): void
     {
