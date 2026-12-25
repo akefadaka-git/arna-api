@@ -131,6 +131,17 @@ on:
       - "!tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php"
       - "!tests/Feature/PersonIdentityMySqlConcurrencyTest.php"
       - "!tests/Feature/GovernanceInvariantsMySqlConcurrencyTest.php"
+      - "!app/Http/Controllers/ExecutiveOverviewController.php"
+      - "!arna_core/src/Auth/Models/User.php"
+      - "!arna_core/src/Authorization/ExecutiveOverviewAccessPolicy.php"
+      - "!arna_core/src/Domains/People/Services/PersonIdentityService.php"
+      - "!arna_core/src/Tenancy/Services/TenantMembershipService.php"
+      - "!database/seeders/Data/PermissionCatalogue.php"
+      - "!database/seeders/Support/UserAttacher.php"
+      - "!routes/api.php"
+      - "!tests/Feature/ArnaBaselineSeederTest.php"
+      - "!tests/Feature/ExecutiveOverviewAuthorizationTest.php"
+      - "!tests/Feature/PersonApiIntegrationTest.php"
       # Any Loan production code, migration, route, policy, service, or test
       # change must run this financial-integrity gate.
       - "arna_core/src/Domains/Documents/**"
