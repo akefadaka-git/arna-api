@@ -67,7 +67,7 @@ These exact stable slugs must exist in the canonical PermissionCatalogue and be 
 - `platform.access.overrides.manage`
 - `platform.access.audit.read`
 
-The app may not invent aliases or derive permissions from role labels. The backend permission catalogue and effective-access resolver are authoritative.
+The app may not invent aliases or derive permissions from role labels. The backend permission catalogue and effective-access resolver are authoritative. The current-main review branch registers these four rows in PermissionCatalogue; it still requires explicit, tested grants for `super_admin`, `platform_admin`, and `tenant_admin` through the canonical role-permission seeder. A catalogue row alone does not authorize any role.
 
 ## Response and lifecycle contract
 
