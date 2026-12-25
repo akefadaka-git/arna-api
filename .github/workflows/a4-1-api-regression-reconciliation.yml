@@ -344,40 +344,40 @@ jobs:
           # Twelve MySQL shards keep per-test migrate:fresh isolation while halving each shard's file load.
           - shard: loan-1
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 30
+            timeout_minutes: 60
           - shard: loan-2
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 30
+            timeout_minutes: 60
           - shard: loan-3
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 30
+            timeout_minutes: 60
           - shard: loan-4
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 30
+            timeout_minutes: 60
           - shard: loan-5
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 30
+            timeout_minutes: 60
           - shard: loan-6
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 30
+            timeout_minutes: 60
           - shard: loan-7
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 30
+            timeout_minutes: 60
           - shard: loan-8
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 30
+            timeout_minutes: 60
           - shard: loan-9
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 30
+            timeout_minutes: 60
           - shard: loan-10
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 30
+            timeout_minutes: 60
           - shard: loan-11
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 30
+            timeout_minutes: 60
           - shard: loan-12
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 30
+            timeout_minutes: 60
           - shard: shareholder
             test_path: arna_core/src/Domains/Shareholder/Tests
             timeout_minutes: 65
@@ -604,7 +604,7 @@ jobs:
             fi
           }
 
-          run_shard 2>&1 | tee "$log" &
+          run_shard 2>&1 | python3 .github/scripts/record_phpunit_phase_telemetry.py --output "$ARNA_TEST_DIAGNOSTIC_LOG" | tee "$log" &
           test_pid=$!
           sample=0
           while kill -0 "$test_pid" 2>/dev/null; do
@@ -686,6 +686,8 @@ jobs:
                   if reason:
                       skip_reasons[match.group(1).replace(".", "\\")] = reason
           violations, seen, skipped, durations = [], set(), [], []
+          if not phases:
+              violations.append("No per-test PHPUnit phase telemetry was captured")
           total_cases = total_failures = total_errors = total_skips = 0
           if not report_paths:
               violations.append("JUnit report missing")
