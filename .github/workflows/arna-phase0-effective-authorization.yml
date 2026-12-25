@@ -150,6 +150,11 @@ on:
       - "!.github/workflows/arna-d08-task-management.yml"
       - "!.github/workflows/arna-online-voting-synthetic-mysql.yml"
       - "!.github/workflows/build-vendor-php83.yml"
+      - "!.github/workflows/arna-a3-3-2-document-issuance-mysql.yml"
+      - "!.github/workflows/arna-audit-listener-targeted.yml"
+      - "!.github/workflows/arna-election-source-snapshot-mysql.yml"
+      - "!.github/workflows/arna-fin01-canonical-profile-mysql.yml"
+      - "!.github/workflows/arna-finance-fin02-mysql.yml"
   workflow_dispatch:
 
 permissions:
