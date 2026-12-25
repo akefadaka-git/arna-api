@@ -12,6 +12,10 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantAccessAssignmentService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantEffectiveAccessResolver;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
