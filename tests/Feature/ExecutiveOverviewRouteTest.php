@@ -23,6 +23,30 @@ final class ExecutiveOverviewRouteTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function grantTenantPermission(Tenant $tenant, User $user, Permission $permission): void
+    {
+        $assignedAt = now();
+        DB::table('scoped_permission_assignments')->insert([
+            'tenant_id' => $tenant->id,
+            'subject_type' => 'user',
+            'subject_id' => $user->id,
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'status' => 'active',
+            'assigned_at' => $assignedAt,
+            'assigned_by' => $user->id,
+            'reason' => 'Executive overview direct tenant permission fixture.',
+            'valid_from' => $assignedAt,
+            'valid_until' => null,
+            'revoked_at' => null,
+            'revoked_by' => null,
+            'revocation_reason' => null,
+            'expired_at' => null,
+            'created_at' => $assignedAt,
+            'updated_at' => $assignedAt,
+        ]);
+    }
+
     private function grantTenantRole(Tenant $tenant, User $user, Role $role): void
     {
         DB::table('tenant_user_role_assignments')->insert([
@@ -324,7 +348,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'application_id' => null,
             'is_active' => true,
         ]);
-        $user->permissions()->attach($workforcePermission->id);
+        $this->grantTenantPermission($tenant, $user, $workforcePermission);
 
         $response = $this->actingAs($user, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $tenant->id)
@@ -447,7 +471,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'tenant_id' => $tenant->id,
             'is_active' => true,
         ]);
-        $user->permissions()->attach($entryPermission->id);
+        $this->grantTenantPermission($tenant, $user, $entryPermission);
 
         $manager = Role::create([
             'name_am' => 'fixture',
@@ -457,7 +481,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'tenant_id' => $tenant->id,
             'is_active' => true,
         ]);
-        $user->roles()->attach($manager->id);
+        $this->grantTenantRole($tenant, $user, $manager);
 
         $response = $this->actingAs($user, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $tenant->id)
