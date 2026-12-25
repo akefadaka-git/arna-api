@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Illuminate\\Database\\Migrations\\Migration;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Schema;
+use Illuminate\Database\\Migrations\\Migration;
+use Illuminate\Support\\Facades\\DB;
+use Illuminate\Support\\Facades\\Schema;
 
 return new class extends Migration
 {
@@ -15,8 +15,8 @@ return new class extends Migration
      * migration never invents lifecycle history: it copies only rows that
      * still exist, whose tenant-owned target is active, and whose user has an
      * active membership in that same tenant. Shared-catalogue permissions
-     * (tenant_id IS NULL) are intentionally excluded because the legacy
-     * direct-permission pivot does not identify the tenant they belong to.
+     * (tenant_id IS NULL) are scoped only when the user has exactly one active
+     * tenant membership; ambiguous multi-tenant grants are skipped.
      */
     public function up(): void
     {

@@ -96,9 +96,11 @@ final class AuthorizationService
     /**
      * Check whether a user has a specific permission.
      *
-     * The permission may be held either directly (via the `user_has_permissions`
-     * pivot) or indirectly (via any role the user holds, through `roles.permissions`).
-     * Both paths are considered. The method returns true if either path matches.
+     * For non-tenant scopes, legacy direct-permission pivots and non-tenant
+     * role grants remain supported. Tenant-scoped permissions are effective
+     * only through scoped-permission assignments or ledger-backed tenant
+     * role/group/policy assignments. Legacy user_has_permissions and
+     * user_has_roles pivots cannot independently authorize tenant access.
      *
      * Tenant scoping:
      *   When `$tenantId` is supplied and non-null, the check matches
@@ -146,7 +148,7 @@ final class AuthorizationService
      *                                          membership; see the paragraph above.
      * @param string|null     $applicationSlug   Application slug, e.g. 'finance'. Null = no scoping.
      *
-     * @return bool  True if the user holds the permission (directly or via a role).
+     * @return bool  True if the user holds the permission through a valid scope-specific source.
      */
     public function hasPermission(
         string $permissionSlug,

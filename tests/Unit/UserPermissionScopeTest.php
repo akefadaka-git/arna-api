@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
@@ -85,6 +86,94 @@ final class UserPermissionScopeTest extends TestCase
         $this->assertFalse(
             $this->authorization->hasRole('tenant-admin', $this->user, $otherTenant->id)
         );
+    }
+
+    #[Test]
+    public function legacy_tenant_permission_and_role_pivots_do_not_authorize(): void
+    {
+        $permission = Permission::factory()->create([
+            'slug' => 'records.legacy-pivot.'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $role = Role::create([
+            'slug' => 'tenant-legacy-role-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Legacy Tenant Role',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+
+        $role->permissions()->attach($permission->id);
+        $this->user->permissions()->attach($permission->id);
+        $this->user->roles()->attach($role->id);
+
+        $this->assertFalse($this->authorization->hasPermission($permission->slug, $this->user, $this->tenant->id));
+        $this->assertFalse($this->authorization->hasRole($role->slug, $this->user, $this->tenant->id));
+    }
+
+    #[Test]
+    public function expired_and_revoked_scoped_direct_assignments_are_denied(): void
+    {
+        $expiredPermission = Permission::factory()->create([
+            'slug' => 'records.expired-ledger.'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+        $revokedPermission = Permission::factory()->create([
+            'slug' => 'records.revoked-ledger.'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenant->id,
+            'is_active' => true,
+        ]);
+
+        $assignedAt = now()->subDay();
+        $expiredAt = now()->subMinute();
+        DB::table('scoped_permission_assignments')->insert([
+            [
+                'tenant_id' => $this->tenant->id,
+                'subject_type' => 'user',
+                'subject_id' => $this->user->id,
+                'permission_id' => $expiredPermission->id,
+                'scope_type' => 'tenant',
+                'status' => 'expired',
+                'assigned_at' => $assignedAt,
+                'assigned_by' => null,
+                'reason' => 'Expired assignment regression fixture.',
+                'valid_from' => $assignedAt,
+                'valid_until' => $expiredAt,
+                'revoked_at' => null,
+                'revoked_by' => null,
+                'revocation_reason' => null,
+                'expired_at' => $expiredAt,
+                'created_at' => $assignedAt,
+                'updated_at' => $assignedAt,
+            ],
+            [
+                'tenant_id' => $this->tenant->id,
+                'subject_type' => 'user',
+                'subject_id' => $this->user->id,
+                'permission_id' => $revokedPermission->id,
+                'scope_type' => 'tenant',
+                'status' => 'revoked',
+                'assigned_at' => $assignedAt,
+                'assigned_by' => null,
+                'reason' => 'Revoked assignment regression fixture.',
+                'valid_from' => $assignedAt,
+                'valid_until' => null,
+                'revoked_at' => $expiredAt,
+                'revoked_by' => null,
+                'revocation_reason' => 'Explicitly revoked in fixture.',
+                'expired_at' => null,
+                'created_at' => $assignedAt,
+                'updated_at' => $assignedAt,
+            ],
+        ]);
+
+        $this->assertFalse($this->authorization->hasPermission($expiredPermission->slug, $this->user, $this->tenant->id));
+        $this->assertFalse($this->authorization->hasPermission($revokedPermission->slug, $this->user, $this->tenant->id));
     }
 
     private function simulateRoutedHttpRequestWithoutTenantContext(): void
