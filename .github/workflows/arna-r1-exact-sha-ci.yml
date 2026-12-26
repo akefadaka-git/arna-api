@@ -203,7 +203,7 @@ jobs:
           for test_file in "${test_files[@]}"; do
             test -f "$test_file" || { echo "Missing A1 acceptance test: $test_file" >&2; exit 1; }
           done
-          printf '%s\\n' "${test_files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "${test_files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
           vendor/bin/phpunit --configuration=.phpunit.mysql.r1.xml --colors=never --log-junit=storage/logs/r1-a1-authorization.xml "${test_files[@]}"
       - name: Upload seeded-permission JUnit
         if: always()
