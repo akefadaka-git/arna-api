@@ -54,7 +54,7 @@ jobs:
             database: arna_a4_1_shareholder_migration_ci
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: ${{ matrix.database }}
@@ -339,18 +339,45 @@ jobs:
           - shard: governance
             test_path: arna_core/src/Domains/Governance/Tests
             timeout_minutes: 65
+          # LoanDatabaseMigrations runs migrate:fresh per test to preserve real commits
+          # for afterCommit assertions and avoid irreversible migration down() methods.
+          # Twelve MySQL shards keep per-test migrate:fresh isolation while halving each shard's file load.
           - shard: loan-1
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 45
+            timeout_minutes: 30
           - shard: loan-2
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 45
+            timeout_minutes: 30
           - shard: loan-3
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 45
+            timeout_minutes: 30
           - shard: loan-4
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 45
+            timeout_minutes: 30
+          - shard: loan-5
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 30
+          - shard: loan-6
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 30
+          - shard: loan-7
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 30
+          - shard: loan-8
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 30
+          - shard: loan-9
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 30
+          - shard: loan-10
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 30
+          - shard: loan-11
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 30
+          - shard: loan-12
+            test_path: arna_core/src/Domains/Loan/Tests
+            timeout_minutes: 30
           - shard: shareholder
             test_path: arna_core/src/Domains/Shareholder/Tests
             timeout_minutes: 65
@@ -359,7 +386,7 @@ jobs:
             timeout_minutes: 65
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_a4_1_${{ matrix.shard }}_ci
@@ -537,14 +564,14 @@ jobs:
               test "$selected_count" -gt 0 || return 2
             elif [[ "$A4_SHARD" == loan-* ]]; then
               local loan_shard_number="${A4_SHARD##*-}"
-              [[ "$loan_shard_number" =~ ^[1-4]$ ]] || return 2
+              [[ "$loan_shard_number" =~ ^(1[0-2]|[1-9])$ ]] || return 2
               local loan_shard_index=$((loan_shard_number - 1))
               mapfile -d '' -t files < <(find "$A4_TEST_PATH" -type f -name '*Test.php' -print0 | sort -z)
               echo "loan_test_file_count=${#files[@]}"
               test "${#files[@]}" -gt 0 || return 2
               local selected_files=()
               for index in "${!files[@]}"; do
-                if (( index % 4 == loan_shard_index )); then
+                if (( index % 12 == loan_shard_index )); then
                   selected_files+=("${files[$index]}")
                 fi
               done

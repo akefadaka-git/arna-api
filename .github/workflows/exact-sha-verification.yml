@@ -25,7 +25,6 @@ jobs:
   phpunit:
     name: PHPUnit (isolated SQLite)
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
     timeout-minutes: 25
     steps:
       - name: Checkout exact API SHA
@@ -71,7 +70,6 @@ jobs:
   mysql-clean-install:
     name: MySQL 8 clean install and migration regression
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
     timeout-minutes: 29
     services:
       mysql:
@@ -258,6 +256,44 @@ jobs:
           persist-credentials: false
       - name: Assert exact checkout
         run: test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+      - name: Capture runner DNS and HTTPS diagnostics (non-blocking)
+        shell: bash
+        run: |
+          set +e
+          host="www.maalearna.com.et"
+          echo "=== Runner identity ==="
+          date -u
+          uname -a
+          echo "=== Resolver configuration ==="
+          cat /etc/resolv.conf 2>&1 || true
+          if command -v resolvectl >/dev/null 2>&1; then resolvectl status 2>&1 || true; fi
+          echo "=== System resolver lookup ==="
+          getent ahosts "$host" 2>&1 || true
+          echo "=== Independent DNS lookups ==="
+          resolved_ips=()
+          if command -v dig >/dev/null 2>&1; then
+            for resolver in 1.1.1.1 8.8.8.8; do
+              for record_type in A AAAA; do
+                echo "--- resolver=$resolver type=$record_type ---"
+                dig +time=4 +tries=1 +noall +comments +answer "@$resolver" "$host" "$record_type" 2>&1 || true
+              done
+              while IFS= read -r ip; do
+                [[ -n "$ip" ]] && resolved_ips+=("$ip")
+              done < <(dig +time=4 +tries=1 +short A "@$resolver" "$host" 2>/dev/null | grep -E '^[0-9]{1,3}(\.[0-9]{1,3}){3}$')
+            done
+          else
+            echo "dig unavailable; independent DNS queries and direct-IP HTTPS checks skipped."
+          fi
+          echo "=== HTTPS by independently resolved IPv4 (TLS SNI and Host preserved) ==="
+          if [ "${#resolved_ips[@]}" -eq 0 ]; then
+            echo "No IPv4 address obtained from independent DNS; direct-IP HTTPS test unavailable."
+          else
+            for ip in "${resolved_ips[@]}"; do
+              echo "--- IP=$ip ---"
+              curl --silent --show-error --location --max-redirs 3 --connect-timeout 10 --max-time 20 --output /dev/null --write-out 'http_code=%{http_code} remote_ip=%{remote_ip} ssl_verify=%{ssl_verify_result}\n' --resolve "$host:443:$ip" "https://$host/" 2>&1 || true
+            done
+          fi
+          echo "=== End runner diagnostics ==="
       - name: Verify public logo and favicon are reachable canonical PNG bytes
         shell: bash
         run: |
