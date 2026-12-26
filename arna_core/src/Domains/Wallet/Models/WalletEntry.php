@@ -27,6 +27,7 @@ use MaaleArna\Arna\Core\Domains\Wallet\Enums\WalletEntryType;
  * @property string                    $balance_after
  * @property string|null               $reference_type
  * @property string|null               $reference_id
+ * @property string|null               $idempotency_key
  * @property int|null                  $reversed_entry_id
  * @property \Carbon\Carbon            $occurred_at
  * @property \Carbon\Carbon|null       $created_at
@@ -104,6 +105,7 @@ final class WalletEntry extends Model
         'balance_after',
         'reference_type',
         'reference_id',
+        'idempotency_key',
         'reversed_entry_id',
         'occurred_at',
         'created_at',

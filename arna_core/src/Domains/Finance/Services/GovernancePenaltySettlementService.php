@@ -30,6 +30,7 @@ final class GovernancePenaltySettlementService
                 GovernanceSettlementAccountMapping::ROLE_FINE_RECEIVABLE => ['asset','debit'],
                 GovernanceSettlementAccountMapping::ROLE_CASH_BANK => ['asset','debit'],
                 GovernanceSettlementAccountMapping::ROLE_DIVIDEND_PAYABLE => ['liability','credit'],
+                GovernanceSettlementAccountMapping::ROLE_WALLET_LIABILITY => ['liability','credit'],
                 GovernanceSettlementAccountMapping::ROLE_PENALTY_INCOME => ['revenue','credit'],
             };
             if ($account->account_type !== $expected[0] || $account->normal_balance !== $expected[1]) {
@@ -62,6 +63,7 @@ final class GovernancePenaltySettlementService
                 GovernanceSettlementAccountMapping::ROLE_FINE_RECEIVABLE => ['asset','debit'],
                 GovernanceSettlementAccountMapping::ROLE_CASH_BANK => ['asset','debit'],
                 GovernanceSettlementAccountMapping::ROLE_DIVIDEND_PAYABLE => ['liability','credit'],
+                GovernanceSettlementAccountMapping::ROLE_WALLET_LIABILITY => ['liability','credit'],
                 GovernanceSettlementAccountMapping::ROLE_PENALTY_INCOME => ['revenue','credit'],
                 default => null,
             };

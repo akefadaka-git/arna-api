@@ -112,8 +112,8 @@ final class DividendReinvestmentService
                 ->where('bi.status', 'pending')->whereIn('b.status', ['draft', 'approved', 'partially_paid'])
                 ->sum('bi.amount');
             $remaining = bcsub(bcsub((string) $payable->net_payable_amount,
-                bcadd(bcadd((string) $payable->cash_paid_amount, (string) $payable->penalty_offset_amount, 4),
-                    (string) ($payable->reinvested_amount ?? '0.0000'), 4), 4),
+                bcadd(bcadd(bcadd((string) $payable->cash_paid_amount, (string) $payable->penalty_offset_amount, 4),
+                    (string) ($payable->reinvested_amount ?? '0.0000'), 4), (string) ($payable->wallet_credited_amount ?? '0.0000'), 4), 4),
                 bcadd($alreadyUsed, $cashReserved, 4), 4);
             if (bccomp($amount, '0.0000', 4) <= 0 || bccomp($amount, $remaining, 4) > 0) {
                 throw ValidationException::withMessages(['entitlement_amount' => 'Reinvestment cannot exceed the shareholder net dividend remaining after prior reinvestment applications.']);
@@ -261,7 +261,7 @@ final class DividendReinvestmentService
                 ->sum('bi.amount');
             $committed = bcadd(
                 bcadd((string) $payable->cash_paid_amount, (string) $payable->penalty_offset_amount, 4),
-                bcadd((string) ($payable->reinvested_amount ?? '0.0000'), bcadd($otherReserved, $cashReserved, 4), 4),
+                bcadd(bcadd((string) ($payable->reinvested_amount ?? '0.0000'), (string) ($payable->wallet_credited_amount ?? '0.0000'), 4), bcadd($otherReserved, $cashReserved, 4), 4),
                 4
             );
             $remaining = bcsub((string) $payable->net_payable_amount, $committed, 4);
