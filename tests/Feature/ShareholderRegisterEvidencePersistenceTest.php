@@ -149,7 +149,7 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
         $tenantIds = DB::table('tenant_memberships')->where('user_id', $actor->id)
             ->where('status', 'active')->pluck('tenant_id')->all();
         if (count($tenantIds) !== 1) {
-            throw new \\LogicException('This fixture requires exactly one active tenant membership.');
+            throw new \LogicException('This fixture requires exactly one active tenant membership.');
         }
         $tenantId = (int) $tenantIds[0];
         $permission = Permission::query()->firstOrCreate(
