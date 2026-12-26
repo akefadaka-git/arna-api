@@ -38,6 +38,12 @@ final class PolicyV2RoleGrantContractTest extends TestCase
             foreach (RolePermissionGrants::COMMON_APP_ENTRY as $permission) {
                 self::assertContains($permission, $grants, "Missing common app entry {$permission} for {$role}");
             }
+
+            self::assertSame(
+                1,
+                count(array_filter($grants, static fn (string $grant): bool => $grant === 'app.finance.access')),
+                "Finance application entry must be granted exactly once for {$role}",
+            );
         }
 
         self::assertNotContains('app.admin.access', RolePermissionGrants::MAP['tenant_admin']);
@@ -83,8 +89,8 @@ final class PolicyV2RoleGrantContractTest extends TestCase
 
         self::assertIsString($controller);
         self::assertStringContainsString('getAccessibleApplications($user)', $controller);
-        self::assertStringContainsString("'is_frontend_ready' => $application->is_frontend_ready", $controller);
-        self::assertStringNotContainsString("->filter(static fn (PlatformApplication $application): bool => (bool) $application->is_frontend_ready)", $controller);
+        self::assertStringContainsString("'is_frontend_ready' => \$application->is_frontend_ready", $controller);
+        self::assertStringNotContainsString("->filter(static fn (PlatformApplication \$application): bool => (bool) \$application->is_frontend_ready)", $controller);
     }
 
     #[Test]

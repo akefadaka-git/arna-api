@@ -123,7 +123,7 @@ final class ShareholderNotificationDeliveryService
 
                 if ($tenant === null || !$tenant->is_active || $recipient === null
                     || !$recipient->is_active || !$activeMembership) {
-                    throw new \\RuntimeException('Tenant, recipient or active tenant membership is unavailable.');
+                    throw new \RuntimeException('Tenant, recipient or active tenant membership is unavailable.');
                 }
 
                 // Force a fresh permission decision so revoked access cannot
