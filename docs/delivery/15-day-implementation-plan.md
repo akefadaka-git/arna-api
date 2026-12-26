@@ -8,6 +8,8 @@
 
 > This is a controlled delivery target, not permission to bypass a failed gate. The 15-day commitment applies to the frozen release-critical scope. P2–P5 backlog and Forms 04–18 must not be called complete unless implemented and accepted. Production Plesk changes, production database migrations and final deployment remain with the authorized operator.
 
+> **Owner authorization update — 2026-12-26:** repository merge and branch cleanup are explicitly authorized for this ARNA API consolidation, subject to exact-SHA acceptance and the repository execution policy. This does not authorize production database migrations, production configuration changes, DNS changes or deployment.
+
 ## 1. Delivery rules
 
 1. **One source of truth:** maintain one integration candidate and one evidence ledger. Avoid parallel branches implementing the same authorization or migration lifecycle.
@@ -15,12 +17,11 @@
 3. **Failure-first repair:** on a failed job, inspect the complete job log, raw JUnit XML, skipped-test inventory and artifact digest. Reproduce with the narrowest focused test. Fix only demonstrated causes, run focused regression tests, then run the affected gate. Do not rerun unrelated green jobs.
 4. **Exact-SHA acceptance:** record requested SHA, checked-out SHA, workflow run ID/URL, terminal conclusion, PHPUnit totals, assertions, failures, errors, skips and reasons, artifact IDs and independently verified SHA-256.
 5. **No silent gate waiver:** every skip has a test name and explicit reason. No unresolved failures/errors, missing evidence or unreviewed schema conflict can be marked passed.
-6. **Draft and production boundary:** keep implementation PRs draft until their gates pass. No merge, production configuration change, migration or deployment without explicit authorization. Do not use SSH or change production data.
+6. **Merge and production boundary:** keep implementation PRs draft until their gates pass. Repository merge and branch cleanup are authorized for this consolidation by the owner on 2026-12-26, but only after exact-SHA acceptance. Production configuration changes, migrations and deployment remain separately gated. Do not use SSH or change production data.
 7. **Change budget:** freeze nonessential feature work during the delivery window. Prioritize P0/P1 release blockers, data integrity, security, and required user journeys.
 8. **Daily control:** start each day by checking the prior day's exit criteria; end with a dated report, exact SHAs, workflow links/states, blockers, percentage and next action.
 9. **Hourly control:** inspect existing in-flight workflows and PR state first. Avoid launching duplicate tests. Publish a concise hourly status in the active project chat and update the rolling repository report only when there is a material state change.
 10. **Schedule integrity:** if a critical dependency or gate cannot pass, report the evidence and impact immediately; re-sequence work or revise the delivery date instead of lowering acceptance standards.
-11. **Dispositioned workflow records:** exclude owner-dispositioned stale/orphaned queue records from routine active-run inventories and readiness reports; never rerun, duplicate or replace them. Preserve their diagnostic details only in the dedicated escalation evidence record. This exclusion does not waive current-candidate exact-SHA gates.
 
 ## 2. Day-by-day execution plan
 
@@ -226,7 +227,7 @@
 
 1. Present final source SHA, release manifest, artifacts and checksum ledger.
 2. Present migration sequence, preflight checklist, backup/restore evidence and rollback procedure.
-3. Obtain explicit authorization before any merge or production action not already approved.
+3. Repository merges and branch cleanup are authorized under the 2026-12-26 owner instruction, subject to exact-SHA acceptance. Obtain separate explicit authorization before any production action not already approved.
 4. Authorized operator performs Plesk deployment and production migrations.
 5. Run post-deployment health checks, login, Launcher, tenant isolation and critical Finance/Shareholder/Governance smoke tests.
 6. Compare deployed source/version to the approved release SHA.
