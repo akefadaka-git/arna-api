@@ -417,6 +417,19 @@ final class GovernanceRolesSeeder extends Seeder
             'governance.delegation.view',
             'app.governance.access',
         ],
+        'committee' => [
+            'governance.view',
+            'governance.body.view',
+            'app.governance.access',
+        ],
+        'shareholder' => [
+            'governance.view',
+            'governance.body.view',
+            'governance.proxy.view_own',
+            'governance.proxy.create_own',
+            'app.governance.access',
+        ],
+
     ];
 
     /**

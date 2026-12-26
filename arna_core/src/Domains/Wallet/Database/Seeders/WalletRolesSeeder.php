@@ -121,6 +121,7 @@ final class WalletRolesSeeder extends Seeder
             'wallet.view_own',
             'wallet.statement.view_own',
         ],
+        'shareholder' => ['wallet.view_own', 'wallet.statement.view_own'],
     ];
 
     /**

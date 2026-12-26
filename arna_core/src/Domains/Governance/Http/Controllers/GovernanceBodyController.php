@@ -16,6 +16,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Http\Requests\StoreGovernanceBodyRequ
 use MaaleArna\Arna\Core\Domains\Governance\Http\Requests\UpdateGovernanceBodyRequest;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Resources\GovernanceBodyResource;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceBody;
+use MaaleArna\Arna\Core\Domains\Governance\Policies\GovernanceBodyPolicy;
 use MaaleArna\Arna\Core\Domains\Governance\Repositories\GovernanceBodyRepository;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceBodyService;
 
@@ -123,11 +124,13 @@ final class GovernanceBodyController extends Controller
         $filters  = $this->extractFilters($request);
         $perPage  = $this->resolvePerPage($request);
 
+        $visibleBodyIds = app(GovernanceBodyPolicy::class)->visibleBodyIds($request->user(), $tenantId);
         $paginator = $this->repository->paginateForTenant(
             tenantId: $tenantId,
             filters: $filters,
             perPage: $perPage,
             with: self::INDEX_EAGER_LOAD,
+            allowedBodyIds: $visibleBodyIds,
         );
 
         return response()->json([

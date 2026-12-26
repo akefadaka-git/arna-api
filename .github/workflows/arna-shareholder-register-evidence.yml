@@ -23,6 +23,21 @@ on:
       - "tests/Feature/ShareholderUserLinkControllerTest.php"
       - "arna_core/src/Domains/Shareholder/Services/ShareholderService.php"
       - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareholderServiceTest.php"
+      - "database/seeders/Data/RoleCatalogue.php"
+      - "database/seeders/Data/RolePermissionGrants.php"
+      - "database/seeders/Data/PermissionCatalogue.php"
+      - "arna_core/src/Domains/Governance/Database/Seeders/GovernanceRolesSeeder.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceBodyController.php"
+      - "arna_core/src/Domains/Governance/Policies/GovernanceBodyPolicy.php"
+      - "arna_core/src/Domains/Governance/Policies/GovernanceMembershipPolicy.php"
+      - "arna_core/src/Domains/Governance/Repositories/GovernanceBodyRepository.php"
+      - "arna_core/src/Domains/Organization/Http/Controllers/OrganizationController.php"
+      - "arna_core/src/Domains/Organization/Policies/OrganizationAssignmentPolicy.php"
+      - "arna_core/src/Domains/Organization/Policies/OrganizationUnitPolicy.php"
+      - "arna_core/src/Domains/Wallet/Database/Seeders/WalletRolesSeeder.php"
+      - "arna_core/src/Domains/Shareholder/Database/Seeders/ShareholderRolesSeeder.php"
+      - "tests/Unit/SixRoleAuthorizationCatalogueTest.php"
+      - "tests/Unit/ShareholderRoleLeastPrivilegeTest.php"
       - ".github/workflows/arna-shareholder-register-evidence.yml"
       - "composer.json"
       - "composer.lock"
@@ -50,6 +65,21 @@ on:
       - "tests/Feature/ShareholderUserLinkControllerTest.php"
       - "arna_core/src/Domains/Shareholder/Services/ShareholderService.php"
       - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareholderServiceTest.php"
+      - "database/seeders/Data/RoleCatalogue.php"
+      - "database/seeders/Data/RolePermissionGrants.php"
+      - "database/seeders/Data/PermissionCatalogue.php"
+      - "arna_core/src/Domains/Governance/Database/Seeders/GovernanceRolesSeeder.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceBodyController.php"
+      - "arna_core/src/Domains/Governance/Policies/GovernanceBodyPolicy.php"
+      - "arna_core/src/Domains/Governance/Policies/GovernanceMembershipPolicy.php"
+      - "arna_core/src/Domains/Governance/Repositories/GovernanceBodyRepository.php"
+      - "arna_core/src/Domains/Organization/Http/Controllers/OrganizationController.php"
+      - "arna_core/src/Domains/Organization/Policies/OrganizationAssignmentPolicy.php"
+      - "arna_core/src/Domains/Organization/Policies/OrganizationUnitPolicy.php"
+      - "arna_core/src/Domains/Wallet/Database/Seeders/WalletRolesSeeder.php"
+      - "arna_core/src/Domains/Shareholder/Database/Seeders/ShareholderRolesSeeder.php"
+      - "tests/Unit/SixRoleAuthorizationCatalogueTest.php"
+      - "tests/Unit/ShareholderRoleLeastPrivilegeTest.php"
       - ".github/workflows/arna-shareholder-register-evidence.yml"
       - "composer.json"
       - "composer.lock"
@@ -127,6 +157,21 @@ jobs:
           php -l tests/Feature/ShareholderUserLinkControllerTest.php
           php -l arna_core/src/Domains/Shareholder/Services/ShareholderService.php
           php -l arna_core/src/Domains/Shareholder/Tests/Unit/ShareholderServiceTest.php
+          php -l database/seeders/Data/RoleCatalogue.php
+          php -l database/seeders/Data/RolePermissionGrants.php
+          php -l database/seeders/Data/PermissionCatalogue.php
+          php -l arna_core/src/Domains/Governance/Database/Seeders/GovernanceRolesSeeder.php
+          php -l arna_core/src/Domains/Wallet/Database/Seeders/WalletRolesSeeder.php
+          php -l arna_core/src/Domains/Shareholder/Database/Seeders/ShareholderRolesSeeder.php
+          php -l arna_core/src/Domains/Governance/Http/Controllers/GovernanceBodyController.php
+          php -l arna_core/src/Domains/Governance/Policies/GovernanceBodyPolicy.php
+          php -l arna_core/src/Domains/Governance/Policies/GovernanceMembershipPolicy.php
+          php -l arna_core/src/Domains/Governance/Repositories/GovernanceBodyRepository.php
+          php -l arna_core/src/Domains/Organization/Http/Controllers/OrganizationController.php
+          php -l arna_core/src/Domains/Organization/Policies/OrganizationAssignmentPolicy.php
+          php -l arna_core/src/Domains/Organization/Policies/OrganizationUnitPolicy.php
+          php -l tests/Unit/SixRoleAuthorizationCatalogueTest.php
+          php -l tests/Unit/ShareholderRoleLeastPrivilegeTest.php
           php -l database/seeders/Data/PermissionCatalogue.php
           php -l tests/Feature/ShareholderRegisterEvidencePersistenceTest.php
       - name: Run register evidence persistence tests on MySQL
@@ -142,3 +187,5 @@ jobs:
           php artisan test --compact tests/Feature/ShareholderRegisterEvidencePersistenceTest.php
           php artisan test --compact tests/Feature/ShareholderLifecycleNotificationsTest.php
           php artisan test --compact tests/Feature/ShareholderUserLinkControllerTest.php
+          php artisan test --compact tests/Unit/SixRoleAuthorizationCatalogueTest.php
+          php artisan test --compact tests/Unit/ShareholderRoleLeastPrivilegeTest.php

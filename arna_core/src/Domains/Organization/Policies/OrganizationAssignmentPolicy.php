@@ -6,39 +6,71 @@ namespace MaaleArna\Arna\Core\Domains\Organization\Policies;
 
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Domains\Organization\Models\OrganizationAssignment;
 
 final class OrganizationAssignmentPolicy
 {
-    public function __construct(private readonly AuthorizationService $authorization)
-    {
+    public function __construct(
+        private readonly AuthorizationService $authorization,
+        private readonly OrganizationUnitPolicy $units,
+    ) {
     }
 
     public function viewAny(User $user): bool
     {
-        return $this->allows($user, 'organization.assignment.view');
+        $tenantId = $this->tenantId();
+        if ($tenantId === null || !$this->allows($user, 'organization.assignment.view', $tenantId)) {
+            return false;
+        }
+
+        return !$user->hasRole('department_head', $tenantId)
+            || $this->units->visibleUnitIds($user, $tenantId) !== [];
+    }
+
+    public function view(User $user, OrganizationAssignment $assignment): bool
+    {
+        $tenantId = $this->tenantId();
+        if ($tenantId === null || (int) $assignment->tenant_id !== $tenantId
+            || !$this->allows($user, 'organization.assignment.view', $tenantId)) {
+            return false;
+        }
+
+        $unitIds = $this->units->visibleUnitIds($user, $tenantId);
+
+        return $unitIds === null
+            || in_array((int) $assignment->organization_unit_id, $unitIds, true);
     }
 
     public function create(User $user): bool
     {
-        return $this->allows($user, 'organization.assignment.manage');
+        $tenantId = $this->tenantId();
+
+        return $tenantId !== null
+            && !$user->hasRole('department_head', $tenantId)
+            && $this->allows($user, 'organization.assignment.manage', $tenantId);
     }
 
     public function update(User $user, int $tenantId): bool
     {
-        return $this->sameTenant($tenantId) && $this->allows($user, 'organization.assignment.manage');
+        $resolvedTenant = $this->tenantId();
+
+        return $resolvedTenant !== null
+            && $resolvedTenant === $tenantId
+            && !$user->hasRole('department_head', $tenantId)
+            && $this->allows($user, 'organization.assignment.manage', $tenantId);
     }
 
-    private function allows(User $user, string $permission): bool
+    private function allows(User $user, string $permission, int $tenantId): bool
     {
-        return function_exists('arna_tenant_id')
-            && arna_tenant_id() !== null
-            && $this->authorization->hasPermission($permission, $user, (int) arna_tenant_id());
+        return $this->authorization->hasPermission($permission, $user, $tenantId);
     }
 
-    private function sameTenant(int $tenantId): bool
+    private function tenantId(): ?int
     {
-        return function_exists('arna_tenant_id')
-            && arna_tenant_id() !== null
-            && (int) arna_tenant_id() === $tenantId;
+        if (!function_exists('arna_tenant_id') || arna_tenant_id() === null) {
+            return null;
+        }
+
+        return (int) arna_tenant_id();
     }
 }

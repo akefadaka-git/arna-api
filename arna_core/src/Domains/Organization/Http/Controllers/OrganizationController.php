@@ -38,7 +38,9 @@ final class OrganizationController extends Controller
         $this->authorizeUnitList($request->user());
         $tenantId = $this->tenantId();
 
+        $visibleUnitIds = $this->unitPolicy->visibleUnitIds($request->user(), $tenantId);
         $units = OrganizationUnit::query()->where('tenant_id', $tenantId)
+            ->when($visibleUnitIds !== null, fn ($q) => $q->whereIn('id', $visibleUnitIds))
             ->when($request->query('parent_id') !== null, fn ($q) => $q->where('parent_id', $request->integer('parent_id')))
             ->when($request->query('status') !== null, fn ($q) => $q->where('status', $request->query('status')))
             ->orderBy('parent_id')->orderBy('code')->paginate(min(max($request->integer('per_page', 25), 1), 100));
