@@ -21,11 +21,15 @@ on:
       - "routes/console.php"
       - "tests/Feature/ShareholderLifecycleNotificationsTest.php"
       - "tests/Feature/ShareholderUserLinkControllerTest.php"
+      - "arna_core/src/Domains/Shareholder/Services/ShareholderService.php"
+      - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareholderServiceTest.php"
       - ".github/workflows/arna-shareholder-register-evidence.yml"
       - "composer.json"
       - "composer.lock"
   push:
-    branches: [main]
+    branches:
+      - main
+      - integration/shareholder-a3-2-mainline-2026-12-23
     paths:
       - "arna_core/src/Domains/Shareholder/Database/Migrations/2026_12_01_000001_create_shareholder_register_evidence_tables.php"
       - "arna_core/src/Domains/Shareholder/Models/ShareholderRegisterEvidence.php"
@@ -44,12 +48,18 @@ on:
       - "routes/console.php"
       - "tests/Feature/ShareholderLifecycleNotificationsTest.php"
       - "tests/Feature/ShareholderUserLinkControllerTest.php"
+      - "arna_core/src/Domains/Shareholder/Services/ShareholderService.php"
+      - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareholderServiceTest.php"
       - ".github/workflows/arna-shareholder-register-evidence.yml"
       - "composer.json"
       - "composer.lock"
 
 permissions:
   contents: read
+
+concurrency:
+  group: arna-shareholder-register-evidence
+  cancel-in-progress: false
 
 jobs:
   register-evidence:
@@ -115,6 +125,8 @@ jobs:
           php -l routes/console.php
           php -l tests/Feature/ShareholderLifecycleNotificationsTest.php
           php -l tests/Feature/ShareholderUserLinkControllerTest.php
+          php -l arna_core/src/Domains/Shareholder/Services/ShareholderService.php
+          php -l arna_core/src/Domains/Shareholder/Tests/Unit/ShareholderServiceTest.php
           php -l database/seeders/Data/PermissionCatalogue.php
           php -l tests/Feature/ShareholderRegisterEvidencePersistenceTest.php
       - name: Run register evidence persistence tests on MySQL
@@ -126,6 +138,7 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: root
         run: |
+          php artisan test --compact arna_core/src/Domains/Shareholder/Tests/Unit/ShareholderServiceTest.php
           php artisan test --compact tests/Feature/ShareholderRegisterEvidencePersistenceTest.php
           php artisan test --compact tests/Feature/ShareholderLifecycleNotificationsTest.php
           php artisan test --compact tests/Feature/ShareholderUserLinkControllerTest.php
