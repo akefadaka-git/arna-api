@@ -1037,6 +1037,10 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->middleware('auth.permission:platform.domains.read')
             ->name('domains.index');
 
+        Route::get('/business-domains', [\App\Http\Controllers\Admin\PlatformBusinessDomainCatalogueController::class, 'index'])
+            ->middleware('auth.permission:platform.domains.read')
+            ->name('business-domains.index');
+
         Route::get('/integrations', [\App\Http\Controllers\Admin\PlatformIntegrationInventoryController::class, 'index'])
             ->middleware('auth.permission:platform.integrations.read')
             ->name('integrations.index');

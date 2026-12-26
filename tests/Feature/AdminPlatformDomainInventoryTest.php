@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\DomainCatalogueSeeder;
+
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
@@ -136,6 +138,57 @@ final class AdminPlatformDomainInventoryTest extends TestCase
         $this->actingAs($user, 'sanctum')
             ->getJson('/api/admin/platform/domains')
             ->assertForbidden();
+    }
+
+
+    public function test_business_domain_catalogue_route_is_platform_scoped_and_permission_protected(): void
+    {
+        $route = Route::getRoutes()->getByName('api.admin.platform.business-domains.index');
+
+        $this->assertNotNull($route);
+        $middleware = $route->gatherMiddleware();
+        $this->assertContains('auth:sanctum', $middleware);
+        $this->assertContains('auth.permission:app.admin.access', $middleware);
+        $this->assertContains('auth.permission:platform.domains.read', $middleware);
+        $this->assertNotContains('tenant.membership', $middleware);
+    }
+
+    public function test_business_domain_catalogue_api_returns_all_domains_and_separate_platform_capabilities(): void
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $this->grant($user, 'app.admin.access');
+        $this->grant($user, 'platform.domains.read');
+        $this->seed(DomainCatalogueSeeder::class);
+
+        $response = $this->actingAs($user, 'sanctum')
+            ->getJson('/api/admin/platform/business-domains?per_page=100');
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.catalogue.standard', 'ARNA-ESPPM-A1-SPEC-002')
+            ->assertJsonPath('data.catalogue.version', '1.2.0')
+            ->assertJsonPath('data.catalogue.business_domain_count', 30)
+            ->assertJsonPath('data.domains.total', 30)
+            ->assertJsonPath('data.summary.total_domains', 30)
+            ->assertJsonPath('data.summary.partial', 10)
+            ->assertJsonPath('data.summary.planned', 20);
+
+        $this->assertCount(15, $response->json('data.platform_capabilities'));
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+    }
+
+    public function test_business_domain_catalogue_search_filters_the_registered_domain_set(): void
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $this->grant($user, 'app.admin.access');
+        $this->grant($user, 'platform.domains.read');
+        $this->seed(DomainCatalogueSeeder::class);
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/admin/platform/business-domains?search=D30&per_page=10')
+            ->assertOk()
+            ->assertJsonPath('data.domains.total', 1)
+            ->assertJsonPath('data.domains.data.0.domain_code', 'D30');
     }
 
     private function grant(User $user, string $slug): Permission
