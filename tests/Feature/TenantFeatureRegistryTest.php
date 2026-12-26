@@ -63,6 +63,10 @@ final class TenantFeatureRegistryTest extends TestCase
         ]);
 
         self::assertSame($tenantSettings, $tenant->fresh()->settings['features']);
-        self::assertSame($platformFlags, config('arna.features'));
+        $currentPlatformFlags = config('arna.features');
+        self::assertCount(count($platformFlags), $currentPlatformFlags);
+        foreach ($platformFlags as $flag => $enabled) {
+            self::assertSame($enabled, $currentPlatformFlags[$flag] ?? null, "Tenant settings must not mutate platform feature flag {$flag}.");
+        }
     }
 }
