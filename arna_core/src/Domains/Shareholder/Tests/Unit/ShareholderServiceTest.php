@@ -13,6 +13,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Domains\Shareholder\Repositories\ShareholderRepository;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use Tests\TestCase;
 
 /**
@@ -111,10 +112,12 @@ final class ShareholderServiceTest extends TestCase
         $this->linkedUser = User::factory()->create([
             'email' => 'linked-user-' . uniqid() . '@example.test',
         ]);
+        $this->attachMembership($this->linkedUser);
 
         $this->representativeUser = User::factory()->create([
             'email' => 'representative-' . uniqid() . '@example.test',
         ]);
+        $this->attachMembership($this->representativeUser);
     }
 
     public function test_register_fails_closed_when_legacy_shareholder_number_is_unreconciled(): void
@@ -175,6 +178,38 @@ final class ShareholderServiceTest extends TestCase
         $this->assertNull($shareholder->first_name_am);
 
         Event::assertDispatched(ShareholderRegistered::class);
+    }
+
+    public function test_register_individual_with_active_tenant_member_succeeds(): void
+    {
+        $shareholder = $this->service->register([
+            'shareholder_type' => 'individual',
+            'first_name_am' => 'አቀፋ',
+            'user_id' => $this->linkedUser->id,
+        ], $this->tenant->id);
+
+        $this->assertSame($this->linkedUser->id, $shareholder->user_id);
+    }
+
+    public function test_register_individual_rejects_user_without_active_tenant_membership(): void
+    {
+        $inactiveUser = User::factory()->create([
+            'email' => 'inactive-linked-' . uniqid() . '@example.test',
+        ]);
+        $this->attachMembership($inactiveUser, TenantMembership::STATUS_SUSPENDED);
+
+        try {
+            $this->service->register([
+                'shareholder_type' => 'individual',
+                'first_name_am' => 'አቀፋ',
+                'user_id' => $inactiveUser->id,
+            ], $this->tenant->id);
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('user_id', $e->errors());
+            return;
+        }
+
+        $this->fail('A suspended tenant member must not be linked to a shareholder.');
     }
 
     // =========================================================================
@@ -241,6 +276,28 @@ final class ShareholderServiceTest extends TestCase
         $this->assertNull($shareholder->first_name_en);
 
         Event::assertDispatched(ShareholderRegistered::class);
+    }
+
+    public function test_register_legal_entity_rejects_inactive_representative(): void
+    {
+        $inactiveRepresentative = User::factory()->create([
+            'email' => 'inactive-rep-' . uniqid() . '@example.test',
+        ]);
+        $this->attachMembership($inactiveRepresentative, TenantMembership::STATUS_SUSPENDED);
+
+        try {
+            $this->service->register([
+                'shareholder_type' => 'company',
+                'entity_name_am' => 'የሙከራ ኩባንያ',
+                'entity_name_en' => 'Inactive Representative Ltd',
+                'representative_user_id' => $inactiveRepresentative->id,
+            ], $this->tenant->id);
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('representative_user_id', $e->errors());
+            return;
+        }
+
+        $this->fail('A suspended tenant member must not be assigned as a representative.');
     }
 
     // =========================================================================
@@ -492,6 +549,7 @@ final class ShareholderServiceTest extends TestCase
         $secondRepresentative = User::factory()->create([
             'email' => 'second-rep-' . uniqid() . '@example.test',
         ]);
+        $this->attachMembership($secondRepresentative);
 
         $updated = $this->service->assignRepresentative(
             $shareholder,
@@ -515,6 +573,42 @@ final class ShareholderServiceTest extends TestCase
 
         $this->assertSame($this->representativeUser->id, $updated->representative_user_id);
         Event::assertDispatched(ShareholderUpdated::class);
+    }
+
+    public function test_update_rejects_inactive_user_for_direct_account_link(): void
+    {
+        $inactiveUser = User::factory()->create([
+            'email' => 'inactive-update-' . uniqid() . '@example.test',
+        ]);
+        $this->attachMembership($inactiveUser, TenantMembership::STATUS_SUSPENDED);
+        $shareholder = $this->createIndividual(['first_name_am' => 'አቀፋ']);
+
+        try {
+            $this->service->update($shareholder, ['user_id' => $inactiveUser->id]);
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('user_id', $e->errors());
+            return;
+        }
+
+        $this->fail('A suspended tenant member must not be linked during update.');
+    }
+
+    public function test_assign_representative_rejects_inactive_tenant_member(): void
+    {
+        $inactiveRepresentative = User::factory()->create([
+            'email' => 'inactive-assigned-rep-' . uniqid() . '@example.test',
+        ]);
+        $this->attachMembership($inactiveRepresentative, TenantMembership::STATUS_SUSPENDED);
+        $shareholder = $this->createIndividual(['first_name_am' => 'አቀፋ']);
+
+        try {
+            $this->service->assignRepresentative($shareholder, $inactiveRepresentative);
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('representative_user_id', $e->errors());
+            return;
+        }
+
+        $this->fail('A suspended tenant member must not be assigned as a representative.');
     }
 
     public function test_assign_representative_with_unpersisted_user_throws(): void
@@ -595,6 +689,14 @@ final class ShareholderServiceTest extends TestCase
     // =========================================================================
     // Fixtures
     // =========================================================================
+
+    private function attachMembership(User $user, string $status = TenantMembership::STATUS_ACTIVE): void
+    {
+        $user->tenants()->attach($this->tenant->id, [
+            'joined_at' => now(),
+            'status' => $status,
+        ]);
+    }
 
     private function createIndividual(array $extra = []): Shareholder
     {
