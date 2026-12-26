@@ -7,7 +7,7 @@
 
 ## Executive disposition
 
-The API already contains a substantial, reusable governance-election foundation. The canonical implementation is the current `arna_core/src/Domains/Governance/` domain and its `MaaleArna\\Arna\\Core` namespace. Historical `mases_core` / `MaaleArna\\MASES` paths are not a valid basis for wholesale restoration.
+The API already contains a substantial, reusable governance-election foundation. The canonical implementation is the current `arna_core/src/Domains/Governance/` domain and its `MaaleArna\\Arna\\Core` namespace. Historical `legacy_governance_core` / `legacy governance namespace` paths are not a valid basis for wholesale restoration.
 
 The existing Shareholder domain remains the system of record for shareholder identity, share classes, holdings and holding entries. Election features must consume it through the existing source adapter and immutable election source snapshots. They must not create a second shareholder register or duplicate share transactions.
 
