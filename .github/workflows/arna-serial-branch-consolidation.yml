@@ -1,268 +1,91 @@
-name: ARNA serial branch consolidation
+name: ARNA serial branch inventory (read-only)
 
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/arna-serial-branch-consolidation.yml"
   push:
     branches: [main]
     paths:
-      - '.github/workflows/arna-serial-branch-consolidation.yml'
-  schedule:
-    - cron: "17 2 * * *"
-  pull_request_review:
-    types: [submitted]
-  pull_request:
-    branches: [main]
-    types: [synchronize, reopened, ready_for_review]
+      - ".github/workflows/arna-serial-branch-consolidation.yml"
 
 permissions:
-  contents: write
+  contents: read
   pull-requests: read
   checks: read
   actions: read
 
 concurrency:
-  group: arna-api-serial-branch-consolidation
+  group: arna-branch-inventory-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: false
 
 jobs:
-  consolidate:
+  inventory:
     if: github.repository == 'akefadaka-git/arna-api'
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
     steps:
-      - name: Checkout complete repository history
+      - name: Checkout repository history
         uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Set up PHP 8.3
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.3'
-          extensions: bcmath, ctype, curl, dom, fileinfo, intl, mbstring, pdo, pdo_sqlite, sqlite3, tokenizer, xml
-          coverage: none
-
-      - name: Process the smallest safe branch, strictly one at a time
+      - name: Build read-only branch inventory
         shell: bash
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          gh auth setup-git
-
-          SUMMARY="$GITHUB_STEP_SUMMARY"
-          echo "## ARNA branch consolidation" >> "$SUMMARY"
-          echo "- Repository: $REPO" >> "$SUMMARY"
-          echo "- Mode: serial; no parallel branch processing" >> "$SUMMARY"
-          echo "- Validation: PHP 8.3, Composer audit, full PHPUnit suite, Laravel Pint" >> "$SUMMARY"
-
-          protected_file="$(mktemp)"
-          skipped_file="$(mktemp)"
-          : > "$skipped_file"
+          git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
+          protected_file="$RUNNER_TEMP/protected-branches.txt"
           gh api --paginate "repos/$REPO/branches?per_page=100" --jq '.[] | select(.protected == true) | .name' > "$protected_file"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          import subprocess
 
-          processed=0
-          while true; do
-            git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
-            main_sha="$(git rev-parse refs/remotes/origin/main)"
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True).strip()
 
-            candidates="$(mktemp)"
-            while IFS= read -r branch; do
-              [[ -n "$branch" && "$branch" != "main" && "$branch" != "HEAD" ]] || continue
-              grep -Fxq "$branch" "$protected_file" && continue
-              grep -Fxq "$branch" "$skipped_file" && continue
-              ref="refs/remotes/origin/$branch"
-              git show-ref --verify --quiet "$ref" || continue
-
-              branch_sha="$(git rev-parse "$ref")"
-              if git merge-base --is-ancestor "$branch_sha" "$main_sha"; then
-                ahead=0
-                files=0
-              else
-                ahead="$(git rev-list --count "$main_sha..$branch_sha")"
-                files="$(git diff --name-only "$main_sha...$branch_sha" | wc -l | tr -d ' ')"
-              fi
-              behind="$(git rev-list --count "$branch_sha..$main_sha")"
-              printf '%09d %09d %09d %s\n' "$ahead" "$files" "$behind" "$branch" >> "$candidates"
-            done < <(git for-each-ref --format='%(refname:strip=3)' refs/remotes/origin/)
-
-            if [[ ! -s "$candidates" ]]; then
-              echo "- Result: no remaining unprotected, unblocked source branches." >> "$SUMMARY"
-              rm -f "$candidates"
-              break
-            fi
-
-            candidate="$(sort -k1,1n -k2,2n -k3,3n -k4 "$candidates" | head -n 1)"
-            rm -f "$candidates"
-            read -r ahead files behind branch <<< "$candidate"
-
-            branch_sha="$(git rev-parse "refs/remotes/origin/$branch")"
-            echo "### Candidate $((processed + 1)): `$branch`" >> "$SUMMARY"
-            echo "- Exact source SHA: `$branch_sha`" >> "$SUMMARY"
-            echo "- Unique commits: $ahead; changed files: $files; commits behind main: $behind" >> "$SUMMARY"
-
-            all_prs="$(gh pr list --repo "$REPO" --state all --head "$branch" --limit 1000 --json number,state,mergedAt,headRefName,baseRefName,url)"
-            all_open_prs="$(gh pr list --repo "$REPO" --state open --limit 1000 --json number,headRefName,baseRefName,url)"
-            open_pr="$(jq -r --arg b "$branch" '[.[] | select(.headRefName == $b or .baseRefName == $b)] | first | .number // empty' <<< "$all_open_prs")"
-
-            merged_pr="$(jq -r '[.[] | select(.state == "CLOSED" and .mergedAt != null and .baseRefName == "main")] | first | .number // empty' <<< "$all_prs")"
-            if [[ -n "$merged_pr" && -z "$open_pr" ]]; then
-              merged_pr_json="$(gh api "repos/$REPO/pulls/$merged_pr")"
-              merged_head="$(jq -r '.head.sha // ""' <<< "$merged_pr_json")"
-              merged_commit="$(jq -r '.merge_commit_sha // ""' <<< "$merged_pr_json")"
-              if [[ "$merged_head" == "$branch_sha" && "$merged_commit" =~ ^[0-9a-fA-F]{40}$ ]] && git merge-base --is-ancestor "$merged_commit" "$main_sha"; then
-                ref_path="$(BRANCH="$branch" python3 -c 'import os,urllib.parse; print(urllib.parse.quote(os.environ["BRANCH"], safe=""))')"
-                current_sha="$(gh api "repos/$REPO/git/ref/heads/$ref_path" --jq '.object.sha')"
-                [[ "$current_sha" == "$branch_sha" ]] || { echo "::error::Branch moved during merged-PR cleanup; refusing deletion."; exit 1; }
-                gh api --method DELETE "repos/$REPO/git/refs/heads/$ref_path"
-                if gh api "repos/$REPO/git/ref/heads/$ref_path" >/dev/null 2>&1; then
-                  echo "::error::Merged-PR branch deletion could not be verified."
-                  exit 1
-                fi
-                echo "- Deleted safely: exact source SHA was merged through PR #$merged_pr; merge commit $merged_commit is in main." >> "$SUMMARY"
-                processed=$((processed + 1))
-                continue
-              else
-                echo "- STOPPED: closed merged PR #$merged_pr does not prove this exact branch head is contained in main." >> "$SUMMARY"
-                break
-              fi
-            fi
-
-            if [[ "$ahead" -eq 0 ]]; then
-              if [[ -n "$open_pr" ]]; then
-                echo "- Retained: open PR #$open_pr references this already-contained branch." >> "$SUMMARY"
-                echo "$branch" >> "$skipped_file"
-                continue
-              fi
-
-              ref_path="$(BRANCH="$branch" python3 -c 'import os,urllib.parse; print(urllib.parse.quote(os.environ["BRANCH"], safe=""))')"
-              current_sha="$(gh api "repos/$REPO/git/ref/heads/$ref_path" --jq '.object.sha')"
-              [[ "$current_sha" == "$branch_sha" ]] || { echo "::error::Branch moved during cleanup; refusing deletion."; exit 1; }
-              gh api --method DELETE "repos/$REPO/git/refs/heads/$ref_path"
-              if gh api "repos/$REPO/git/ref/heads/$ref_path" >/dev/null 2>&1; then
-                echo "::error::Branch deletion could not be verified."
-                exit 1
-              fi
-              echo "- Deleted safely: branch tip was already an ancestor of main; no unique commits were removed." >> "$SUMMARY"
-              processed=$((processed + 1))
-              continue
-            fi
-
-            if [[ -n "$open_pr" ]]; then
-              pr_json="$(gh api "repos/$REPO/pulls/$open_pr")"
-              pr_head="$(jq -r '.head.sha // ""' <<< "$pr_json")"
-              pr_base="$(jq -r '.base.ref // ""' <<< "$pr_json")"
-              pr_base_sha="$(jq -r '.base.sha // ""' <<< "$pr_json")"
-              pr_head_repo="$(jq -r '.head.repo.full_name // ""' <<< "$pr_json")"
-              pr_draft="$(jq -r '.draft' <<< "$pr_json")"
-              pr_mergeable="$(jq -r '.mergeable' <<< "$pr_json")"
-              [[ "$pr_head" == "$branch_sha" && "$pr_base" == "main" && "$pr_base_sha" == "$main_sha" && "$pr_head_repo" == "$REPO" && "$pr_draft" == "false" && "$pr_mergeable" == "true" ]] || {
-                echo "- STOPPED: PR #$open_pr is stale, draft, non-mergeable, cross-repository, or based on a different main SHA. Branch retained." >> "$SUMMARY"
-                break
-              }
-
-              timeout 45m gh pr checks "$open_pr" --repo "$REPO" --watch --fail-fast --interval 10
-              checks="$(gh pr checks "$open_pr" --repo "$REPO" --json name,state,bucket)"
-              jq -e 'length > 0 and all(.[]; .bucket == "pass")' <<< "$checks" >/dev/null || {
-                echo "- STOPPED: PR #$open_pr does not have a complete set of passing checks. Branch retained." >> "$SUMMARY"
-                break
-              }
-
-              review_decision="$(gh pr view "$open_pr" --repo "$REPO" --json reviewDecision --jq '.reviewDecision')"
-              if [[ "$review_decision" != "APPROVED" ]]; then
-                echo "- WAITING: PR #$open_pr has passing checks but does not yet have an approved review. Submit the required review to resume automatically." >> "$SUMMARY"
-                break
-              fi
-
-              threads="$(gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}}}}}' -F owner=akefadaka-git -F name=arna-api -F number="$open_pr")"
-              jq -e '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage == false and ([.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)] | length == 0)' <<< "$threads" >/dev/null || {
-                echo "- STOPPED: PR #$open_pr has unresolved or incompletely enumerated review threads. Branch retained." >> "$SUMMARY"
-                break
-              }
-
-              gh pr merge "$open_pr" --repo "$REPO" --squash --subject "[skip ci] Consolidate $branch" --body "Merged after exact-head checks passed and review was approved. Serial branch consolidation."
-              merged_json="$(gh api "repos/$REPO/pulls/$open_pr")"
-              merged_commit="$(jq -r '.merge_commit_sha // ""' <<< "$merged_json")"
-              [[ "$(jq -r '.merged' <<< "$merged_json")" == "true" && "$merged_commit" =~ ^[0-9a-fA-F]{40}$ ]] || {
-                echo "::error::GitHub did not confirm PR #$open_pr merged."
-                exit 1
-              }
-
-              ref_path="$(BRANCH="$branch" python3 -c 'import os,urllib.parse; print(urllib.parse.quote(os.environ["BRANCH"], safe=""))')"
-              if current_sha="$(gh api "repos/$REPO/git/ref/heads/$ref_path" --jq '.object.sha' 2>/dev/null)"; then
-                [[ "$current_sha" == "$branch_sha" ]] || { echo "::error::Source branch moved during PR merge; refusing deletion."; exit 1; }
-                gh api --method DELETE "repos/$REPO/git/refs/heads/$ref_path"
-              fi
-              if gh api "repos/$REPO/git/ref/heads/$ref_path" >/dev/null 2>&1; then
-                echo "::error::Merged PR source branch deletion could not be verified."
-                exit 1
-              fi
-
-              echo "- MERGED PR #$open_pr after all checks passed and review was approved." >> "$SUMMARY"
-              echo "- Merge commit: $merged_commit; exact source SHA: $branch_sha; branch ref absence verified." >> "$SUMMARY"
-              processed=$((processed + 1))
-              continue
-            fi
-
-            closed_unmerged="$(jq -r '[.[] | select(.state == "CLOSED" and .mergedAt == null)] | length' <<< "$all_prs")"
-            if [[ "$closed_unmerged" -gt 0 ]]; then
-              echo "- STOPPED: a previously closed, unmerged PR exists for this branch. Manual reconciliation is required; no work was discarded." >> "$SUMMARY"
-              break
-            fi
-
-            changed_paths="$(git diff --name-only "$main_sha...$branch_sha")"
-            if grep -E '^(database/(migrations|seeders)/|arna_core/.*/Database/(Migrations|Seeders)/|composer\.(json|lock)$|\.github/workflows/|config/database\.php$|phpunit\.xml$)' <<< "$changed_paths" >/dev/null; then
-              echo "- STOPPED: branch changes migrations, seeders, dependency locks, workflow policy, database configuration, or PHPUnit configuration. Dedicated review and database-specific verification are required." >> "$SUMMARY"
-              break
-            fi
-
-            git checkout -B main "$main_sha"
-            if ! git merge --no-ff --no-commit "refs/remotes/origin/$branch"; then
-              git merge --abort || true
-              echo "- STOPPED: merge conflict. Source branch retained unchanged." >> "$SUMMARY"
-              break
-            fi
-
-            if [[ -f .env.example && ! -f .env ]]; then cp .env.example .env; fi
-            composer install --no-interaction --prefer-dist --no-progress
-            composer audit --no-interaction
-            composer test
-            vendor/bin/pint --test
-
-            git fetch origin main
-            [[ "$(git rev-parse refs/remotes/origin/main)" == "$main_sha" ]] || {
-              git merge --abort || true
-              echo "- STOPPED: main moved during validation. Candidate must be re-evaluated against the new main SHA." >> "$SUMMARY"
-              break
-            }
-            current_branch_sha="$(git ls-remote origin "refs/heads/$branch" | awk 'NR==1 {print $1}')"
-            [[ "$current_branch_sha" == "$branch_sha" ]] || {
-              git merge --abort || true
-              echo "- STOPPED: source branch moved during validation. Candidate must be re-evaluated." >> "$SUMMARY"
-              break
-            }
-
-            git commit -m "[skip ci] Merge branch '$branch' into main after serial validation"
-            merge_sha="$(git rev-parse HEAD)"
-            git push origin HEAD:refs/heads/main
-
-            ref_path="$(BRANCH="$branch" python3 -c 'import os,urllib.parse; print(urllib.parse.quote(os.environ["BRANCH"], safe=""))')"
-            current_sha="$(gh api "repos/$REPO/git/ref/heads/$ref_path" --jq '.object.sha')"
-            [[ "$current_sha" == "$branch_sha" ]] || { echo "::error::Source branch moved after merge; refusing deletion."; exit 1; }
-            gh api --method DELETE "repos/$REPO/git/refs/heads/$ref_path"
-            if gh api "repos/$REPO/git/ref/heads/$ref_path" >/dev/null 2>&1; then
-              echo "::error::Merged source branch deletion could not be verified."
-              exit 1
-            fi
-
-            echo "- MERGED and deleted after validation." >> "$SUMMARY"
-            echo "- Merge commit: `$merge_sha`" >> "$SUMMARY"
-            echo "- Test evidence: Composer audit, `composer test`, and `vendor/bin/pint --test` passed on the merged tree." >> "$SUMMARY"
-            processed=$((processed + 1))
-          done
-
-          echo "- Branches processed in this run: $processed" >> "$SUMMARY"
-          echo "- Protected branches were excluded; blocked branches were retained." >> "$SUMMARY"
+          main_sha = git("rev-parse", "refs/remotes/origin/main")
+          protected = set(Path(os.environ["RUNNER_TEMP"] + "/protected-branches.txt").read_text().splitlines())
+          refs = git("for-each-ref", "--format=%(refname:strip=3)%09%(objectname)", "refs/remotes/origin")
+          rows = []
+          for line in refs.splitlines():
+              if not line:
+                  continue
+              branch, sha = line.split("\t", 1)
+              if branch in {"main", "HEAD"} or branch in protected:
+                  continue
+              ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", sha, main_sha]).returncode == 0
+              if ancestor:
+                  ahead = 0
+                  files = 0
+              else:
+                  ahead = int(git("rev-list", "--count", main_sha + ".." + sha))
+                  files = len(git("diff", "--name-only", main_sha + "..." + sha).splitlines())
+              behind = int(git("rev-list", "--count", sha + ".." + main_sha))
+              rows.append((ahead, files, behind, branch, sha))
+          rows.sort(key=lambda row: (row[0], row[1], row[2], row[3]))
+          lines = [
+              "## ARNA branch inventory — read-only",
+              "- Main SHA: " + main_sha,
+              "- Unprotected source branches inventoried: " + str(len(rows)),
+              "- This workflow does not merge, push, close PRs, or delete branch refs.",
+              "",
+              "| Ahead | Changed files | Behind | Branch | Source SHA |",
+              "|---:|---:|---:|---|---|",
+          ]
+          for ahead, files, behind, branch, sha in rows[:30]:
+              lines.append("| " + str(ahead) + " | " + str(files) + " | " + str(behind) + " | " + branch + " | " + sha + " |")
+          if not rows:
+              lines.append("| — | — | — | No unprotected source branches | — |")
+          summary = "\n".join(lines) + "\n"
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(summary)
+          print(summary)
+          PY
