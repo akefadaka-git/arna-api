@@ -13,12 +13,14 @@ use MaaleArna\Arna\Core\Domains\Finance\Enums\JournalSourceType;
 use MaaleArna\Arna\Core\Domains\Finance\Models\FinanceAuditEntry;
 use MaaleArna\Arna\Core\Domains\Finance\Models\JournalSourceEntityMapping;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
-use MaaleArna\Arna\Core\Domains\Loan\Models\Loan;
-use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
-use MaaleArna\Arna\Core\Domains\Wallet\Models\Wallet;
+use MaaleArna\Arna\Core\Domains\Finance\Services\JournalSourceEntityMappingResolver;
 
 final class SourceLegalEntityMappingService implements SourceLegalEntityMappingContract
 {
+    public function __construct(private readonly JournalSourceEntityMappingResolver $sourceResolver)
+    {
+    }
+
     public function request(
         int $tenantId,
         JournalSourceType $sourceType,
@@ -203,48 +205,7 @@ final class SourceLegalEntityMappingService implements SourceLegalEntityMappingC
 
     private function assertSourceExists(int $tenantId, JournalSourceType $sourceType, string $sourceId): void
     {
-        if ($sourceType === JournalSourceType::GOVERNANCE_PENALTY_SETTLEMENT) {
-            $exists = DB::table('governance_penalty_settlements as settlements')
-                ->join('governance_meeting_penalties as penalties', 'penalties.id', '=', 'settlements.penalty_id')
-                ->where('settlements.tenant_id', $tenantId)
-                ->where('settlements.id', $sourceId)
-                ->whereIn('settlements.status', ['pending_finance', 'pending_legal_finance_review'])
-                ->where('penalties.tenant_id', $tenantId)
-                ->where('penalties.status', 'assessed')
-                ->exists();
-
-            if (!$exists) {
-                throw ValidationException::withMessages([
-                    'source_id' => 'The Governance settlement is unavailable, disputed, waived, or no longer eligible for Finance review.',
-                ]);
-            }
-
-            return;
-        }
-
-        $modelClass = match ($sourceType) {
-            JournalSourceType::SHAREHOLDER => Shareholder::class,
-            JournalSourceType::WALLET => Wallet::class,
-            JournalSourceType::LOAN => Loan::class,
-            default => null,
-        };
-
-        if ($modelClass === null || $tenantId < 1 || trim($sourceId) === '') {
-            throw ValidationException::withMessages([
-                'source_id' => 'This source type has no authoritative mapping workflow or the source reference is invalid.',
-            ]);
-        }
-
-        $exists = $modelClass::query()
-            ->where('tenant_id', $tenantId)
-            ->whereKey($sourceId)
-            ->exists();
-
-        if (!$exists) {
-            throw ValidationException::withMessages([
-                'source_id' => 'The originating record is unavailable in the trusted tenant.',
-            ]);
-        }
+        $this->sourceResolver->assertSourceTransactionExists($sourceType, $sourceId, $tenantId);
     }
 
     private function assertTrustedTenant(int $tenantId): void
