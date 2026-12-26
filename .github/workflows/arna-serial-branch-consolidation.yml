@@ -7,9 +7,10 @@ on:
     paths:
       - ".github/workflows/arna-serial-branch-consolidation.yml"
   push:
-    branches: [main]
+    branches: [main, inventory/branch-snapshot-20261226]
     paths:
       - ".github/workflows/arna-serial-branch-consolidation.yml"
+      - "docs/ops/branch-inventory-trigger.md"
 
 permissions:
   contents: read
@@ -44,8 +45,11 @@ jobs:
           git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
           protected_file="$RUNNER_TEMP/protected-branches.txt"
           gh api --paginate "repos/$REPO/branches?per_page=100" --jq '.[] | select(.protected == true) | .name' > "$protected_file"
+          gh pr list --state all --limit 1000 --json number,title,state,isDraft,headRefName,baseRefName,headRefOid,baseRefOid,mergeStateStatus,reviewDecision > "$RUNNER_TEMP/pull-requests.json"
           python3 - <<'PY'
           from pathlib import Path
+          import csv
+          import json
           import os
           import subprocess
 
@@ -72,6 +76,26 @@ jobs:
               behind = int(git("rev-list", "--count", sha + ".." + main_sha))
               rows.append((ahead, files, behind, branch, sha))
           rows.sort(key=lambda row: (row[0], row[1], row[2], row[3]))
+          pull_requests = json.loads(Path(os.environ["RUNNER_TEMP"] + "/pull-requests.json").read_text())
+          prs_by_head = {}
+          for pr in pull_requests:
+              prs_by_head.setdefault(pr.get("headRefName") or "", []).append(pr)
+          inventory_path = Path(os.environ["RUNNER_TEMP"]) / "branch-inventory.csv"
+          with inventory_path.open("w", newline="") as handle:
+              writer = csv.writer(handle)
+              writer.writerow(["main_sha", "ahead", "changed_files", "behind", "branch", "source_sha", "pr_numbers", "pr_states", "pr_bases", "pr_drafts", "pr_merge_states", "pr_review_decisions", "pr_titles"])
+              for ahead, files, behind, branch, sha in rows:
+                  prs = prs_by_head.get(branch, [])
+                  writer.writerow([
+                      main_sha, ahead, files, behind, branch, sha,
+                      ";".join(str(pr.get("number", "")) for pr in prs),
+                      ";".join(str(pr.get("state", "")) for pr in prs),
+                      ";".join(str(pr.get("baseRefName", "")) for pr in prs),
+                      ";".join("draft" if pr.get("isDraft") else "ready" for pr in prs),
+                      ";".join(str(pr.get("mergeStateStatus") or "") for pr in prs),
+                      ";".join(str(pr.get("reviewDecision") or "") for pr in prs),
+                      ";".join(str(pr.get("title", "")).replace(";", ",") for pr in prs),
+                  ])
           lines = [
               "## ARNA branch inventory — read-only",
               "- Main SHA: " + main_sha,
@@ -89,3 +113,12 @@ jobs:
           Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(summary)
           print(summary)
           PY
+
+      - name: Upload complete branch and PR inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-branch-inventory-${{ github.sha }}
+          path: ${{ runner.temp }}/branch-inventory.csv
+          if-no-files-found: warn
+          retention-days: 14
