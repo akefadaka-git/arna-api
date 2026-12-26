@@ -1,0 +1,159 @@
+name: ARNA exact-SHA focused correction validation
+
+on:
+  push:
+    branches:
+      - fix/api-pr424-exact-sha-targeted-20261226
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-api-exact-sha-focused-correction-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  focused-validation:
+    name: Exact-SHA API correction and A1 acceptance tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_api_focused_acceptance
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_api_focused_acceptance
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    steps:
+      - name: Check out exact pushed SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify exact SHA and isolated MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$GITHUB_SHA"
+          mysql_version="$(mysql --protocol=tcp -h127.0.0.1 -uroot -proot -NBe 'SELECT VERSION()')"
+          [[ "$mysql_version" =~ ^8\.0\.32([-.+]|$) ]]
+          {
+            echo "target_sha=$GITHUB_SHA"
+            echo "checked_out_sha=$actual"
+            echo "mysql_server_version=$mysql_version"
+            echo "source_under_test=8c4c23a19cd76af943d5c7f832b8b4c33149b18c"
+            echo "scope=only confirmed PolicyV2, Welcome feed, role catalogue and A1 authorization regressions"
+          } | tee "$RUNNER_TEMP/targeted-metadata.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies and verify security
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress
+          commonmark="$(composer show --locked league/commonmark --format=json | php -r '$p=json_decode(stream_get_contents(STDIN), true); echo $p["versions"][0] ?? "";')"
+          guzzle="$(composer show --locked guzzlehttp/guzzle --format=json | php -r '$p=json_decode(stream_get_contents(STDIN), true); echo $p["versions"][0] ?? "";')"
+          php -r 'exit(version_compare($argv[1], "2.11.1", ">=") ? 0 : 1);' "$commonmark"
+          php -r 'exit(version_compare($argv[1], "7.19.1", ">=") ? 0 : 1);' "$guzzle"
+          echo "league/commonmark=$commonmark; guzzlehttp/guzzle=$guzzle" | tee -a "$GITHUB_STEP_SUMMARY"
+          composer audit --locked --format=plain
+          php artisan package:discover --ansi
+
+      - name: Prepare PHPUnit configuration pinned to isolated MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("phpunit.xml").read_text()
+          source, n1 = re.subn(
+              r'(<env\s+name="DB_CONNECTION"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1mysql\2', source, count=1,
+          )
+          source, n2 = re.subn(
+              r'(<env\s+name="DB_DATABASE"\s+value=")[^"]+("[^>]*force="true"\s*/?>)',
+              r'\1arna_api_focused_acceptance\2', source, count=1,
+          )
+          if n1 != 1 or n2 != 1:
+              raise SystemExit(f"Expected one forced DB_CONNECTION and DB_DATABASE; got {n1} and {n2}")
+          Path(".phpunit.mysql.focused.xml").write_text(source)
+          PY
+          php artisan migrate --force -vvv 2>&1 | tee "$RUNNER_TEMP/initial-migrations.log"
+
+      - name: Run only confirmed affected and required A1 test files
+        shell: bash
+        run: |
+          set -uo pipefail
+          files=(
+            tests/Unit/PolicyV2RoleGrantContractTest.php
+            tests/Feature/CentralNotificationsTest.php
+            tests/Feature/CommunicationAnnouncementsTest.php
+            tests/Feature/DocumentsWorkflowAuthorizationCatalogueTest.php
+            tests/Feature/TenantAuthorizationAssignmentsMySqlTest.php
+            tests/Feature/TenantAuthorizationSeederContractTest.php
+            tests/Feature/TenantFeatureRegistryTest.php
+            tests/Feature/TenantAuthorizationSettingsBoundaryTest.php
+          )
+          status=0
+          mkdir -p "$RUNNER_TEMP/focused-junit" "$RUNNER_TEMP/focused-logs"
+          for file in "${files[@]}"; do
+            name="$(basename "${file%.php}")"
+            echo "===== Running $file ====="
+            if vendor/bin/phpunit --configuration=.phpunit.mysql.focused.xml --colors=never \
+              --log-junit="$RUNNER_TEMP/focused-junit/$name.xml" "$file" \
+              >"$RUNNER_TEMP/focused-logs/$name.log" 2>&1; then
+              echo "PASS: $file"
+            else
+              result=$?
+              status=1
+              echo "FAIL ($result): $file"
+            fi
+            cat "$RUNNER_TEMP/focused-logs/$name.log"
+          done
+          exit "$status"
+
+      - name: Upload exact-SHA focused evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-api-focused-acceptance-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/targeted-metadata.txt
+            ${{ runner.temp }}/initial-migrations.log
+            ${{ runner.temp }}/focused-junit/
+            ${{ runner.temp }}/focused-logs/
+          if-no-files-found: warn
+          retention-days: 14
