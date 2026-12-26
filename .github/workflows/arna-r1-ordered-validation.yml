@@ -1,0 +1,414 @@
+on:
+  push:
+    branches:
+      - feat/r1-current-main-consolidated
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-r1-ordered-validation-tenant-access
+  cancel-in-progress: false
+
+env:
+  TARGET_SHA: ${{ github.sha }}
+  APP_ENV: testing
+  APP_DEBUG: "false"
+  APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+  DB_CONNECTION: mysql
+  DB_HOST: 127.0.0.1
+  DB_PORT: "3306"
+  DB_USERNAME: root
+  DB_PASSWORD: root
+  CACHE_STORE: array
+  SESSION_DRIVER: array
+  QUEUE_CONNECTION: sync
+  MAIL_MAILER: array
+
+jobs:
+  mysql-migration:
+    name: "1 — Fresh MySQL 8.0.32 migration"
+    runs-on: ubuntu-latest
+    env:
+      DB_DATABASE: arna_r1_migration
+    timeout-minutes: 30
+    outputs:
+      target_sha: ${{ steps.exact.outputs.sha }}
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_r1_migration
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+      - name: Assert exact SHA
+        id: exact
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+          echo "Migration candidate SHA: $actual" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcntl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install locked dependencies
+        run: |
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress
+      - name: Run fresh migration
+        run: php artisan migrate:fresh --force
+      - name: Verify six tables, composite foreign keys and MySQL checks
+        env:
+          DB_DATABASE: arna_r1_migration
+        run: |
+          set -euo pipefail
+          for table in tenant_groups tenant_group_memberships tenant_user_role_assignments tenant_group_role_assignments scoped_permission_assignments tenant_policy_assignments; do
+            count="$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot "$DB_DATABASE" -NBe "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='$table'")"
+            test "$count" = "1"
+          done
+          for constraint in tenant_policy_role_fk tenant_policy_permission_fk; do
+            count="$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot "$DB_DATABASE" -NBe "SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE() AND constraint_name='$constraint'")"
+            test "$count" = "1"
+          done
+          rules="$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot "$DB_DATABASE" -NBe "SELECT GROUP_CONCAT(update_rule ORDER BY constraint_name) FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE() AND constraint_name IN ('tenant_policy_role_fk','tenant_policy_permission_fk')")"
+          test "$rules" = "RESTRICT,RESTRICT"
+          checks="$(mysql --protocol=tcp -h 127.0.0.1 -uroot -proot "$DB_DATABASE" -NBe "SELECT COUNT(*) FROM information_schema.check_constraints WHERE constraint_schema=DATABASE()")"
+          test "$checks" -ge 22
+          {
+            echo "six_tenant_access_tables=present"
+            echo "tenant_policy_fk_update_rules=$rules"
+            echo "database_check_constraints=$checks"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  mysql-constraints:
+    name: "2 — MySQL database constraint tests"
+    needs: mysql-migration
+    runs-on: ubuntu-latest
+    env:
+      DB_DATABASE: arna_r1_constraints
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_r1_constraints
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - name: Checkout same exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.mysql-migration.outputs.target_sha }}
+          persist-credentials: false
+      - name: Assert exact SHA
+        run: |
+          set -euo pipefail
+          target_sha="${{ needs.mysql-migration.outputs.target_sha }}"
+          test -n "$target_sha"
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$target_sha"
+          echo "Validated candidate SHA: $actual" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcntl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install dependencies and prepare MySQL PHPUnit config
+        env:
+          DB_DATABASE: arna_r1_constraints
+        run: |
+          set -euo pipefail
+          touch .env
+          composer install --prefer-dist --no-interaction --no-progress
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          source = Path("phpunit.xml").read_text()
+          replacements = {
+              'name="DB_CONNECTION"          value="sqlite" force="true"': 'name="DB_CONNECTION"          value="mysql" force="true"',
+              'name="DB_DATABASE"            value=":memory:" force="true"': f'name="DB_DATABASE"            value="{os.environ["DB_DATABASE"]}" force="true"',
+          }
+          for old, new in replacements.items():
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one forced PHPUnit setting {old!r}; got {count}")
+              source = source.replace(old, new, 1)
+          Path(".phpunit.mysql.r1.xml").write_text(source)
+          print("Verified and replaced exactly one forced DB_CONNECTION and DB_DATABASE entry.")
+          PY
+      - name: Fresh schema then validate seeded tenant-access permissions
+        env:
+          DB_DATABASE: arna_r1_constraints
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          mkdir -p storage/logs
+          vendor/bin/phpunit --configuration=.phpunit.mysql.r1.xml --colors=never --log-junit=storage/logs/r1-seeder-permissions.xml tests/Feature/ArnaBaselineSeederTest.php
+      - name: Reset schema then assert database-enforced constraints
+        env:
+          DB_DATABASE: arna_r1_constraints
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          mkdir -p storage/logs
+          ARNA_RUN_MYSQL_CONCURRENCY=1 vendor/bin/phpunit --configuration=.phpunit.mysql.r1.xml --colors=never --log-junit=storage/logs/r1-mysql-constraints.xml tests/Feature/TenantAccessPersistenceConstraintsTest.php tests/Feature/TenantAccessMySqlConcurrencyTest.php
+      - name: Upload seeded-permission JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-r1-seeder-permissions-${{ needs.mysql-migration.outputs.target_sha }}
+          path: storage/logs/r1-seeder-permissions.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload constraint JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-r1-mysql-constraints-${{ needs.mysql-migration.outputs.target_sha }}
+          path: storage/logs/r1-mysql-constraints.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+  mysql-http:
+    name: "3 — Focused tenant-access HTTP acceptance"
+    needs: [mysql-migration, mysql-constraints]
+    runs-on: ubuntu-latest
+    env:
+      DB_DATABASE: arna_r1_http
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_r1_http
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - name: Checkout same exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.mysql-migration.outputs.target_sha }}
+          persist-credentials: false
+      - name: Assert exact SHA
+        run: |
+          set -euo pipefail
+          target_sha="${{ needs.mysql-migration.outputs.target_sha }}"
+          test -n "$target_sha"
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$target_sha"
+          echo "Validated candidate SHA: $actual" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install dependencies and prepare MySQL PHPUnit config
+        env:
+          DB_DATABASE: arna_r1_http
+        run: |
+          set -euo pipefail
+          touch .env
+          composer install --prefer-dist --no-interaction --no-progress
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          source = Path("phpunit.xml").read_text()
+          replacements = {
+              'name="DB_CONNECTION"          value="sqlite" force="true"': 'name="DB_CONNECTION"          value="mysql" force="true"',
+              'name="DB_DATABASE"            value=":memory:" force="true"': f'name="DB_DATABASE"            value="{os.environ["DB_DATABASE"]}" force="true"',
+          }
+          for old, new in replacements.items():
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one forced PHPUnit setting {old!r}; got {count}")
+              source = source.replace(old, new, 1)
+          Path(".phpunit.mysql.r1.xml").write_text(source)
+          print("Verified and replaced exactly one forced DB_CONNECTION and DB_DATABASE entry.")
+          PY
+      - name: Fresh schema then run tenant-access HTTP acceptance
+        env:
+          DB_DATABASE: arna_r1_http
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          mkdir -p storage/logs
+          vendor/bin/phpunit --configuration=.phpunit.mysql.r1.xml --colors=never --log-junit=storage/logs/r1-http-acceptance.xml tests/Feature/AdminTenantAccessHttpTest.php
+      - name: Upload HTTP acceptance JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-r1-http-acceptance-${{ needs.mysql-migration.outputs.target_sha }}
+          path: storage/logs/r1-http-acceptance.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+  full-phpunit:
+    name: "4 — Full PHPUnit and JUnit reconciliation"
+    needs: [mysql-migration, mysql-http]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    # The broad regression suite is hermetic SQLite; MySQL behavior is validated in Gates 1–3.
+    env:
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ":memory:"
+      DB_FOREIGN_KEYS: "true"
+    steps:
+      - name: Checkout same exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.mysql-migration.outputs.target_sha }}
+          persist-credentials: false
+      - name: Assert exact SHA
+        run: |
+          set -euo pipefail
+          target_sha="${{ needs.mysql-migration.outputs.target_sha }}"
+          test -n "$target_sha"
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$target_sha"
+          echo "Validated candidate SHA: $actual" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install dependencies
+        run: |
+          touch .env
+          composer install --prefer-dist --no-interaction --no-progress
+      - name: Run complete PHPUnit suite
+        run: |
+          set -o pipefail
+          mkdir -p storage/logs
+          vendor/bin/phpunit --display-skipped --log-junit=storage/logs/phpunit-junit.xml 2>&1 | tee storage/logs/phpunit-console.log
+      - name: Validate complete JUnit evidence
+        if: always()
+        run: |
+          test -s storage/logs/phpunit-junit.xml
+          test -s storage/logs/phpunit-console.log
+          python3 .github/scripts/validate_phpunit_evidence.py
+      - name: Upload full PHPUnit JUnit and console evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-r1-full-phpunit-${{ needs.mysql-migration.outputs.target_sha }}
+          path: |
+            storage/logs/phpunit-junit.xml
+            storage/logs/phpunit-console.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  security-tests:
+    name: "5 — MySQL security regression tests"
+    needs: [mysql-migration, full-phpunit]
+    runs-on: ubuntu-latest
+    env:
+      DB_DATABASE: arna_r1_security
+    timeout-minutes: 30
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_r1_security
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - name: Checkout same exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.mysql-migration.outputs.target_sha }}
+          persist-credentials: false
+      - name: Assert exact SHA
+        run: |
+          set -euo pipefail
+          target_sha="${{ needs.mysql-migration.outputs.target_sha }}"
+          test -n "$target_sha"
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$target_sha"
+          echo "Validated candidate SHA: $actual" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Set up PHP 8.3 with MySQL extensions
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install dependencies and prepare MySQL PHPUnit config
+        env:
+          DB_DATABASE: arna_r1_security
+        run: |
+          set -euo pipefail
+          touch .env
+          composer install --prefer-dist --no-interaction --no-progress
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          source = Path("phpunit.xml").read_text()
+          replacements = {
+              'name="DB_CONNECTION"          value="sqlite" force="true"': 'name="DB_CONNECTION"          value="mysql" force="true"',
+              'name="DB_DATABASE"            value=":memory:" force="true"': f'name="DB_DATABASE"            value="{os.environ["DB_DATABASE"]}" force="true"',
+          }
+          for old, new in replacements.items():
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one forced PHPUnit setting {old!r}; got {count}")
+              source = source.replace(old, new, 1)
+          Path(".phpunit.mysql.r1.xml").write_text(source)
+          print("Verified and replaced exactly one forced DB_CONNECTION and DB_DATABASE entry.")
+          PY
+      - name: Fresh MySQL schema then run Admin audit/security tests
+        env:
+          DB_DATABASE: arna_r1_security
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          mkdir -p storage/logs
+          vendor/bin/phpunit --configuration=.phpunit.mysql.r1.xml --log-junit=storage/logs/r1-security-junit.xml tests/Feature/AdminAuditSecurityTest.php tests/Feature/AuditSecurityTest.php tests/Unit/SecurityEventServiceTest.php
+      - name: Upload security JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-r1-security-${{ needs.mysql-migration.outputs.target_sha }}
+          path: storage/logs/r1-security-junit.xml
+          if-no-files-found: warn
+          retention-days: 14
