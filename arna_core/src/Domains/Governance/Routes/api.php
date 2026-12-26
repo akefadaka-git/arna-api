@@ -17,6 +17,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCo
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionManualBallotController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMeetingAttendanceController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMeetingLifecycleController;
+use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceRecordEventController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMembershipController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernancePingController;
@@ -380,6 +381,12 @@ Route::name('api.governance.')->group(static function (): void {
         ->whereNumber('meeting')
         ->middleware('auth.permission:governance.meeting.manage')
         ->name('meetings.lifecycle.cancel');
+
+    // A3.1 — shared, append-only record history for the canonical meeting aggregate.
+    Route::get('/meetings/{meeting}/record-events', [GovernanceRecordEventController::class, 'meetingIndex'])
+        ->whereNumber('meeting')
+        ->middleware('auth.permission:governance.meeting.view')
+        ->name('records.meeting-events.index');
 
     // G5 A3 — meeting attendance, proxies, penalties and Finance settlement requests.
     Route::get('/meetings', [GovernanceMeetingAttendanceController::class, 'index'])

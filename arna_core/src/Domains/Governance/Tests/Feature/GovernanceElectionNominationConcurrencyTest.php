@@ -158,7 +158,13 @@ final class GovernanceElectionNominationConcurrencyTest extends TestCase
                         clearstatcache(true, $gate);
                         if (is_file($gate)) {
                             $startSignal = file_get_contents($gate);
-                            break;
+                            // The parent creates the gate file directly. A child can
+                            // observe it before the completed write is visible, so keep
+                            // polling until the complete release signal is available.
+                            if ($startSignal === 'go' || $startSignal === 'abort') {
+                                break;
+                            }
+                            $startSignal = null;
                         }
                         usleep(1000);
                     }
