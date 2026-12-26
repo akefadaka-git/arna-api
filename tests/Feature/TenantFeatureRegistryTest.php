@@ -62,7 +62,8 @@ final class TenantFeatureRegistryTest extends TestCase
             'settings' => ['features' => $tenantSettings],
         ]);
 
-        self::assertSame($tenantSettings, $tenant->fresh()->settings['features']);
+        // MySQL JSON objects do not preserve insertion order; compare key/value content.
+        self::assertEqualsCanonicalizing($tenantSettings, $tenant->fresh()->settings['features']);
         $currentPlatformFlags = config('arna.features');
         self::assertCount(count($platformFlags), $currentPlatformFlags);
         foreach ($platformFlags as $flag => $enabled) {
