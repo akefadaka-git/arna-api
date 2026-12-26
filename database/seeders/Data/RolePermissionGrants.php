@@ -69,7 +69,7 @@ final class RolePermissionGrants
     ];
 
     public const MAP = [
-        'super_admin'     => ['*', ...self::COMMON_APP_ENTRY],
+        'super_admin'     => ['*'],
         'platform_admin'  => [
             ...self::COMMON_APP_ENTRY,
             'platform.access.read', 'platform.access.applications.manage',
