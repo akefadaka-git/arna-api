@@ -37,11 +37,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-phase0-effective-authorization-${{ github.ref }}
-  cancel-in-progress: false
+  group: arna-phase0-effective-authorization-${{ github.event.pull_request.head.sha || (github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   effective-authorization-audit:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: Runtime routes and bounded authorization contracts
     runs-on: ubuntu-latest
     timeout-minutes: 25

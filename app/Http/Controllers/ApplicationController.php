@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 
 /**
- * Returns active, frontend-ready applications accessible to the current user.
+ * Returns every active application accessible to the current user.
  * Tenant membership is enforced by route middleware; access includes direct
  * and role-derived permissions. The response is the launcher API envelope.
  */
@@ -33,7 +33,6 @@ final class ApplicationController extends Controller
 
         $applications = PlatformApplication::query()
             ->where('is_active', true)
-            ->where('is_frontend_ready', true)
             ->orderBy('display_order')
             ->get();
 

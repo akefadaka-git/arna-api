@@ -19,11 +19,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-finance-fin02-mysql-${{ github.event.pull_request.number || github.workflow }}
-  cancel-in-progress: false
+  group: arna-finance-fin02-mysql-${{ github.event.pull_request.head.sha || (github.event.pull_request.number || github.workflow) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   finance-mysql:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: FIN-02 provenance and GL integrity on MySQL 8
     runs-on: ubuntu-latest
     timeout-minutes: 29

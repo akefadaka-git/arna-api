@@ -64,19 +64,19 @@ final class ApplicationRegistry
             'slug' => 'hr', 'name_am' => 'የሰው ሀብት አስተዳደር', 'name_en' => 'Human Resources',
             'description_am' => 'የሰው ሀብት አስተዳደር፣ የደመወዝ አስተዳደርና የሰራተኛ መረጃ', 'description_en' => 'HR management, payroll, and personnel.',
             'domain' => 'hr.maalearna.com.et', 'is_active' => true,
-            'is_frontend_ready' => false, 'icon_key' => 'briefcase', 'category' => 'operations', 'display_order' => 30,
+            'is_frontend_ready' => true, 'icon_key' => 'briefcase', 'category' => 'operations', 'display_order' => 30,
         ],
         'admin' => [
             'slug' => 'admin', 'name_am' => 'አድሚኒስትሬሽን', 'name_en' => 'Administration',
             'description_am' => 'የፕላትፎርም አስተዳደርና ውቅር', 'description_en' => 'Platform administration and configuration.',
             'domain' => 'admin.maalearna.com.et', 'is_active' => true,
-            'is_frontend_ready' => false, 'icon_key' => null, 'category' => 'platform', 'display_order' => 40,
+            'is_frontend_ready' => true, 'icon_key' => null, 'category' => 'platform', 'display_order' => 40,
         ],
         'arna' => [
             'slug' => 'arna', 'name_am' => 'ዓርና ኤ.አይ. ረዳት', 'name_en' => 'ARNA AI Assistant',
             'description_am' => 'ለተጠቃሚዎችና ለሕዝብ የሚያገለግል በኤ.አይ. የተደገፈ ረዳት', 'description_en' => 'AI-powered assistant for users and public.',
             'domain' => 'arna.maalearna.com.et', 'is_active' => true,
-            'is_frontend_ready' => false, 'icon_key' => null, 'category' => 'intelligence', 'display_order' => 50,
+            'is_frontend_ready' => true, 'icon_key' => null, 'category' => 'intelligence', 'display_order' => 50,
         ],
         'app' => [
             'slug' => 'app', 'name_am' => 'ወርክስፔስ', 'name_en' => 'Workspace',
@@ -95,7 +95,7 @@ final class ApplicationRegistry
              * launcher row's domain".
              */
             'domain' => 'app.maalearna.com.et/launcher', 'is_active' => true,
-            'is_frontend_ready' => false, 'icon_key' => 'layout-grid', 'category' => 'platform', 'display_order' => 70,
+            'is_frontend_ready' => true, 'icon_key' => 'layout-grid', 'category' => 'platform', 'display_order' => 70,
         ],
     ];
 }

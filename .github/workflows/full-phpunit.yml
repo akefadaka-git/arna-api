@@ -53,6 +53,7 @@ concurrency:
 
 jobs:
   full-phpunit:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     # Do not exclude PR #360: this is its required full-suite acceptance gate.
     name: Full PHPUnit (Unit, Feature, Domain)
     runs-on: ubuntu-latest

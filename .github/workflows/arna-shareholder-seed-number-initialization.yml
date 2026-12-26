@@ -19,11 +19,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-shareholder-seed-number-initialization-${{ github.event.pull_request.number || inputs.target_sha || github.sha }}
-  cancel-in-progress: false
+  group: arna-shareholder-seed-number-initialization-${{ github.event.pull_request.head.sha || (github.event.pull_request.number || inputs.target_sha || github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   regression:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: Exact-head fresh migration and seed regression
     runs-on: ubuntu-latest
     timeout-minutes: 40

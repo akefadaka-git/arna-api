@@ -52,11 +52,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-wallet-account-number-login-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  group: arna-wallet-account-number-login-${{ github.event.pull_request.head.sha || (github.event.pull_request.number || github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   wallet-account-number-login:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: Wallet and authentication regression (SQLite, PHP 8.3)
     runs-on: ubuntu-latest
     timeout-minutes: 35

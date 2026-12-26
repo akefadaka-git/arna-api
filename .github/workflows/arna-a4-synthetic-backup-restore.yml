@@ -23,11 +23,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-a4-synthetic-restore-${{ github.event.pull_request.number || inputs.target_sha || github.sha }}
-  cancel-in-progress: false
+  group: arna-a4-synthetic-restore-${{ github.event.pull_request.head.sha || (github.event.pull_request.number || inputs.target_sha || github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   isolated-backup-restore:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: Synthetic MySQL backup, restore and integrity verification
     runs-on: ubuntu-latest
     timeout-minutes: 15

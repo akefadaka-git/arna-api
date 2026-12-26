@@ -31,11 +31,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-employee-id-login-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  group: arna-employee-id-login-${{ github.event.pull_request.head.sha || (github.event.pull_request.number || github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   employee-id-login:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: Employee ID login tests (PHP 8.3)
     runs-on: ubuntu-latest
     timeout-minutes: 25

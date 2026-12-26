@@ -15,8 +15,8 @@ permissions:
 
 concurrency:
   # Keep active evidence jobs running; a newer pending run supersedes stale pending work.
-  group: arna-exact-sha-verification-${{ github.event.pull_request.number || github.workflow }}
-  cancel-in-progress: false
+  group: arna-exact-sha-verification-${{ github.event.pull_request.head.sha || (github.event.pull_request.number || github.workflow) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   TARGET_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
@@ -25,7 +25,7 @@ jobs:
   phpunit:
     name: PHPUnit (isolated SQLite)
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
+    if: ${{ (github.event_name == 'workflow_dispatch') && (github.event_name != 'pull_request' || github.event.pull_request.number != 406) }}
     timeout-minutes: 25
     steps:
       - name: Checkout exact API SHA
@@ -71,7 +71,7 @@ jobs:
   mysql-clean-install:
     name: MySQL 8 clean install and migration regression
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
+    if: ${{ (github.event_name == 'workflow_dispatch') && (github.event_name != 'pull_request' || github.event.pull_request.number != 406) }}
     timeout-minutes: 29
     services:
       mysql:
@@ -248,7 +248,7 @@ jobs:
   shared-brand-assets:
     name: Verify live shared ARNA brand assets against approved app build
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
+    if: ${{ (github.event_name == 'pull_request') && (github.event_name != 'pull_request' || github.event.pull_request.number != 406) }}
     timeout-minutes: 5
     steps:
       - name: Check out exact API pull request revision

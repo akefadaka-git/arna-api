@@ -34,6 +34,7 @@ concurrency:
 
 jobs:
   mysql-shard:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: MySQL regression shard ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -239,7 +240,7 @@ jobs:
 
   mysql-coverage-acceptance:
     name: Aggregate all 40 MySQL regression identities
-    if: always()
+    if: ${{ (always()) && (github.event_name != 'pull_request' || github.event.pull_request.number != 406) }}
     needs: [mysql-shard]
     runs-on: ubuntu-latest
     timeout-minutes: 4

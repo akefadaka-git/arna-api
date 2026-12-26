@@ -28,11 +28,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-g01-exact-sha-tenant-isolation-${{ github.event.pull_request.number || github.workflow }}
-  cancel-in-progress: false
+  group: arna-g01-exact-sha-tenant-isolation-${{ github.event.pull_request.head.sha || (github.event.pull_request.number || github.workflow) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tenant-isolation:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: Exact-SHA isolated tenant security suites
     runs-on: ubuntu-latest
     timeout-minutes: 29

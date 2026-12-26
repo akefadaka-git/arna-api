@@ -115,15 +115,12 @@ final class PlatformApplication extends Model
     }
 
     /**
-     * Determine if a deployable frontend exists at the application's
-     * domain.
+     * Return the legacy frontend metadata flag.
      *
-     * Distinct from isActive(): an application can be registered as
-     * part of the ecosystem (is_active = true) while no frontend has
-     * been deployed at its domain (is_frontend_ready = false). The
-     * launcher renders a tile for such an application only when the
-     * second flag is also true; a future CR can decide what to render
-     * for the intermediate case.
+     * Platform availability and launcher inclusion are controlled by
+     * is_active plus the user's app.<slug>.access permission. This legacy
+     * metadata flag is retained for response compatibility and must not
+     * suppress registered applications.
      *
      * @return bool
      */
@@ -144,8 +141,7 @@ final class PlatformApplication extends Model
     }
 
     /**
-     * Scope a query to only include applications whose frontend is
-     * deployed.
+     * Legacy metadata scope. Do not use this scope to gate platform access.
      *
      * @param \Illuminate\Database\Eloquent\Builder $query
      * @return \Illuminate\Database\Eloquent\Builder

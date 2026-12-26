@@ -51,33 +51,13 @@ return new class extends Migration
      * -----------------------------------------------------------------------------
      * The state model
      * -----------------------------------------------------------------------------
-     * Two orthogonal flags describe an application's state:
+     * is_active is the authoritative application enablement flag. The
+     * platform policy requires every registered application to remain active.
      *
-     *   is_active            — the application is enabled on the
-     *                          platform at all. An inactive
-     *                          application is not shown to any user,
-     *                          regardless of role or permission.
-     *
-     *   is_frontend_ready    — a deployable frontend exists at the
-     *                          application's domain. A registered
-     *                          application whose frontend is not yet
-     *                          built (or not yet deployed) has
-     *                          is_active = true and
-     *                          is_frontend_ready = false.
-     *
-     * The launcher renders a tile as a clickable link only when BOTH
-     * flags are true. Every other combination renders an honest
-     * non-link state — a badge in the tile grid, a message in the
-     * detail view, or the grid's Amharic empty state when no
-     * applications qualify.
-     *
-     * Before is_frontend_ready existed, the only state signal was
-     * is_active, and all seven seeded applications carried
-     * is_active = true. The launcher would have rendered seven
-     * clickable tiles, five of which pointed at domains with no
-     * built frontend in the repository. The composite index below
-     * supports the endpoint's filter — WHERE is_active = 1 AND
-     * is_frontend_ready = 1 — directly.
+     * is_frontend_ready is retained as compatibility metadata for older clients.
+     * It defaults to true and must not suppress application registration,
+     * launcher visibility, or navigation. User access remains permission-gated
+     * by the authenticated API using app.<slug>.access.
      *
      * -----------------------------------------------------------------------------
      * The presentation columns
@@ -223,15 +203,11 @@ return new class extends Migration
                   ->default(true)
                   ->comment('Whether the application is active');
 
-            // is_frontend_ready is the launcher-correctness flag.
-            // Default false: every row begins unready. The seeder
-            // promotes the rows whose frontends are actually deployed.
-            // A database that has been migrated but not seeded renders
-            // the launcher's empty state — an honest "no applications
-            // are ready" — rather than a set of broken links.
+            // Legacy compatibility metadata. All registered applications are enabled;
+            // the authenticated API and role permissions govern access.
             $table->boolean('is_frontend_ready')
-                  ->default(false)
-                  ->comment('Whether a deployable frontend exists at the domain');
+                  ->default(true)
+                  ->comment('Whether the application is enabled for launcher access');
 
             // -----------------------------------------------------------------
             // Soft delete and timestamps

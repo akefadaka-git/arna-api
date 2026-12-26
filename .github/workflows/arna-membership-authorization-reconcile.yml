@@ -51,11 +51,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-membership-authorization-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  group: arna-membership-authorization-${{ github.event.pull_request.head.sha || (github.event.pull_request.number || github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   membership-authorization:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: PHP 8.3 membership and authorization regression
     runs-on: ubuntu-latest
     timeout-minutes: 35

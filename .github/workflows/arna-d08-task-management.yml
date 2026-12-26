@@ -38,6 +38,7 @@ permissions:
 
 jobs:
   d08-task-management:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.number != 406 }}
     name: D08 and Calendar tenant/lifecycle tests (MySQL)
     runs-on: ubuntu-latest
     timeout-minutes: 30

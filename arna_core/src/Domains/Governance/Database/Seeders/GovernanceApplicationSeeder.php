@@ -22,8 +22,7 @@ use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
  *          `updateOrCreate` writing the `governance` row. Domain is
  *          path-based (`app.maalearna.com.et/governance`); icon is
  *          `landmark`, verified against BaseIcon.vue's frozen
- *          registry; `is_frontend_ready` is `false` until the
- *          Governance UI deploys.
+ *          registry; all registered platform applications are enabled.
  *
  * =============================================================================
  * What this seeder writes
@@ -40,7 +39,7 @@ use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
  *     display_order     65
  *     domain            app.maalearna.com.et/governance
  *     is_active         true
- *     is_frontend_ready false
+ *     is_frontend_ready true
  *
  * See the file-level change-verification block for the reasoning
  * behind each value.
@@ -68,7 +67,7 @@ use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
  *
  * Expected output:
  *
- *     Governance application registered: slug=governance, id=<N>, frontend_ready=false.
+ *     Governance application registered: slug=governance, id=<N>, frontend_ready=true.
  *
  * @package MaaleArna\Arna\Core\Domains\Governance\Database\Seeders
  * @version 1.0.0
@@ -125,11 +124,10 @@ final class GovernanceApplicationSeeder extends Seeder
         'domain'         => 'app.maalearna.com.et/governance',
 
         // Lifecycle flags. `is_active` is true: the domain is
-        // registered at the platform level. `is_frontend_ready` is
-        // false: the Governance UI is not yet deployed; the launcher
-        // must not present a clickable tile until it is.
+        // All registered applications remain enabled by platform policy;
+        // route-level permissions continue to enforce user access.
         'is_active'         => true,
-        'is_frontend_ready' => false,
+        'is_frontend_ready' => true,
     ];
 
     /**
