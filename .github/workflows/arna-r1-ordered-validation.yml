@@ -72,6 +72,8 @@ jobs:
           touch .env
           composer validate --no-check-publish
           composer install --prefer-dist --no-interaction --no-progress
+      - name: Audit locked Composer dependencies
+        run: composer audit --locked --no-interaction
       - name: Run fresh migration
         run: php artisan migrate:fresh --force
       - name: Verify six tables, composite foreign keys and MySQL checks
