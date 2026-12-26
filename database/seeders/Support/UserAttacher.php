@@ -90,5 +90,44 @@ final class UserAttacher
             'assigned_at' => now(),
             'assigned_by' => $assignedBy?->id,
         ]);
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('user_role_assignments')) {
+            $tenantId = in_array($role->slug, ['super_admin', 'platform_admin'], true)
+                ? null
+                : ($role->tenant_id ?? $user->default_tenant_id);
+            $scopeType = match ($role->slug) {
+                'platform_admin' => 'application',
+                'manager' => 'department',
+                'finance_manager', 'cashier' => 'financial_entity',
+                'hr_manager' => 'hr_unit',
+                'committee' => 'committee',
+                default => $role->scope ?: 'tenant',
+            };
+            $status = match ($role->slug) {
+                'platform_admin' => $role->application_id === null ? 'suspended' : 'active',
+                'manager', 'finance_manager', 'cashier', 'hr_manager', 'committee' => 'suspended',
+                default => 'active',
+            };
+            \MaaleArna\Arna\Core\Authorization\Models\UserRoleAssignment::query()->firstOrCreate(
+                [
+                    'user_id' => $user->id,
+                    'role_id' => $role->id,
+                    'tenant_id' => $tenantId,
+                    'application_id' => $role->application_id,
+                    'scope_type' => $scopeType,
+                    'scope_id' => match ($scopeType) {
+                        'tenant' => $tenantId,
+                        'application' => $role->application_id,
+                        default => null,
+                    },
+                ],
+                [
+                    'status' => $status,
+                    'starts_at' => now(),
+                    'assigned_by' => $assignedBy?->id,
+                    'reason' => 'Created by the canonical idempotent seeder.',
+                ],
+            );
+        }
     }
 }
