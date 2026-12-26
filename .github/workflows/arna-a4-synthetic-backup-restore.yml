@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - 'integration/**'
+    paths:
+      - "database/migrations/**"
+      - "arna_core/src/Domains/Finance/**"
+      - "arna_core/src/Domains/Shareholder/Database/Migrations/**"
   pull_request:
     branches:
       - main

@@ -18,13 +18,13 @@ final class SixRoleAuthorizationCatalogueTest extends TestCase
     public function canonical_registry_contains_exactly_eighteen_unique_tenant_roles(): void
     {
         $rows = RoleCatalogue::ROWS;
-        $slugs = array_column($rows, 'slug');
+        $slugs = array_keys($rows);
         self::assertCount(18, $rows);
         self::assertCount(18, array_unique($slugs));
 
         foreach (self::NEW_ROLES as $slug) {
-            self::assertContains($slug, $slugs);
-            $row = $rows[array_search($slug, $slugs, true)];
+            self::assertArrayHasKey($slug, $rows);
+            $row = $rows[$slug];
             self::assertSame('tenant', $row['scope']);
             self::assertTrue($row['tenant_bound']);
             self::assertNull($row['application_slug']);

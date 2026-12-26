@@ -5,6 +5,18 @@ on:
   push:
     branches:
       - 'integration/**'
+    paths:
+      - "database/migrations/2026_11_18_00000*.php"
+      - "database/migrations/2026_11_22_000001_create_document_evidence_capture_intents.php"
+      - "arna_core/src/Domains/Documents/**"
+      - "arna_core/src/Providers/CoreServiceProvider.php"
+      - "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
+      - "routes/console.php"
+      - "tests/Feature/DocumentWorkflowMySqlConcurrencyTest.php"
+      - "tests/Unit/Documents/ImmutableDocumentBinaryStoreSecurityTest.php"
+      - "tests/Unit/Documents/DocumentSignatureTimestampValidationTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceAuthorityGrantTest.php"
+      - "docs/documents/**"
   pull_request:
     branches: [main]
     paths:

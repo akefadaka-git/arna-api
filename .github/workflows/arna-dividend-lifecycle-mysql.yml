@@ -4,6 +4,13 @@ on:
   push:
     branches:
       - 'integration/**'
+    paths:
+      - "arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php"
+      - "arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php"
+      - "arna_core/src/Domains/Finance/Database/Migrations/*dividend*"
+      - "tests/Feature/DividendLifecycleMySqlRegressionTest.php"
+      - "composer.json"
+      - "composer.lock"
   pull_request:
     branches: [main]
     paths:

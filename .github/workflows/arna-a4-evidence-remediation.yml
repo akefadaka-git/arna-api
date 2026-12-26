@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - 'integration/**'
+    paths:
+      - "arna_core/src/Domains/Documents/Services/DocumentWorkflowAggregateService.php"
+      - "tests/Feature/DocumentWorkflowAggregateServiceTest.php"
+      - "docs/security/A4-FILESYSTEM-TRANSACTION-BOUNDARY.md"
   pull_request:
     branches:
       - main
