@@ -1,0 +1,69 @@
+name: ARNA dependency lock refresh — CommonMark security fix
+
+on:
+  push:
+    branches:
+      - ci/r1-commonmark-refresh-20261226
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-commonmark-lock-refresh-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  refresh-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact candidate commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Assert exact checkout
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "SOURCE_SHA=$EXPECTED_SHA"
+
+      - name: Set up PHP and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, json, openssl
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate baseline manifest and lock
+        run: composer validate --no-check-publish
+
+      - name: Refresh only CommonMark and required dependencies
+        run: composer update league/commonmark --with-all-dependencies --minimal-changes --no-interaction --no-scripts
+
+      - name: Verify patched CommonMark version
+        run: |
+          set -euo pipefail
+          composer show league/commonmark --locked --format=json > commonmark-locked.json
+          php -r '$p=json_decode(file_get_contents("commonmark-locked.json"), true, 512, JSON_THROW_ON_ERROR); $v=$p["versions"][0] ?? ""; if (version_compare($v, "2.11.1", "<")) { fwrite(STDERR, "Unsafe league/commonmark version: ".$v.PHP_EOL); exit(1); } echo "league/commonmark locked at ".$v.PHP_EOL;'
+
+      - name: Validate regenerated lock
+        run: composer validate --no-check-publish
+
+      - name: Audit locked dependencies
+        run: composer audit --locked --format=table
+
+      - name: Publish regenerated lock evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-commonmark-lock-refresh
+          path: |
+            composer.lock
+            commonmark-locked.json
+          if-no-files-found: warn
+          retention-days: 7
