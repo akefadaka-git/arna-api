@@ -25,7 +25,6 @@ jobs:
   phpunit:
     name: PHPUnit (isolated SQLite)
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
     timeout-minutes: 25
     steps:
       - name: Checkout exact API SHA
@@ -71,7 +70,6 @@ jobs:
   mysql-clean-install:
     name: MySQL 8 clean install and migration regression
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
     timeout-minutes: 29
     services:
       mysql:

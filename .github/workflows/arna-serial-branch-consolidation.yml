@@ -1,0 +1,91 @@
+name: ARNA serial branch inventory (read-only)
+
+on:
+  pull_request:
+    branches: [main]
+    types: [synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/arna-serial-branch-consolidation.yml"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/arna-serial-branch-consolidation.yml"
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: read
+  actions: read
+
+concurrency:
+  group: arna-branch-inventory-\${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  inventory:
+    if: github.repository == 'akefadaka-git/arna-api'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: \${{ github.token }}
+      REPO: \${{ github.repository }}
+    steps:
+      - name: Checkout repository history
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build read-only branch inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
+          protected_file="$RUNNER_TEMP/protected-branches.txt"
+          gh api --paginate "repos/$REPO/branches?per_page=100" --jq '.[] | select(.protected == true) | .name' > "$protected_file"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          import subprocess
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True).strip()
+
+          main_sha = git("rev-parse", "refs/remotes/origin/main")
+          protected = set(Path(os.environ["RUNNER_TEMP"] + "/protected-branches.txt").read_text().splitlines())
+          refs = git("for-each-ref", "--format=%(refname:strip=3)%09%(objectname)", "refs/remotes/origin")
+          rows = []
+          for line in refs.splitlines():
+              if not line:
+                  continue
+              branch, sha = line.split("\\t", 1)
+              if branch in {"main", "HEAD"} or branch in protected:
+                  continue
+              ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", sha, main_sha]).returncode == 0
+              if ancestor:
+                  ahead = 0
+                  files = 0
+              else:
+                  ahead = int(git("rev-list", "--count", main_sha + ".." + sha))
+                  files = len(git("diff", "--name-only", main_sha + "..." + sha).splitlines())
+              behind = int(git("rev-list", "--count", sha + ".." + main_sha))
+              rows.append((ahead, files, behind, branch, sha))
+          rows.sort(key=lambda row: (row[0], row[1], row[2], row[3]))
+          lines = [
+              "## ARNA branch inventory — read-only",
+              "- Main SHA: " + main_sha,
+              "- Unprotected source branches inventoried: " + str(len(rows)),
+              "- This workflow does not merge, push, close PRs, or delete branch refs.",
+              "",
+              "| Ahead | Changed files | Behind | Branch | Source SHA |",
+              "|---:|---:|---:|---|---|",
+          ]
+          for ahead, files, behind, branch, sha in rows[:30]:
+              lines.append("| " + str(ahead) + " | " + str(files) + " | " + str(behind) + " | " + branch + " | " + sha + " |")
+          if not rows:
+              lines.append("| — | — | — | No unprotected source branches | — |")
+          summary = "\n".join(lines) + "\n"
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(summary)
+          print(summary)
+          PY

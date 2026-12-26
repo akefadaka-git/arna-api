@@ -54,7 +54,7 @@ jobs:
             database: arna_a4_1_shareholder_migration_ci
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: ${{ matrix.database }}
@@ -386,7 +386,7 @@ jobs:
             timeout_minutes: 65
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_a4_1_${{ matrix.shard }}_ci
