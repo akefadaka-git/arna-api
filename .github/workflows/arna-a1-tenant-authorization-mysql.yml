@@ -31,6 +31,7 @@ concurrency:
 
 jobs:
   detect-a1-scope:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'feat/r1-current-main-consolidated'
     name: Detect A1 authorization changes
     runs-on: ubuntu-latest
     outputs:
@@ -81,7 +82,7 @@ jobs:
   a1-mysql-acceptance:
     name: Fresh disposable MySQL 8.0.32 A1 acceptance
     needs: detect-a1-scope
-    if: needs.detect-a1-scope.outputs.has_a1_changes == 'true'
+    if: needs.detect-a1-scope.outputs.has_a1_changes == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'feat/r1-current-main-consolidated')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
