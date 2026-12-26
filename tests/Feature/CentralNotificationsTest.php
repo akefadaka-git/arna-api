@@ -6,6 +6,8 @@ namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
@@ -28,6 +30,30 @@ final class CentralNotificationsTest extends TestCase
         Config::set('arna.tenant.context_resolver', RequestTenantResolver::class);
         Config::set('arna.tenant.isolation_enabled', true);
         $this->app['router']->aliasMiddleware('tenant.membership', TenantMembershipMiddleware::class);
+    }
+
+    private function grantWelcomeAccess(User $user, Tenant $tenant): void
+    {
+        foreach ([
+            'app.app.access' => ['category' => 'app_access', 'scope' => 'application', 'tenant_id' => null],
+            'announcement.view' => ['category' => 'announcements', 'scope' => 'tenant', 'tenant_id' => $tenant->id],
+        ] as $slug => $attributes) {
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug],
+                [
+                    'name_am' => $slug,
+                    'name_en' => $slug,
+                    ...$attributes,
+                    'is_active' => true,
+                    'is_system' => false,
+                ],
+            );
+            $user->permissions()->syncWithoutDetaching([
+                $permission->id => ['assigned_at' => now()],
+            ]);
+        }
+
+        $this->grantNotificationView($user, $tenant);
     }
 
     private function grantNotificationView(User $user, Tenant $tenant): void
@@ -258,5 +284,81 @@ final class CentralNotificationsTest extends TestCase
             'event_key' => 'test.inactive-recipient', 'category' => 'system', 'title' => ['en' => 'Must not publish'],
         ]);
     }
+
+
+    public function test_welcome_feed_returns_only_the_authenticated_recipients_notifications(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $recipient = User::factory()->create();
+        $otherUser = User::factory()->create();
+        $recipient->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+        $otherUser->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+        $this->grantWelcomeAccess($recipient, $tenant);
+
+        app(NotificationService::class)->publish($tenant, [$recipient, $otherUser], [
+            'event_key' => 'welcome.feed.test',
+            'category' => 'system',
+            'title' => ['am' => 'የWelcome ሙከራ', 'en' => 'Welcome feed test'],
+            'dedupe_key' => 'welcome-feed-recipient-scope',
+        ]);
+
+        $insertAnnouncement = function (User $target, string $reference, ?string $expiresAt, ?string $deliveredAt) use ($tenant): void {
+            $announcementId = (string) Str::uuid();
+            $now = now();
+            DB::table('communication_announcements')->insert([
+                'id' => $announcementId,
+                'tenant_id' => $tenant->id,
+                'created_by' => $target->id,
+                'reference' => $reference,
+                'title' => json_encode(['am' => 'ማስታወቂያ', 'en' => 'Company update'], JSON_THROW_ON_ERROR),
+                'content' => 'Welcome content body',
+                'content_locale' => 'en',
+                'priority' => 'normal',
+                'status' => 'published',
+                'requires_acknowledgement' => true,
+                'published_at' => $now,
+                'expires_at' => $expiresAt,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            DB::table('communication_announcement_recipients')->insert([
+                'id' => (string) Str::uuid(),
+                'announcement_id' => $announcementId,
+                'tenant_id' => $tenant->id,
+                'user_id' => $target->id,
+                'delivered_at' => $deliveredAt,
+                'read_at' => null,
+                'acknowledged_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        };
+
+        $insertAnnouncement($recipient, 'ANN-WELCOME-1', null, now()->toDateTimeString());
+        $insertAnnouncement($recipient, 'ANN-EXPIRED', now()->subDay()->toDateTimeString(), now()->toDateTimeString());
+        $insertAnnouncement($recipient, 'ANN-NOT-DELIVERED', null, null);
+        $insertAnnouncement($otherUser, 'ANN-OTHER-USER', null, now()->toDateTimeString());
+
+        $response = $this->actingAs($recipient, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/welcome');
+
+        $response->assertOk()
+            ->assertJsonPath('data.notifications.unread_count', 1)
+            ->assertJsonPath('data.notifications.items.0.title.en', 'Welcome feed test')
+            ->assertJsonPath('data.notifications.items.0.event_key', 'welcome.feed.test')
+            ->assertJsonCount(1, 'data.updates')
+            ->assertJsonPath('data.updates.0.reference', 'ANN-WELCOME-1')
+            ->assertJsonPath('data.updates.0.content', 'Welcome content body')
+            ->assertJsonPath('data.updates.0.content_locale', 'en')
+            ->assertJsonPath('data.updates.0.acknowledged_at', null);
+
+        $cacheControlDirectives = array_map(
+            'trim',
+            explode(',', (string) $response->headers->get('Cache-Control')),
+        );
+        self::assertEqualsCanonicalizing(['private', 'no-store'], $cacheControlDirectives);
+    }
+
 
 }
