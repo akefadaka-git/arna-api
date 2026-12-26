@@ -89,6 +89,25 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             ],
         );
         $this->electionId = (int) $election->id;
+        $this->grant($this->manager, 'governance.election.committee.decide');
+        $managerPerson = $this->makePerson($this->manager);
+        DB::table('governance_election_committee_members')->insert([
+            'tenant_id' => $this->tenant->id,
+            'election_id' => $this->electionId,
+            'person_id' => $managerPerson->id,
+            'user_id' => $this->manager->id,
+            'member_role' => 'committee_member',
+            'ex_officio' => false,
+            'status' => 'active',
+            'appointed_at' => now(),
+            'appointed_by' => $this->manager->id,
+            'recused_at' => null,
+            'recusal_scope' => null,
+            'appointment_reference' => 'GA-RESOLUTION-COMMITTEE',
+            'appointment_evidence_id' => $this->authorityEvidenceId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
         $service = app(GovernanceElectionCandidateService::class);
         $service->configureNominationWindow(
             (int) $this->tenant->id, $this->electionId, $this->manager,
@@ -268,6 +287,81 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             ->actingAs($unrelated, 'sanctum')
             ->getJson('/api/governance/elections/my/candidacies');
         $emptyResponse->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_nomination_candidate_search_never_returns_phone_or_address(): void
+    {
+        $shareholder = $this->makeUser('private-search-shareholder');
+        $shareholderPerson = $this->makePerson($shareholder);
+        $this->makeShareholder($shareholder, $shareholderPerson, 'individual');
+        $candidateAccount = $this->makeUser('private-search-candidate');
+        $candidatePerson = $this->makePerson($candidateAccount);
+        DB::table('users')->where('id', $candidateAccount->id)->update([
+            'phone' => '+251911000001',
+            'address' => 'Private residential address',
+        ]);
+
+        $results = app(GovernanceElectionCandidateService::class)->searchNominationCandidates(
+            (int) $this->tenant->id, $this->electionId, $shareholder, 'Candidate',
+        );
+
+        $candidate = collect($results)->firstWhere('id', (int) $candidatePerson->id);
+        $this->assertNotNull($candidate);
+        $this->assertArrayNotHasKey('phone', (array) $candidate);
+        $this->assertArrayNotHasKey('address', (array) $candidate);
+    }
+
+    public function test_authorized_non_shareholder_nomination_requires_physical_form_and_candidate_consent_is_separate(): void
+    {
+        $candidateAccount = $this->makeUser('authorized-user-candidate');
+        $candidatePerson = $this->makePerson($candidateAccount);
+        $physicalForm = $this->makePublishedAuthorityFile(
+            $this->tenant,
+            $this->manager,
+            "%PDF-1.4\\nSigned director nomination form\\n",
+        );
+        $service = app(GovernanceElectionCandidateService::class);
+
+        try {
+            $service->submitNomination(
+                (int) $this->tenant->id, $this->electionId, $this->manager,
+                (int) $candidatePerson->id, 'authorized-nomination-missing-form',
+            );
+            $this->fail('An authorized user nomination must include the completed physical form.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('physical_form_file_id', $exception->errors());
+        }
+
+        $submission = $service->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $this->manager,
+            (int) $candidatePerson->id, 'authorized-nomination-with-form', 'Committee-submitted nomination.',
+            null,
+            [
+                'candidate_signature' => 'Candidate signed',
+                'candidate_signed_date' => now()->toDateString(),
+                'nominator_signature' => 'Authorized submitter signed',
+                'nominator_signed_date' => now()->toDateString(),
+                'physical_form_file_id' => (int) $physicalForm->id,
+            ],
+        );
+
+        $this->assertNull($submission->nominated_by_shareholder_id);
+        $this->assertFalse((bool) $submission->self_nomination);
+        $this->assertSame(1, DB::table('governance_election_candidate_evidence')
+            ->where('tenant_id', $this->tenant->id)
+            ->where('candidate_id', $submission->candidate_id)
+            ->where('file_id', $physicalForm->id)
+            ->where('evidence_type', 'nomination_form')
+            ->count());
+        $this->assertNull(DB::table('governance_election_candidates')
+            ->where('id', $submission->candidate_id)->value('candidate_confirmed_at'));
+
+        $consented = $service->recordConsent(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->candidate_id,
+            $candidateAccount, 'direct',
+        );
+        $this->assertSame('accepted', $consented->consent_status);
+        $this->assertNotNull($consented->candidate_confirmed_at);
     }
 
     public function test_mysql_unique_indexes_reject_duplicate_nomination_receipts(): void
@@ -908,6 +1002,12 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $context = $service->nominationFormContext((int) $this->tenant->id, $this->electionId, $this->manager);
         $this->assertTrue($context['can_select_nominator']);
 
+        $physicalForm = $this->makePublishedAuthorityFile(
+            $this->tenant,
+            $this->manager,
+            "%PDF-1.4\nSigned physical nomination form\n",
+        );
+
         $receipt = $service->submitNomination(
             (int) $this->tenant->id,
             $this->electionId,
@@ -922,8 +1022,11 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
                 'education_level' => 'University degree',
                 'work_experience' => 'Five years of management experience',
                 'candidate_signature' => 'Candidate Test',
+                'candidate_signed_date' => now()->toDateString(),
                 'nominator_phone' => $nominator->phone,
                 'nominator_signature' => 'Nominator Test',
+                'nominator_signed_date' => now()->toDateString(),
+                'physical_form_file_id' => (int) $physicalForm->id,
             ],
         );
 
@@ -931,7 +1034,8 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $stored = DB::table('governance_election_nomination_submissions')->where('id', $receipt->id)->first();
         $this->assertSame('+251911000002', $candidate->candidate_phone);
         $this->assertSame('University degree', $candidate->education_level);
-        $this->assertNotNull($candidate->candidate_confirmed_at);
+        $this->assertSame('pending', $candidate->consent_status);
+        $this->assertNull($candidate->candidate_confirmed_at);
         $this->assertSame($shareholderId, (int) $stored->nominated_by_shareholder_id);
         $this->assertSame('pending_receipt', $stored->committee_status);
         $this->assertNull($stored->committee_received_at);
@@ -1028,6 +1132,23 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         ]);
     }
 
+    private function physicalNominationForm(User $actor): array
+    {
+        $file = $this->makePublishedAuthorityFile(
+            $this->tenant,
+            $actor,
+            "%PDF-1.4\\nSigned physical nomination form\\n",
+        );
+        return [
+            'candidate_signature' => 'Candidate signed',
+            'candidate_signed_date' => now()->toDateString(),
+            'nominator_phone' => '0911000000',
+            'nominator_signature' => 'Nominator signed',
+            'nominator_signed_date' => now()->toDateString(),
+            'physical_form_file_id' => (int) $file->id,
+        ];
+    }
+
     private function makeUser(string $suffix): User
     {
         $user = User::query()->create([
@@ -1102,7 +1223,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $service = app(GovernanceElectionCandidateService::class);
         $submission = $service->submitNomination(
             (int) $this->tenant->id, $this->electionId, $this->manager,
-            (int) $candidatePerson->id, 'form02-not-accepted-001', null, $shareholderId,
+            (int) $candidatePerson->id, 'form02-not-accepted-001', null, $shareholderId, $this->physicalNominationForm($this->manager),
         );
 
         $stored = DB::table('governance_election_nomination_submissions')->where('id', $submission->id)->first();
@@ -1154,7 +1275,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $service = app(GovernanceElectionCandidateService::class);
         $submission = $service->submitNomination(
             (int) $this->tenant->id, $this->electionId, $this->manager,
-            (int) $candidatePerson->id, 'form02-evidence-001', null, $shareholderId,
+            (int) $candidatePerson->id, 'form02-evidence-001', null, $shareholderId, $this->physicalNominationForm($this->manager),
         );
         $service->updateNominationCommitteeStatus(
             (int) $this->tenant->id, $this->electionId, (int) $submission->id,
@@ -1207,9 +1328,10 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $shareholderId = $this->makeShareholder($nominator, $nominatorPerson, 'individual');
         $candidatePerson = $this->makePerson($this->makeUser('form02-legacy-candidate'));
         $service = app(GovernanceElectionCandidateService::class);
+        $physicalForm = $this->physicalNominationForm($this->manager);
         $submission = $service->submitNomination(
             (int) $this->tenant->id, $this->electionId, $this->manager,
-            (int) $candidatePerson->id, 'form02-legacy-auto-001', null, $shareholderId,
+            (int) $candidatePerson->id, 'form02-legacy-auto-001', null, $shareholderId, $physicalForm,
         );
 
         $legacyReceivedAt = '2026-01-01 00:00:00';
@@ -1222,7 +1344,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
 
         $retry = $service->submitNomination(
             (int) $this->tenant->id, $this->electionId, $this->manager,
-            (int) $candidatePerson->id, 'form02-legacy-auto-001', null, $shareholderId,
+            (int) $candidatePerson->id, 'form02-legacy-auto-001', null, $shareholderId, $physicalForm,
         );
         $this->assertSame('pending_receipt', $retry->committee_status);
         $this->assertNull($retry->committee_received_at);

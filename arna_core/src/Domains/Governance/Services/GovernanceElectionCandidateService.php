@@ -220,9 +220,23 @@ final class GovernanceElectionCandidateService
                 throw new ConflictHttpException('Nomination rule-set evidence has changed; intake is blocked.');
             }
 
-            $nominator = $nominatorShareholderId !== null
-                ? $this->resolveSelectedNominator($tenantId, $electionId, $actor, $nominatorShareholderId)
-                : $this->resolveNominator($tenantId, $actor);
+            if ($nominatorShareholderId !== null) {
+                $nominator = $this->resolveSelectedNominator($tenantId, $electionId, $actor, $nominatorShareholderId);
+            } else {
+                try {
+                    $nominator = $this->resolveNominator($tenantId, $actor);
+                } catch (AuthorizationException $exception) {
+                    if (!$this->canSelectNominator($tenantId, $electionId, $actor)) {
+                        throw $exception;
+                    }
+                    if (empty($form['physical_form_file_id'])) {
+                        throw ValidationException::withMessages([
+                            'physical_form_file_id' => 'Authorized-user nominations require the completed physical nomination form.',
+                        ]);
+                    }
+                    $nominator = null;
+                }
+            }
             $person = DB::table('people')->where('id', $candidatePersonId)->where('status', 'active')
                 ->whereNull('deleted_at')->lockForUpdate()->first();
             if (!$person || !DB::table('person_tenant_accesses')->where('person_id', $candidatePersonId)
@@ -240,10 +254,30 @@ final class GovernanceElectionCandidateService
                 throw ValidationException::withMessages(['candidate_person_id' => 'A legal entity cannot be registered as a natural-person candidate.']);
             }
 
-            $selfNomination = $nominator->shareholder_type === 'individual'
+            $shareholderDirectSubmission = $nominator !== null
+                && (int) ($nominator->user_id ?? 0) === (int) $actor->getAuthIdentifier();
+            $selfNomination = $shareholderDirectSubmission
+                && $nominator->shareholder_type === 'individual'
                 && (int) ($nominator->person_id ?? 0) === $candidatePersonId
-                && (int) ($nominator->user_id ?? 0) === (int) $actor->getAuthIdentifier()
                 && (int) ($person->user_id ?? 0) === (int) $actor->getAuthIdentifier();
+            $requiresPhysicalForm = !$shareholderDirectSubmission
+                || $this->canSelectNominator($tenantId, $electionId, $actor);
+            $physicalFormFileId = isset($form['physical_form_file_id']) ? (int) $form['physical_form_file_id'] : null;
+            if ($requiresPhysicalForm && (!$physicalFormFileId || $physicalFormFileId < 1)) {
+                throw ValidationException::withMessages([
+                    'physical_form_file_id' => 'A completed physical nomination form must be uploaded when an authorized user or committee member nominates on behalf of a shareholder.',
+                ]);
+            }
+            if ($requiresPhysicalForm && (
+                trim((string) ($form['candidate_signature'] ?? '')) === ''
+                || empty($form['candidate_signed_date'])
+                || trim((string) ($form['nominator_signature'] ?? '')) === ''
+                || empty($form['nominator_signed_date'])
+            )) {
+                throw ValidationException::withMessages([
+                    'physical_form_file_id' => 'The uploaded physical nomination form must include candidate and nominator signatures and dates.',
+                ]);
+            }
 
             $key = hash('sha256', trim($idempotencyKey));
             $submissionChannel = 'electronic';
@@ -252,7 +286,7 @@ final class GovernanceElectionCandidateService
                 'tenant_id' => $tenantId,
                 'election_id' => $electionId,
                 'candidate_person_id' => $candidatePersonId,
-                'nominator_shareholder_id' => (int) $nominator->id,
+                'nominator_shareholder_id' => $nominator !== null ? (int) $nominator->id : null,
                 'submitted_by_user_id' => (int) $actor->getAuthIdentifier(),
                 'self_nomination' => $selfNomination,
                 'submission_channel' => $submissionChannel,
@@ -278,7 +312,7 @@ final class GovernanceElectionCandidateService
                 return (object) [
                     'id' => (int) $existing->id,
                     'candidate_id' => (int) $existing->candidate_id,
-                    'nominated_by_shareholder_id' => (int) $existing->nominated_by_shareholder_id,
+                    'nominated_by_shareholder_id' => $existing->nominated_by_shareholder_id !== null ? (int) $existing->nominated_by_shareholder_id : null,
                     'status' => $existing->status,
                     'self_nomination' => (bool) $existing->self_nomination,
                     'submission_channel' => $existing->submission_channel,
@@ -298,11 +332,17 @@ final class GovernanceElectionCandidateService
             $candidateWasCreated = $candidate->wasRecentlyCreated;
             $candidate = GovernanceElectionCandidate::query()->whereKey($candidate->id)->lockForUpdate()->firstOrFail();
 
-            $duplicate = DB::table('governance_election_nomination_submissions')->where('tenant_id', $tenantId)
-                ->where('election_id', $electionId)->where('candidate_id', $candidate->id)
-                ->where('nominated_by_shareholder_id', $nominator->id)->exists();
+            $duplicateQuery = DB::table('governance_election_nomination_submissions')->where('tenant_id', $tenantId)
+                ->where('election_id', $electionId)->where('candidate_id', $candidate->id);
+            if ($nominator !== null) {
+                $duplicateQuery->where('nominated_by_shareholder_id', $nominator->id);
+            } else {
+                $duplicateQuery->whereNull('nominated_by_shareholder_id')
+                    ->where('submitted_by_user_id', (int) $actor->getAuthIdentifier());
+            }
+            $duplicate = $duplicateQuery->exists();
             if ($duplicate) {
-                throw new ConflictHttpException('This shareholder has already submitted a nomination for this candidate. Use the correction or withdrawal process.');
+                throw new ConflictHttpException('This nominator has already submitted a nomination for this candidate. Use the correction or withdrawal process.');
             }
 
             if ($form !== []) {
@@ -312,7 +352,6 @@ final class GovernanceElectionCandidateService
                 $candidate->work_experience = trim((string) ($form['work_experience'] ?? '')) ?: null;
                 $candidate->candidate_signature = trim((string) ($form['candidate_signature'] ?? ''));
                 $candidate->candidate_signed_date = $form['candidate_signed_date'] ?? now('Africa/Addis_Ababa')->toDateString();
-                $candidate->candidate_confirmed_at = now('UTC');
                 if (!$candidateWasCreated) {
                     $candidate->version = (int) $candidate->version + 1;
                 }
@@ -323,7 +362,7 @@ final class GovernanceElectionCandidateService
                 'tenant_id' => $tenantId,
                 'election_id' => $electionId,
                 'candidate_id' => $candidate->id,
-                'nominated_by_shareholder_id' => $nominator->id,
+                'nominated_by_shareholder_id' => $nominator?->id,
                 'submitted_by_user_id' => $actor->getAuthIdentifier(),
                 'self_nomination' => $selfNomination,
                 'status' => 'submitted',
@@ -346,6 +385,9 @@ final class GovernanceElectionCandidateService
                 'created_at' => now('UTC'),
                 'updated_at' => now('UTC'),
             ]);
+            if ($physicalFormFileId !== null) {
+                $this->attachEvidenceRecord($tenantId, $electionId, $candidate, $actor, $physicalFormFileId, 'nomination_form');
+            }
             $applicationNumber = sprintf('ARNA-EL-%d-%06d', $electionId, $submissionId);
             DB::table('governance_election_nomination_submissions')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)->where('id', $submissionId)
@@ -360,7 +402,7 @@ final class GovernanceElectionCandidateService
             ]);
             $this->appendCandidateEvent($tenantId, $electionId, (int) $candidate->id, 'nomination.submitted', $actor, [
                 'nomination_submission_id' => $submissionId,
-                'nominated_by_shareholder_id' => (int) $nominator->id,
+                'nominated_by_shareholder_id' => $nominator !== null ? (int) $nominator->id : null,
                 'self_nomination' => $selfNomination,
                 'submission_channel' => $submissionChannel,
                 'source_reference' => $sourceReference,
@@ -368,7 +410,7 @@ final class GovernanceElectionCandidateService
             return (object) [
                 'id' => $submissionId,
                 'candidate_id' => (int) $candidate->id,
-                'nominated_by_shareholder_id' => (int) $nominator->id,
+                'nominated_by_shareholder_id' => $nominator !== null ? (int) $nominator->id : null,
                 'status' => 'submitted',
                 'self_nomination' => $selfNomination,
                 'submission_channel' => $submissionChannel,
@@ -398,7 +440,6 @@ final class GovernanceElectionCandidateService
                 $join->on('access.person_id', '=', 'person.id')
                     ->where('access.tenant_id', '=', $tenantId)->where('access.status', '=', 'active');
             })
-            ->leftJoin('users as account', 'account.id', '=', 'person.user_id')
             ->where('person.status', 'active')->whereNull('person.deleted_at')
             ->where(function ($query) use ($like): void {
                 foreach (['first_name_am', 'father_name_am', 'grandfather_name_am', 'first_name_en', 'father_name_en', 'grandfather_name_en', 'public_id'] as $column) {
@@ -408,7 +449,6 @@ final class GovernanceElectionCandidateService
             ->select([
                 'person.id', 'person.public_id', 'person.first_name_am', 'person.father_name_am', 'person.grandfather_name_am',
                 'person.first_name_en', 'person.father_name_en', 'person.grandfather_name_en',
-                'account.phone', 'account.address',
             ])
             ->orderBy('person.first_name_am')->limit(12)->get()->all();
     }
@@ -488,9 +528,6 @@ final class GovernanceElectionCandidateService
         string $committeeSignature,
         ?string $committeeSignedDate = null,
     ): object {
-        if (!$this->canSelectNominator($tenantId, $electionId, $actor)) {
-            throw new AuthorizationException('Election committee authority is required to update the committee receipt.');
-        }
         if (!in_array($status, ['received', 'evidence_required', 'not_accepted', 'ineligible', 'approved_for_election'], true)) {
             throw ValidationException::withMessages(['committee_status' => 'Unsupported committee status.']);
         }
@@ -500,6 +537,21 @@ final class GovernanceElectionCandidateService
                 ->lockForUpdate()->first();
             if (!$submission) {
                 throw new NotFoundHttpException('Nomination application not found.');
+            }
+            $candidate = GovernanceElectionCandidate::query()->forElection($tenantId, $electionId)
+                ->whereKey((int) $submission->candidate_id)->firstOrFail();
+            $this->committeeSecurity->assertMayDecide($tenantId, $electionId, (int) $candidate->person_id, $actor);
+            $nominatorUserId = $submission->nominated_by_shareholder_id !== null
+                ? DB::table('shareholders')->where('tenant_id', $tenantId)
+                    ->where('id', (int) $submission->nominated_by_shareholder_id)->value('user_id')
+                : null;
+            $proxySubmission = (int) ($nominatorUserId ?? 0) !== (int) $submission->submitted_by_user_id;
+            if ($proxySubmission
+                && !DB::table('governance_election_candidate_evidence')
+                    ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+                    ->where('candidate_id', (int) $submission->candidate_id)
+                    ->where('evidence_type', 'nomination_form')->exists()) {
+                throw new ConflictHttpException('A physical nomination form must be attached before the Election Committee can record receipt.');
             }
             $currentStatus = (string) ($submission->committee_status ?? 'pending_receipt');
             $hasCommitteeReceiptEvent = DB::table('governance_election_nomination_events')
@@ -601,6 +653,9 @@ final class GovernanceElectionCandidateService
             $candidate->consent_method = $method;
             $candidate->consented_at = now('UTC');
             $candidate->consented_by = (int) $actor->getAuthIdentifier();
+            if ($method === 'direct') {
+                $candidate->candidate_confirmed_at = now('UTC');
+            }
             $candidate->status = 'eligibility_pending';
             $candidate->version = (int) $candidate->version + 1;
             $candidate->save();
@@ -1001,7 +1056,7 @@ final class GovernanceElectionCandidateService
     {
         $this->authorize($actor, $tenantId, 'governance.election.view');
         GovernanceElection::query()->forTenant($tenantId)->whereKey($electionId)->firstOrFail();
-        $canRecordReceipt = $this->canSelectNominator($tenantId, $electionId, $actor);
+        $canRecordReceipt = $this->canReviewNomination($tenantId, $electionId, $actor);
         $candidates = GovernanceElectionCandidate::query()->forElection($tenantId, $electionId)
             ->select(['id', 'tenant_id', 'election_id', 'person_id', 'candidate_phone', 'candidate_address', 'education_level', 'work_experience', 'candidate_signature', 'candidate_signed_date', 'candidate_confirmed_at', 'status', 'consent_status', 'declarations', 'version', 'created_at'])
             ->with([
@@ -1057,6 +1112,28 @@ final class GovernanceElectionCandidateService
             ->where('person.status', 'active')->whereNull('person.deleted_at')->exists();
     }
 
+    private function canReviewNomination(int $tenantId, int $electionId, User $actor): bool
+    {
+        if (!$this->authorization->hasPermission(
+            permissionSlug: 'governance.election.committee.decide',
+            user: $actor,
+            tenantId: $tenantId,
+        )) {
+            return false;
+        }
+        return DB::table('governance_election_committee_members as member')
+            ->join('governance_elections as election', function ($join): void {
+                $join->on('election.tenant_id', '=', 'member.tenant_id')
+                    ->on('election.id', '=', 'member.election_id')
+                    ->on('election.authority_evidence_id', '=', 'member.appointment_evidence_id');
+            })
+            ->where('member.tenant_id', $tenantId)->where('member.election_id', $electionId)
+            ->where('member.user_id', (int) $actor->getAuthIdentifier())
+            ->where('member.status', 'active')->where('member.member_role', 'committee_member')
+            ->where('election.status', 'authorized')->whereNotNull('election.authority_verified_at')
+            ->exists();
+    }
+
     private function canSelectNominator(int $tenantId, int $electionId, User $actor): bool
     {
         foreach (['governance.election.manage', 'governance.election.committee.administer'] as $permission) {
@@ -1086,9 +1163,7 @@ final class GovernanceElectionCandidateService
 
     private function resolveSelectedNominator(int $tenantId, int $electionId, User $actor, int $shareholderId): object
     {
-        if (!$this->canSelectNominator($tenantId, $electionId, $actor)) {
-            throw new AuthorizationException('Only an authorised election administrator or active committee member may nominate on behalf of a shareholder.');
-        }
+        $maySelectOtherShareholders = $this->canSelectNominator($tenantId, $electionId, $actor);
         $nominator = DB::table('shareholders as shareholder')
             ->join('people as person', 'person.id', '=', 'shareholder.person_id')
             ->join('person_tenant_accesses as access', function ($join) use ($tenantId): void {
@@ -1101,6 +1176,9 @@ final class GovernanceElectionCandidateService
             ->first(['shareholder.*']);
         if (!$nominator) {
             throw ValidationException::withMessages(['nominator_shareholder_id' => 'Select an active individual shareholder in this tenant.']);
+        }
+        if (!$maySelectOtherShareholders && (int) ($nominator->user_id ?? 0) !== (int) $actor->getAuthIdentifier()) {
+            throw new AuthorizationException('A shareholder may select only their own shareholder identity; selecting another shareholder requires election authority.');
         }
         return $nominator;
     }
