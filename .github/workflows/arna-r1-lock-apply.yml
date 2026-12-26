@@ -1,0 +1,58 @@
+name: ARNA apply audited Composer lock artifact
+
+on:
+  push:
+    branches:
+      - ci/r1-lock-apply-20261226
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: arna-r1-lock-apply
+  cancel-in-progress: false
+
+jobs:
+  apply-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout candidate branch at its expected base
+        uses: actions/checkout@v4
+        with:
+          ref: candidate/r1-commonmark-security-20261226
+          path: candidate
+          persist-credentials: true
+
+      - name: Assert candidate still starts at the reviewed PR SHA
+        working-directory: candidate
+        env:
+          EXPECTED_BASE_SHA: 64d30319ee797f8124d98ec3c0423325a1b19ce7
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_BASE_SHA"
+
+      - name: Download the successful lock-refresh artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 51903600421 --repo ${{ github.repository }} --name arna-commonmark-lock-refresh --dir "$RUNNER_TEMP/arna-lock"
+          test -s "$RUNNER_TEMP/arna-lock/composer.lock"
+
+      - name: Commit only composer.lock to the isolated candidate branch
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/arna-lock/composer.lock" composer.lock
+          git diff --check
+          test -z "$(git status --short -- composer.json)"
+          git diff --exit-code -- composer.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add composer.lock
+          git diff --cached --name-only | grep -Fx composer.lock
+          test "$(git diff --cached --name-only | wc -l)" -eq 1
+          git commit -m "fix(deps): update league/commonmark security fix"
+          git push origin HEAD:candidate/r1-commonmark-security-20261226
