@@ -179,6 +179,13 @@ jobs:
           php artisan migrate:fresh --force
           mkdir -p storage/logs
           ARNA_RUN_MYSQL_CONCURRENCY=1 vendor/bin/phpunit --configuration=.phpunit.mysql.r1.xml --colors=never --log-junit=storage/logs/r1-mysql-constraints.xml tests/Feature/TenantAccessPersistenceConstraintsTest.php tests/Feature/TenantAccessMySqlConcurrencyTest.php
+      - name: Reset schema then run A1 tenant authorization acceptance
+        env:
+          DB_DATABASE: arna_r1_constraints
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          vendor/bin/phpunit --configuration=.phpunit.mysql.r1.xml --colors=never --log-junit=storage/logs/r1-a1-authorization.xml tests/Feature/TenantAuthorizationAssignmentsMySqlTest.php tests/Feature/TenantAuthorizationSeederContractTest.php tests/Feature/TenantFeatureRegistryTest.php tests/Feature/TenantAuthorizationSettingsBoundaryTest.php
       - name: Upload seeded-permission JUnit
         if: always()
         uses: actions/upload-artifact@v4
@@ -193,6 +200,14 @@ jobs:
         with:
           name: arna-r1-mysql-constraints-${{ needs.mysql-migration.outputs.target_sha }}
           path: storage/logs/r1-mysql-constraints.xml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload A1 authorization JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-r1-a1-authorization-${{ needs.mysql-migration.outputs.target_sha }}
+          path: storage/logs/r1-a1-authorization.xml
           if-no-files-found: warn
           retention-days: 14
 
