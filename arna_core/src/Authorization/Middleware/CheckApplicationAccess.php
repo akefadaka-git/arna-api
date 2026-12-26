@@ -9,20 +9,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
-/**
- * CheckApplicationAccess Middleware
+/** Checks authenticated access to a platform application.
  *
- * Verifies that the authenticated user can access a specific platform application.
- *
- * Application access is typically controlled by a permission with the slug
- * 'app.{slug}.access' (e.g., 'app.finance.access'). This middleware checks
- * that permission using the injected AuthorizationService.
- *
- * The middleware should be placed after authentication (e.g., `auth:sanctum`)
- * and optionally after tenant context middleware (`tenant.context`) if the
- * application access is tenant‑scoped.
- *
- * The application slug is passed as a parameter (e.g., `auth.application:finance`).
+ * Requires the application slug used by the auth.application route alias.
+ * Place after authentication and, when applicable, tenant-context middleware.
  *
  * @package MaaleArna\Arna\Core\Authorization\Middleware
  */
@@ -55,9 +45,7 @@ final class CheckApplicationAccess
      */
     public function handle(Request $request, Closure $next, string $applicationSlug): mixed
     {
-        // 1. AUTHENTICATION CHECK
-        // The middleware expects an authenticated user. If none is found,
-        // return a 401 Unauthorized response immediately.
+        // 1. Require an authenticated user.
         $user = $request->user();
         if (!$user) {
             Log::warning('CheckApplicationAccess: Unauthenticated request blocked.', [
@@ -75,16 +63,13 @@ final class CheckApplicationAccess
             ], 401);
         }
 
-        // 2. APPLICATION ACCESS CHECK
-        // The authorization service checks if the user has the required
-        // 'app.{slug}.access' permission, taking into account tenant and
-        // application contexts automatically.
+        // 2. Check application access in the resolved authorization context.
         $canAccess = $this->authService->canAccessApplication(
             $applicationSlug,
             $user
         );
 
-        // 3. DENY ACCESS IF THE USER LACKS THE REQUIRED PERMISSION
+        // 3. Reject users without application access.
         if (!$canAccess) {
             Log::warning('CheckApplicationAccess: Access denied.', [
                 'user_id' => $user->id,
@@ -105,7 +90,7 @@ final class CheckApplicationAccess
             ], 403);
         }
 
-        // 4. ACCESS GRANTED – LOG AND CONTINUE
+        // 4. Log the grant and continue.
         Log::debug('CheckApplicationAccess: Access granted.', [
             'user_id' => $user->id,
             'application' => $applicationSlug,

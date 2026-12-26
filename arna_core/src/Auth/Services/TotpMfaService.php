@@ -157,10 +157,7 @@ final class TotpMfaService
         return $committed ? $codes : null;
     }
 
-    /**
-     * Create a short-lived, one-use second-factor challenge after the password
-     * and tenant membership have already been validated.
-     */
+    /** Create a one-use challenge only after password and tenant membership validation. */
     public function createLoginChallenge(User $user, int $tenantId, bool $remember): string
     {
         $token = bin2hex(random_bytes(32));
@@ -187,11 +184,7 @@ final class TotpMfaService
         return $token;
     }
 
-    /**
-     * Validate and consume a challenge using either a TOTP code or an unused
-     * recovery code. The caller must re-check password and tenant membership
-     * before calling this method.
-     */
+    /** Consume a TOTP or unused recovery code; callers must first revalidate password and tenant membership. */
     public function completeLoginChallenge(User $user, int $tenantId, string $token, string $code): bool
     {
         if (! preg_match('/^[A-Za-z0-9]{6,64}$/', $code) || ! $this->isEnabled($user)) {
@@ -281,11 +274,7 @@ final class TotpMfaService
         });
     }
 
-    /**
-     * Verify a current Google Authenticator code or one-time recovery code
-     * for a sensitive operation. TOTP steps and recovery codes are consumed
-     * atomically so the same proof cannot be replayed.
-     */
+    /** Atomically consume a TOTP step or recovery code for sensitive-operation proof. */
     public function verifyForStepUp(User $user, string $code): bool
     {
         if (! $user->is_active || $user->trashed() || ! $this->isEnabled($user)) {
@@ -336,10 +325,7 @@ final class TotpMfaService
         return true;
     }
 
-    /**
-     * Validate an existing factor while the user row is locked inside a
-     * transaction. TOTP steps are replay-protected; recovery codes are consumed.
-     */
+    /** Validate under a user-row lock; reject replayed TOTP steps and consume recovery codes. */
     private function verifyCurrentFactorLocked(User $user, string $code): bool
     {
         try {
