@@ -35,6 +35,18 @@ final class PolicyV2RoleGrantContractTest extends TestCase
     public function every_catalogued_role_receives_common_application_entry_without_implied_data_authority(): void
     {
         foreach (RolePermissionGrants::MAP as $role => $grants) {
+            if (in_array('*', $grants, true)) {
+                foreach (RolePermissionGrants::COMMON_APP_ENTRY as $permission) {
+                    self::assertNotContains(
+                        $permission,
+                        RolePermissionGrants::WILDCARD_EXCLUSIONS,
+                        "Wildcard role {$role} must retain common app entry {$permission}",
+                    );
+                }
+
+                continue;
+            }
+
             foreach (RolePermissionGrants::COMMON_APP_ENTRY as $permission) {
                 self::assertContains($permission, $grants, "Missing common app entry {$permission} for {$role}");
             }
