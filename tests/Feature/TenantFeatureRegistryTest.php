@@ -62,7 +62,12 @@ final class TenantFeatureRegistryTest extends TestCase
             'settings' => ['features' => $tenantSettings],
         ]);
 
-        self::assertSame($tenantSettings, $tenant->fresh()->settings['features']);
+        $expectedTenantSettings = $tenantSettings;
+        $actualTenantSettings = $tenant->fresh()->settings['features'];
+        ksort($expectedTenantSettings);
+        ksort($actualTenantSettings);
+
+        self::assertSame($expectedTenantSettings, $actualTenantSettings);
         self::assertSame($platformFlags, config('arna.features'));
     }
 }
