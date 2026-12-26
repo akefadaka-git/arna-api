@@ -404,6 +404,17 @@ return [
 
     /*
      * -------------------------------------------------------------------------
+     * 2A. ARNA AI Capability Provider
+     * -------------------------------------------------------------------------
+     *
+     * Registers the disabled-by-default model gateway, deny-all tool policy,
+     * evidence retrieval boundary, execution limits, and L0 agent catalogue.
+     * It introduces no routes, migrations, provider credentials, or egress.
+     */
+    MaaleArna\Arna\Core\AI\Providers\AIServiceProvider::class,
+
+    /*
+     * -------------------------------------------------------------------------
      * 3. Localization Service Provider
      * -------------------------------------------------------------------------
      *
