@@ -285,7 +285,7 @@ final class GovernanceElectionAuthorityCommitteeIntegrationTest extends TestCase
         $tenantIds = DB::table('tenant_memberships')->where('user_id', $user->id)
             ->where('status', 'active')->pluck('tenant_id')->all();
         if (count($tenantIds) !== 1) {
-            throw new \\LogicException('Election fixture users require exactly one active tenant membership.');
+            throw new \LogicException('Election fixture users require exactly one active tenant membership.');
         }
         $tenantId = (int) $tenantIds[0];
         $permission = Permission::query()->firstOrCreate(['slug' => $slug, 'tenant_id' => $tenantId], [
