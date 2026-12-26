@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use PHPUnit\Framework\Attributes\Group;
 use App\Services\Monitoring\DatabaseConnectivityProbe;
 use App\Services\Monitoring\MonitoringExecutor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -154,6 +155,7 @@ final class AdminMonitoringExecutorTest extends TestCase
     }
 
 
+    #[Group('isolated-mysql-concurrency')]
     public function test_two_mysql_workers_skip_a_row_locked_by_the_other_worker(): void
     {
         if (DB::connection()->getDriverName() !== 'mysql') {
