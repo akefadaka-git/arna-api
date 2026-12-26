@@ -187,7 +187,24 @@ jobs:
         run: |
           set -euo pipefail
           php artisan migrate:fresh --force
-          vendor/bin/phpunit --configuration=.phpunit.mysql.r1.xml --colors=never --log-junit=storage/logs/r1-a1-authorization.xml tests/Feature/TenantAuthorizationAssignmentsMySqlTest.php tests/Feature/TenantAuthorizationSeederContractTest.php tests/Feature/TenantFeatureRegistryTest.php tests/Feature/TenantAuthorizationSettingsBoundaryTest.php
+          mkdir -p storage/logs
+          test_files=(
+            tests/Feature/TenantMembershipTest.php
+            tests/Feature/TenantIsolationTest.php
+            tests/Feature/TenantRequiredRouteTest.php
+            tests/Feature/TenantMembershipLifecycleTest.php
+            tests/Feature/C09/TenantResolutionTest.php
+            tests/Unit/AuthorizationServiceTest.php
+            tests/Unit/ExplicitTenantContextAuthorizationTest.php
+            tests/Unit/UserPermissionScopeTest.php
+            tests/Unit/TenantResolverTest.php
+            tests/Unit/TenantContextServiceTest.php
+          )
+          for test_file in "${test_files[@]}"; do
+            test -f "$test_file" || { echo "Missing A1 acceptance test: $test_file" >&2; exit 1; }
+          done
+          printf '%s\n' "${test_files[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          vendor/bin/phpunit --configuration=.phpunit.mysql.r1.xml --colors=never --log-junit=storage/logs/r1-a1-authorization.xml "${test_files[@]}"
       - name: Upload seeded-permission JUnit
         if: always()
         uses: actions/upload-artifact@v4
