@@ -1,0 +1,138 @@
+name: ARNA Form 03 API exact-SHA acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "arna_core/src/Domains/Governance/**"
+      - ".github/workflows/form03-exact-sha.yml"
+      - "docs/governance/forms/BOARD-FORM-03-ORIGINAL-SCAN-RECONCILIATION-LEGAL-MATRIX.md"
+      - "docs/governance/ORGANIZATION-CURRENT-ROSTER-REGISTER.md"
+      - "docs/governance/forms/BOARD-FORM-03-LEGAL-DISPOSITION-ADDENDUM.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-form03-api-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  form03-api-mysql:
+    name: Form 03 authorization, persistence and MySQL acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_form03_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_form03_test
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: stderr
+    steps:
+      - name: Check out exact Form 03 API candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Assert exact candidate SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="${{ github.event.pull_request.head.sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "Expected SHA: $expected"
+          echo "Actual SHA:   $actual"
+          test "$actual" = "$expected"
+          echo "API_SHA=$actual" >> "$GITHUB_ENV"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, pcntl, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate and install locked dependencies
+        run: |
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Confirm empty MySQL and run clean migrations
+        id: migrations
+        run: |
+          set -euo pipefail
+          tables="$(mysql -h 127.0.0.1 -uroot -proot arna_form03_test -Nse "SHOW TABLES" | wc -l)"
+          test "$tables" -eq 0
+          php artisan migrate --force -vvv
+
+      - name: Run focused Form 03 API, persistence and security regressions
+        id: form03
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p storage/logs
+          php artisan test --compact \
+            --log-junit=storage/logs/form03-api-junit.xml \
+            --filter='(candidate_consent_and_eligibility_decision|candidate_tenant_access_is_revalidated|form03_http_decision_is_authorized)' \
+            arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCandidateIntakeTest.php \
+            2>&1 | tee storage/logs/form03-api-tests.txt
+
+      - name: Verify migration idempotence
+        id: idempotence
+        run: |
+          php artisan migrate --force -vvv
+          pending="$(php artisan migrate:status --pending --no-ansi | grep -c 'Pending' || true)"
+          test "$pending" -eq 0
+
+      - name: Write exact-SHA evidence manifest
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p storage/logs
+          {
+            echo "form=BOARD-FORM-03"
+            echo "api_sha=$API_SHA"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "focused_tests=${{ steps.form03.outcome }}"
+            echo "fresh_mysql_migrations=${{ steps.migrations.outcome }}"
+            echo "migration_idempotence=${{ steps.idempotence.outcome }}"
+            echo "php_version=$(php -r 'echo PHP_VERSION;')"
+          } > storage/logs/form03-api-manifest.txt
+
+      - name: Upload focused API and persistence evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-form03-api-evidence-${{ github.run_id }}
+          path: |
+            storage/logs/form03-api-manifest.txt
+            storage/logs/form03-api-tests.txt
+            storage/logs/form03-api-junit.xml
+            storage/logs/laravel.log
+          if-no-files-found: warn
+          retention-days: 14
