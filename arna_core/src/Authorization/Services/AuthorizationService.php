@@ -218,7 +218,12 @@ final class AuthorizationService
 
             $isTenantScopedPermission = $hasTenantBoundRoleGrant || Permission::query()
                 ->where('slug', $permissionSlug)
-                ->where('scope', 'tenant')
+                ->where(function ($scope) use ($tenantId, $applicationId): void {
+                    $scope->where('scope', 'tenant');
+                    if ($tenantId !== null && $applicationId !== null) {
+                        $scope->orWhere(fn ($q) => $q->where('scope', 'application')->where('application_id', $applicationId));
+                    }
+                })
                 ->where('is_active', true)
                 ->whereNull('deleted_at')
                 ->exists();

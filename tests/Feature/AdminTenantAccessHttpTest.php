@@ -900,12 +900,103 @@ final class AdminTenantAccessHttpTest extends TestCase
             'role_id' => $role->id, 'reason' => 'Assign department head without scope',
         ])->assertUnprocessable();
 
-        $assigned = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
-            'role_id' => $role->id, 'reason' => 'Assign department head with scope', 'department_id' => 10,
-        ])->assertCreated();
-        $this->assertDatabaseHas('user_role_assignments', [
-            'id' => $assigned->json('data.id'), 'scope_type' => 'department', 'department_id' => 10,
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Assign department head with an unregistered scope', 'department_id' => 10,
+        ])->assertUnprocessable();
+        $this->assertDatabaseMissing('user_role_assignments', [
+            'tenant_id' => $this->tenantA->id, 'user_id' => $this->member->id, 'role_id' => $role->id,
         ]);
+    }
+
+
+
+    #[Test]
+    public function cfo_assignment_is_bound_to_an_active_legal_entity_in_the_same_tenant(): void
+    {
+        $entityId = DB::table('legal_entities')->insertGetId([
+            'tenant_id' => $this->tenantA->id, 'code' => 'AUTH-CFO-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Authorization CFO Entity', 'base_currency' => 'ETB', 'status' => 'active',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Chief Financial Officer', 'slug' => 'cfo',
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $assigned = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Assign CFO to approved legal entity',
+            'financial_entity_id' => $entityId,
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('user_role_assignments', [
+            'id' => $assigned->json('data.id'), 'scope_type' => 'financial_entity',
+            'financial_entity_id' => $entityId, 'tenant_id' => $this->tenantA->id,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/assignments')
+            ->assertOk()->assertJsonFragment(['slug' => 'cfo']);
+    }
+
+    #[Test]
+    public function committee_chair_assignment_requires_a_live_tenant_committee_and_mandate(): void
+    {
+        $bodyId = DB::table('governance_bodies')->insertGetId([
+            'tenant_id' => $this->tenantA->id, 'code' => 'AUTH-COM-'.bin2hex(random_bytes(3)),
+            'body_type' => 'committee', 'name_en' => 'Authorization Committee',
+            'is_active' => true, 'effective_from' => now()->toDateString(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Committee Chair', 'slug' => 'committee_chair',
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $assigned = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Assign chair within approved committee mandate',
+            'committee_id' => $bodyId,
+            'mandate' => [
+                'authority' => 'Committee charter authority',
+                'starts_at' => now()->subDay()->toIso8601String(),
+                'ends_at' => now()->addYear()->toIso8601String(),
+            ],
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('user_role_assignments', [
+            'id' => $assigned->json('data.id'), 'scope_type' => 'committee',
+            'committee_id' => $bodyId, 'tenant_id' => $this->tenantA->id,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/assignments')
+            ->assertOk()->assertJsonFragment(['slug' => 'committee_chair']);
+    }
+
+    #[Test]
+    public function tenant_bound_application_role_is_resolved_through_its_scope_ledger(): void
+    {
+        $applicationId = DB::table('platform_applications')->insertGetId([
+            'slug' => 'finance', 'name_en' => 'Finance', 'domain' => 'finance.auth.test',
+            'is_active' => true, 'is_frontend_ready' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $entityId = DB::table('legal_entities')->insertGetId([
+            'tenant_id' => $this->tenantA->id, 'code' => 'AUTH-FIN-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Finance Scope Entity', 'base_currency' => 'ETB', 'status' => 'active',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $permission = Permission::query()->create([
+            'name_en' => 'Finance Application Access', 'slug' => 'app.finance.access',
+            'scope' => 'application', 'application_id' => $applicationId, 'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Finance Manager', 'slug' => 'finance_manager',
+            'scope' => 'application', 'tenant_id' => $this->tenantA->id,
+            'application_id' => $applicationId, 'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Assign finance role to active legal entity',
+            'financial_entity_id' => $entityId,
+        ])->assertCreated();
+
+        $this->app->make(TenantContextService::class)->setTenantById($this->tenantA->id);
+        $authorization = $this->app->make(AuthorizationService::class);
+        self::assertTrue($authorization->hasRole('finance_manager', $this->member, $this->tenantA->id, 'finance'));
+        self::assertTrue($authorization->hasPermission('app.finance.access', $this->member, $this->tenantA->id, 'finance'));
     }
 
 

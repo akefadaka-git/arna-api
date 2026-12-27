@@ -94,7 +94,7 @@ final class TenantEffectiveAccessResolver
             ->where('ga.valid_from', '<=', $now)->where(fn ($q) => $q->whereNull('ga.valid_until')->orWhere('ga.valid_until', '>', $now))
             ->where('g.is_active', true)->whereNull('g.deleted_at')
             ->where('r.scope', 'tenant')->where('r.tenant_id', $tenant->id)->where('r.is_active', true)->whereNull('r.deleted_at')
-            ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'ga.id as assignment_id', 'g.id as group_id')->get();
+            ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'r.application_id', 'ga.id as assignment_id', 'g.id as group_id')->get();
         foreach ($groupRoles as $role) {
             $roles[] = ['id' => (int) $role->id, 'slug' => $role->slug, 'name_am' => $role->name_am,
                 'name_en' => $role->name_en, 'application_id' => $role->application_id, 'source_type' => 'group', 'source_id' => (int) $role->assignment_id,

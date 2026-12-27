@@ -106,7 +106,8 @@ final class UserRoleAssignment extends Model
             'cashier', 'cfo' => $this->scope_type === 'financial_entity' && $this->financial_entity_id !== null,
             'hr_manager' => $this->scope_type === 'hr_unit' && $this->hr_unit_id !== null && $this->application_id === $role->application_id,
             'committee', 'committee_chair' => $this->scope_type === 'committee' && $this->committee_id !== null && $this->mandate !== null,
-            default => $this->scope_type === $role->scope,
+            default => $this->scope_type === $role->scope
+                && ($role->scope !== 'application' || $this->application_id === $role->application_id),
         };
 
         if (!$roleScopeIsValid) {
