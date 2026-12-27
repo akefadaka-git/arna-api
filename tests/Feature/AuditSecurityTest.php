@@ -145,6 +145,7 @@ final class AuditSecurityTest extends TestCase
         ]);
 
         $this->user->permissions()->attach($permission->id);
+        $this->grantTenantScopedPermission($this->user, $this->tenant, $permission);
 
         return $permission;
     }
