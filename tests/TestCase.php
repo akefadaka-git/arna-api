@@ -112,7 +112,7 @@ abstract class TestCase extends BaseTestCase
     {
         if ($permission->scope !== 'tenant'
             || ($permission->tenant_id !== null && (int) $permission->tenant_id !== (int) $tenant->id)) {
-            throw new \\LogicException('A tenant-scoped permission fixture must use a shared or same-tenant permission.');
+            throw new \LogicException('A tenant-scoped permission fixture must use a shared or same-tenant permission.');
         }
 
         $membership = DB::table('tenant_memberships')
@@ -122,7 +122,7 @@ abstract class TestCase extends BaseTestCase
             ->exists();
 
         if (! $membership) {
-            throw new \\LogicException('A tenant-scoped permission fixture requires active membership in the same tenant.');
+            throw new \LogicException('A tenant-scoped permission fixture requires active membership in the same tenant.');
         }
 
         $query = DB::table('scoped_permission_assignments')
