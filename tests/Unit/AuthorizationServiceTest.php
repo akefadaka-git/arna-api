@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use Database\Seeders\Support\UserAttacher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -126,7 +127,7 @@ final class AuthorizationServiceTest extends TestCase
         $permission = Permission::factory()->create(['slug' => 'files.upload']);
         $role->permissions()->attach($permission->id);
 
-        $this->user->roles()->attach($role->id);
+        (new UserAttacher())->attachRole($this->user, $role, null);
 
         $has = $this->service->hasPermission('files.upload', $this->user);
         $this->assertTrue($has);
@@ -182,7 +183,7 @@ final class AuthorizationServiceTest extends TestCase
     public function it_returns_true_when_user_has_role(): void
     {
         $role = Role::create(['slug' => 'admin', 'name' => 'Admin']);
-        $this->user->roles()->attach($role->id);
+        (new UserAttacher())->attachRole($this->user, $role, null);
 
         $has = $this->service->hasRole('admin', $this->user);
         $this->assertTrue($has);
@@ -272,7 +273,7 @@ final class AuthorizationServiceTest extends TestCase
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->id);
-        $this->user->roles()->attach($role->id);
+        (new UserAttacher())->attachRole($this->user, $role, null);
 
         $this->assertTrue($this->service->hasPermission('cache.role.permission', $this->user));
         $role->update(['is_active' => false]);
@@ -429,7 +430,7 @@ final class AuthorizationServiceTest extends TestCase
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->id);
-        $this->user->roles()->attach($role->id);
+        (new UserAttacher())->attachRole($this->user, $role, null);
         app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
 
         $this->assertFalse($this->service->hasPermission(
