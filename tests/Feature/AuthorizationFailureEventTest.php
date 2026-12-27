@@ -128,6 +128,7 @@ final class AuthorizationFailureEventTest extends TestCase
             'tenant_id' => $this->tenant->id,
         ]);
         $this->user->permissions()->attach($permission->id);
+        $this->grantTenantScopedPermission($this->user, $this->tenant, $permission);
 
         $this->registerPermissionRoute('test.allowed');
 
