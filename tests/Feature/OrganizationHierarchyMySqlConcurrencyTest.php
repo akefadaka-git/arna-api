@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\Support\UserAttacher;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
@@ -71,12 +72,7 @@ final class OrganizationHierarchyMySqlConcurrencyTest extends TestCase
                 'permission_id' => $permission->getKey(),
             ], ['assigned_at' => now()]);
         }
-        DB::table('user_has_roles')->insert([
-            'user_id' => $actor->getKey(),
-            'role_id' => $role->getKey(),
-            'assigned_at' => now(),
-            'assigned_by' => $actor->getKey(),
-        ]);
+        (new UserAttacher())->attachRole($actor, $role, null);
         $token = $actor->createToken('organization-hierarchy-concurrency')->plainTextToken;
 
         // A is the company root. B is a division and C is a branch under A.
