@@ -86,7 +86,7 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
         ]);
 
         $foreignKey = DB::selectOne(
-            "SELECT rc.DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+            "SELECT rc.DELETE_RULE, kcu.REFERENCED_TABLE_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS rc
              JOIN information_schema.KEY_COLUMN_USAGE kcu
                ON rc.CONSTRAINT_SCHEMA = kcu.CONSTRAINT_SCHEMA
               AND rc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
@@ -96,6 +96,7 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
         );
         self::assertNotNull($foreignKey, 'The canonical application scope foreign key must exist.');
         self::assertContains(strtoupper($foreignKey->DELETE_RULE), ['RESTRICT', 'NO ACTION']);
+        self::assertSame('platform_applications', $foreignKey->REFERENCED_TABLE_NAME);
         self::assertSame(1, (int) DB::selectOne('SELECT @@FOREIGN_KEY_CHECKS AS enabled')->enabled);
         $this->assertDatabaseHas('user_role_assignments', [
             'user_id' => $this->userA->id, 'role_id' => $role->id,

@@ -269,8 +269,19 @@ final class TenantAccessController extends Controller
 
         $resolved = $this->resolver->resolveForCurrentTenant($user);
         $roles = array_map(static fn (array $role): array => [
-            'source_type' => $role['source_type'], 'role_id' => $role['id'],
-            'assignment_id' => $role['source_id'], 'group_id' => $role['group_id'] ?? null,
+            'source_type' => $role['source_type'],
+            'role_id' => $role['id'],
+            'slug' => $role['slug'],
+            'name_am' => $role['name_am'] ?? null,
+            'name_en' => $role['name_en'] ?? null,
+            'scope_type' => $role['scope_type'] ?? null,
+            'scope_id' => $role['scope_id'] ?? null,
+            'financial_entity_id' => $role['financial_entity_id'] ?? null,
+            'department_id' => $role['department_id'] ?? null,
+            'committee_id' => $role['committee_id'] ?? null,
+            'hr_unit_id' => $role['hr_unit_id'] ?? null,
+            'assignment_id' => $role['source_id'],
+            'group_id' => $role['group_id'] ?? null,
         ], $resolved['roles']);
         $permissions = [];
         foreach ($resolved['permissions'] as $permission) {
