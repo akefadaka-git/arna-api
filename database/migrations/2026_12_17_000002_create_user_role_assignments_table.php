@@ -36,6 +36,7 @@ return new class extends Migration
             $table->unsignedBigInteger('committee_id')->nullable()->index();
             $table->json('mandate')->nullable();
             $table->string('status', 20)->default('active')->index();
+            $table->unsignedTinyInteger('active_assignment_key')->nullable()->storedAs("CASE WHEN status = 'active' THEN 1 ELSE NULL END");
             $table->timestamp('starts_at')->nullable();
             $table->timestamp('expires_at')->nullable()->index();
             $table->timestamp('revoked_at')->nullable()->index();
@@ -47,6 +48,7 @@ return new class extends Migration
             $table->string('approval_reference', 150)->nullable();
             $table->timestamps();
 
+            $table->unique(['user_id', 'role_id', 'active_assignment_key'], 'user_role_assignment_one_active_scope');
             $table->index(['user_id', 'tenant_id', 'status'], 'user_role_assignment_effective_lookup');
             $table->index(['user_id', 'role_id', 'scope_type', 'scope_id'], 'user_role_assignment_scope_lookup');
         });
@@ -76,7 +78,7 @@ return new class extends Migration
                 : ($row->tenant_id ?? ($row->default_tenant_id ?? null));
             $applicationId = $row->application_id;
             $scopeType = match ($row->slug) {
-                'platform_admin' => 'platform',
+                'platform_admin' => 'application',
                 'manager', 'department_head' => 'department',
                 'finance_manager', 'cashier', 'cfo' => 'financial_entity',
                 'hr_manager' => 'hr_unit',
@@ -86,7 +88,7 @@ return new class extends Migration
                     : 'tenant',
             };
             $status = match ($row->slug) {
-                'platform_admin' => 'active',
+                'platform_admin' => $applicationId === null ? 'suspended' : 'active',
                 'manager', 'department_head', 'finance_manager', 'cashier', 'cfo', 'hr_manager', 'committee', 'committee_chair' => 'suspended',
                 default => 'active',
             };

@@ -79,6 +79,14 @@ final class TenantAccessAssignmentService
             $this->assertTenantMember($tenant, $userId, true);
             $role = $this->eligibleRole($tenant, $roleId);
 
+            // Serialize concurrent grants on the canonical membership row.
+            DB::table('user_has_roles')->updateOrInsert(
+                ['user_id' => $userId, 'role_id' => $role->id],
+                ['assigned_at' => now(), 'assigned_by' => $actor->id]
+            );
+            DB::table('user_has_roles')->where('user_id', $userId)->where('role_id', $role->id)
+                ->lockForUpdate()->first();
+
             $priorAssignments = UserRoleAssignment::query()->where('tenant_id', $tenant->id)
                 ->where('user_id', $userId)->where('role_id', $role->id)
                 ->where('status', 'active')->lockForUpdate()->get();
@@ -88,11 +96,6 @@ final class TenantAccessAssignmentService
                 }
                 $prior->forceFill(['status' => 'expired', 'expired_at' => now()])->save();
             }
-
-            DB::table('user_has_roles')->updateOrInsert(
-                ['user_id' => $userId, 'role_id' => $role->id],
-                ['assigned_at' => now(), 'assigned_by' => $actor->id]
-            );
 
             $scopeType = match ($role->slug) {
                 'manager', 'department_head' => 'department',
