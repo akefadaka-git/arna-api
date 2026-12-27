@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use MaaleArna\Arna\Core\Domains\Wallet\Events\DividendCredited;
 use MaaleArna\Arna\Core\Domains\Wallet\Events\ObligationRecorded;
 use MaaleArna\Arna\Core\Domains\Wallet\Events\PaymentAllocated;
 use MaaleArna\Arna\Core\Domains\Wallet\Events\PaymentAllocationReversed;
@@ -325,6 +326,7 @@ final class WalletServiceProvider extends ServiceProvider
         Event::listen(PaymentAllocationReversed::class, AuditWalletEvent::class);
         Event::listen(WalletAdjusted::class,            AuditWalletEvent::class);
         Event::listen(WalletEntryReversed::class,       AuditWalletEvent::class);
+        Event::listen(DividendCredited::class,          AuditWalletEvent::class);
     }
 
     // =========================================================================

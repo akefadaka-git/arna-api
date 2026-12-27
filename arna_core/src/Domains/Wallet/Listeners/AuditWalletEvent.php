@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Domains\Wallet\Listeners;
 use Illuminate\Support\Facades\Log;
 use LogicException;
 use MaaleArna\Arna\Core\Audit\Services\AuditService;
+use MaaleArna\Arna\Core\Domains\Wallet\Events\DividendCredited;
 use MaaleArna\Arna\Core\Domains\Wallet\Events\ObligationRecorded;
 use MaaleArna\Arna\Core\Domains\Wallet\Events\PaymentAllocated;
 use MaaleArna\Arna\Core\Domains\Wallet\Events\PaymentAllocationReversed;
@@ -71,6 +72,7 @@ final class AuditWalletEvent
                 $event instanceof PaymentAllocationReversed => $this->handlePaymentAllocationReversed($event),
                 $event instanceof WalletAdjusted            => $this->handleWalletAdjusted($event),
                 $event instanceof WalletEntryReversed       => $this->handleWalletEntryReversed($event),
+                $event instanceof DividendCredited          => $this->handleDividendCredited($event),
                 default                                     => throw new LogicException(
                     sprintf(
                         'AuditWalletEvent received an unrecognized event class: %s',
@@ -228,6 +230,24 @@ final class AuditWalletEvent
                 'wallet_id'       => $event->walletId(),
                 'tenant_id'       => $event->tenantId(),
                 'signed_quantity' => $event->signedQuantity(),
+            ],
+        );
+    }
+
+    /**
+     * Handle a Finance-approved dividend credit into a shareholder wallet.
+     */
+    private function handleDividendCredited(DividendCredited $event): void
+    {
+        $this->auditService->log(
+            action: 'wallet.dividend.credited',
+            data: [
+                'entry_id' => $event->entryId(),
+                'wallet_id' => $event->walletId(),
+                'tenant_id' => $event->tenantId(),
+                'settlement_id' => $event->settlementId(),
+                'amount' => $event->amount(),
+                'idempotency_key' => $event->idempotencyKey(),
             ],
         );
     }
