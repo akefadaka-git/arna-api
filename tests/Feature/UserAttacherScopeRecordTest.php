@@ -107,10 +107,10 @@ final class UserAttacherScopeRecordTest extends TestCase
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $user = User::factory()->create(['is_active' => true]);
         $finance = PlatformApplication::query()->create([
-            'name_en' => 'Finance', 'slug' => 'finance', 'domain' => 'finance.seed.test', 'is_active' => true,
+            'name_am' => 'ፋይናንስ', 'name_en' => 'Finance', 'slug' => 'finance', 'domain' => 'finance.seed.test', 'is_active' => true,
         ]);
         $hr = PlatformApplication::query()->create([
-            'name_en' => 'Human Resources', 'slug' => 'hr', 'domain' => 'hr.seed.test', 'is_active' => true,
+            'name_am' => 'ሰው ኃይል', 'name_en' => 'Human Resources', 'slug' => 'hr', 'domain' => 'hr.seed.test', 'is_active' => true,
         ]);
         $financeRole = Role::query()->create([
             'name_en' => 'Finance Manager', 'slug' => 'finance_manager',
