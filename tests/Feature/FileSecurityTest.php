@@ -16,6 +16,7 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Files\Models\File;
 use MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Exceptions\FileException;
 use Tests\TestCase;
@@ -74,7 +75,11 @@ final class FileSecurityTest extends TestCase
     {
         $tenant = $tenant ?? Tenant::factory()->create();
         $user = User::factory()->create();
-        $user->tenants()->attach($tenant->id);
+        $user->tenants()->attach($tenant->id, ['status' => 'active']);
+        // FileService delegates tenant-scoped authorization to the trusted
+        // tenant context; direct service tests must establish that context
+        // rather than passing an arbitrary tenant ID as authority.
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         foreach ($permissions as $perm) {
             $this->givePermission($user, $perm, $tenant);
         }
