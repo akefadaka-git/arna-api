@@ -638,7 +638,7 @@ final class AuthorizationService
         $roleIds = DB::table('role_has_permissions')->where('permission_id', $permission->id)->pluck('role_id')->all();
         $tenantRoleUsers = [];
         if ($roleIds !== []) {
-            $tenantRoleUsers = DB::table('tenant_user_role_assignments')->where('tenant_id', $permission->tenant_id)
+            $tenantRoleUsers = DB::table('user_role_assignments')->where('tenant_id', $permission->tenant_id)
                 ->whereIn('role_id', $roleIds)->pluck('user_id')->all();
             $tenantGroupRoleUsers = DB::table('tenant_group_role_assignments as ga')
                 ->join('tenant_group_memberships as gm', function ($join): void {
