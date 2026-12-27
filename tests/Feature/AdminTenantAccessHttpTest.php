@@ -314,7 +314,7 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
     #[Test]
-    public function user_assignments_include_effective_direct_group_and_tenant_policy_roles_and_permissions(): void
+    public function user_assignments_include_effective_direct_group_and_read_only_policy_permissions(): void
     {
         $group = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
             'name' => 'Inherited Access Group',
@@ -328,7 +328,7 @@ final class AdminTenantAccessHttpTest extends TestCase
 
         $permission = Permission::query()->create([
             'name_en' => 'Inherited Assignment Permission',
-            'slug' => 'inherited-assignment-permission-'.bin2hex(random_bytes(3)),
+            'slug' => 'inherited.assignment.view',
             'scope' => 'tenant',
             'tenant_id' => $this->tenantA->id,
             'is_active' => true,
@@ -350,11 +350,6 @@ final class AdminTenantAccessHttpTest extends TestCase
             'role_id' => $role->id,
             'reason' => 'Inherited group role for assignment summary',
         ])->assertCreated();
-        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
-            'role_id' => $role->id,
-            'reason' => 'Tenant policy role for assignment summary',
-        ])->assertCreated();
-
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
             'permission_id' => $permission->id,
             'scope_type' => 'tenant',
@@ -376,7 +371,6 @@ final class AdminTenantAccessHttpTest extends TestCase
 
         $response->assertJsonFragment(['source_type' => 'user', 'role_id' => $role->id]);
         $response->assertJsonFragment(['source_type' => 'group', 'role_id' => $role->id]);
-        $response->assertJsonFragment(['source_type' => 'tenant_policy', 'role_id' => $role->id]);
         $response->assertJsonFragment(['source_type' => 'role', 'role_id' => $role->id, 'permission_id' => $permission->id]);
         $response->assertJsonFragment(['source_type' => 'user', 'permission_id' => $permission->id]);
         $response->assertJsonFragment(['source_type' => 'group', 'permission_id' => $permission->id]);
@@ -571,7 +565,7 @@ final class AdminTenantAccessHttpTest extends TestCase
         ]);
         $permission = Permission::query()->create([
             'name_en' => 'Lifecycle Revocation Permission',
-            'slug' => 'lifecycle-revocation-permission-'.bin2hex(random_bytes(3)),
+            'slug' => 'lifecycle.permission.view',
             'scope' => 'tenant',
             'tenant_id' => $this->tenantA->id,
             'is_active' => true,
@@ -603,10 +597,6 @@ final class AdminTenantAccessHttpTest extends TestCase
             'permission_id' => $permission->id,
             'scope_type' => 'tenant',
             'reason' => 'Grant group permission for revocation test',
-        ])->assertCreated();
-        $policyRole = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
-            'role_id' => $role->id,
-            'reason' => 'Grant policy role for revocation test',
         ])->assertCreated();
         $policyPermission = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
             'permission_id' => $permission->id,
