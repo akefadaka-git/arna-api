@@ -17,6 +17,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Contracts\FinancialReportContract;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LedgerAccount;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -64,6 +65,7 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
             array_values($permissions)
         ));
         (new UserAttacher())->attachRole($user, $role, null);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
 
         return [$user, $role, $permissions];
     }
@@ -318,7 +320,10 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
         $tenantA = Tenant::factory()->create(['is_active' => true]);
         $tenantB = Tenant::factory()->create(['is_active' => true]);
         [$user, $role] = $this->financeFixture($tenantA);
+        DB::table('user_role_assignments')->where('user_id', $user->id)->where('role_id', $role->id)->delete();
+        $user->roles()->detach($role->id);
         $role->update(['tenant_id' => $tenantB->id]);
+        (new UserAttacher())->attachRole($user, $role, null);
 
         $response = $this->actingAs($user, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $tenantA->id)

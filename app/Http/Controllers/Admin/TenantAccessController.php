@@ -196,10 +196,22 @@ final class TenantAccessController extends Controller
 
     public function storeUserRole(Request $request, int $userId): JsonResponse
     {
-        $data = $request->validate(['role_id' => ['required', 'integer'], 'reason' => ['required', 'string', 'min:5', 'max:1000'],
-            'starts_at' => ['sometimes', 'date'], 'ends_at' => ['sometimes', 'nullable', 'date']]);
+        $data = $request->validate([
+            'role_id' => ['required', 'integer'],
+            'reason' => ['required', 'string', 'min:5', 'max:1000'],
+            'starts_at' => ['sometimes', 'date'],
+            'ends_at' => ['sometimes', 'nullable', 'date'],
+            'department_id' => ['sometimes', 'integer'],
+            'financial_entity_id' => ['sometimes', 'integer'],
+            'hr_unit_id' => ['sometimes', 'integer'],
+            'committee_id' => ['sometimes', 'integer'],
+            'mandate' => ['sometimes', 'array'],
+        ]);
+        $scope = array_intersect_key($data, array_flip([
+            'department_id', 'financial_entity_id', 'hr_unit_id', 'committee_id', 'mandate',
+        ]));
         $record = $this->assignments->assignUserRole($request->user(), $userId, (int) $data['role_id'],
-            $data['reason'], $this->dateValue($data['starts_at'] ?? null), $this->dateValue($data['ends_at'] ?? null));
+            $data['reason'], $this->dateValue($data['starts_at'] ?? null), $this->dateValue($data['ends_at'] ?? null), $scope);
         return $this->created(['id' => (int) $record->id, 'user_id' => (int) $record->user_id,
             'role_id' => (int) $record->role_id, 'status' => $record->status]);
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
@@ -49,7 +50,20 @@ final class UserPermissionScopeTest extends TestCase
             'tenant_id' => $this->tenant->id,
         ]);
 
-        $this->user->permissions()->attach($permission->id);
+        DB::table('scoped_permission_assignments')->insert([
+            'tenant_id' => $this->tenant->id,
+            'subject_type' => 'user',
+            'subject_id' => $this->user->id,
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'status' => 'active',
+            'assigned_at' => now(),
+            'assigned_by' => $this->user->id,
+            'reason' => 'Tenant-scoped permission test fixture',
+            'valid_from' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         $this->assertTrue(
             $this->authorization->hasPermission('records.view', $this->user, $this->tenant->id)

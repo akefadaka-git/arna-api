@@ -107,7 +107,8 @@ final class UserAttacher
             'committee', 'committee_chair' => 'committee',
             default => $role->scope,
         };
-        $tenantId = in_array($role->slug, ['super_admin', 'platform_admin'], true)
+        // Platform assignments are global by definition; never bind them to a user's default tenant.
+        $tenantId = $scopeType === 'platform'
             ? null
             : ($role->tenant_id ?? $user->default_tenant_id);
         $scopeId = match ($scopeType) {

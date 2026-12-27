@@ -201,7 +201,7 @@ final class AdminTenantAccessHttpTest extends TestCase
 
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
             'role_id'=>$role->id,'reason'=>'Tenant-wide role policies must be rejected',
-        ])->assertNotFound();
+        ])->assertStatus(405);
 
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
             'permission_id'=>$permission->id,'reason'=>'Apply the approved permission as tenant policy',
@@ -349,9 +349,8 @@ final class AdminTenantAccessHttpTest extends TestCase
             'tenant_id' => $this->tenantA->id,
             'is_active' => true,
         ]);
-        $role = Role::query()->create([
-            'name_en' => 'Inherited Assignment Role',
-            'slug' => 'inherited-assignment-role-'.bin2hex(random_bytes(3)),
+        $role = Role::query()->updateOrCreate(['slug' => 'employee'], [
+            'name_en' => 'Employee',
             'scope' => 'tenant',
             'tenant_id' => $this->tenantA->id,
             'is_active' => true,
@@ -425,9 +424,8 @@ final class AdminTenantAccessHttpTest extends TestCase
             'user_id' => $this->member->id,
         ])->assertCreated();
 
-        $role = Role::query()->create([
-            'name_en' => 'Expired Inherited Role',
-            'slug' => 'expired-inherited-role-'.bin2hex(random_bytes(3)),
+        $role = Role::query()->updateOrCreate(['slug' => 'employee'], [
+            'name_en' => 'Employee',
             'scope' => 'tenant',
             'tenant_id' => $this->tenantA->id,
             'is_active' => true,
@@ -713,7 +711,7 @@ final class AdminTenantAccessHttpTest extends TestCase
         ]);
         $permission = Permission::query()->create([
             'name_en' => 'Duplicate Guard Permission',
-            'slug' => 'duplicate-guard-permission-'.bin2hex(random_bytes(3)),
+            'slug' => 'duplicate-guard.view',
             'scope' => 'tenant',
             'tenant_id' => $this->tenantA->id,
             'is_active' => true,
