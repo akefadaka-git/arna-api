@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\Support\UserAttacher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarOrganizationActivityAdapter;
@@ -35,10 +36,7 @@ final class CalendarOrganizationActivityAdapterTest extends TestCase
             'role_id' => $role->id,
             'permission_id' => $permission->id,
         ], []);
-        \Illuminate\Support\Facades\DB::table('user_has_roles')->updateOrInsert([
-            'user_id' => $actor->id,
-            'role_id' => $role->id,
-        ], ['assigned_at' => now(), 'assigned_by' => $actor->id]);
+        (new UserAttacher())->attachRole($actor, $role, null);
 
         $teamId = \Illuminate\Support\Facades\DB::table('organization_units')->insertGetId([
             'tenant_id' => $tenant->id,

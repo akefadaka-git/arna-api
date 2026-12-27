@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\Support\UserAttacher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
@@ -351,10 +352,7 @@ final class OrganizationDomainTest extends TestCase
                 'role_id' => $role->id, 'permission_id' => $permission->id,
             ], []);
         }
-        DB::table('user_has_roles')->updateOrInsert(
-            ['user_id' => $user->id, 'role_id' => $role->id],
-            ['assigned_at' => now(), 'assigned_by' => $user->id]
-        );
+        (new UserAttacher())->attachRole($user, $role, null);
 
         return $user;
     }
@@ -374,7 +372,7 @@ final class OrganizationDomainTest extends TestCase
                 'role_id' => $role->id, 'permission_id' => $permission->id,
             ], []);
         }
-        DB::table('user_has_roles')->updateOrInsert(['user_id' => $user->id, 'role_id' => $role->id], ['assigned_at' => now(), 'assigned_by' => $user->id]);
+        (new UserAttacher())->attachRole($user, $role, null);
         return [$tenant, $user];
     }
 }
