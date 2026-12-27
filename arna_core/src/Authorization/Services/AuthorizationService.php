@@ -318,6 +318,10 @@ final class AuthorizationService
                         ->where(function ($scope): void {
                             $scope->where(fn ($q) => $q->whereNull('ura.application_id')->whereNull('roles.application_id'))
                                 ->orWhereColumn('ura.application_id', 'roles.application_id');
+                        })
+                        ->where(function ($scope): void {
+                            $scope->where(fn ($q) => $q->where('roles.scope', 'platform')->whereNull('ura.scope_id'))
+                                ->orWhere(fn ($q) => $q->where('roles.scope', 'application')->whereColumn('ura.scope_id', 'roles.application_id'));
                         });
                 })
                 ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId, $applicationId) {
@@ -424,6 +428,10 @@ final class AuthorizationService
                     ->where(function ($scope): void {
                         $scope->where(fn ($q) => $q->whereNull('ura.application_id')->whereNull('roles.application_id'))
                             ->orWhereColumn('ura.application_id', 'roles.application_id');
+                    })
+                    ->where(function ($scope): void {
+                        $scope->where(fn ($q) => $q->where('roles.scope', 'platform')->whereNull('ura.scope_id'))
+                            ->orWhere(fn ($q) => $q->where('roles.scope', 'application')->whereColumn('ura.scope_id', 'roles.application_id'));
                     });
             })->exists();
     }
