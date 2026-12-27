@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use Database\Seeders\Data\RoleCatalogue;
+use Database\Seeders\Data\RolePermissionGrants;
 use Database\Seeders\Support\UserAttacher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,9 @@ final class UserAttacherScopeRecordTest extends TestCase
     public function approved_role_catalogue_contains_eighteen_roles_including_the_six_additions(): void
     {
         self::assertCount(18, RoleCatalogue::ROWS);
+        self::assertContains('shareholder.view_own', RolePermissionGrants::WILDCARD_EXCLUSIONS);
+        self::assertContains('share_holding.view_own', RolePermissionGrants::WILDCARD_EXCLUSIONS);
+        self::assertContains('certificate.view_own', RolePermissionGrants::WILDCARD_EXCLUSIONS);
         self::assertEqualsCanonicalizing(
             ['coo', 'auditor', 'committee', 'cfo', 'department_head', 'committee_chair'],
             array_values(array_intersect(

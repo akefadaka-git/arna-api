@@ -35,6 +35,11 @@ final class RolePermissionGrants
      */
     public const WILDCARD_EXCLUSIONS = [
         'people.workforce.view',
+        // Own-record permissions are explicitly assigned by ShareholderRolesSeeder;
+        // they must not be inherited from the super-admin wildcard expansion.
+        'shareholder.view_own',
+        'share_holding.view_own',
+        'certificate.view_own',
         // Proxy identity, verification and approval are consequential
         // corporate authorities. They require explicit role grants and
         // must never be inherited from the platform super-admin wildcard.
