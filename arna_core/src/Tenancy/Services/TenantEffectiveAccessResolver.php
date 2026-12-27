@@ -48,7 +48,7 @@ final class TenantEffectiveAccessResolver
             ->where(fn ($q) => $q->whereNull('a.expires_at')->orWhere('a.expires_at', '>', $now))
             ->whereIn('r.scope', ['tenant', 'application'])->where('r.tenant_id', $tenant->id)
             ->where(function ($scope) use ($now, $tenant): void {
-                // CFO, cashier and finance-manager grants are restricted to an active legal entity in this tenant.
+                // CFO and cashier grants are restricted to an active legal entity in this tenant.
                 $scope->where(fn ($q) => $q->whereIn('r.slug', ['cashier', 'cfo'])
                     ->where('r.scope', 'tenant')->where('a.scope_type', 'financial_entity')
                     ->whereNotNull('a.financial_entity_id')
@@ -62,7 +62,7 @@ final class TenantEffectiveAccessResolver
                         ->where('a.scope_type', 'application')->whereColumn('a.application_id', 'r.application_id')
                         ->whereExists(fn ($app) => $app->selectRaw('1')->from('platform_applications as pa')
                             ->whereColumn('pa.id', 'r.application_id')->where('pa.slug', 'hr')->where('pa.is_active', true)))
-                    // Department and HR roles remain ineffective until their tenant-owned registries exist.
+                    // Department-scoped roles remain ineffective until the tenant-owned department registry exists.
                     ->orWhere(fn ($q) => $q->whereIn('r.slug', ['committee', 'committee_chair'])
                         ->where('r.scope', 'tenant')->where('a.scope_type', 'committee')->whereNotNull('a.committee_id')->whereNotNull('a.mandate')
                         ->whereNotNull('a.mandate->authority')->where('a.mandate->authority', '!=', '')

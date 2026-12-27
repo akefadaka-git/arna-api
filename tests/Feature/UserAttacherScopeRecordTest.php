@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -99,4 +100,40 @@ final class UserAttacherScopeRecordTest extends TestCase
             'scope_type' => 'platform', 'status' => 'active',
         ]);
     }
+
+    #[Test]
+    public function tenant_bound_finance_and_hr_roles_use_their_application_scope(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $user = User::factory()->create(['is_active' => true]);
+        $finance = PlatformApplication::query()->create([
+            'name_en' => 'Finance', 'slug' => 'finance', 'domain' => 'finance.seed.test', 'is_active' => true,
+        ]);
+        $hr = PlatformApplication::query()->create([
+            'name_en' => 'Human Resources', 'slug' => 'hr', 'domain' => 'hr.seed.test', 'is_active' => true,
+        ]);
+        $financeRole = Role::query()->create([
+            'name_en' => 'Finance Manager', 'slug' => 'finance_manager',
+            'scope' => 'application', 'tenant_id' => $tenant->id, 'application_id' => $finance->id, 'is_active' => true,
+        ]);
+        $hrRole = Role::query()->create([
+            'name_en' => 'HR Manager', 'slug' => 'hr_manager',
+            'scope' => 'application', 'tenant_id' => $tenant->id, 'application_id' => $hr->id, 'is_active' => true,
+        ]);
+
+        $attacher = new UserAttacher();
+        $attacher->attachRole($user, $financeRole, null);
+        $attacher->attachRole($user, $hrRole, null);
+
+        $this->assertDatabaseHas('user_role_assignments', [
+            'user_id' => $user->id, 'role_id' => $financeRole->id, 'tenant_id' => $tenant->id,
+            'application_id' => $finance->id, 'scope_type' => 'application', 'scope_id' => $finance->id, 'status' => 'active',
+        ]);
+        $this->assertDatabaseHas('user_role_assignments', [
+            'user_id' => $user->id, 'role_id' => $hrRole->id, 'tenant_id' => $tenant->id,
+            'application_id' => $hr->id, 'scope_type' => 'application', 'scope_id' => $hr->id, 'status' => 'active',
+        ]);
+    }
+
+
 }
