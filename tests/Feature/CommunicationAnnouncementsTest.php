@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\Support\UserAttacher;
 use Database\Seeders\Data\PermissionCatalogue;
 use Database\Seeders\Data\RolePermissionGrants;
 use Illuminate\Foundation\Testing\RefreshDatabase;

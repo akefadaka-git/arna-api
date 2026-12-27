@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\Support\UserAttacher;
 use MaaleArna\Arna\Core\Tenancy\Services\RequestTenantResolver;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -270,7 +271,7 @@ final class RbacAuthorizationTest extends TestCase
             'tenant_id' => $tenant->id,
         ]);
         $role->permissions()->attach($permission->id);
-        $user->roles()->attach($role->id);
+        (new UserAttacher())->attachRole($user, $role, null);
 
         $this->actingAs($user, 'sanctum');
 
@@ -480,7 +481,7 @@ final class RbacAuthorizationTest extends TestCase
             'tenant_id' => $tenant->id,
         ]);
         $role->permissions()->attach($permission->id);
-        $user->roles()->attach($role->id);
+        (new UserAttacher())->attachRole($user, $role, null);
 
         $this->assertTrue($this->authService->hasPermission('test.role.service', $user, $tenant->id));
         $this->assertTrue($this->authService->hasPermission('test.role.service', $user, $tenant->id));
@@ -553,7 +554,7 @@ final class RbacAuthorizationTest extends TestCase
         $superRole = $this->createRoleRecord(['scope' => 'platform', 'slug' => 'super_admin']);
         $permission = $this->createPermissionRecord(['slug' => 'super.anything', 'scope' => 'global']);
         $superRole->permissions()->attach($permission->id);
-        $user->roles()->attach($superRole->id);
+        (new UserAttacher())->attachRole($user, $superRole, null);
 
         $this->actingAs($user, 'sanctum');
 
