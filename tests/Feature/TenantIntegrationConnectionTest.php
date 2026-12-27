@@ -114,6 +114,9 @@ final class TenantIntegrationConnectionTest extends TestCase
         $user->permissions()->syncWithoutDetaching([
             $permission->id => ['assigned_at' => now(), 'assigned_by' => $user->id],
         ]);
+        if ($scope === 'tenant' && $tenantId !== null) {
+            $this->grantTenantScopedPermission($user, Tenant::findOrFail($tenantId), $permission);
+        }
     }
 
     private function activeIntegration(): int
