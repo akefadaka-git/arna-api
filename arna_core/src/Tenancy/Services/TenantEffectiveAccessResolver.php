@@ -59,7 +59,7 @@ final class TenantEffectiveAccessResolver
                         ->whereExists(fn ($app) => $app->selectRaw('1')->from('platform_applications as pa')
                             ->whereColumn('pa.id', 'r.application_id')->where('pa.slug', 'finance')->where('pa.is_active', true)))
                     ->orWhere(fn ($q) => $q->where('r.slug', 'hr_manager')->where('r.scope', 'application')
-                        ->where('a.scope_type', 'application')->whereColumn('a.application_id', 'r.application_id')
+                        ->where('a.scope_type', 'application')->whereColumn('a.application_id', 'r.application_id')->whereColumn('a.scope_id', 'r.application_id')
                         ->whereExists(fn ($app) => $app->selectRaw('1')->from('platform_applications as pa')
                             ->whereColumn('pa.id', 'r.application_id')->where('pa.slug', 'hr')->where('pa.is_active', true)))
                     // Department-scoped roles remain ineffective until the tenant-owned department registry exists.
