@@ -22,6 +22,12 @@ return new class extends Migration
             $table->unique(['tenant_id', 'id'], 'roles_tenant_id_id_unique');
         });
 
+        // Enforce that a direct scope record cannot pair a tenant with another tenant's role.
+        Schema::table('user_role_assignments', function (Blueprint $table): void {
+            $table->foreign(['tenant_id', 'role_id'], 'user_role_assignments_tenant_role_fk')
+                ->references(['tenant_id', 'id'])->on('roles')->restrictOnDelete()->cascadeOnUpdate();
+        });
+
         Schema::table('permissions', function (Blueprint $table): void {
             $table->unique(['tenant_id', 'id'], 'permissions_tenant_id_id_unique');
         });
@@ -190,6 +196,9 @@ return new class extends Migration
         Schema::dropIfExists('tenant_group_memberships');
         Schema::dropIfExists('tenant_groups');
 
+        Schema::table('user_role_assignments', function (Blueprint $table): void {
+            $table->dropForeign('user_role_assignments_tenant_role_fk');
+        });
         Schema::table('permissions', function (Blueprint $table): void {
             $table->dropUnique('permissions_tenant_id_id_unique');
         });
