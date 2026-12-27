@@ -812,6 +812,7 @@ final class GovernanceElectionLifecycleTest extends TestCase
                 'application_id' => null, 'is_active' => true, 'is_system' => true,
             ]);
             $recorder->permissions()->attach($permission->id, ['assigned_at' => now()]);
+            $this->grantTenantScopedPermission($recorder, $tenant, $permission);
         }
 
         $service = app(GovernanceElectionAuthorityService::class);
@@ -908,6 +909,7 @@ final class GovernanceElectionLifecycleTest extends TestCase
                 ]
             );
             $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+            $this->grantTenantScopedPermission($user, $tenant, $permission);
         }
 
         return [$tenant, $user];
