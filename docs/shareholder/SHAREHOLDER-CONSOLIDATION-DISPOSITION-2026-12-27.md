@@ -43,9 +43,9 @@ The effective platform catalogue is eighteen roles: sixteen explicit platform en
 Do not copy either role branch wholesale.
 
 - Preserve PR #424's newer Policy v2, tenant-group/effective-access, access-control and wildcard-exclusion changes.
-- Use PR #417 as the source of the three missing role definitions and least-privilege grants.
-- Compose `RoleCatalogue::ROWS` to exactly eighteen unique effective entries, including the two Finance-owned roles.
-- Compose `RolePermissionGrants::MAP` to cover all eighteen role slugs. Preserve PR #424's `COMMON_APP_ENTRY`, access-control grants and `WILDCARD_EXCLUSIONS`; add the three missing role-specific entries from PR #417.
+- Use the current RBAC consolidation branch `consolidation/shareholder-wallet-rbac-dividend-20261227` as the role-catalogue/grant candidate: its `RoleCatalogue::ROWS` and `RolePermissionGrants::MAP` both cover all eighteen effective role slugs, including the two Finance-owned roles.
+- Preserve that branch's three additional `WILDCARD_EXCLUSIONS` for `shareholder.view_own`, `share_holding.view_own` and `certificate.view_own`. Its grant map is a strict superset of PR #417's map for these own-record exclusions; do not replace it with the older PR #417 file.
+- Preserve PR #424's newer Policy v2, tenant-group/effective-access and access-control implementation. Use PR #417 selectively for the strict account-link controller/test, ShareholderRolesSeeder, Organization permission rows, Governance chair entry and least-privilege tests—not as a wholesale role-map replacement.
 - Add the four tenant-scoped Organization permission rows from PR #417's `PermissionCatalogue.php` to the newer PR #424 permission catalogue. Do not discard PR #424's Policy v2 permission rows.
 - Add a read-only `committee_chair` entry to `GovernanceRolesSeeder::ROLE_PERMISSIONS` for `governance.view`, `governance.body.view` and `app.governance.access`. No body-management or election-committee authority is implied; action authority remains appointment- and permission-specific.
 - Preserve Organization assignment/unit policies from PR #424; their queries and policies must constrain department-head reads to the active assigned unit tree.
@@ -63,10 +63,14 @@ Do not copy either role branch wholesale.
 
 | Path | Preservation source / required action |
 |---|---|
-| `database/seeders/Data/RoleCatalogue.php` | PR #424 current Policy v2 file plus three role definitions from PR #417 |
-| `database/seeders/Data/RolePermissionGrants.php` | PR #424 Policy v2 map plus three least-privilege role entries from PR #417 |
+| `database/seeders/Data/RoleCatalogue.php` | Current RBAC consolidation branch; exactly eighteen effective roles, including Finance-owned entries |
+| `database/seeders/Data/RolePermissionGrants.php` | Current RBAC consolidation branch; eighteen keys plus the three own-record wildcard exclusions absent from PR #417 |
+| `database/migrations/2026_12_17_000002_create_user_role_assignments_table.php` | Current RBAC consolidation branch; `tenant_id`/`application_id` changed to `RESTRICT` in `dde230ff`; retain only after MySQL acceptance |
 | `database/seeders/Data/PermissionCatalogue.php` | PR #424 file plus the four Organization permission rows from PR #417 |
-| `arna_core/src/Domains/Governance/Database/Seeders/GovernanceRolesSeeder.php` | PR #424 baseline plus committee-chair read-only entry |
+| `arna_core/src/Domains/Shareholder/Database/Seeders/ShareholderRolesSeeder.php` | PR #417; explicit own-record grants and wildcard-safe shareholder permissions |
+| `arna_core/src/Domains/Shareholder/Http/Controllers/ShareholderUserLinkController.php` | PR #417 strict tenant-scoped account-link lookup |
+| `tests/Feature/ShareholderUserLinkControllerTest.php` | PR #417; preserve create-only denial and update-authorized edit lookup |
+| `arna_core/src/Domains/Governance/Database/Seeders/GovernanceRolesSeeder.php` | PR #424 baseline plus committee-chair read-only entry from PR #417 |
 | `arna_core/src/Domains/Organization/Policies/OrganizationAssignmentPolicy.php` | PR #424 |
 | `arna_core/src/Domains/Organization/Policies/OrganizationUnitPolicy.php` | PR #424 |
 | `tests/Unit/SixRoleAuthorizationCatalogueTest.php` | Preserve PR #417; assert exact eighteen-role effective catalogue and grants |
@@ -76,9 +80,16 @@ Do not copy either role branch wholesale.
 
 The effective role count is `count(RoleCatalogue::ROWS) === 18`; the role-grant keys must cover the same eighteen slugs. Finance's two roles are included through `FinanceRoleCatalogue::ROWS`, not duplicated in the platform catalogue.
 
+### 2.4 Current candidate evidence and MySQL blocker
+
+The current RBAC consolidation branch is `consolidation/shareholder-wallet-rbac-dividend-20261227`, head `dde230ffb1110b85fe6b9e5e20e93a7e41b7fb9d`. Its role catalogue and grant map contain eighteen effective roles. The current `RolePermissionGrants.php` blob is `17be36149e4fb30118fb5dd75c7fdfe26e6c11a1`; PR #417's older map is `64d73c7871cb8a467f1b55548250c642a0b12fdb`. The current map adds the three own-record wildcard exclusions and is the preferred donor.
+
+PR #417 remains the strict account-link donor: controller blob `ef4bf7ee17165d901c33a024a0145d71b5598733`; feature-test blob `7a31b3b42d654a7521a51f0420d47fd327d66701`. The current RBAC consolidation branch does not yet contain those controller/test paths; they must be selectively preserved with the associated Shareholder route/provider and role seeder.
+
+Do not accept the RBAC consolidation branch yet. Exact-SHA MySQL 8.0.32 run #52070326145 failed on `application_id` in `2026_12_17_000002_create_user_role_assignments_table.php:62` because the scope-target CHECK referenced a foreign-key column using `ON DELETE SET NULL`. Commit `dde230ff` changed `tenant_id` and `application_id` to `RESTRICT` and added an application-scope history test. The follow-up exact-SHA run #52070609637 still fails earlier in `2026_12_27_000001_create_tenant_group_and_scoped_access_tables.php:26`: MySQL error 3823 rejects `tenant_id` in a CHECK while that foreign key uses `SET NULL`. The tenant-group migration must receive an equivalent schema-safe treatment and a fresh MySQL 8.0.32 rerun before the branch can be accepted. This is a CI/schema blocker only; no production migration or database operation is authorized in A3 M0.
 ## 3. Strict shareholder account-link authorization
 
-Select the stricter PR #417 implementation of:
+Select the stricter PR #417 implementation of (controller blob `ef4bf7ee17165d901c33a024a0145d71b5598733`; test blob `7a31b3b42d654a7521a51f0420d47fd327d66701`):
 
 - `arna_core/src/Domains/Shareholder/Http/Controllers/ShareholderUserLinkController.php`
 - `tests/Feature/ShareholderUserLinkControllerTest.php`
@@ -193,4 +204,4 @@ Outstanding legal/Finance/GA evidence remains a hard hold: the Article 9.4 20% r
 
 ## 8. Preservation and cleanup rule
 
-Preserve every unique commit, path, test, workflow and document from PRs #359, #416, #417, #424 and App #289 until the complete 353-branch API and 212-branch App inventories are reconciled. Assign each unique asset one canonical preservation target and record duplicates/superseded variants explicitly. No branch may be deleted or cleaned before the global disposition register is cross-validated and frozen.
+Preserve every unique commit, path, test, workflow and document from PRs #359, #416, #417, #424 and App #289 until the complete current branch inventories are reconciled. The 2026-12-27 snapshot now contains **354 API branches** and **216 App branches** (the earlier 353/212 counts increased with the new reconciliation/evidence branches). The PR inventory contains 425 API PRs and 287 App PRs. Cross-reference results: 174 API and 113 App unique PR head branches are absent from the current branch lists; 13 API and 5 App PR heads have SHAs that differ from their current branch tips; 120 API and 51 App current branches have no PR. These are unresolved preservation cases, not automatic deletion candidates. Assign every unique commit, test, workflow and document one canonical preservation target; reconcile missing/stale PR refs and no-PR branches explicitly. The global register remains DRAFT / NOT FROZEN. No branch may be deleted or cleaned before that register is cross-validated and frozen.
