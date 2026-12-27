@@ -77,13 +77,18 @@ final class TenantAccessAssignmentService
 
         $record = DB::transaction(function () use ($tenant, $actor, $userId, $roleId, $reason, $validFrom, $validUntil, $scope) {
             $this->assertTenantMember($tenant, $userId, true);
+            $membership = DB::table('tenant_memberships')->where('tenant_id', $tenant->id)
+                ->where('user_id', $userId)->where('status', 'active')->lockForUpdate()->first();
+            abort_if($membership === null, 404);
             $role = $this->eligibleRole($tenant, $roleId);
 
-            // Serialize concurrent grants on the canonical membership row.
-            DB::table('user_has_roles')->updateOrInsert(
-                ['user_id' => $userId, 'role_id' => $role->id],
-                ['assigned_at' => now(), 'assigned_by' => $actor->id]
-            );
+            // Atomically ensure and lock the canonical membership pivot before checking the scope ledger.
+            DB::table('user_has_roles')->insertOrIgnore([
+                'user_id' => $userId, 'role_id' => $role->id,
+                'assigned_at' => now(), 'assigned_by' => $actor->id,
+            ]);
+            DB::table('user_has_roles')->where('user_id', $userId)->where('role_id', $role->id)
+                ->update(['assigned_at' => now(), 'assigned_by' => $actor->id]);
             DB::table('user_has_roles')->where('user_id', $userId)->where('role_id', $role->id)
                 ->lockForUpdate()->first();
 

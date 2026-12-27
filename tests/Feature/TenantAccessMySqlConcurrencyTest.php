@@ -16,8 +16,8 @@ use Tests\TestCase;
 use Throwable;
 
 /**
- * Confirms duplicate assignment attempts serialize on the canonical user_has_roles
- * pivot row when independent MySQL sessions race the same user/role target.
+ * Confirms duplicate assignment attempts serialize on the active tenant-membership and canonical user_has_roles
+ * pivot rows when independent MySQL sessions race the same user/role target.
  */
 final class TenantAccessMySqlConcurrencyTest extends TestCase
 {
