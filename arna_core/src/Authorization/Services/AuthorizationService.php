@@ -157,7 +157,7 @@ final class AuthorizationService
         ?string $applicationSlug = null
     ): bool {
         $user = $this->resolveUser($user);
-        if (!$user) {
+        if (!$user || ! $user->is_active || $user->deleted_at !== null) {
             return false;
         }
 
@@ -312,7 +312,7 @@ final class AuthorizationService
                         ->whereColumn('ura.role_id', 'user_has_roles.role_id')
                         ->whereNull('ura.tenant_id')
                         ->whereColumn('ura.scope_type', 'roles.scope')
-                        ->where('ura.status', 'active')->whereNull('ura.revoked_at')
+                        ->where('ura.status', 'active')->whereNull('ura.revoked_at')->whereNull('ura.expired_at')
                         ->where(fn ($q) => $q->whereNull('ura.starts_at')->orWhere('ura.starts_at', '<=', now()))
                         ->where(fn ($q) => $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now()))
                         ->where(function ($scope): void {
@@ -422,7 +422,7 @@ final class AuthorizationService
                     ->whereColumn('ura.role_id', 'user_has_roles.role_id')
                     ->whereNull('ura.tenant_id')
                     ->whereColumn('ura.scope_type', 'roles.scope')
-                    ->where('ura.status', 'active')->whereNull('ura.revoked_at')
+                    ->where('ura.status', 'active')->whereNull('ura.revoked_at')->whereNull('ura.expired_at')
                     ->where(fn ($q) => $q->whereNull('ura.starts_at')->orWhere('ura.starts_at', '<=', now()))
                     ->where(fn ($q) => $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now()))
                     ->where(function ($scope): void {
