@@ -26,7 +26,7 @@ final class ExecutiveOverviewAccessPolicy
     public function allows(User $user, int $tenantId): bool
     {
         $context = app(TenantContextService::class);
-        if ((int) $context->currentTenantId() !== $tenantId) {
+        if ((int) $context->getTenantId() !== $tenantId) {
             return false;
         }
 
