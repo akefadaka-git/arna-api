@@ -356,7 +356,7 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         self::assertSame('prepared', $register['status']);
         self::assertSame('blocked_unverified', $register['electorate_state']);
 
-        if (DB::getDriverName() === 'mysql') {
+        if (in_array(DB::getDriverName(), ['mysql', 'sqlite', 'pgsql'], true)) {
             // The electorate must remain blocked even against direct SQL writes.
             try {
                 DB::table('governance_election_voter_registers')->where('id', $register['id'])->update([
@@ -370,21 +370,34 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
                 ]);
             }
 
+            // Pinned source evidence must be immutable on every supported database.
+            try {
+                DB::table('governance_election_voter_registers')->where('id', $register['id'])->update([
+                    'source_digest' => str_repeat('f', 64),
+                ]);
+                self::fail('Direct SQL mutation of the pinned source digest must be rejected.');
+            } catch (QueryException) {
+                self::assertDatabaseHas('governance_election_voter_registers', [
+                    'id' => $register['id'],
+                    'source_digest' => $snapshot['source_digest'],
+                ]);
+            }
+
             // A direct SQL status write must not bypass the append-only transition ledger.
             try {
-            DB::table('governance_election_voter_registers')->where('id', $register['id'])->update([
+                DB::table('governance_election_voter_registers')->where('id', $register['id'])->update([
                 'status' => 'reconciled',
                 'reconciled_by' => $reconciler->id,
                 'reconciled_at_utc' => now('UTC')->format('Y-m-d H:i:s.u'),
                 'reconciled_source_digest' => $snapshot['source_digest'],
             ]);
-            self::fail('A direct lifecycle transition without a matching event must be rejected by the MySQL trigger.');
-        } catch (QueryException) {
-            self::assertDatabaseHas('governance_election_voter_registers', [
-                'id' => $register['id'],
-                'status' => 'prepared',
-                'reconciled_by' => null,
-            ]);
+                self::fail('A direct lifecycle transition without a matching event must be rejected by the database guard.');
+            } catch (QueryException) {
+                self::assertDatabaseHas('governance_election_voter_registers', [
+                    'id' => $register['id'],
+                    'status' => 'prepared',
+                    'reconciled_by' => null,
+                ]);
             }
         }
 
