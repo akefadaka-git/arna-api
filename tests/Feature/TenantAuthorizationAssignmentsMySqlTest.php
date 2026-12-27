@@ -68,7 +68,8 @@ final class TenantAuthorizationAssignmentsMySqlTest extends TestCase
 
         self::assertSame('active', $assignment['status']);
         self::assertSame((int) $actor->id, (int) $assignment['assigned_by']);
-        self::assertFalse($authorization->hasPermission($permission->slug, $member));
+        self::assertSame('Future-dated assignment', $assignment['reason']);
+        self::assertFalse($authorization->hasPermission($permission->slug, $member, (int) $tenant->id));
 
         $management->assignUserRole(
             (int) $member->id,
@@ -81,7 +82,7 @@ final class TenantAuthorizationAssignmentsMySqlTest extends TestCase
             ],
         );
 
-        self::assertTrue($authorization->hasPermission($permission->slug, $member));
+        self::assertTrue($authorization->hasPermission($permission->slug, $member, (int) $tenant->id));
 
         DB::table('tenant_user_role_assignments')
             ->where('tenant_id', $tenant->id)
@@ -95,7 +96,7 @@ final class TenantAuthorizationAssignmentsMySqlTest extends TestCase
             ]);
         $authorization->clearUserCache($member);
 
-        self::assertFalse($authorization->hasPermission($permission->slug, $member));
+        self::assertFalse($authorization->hasPermission($permission->slug, $member, (int) $tenant->id));
         $this->assertDatabaseHas('tenant_user_role_assignments', [
             'tenant_id' => $tenant->id,
             'user_id' => $member->id,
@@ -111,8 +112,11 @@ final class TenantAuthorizationAssignmentsMySqlTest extends TestCase
         $tenantB = Tenant::factory()->create(['is_active' => true]);
         $actor = User::factory()->create(['is_active' => true]);
         $member = User::factory()->create(['is_active' => true]);
-        $this->addMembership($tenantA, $actor);
-        $this->addMembership($tenantA, $member);
+
+        foreach ([$tenantA, $tenantB] as $tenant) {
+            $this->addMembership($tenant, $actor);
+            $this->addMembership($tenant, $member);
+        }
 
         $permission = $this->tenantPermission($tenantA, 'mysql.group.'.bin2hex(random_bytes(4)));
         $role = $this->tenantRole($tenantA, 'mysql-group-'.bin2hex(random_bytes(4)));
@@ -134,10 +138,11 @@ final class TenantAuthorizationAssignmentsMySqlTest extends TestCase
         );
 
         self::assertSame((int) $tenantA->id, (int) $assignment['tenant_id']);
-        self::assertTrue(app(AuthorizationService::class)->hasPermission($permission->slug, $member));
+        $authorization = app(AuthorizationService::class);
+        self::assertTrue($authorization->hasPermission($permission->slug, $member, (int) $tenantA->id));
 
         $context->setTenantById((int) $tenantB->id);
-        self::assertFalse(app(AuthorizationService::class)->hasPermission($permission->slug, $member));
+        self::assertFalse($authorization->hasPermission($permission->slug, $member, (int) $tenantB->id));
     }
 
     private function addMembership(Tenant $tenant, User $user): void
