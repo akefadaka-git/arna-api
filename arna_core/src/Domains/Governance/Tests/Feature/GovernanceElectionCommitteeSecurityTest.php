@@ -254,6 +254,7 @@ final class GovernanceElectionCommitteeSecurityTest extends TestCase
             ]
         );
         $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantScopedPermission($user, $this->tenant, $permission);
     }
 
     private function makeUser(string $email): User
@@ -267,7 +268,7 @@ final class GovernanceElectionCommitteeSecurityTest extends TestCase
             'is_active' => true,
             'default_tenant_id' => $this->tenant->id,
         ]);
-        $user->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $user->tenants()->attach($this->tenant->id, ['status' => 'active', 'joined_at' => now()]);
         return $user;
     }
 

@@ -30,8 +30,9 @@ final class CalendarOrganizationActivityAdapterTest extends TestCase
         );
         $permission = Permission::query()->firstOrCreate(
             ['slug' => 'organization.unit.view'],
-            ['name_en' => 'View Organization Units', 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'category' => 'organization'],
+            ['name_en' => 'View Organization Units', 'scope' => 'tenant', 'tenant_id' => null, 'category' => 'organization'],
         );
+        $this->grantTenantScopedPermission($actor, $tenant, $permission);
         \Illuminate\Support\Facades\DB::table('role_has_permissions')->updateOrInsert([
             'role_id' => $role->id,
             'permission_id' => $permission->id,

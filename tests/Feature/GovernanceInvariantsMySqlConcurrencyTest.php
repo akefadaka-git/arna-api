@@ -170,7 +170,7 @@ final class GovernanceInvariantsMySqlConcurrencyTest extends TestCase
             'is_active' => true,
             'default_tenant_id' => $tenant->id,
         ]);
-        $actor->tenants()->attach($tenant->id, ['joined_at' => now()]);
+        $actor->tenants()->attach($tenant->id, ['status' => 'active', 'joined_at' => now()]);
         $permission = Permission::query()->firstOrCreate(
             ['slug' => 'governance.body.manage'],
             [
@@ -212,6 +212,7 @@ final class GovernanceInvariantsMySqlConcurrencyTest extends TestCase
             $people[] = (int) $person->id;
         }
 
+        app(\MaaleArna\Arna\Core\Tenancy\Services\TenantContextService::class)->setTenantById((int) $tenant->id);
         $seat = app(GovernanceSeatService::class)->createSeat(
             $actor,
             (int) $tenant->id,

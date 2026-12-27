@@ -99,6 +99,8 @@ final class RolePermissionGrants
             'user.profile.view',
         ],
         'shareholder' => [
+            // Personal and explicitly assigned tasks only; no tenant-wide task visibility.
+            'task.view', 'task.create', 'task.update',
             'app.app.access',
             'app.launcher.access',
             'notifications.view',

@@ -153,6 +153,18 @@ final class GovernanceAppointmentTest extends TestCase
         gc_collect_cycles();
 
         $this->user->permissions()->detach();
+        DB::table('scoped_permission_assignments')
+            ->where('tenant_id', $this->tenant->id)
+            ->where('subject_type', 'user')
+            ->where('subject_id', $this->user->id)
+            ->where('permission_id', Permission::query()->where('slug', 'governance.body.view')->value('id'))
+            ->update([
+                'status' => 'revoked',
+                'revoked_at' => now(),
+                'revoked_by' => $this->user->id,
+                'revocation_reason' => 'Negative authorization test revocation',
+                'updated_at' => now(),
+            ]);
 
         $body = $this->createGovernanceBody();
 

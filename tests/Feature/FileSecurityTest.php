@@ -1259,16 +1259,19 @@ final class FileSecurityTest extends TestCase
         $tenantB = Tenant::factory()->create();
         ['user' => $ownerA] = $this->createUserWithPermissions(['file.upload'], $tenantA);
         ['user' => $ownerB] = $this->createUserWithPermissions(['file.upload'], $tenantB);
+        app(TenantContextService::class)->setTenantById((int) $tenantA->id);
         $fileA = $this->fileService->upload(
             uploadedFile: UploadedFile::fake()->create('event-a.pdf', 10, 'application/pdf'),
             tenantId: $tenantA->id,
             user: $ownerA
         );
+        app(TenantContextService::class)->setTenantById((int) $tenantB->id);
         $fileB = $this->fileService->upload(
             uploadedFile: UploadedFile::fake()->create('event-b.pdf', 10, 'application/pdf'),
             tenantId: $tenantB->id,
             user: $ownerB
         );
+        app(TenantContextService::class)->setTenantById((int) $tenantA->id);
         $otherFileA = $this->fileService->upload(
             uploadedFile: UploadedFile::fake()->create('event-a-other.pdf', 10, 'application/pdf'),
             tenantId: $tenantA->id,
