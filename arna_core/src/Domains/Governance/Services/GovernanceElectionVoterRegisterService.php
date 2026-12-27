@@ -198,7 +198,7 @@ final class GovernanceElectionVoterRegisterService
 
     public function assertApprovalBlocked(int $tenantId, int $electionId, int $registerId, User $actor): never
     {
-        $this->authorize($actor, $tenantId, 'governance.election.register.view');
+        $this->authorize($actor, $tenantId, 'governance.election.register.approve');
         $this->register($tenantId, $electionId, $registerId);
         throw new \Symfony\Component\HttpKernel\Exception\ConflictHttpException(
             'Approval and freeze are intentionally unavailable until holder-level eligibility adjudication, authoritative statutory-register evidence, and an approved versioned voting policy are implemented and verified.'
