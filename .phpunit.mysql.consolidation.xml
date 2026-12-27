@@ -40,7 +40,7 @@
         <env name="MAIL_FROM_NAME" value="ARNA Test" force="true"/>
         <env name="BCRYPT_ROUNDS" value="4" force="true"/>
         <env name="SYNTHETIC_VOTING_HTTP_ENABLED" value="true" force="true"/>
-        <env name="LOG_CHANNEL" value="null" force="true"/>
+        <env name="LOG_CHANNEL" value="stderr" force="true"/>
         <env name="PULSE_ENABLED" value="false" force="true"/>
         <env name="TELESCOPE_ENABLED" value="false" force="true"/>
         <env name="ARNA_RUN_MYSQL_CONCURRENCY" value="1" force="true"/>

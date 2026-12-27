@@ -69,7 +69,7 @@ jobs:
       BROADCAST_CONNECTION: log
       MAIL_MAILER: array
       BCRYPT_ROUNDS: "4"
-      LOG_CHANNEL: null
+      LOG_CHANNEL: stderr
       ARNA_RUN_MYSQL_CONCURRENCY: "1"
     services:
       mysql:
