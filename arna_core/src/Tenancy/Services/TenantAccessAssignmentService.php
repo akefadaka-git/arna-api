@@ -104,8 +104,7 @@ final class TenantAccessAssignmentService
 
             $scopeType = match ($role->slug) {
                 'manager', 'department_head' => 'department',
-                'finance_manager', 'cashier', 'cfo' => 'financial_entity',
-                'hr_manager' => 'hr_unit',
+                'cashier', 'cfo' => 'financial_entity',
                 'committee', 'committee_chair' => 'committee',
                 default => $role->scope,
             };

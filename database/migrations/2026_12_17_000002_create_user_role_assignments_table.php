@@ -86,18 +86,17 @@ return new class extends Migration
                 : ($row->tenant_id ?? ($row->default_tenant_id ?? null));
             $applicationId = $row->application_id;
             $scopeType = match ($row->slug) {
-                'platform_admin' => 'application',
+                'platform_admin' => 'platform',
                 'manager', 'department_head' => 'department',
-                'finance_manager', 'cashier', 'cfo' => 'financial_entity',
-                'hr_manager' => 'hr_unit',
+                'cashier', 'cfo' => 'financial_entity',
                 'committee', 'committee_chair' => 'committee',
                 default => in_array($row->scope, ['platform', 'tenant', 'application', 'department', 'governance_body', 'position'], true)
                     ? $row->scope
                     : 'tenant',
             };
             $status = match ($row->slug) {
-                'platform_admin' => $applicationId === null ? 'suspended' : 'active',
-                'manager', 'department_head', 'finance_manager', 'cashier', 'cfo', 'hr_manager', 'committee', 'committee_chair' => 'suspended',
+                'platform_admin' => 'active',
+                'manager', 'department_head', 'cashier', 'cfo', 'committee', 'committee_chair' => 'suspended',
                 default => 'active',
             };
 

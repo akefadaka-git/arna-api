@@ -55,10 +55,13 @@ final class TenantEffectiveAccessResolver
                     ->whereExists(fn ($entity) => $entity->selectRaw('1')->from('legal_entities as le')
                         ->whereColumn('le.id', 'a.financial_entity_id')->whereColumn('le.tenant_id', 'a.tenant_id')->where('le.status', 'active')))
                     ->orWhere(fn ($q) => $q->where('r.slug', 'finance_manager')->where('r.scope', 'application')
-                        ->where('a.scope_type', 'financial_entity')->whereNotNull('a.financial_entity_id')
-                        ->whereColumn('a.application_id', 'r.application_id')
-                        ->whereExists(fn ($entity) => $entity->selectRaw('1')->from('legal_entities as le')
-                            ->whereColumn('le.id', 'a.financial_entity_id')->whereColumn('le.tenant_id', 'a.tenant_id')->where('le.status', 'active')))
+                        ->where('a.scope_type', 'application')->whereColumn('a.application_id', 'r.application_id')
+                        ->whereExists(fn ($app) => $app->selectRaw('1')->from('platform_applications as pa')
+                            ->whereColumn('pa.id', 'r.application_id')->where('pa.slug', 'finance')->where('pa.is_active', true)))
+                    ->orWhere(fn ($q) => $q->where('r.slug', 'hr_manager')->where('r.scope', 'application')
+                        ->where('a.scope_type', 'application')->whereColumn('a.application_id', 'r.application_id')
+                        ->whereExists(fn ($app) => $app->selectRaw('1')->from('platform_applications as pa')
+                            ->whereColumn('pa.id', 'r.application_id')->where('pa.slug', 'hr')->where('pa.is_active', true)))
                     // Department and HR roles remain ineffective until their tenant-owned registries exist.
                     ->orWhere(fn ($q) => $q->whereIn('r.slug', ['committee', 'committee_chair'])
                         ->where('r.scope', 'tenant')->where('a.scope_type', 'committee')->whereNotNull('a.committee_id')->whereNotNull('a.mandate')
@@ -76,10 +79,13 @@ final class TenantEffectiveAccessResolver
                         ->where('r.scope', 'application')->where('a.scope_type', 'application')->whereColumn('a.application_id', 'r.application_id'));
             })
             ->where('r.is_active', true)->whereNull('r.deleted_at')
-            ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'a.id as assignment_id')->get();
+            ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'r.application_id', 'a.id as assignment_id', 'a.scope_type', 'a.scope_id', 'a.financial_entity_id', 'a.department_id', 'a.committee_id', 'a.hr_unit_id')->get();
         foreach ($directRoles as $role) {
             $roles[] = ['id' => (int) $role->id, 'slug' => $role->slug, 'name_am' => $role->name_am,
-                'name_en' => $role->name_en, 'application_id' => $role->application_id, 'source_type' => 'user', 'source_id' => (int) $role->assignment_id];
+                'name_en' => $role->name_en, 'application_id' => $role->application_id, 'scope_type' => $role->scope_type,
+                'scope_id' => $role->scope_id, 'financial_entity_id' => $role->financial_entity_id,
+                'department_id' => $role->department_id, 'committee_id' => $role->committee_id,
+                'hr_unit_id' => $role->hr_unit_id, 'source_type' => 'user', 'source_id' => (int) $role->assignment_id];
         }
 
         $groupRoles = DB::table('tenant_group_memberships as gm')
@@ -97,7 +103,8 @@ final class TenantEffectiveAccessResolver
             ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'r.application_id', 'ga.id as assignment_id', 'g.id as group_id')->get();
         foreach ($groupRoles as $role) {
             $roles[] = ['id' => (int) $role->id, 'slug' => $role->slug, 'name_am' => $role->name_am,
-                'name_en' => $role->name_en, 'application_id' => $role->application_id, 'source_type' => 'group', 'source_id' => (int) $role->assignment_id,
+                'name_en' => $role->name_en, 'application_id' => $role->application_id, 'scope_type' => 'tenant',
+                'scope_id' => (int) $tenant->id, 'source_type' => 'group', 'source_id' => (int) $role->assignment_id,
                 'group_id' => (int) $role->group_id];
         }
 
