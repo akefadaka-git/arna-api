@@ -74,11 +74,11 @@ final class TenantScopedAssignmentAuthorizationTest extends TestCase
         $access = app(TenantAccessManagementService::class);
         $authorization = app(AuthorizationService::class);
 
-        self::assertFalse($authorization->hasPermission($directPermission->slug, $member));
+        self::assertFalse($authorization->hasPermission($directPermission->slug, $member, (int) $tenantA->id));
         $access->assignUserRole((int) $member->id, (int) $directRole->id, (int) $actor->id, [
             'reason' => 'Approved direct tenant role assignment',
         ]);
-        self::assertTrue($authorization->hasPermission($directPermission->slug, $member));
+        self::assertTrue($authorization->hasPermission($directPermission->slug, $member, (int) $tenantA->id));
 
         $group = $access->createGroup([
             'name' => 'Tenant A Group',
@@ -88,11 +88,11 @@ final class TenantScopedAssignmentAuthorizationTest extends TestCase
         $access->assignGroupRole((int) $group->id, (int) $groupRole->id, (int) $actor->id, [
             'reason' => 'Approved tenant group role assignment',
         ]);
-        self::assertTrue($authorization->hasPermission($groupPermission->slug, $member));
+        self::assertTrue($authorization->hasPermission($groupPermission->slug, $member, (int) $tenantA->id));
 
         $context->setTenantById((int) $tenantB->id);
-        self::assertFalse($authorization->hasPermission($directPermission->slug, $member));
-        self::assertFalse($authorization->hasPermission($groupPermission->slug, $member));
+        self::assertFalse($authorization->hasPermission($directPermission->slug, $member, (int) $tenantB->id));
+        self::assertFalse($authorization->hasPermission($groupPermission->slug, $member, (int) $tenantB->id));
         $context->clearTenant();
     }
 }
