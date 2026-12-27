@@ -18,16 +18,12 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('roles', function (Blueprint $table): void {
-            $table->unique(['tenant_id', 'id'], 'roles_tenant_id_id_unique');
-        });
-
-        // Enforce that a direct scope record cannot pair a tenant with another tenant's role.
-        Schema::table('user_role_assignments', function (Blueprint $table): void {
-            $table->foreign(['tenant_id', 'role_id'], 'user_role_assignments_tenant_role_fk')
-                ->references(['tenant_id', 'id'])->on('roles')->restrictOnDelete()->restrictOnUpdate();
-        });
-
+        // user_role_assignments already has a canonical role_id -> roles.id
+        // foreign key. Tenant ownership is validated by TenantAccessAssignmentService
+        // and rechecked by TenantEffectiveAccessResolver. Do not add a composite
+        // (tenant_id, role_id) FK here: roles.tenant_id is nullable for platform
+        // and shared roles, and MariaDB rejects it as a referenced composite key.
+        
         Schema::table('permissions', function (Blueprint $table): void {
             $table->unique(['tenant_id', 'id'], 'permissions_tenant_id_id_unique');
         });
@@ -92,8 +88,11 @@ return new class extends Migration
 
             $table->foreign(['tenant_id', 'group_id'], 'tenant_group_roles_group_fk')
                 ->references(['tenant_id', 'id'])->on('tenant_groups')->restrictOnDelete()->cascadeOnUpdate();
-            $table->foreign(['tenant_id', 'role_id'], 'tenant_group_roles_role_fk')
-                ->references(['tenant_id', 'id'])->on('roles')->restrictOnDelete()->cascadeOnUpdate();
+            // Keep the database FK on the globally unique role primary key.
+            // Tenant ownership and the permitted role scope are enforced by
+            // assignGroupRole() and TenantEffectiveAccessResolver.
+            $table->foreign('role_id', 'tenant_group_roles_role_fk')
+                ->references('id')->on('roles')->restrictOnDelete()->cascadeOnUpdate();
             $table->unique(
                 ['tenant_id', 'group_id', 'role_id', 'active_assignment_key'],
                 'tenant_group_roles_active_unique'
