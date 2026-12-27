@@ -80,13 +80,20 @@ Do not copy either role branch wholesale.
 
 The effective role count is `count(RoleCatalogue::ROWS) === 18`; the role-grant keys must cover the same eighteen slugs. Finance's two roles are included through `FinanceRoleCatalogue::ROWS`, not duplicated in the platform catalogue.
 
-### 2.4 Current candidate evidence and MySQL blocker
+### 2.4 Current candidate evidence and MySQL / authorization blockers
 
-The current RBAC consolidation branch is `consolidation/shareholder-wallet-rbac-dividend-20261227`, head `dde230ffb1110b85fe6b9e5e20e93a7e41b7fb9d`. Its role catalogue and grant map contain eighteen effective roles. The current `RolePermissionGrants.php` blob is `17be36149e4fb30118fb5dd75c7fdfe26e6c11a1`; PR #417's older map is `64d73c7871cb8a467f1b55548250c642a0b12fdb`. The current map adds the three own-record wildcard exclusions and is the preferred donor.
+The current RBAC consolidation branch is `consolidation/shareholder-wallet-rbac-dividend-20261227`, head `c2d5f47b646aa498048dc26b7ed90db9f73d76c7`. Its `RoleCatalogue::ROWS` and `RolePermissionGrants::MAP` contain eighteen effective roles. The current `RolePermissionGrants.php` blob is `17be36149e4fb30118fb5dd75c7fdfe26e6c11a1`; PR #417's older map is `64d73c7871cb8a467f1b55548250c642a0b12fdb`. The current map adds the three own-record wildcard exclusions and remains the preferred grant-map donor.
 
 PR #417 remains the strict account-link donor: controller blob `ef4bf7ee17165d901c33a024a0145d71b5598733`; feature-test blob `7a31b3b42d654a7521a51f0420d47fd327d66701`. The current RBAC consolidation branch does not yet contain those controller/test paths; they must be selectively preserved with the associated Shareholder route/provider and role seeder.
 
-Do not accept the RBAC consolidation branch yet. Exact-SHA MySQL 8.0.32 run #52070326145 failed on `application_id` in `2026_12_17_000002_create_user_role_assignments_table.php:62` because the scope-target CHECK referenced a foreign-key column using `ON DELETE SET NULL`. Commit `dde230ff` changed `tenant_id` and `application_id` to `RESTRICT` and added an application-scope history test. The follow-up exact-SHA run #52070609637 still fails earlier in `2026_12_27_000001_create_tenant_group_and_scoped_access_tables.php:26`: MySQL error 3823 rejects `tenant_id` in a CHECK while that foreign key uses `SET NULL`. The tenant-group migration must receive an equivalent schema-safe treatment and a fresh MySQL 8.0.32 rerun before the branch can be accepted. This is a CI/schema blocker only; no production migration or database operation is authorized in A3 M0.
+Exact-SHA MySQL 8.0.32 evidence for the RBAC consolidation branch:
+
+- Run #52070326145 on `782208c33979261c7b00470a7f7a34bf95f95c47` failed while adding the scope-target CHECK because `application_id` used `ON DELETE SET NULL`. Commit `dde230ffb1110b85fe6b9e5e20e93a7e41b7fb9d` changed `tenant_id` and `application_id` to `RESTRICT` and added an application-scope history test.
+- Run #52070609637 on `dde230ff` then failed in `2026_12_27_000001_create_tenant_group_and_scoped_access_tables.php:26` because MySQL rejected `tenant_id` in a CHECK while the FK used `SET NULL`.
+- The current branch subsequently changed tenant-group scope references to `RESTRICT`. Run #52070855810 on exact SHA `c2d5f47b646aa498048dc26b7ed90db9f73d76c7` completed all fresh MySQL 8.0.32 migrations, but its focused acceptance tests failed: **185 tests, 431 assertions, 45 errors, 69 failures, 1 risky**.
+- The current test blocker is a middleware/service contract mismatch: `TenantMembershipMiddleware.php:212` calls `AuthorizationService::resolveUser()`, but `AuthorizationService` on the same exact branch does not define `resolveUser()`. Organization-domain and executive-overview requests consequently return HTTP 500 instead of their expected 201/403/404 responses.
+
+Therefore the schema-level MySQL CHECK/FK issue is corrected in the current candidate, but the branch is still not accepted. Reconcile the `TenantMembershipMiddleware`/`AuthorizationService` contract, preserve the least-privilege policies, and rerun the focused exact-SHA MySQL/HTTP acceptance before treating the eighteen-role RBAC path as accepted. This is CI/schema evidence only; no production migration or database operation is authorized in A3 M0.
 ## 3. Strict shareholder account-link authorization
 
 Select the stricter PR #417 implementation of (controller blob `ef4bf7ee17165d901c33a024a0145d71b5598733`; test blob `7a31b3b42d654a7521a51f0420d47fd327d66701`):
