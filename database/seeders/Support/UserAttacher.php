@@ -7,6 +7,8 @@ namespace Database\Seeders\Support;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Idempotent pivot helper for tenant membership and role assignment; records joined_at, assigned_at and assigned_by.
