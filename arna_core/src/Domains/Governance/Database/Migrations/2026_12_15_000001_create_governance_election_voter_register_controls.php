@@ -79,6 +79,8 @@ return new class extends Migration
 
     private function installGuards(): void
     {
+        // A3.4 is intentionally limited to prepared/reconciled control records.
+        // Legal voter eligibility, approval and freeze are not established by a source snapshot.
         $driver = DB::getDriverName();
         if (in_array($driver, ['mysql', 'mariadb'], true)) {
             DB::unprepared("CREATE TRIGGER ge_vreg_bi BEFORE INSERT ON governance_election_voter_registers FOR EACH ROW BEGIN

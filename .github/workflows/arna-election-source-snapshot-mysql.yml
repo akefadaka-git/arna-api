@@ -48,7 +48,6 @@ on:
       - "!.github/workflows/arna-d01-login-throttling.yml"
       - "!.github/workflows/arna-d08-task-management.yml"
       - "!.github/workflows/arna-device-session-pin.yml"
-      - "!.github/workflows/arna-election-source-snapshot-mysql.yml"
       - "!.github/workflows/arna-employee-id-login.yml"
       - "!.github/workflows/arna-fin01-canonical-profile-mysql.yml"
       - "!.github/workflows/arna-finance-fin02-mysql.yml"
@@ -90,7 +89,6 @@ on:
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCandidateIntakeTest.php"
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCommitteeSecurityTest.php"
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionLifecycleTest.php"
-      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php"
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingAttendanceTest.php"
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingLifecycleTest.php"
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceMembershipTest.php"
@@ -264,6 +262,14 @@ jobs:
         run: php artisan config:clear
       - name: Verify disposable MySQL connection
         run: mysql -h 127.0.0.1 -P 3306 -uroot -proot arna_snapshot_test -e "SELECT VERSION();"
+      - name: PHP syntax check for voter-register lifecycle
+        run: |
+          php -l arna_core/src/Domains/Governance/Database/Migrations/2026_12_15_000001_create_governance_election_voter_register_controls.php
+          php -l arna_core/src/Domains/Governance/Models/GovernanceElectionVoterRegister.php
+          php -l arna_core/src/Domains/Governance/Models/GovernanceElectionVoterRegisterEvent.php
+          php -l arna_core/src/Domains/Governance/Services/GovernanceElectionVoterRegisterService.php
+          php -l arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionVoterRegisterController.php
+          php -l arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php
       - name: Run every registered migration on an empty MySQL database
         run: php artisan migrate --force -vvv
       - name: Confirm the source snapshot migration was applied
