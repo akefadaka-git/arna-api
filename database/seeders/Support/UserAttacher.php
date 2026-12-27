@@ -101,7 +101,7 @@ final class UserAttacher
 
         $scopeType = match ($role->slug) {
             'super_admin' => 'platform',
-            'platform_admin' => 'application',
+            'platform_admin' => 'platform',
             'manager', 'department_head' => 'department',
             'finance_manager', 'cashier', 'cfo' => 'financial_entity',
             'hr_manager' => 'hr_unit',
