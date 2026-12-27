@@ -93,6 +93,7 @@ return new class extends Migration
             END");
             DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers FOR EACH ROW BEGIN
                 IF OLD.status IN ('frozen', 'superseded')
+                    OR NEW.status NOT IN ('prepared', 'reconciled')
                     OR NOT (NEW.tenant_id <=> OLD.tenant_id)
                     OR NOT (NEW.election_id <=> OLD.election_id)
                     OR NOT (NEW.source_snapshot_id <=> OLD.source_snapshot_id)
@@ -164,21 +165,137 @@ return new class extends Migration
             return;
         }
         if ($driver === 'sqlite') {
-            DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers WHEN OLD.status IN ('frozen', 'superseded') OR (NEW.status = 'frozen' AND (NEW.approved_by IS NULL OR NEW.approved_at_utc IS NULL OR NEW.frozen_by IS NULL OR NEW.frozen_at_utc IS NULL OR NEW.approved_by = NEW.prepared_by OR NEW.approved_by = NEW.reconciled_by OR NEW.frozen_by <> NEW.approved_by)) BEGIN SELECT RAISE(ABORT, 'Voter register freeze requires independent approval and is immutable afterward'); END");
+            DB::unprepared("CREATE TRIGGER ge_vreg_bi BEFORE INSERT ON governance_election_voter_registers
+                WHEN NEW.status <> 'prepared'
+                    OR NEW.electorate_state <> 'blocked_unverified'
+                    OR NEW.reconciled_by IS NOT NULL OR NEW.reconciled_at_utc IS NOT NULL
+                    OR NEW.reconciled_source_digest IS NOT NULL
+                    OR NEW.approved_by IS NOT NULL OR NEW.approved_at_utc IS NOT NULL
+                    OR NEW.frozen_by IS NOT NULL OR NEW.frozen_at_utc IS NOT NULL
+                    OR NEW.supersedes_register_id IS NOT NULL
+                BEGIN SELECT RAISE(ABORT, 'Voter register controls must begin prepared and blocked-unverified'); END");
+            DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers
+                WHEN OLD.status IN ('frozen', 'superseded')
+                    OR NEW.status NOT IN ('prepared', 'reconciled')
+                    OR NEW.tenant_id IS NOT OLD.tenant_id
+                    OR NEW.election_id IS NOT OLD.election_id
+                    OR NEW.source_snapshot_id IS NOT OLD.source_snapshot_id
+                    OR NEW.version IS NOT OLD.version
+                    OR NEW.source_digest IS NOT OLD.source_digest
+                    OR NEW.manifest_digest IS NOT OLD.manifest_digest
+                    OR NEW.prepared_by IS NOT OLD.prepared_by
+                    OR NEW.prepared_at_utc IS NOT OLD.prepared_at_utc
+                    OR NEW.preparation_reason IS NOT OLD.preparation_reason
+                    OR NEW.electorate_state <> 'blocked_unverified'
+                    OR NEW.supersedes_register_id IS NOT OLD.supersedes_register_id
+                    OR NEW.approved_by IS NOT NULL OR NEW.approved_at_utc IS NOT NULL
+                    OR NEW.frozen_by IS NOT NULL OR NEW.frozen_at_utc IS NOT NULL
+                    OR (NEW.status <> OLD.status AND NOT (
+                        OLD.status = 'prepared' AND NEW.status = 'reconciled'
+                        AND NEW.reconciled_by IS NOT NULL
+                        AND NEW.reconciled_at_utc IS NOT NULL
+                        AND NEW.reconciled_by <> OLD.prepared_by
+                        AND NEW.reconciled_source_digest = OLD.source_digest
+                        AND EXISTS (
+                            SELECT 1 FROM governance_election_voter_register_events e
+                            WHERE e.tenant_id = OLD.tenant_id
+                              AND e.voter_register_id = OLD.id
+                              AND e.event_type = 'reconciled'
+                              AND e.from_status = 'prepared'
+                              AND e.to_status = 'reconciled'
+                              AND e.actor_user_id = NEW.reconciled_by
+                              AND e.source_digest = OLD.source_digest
+                        )
+                    ))
+                    OR (NEW.status = OLD.status AND (
+                        NEW.reconciled_by IS NOT OLD.reconciled_by
+                        OR NEW.reconciled_at_utc IS NOT OLD.reconciled_at_utc
+                        OR NEW.reconciled_source_digest IS NOT OLD.reconciled_source_digest
+                        OR NEW.approved_by IS NOT OLD.approved_by
+                        OR NEW.approved_at_utc IS NOT OLD.approved_at_utc
+                        OR NEW.frozen_by IS NOT OLD.frozen_by
+                        OR NEW.frozen_at_utc IS NOT OLD.frozen_at_utc
+                    ))
+                BEGIN SELECT RAISE(ABORT, 'Invalid voter register lifecycle transition or immutable evidence mutation'); END");
             DB::unprepared("CREATE TRIGGER ge_vreg_bd BEFORE DELETE ON governance_election_voter_registers BEGIN SELECT RAISE(ABORT, 'Voter register records are append-only'); END");
             DB::unprepared("CREATE TRIGGER ge_vreg_events_bu BEFORE UPDATE ON governance_election_voter_register_events BEGIN SELECT RAISE(ABORT, 'Voter register events are append-only'); END");
             DB::unprepared("CREATE TRIGGER ge_vreg_events_bd BEFORE DELETE ON governance_election_voter_register_events BEGIN SELECT RAISE(ABORT, 'Voter register events are append-only'); END");
             return;
         }
         if ($driver === 'pgsql') {
-            DB::unprepared("CREATE OR REPLACE FUNCTION ge_reject_voter_register_mutation() RETURNS trigger AS $function$ BEGIN IF TG_TABLE_NAME = 'governance_election_voter_registers' AND TG_OP = 'UPDATE' THEN IF OLD.status IN ('frozen', 'superseded') OR (NEW.status = 'frozen' AND (NEW.approved_by IS NULL OR NEW.approved_at_utc IS NULL OR NEW.frozen_by IS NULL OR NEW.frozen_at_utc IS NULL OR NEW.approved_by = NEW.prepared_by OR NEW.approved_by = NEW.reconciled_by OR NEW.frozen_by <> NEW.approved_by)) THEN RAISE EXCEPTION 'Voter register freeze requires independent approval and is immutable afterward'; END IF; RETURN NEW; END IF; RAISE EXCEPTION 'Voter register evidence is append-only or frozen'; END; $function$ LANGUAGE plpgsql");
-            DB::unprepared("CREATE TRIGGER ge_vreg_guard BEFORE UPDATE OR DELETE ON governance_election_voter_registers FOR EACH ROW EXECUTE FUNCTION ge_reject_voter_register_mutation()");
-            DB::unprepared("CREATE TRIGGER ge_vreg_events_guard BEFORE UPDATE OR DELETE ON governance_election_voter_register_events FOR EACH ROW EXECUTE FUNCTION ge_reject_voter_register_mutation()");
+            DB::unprepared("CREATE OR REPLACE FUNCTION ge_guard_voter_register() RETURNS trigger AS $function$
+                BEGIN
+                    IF TG_OP = 'INSERT' THEN
+                        IF NEW.status <> 'prepared'
+                            OR NEW.electorate_state <> 'blocked_unverified'
+                            OR NEW.reconciled_by IS NOT NULL OR NEW.reconciled_at_utc IS NOT NULL
+                            OR NEW.reconciled_source_digest IS NOT NULL
+                            OR NEW.approved_by IS NOT NULL OR NEW.approved_at_utc IS NOT NULL
+                            OR NEW.frozen_by IS NOT NULL OR NEW.frozen_at_utc IS NOT NULL
+                            OR NEW.supersedes_register_id IS NOT NULL
+                        THEN RAISE EXCEPTION 'Voter register controls must begin prepared and blocked-unverified'; END IF;
+                        RETURN NEW;
+                    ELSIF TG_OP = 'UPDATE' THEN
+                        IF OLD.status IN ('frozen', 'superseded')
+                            OR NEW.status NOT IN ('prepared', 'reconciled')
+                            OR NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+                            OR NEW.election_id IS DISTINCT FROM OLD.election_id
+                            OR NEW.source_snapshot_id IS DISTINCT FROM OLD.source_snapshot_id
+                            OR NEW.version IS DISTINCT FROM OLD.version
+                            OR NEW.source_digest IS DISTINCT FROM OLD.source_digest
+                            OR NEW.manifest_digest IS DISTINCT FROM OLD.manifest_digest
+                            OR NEW.prepared_by IS DISTINCT FROM OLD.prepared_by
+                            OR NEW.prepared_at_utc IS DISTINCT FROM OLD.prepared_at_utc
+                            OR NEW.preparation_reason IS DISTINCT FROM OLD.preparation_reason
+                            OR NEW.electorate_state IS DISTINCT FROM OLD.electorate_state
+                            OR NEW.electorate_state <> 'blocked_unverified'
+                            OR NEW.supersedes_register_id IS DISTINCT FROM OLD.supersedes_register_id
+                            OR NEW.approved_by IS NOT NULL OR NEW.approved_at_utc IS NOT NULL
+                            OR NEW.frozen_by IS NOT NULL OR NEW.frozen_at_utc IS NOT NULL
+                            OR (NEW.status <> OLD.status AND NOT (
+                                OLD.status = 'prepared' AND NEW.status = 'reconciled'
+                                AND NEW.reconciled_by IS NOT NULL
+                                AND NEW.reconciled_at_utc IS NOT NULL
+                                AND NEW.reconciled_by <> OLD.prepared_by
+                                AND NEW.reconciled_source_digest = OLD.source_digest
+                                AND EXISTS (
+                                    SELECT 1 FROM governance_election_voter_register_events e
+                                    WHERE e.tenant_id = OLD.tenant_id
+                                      AND e.voter_register_id = OLD.id
+                                      AND e.event_type = 'reconciled'
+                                      AND e.from_status = 'prepared'
+                                      AND e.to_status = 'reconciled'
+                                      AND e.actor_user_id = NEW.reconciled_by
+                                      AND e.source_digest = OLD.source_digest
+                                )
+                            ))
+                            OR (NEW.status = OLD.status AND (
+                                NEW.reconciled_by IS DISTINCT FROM OLD.reconciled_by
+                                OR NEW.reconciled_at_utc IS DISTINCT FROM OLD.reconciled_at_utc
+                                OR NEW.reconciled_source_digest IS DISTINCT FROM OLD.reconciled_source_digest
+                                OR NEW.approved_by IS DISTINCT FROM OLD.approved_by
+                                OR NEW.approved_at_utc IS DISTINCT FROM OLD.approved_at_utc
+                                OR NEW.frozen_by IS DISTINCT FROM OLD.frozen_by
+                                OR NEW.frozen_at_utc IS DISTINCT FROM OLD.frozen_at_utc
+                            ))
+                        THEN RAISE EXCEPTION 'Invalid voter register lifecycle transition or immutable evidence mutation'; END IF;
+                        RETURN NEW;
+                    END IF;
+                    RAISE EXCEPTION 'Voter register records are append-only';
+                END;
+                $function$ LANGUAGE plpgsql");
+            DB::unprepared("CREATE OR REPLACE FUNCTION ge_reject_voter_register_event_mutation() RETURNS trigger AS $function$
+                BEGIN
+                    RAISE EXCEPTION 'Voter register events are append-only';
+                END;
+                $function$ LANGUAGE plpgsql");
+            DB::unprepared("CREATE TRIGGER ge_vreg_bi BEFORE INSERT ON governance_election_voter_registers FOR EACH ROW EXECUTE FUNCTION ge_guard_voter_register()");
+            DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers FOR EACH ROW EXECUTE FUNCTION ge_guard_voter_register()");
+            DB::unprepared("CREATE TRIGGER ge_vreg_bd BEFORE DELETE ON governance_election_voter_registers FOR EACH ROW EXECUTE FUNCTION ge_guard_voter_register()");
+            DB::unprepared("CREATE TRIGGER ge_vreg_events_bu BEFORE UPDATE ON governance_election_voter_register_events FOR EACH ROW EXECUTE FUNCTION ge_reject_voter_register_event_mutation()");
+            DB::unprepared("CREATE TRIGGER ge_vreg_events_bd BEFORE DELETE ON governance_election_voter_register_events FOR EACH ROW EXECUTE FUNCTION ge_reject_voter_register_event_mutation()");
             return;
         }
-        throw new RuntimeException("Unsupported database driver for voter register integrity guards: {$driver}");
-    }
-
     private function dropGuards(): void
     {
         $driver = DB::getDriverName();
@@ -191,7 +308,15 @@ return new class extends Migration
         if ($driver === 'pgsql') {
             DB::unprepared('DROP TRIGGER IF EXISTS ge_vreg_guard ON governance_election_voter_registers');
             DB::unprepared('DROP TRIGGER IF EXISTS ge_vreg_events_guard ON governance_election_voter_register_events');
+            foreach (['ge_vreg_bi', 'ge_vreg_bu', 'ge_vreg_bd'] as $trigger) {
+                DB::unprepared("DROP TRIGGER IF EXISTS {$trigger} ON governance_election_voter_registers");
+            }
+            foreach (['ge_vreg_events_bu', 'ge_vreg_events_bd'] as $trigger) {
+                DB::unprepared("DROP TRIGGER IF EXISTS {$trigger} ON governance_election_voter_register_events");
+            }
             DB::unprepared('DROP FUNCTION IF EXISTS ge_reject_voter_register_mutation()');
+            DB::unprepared('DROP FUNCTION IF EXISTS ge_guard_voter_register()');
+            DB::unprepared('DROP FUNCTION IF EXISTS ge_reject_voter_register_event_mutation()');
         }
     }
 
