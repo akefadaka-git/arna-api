@@ -37,8 +37,8 @@ return new class extends Migration
             $table->foreignId('reversed_by')->nullable()->constrained('users')->restrictOnDelete();
             $table->dateTime('reversed_at')->nullable();
             $table->string('reversal_reason', 500)->nullable();
-            $table->foreignId('reversal_wallet_entry_id')->nullable()->constrained('wallet_entries')->restrictOnDelete();
-            $table->foreignId('reversal_journal_entry_id')->nullable()->constrained('journal_entries')->restrictOnDelete();
+            $table->foreignId('reversal_wallet_entry_id')->nullable()->constrained('wallet_entries', 'fdws_rev_wallet_entry_fk')->restrictOnDelete();
+            $table->foreignId('reversal_journal_entry_id')->nullable()->constrained('journal_entries', 'fdws_rev_journal_entry_fk')->restrictOnDelete();
             $table->timestamps();
 
             $table->unique(['tenant_id', 'idempotency_key'], 'fdws_idempotency_uq');
