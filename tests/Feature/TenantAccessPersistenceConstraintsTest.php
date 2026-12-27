@@ -14,6 +14,10 @@ use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantAccessAssignmentService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantEffectiveAccessResolver;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -52,7 +56,7 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
             'slug' => 'tenant-a-group', 'is_active' => true,
         ]);
         $this->roleA = $this->makeRole($this->tenantA, 'role-a');
-        $this->roleB = $this->makeRole($this->tenantB, 'role-b');
+        $this->roleB = $this->makeRole($this->tenantB, 'employee');
         $this->permissionB = Permission::query()->create([
             'name_en' => 'Tenant B Permission', 'slug' => 'tenant-b.permission',
             'scope' => 'tenant', 'tenant_id' => $this->tenantB->id, 'is_active' => true,
@@ -137,17 +141,76 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
     }
 
     #[Test]
-    public function role_scope_record_rejects_a_role_owned_by_another_tenant(): void
+    public function assignment_service_rejects_foreign_tenant_roles_for_direct_and_group_grants(): void
     {
-        $this->userB->roles()->attach($this->roleB->id, ['assigned_at' => now()]);
-        $row = $this->roleAssignmentRow($this->tenantA, $this->userB, $this->roleB);
+        app(TenantContextService::class)->setTenantById($this->tenantA->id);
+        $target = User::factory()->create(['is_active' => true]);
+        DB::table('tenant_memberships')->insert([
+            'tenant_id' => $this->tenantA->id, 'user_id' => $target->id, 'status' => 'active',
+            'joined_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $service = app(TenantAccessAssignmentService::class);
 
         try {
-            DB::table('user_role_assignments')->insert($row);
-            self::fail('A tenant cannot scope a role owned by another tenant.');
-        } catch (QueryException) {
-            $this->assertDatabaseCount('user_role_assignments', 0);
+            $service->assignUserRole($this->userA, (int) $target->id, (int) $this->roleB->id,
+                'Reject a foreign tenant role');
+            self::fail('The assignment service must reject a role owned by another tenant.');
+        } catch (HttpException $exception) {
+            self::assertSame(404, $exception->getStatusCode());
         }
+
+        try {
+            $service->assignGroupRole($this->userA, (int) $this->groupA->id, (int) $this->roleB->id,
+                'Reject a foreign group role');
+            self::fail('The group assignment service must reject a role owned by another tenant.');
+        } catch (HttpException $exception) {
+            self::assertSame(404, $exception->getStatusCode());
+        }
+
+        $this->assertDatabaseCount('user_role_assignments', 0);
+        $this->assertDatabaseCount('tenant_group_role_assignments', 0);
+        $this->assertDatabaseMissing('user_has_roles', [
+            'user_id' => $target->id, 'role_id' => $this->roleB->id,
+        ]);
+    }
+
+    #[Test]
+    public function effective_access_resolver_excludes_manually_persisted_foreign_tenant_direct_and_group_roles(): void
+    {
+        DB::table('tenant_memberships')->insert([
+            'tenant_id' => $this->tenantA->id, 'user_id' => $this->userB->id, 'status' => 'active',
+            'joined_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->userB->roles()->attach($this->roleB->id, ['assigned_at' => now()]);
+        DB::table('user_role_assignments')->insert(
+            $this->roleAssignmentRow($this->tenantA, $this->userB, $this->roleB)
+        );
+        DB::table('tenant_group_memberships')->insert([
+            'tenant_id' => $this->tenantA->id, 'group_id' => $this->groupA->id,
+            'user_id' => $this->userB->id, 'status' => 'active', 'assigned_at' => now(),
+            'joined_at' => now(), 'valid_from' => now(), 'reason' => 'Resolver isolation fixture',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('tenant_group_role_assignments')->insert([
+            'tenant_id' => $this->tenantA->id, 'group_id' => $this->groupA->id,
+            'role_id' => $this->roleB->id, 'status' => 'active', 'assigned_at' => now(),
+            'valid_from' => now(), 'reason' => 'Resolver foreign-role isolation fixture',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        app(TenantContextService::class)->setTenantById($this->tenantA->id);
+        $effective = app(TenantEffectiveAccessResolver::class)->resolveForCurrentTenant($this->userB);
+
+        self::assertSame([], $effective['roles'],
+            'The resolver must independently exclude foreign-owned roles from direct and group assignment rows.');
+        $this->assertDatabaseHas('user_role_assignments', [
+            'tenant_id' => $this->tenantA->id, 'user_id' => $this->userB->id,
+            'role_id' => $this->roleB->id, 'status' => 'active',
+        ]);
+        $this->assertDatabaseHas('tenant_group_role_assignments', [
+            'tenant_id' => $this->tenantA->id, 'group_id' => $this->groupA->id,
+            'role_id' => $this->roleB->id, 'status' => 'active',
+        ]);
     }
 
     #[Test]
@@ -190,29 +253,17 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
     }
 
     #[Test]
-    public function group_role_and_tenant_policy_assignments_reject_foreign_tenant_targets(): void
+    public function tenant_policy_assignment_foreign_permission_is_rejected_by_composite_foreign_key(): void
     {
-        try {
-            DB::table('tenant_group_role_assignments')->insert([
-                'tenant_id' => $this->tenantA->id, 'group_id' => $this->groupA->id,
-                'role_id' => $this->roleB->id, 'status' => 'active', 'assigned_at' => now(),
-                'valid_from' => now(), 'reason' => 'Cross-tenant role test',
-                'created_at' => now(), 'updated_at' => now(),
-            ]);
-            self::fail('A tenant group cannot receive another tenant role.');
-        } catch (QueryException) {
-            $this->assertDatabaseCount('tenant_group_role_assignments', 0);
-        }
-
         try {
             DB::table('tenant_policy_assignments')->insert([
                 'tenant_id' => $this->tenantA->id, 'assignment_type' => 'permission',
                 'permission_id' => $this->permissionB->id, 'status' => 'active',
                 'assigned_at' => now(), 'valid_from' => now(),
-                'reason' => 'Cross-tenant tenant-policy permission test',
+                'reason' => 'Cross-tenant tenant-policy permission FK test',
                 'created_at' => now(), 'updated_at' => now(),
             ]);
-            self::fail('A tenant policy cannot target another tenant permission.');
+            self::fail('The tenant-policy composite FK must reject another tenant permission.');
         } catch (QueryException) {
             $this->assertDatabaseCount('tenant_policy_assignments', 0);
         }
