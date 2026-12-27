@@ -18,7 +18,7 @@ return new class extends Migration
         Schema::create('user_role_assignments', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
-            $table->foreignId('role_id')->constrained('roles')->cascadeOnDelete();
+            $table->foreignId('role_id')->constrained('roles')->restrictOnDelete();
             // Scope records extend the canonical user_has_roles pivot; they do not replace it.
             $table->foreign(['user_id', 'role_id'], 'user_role_assignment_canonical_pivot_fk')
                 ->references(['user_id', 'role_id'])->on('user_has_roles')->cascadeOnDelete();
