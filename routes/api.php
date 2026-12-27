@@ -1214,7 +1214,6 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::get('/users/{userId}', [$controller, 'showUser'])->whereNumber('userId')->middleware('auth.permission:platform.access.assignments.read')->name('users.show');
         Route::get('/users/{userId}/assignments', [$controller, 'userAssignments'])->whereNumber('userId')->middleware('auth.permission:platform.access.assignments.read')->name('users.assignments');
 
-        Route::post('/policies/roles', [$controller, 'storePolicyRole'])->middleware('auth.permission:platform.access.assignments.manage')->name('policies.roles.store');
         Route::post('/policies/permissions', [$controller, 'storePolicyPermission'])->middleware('auth.permission:platform.access.overrides.manage')->name('policies.permissions.store');
     });
 

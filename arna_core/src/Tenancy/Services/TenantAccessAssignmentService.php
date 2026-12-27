@@ -45,6 +45,9 @@ final class TenantAccessAssignmentService
     {
         $tenant = $this->tenantForActor($actor);
         $this->assertReasonAndWindow($reason, $validFrom, $validUntil);
+        if ($userId === (int) $actor->id) {
+            throw ValidationException::withMessages(['user_id' => 'Self-enrollment in tenant groups is not permitted.']);
+        }
 
         $record = DB::transaction(function () use ($tenant, $actor, $groupId, $userId, $reason, $validFrom, $validUntil) {
             $group = TenantGroup::query()->where('tenant_id', $tenant->id)->lockForUpdate()->findOrFail($groupId);
@@ -63,30 +66,71 @@ final class TenantAccessAssignmentService
         return $record;
     }
 
-    public function assignUserRole(User $actor, int $userId, int $roleId, string $reason, ?\DateTimeInterface $validFrom = null, ?\DateTimeInterface $validUntil = null): UserRoleAssignment
+    public function assignUserRole(User $actor, int $userId, int $roleId, string $reason, ?\DateTimeInterface $validFrom = null, ?\DateTimeInterface $validUntil = null, array $scope = []): UserRoleAssignment
     {
         $tenant = $this->tenantForActor($actor);
         $this->assertReasonAndWindow($reason, $validFrom, $validUntil);
+        if ($userId === (int) $actor->id) {
+            throw ValidationException::withMessages(['user_id' => 'Direct self-role grants are not permitted.']);
+        }
 
-        $record = DB::transaction(function () use ($tenant, $actor, $userId, $roleId, $reason, $validFrom, $validUntil) {
+        $record = DB::transaction(function () use ($tenant, $actor, $userId, $roleId, $reason, $validFrom, $validUntil, $scope) {
             $this->assertTenantMember($tenant, $userId, true);
             $role = $this->eligibleRole($tenant, $roleId);
 
-            UserRoleAssignment::query()->where('tenant_id', $tenant->id)
+            $priorAssignments = UserRoleAssignment::query()->where('tenant_id', $tenant->id)
                 ->where('user_id', $userId)->where('role_id', $role->id)
-                ->where('status', 'active')->update([
-                    'status' => 'expired', 'expired_at' => now(), 'updated_at' => now(),
-                ]);
+                ->where('status', 'active')->lockForUpdate()->get();
+            foreach ($priorAssignments as $prior) {
+                if ($prior->expires_at === null || $prior->expires_at->gt(now())) {
+                    throw ValidationException::withMessages(['role_id' => 'An effective assignment for this role already exists in the tenant.']);
+                }
+                $prior->forceFill(['status' => 'expired', 'expired_at' => now()])->save();
+            }
 
             DB::table('user_has_roles')->updateOrInsert(
                 ['user_id' => $userId, 'role_id' => $role->id],
                 ['assigned_at' => now(), 'assigned_by' => $actor->id]
             );
 
+            $scopeType = match ($role->slug) {
+                'manager', 'department_head' => 'department',
+                'finance_manager', 'cashier', 'cfo' => 'financial_entity',
+                'hr_manager' => 'hr_unit',
+                'committee', 'committee_chair' => 'committee',
+                default => 'tenant',
+            };
+            $scopeFields = [
+                'department_id' => $scope['department_id'] ?? null,
+                'financial_entity_id' => $scope['financial_entity_id'] ?? null,
+                'hr_unit_id' => $scope['hr_unit_id'] ?? null,
+                'committee_id' => $scope['committee_id'] ?? null,
+                'mandate' => $scope['mandate'] ?? null,
+            ];
+            $requiredField = match ($scopeType) {
+                'department' => 'department_id',
+                'financial_entity' => 'financial_entity_id',
+                'hr_unit' => 'hr_unit_id',
+                'committee' => 'committee_id',
+                default => null,
+            };
+            if ($requiredField !== null && empty($scopeFields[$requiredField])) {
+                throw ValidationException::withMessages([$requiredField => 'This scope is required for the selected role.']);
+            }
+            if ($scopeType === 'committee') {
+                $mandate = $scopeFields['mandate'];
+                if (!is_array($mandate) || empty($mandate['authority']) || empty($mandate['starts_at']) || empty($mandate['ends_at'])
+                    || now()->parse($mandate['starts_at'])->gte(now()->parse($mandate['ends_at']))) {
+                    throw ValidationException::withMessages(['mandate' => 'A valid committee mandate is required.']);
+                }
+            }
+
             return UserRoleAssignment::query()->create([
                 'user_id' => $userId, 'role_id' => $role->id,
-                'tenant_id' => $tenant->id, 'scope_type' => 'tenant',
-                'scope_id' => $tenant->id, 'status' => 'active',
+                'tenant_id' => $tenant->id, 'scope_type' => $scopeType,
+                'scope_id' => $scopeFields[$requiredField] ?? $tenant->id,
+                ...$scopeFields,
+                'status' => 'active',
                 'starts_at' => $validFrom ?? now(), 'expires_at' => $validUntil,
                 'assigned_by' => $actor->id, 'reason' => trim($reason),
             ]);
@@ -104,6 +148,9 @@ final class TenantAccessAssignmentService
         [$record, $userIds] = DB::transaction(function () use ($tenant, $actor, $groupId, $roleId, $reason, $validFrom, $validUntil) {
             $group = TenantGroup::query()->where('tenant_id', $tenant->id)->lockForUpdate()->findOrFail($groupId);
             abort_unless($group->is_active && $group->deleted_at === null, 404);
+            abort_if(TenantGroupMembership::query()->effective()->where('tenant_id', $tenant->id)
+                ->where('group_id', $group->id)->where('user_id', $actor->id)->exists(), 403,
+                'A group member cannot grant roles to a group they belong to.');
             $role = $this->eligibleRole($tenant, $roleId);
             $this->expirePrior(TenantGroupRoleAssignment::query()->where('tenant_id', $tenant->id)
                 ->where('group_id', $group->id)->where('role_id', $role->id));
@@ -163,25 +210,26 @@ final class TenantAccessAssignmentService
     {
         $tenant = $this->tenantForActor($actor);
         $this->assertReasonAndWindow($reason, $validFrom, $validUntil);
-        if (! in_array($assignmentType, [TenantPolicyAssignment::TYPE_ROLE, TenantPolicyAssignment::TYPE_PERMISSION], true)) {
-            throw ValidationException::withMessages(['assignment_type' => 'Only role and permission policies are supported.']);
+        if ($assignmentType !== TenantPolicyAssignment::TYPE_PERMISSION) {
+            throw ValidationException::withMessages(['assignment_type' => 'Tenant-wide role grants are disabled; assign roles directly or through an approved group scope.']);
         }
 
         [$record, $userIds] = DB::transaction(function () use ($tenant, $actor, $assignmentType, $targetId, $reason, $validFrom, $validUntil) {
             $lockedTenant = Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
             abort_unless($lockedTenant->is_active && $lockedTenant->deleted_at === null, 403);
-            $target = $assignmentType === TenantPolicyAssignment::TYPE_ROLE
-                ? $this->eligibleRole($tenant, $targetId)
-                : $this->eligiblePermission($tenant, $targetId);
+            $target = $this->eligiblePermission($tenant, $targetId);
+            if (!preg_match('/(?:^|\\.)(?:view|read|list|access|overview|dashboard)$/', $target->slug)) {
+                throw ValidationException::withMessages(['permission_id' => 'Tenant policies may grant read-only permissions only.']);
+            }
 
             $query = TenantPolicyAssignment::query()->where('tenant_id', $tenant->id)->where('assignment_type', $assignmentType)
-                ->where($assignmentType === TenantPolicyAssignment::TYPE_ROLE ? 'role_id' : 'permission_id', $target->id);
+                ->where('permission_id', $target->id);
             $this->expirePrior($query);
 
             $record = TenantPolicyAssignment::query()->create([
                 'tenant_id' => $tenant->id, 'assignment_type' => $assignmentType,
-                'role_id' => $assignmentType === TenantPolicyAssignment::TYPE_ROLE ? $target->id : null,
-                'permission_id' => $assignmentType === TenantPolicyAssignment::TYPE_PERMISSION ? $target->id : null,
+                'role_id' => null,
+                'permission_id' => $target->id,
                 ...$this->lifecycleValues($actor, $reason, $validFrom, $validUntil),
             ]);
             $userIds = DB::table('tenant_memberships')->where('tenant_id', $tenant->id)

@@ -160,7 +160,7 @@ final class AdminTenantAccessHttpTest extends TestCase
     public function tenant_admin_can_assign_user_roles_and_permissions_and_apply_tenant_policies(): void
     {
         $permission = Permission::query()->create([
-            'name_en'=>'HTTP User Permission','slug'=>'http-user-permission-'.bin2hex(random_bytes(3)),
+            'name_en'=>'HTTP User Permission','slug'=>'http.user.permission.view',
             'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
         ]);
         $role = Role::query()->create([
@@ -184,11 +184,8 @@ final class AdminTenantAccessHttpTest extends TestCase
         ]);
 
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
-            'role_id'=>$role->id,'reason'=>'Apply the approved role as tenant policy',
-        ])->assertCreated();
-        $this->assertDatabaseHas('tenant_policy_assignments', [
-            'tenant_id'=>$this->tenantA->id,'assignment_type'=>'role','role_id'=>$role->id,'status'=>'active',
-        ]);
+            'role_id'=>$role->id,'reason'=>'Tenant-wide role policies must be rejected',
+        ])->assertNotFound();
 
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
             'permission_id'=>$permission->id,'reason'=>'Apply the approved permission as tenant policy',
@@ -622,7 +619,6 @@ final class AdminTenantAccessHttpTest extends TestCase
             ['/api/admin/tenant-access/user-role-assignments/'.$userRole->json('data.id'), 'user_role'],
             ['/api/admin/tenant-access/scoped-permission-assignments/'.$userPermission->json('data.id'), 'scoped_permission'],
             ['/api/admin/tenant-access/scoped-permission-assignments/'.$groupPermission->json('data.id'), 'scoped_permission'],
-            ['/api/admin/tenant-access/tenant-policy-assignments/'.$policyRole->json('data.id'), 'tenant_policy'],
             ['/api/admin/tenant-access/tenant-policy-assignments/'.$policyPermission->json('data.id'), 'tenant_policy'],
         ];
 
@@ -638,7 +634,6 @@ final class AdminTenantAccessHttpTest extends TestCase
             ['user_role_assignments', $userRole->json('data.id')],
             ['scoped_permission_assignments', $userPermission->json('data.id')],
             ['scoped_permission_assignments', $groupPermission->json('data.id')],
-            ['tenant_policy_assignments', $policyRole->json('data.id')],
             ['tenant_policy_assignments', $policyPermission->json('data.id')],
         ] as [$table, $id]) {
             $this->assertDatabaseHas($table, [
@@ -673,13 +668,12 @@ final class AdminTenantAccessHttpTest extends TestCase
             ->getJson('/api/admin/tenant-access/audit-history?status=revoked&per_page=100')
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonCount(7, 'data.data');
+            ->assertJsonCount(6, 'data.data');
 
         $history->assertJsonFragment(['assignment_type' => 'group_membership']);
         $history->assertJsonFragment(['assignment_type' => 'group_role']);
         $history->assertJsonFragment(['assignment_type' => 'user_role']);
         $history->assertJsonFragment(['assignment_type' => 'scoped_permission']);
-        $history->assertJsonFragment(['assignment_type' => 'tenant_policy_role']);
         $history->assertJsonFragment(['assignment_type' => 'tenant_policy_permission']);
         $history->assertJsonMissing(['role_id' => $foreignRole->id]);
         self::assertStringContainsString('private', (string) $history->headers->get('Cache-Control'));

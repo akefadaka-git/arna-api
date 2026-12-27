@@ -43,10 +43,17 @@ final class TenantEffectiveAccessResolver
             })
             ->join('roles as r', 'r.id', '=', 'membership.role_id')
             ->where('membership.user_id', $user->id)->where('a.tenant_id', $tenant->id)
-            ->where('a.scope_type', 'tenant')->where('a.status', 'active')->whereNull('a.revoked_at')
+            ->where('a.status', 'active')->whereNull('a.revoked_at')
             ->where(fn ($q) => $q->whereNull('a.starts_at')->orWhere('a.starts_at', '<=', $now))
             ->where(fn ($q) => $q->whereNull('a.expires_at')->orWhere('a.expires_at', '>', $now))
             ->where('r.scope', 'tenant')->where('r.tenant_id', $tenant->id)
+            ->where(function ($scope): void {
+                $scope->where(fn ($q) => $q->whereIn('r.slug', ['manager', 'department_head'])->where('a.scope_type', 'department')->whereNotNull('a.department_id'))
+                    ->orWhere(fn ($q) => $q->whereIn('r.slug', ['finance_manager', 'cashier', 'cfo'])->where('a.scope_type', 'financial_entity')->whereNotNull('a.financial_entity_id'))
+                    ->orWhere(fn ($q) => $q->where('r.slug', 'hr_manager')->where('a.scope_type', 'hr_unit')->whereNotNull('a.hr_unit_id'))
+                    ->orWhere(fn ($q) => $q->whereIn('r.slug', ['committee', 'committee_chair'])->where('a.scope_type', 'committee')->whereNotNull('a.committee_id')->whereNotNull('a.mandate'))
+                    ->orWhere(fn ($q) => $q->whereNotIn('r.slug', ['manager', 'department_head', 'finance_manager', 'cashier', 'cfo', 'hr_manager', 'committee', 'committee_chair'])->where('a.scope_type', 'tenant'));
+            })
             ->where('r.is_active', true)->whereNull('r.deleted_at')
             ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'a.id as assignment_id')->get();
         foreach ($directRoles as $role) {
@@ -71,17 +78,6 @@ final class TenantEffectiveAccessResolver
             $roles[] = ['id' => (int) $role->id, 'slug' => $role->slug, 'name_am' => $role->name_am,
                 'name_en' => $role->name_en, 'source_type' => 'group', 'source_id' => (int) $role->assignment_id,
                 'group_id' => (int) $role->group_id];
-        }
-
-        $policyRoles = DB::table('tenant_policy_assignments as a')
-            ->join('roles as r', 'r.id', '=', 'a.role_id')
-            ->where('a.tenant_id', $tenant->id)->where('a.assignment_type', 'role')->where('a.status', 'active')
-            ->where('a.valid_from', '<=', $now)->where(fn ($q) => $q->whereNull('a.valid_until')->orWhere('a.valid_until', '>', $now))
-            ->where('r.scope', 'tenant')->where('r.tenant_id', $tenant->id)->where('r.is_active', true)->whereNull('r.deleted_at')
-            ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'a.id as assignment_id')->get();
-        foreach ($policyRoles as $role) {
-            $roles[] = ['id' => (int) $role->id, 'slug' => $role->slug, 'name_am' => $role->name_am,
-                'name_en' => $role->name_en, 'source_type' => 'tenant_policy', 'source_id' => (int) $role->assignment_id];
         }
 
         $permissionGrants = [];
@@ -134,7 +130,9 @@ final class TenantEffectiveAccessResolver
             ->where('p.scope', 'tenant')->where('p.tenant_id', $tenant->id)->where('p.is_active', true)->whereNull('p.deleted_at')
             ->select('p.id', 'p.slug', 'p.name_am', 'p.name_en', 'a.id as assignment_id')->get();
         foreach ($policyPermissions as $permission) {
-            $permissionGrants[] = $this->grant($permission, 'tenant_policy', (int) $permission->assignment_id);
+            if (preg_match('/(?:^|\\.)(?:view|read|list|access|overview|dashboard)$/', $permission->slug)) {
+                $permissionGrants[] = $this->grant($permission, 'tenant_policy', (int) $permission->assignment_id);
+            }
         }
 
         $effective = [];

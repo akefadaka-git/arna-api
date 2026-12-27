@@ -296,14 +296,12 @@ final class TenantAccessController extends Controller
                 ->selectRaw("tenant_id, 'group_role' AS assignment_type, 'group' AS subject_type, group_id AS subject_id, group_id, role_id, NULL AS permission_id, id, status, assigned_at, assigned_by, reason, valid_from, valid_until, revoked_at, revoked_by, revocation_reason, expired_at, created_at, updated_at"))
             ->unionAll(DB::table('scoped_permission_assignments')->where('tenant_id', $tenantId)
                 ->selectRaw("tenant_id, 'scoped_permission' AS assignment_type, subject_type, subject_id, CASE WHEN subject_type = 'group' THEN subject_id ELSE NULL END AS group_id, NULL AS role_id, permission_id, id, status, assigned_at, assigned_by, reason, valid_from, valid_until, revoked_at, revoked_by, revocation_reason, expired_at, created_at, updated_at"))
-            ->unionAll(DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)->where('assignment_type', 'role')
-                ->selectRaw("tenant_id, 'tenant_policy_role' AS assignment_type, 'tenant' AS subject_type, tenant_id AS subject_id, NULL AS group_id, role_id, NULL AS permission_id, id, status, assigned_at, assigned_by, reason, valid_from, valid_until, revoked_at, revoked_by, revocation_reason, expired_at, created_at, updated_at"))
             ->unionAll(DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)->where('assignment_type', 'permission')
                 ->selectRaw("tenant_id, 'tenant_policy_permission' AS assignment_type, 'tenant' AS subject_type, tenant_id AS subject_id, NULL AS group_id, NULL AS role_id, permission_id, id, status, assigned_at, assigned_by, reason, valid_from, valid_until, revoked_at, revoked_by, revocation_reason, expired_at, created_at, updated_at"));
 
         $data = $request->validate([
             'status' => ['sometimes', 'in:active,revoked,expired'],
-            'assignment_type' => ['sometimes', 'in:user_role,group_membership,group_role,scoped_permission,tenant_policy_role,tenant_policy_permission'],
+            'assignment_type' => ['sometimes', 'in:user_role,group_membership,group_role,scoped_permission,tenant_policy_permission'],
             'subject_type' => ['sometimes', 'in:user,group,tenant'],
             'subject_id' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],

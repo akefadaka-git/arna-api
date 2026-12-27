@@ -101,10 +101,10 @@ final class UserRoleAssignment extends Model
         $roleScopeIsValid = match ($role->slug) {
             'super_admin' => $this->scope_type === 'platform',
             'platform_admin' => $this->scope_type === 'application' && $this->application_id !== null,
-            'manager' => $this->scope_type === 'department' && $this->department_id !== null,
-            'finance_manager', 'cashier' => $this->scope_type === 'financial_entity' && $this->financial_entity_id !== null,
+            'manager', 'department_head' => $this->scope_type === 'department' && $this->department_id !== null,
+            'finance_manager', 'cashier', 'cfo' => $this->scope_type === 'financial_entity' && $this->financial_entity_id !== null,
             'hr_manager' => $this->scope_type === 'hr_unit' && $this->hr_unit_id !== null,
-            'committee' => $this->scope_type === 'committee' && $this->committee_id !== null && $this->mandate !== null,
+            'committee', 'committee_chair' => $this->scope_type === 'committee' && $this->committee_id !== null && $this->mandate !== null,
             default => $this->scope_type === $role->scope,
         };
 
