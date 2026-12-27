@@ -53,6 +53,14 @@ return new class extends Migration
             $table->index(['user_id', 'role_id', 'scope_type', 'scope_id'], 'user_role_assignment_scope_lookup');
         });
 
+        if (DB::connection()->getDriverName() === 'mysql') {
+            DB::statement("ALTER TABLE user_role_assignments ADD CONSTRAINT user_role_assignment_status_check CHECK (status IN ('active', 'suspended', 'revoked', 'expired'))");
+            DB::statement("ALTER TABLE user_role_assignments ADD CONSTRAINT user_role_assignment_scope_check CHECK (scope_type IN ('tenant', 'application', 'platform', 'department', 'financial_entity', 'hr_unit', 'committee', 'governance_body', 'position'))");
+            DB::statement("ALTER TABLE user_role_assignments ADD CONSTRAINT user_role_assignment_window_check CHECK (expires_at IS NULL OR starts_at IS NULL OR expires_at > starts_at)");
+            DB::statement("ALTER TABLE user_role_assignments ADD CONSTRAINT user_role_assignment_revocation_check CHECK (status <> 'revoked' OR (revoked_at IS NOT NULL AND revocation_reason IS NOT NULL))");
+            DB::statement("ALTER TABLE user_role_assignments ADD CONSTRAINT user_role_assignment_expiry_check CHECK (status <> 'expired' OR expired_at IS NOT NULL)");
+        }
+
         // Preserve existing canonical user_has_roles assignments as scope records,
         // scope-sensitive roles are suspended until their required assignment
         // dimensions (platform, department, financial entity, HR unit, mandate) exist.
