@@ -371,7 +371,7 @@ final class AuthorizationService
         ?string $applicationSlug = null
     ): bool {
         $user = $this->resolveUser($user);
-        if (!$user) {
+        if (!$user || ! $user->is_active || $user->deleted_at !== null) {
             return false;
         }
 
