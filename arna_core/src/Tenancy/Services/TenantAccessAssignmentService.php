@@ -98,9 +98,10 @@ final class TenantAccessAssignmentService
                 'finance_manager', 'cashier', 'cfo' => 'financial_entity',
                 'hr_manager' => 'hr_unit',
                 'committee', 'committee_chair' => 'committee',
-                default => 'tenant',
+                default => $role->scope,
             };
             $scopeFields = [
+                'application_id' => $role->application_id,
                 'department_id' => $scope['department_id'] ?? null,
                 'financial_entity_id' => $scope['financial_entity_id'] ?? null,
                 'hr_unit_id' => $scope['hr_unit_id'] ?? null,
@@ -125,10 +126,38 @@ final class TenantAccessAssignmentService
                 }
             }
 
+            $scopeTargetExists = match ($scopeType) {
+                'financial_entity' => DB::table('legal_entities')->where('id', $scopeFields['financial_entity_id'])
+                    ->where('tenant_id', $tenant->id)->where('status', 'active')->exists(),
+                'committee' => DB::table('governance_bodies')->where('id', $scopeFields['committee_id'])
+                    ->where('tenant_id', $tenant->id)->where('body_type', 'committee')->where('is_active', true)
+                    ->whereNull('deleted_at')->where(fn ($q) => $q->whereNull('effective_from')->orWhere('effective_from', '<=', now()->toDateString()))
+                    ->where(fn ($q) => $q->whereNull('effective_until')->orWhere('effective_until', '>', now()->toDateString()))->exists(),
+                'department' => Schema::hasTable('departments') && DB::table('departments')
+                    ->where('id', $scopeFields['department_id'])->where('tenant_id', $tenant->id)
+                    ->where('is_active', true)->exists(),
+                'hr_unit' => Schema::hasTable('hr_units') && DB::table('hr_units')
+                    ->where('id', $scopeFields['hr_unit_id'])->where('tenant_id', $tenant->id)
+                    ->where('is_active', true)->exists(),
+                'application' => $role->application_id !== null && DB::table('platform_applications')
+                    ->where('id', $role->application_id)->where('is_active', true)->exists(),
+                default => true,
+            };
+            if (!$scopeTargetExists) {
+                throw ValidationException::withMessages(['scope' => 'The requested scope target is missing, inactive, or not owned by this tenant.']);
+            }
+
             return UserRoleAssignment::query()->create([
                 'user_id' => $userId, 'role_id' => $role->id,
                 'tenant_id' => $tenant->id, 'scope_type' => $scopeType,
-                'scope_id' => $scopeFields[$requiredField] ?? $tenant->id,
+                'scope_id' => match ($scopeType) {
+                    'department' => $scopeFields['department_id'],
+                    'financial_entity' => $scopeFields['financial_entity_id'],
+                    'hr_unit' => $scopeFields['hr_unit_id'],
+                    'committee' => $scopeFields['committee_id'],
+                    'application' => $role->application_id,
+                    default => $tenant->id,
+                },
                 ...$scopeFields,
                 'status' => 'active',
                 'starts_at' => $validFrom ?? now(), 'expires_at' => $validUntil,
@@ -152,7 +181,7 @@ final class TenantAccessAssignmentService
                 ->where('group_id', $group->id)->where('user_id', $actor->id)->exists(), 403,
                 'A group member cannot grant roles to a group they belong to.');
             $role = $this->eligibleRole($tenant, $roleId);
-            if (in_array($role->slug, ['manager', 'department_head', 'finance_manager', 'cashier', 'cfo', 'hr_manager', 'committee', 'committee_chair'], true)) {
+            if ($role->scope !== 'tenant' || in_array($role->slug, ['manager', 'department_head', 'finance_manager', 'cashier', 'cfo', 'hr_manager', 'committee', 'committee_chair'], true)) {
                 throw ValidationException::withMessages(['role_id' => 'Department, financial, HR and committee leadership roles require an individually scoped assignment.']);
             }
             $this->expirePrior(TenantGroupRoleAssignment::query()->where('tenant_id', $tenant->id)
@@ -331,16 +360,27 @@ final class TenantAccessAssignmentService
     private function eligibleRole(Tenant $tenant, int $roleId): Role
     {
         $role = Role::query()->whereKey($roleId)->where('tenant_id', $tenant->id)
-            ->where('scope', 'tenant')->where('is_active', true)->whereNull('deleted_at')->first();
+            ->whereIn('scope', ['tenant', 'application'])->where('is_active', true)->whereNull('deleted_at')->first();
         abort_if($role === null, 404, 'An active tenant-scoped role owned by this tenant is required.');
 
         $invalidPermission = DB::table('role_has_permissions as rp')
             ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
             ->where('rp.role_id', $role->id)
-            ->where(function ($query) use ($tenant): void {
+            ->where(function ($query) use ($tenant, $role): void {
                 $query->where('p.is_active', false)->orWhereNotNull('p.deleted_at')
-                    ->orWhere('p.scope', '<>', 'tenant')
-                    ->orWhere(fn ($permission) => $permission->whereNotNull('p.tenant_id')->where('p.tenant_id', '<>', $tenant->id));
+                    ->orWhere(function ($scope) use ($role): void {
+                        if ($role->scope === 'application') {
+                            $scope->where('p.scope', '<>', 'tenant')
+                                ->where(function ($wrongApplication) use ($role): void {
+                                    $wrongApplication->where('p.scope', '<>', 'application')
+                                        ->orWhere('p.application_id', '<>', $role->application_id);
+                                });
+                        } else {
+                            $scope->where('p.scope', '<>', 'tenant');
+                        }
+                    })
+                    ->orWhere(fn ($permission) => $permission->where('p.scope', 'tenant')
+                        ->whereNotNull('p.tenant_id')->where('p.tenant_id', '<>', $tenant->id));
             })->exists();
         if ($invalidPermission) {
             throw ValidationException::withMessages(['role_id' => 'The role contains a permission that is inactive or outside this tenant.']);

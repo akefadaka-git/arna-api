@@ -171,7 +171,7 @@ final class AuthorizationService
         $tenantId      = $tenantId ?? arna_tenant_id();
         $applicationId = $applicationSlug
             ? $this->resolveApplicationId($applicationSlug)
-            : null;
+            : Permission::query()->where('slug', $permissionSlug)->value('application_id');
 
         // Build the fully-qualified cache key for this specific check.
         // Every dimension of the check appears in the key, so different
@@ -203,7 +203,20 @@ final class AuthorizationService
             // Tenant-scoped role grants must come from the tenant assignment
             // ledger, never from the legacy/global user_has_roles pivot.
             // Legacy direct pivots are considered only for non-tenant scopes; tenant-scoped grants must be ledger-backed.
-            $isTenantScopedPermission = Permission::query()
+            $hasTenantBoundRoleGrant = $tenantId !== null && Role::query()
+                ->where('tenant_id', $tenantId)->whereIn('scope', ['tenant', 'application'])
+                ->where('is_active', true)->whereNull('deleted_at')
+                ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId): void {
+                    $query->where('slug', $permissionSlug)->where('is_active', true)->whereNull('deleted_at')
+                        ->where(function ($scope) use ($tenantId): void {
+                            $scope->where(fn ($q) => $q->where('scope', 'tenant')
+                                ->where(fn ($tenant) => $tenant->whereNull('tenant_id')->orWhere('tenant_id', $tenantId)))
+                                ->orWhere(fn ($q) => $q->where('scope', 'application')
+                                    ->whereColumn('permissions.application_id', 'roles.application_id'));
+                        });
+                })->exists();
+
+            $isTenantScopedPermission = $hasTenantBoundRoleGrant || Permission::query()
                 ->where('slug', $permissionSlug)
                 ->where('scope', 'tenant')
                 ->where('is_active', true)
@@ -273,15 +286,13 @@ final class AuthorizationService
             // shared catalogue form (tenant_id NULL), never tenant-owned rows.
             $roles = $user->roles()->where('is_active', true);
             if ($isTenantScopedPermission) {
-                $roles->where(function ($scope) use ($tenantId, $isTenantSpecificPermission): void {
-                    $scope->where(function ($application) use ($tenantId): void {
-                        $application->where('scope', 'application')->where('tenant_id', $tenantId);
-                    });
-
+                // Tenant-bound roles, including application-scoped roles,
+                // are excluded here and resolved only by the assignment ledger.
+                $roles->where(function ($scope) use ($isTenantSpecificPermission): void {
                     if (! $isTenantSpecificPermission) {
-                        $scope->orWhere(function ($platform): void {
-                            $platform->whereIn('scope', ['platform', 'global'])->whereNull('tenant_id');
-                        });
+                        $scope->whereIn('scope', ['platform', 'global'])->whereNull('tenant_id');
+                    } else {
+                        $scope->whereRaw('1 = 0');
                     }
                 });
             } else {
@@ -380,8 +391,10 @@ final class AuthorizationService
             : null;
 
         $tenantRoleExists = $tenantId !== null && Role::query()
-            ->where('slug', $roleSlug)->where('scope', 'tenant')->where('tenant_id', $tenantId)
-            ->where('is_active', true)->whereNull('deleted_at')->exists();
+            ->where('slug', $roleSlug)->whereIn('scope', ['tenant', 'application'])->where('tenant_id', $tenantId)
+            ->where('is_active', true)->whereNull('deleted_at')
+            ->when($applicationId !== null, fn ($query) => $query->where('application_id', $applicationId))
+            ->exists();
 
         if ($tenantRoleExists) {
             $tenantContext = app(TenantContextService::class);

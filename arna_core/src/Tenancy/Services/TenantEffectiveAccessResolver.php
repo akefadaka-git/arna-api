@@ -46,23 +46,40 @@ final class TenantEffectiveAccessResolver
             ->where('a.status', 'active')->whereNull('a.revoked_at')
             ->where(fn ($q) => $q->whereNull('a.starts_at')->orWhere('a.starts_at', '<=', $now))
             ->where(fn ($q) => $q->whereNull('a.expires_at')->orWhere('a.expires_at', '>', $now))
-            ->where('r.scope', 'tenant')->where('r.tenant_id', $tenant->id)
-            ->where(function ($scope): void {
-                $scope->where(fn ($q) => $q->whereIn('r.slug', ['manager', 'department_head'])->where('a.scope_type', 'department')->whereNotNull('a.department_id'))
-                    ->orWhere(fn ($q) => $q->whereIn('r.slug', ['finance_manager', 'cashier', 'cfo'])->where('a.scope_type', 'financial_entity')->whereNotNull('a.financial_entity_id'))
-                    ->orWhere(fn ($q) => $q->where('r.slug', 'hr_manager')->where('a.scope_type', 'hr_unit')->whereNotNull('a.hr_unit_id'))
+            ->whereIn('r.scope', ['tenant', 'application'])->where('r.tenant_id', $tenant->id)
+            ->where(function ($scope) use ($now, $tenant): void {
+                // CFO, cashier and finance-manager grants are restricted to an active legal entity in this tenant.
+                $scope->where(fn ($q) => $q->whereIn('r.slug', ['cashier', 'cfo'])
+                    ->where('r.scope', 'tenant')->where('a.scope_type', 'financial_entity')
+                    ->whereNotNull('a.financial_entity_id')
+                    ->whereExists(fn ($entity) => $entity->selectRaw('1')->from('legal_entities as le')
+                        ->whereColumn('le.id', 'a.financial_entity_id')->whereColumn('le.tenant_id', 'a.tenant_id')->where('le.status', 'active')))
+                    ->orWhere(fn ($q) => $q->where('r.slug', 'finance_manager')->where('r.scope', 'application')
+                        ->where('a.scope_type', 'financial_entity')->whereNotNull('a.financial_entity_id')
+                        ->whereColumn('a.application_id', 'r.application_id')
+                        ->whereExists(fn ($entity) => $entity->selectRaw('1')->from('legal_entities as le')
+                            ->whereColumn('le.id', 'a.financial_entity_id')->whereColumn('le.tenant_id', 'a.tenant_id')->where('le.status', 'active')))
+                    // Department and HR roles remain ineffective until their tenant-owned registries exist.
                     ->orWhere(fn ($q) => $q->whereIn('r.slug', ['committee', 'committee_chair'])
-                        ->where('a.scope_type', 'committee')->whereNotNull('a.committee_id')->whereNotNull('a.mandate')
+                        ->where('r.scope', 'tenant')->where('a.scope_type', 'committee')->whereNotNull('a.committee_id')->whereNotNull('a.mandate')
                         ->whereNotNull('a.mandate->authority')->where('a.mandate->authority', '!=', '')
                         ->whereNotNull('a.mandate->starts_at')->where('a.mandate->starts_at', '<=', $now->toIso8601String())
-                        ->whereNotNull('a.mandate->ends_at')->where('a.mandate->ends_at', '>', $now->toIso8601String()))
-                    ->orWhere(fn ($q) => $q->whereNotIn('r.slug', ['manager', 'department_head', 'finance_manager', 'cashier', 'cfo', 'hr_manager', 'committee', 'committee_chair'])->where('a.scope_type', 'tenant'));
+                        ->whereNotNull('a.mandate->ends_at')->where('a.mandate->ends_at', '>', $now->toIso8601String())
+                        ->whereExists(fn ($body) => $body->selectRaw('1')->from('governance_bodies as gb')
+                            ->whereColumn('gb.id', 'a.committee_id')->whereColumn('gb.tenant_id', 'a.tenant_id')
+                            ->where('gb.body_type', 'committee')->where('gb.is_active', true)->whereNull('gb.deleted_at')
+                            ->where(fn ($dates) => $dates->whereNull('gb.effective_from')->orWhere('gb.effective_from', '<=', now()->toDateString()))
+                            ->where(fn ($dates) => $dates->whereNull('gb.effective_until')->orWhere('gb.effective_until', '>', now()->toDateString()))))
+                    ->orWhere(fn ($q) => $q->whereNotIn('r.slug', ['manager', 'department_head', 'finance_manager', 'cashier', 'cfo', 'hr_manager', 'committee', 'committee_chair'])
+                        ->where('r.scope', 'tenant')->where('a.scope_type', 'tenant'))
+                    ->orWhere(fn ($q) => $q->whereNotIn('r.slug', ['manager', 'department_head', 'finance_manager', 'cashier', 'cfo', 'hr_manager', 'committee', 'committee_chair'])
+                        ->where('r.scope', 'application')->where('a.scope_type', 'application')->whereColumn('a.application_id', 'r.application_id'));
             })
             ->where('r.is_active', true)->whereNull('r.deleted_at')
             ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'a.id as assignment_id')->get();
         foreach ($directRoles as $role) {
             $roles[] = ['id' => (int) $role->id, 'slug' => $role->slug, 'name_am' => $role->name_am,
-                'name_en' => $role->name_en, 'source_type' => 'user', 'source_id' => (int) $role->assignment_id];
+                'name_en' => $role->name_en, 'application_id' => $role->application_id, 'source_type' => 'user', 'source_id' => (int) $role->assignment_id];
         }
 
         $groupRoles = DB::table('tenant_group_memberships as gm')
@@ -80,7 +97,7 @@ final class TenantEffectiveAccessResolver
             ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'ga.id as assignment_id', 'g.id as group_id')->get();
         foreach ($groupRoles as $role) {
             $roles[] = ['id' => (int) $role->id, 'slug' => $role->slug, 'name_am' => $role->name_am,
-                'name_en' => $role->name_en, 'source_type' => 'group', 'source_id' => (int) $role->assignment_id,
+                'name_en' => $role->name_en, 'application_id' => $role->application_id, 'source_type' => 'group', 'source_id' => (int) $role->assignment_id,
                 'group_id' => (int) $role->group_id];
         }
 
@@ -88,8 +105,13 @@ final class TenantEffectiveAccessResolver
         foreach ($roles as $role) {
             $rolePermissions = DB::table('role_has_permissions as rp')
                 ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
-                ->where('rp.role_id', $role['id'])->where('p.scope', 'tenant')
-                ->where(fn ($q) => $q->where('p.tenant_id', $tenant->id)->orWhereNull('p.tenant_id'))
+                ->where('rp.role_id', $role['id'])
+                ->where(function ($scope) use ($tenant, $role): void {
+                    $scope->where(fn ($q) => $q->where('p.scope', 'tenant')->where(fn ($tenantScope) => $tenantScope->where('p.tenant_id', $tenant->id)->orWhereNull('p.tenant_id')));
+                    if (!empty($role['application_id'])) {
+                        $scope->orWhere(fn ($q) => $q->where('p.scope', 'application')->where('p.application_id', $role['application_id']));
+                    }
+                })
                 ->where('p.is_active', true)->whereNull('p.deleted_at')
                 ->select('p.id', 'p.slug', 'p.name_am', 'p.name_en')->get();
             foreach ($rolePermissions as $permission) {
