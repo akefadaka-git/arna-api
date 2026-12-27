@@ -176,9 +176,7 @@ jobs:
         run: php artisan route:list --path=dividend-wallet-settlements --except-vendor
 
       - name: Run historical, Wallet, dividend payment and reinvestment regressions
-        run: |
-          set -euo pipefail
-          php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountSchemaTest.php arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendPaymentServiceTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendReinvestmentJournalTest.php
+        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountSchemaTest.php arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendPaymentServiceTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendReinvestmentJournalTest.php arna_core/src/Domains/Finance/Tests/Feature/GovernancePenaltySettlementAccountingTest.php
 
       - name: Run dividend cancellation, posting and MySQL lock-order regressions
         run: php artisan test --compact tests/Feature/DividendLifecycleMySqlRegressionTest.php
