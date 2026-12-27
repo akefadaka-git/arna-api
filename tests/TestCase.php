@@ -90,6 +90,19 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
+     * Create authoritative ledger grants for a set of tenant-scoped permission IDs.
+     *
+     * @param array<int>|int $permissionIds
+     */
+    protected function grantTenantScopedPermissions(User $user, Tenant $tenant, array|int $permissionIds, string $reason = 'Test fixture: explicit tenant permission grant'): void
+    {
+        $ids = array_values(array_unique(array_map('intval', is_array($permissionIds) ? $permissionIds : [$permissionIds])));
+        foreach (Permission::query()->whereIn('id', $ids)->where('scope', 'tenant')->get() as $permission) {
+            $this->grantTenantScopedPermission($user, $tenant, $permission, $reason);
+        }
+    }
+
+    /**
      * Create a tenant-scoped permission grant in the authoritative lifecycle
      * ledger for tests. Legacy user_has_permissions rows may be retained by a
      * test for relation/presentation assertions, but they are not authority
