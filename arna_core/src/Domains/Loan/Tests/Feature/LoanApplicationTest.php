@@ -942,6 +942,7 @@ final class LoanApplicationTest extends TestCase
         ]);
 
         $this->admin->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantScopedPermission($this->admin, $this->tenant, $permission);
 
         return $permission;
     }
