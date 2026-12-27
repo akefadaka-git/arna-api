@@ -1091,6 +1091,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             ],
         );
         $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantScopedPermission($user, $this->tenant, $permission);
     }
     public function test_form02_records_not_accepted_receipt_only_after_committee_action_and_exposes_nominator_identity(): void
     {
