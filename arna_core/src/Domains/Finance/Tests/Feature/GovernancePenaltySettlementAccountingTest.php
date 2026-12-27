@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Tenancy\Models\ScopedPermissionAssignment;
 use MaaleArna\Arna\Core\Domains\Finance\Enums\JournalSourceType;
 use MaaleArna\Arna\Core\Domains\Finance\Models\AccountingPeriod;
 use MaaleArna\Arna\Core\Domains\Finance\Models\GovernanceSettlementAccountMapping;
@@ -71,9 +73,23 @@ final class GovernancePenaltySettlementAccountingTest extends TestCase
             'description_am'=>'Finance report view','description_en'=>'Finance report view','category'=>'finance',
             'scope'=>'tenant','tenant_id'=>null,'application_id'=>null,'is_active'=>true,'is_system'=>true,
         ]);
-        $maker->tenants()->attach($tenant->id,['joined_at'=>now()]);
-        $maker->permissions()->attach($reportPermission->id);
-        $maker->load('permissions');
+        DB::table('tenant_memberships')->insertOrIgnore([
+            'tenant_id'=>$tenant->id,'user_id'=>$maker->id,'status'=>'active',
+            'joined_at'=>now(),'created_at'=>now(),'updated_at'=>now(),
+        ]);
+        ScopedPermissionAssignment::query()->create([
+            'tenant_id'=>$tenant->id,
+            'subject_type'=>ScopedPermissionAssignment::SUBJECT_USER,
+            'subject_id'=>$maker->id,
+            'permission_id'=>$reportPermission->id,
+            'scope_type'=>ScopedPermissionAssignment::SCOPE_TENANT,
+            'status'=>ScopedPermissionAssignment::STATUS_ACTIVE,
+            'assigned_at'=>now(),
+            'assigned_by'=>$checker->id,
+            'reason'=>'Grant finance reconciliation report read access for this test.',
+            'valid_from'=>now(),
+        ]);
+        app(AuthorizationService::class)->clearUserCache($maker);
         $this->app->instance('tenant',$tenant);
         $this->app->instance('arna.tenant',$tenant);
         $this->app->instance('current_tenant',$tenant);
