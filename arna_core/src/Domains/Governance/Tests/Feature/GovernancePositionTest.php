@@ -326,6 +326,8 @@ final class GovernancePositionTest extends TestCase
             $viewPermission->id,
             $managePermission->id,
         ]);
+        $this->grantTenantScopedPermission($this->admin, $this->tenantA, $viewPermission);
+        $this->grantTenantScopedPermission($this->admin, $this->tenantA, $managePermission);
         $this->admin->load('permissions');
 
         // ---------------------------------------------------------------------
