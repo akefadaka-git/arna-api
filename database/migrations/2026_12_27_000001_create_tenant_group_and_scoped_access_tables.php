@@ -195,14 +195,8 @@ return new class extends Migration
         Schema::dropIfExists('tenant_group_memberships');
         Schema::dropIfExists('tenant_groups');
 
-        Schema::table('user_role_assignments', function (Blueprint $table): void {
-            $table->dropForeign('user_role_assignments_tenant_role_fk');
-        });
         Schema::table('permissions', function (Blueprint $table): void {
             $table->dropUnique('permissions_tenant_id_id_unique');
-        });
-        Schema::table('roles', function (Blueprint $table): void {
-            $table->dropUnique('roles_tenant_id_id_unique');
         });
     }
 };
