@@ -82,13 +82,56 @@ final class UserAttacher
         /*
          * Existence check. Same rationale as the tenant attach.
          */
-        if ($user->roles()->where('role_id', $role->id)->exists()) {
+        if (!$user->roles()->where('role_id', $role->id)->exists()) {
+            $user->roles()->attach($role->id, [
+                'assigned_at' => now(),
+                'assigned_by' => $assignedBy?->id,
+            ]);
+        }
+
+        // New role grants must always receive their scope/effectivity record.
+        // Existing history (including revocation) is never silently reactivated.
+        if (!Schema::hasTable('user_role_assignments')
+            || DB::table('user_role_assignments')->where('user_id', $user->id)
+                ->where('role_id', $role->id)->exists()) {
             return;
         }
 
-        $user->roles()->attach($role->id, [
-            'assigned_at' => now(),
+        $scopeType = match ($role->slug) {
+            'super_admin' => 'platform',
+            'platform_admin' => 'application',
+            'manager', 'department_head' => 'department',
+            'finance_manager', 'cashier', 'cfo' => 'financial_entity',
+            'hr_manager' => 'hr_unit',
+            'committee', 'committee_chair' => 'committee',
+            default => $role->scope,
+        };
+        $tenantId = in_array($role->slug, ['super_admin', 'platform_admin'], true)
+            ? null
+            : ($role->tenant_id ?? $user->default_tenant_id);
+        $scopeId = match ($scopeType) {
+            'platform' => null,
+            'application' => $role->application_id,
+            'tenant' => $tenantId,
+            default => null,
+        };
+        $needsDimension = in_array($scopeType, ['department', 'financial_entity', 'hr_unit', 'committee'], true);
+        $status = ($needsDimension || ($scopeType === 'application' && $role->application_id === null)
+            || ($scopeType === 'tenant' && $tenantId === null)) ? 'suspended' : 'active';
+
+        DB::table('user_role_assignments')->insert([
+            'user_id' => $user->id,
+            'role_id' => $role->id,
+            'tenant_id' => $tenantId,
+            'application_id' => $role->application_id,
+            'scope_type' => $scopeType,
+            'scope_id' => $scopeId,
+            'status' => $status,
+            'starts_at' => now(),
             'assigned_by' => $assignedBy?->id,
+            'reason' => 'Seeder role membership scope record; privileged dimensions require explicit approval.',
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
     }
 }
