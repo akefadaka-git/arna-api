@@ -11,6 +11,7 @@ use Database\Seeders\Data\RolePermissionGrants;
 use Database\Seeders\Support\UserAttacher;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
@@ -39,7 +40,10 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
 
     private function activateContext(Tenant $tenant, User $user): void
     {
-        $user->tenants()->syncWithoutDetaching([$tenant->id]);
+        DB::table('tenant_memberships')->updateOrInsert(
+            ['tenant_id' => $tenant->id, 'user_id' => $user->id],
+            ['status' => 'active', 'joined_at' => now(), 'created_at' => now(), 'updated_at' => now()]
+        );
         app(TenantContextService::class)->setTenantById((int) $tenant->id);
     }
 
