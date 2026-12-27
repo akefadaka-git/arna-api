@@ -11,6 +11,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
@@ -64,6 +67,46 @@ final class UserAttacherScopeRecordTest extends TestCase
             'user_id' => $user->id, 'role_id' => $role->id, 'status' => 'revoked',
         ]);
         $this->assertDatabaseCount('user_role_assignments', 1);
+    }
+
+    #[Test]
+    public function approved_tenant_roles_keep_tenant_scope_and_manager_permissions_resolve(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => true]);
+        $user = User::factory()->create(['is_active' => true]);
+        $user->tenants()->attach($tenant->id, ['status' => 'active']);
+
+        $manager = Role::query()->create([
+            'name_en' => 'Manager', 'slug' => 'manager',
+            'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => true,
+        ]);
+        $cashier = Role::query()->create([
+            'name_en' => 'Cashier', 'slug' => 'cashier',
+            'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => true,
+        ]);
+        $committee = Role::query()->create([
+            'name_en' => 'Committee', 'slug' => 'committee',
+            'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => true,
+        ]);
+        $permission = Permission::query()->create([
+            'name_en' => 'Create Task', 'slug' => 'task.create', 'category' => 'tasks',
+            'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => true, 'is_system' => false,
+        ]);
+        $manager->permissions()->attach($permission->id);
+        $attacher = new UserAttacher();
+        foreach ([$manager, $cashier, $committee] as $role) {
+            $attacher->attachRole($user, $role, null);
+            $this->assertDatabaseHas('user_role_assignments', [
+                'user_id' => $user->id, 'role_id' => $role->id, 'tenant_id' => $tenant->id,
+                'scope_type' => 'tenant', 'scope_id' => $tenant->id, 'status' => 'active',
+            ]);
+        }
+
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
+        $authorization = app(AuthorizationService::class);
+        $authorization->clearUserCache($user);
+        $this->assertTrue($authorization->hasRole('manager', $user, $tenant->id));
+        $this->assertTrue($authorization->hasPermission('task.create', $user, $tenant->id));
     }
 
     #[Test]

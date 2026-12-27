@@ -103,9 +103,9 @@ final class TenantAccessAssignmentService
             }
 
             $scopeType = match ($role->slug) {
-                'manager', 'department_head' => 'department',
-                'cashier', 'cfo' => 'financial_entity',
-                'committee', 'committee_chair' => 'committee',
+                'department_head' => 'department',
+                'cfo' => 'financial_entity',
+                'committee_chair' => 'committee',
                 default => $role->scope,
             };
             $scopeFields = [
@@ -141,9 +141,9 @@ final class TenantAccessAssignmentService
                     ->where('tenant_id', $tenant->id)->where('body_type', 'committee')->where('is_active', true)
                     ->whereNull('deleted_at')->where(fn ($q) => $q->whereNull('effective_from')->orWhere('effective_from', '<=', now()->toDateString()))
                     ->where(fn ($q) => $q->whereNull('effective_until')->orWhere('effective_until', '>', now()->toDateString()))->exists(),
-                'department' => Schema::hasTable('departments') && DB::table('departments')
+                'department' => Schema::hasTable('organization_units') && DB::table('organization_units')
                     ->where('id', $scopeFields['department_id'])->where('tenant_id', $tenant->id)
-                    ->where('is_active', true)->exists(),
+                    ->where('unit_type', 'department')->where('status', 'active')->whereNull('deleted_at')->exists(),
                 'hr_unit' => Schema::hasTable('hr_units') && DB::table('hr_units')
                     ->where('id', $scopeFields['hr_unit_id'])->where('tenant_id', $tenant->id)
                     ->where('is_active', true)->exists(),

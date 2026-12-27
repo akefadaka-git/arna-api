@@ -912,6 +912,25 @@ final class AdminTenantAccessHttpTest extends TestCase
         $this->assertDatabaseMissing('user_role_assignments', [
             'tenant_id' => $this->tenantA->id, 'user_id' => $this->member->id, 'role_id' => $role->id,
         ]);
+
+        $departmentId = DB::table('organization_units')->insertGetId([
+            'tenant_id' => $this->tenantA->id, 'parent_id' => null,
+            'code' => 'AUTH-DEPT-'.bin2hex(random_bytes(3)), 'unit_type' => 'department',
+            'name_en' => 'Authorization Department', 'status' => 'active',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $assigned = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Assign department head to registered department',
+            'department_id' => $departmentId,
+        ])->assertCreated();
+        $this->assertDatabaseHas('user_role_assignments', [
+            'id' => $assigned->json('data.id'), 'tenant_id' => $this->tenantA->id,
+            'user_id' => $this->member->id, 'role_id' => $role->id,
+            'scope_type' => 'department', 'scope_id' => $departmentId, 'department_id' => $departmentId,
+            'status' => 'active',
+        ]);
+        app(TenantContextService::class)->setTenantById((int) $this->tenantA->id);
+        $this->assertTrue(app(AuthorizationService::class)->hasRole('department_head', $this->member, $this->tenantA->id));
     }
 
 

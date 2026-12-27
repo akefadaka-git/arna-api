@@ -102,9 +102,9 @@ final class UserAttacher
         $scopeType = match ($role->slug) {
             'super_admin' => 'platform',
             'platform_admin' => 'platform',
-            'manager', 'department_head' => 'department',
-            'cashier', 'cfo' => 'financial_entity',
-            'committee', 'committee_chair' => 'committee',
+            'department_head' => 'department',
+            'cfo' => 'financial_entity',
+            'committee_chair' => 'committee',
             default => $role->scope,
         };
         // Platform assignments are global by definition; never bind them to a user's default tenant.

@@ -14,6 +14,8 @@ use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use MaaleArna\Arna\Core\Tenancy\Services\RequestTenantResolver;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantAccessAssignmentService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use Tests\TestCase;
 
 final class CalendarDashboardDateBoundaryTest extends TestCase
@@ -34,6 +36,9 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $actor = User::factory()->create(['is_active' => true]);
         $actor->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+        $grantor = User::factory()->create(['is_active' => true]);
+        $grantor->tenants()->attach($tenant->id, ['status' => TenantMembership::STATUS_ACTIVE]);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
 
         foreach (['calendar.view', 'task.view', 'task.create', 'organization.unit.view'] as $slug) {
             $permission = Permission::query()->create([
@@ -45,10 +50,10 @@ final class CalendarDashboardDateBoundaryTest extends TestCase
                 'is_active' => true,
                 'is_system' => false,
             ]);
-            $actor->permissions()->attach($permission->id, [
-                'assigned_at' => now(),
-                'assigned_by' => $actor->id,
-            ]);
+            app(TenantAccessAssignmentService::class)->assignScopedPermission(
+                $grantor, 'user', (int) $actor->id, (int) $permission->id,
+                'Calendar dashboard scoped permission fixture'
+            );
         }
         // Permission cache keys are user/tenant scoped; RefreshDatabase can reuse IDs
         // across tests, so invalidate the actor after constructing this fixture.
