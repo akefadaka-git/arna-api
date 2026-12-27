@@ -9,12 +9,12 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantEffectiveAccessResolver;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
-use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
-use MaaleArna\Arna\Core\Tenancy\Services\TenantEffectiveAccessResolver;
 
 /**
  * =============================================================================
@@ -171,7 +171,7 @@ final class AuthorizationService
         $tenantId      = $tenantId ?? arna_tenant_id();
         $applicationId = $applicationSlug
             ? $this->resolveApplicationId($applicationSlug)
-            : Permission::query()->where('slug', $permissionSlug)->value('application_id');
+            : $this->resolvePermissionApplicationId($permissionSlug);
 
         // Build the fully-qualified cache key for this specific check.
         // Every dimension of the check appears in the key, so different
@@ -436,6 +436,7 @@ final class AuthorizationService
             })->exists();
     }
 
+
     /**
      * Check a permission using the tenant-specific assignment ledger.
      * This path uses trusted tenant context and bypasses shared permission cache.
@@ -469,5 +470,502 @@ final class AuthorizationService
         }
 
         return false;
+    }
+
+    /**
+     * Check whether a user can access a specific platform application.
+     *
+     * Application access is defined by convention as the permission with
+     * the slug `app.{applicationSlug}.access`. The application must also
+     * exist and be active; an inactive application denies everyone,
+     * regardless of assigned permissions.
+     *
+     * This is deliberately a thin wrapper around `hasPermission()` so that
+     * the same caching and invalidation rules apply.
+     *
+     * @param string          $applicationSlug  e.g. 'finance'.
+     * @param User|null       $user
+     * @param int|string|null $tenantId
+     *
+     * @return bool
+     */
+    public function canAccessApplication(
+        string $applicationSlug,
+        ?User $user = null,
+        int|string|null $tenantId = null
+    ): bool {
+        $user = $this->resolveUser($user);
+        if (!$user) {
+            return false;
+        }
+
+        // The application must exist and be active. An inactive application
+        // is treated as "does not exist" for access purposes: nobody can
+        // reach it, even with a permission grant.
+        $application = PlatformApplication::where('slug', $applicationSlug)
+            ->where('is_active', true)
+            ->first();
+
+        if (!$application) {
+            return false;
+        }
+
+        $permissionSlug = sprintf('app.%s.access', $applicationSlug);
+
+        return $this->hasPermission($permissionSlug, $user, $tenantId, $applicationSlug);
+    }
+
+    /**
+     * Return every active platform application the user can access.
+     *
+     * Iterates the active applications and includes those for which the
+     * user holds the corresponding `app.{slug}.access` permission. Ordering
+     * follows the underlying `PlatformApplication` query (default: insertion
+     * order). No pagination — the set of platform applications is small
+     * and static; if that ever changes, this method should be revisited.
+     *
+     * @param User|null       $user
+     * @param int|string|null $tenantId
+     *
+     * @return \Illuminate\Support\Collection<int, PlatformApplication>
+     */
+    public function getAccessibleApplications(
+        ?User $user = null,
+        int|string|null $tenantId = null
+    ): \Illuminate\Support\Collection {
+        $user = $this->resolveUser($user);
+        if (!$user) {
+            return collect();
+        }
+
+        $tenantId = $tenantId ?? arna_tenant_id();
+
+        $applications = PlatformApplication::where('is_active', true)->get();
+
+        return $applications->filter(function (PlatformApplication $application) use ($user, $tenantId) {
+            $permissionSlug = sprintf('app.%s.access', $application->slug);
+            return $this->hasPermission($permissionSlug, $user, $tenantId, $application->slug);
+        })->values();
+    }
+
+    // =========================================================================
+    // PUBLIC API — Enforcing variants (throw on denial)
+    // =========================================================================
+
+    /**
+     * Assert that a user holds a permission. Throws on denial.
+     *
+     * Semantically identical to `hasPermission()` except that it throws an
+     * `AuthorizationException` (HTTP 403, code `AUTH_PERMISSION_DENIED`) on
+     * failure. Use this when a denied check must abort the request rather
+     * than branch in caller code.
+     *
+     * The exception is caught by the canonical renderer in
+     * `bootstrap/app.php` and converted into the ARNA error envelope.
+     *
+     * @throws AuthorizationException
+     */
+    public function requirePermission(
+        string $permissionSlug,
+        ?User $user = null,
+        int|string|null $tenantId = null,
+        ?string $applicationSlug = null
+    ): void {
+        if (!$this->hasPermission($permissionSlug, $user, $tenantId, $applicationSlug)) {
+            throw new AuthorizationException(
+                sprintf('Permission "%s" is required.', $permissionSlug),
+                'AUTH_PERMISSION_DENIED',
+                403
+            );
+        }
+    }
+
+    /**
+     * Assert that a user holds a role. Throws on denial.
+     *
+     * @throws AuthorizationException
+     */
+    public function requireRole(
+        string $roleSlug,
+        ?User $user = null,
+        int|string|null $tenantId = null,
+        ?string $applicationSlug = null
+    ): void {
+        if (!$this->hasRole($roleSlug, $user, $tenantId, $applicationSlug)) {
+            throw new AuthorizationException(
+                sprintf('Role "%s" is required.', $roleSlug),
+                'AUTH_ROLE_DENIED',
+                403
+            );
+        }
+    }
+
+    /**
+     * Assert that a user can access an application. Throws on denial.
+     *
+     * @throws AuthorizationException
+     */
+    public function requireApplicationAccess(
+        string $applicationSlug,
+        ?User $user = null,
+        int|string|null $tenantId = null
+    ): void {
+        if (!$this->canAccessApplication($applicationSlug, $user, $tenantId)) {
+            throw new AuthorizationException(
+                sprintf('Access to application "%s" is required.', $applicationSlug),
+                'AUTH_APPLICATION_DENIED',
+                403
+            );
+        }
+    }
+
+    // =========================================================================
+    // PUBLIC API — Cache invalidation
+    // =========================================================================
+
+    /**
+     * Clear every authorization cache entry belonging to a specific user.
+     *
+     * This method MUST be called by any code that changes what a user can
+     * do. That includes, but is not limited to:
+     *
+     *   - Attaching or detaching a role from a user.
+     *   - Attaching or detaching a direct permission from a user.
+     *   - Modifying a role's permission set (which affects every user who
+     *     holds that role — those users' caches must be cleared too; this
+     *     method alone is not sufficient for that case).
+     *   - Deactivating or deleting a user.
+     *   - Moving a user between tenants.
+     *
+     * Invalidation algorithm:
+     *
+     *   1. Read the registry of cache keys for this user.
+     *   2. Delete every key in the registry in one `deleteMultiple` call.
+     *   3. Forget the registry key itself, so it does not accumulate stale
+     *      entries over time.
+     *
+     * If the registry is empty (e.g. the user has never had a permission
+     * check performed against them), step 2 is skipped and only step 3 runs.
+     * Forgetting a non-existent key is a no-op on every Laravel cache driver.
+     *
+     * @param User $user
+     */
+    public function clearUserCache(User $user): void
+    {
+        $registryKey = $this->registryKeyFor($user);
+        $keys        = $this->getUserCacheKeys($user);
+
+        if (!empty($keys)) {
+            $this->cache->deleteMultiple($keys);
+        }
+
+        $this->cache->forget($registryKey);
+    }
+
+    /**
+     * Invalidate permission decisions affected by a role lifecycle change.
+     */
+    public function clearRoleCache(Role $role): void
+    {
+        $userIds = DB::table('user_has_roles')
+            ->where('role_id', $role->id)
+            ->pluck('user_id')
+            ->unique();
+
+        foreach ($userIds as $userId) {
+            $user = User::query()->find($userId);
+            if ($user !== null) {
+                $this->clearUserCache($user);
+            }
+        }
+    }
+
+    /**
+     * Invalidate direct and role-derived permission decisions.
+     */
+    public function clearPermissionCache(Permission $permission): void
+    {
+        $userIds = DB::table('user_has_permissions')
+            ->where('permission_id', $permission->id)
+            ->pluck('user_id');
+
+        $roleIds = DB::table('role_has_permissions')
+            ->where('permission_id', $permission->id)
+            ->pluck('role_id');
+
+        $userIds = $userIds->merge(
+            DB::table('user_has_roles')->whereIn('role_id', $roleIds)->pluck('user_id')
+        )->unique();
+
+        foreach ($userIds as $userId) {
+            $user = User::query()->find($userId);
+            if ($user !== null) {
+                $this->clearUserCache($user);
+            }
+        }
+
+        $this->cache->forget(sprintf('auth:permission_app_id:%s', $permission->slug));
+    }
+
+    /**
+     * Clear cached application-ID lookups.
+     *
+     * Intended for the rare case where an application's slug is changed or
+     * an application is deactivated. In practice this is close to never.
+     *
+     * -----------------------------------------------------------------------------
+     * DEFERRED FINDING — P1-A5-FLUSH-001
+     * -----------------------------------------------------------------------------
+     * The current implementation calls `$this->cache->flush()`, which on the
+     * database cache driver deletes EVERY row from the `cache` table. That
+     * includes:
+     *
+     *   - Every `auth:permission:*` entry (forcing re-query for every user).
+     *   - Every `auth:app_id:*` entry (forcing re-query for every app slug).
+     *   - Every `auth:user_keys:*` registry.
+     *   - EVERY OTHER CACHED VALUE written by ANY other service on the platform.
+     *
+     * This is a hazard. It was acknowledged and NOT fixed in A5 because A5's
+     * approved scope was limited to per-user cache invalidation. A separate
+     * Change Request should replace `flush()` with a targeted loop over
+     * `PlatformApplication::pluck('slug')` forgetting each `auth:app_id:*` key.
+     *
+     * Do not call this method casually in production code.
+     * -----------------------------------------------------------------------------
+     *
+     * @return void
+     */
+    public function clearApplicationCache(): void
+    {
+        // We can't easily wildcard delete with all cache drivers, but we can
+        // flush the entire cache or rely on expiration. For simplicity,
+        // we'll leave this method as a placeholder; implement as needed.
+        // A possible approach is to keep a list of known application slugs.
+        // For now, we simply flush all cached app IDs.
+        $this->cache->flush(); // Heavy-handed; use with caution. See P1-A5-FLUSH-001.
+    }
+
+    // =========================================================================
+    // PRIVATE HELPERS
+    // =========================================================================
+
+    /**
+     * Validate an explicit tenant selector against trusted tenant context.
+     *
+     * In a routed HTTP request, trusted context must already have been set by
+     * the tenant middleware. Missing context or a mismatch denies the check.
+     * Non-HTTP execution retains the existing explicit-tenant behavior for
+     * commands and queued work that deliberately supplies its tenant scope.
+     */
+    private function explicitTenantMatchesTrustedContext(int|string $tenantId): bool
+    {
+        try {
+            $trustedTenantId = app(\MaaleArna\Arna\Core\Tenancy\Services\TenantContextService::class)
+                ->getTenantId();
+        } catch (\Throwable) {
+            return false;
+        }
+
+        if ($trustedTenantId !== null) {
+            return (string) $trustedTenantId === (string) $tenantId;
+        }
+
+        // A matched route indicates an HTTP authorization path. Do not let an
+        // explicit argument fill a missing middleware-established context.
+        if (app()->bound('request') && app('request')->route() !== null) {
+            return false;
+        }
+
+        // Preserve the existing explicit-scope contract for non-HTTP jobs and
+        // console commands, where callers are responsible for choosing scope.
+        return app()->runningInConsole();
+    }
+
+    /**
+     * Resolve the user instance to check against.
+     *
+     * When null, falls back to the currently authenticated user via
+     * `auth()->user()`. Returns null if no user is authenticated and none
+     * was provided. Callers of the public methods treat a null return as
+     * "deny everything" — the standard fail-closed behaviour for
+     * authorization.
+     *
+     * @param User|null $user
+     *
+     * @return User|null
+     */
+    private function hasActiveTenantMembership(User $user, int|string $tenantId): bool
+    {
+        return DB::table('tenant_memberships')
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $user->id)
+            ->where('status', 'active')
+            ->exists();
+    }
+
+    private function resolvePermissionApplicationId(string $permissionSlug): ?int
+    {
+        if (str_starts_with($permissionSlug, 'app.') && str_ends_with($permissionSlug, '.access')) {
+            $applicationSlug = substr($permissionSlug, 4, -7);
+            return $this->resolveApplicationId($applicationSlug);
+        }
+
+        $cacheKey = sprintf('auth:permission_app_id:%s', $permissionSlug);
+
+        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use ($permissionSlug): ?int {
+            $applicationId = Permission::where('slug', $permissionSlug)->value('application_id');
+            if ($applicationId !== null) {
+                return (int) $applicationId;
+            }
+
+            // Domain permissions are associated with their owning platform even
+            // when an older catalogue row has no explicit application_id.
+            $applicationPrefixes = [
+                'finance.' => 'finance',
+                'hr.' => 'hr',
+                'people.' => 'hr',
+                'calendar.' => 'calendar',
+                'task.' => 'app',
+                'documents.' => 'app',
+                'governance.' => 'app',
+                'shareholder.' => 'portal',
+                'wallet.' => 'finance',
+                'loan.' => 'finance',
+                'file.' => 'app',
+                'organization.' => 'app',
+                'platform.access.' => 'admin',
+                'public-content.' => 'admin',
+                'user.' => 'admin',
+                'role.' => 'admin',
+                'permission.' => 'admin',
+                'application.' => 'admin',
+                'audit.' => 'admin',
+                'announcement.' => 'admin',
+                'security.' => 'admin',
+            ];
+            if ($permissionSlug === 'audit.view') {
+                return $this->resolveApplicationId('admin');
+            }
+
+            foreach ($applicationPrefixes as $prefix => $applicationSlug) {
+                if (str_starts_with($permissionSlug, $prefix)) {
+                    return $this->resolveApplicationId($applicationSlug);
+                }
+            }
+
+            return null;
+        });
+    }
+
+    private function resolveUser(?User $user): ?User
+    {
+        return $user ?? auth()->user();
+    }
+
+    /**
+     * Resolve an application slug to its platform application ID, caching
+     * the result.
+     *
+     * Application slugs are effectively immutable in ARNA. Caching the
+     * lookup avoids one DB round trip on every permission check that scopes
+     * to an application. The cache key is NOT registered with the user
+     * registry, because the application-ID mapping is not user-specific —
+     * it is shared across every check. Invalidation of these entries is the
+     * responsibility of `clearApplicationCache()`.
+     *
+     * Returns null if no application exists with that slug. A null
+     * application ID passed into `hasPermission()` means "no application
+     * scoping", which is not equivalent to "any application" — the caller
+     * should decide how to interpret an unknown slug.
+     *
+     * @param string $slug
+     *
+     * @return int|null
+     */
+    private function resolveApplicationId(string $slug): ?int
+    {
+        $cacheKey = sprintf('auth:app_id:%s', $slug);
+
+        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use ($slug) {
+            return PlatformApplication::where('slug', $slug)->value('id');
+        });
+    }
+
+    /**
+     * Build the cache key of the per-user invalidation registry.
+     *
+     * Format: `auth:user_keys:{userId}`. One registry per user.
+     *
+     * @param User $user
+     *
+     * @return string
+     */
+    private function registryKeyFor(User $user): string
+    {
+        return sprintf('auth:user_keys:%d', $user->id);
+    }
+
+    /**
+     * Read the registry of cache keys belonging to a user.
+     *
+     * Returns an empty array if the registry does not exist (i.e. this user
+     * has never had a permission check performed against them, or their
+     * registry has already been cleared).
+     *
+     * The registry key itself is NOT included in the returned array. This is
+     * a deliberate difference from the pre-A5 version of this method, which
+     * appended the registry key into the list of keys to delete. Including
+     * it was harmless but blurred the separation of concerns between
+     * "these are the tracked keys" and "this is the registry"; the new
+     * version keeps them distinct and lets `clearUserCache()` explicitly
+     * forget the registry after deleting the tracked keys.
+     *
+     * @param User $user
+     *
+     * @return array<int, string>
+     */
+    private function getUserCacheKeys(User $user): array
+    {
+        $keys = $this->cache->get($this->registryKeyFor($user), []);
+
+        return is_array($keys) ? array_values($keys) : [];
+    }
+
+    /**
+     * Register a cache key in the user's invalidation registry.
+     *
+     * Idempotent: if the key is already present in the registry, nothing is
+     * written. This keeps the hot path cheap — a repeated `hasPermission()`
+     * call for the same (user, permission, tenant, application) tuple does
+     * exactly one cache read (for the registry) and one cache read (for the
+     * boolean result), and zero writes.
+     *
+     * If the registry does not yet exist, it is created with a single-entry
+     * list. If it exists but is not an array (possible if something else
+     * wrote to the same key), it is overwritten with a fresh array — this
+     * is defensive against cache-key collisions but should never trigger
+     * given the `auth:` namespace prefix.
+     *
+     * TTL is REGISTRY_DURATION (longer than CACHE_DURATION) so the registry
+     * always outlives the keys it tracks.
+     *
+     * @param User   $user
+     * @param string $cacheKey
+     *
+     * @return void
+     */
+    private function addUserCacheKey(User $user, string $cacheKey): void
+    {
+        $registryKey = $this->registryKeyFor($user);
+        $keys        = $this->cache->get($registryKey, []);
+
+        if (!is_array($keys)) {
+            $keys = [];
+        }
+
+        if (!in_array($cacheKey, $keys, true)) {
+            $keys[] = $cacheKey;
+            $this->cache->put($registryKey, array_values($keys), self::REGISTRY_DURATION);
+        }
     }
 }

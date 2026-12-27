@@ -85,6 +85,23 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
             'created_at' => now(), 'updated_at' => now(),
         ]);
 
+        $foreignKey = DB::selectOne(
+            "SELECT rc.DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+             JOIN information_schema.KEY_COLUMN_USAGE kcu
+               ON rc.CONSTRAINT_SCHEMA = kcu.CONSTRAINT_SCHEMA
+              AND rc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
+             WHERE rc.CONSTRAINT_SCHEMA = DATABASE()
+               AND kcu.TABLE_NAME = 'user_role_assignments'
+               AND kcu.COLUMN_NAME = 'application_id'"
+        );
+        self::assertNotNull($foreignKey, 'The canonical application scope foreign key must exist.');
+        self::assertContains(strtoupper($foreignKey->DELETE_RULE), ['RESTRICT', 'NO ACTION']);
+        self::assertSame(1, (int) DB::selectOne('SELECT @@FOREIGN_KEY_CHECKS AS enabled')->enabled);
+        $this->assertDatabaseHas('user_role_assignments', [
+            'user_id' => $this->userA->id, 'role_id' => $role->id,
+            'application_id' => $application->id, 'status' => 'active',
+        ]);
+
         try {
             DB::table('platform_applications')->where('id', $application->id)->delete();
             self::fail('Deleting an application must not silently erase an active role assignment scope.');
@@ -172,7 +189,7 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
     }
 
     #[Test]
-    public function group_role_and_scoped_permission_assignments_reject_foreign_tenant_targets(): void
+    public function group_role_and_tenant_policy_assignments_reject_foreign_tenant_targets(): void
     {
         try {
             DB::table('tenant_group_role_assignments')->insert([
@@ -187,15 +204,16 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
         }
 
         try {
-            DB::table('scoped_permission_assignments')->insert([
-                'tenant_id' => $this->tenantA->id, 'subject_type' => 'user',
-                'subject_id' => $this->userA->id, 'permission_id' => $this->permissionB->id,
-                'status' => 'active', 'assigned_at' => now(), 'valid_from' => now(),
-                'reason' => 'Cross-tenant permission test', 'created_at' => now(), 'updated_at' => now(),
+            DB::table('tenant_policy_assignments')->insert([
+                'tenant_id' => $this->tenantA->id, 'assignment_type' => 'permission',
+                'permission_id' => $this->permissionB->id, 'status' => 'active',
+                'assigned_at' => now(), 'valid_from' => now(),
+                'reason' => 'Cross-tenant tenant-policy permission test',
+                'created_at' => now(), 'updated_at' => now(),
             ]);
-            self::fail('A tenant cannot scope another tenant permission.');
+            self::fail('A tenant policy cannot target another tenant permission.');
         } catch (QueryException) {
-            $this->assertDatabaseCount('scoped_permission_assignments', 0);
+            $this->assertDatabaseCount('tenant_policy_assignments', 0);
         }
     }
 

@@ -123,8 +123,8 @@ final class AuthorizationServiceTest extends TestCase
     public function it_returns_true_when_user_has_permission_via_role(): void
     {
         // Create role manually (no factory needed)
-        $role = Role::create(['slug' => 'editor', 'name' => 'Editor']);
-        $permission = Permission::factory()->create(['slug' => 'files.upload']);
+        $role = Role::create(['slug' => 'editor', 'name_en' => 'Editor', 'scope' => 'platform', 'tenant_id' => null, 'is_active' => true]);
+        $permission = Permission::factory()->create(['slug' => 'files.upload', 'scope' => 'global', 'tenant_id' => null, 'is_active' => true]);
         $role->permissions()->attach($permission->id);
 
         (new UserAttacher())->attachRole($this->user, $role, null);
@@ -182,7 +182,7 @@ final class AuthorizationServiceTest extends TestCase
     #[Test]
     public function it_returns_true_when_user_has_role(): void
     {
-        $role = Role::create(['slug' => 'admin', 'name' => 'Admin']);
+        $role = Role::create(['slug' => 'admin', 'name_en' => 'Admin', 'scope' => 'platform', 'tenant_id' => null, 'is_active' => true]);
         (new UserAttacher())->attachRole($this->user, $role, null);
 
         $has = $this->service->hasRole('admin', $this->user);
@@ -438,6 +438,25 @@ final class AuthorizationServiceTest extends TestCase
             $this->user,
             $this->tenant->id
         ));
+    }
+
+
+    private function grantTenantPermissionFixture(User $user, Permission $permission, int $tenantId): void
+    {
+        DB::table('scoped_permission_assignments')->insert([
+            'tenant_id' => $tenantId,
+            'subject_type' => 'user',
+            'subject_id' => $user->id,
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'status' => 'active',
+            'assigned_at' => now(),
+            'assigned_by' => null,
+            'reason' => 'Test fixture for tenant-scoped permission authorization',
+            'valid_from' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
 
