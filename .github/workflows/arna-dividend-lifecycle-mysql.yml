@@ -41,7 +41,7 @@ jobs:
     timeout-minutes: 40
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_dividend_lifecycle_test
@@ -94,6 +94,11 @@ jobs:
           extensions: bcmath, mbstring, pdo_mysql, pcntl, sodium, xml, zip
           tools: composer:v2
           coverage: none
+
+      - name: Assert exact MySQL 8.0.32 server version
+        run: |
+          set -euo pipefail
+          php -r '$pdo = new PDO("mysql:host=".getenv("DB_HOST").";port=".getenv("DB_PORT").";dbname=".getenv("DB_DATABASE"), getenv("DB_USERNAME"), getenv("DB_PASSWORD")); $version = (string) $pdo->query("SELECT VERSION()")->fetchColumn(); echo "MySQL server: {$version}\n"; if (!str_starts_with($version, "8.0.32")) { fwrite(STDERR, "Expected MySQL 8.0.32, got {$version}\n"); exit(1); }'
 
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
