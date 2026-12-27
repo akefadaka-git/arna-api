@@ -585,19 +585,14 @@ final class AuthorizationService
     public function clearRoleCache(Role $role): void
     {
         $userIds = DB::table('user_has_roles')->where('role_id', $role->id)->pluck('user_id')->all();
-        $userIds = array_merge($userIds, DB::table('tenant_user_role_assignments')
+        $userIds = array_merge($userIds, DB::table('user_role_assignments')
             ->where('tenant_id', $role->tenant_id)->where('role_id', $role->id)->pluck('user_id')->all());
         $groupUsers = DB::table('tenant_group_role_assignments as ga')
             ->join('tenant_group_memberships as gm', function ($join): void {
                 $join->on('gm.tenant_id', '=', 'ga.tenant_id')->on('gm.group_id', '=', 'ga.group_id');
             })->where('ga.tenant_id', $role->tenant_id)->where('ga.role_id', $role->id)
             ->where('gm.status', 'active')->pluck('gm.user_id')->all();
-        $policyUsers = DB::table('tenant_policy_assignments as pa')
-            ->join('tenant_memberships as tm', 'tm.tenant_id', '=', 'pa.tenant_id')
-            ->where('pa.tenant_id', $role->tenant_id)->where('pa.assignment_type', 'role')
-            ->where('pa.role_id', $role->id)->where('tm.status', 'active')->pluck('tm.user_id')->all();
-
-        $this->clearUserCachesById(array_merge($userIds, $groupUsers, $policyUsers));
+        $this->clearUserCachesById(array_merge($userIds, $groupUsers));
     }
 
     /**
@@ -632,11 +627,7 @@ final class AuthorizationService
                     $join->on('gm.tenant_id', '=', 'ga.tenant_id')->on('gm.group_id', '=', 'ga.group_id');
                 })->where('ga.tenant_id', $permission->tenant_id)->whereIn('ga.role_id', $roleIds)
                 ->where('gm.status', 'active')->pluck('gm.user_id')->all();
-            $tenantPolicyRoleUsers = DB::table('tenant_policy_assignments as pa')
-                ->join('tenant_memberships as tm', 'tm.tenant_id', '=', 'pa.tenant_id')
-                ->where('pa.tenant_id', $permission->tenant_id)->where('pa.assignment_type', 'role')
-                ->whereIn('pa.role_id', $roleIds)->where('tm.status', 'active')->pluck('tm.user_id')->all();
-            $tenantRoleUsers = array_merge($tenantRoleUsers, $tenantGroupRoleUsers, $tenantPolicyRoleUsers);
+            $tenantRoleUsers = array_merge($tenantRoleUsers, $tenantGroupRoleUsers);
         }
 
         $this->clearUserCachesById(array_merge($userIds, $legacyRoleUsers, $directUsers, $groupUsers, $policyUsers, $tenantRoleUsers));

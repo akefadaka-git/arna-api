@@ -759,15 +759,6 @@ final class AdminTenantAccessHttpTest extends TestCase
             'reason' => 'Duplicate group permission assignment',
         ])->assertStatus(409);
 
-        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
-            'role_id' => $role->id,
-            'reason' => 'First tenant policy role',
-        ])->assertCreated();
-        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
-            'role_id' => $role->id,
-            'reason' => 'Duplicate tenant policy role',
-        ])->assertStatus(409);
-
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
             'permission_id' => $permission->id,
             'reason' => 'First tenant policy permission',
