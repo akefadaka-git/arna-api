@@ -50,12 +50,12 @@ final class TenantEffectiveAccessResolver
             ->where(function ($scope) use ($now, $tenant): void {
                 // CFO and cashier grants are restricted to an active legal entity in this tenant.
                 $scope->where(fn ($q) => $q->whereIn('r.slug', ['cashier', 'cfo'])
-                    ->where('r.scope', 'tenant')->where('a.scope_type', 'financial_entity')
+                    ->where('r.scope', 'tenant')->where('a.scope_type', 'financial_entity')->whereColumn('a.scope_id', 'a.financial_entity_id')
                     ->whereNotNull('a.financial_entity_id')
                     ->whereExists(fn ($entity) => $entity->selectRaw('1')->from('legal_entities as le')
                         ->whereColumn('le.id', 'a.financial_entity_id')->whereColumn('le.tenant_id', 'a.tenant_id')->where('le.status', 'active')))
                     ->orWhere(fn ($q) => $q->where('r.slug', 'finance_manager')->where('r.scope', 'application')
-                        ->where('a.scope_type', 'application')->whereColumn('a.application_id', 'r.application_id')
+                        ->where('a.scope_type', 'application')->whereColumn('a.application_id', 'r.application_id')->whereColumn('a.scope_id', 'r.application_id')
                         ->whereExists(fn ($app) => $app->selectRaw('1')->from('platform_applications as pa')
                             ->whereColumn('pa.id', 'r.application_id')->where('pa.slug', 'finance')->where('pa.is_active', true)))
                     ->orWhere(fn ($q) => $q->where('r.slug', 'hr_manager')->where('r.scope', 'application')
@@ -64,7 +64,7 @@ final class TenantEffectiveAccessResolver
                             ->whereColumn('pa.id', 'r.application_id')->where('pa.slug', 'hr')->where('pa.is_active', true)))
                     // Department-scoped roles remain ineffective until the tenant-owned department registry exists.
                     ->orWhere(fn ($q) => $q->whereIn('r.slug', ['committee', 'committee_chair'])
-                        ->where('r.scope', 'tenant')->where('a.scope_type', 'committee')->whereNotNull('a.committee_id')->whereNotNull('a.mandate')
+                        ->where('r.scope', 'tenant')->where('a.scope_type', 'committee')->whereColumn('a.scope_id', 'a.committee_id')->whereNotNull('a.committee_id')->whereNotNull('a.mandate')
                         ->whereNotNull('a.mandate->authority')->where('a.mandate->authority', '!=', '')
                         ->whereNotNull('a.mandate->starts_at')->where('a.mandate->starts_at', '<=', $now->toIso8601String())
                         ->whereNotNull('a.mandate->ends_at')->where('a.mandate->ends_at', '>', $now->toIso8601String())
@@ -74,9 +74,9 @@ final class TenantEffectiveAccessResolver
                             ->where(fn ($dates) => $dates->whereNull('gb.effective_from')->orWhere('gb.effective_from', '<=', now()->toDateString()))
                             ->where(fn ($dates) => $dates->whereNull('gb.effective_until')->orWhere('gb.effective_until', '>', now()->toDateString()))))
                     ->orWhere(fn ($q) => $q->whereNotIn('r.slug', ['manager', 'department_head', 'finance_manager', 'cashier', 'cfo', 'hr_manager', 'committee', 'committee_chair'])
-                        ->where('r.scope', 'tenant')->where('a.scope_type', 'tenant'))
+                        ->where('r.scope', 'tenant')->where('a.scope_type', 'tenant')->whereColumn('a.scope_id', 'a.tenant_id'))
                     ->orWhere(fn ($q) => $q->whereNotIn('r.slug', ['manager', 'department_head', 'finance_manager', 'cashier', 'cfo', 'hr_manager', 'committee', 'committee_chair'])
-                        ->where('r.scope', 'application')->where('a.scope_type', 'application')->whereColumn('a.application_id', 'r.application_id'));
+                        ->where('r.scope', 'application')->where('a.scope_type', 'application')->whereColumn('a.application_id', 'r.application_id')->whereColumn('a.scope_id', 'r.application_id'));
             })
             ->where('r.is_active', true)->whereNull('r.deleted_at')
             ->select('r.id', 'r.slug', 'r.name_am', 'r.name_en', 'r.application_id', 'a.id as assignment_id', 'a.scope_type', 'a.scope_id', 'a.financial_entity_id', 'a.department_id', 'a.committee_id', 'a.hr_unit_id')->get();

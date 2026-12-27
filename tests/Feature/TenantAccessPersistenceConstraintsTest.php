@@ -170,6 +170,7 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
         foreach ([
             array_merge($base, ['status' => 'unknown']),
             array_merge($base, ['starts_at' => now(), 'expires_at' => now()->subDay()]),
+            array_merge($base, ['scope_id' => $this->tenantB->id]),
             array_merge($base, ['status' => 'revoked']),
             array_merge($base, ['status' => 'expired']),
         ] as $invalid) {

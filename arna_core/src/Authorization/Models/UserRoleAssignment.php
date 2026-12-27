@@ -99,13 +99,14 @@ final class UserRoleAssignment extends Model
         }
 
         $roleScopeIsValid = match ($role->slug) {
-            'super_admin' => $this->scope_type === 'platform',
-            'platform_admin' => $this->scope_type === 'platform',
-            'manager', 'department_head' => $this->scope_type === 'department' && $this->department_id !== null,
-            'cashier', 'cfo' => $this->scope_type === 'financial_entity' && $this->financial_entity_id !== null,
-            'committee', 'committee_chair' => $this->scope_type === 'committee' && $this->committee_id !== null && $this->mandate !== null,
+            'super_admin' => $this->scope_type === 'platform' && $this->scope_id === null,
+            'platform_admin' => $this->scope_type === 'platform' && $this->scope_id === null,
+            'manager', 'department_head' => $this->scope_type === 'department' && $this->department_id !== null && $this->scope_id === $this->department_id,
+            'cashier', 'cfo' => $this->scope_type === 'financial_entity' && $this->financial_entity_id !== null && $this->scope_id === $this->financial_entity_id,
+            'committee', 'committee_chair' => $this->scope_type === 'committee' && $this->committee_id !== null && $this->scope_id === $this->committee_id && $this->mandate !== null,
             default => $this->scope_type === $role->scope
-                && ($role->scope !== 'application' || $this->application_id === $role->application_id),
+                && ($role->scope !== 'application' || ($this->application_id === $role->application_id && $this->scope_id === $role->application_id))
+                && ($role->scope !== 'tenant' || $this->scope_id === $this->tenant_id),
         };
 
         if (!$roleScopeIsValid) {
@@ -113,16 +114,15 @@ final class UserRoleAssignment extends Model
         }
 
         return match ($this->scope_type) {
-            'platform' => $this->tenant_id === null && $this->application_id === null,
-            'tenant' => $this->tenant_id !== null,
-            'application' => $this->application_id !== null
-                && ($role->slug === 'platform_admin' || $this->tenant_id !== null),
-            'department' => $this->tenant_id !== null && $this->department_id !== null,
-            'financial_entity' => $this->tenant_id !== null && $this->financial_entity_id !== null,
-            'hr_unit' => $this->tenant_id !== null && $this->hr_unit_id !== null,
-            'governance_body' => $this->tenant_id !== null && $this->governance_body_id !== null,
-            'position' => $this->tenant_id !== null && $this->position_id !== null,
-            'committee' => $this->tenant_id !== null && $this->committee_id !== null && $this->mandate !== null,
+            'platform' => $this->tenant_id === null && $this->application_id === null && $this->scope_id === null,
+            'tenant' => $this->tenant_id !== null && $this->scope_id === $this->tenant_id,
+            'application' => $this->application_id !== null && $this->scope_id === $this->application_id && $this->tenant_id !== null,
+            'department' => $this->tenant_id !== null && $this->department_id !== null && $this->scope_id === $this->department_id,
+            'financial_entity' => $this->tenant_id !== null && $this->financial_entity_id !== null && $this->scope_id === $this->financial_entity_id,
+            'hr_unit' => $this->tenant_id !== null && $this->hr_unit_id !== null && $this->scope_id === $this->hr_unit_id,
+            'governance_body' => $this->tenant_id !== null && $this->governance_body_id !== null && $this->scope_id === $this->governance_body_id,
+            'position' => $this->tenant_id !== null && $this->position_id !== null && $this->scope_id === $this->position_id,
+            'committee' => $this->tenant_id !== null && $this->committee_id !== null && $this->scope_id === $this->committee_id && $this->mandate !== null,
             default => false,
         };
     }
