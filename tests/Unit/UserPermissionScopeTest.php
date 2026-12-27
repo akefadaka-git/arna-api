@@ -68,8 +68,16 @@ final class UserPermissionScopeTest extends TestCase
         $this->assertTrue(
             $this->authorization->hasPermission('records.view', $this->user, $this->tenant->id)
         );
+        $this->assertTrue(
+            $this->user->hasPermission('records.view', (int) $this->tenant->id),
+            'User permission checks must delegate to the scoped authorization contract.'
+        );
         $this->assertFalse(
             $this->authorization->hasPermission('records.view', $this->user, $otherTenant->id)
+        );
+        $this->assertFalse(
+            $this->user->hasPermission('records.view', (int) $otherTenant->id),
+            'A user helper must not bypass the trusted tenant context.'
         );
     }
 

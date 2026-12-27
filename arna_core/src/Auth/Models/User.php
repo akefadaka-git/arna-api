@@ -318,15 +318,8 @@ class User extends Authenticatable
      */
     public function hasRole(string $roleSlug, ?int $tenantId = null): bool
     {
-        return $this->roles()
-            ->where('slug', $roleSlug)
-            ->when($tenantId !== null, function ($query) use ($tenantId) {
-                $query->where(function ($q) use ($tenantId) {
-                    $q->where('tenant_id', $tenantId)
-                      ->orWhereNull('tenant_id');
-                });
-            })
-            ->exists();
+        return app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class)
+            ->hasRole($roleSlug, $this, $tenantId);
     }
 
     /**
@@ -338,27 +331,8 @@ class User extends Authenticatable
      */
     public function hasPermission(string $permissionSlug, ?int $tenantId = null): bool
     {
-        // Check direct permissions first.
-        $hasDirect = $this->permissions()
-            ->where('slug', $permissionSlug)
-            ->exists();
-
-        if ($hasDirect) {
-            return true;
-        }
-
-        // Check permissions via roles.
-        return $this->roles()
-            ->whereHas('permissions', function ($query) use ($permissionSlug) {
-                $query->where('slug', $permissionSlug);
-            })
-            ->when($tenantId !== null, function ($query) use ($tenantId) {
-                $query->where(function ($q) use ($tenantId) {
-                    $q->where('tenant_id', $tenantId)
-                      ->orWhereNull('tenant_id');
-                });
-            })
-            ->exists();
+        return app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class)
+            ->hasPermission($permissionSlug, $this, $tenantId);
     }
 
     // =========================================================================
