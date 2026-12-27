@@ -187,7 +187,7 @@ jobs:
     timeout-minutes: 35
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_snapshot_test

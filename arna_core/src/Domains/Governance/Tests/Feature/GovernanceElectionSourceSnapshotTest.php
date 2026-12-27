@@ -499,7 +499,7 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         try {
             $service->assertApprovalBlocked((int) $tenant->id, $electionId, (int) $register['id'], $approver);
             self::fail('Approval must remain blocked until holder-level legal adjudication is implemented.');
-        } catch (\\Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException) {
+        } catch (\Symfony\Component\HttpKernel\Exception\ConflictHttpException) {
             self::assertDatabaseHas('governance_election_voter_registers', [
                 'id' => $register['id'],
                 'status' => 'reconciled',
@@ -510,7 +510,7 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         try {
             $service->assertApprovalBlocked((int) $tenant->id, $electionId, (int) $register['id'], $viewer);
             self::fail('A view-only actor must not reach the approval guard.');
-        } catch (\\Illuminate\\Auth\\Access\\AuthorizationException) {
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
             self::assertDatabaseHas('governance_election_voter_registers', [
                 'id' => $register['id'],
                 'status' => 'reconciled',
