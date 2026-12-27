@@ -123,22 +123,6 @@ return new class extends Migration
                               AND e.actor_user_id = NEW.reconciled_by
                               AND e.source_digest = OLD.source_digest
                         )
-                    ) OR (
-                        OLD.status = 'reconciled' AND NEW.status = 'frozen'
-                        AND NEW.approved_by IS NOT NULL AND NEW.approved_at_utc IS NOT NULL
-                        AND NEW.frozen_by = NEW.approved_by AND NEW.frozen_at_utc IS NOT NULL
-                        AND NEW.approved_by <> OLD.prepared_by
-                        AND NEW.approved_by <> OLD.reconciled_by
-                        AND EXISTS (
-                            SELECT 1 FROM governance_election_voter_register_events e
-                            WHERE e.tenant_id = OLD.tenant_id
-                              AND e.voter_register_id = OLD.id
-                              AND e.event_type = 'frozen'
-                              AND e.from_status = 'reconciled'
-                              AND e.to_status = 'frozen'
-                              AND e.actor_user_id = NEW.approved_by
-                              AND e.source_digest = OLD.source_digest
-                        )
                     )))
                     OR (NEW.status = OLD.status AND (
                         NOT (NEW.reconciled_by <=> OLD.reconciled_by)
