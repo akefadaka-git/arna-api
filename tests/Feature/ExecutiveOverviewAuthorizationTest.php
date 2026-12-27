@@ -8,6 +8,7 @@ use Database\Seeders\Data\PermissionCatalogue;
 use Database\Seeders\Data\RoleCatalogue;
 use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceRolePermissionGrants;
 use Database\Seeders\Data\RolePermissionGrants;
+use Database\Seeders\Support\UserAttacher;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -16,6 +17,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -33,6 +35,17 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
             'scope' => 'tenant',
             'is_active' => true,
         ], $attributes));
+    }
+
+    private function activateContext(Tenant $tenant, User $user): void
+    {
+        $user->tenants()->syncWithoutDetaching([$tenant->id]);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
+    }
+
+    private function assignCanonicalRole(User $user, Role $role): void
+    {
+        (new UserAttacher())->attachRole($user, $role, null);
     }
 
     private function makePlatformApplication(string $slug): PlatformApplication
@@ -198,7 +211,8 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
             'is_system' => false,
         ]);
         $ceo->permissions()->attach($permission->id);
-        $user->roles()->attach($ceo->id);
+        $this->activateContext($tenantA, $user);
+        $this->assignCanonicalRole($user, $ceo);
 
         $policy = new ExecutiveOverviewAccessPolicy();
 
@@ -228,7 +242,8 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
             'is_system' => false,
         ]);
         $validRole->permissions()->attach($permission->id);
-        $user->roles()->attach($validRole->id);
+        $this->activateContext($tenant, $user);
+        $this->assignCanonicalRole($user, $validRole);
 
         $policy = new ExecutiveOverviewAccessPolicy();
         $this->assertTrue($policy->allows($user, (int) $tenant->id));
@@ -249,7 +264,8 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
             'tenant_id' => $tenant->id,
             'is_active' => true,
         ]);
-        $user->roles()->attach($ceo->id);
+        $this->activateContext($tenant, $user);
+        $this->assignCanonicalRole($user, $ceo);
 
         $directGrant = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
@@ -273,7 +289,8 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
             'tenant_id' => null,
             'is_active' => true,
         ]);
-        $user->roles()->attach($platformAdmin->id);
+        $this->activateContext($tenant, $user);
+        $this->assignCanonicalRole($user, $platformAdmin);
 
         $directGrant = Permission::factory()->create([
             'slug' => 'dashboard.executive.view',
@@ -293,7 +310,8 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
         $role = $this->createRole(['slug' => 'ceo', 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => false]);
         $permission = Permission::factory()->create(['slug' => 'dashboard.executive.view', 'scope' => 'tenant', 'is_active' => true, 'is_system' => false]);
         $role->permissions()->attach($permission->id);
-        $user->roles()->attach($role->id);
+        $this->activateContext($tenant, $user);
+        $this->assignCanonicalRole($user, $role);
         $this->assertFalse((new ExecutiveOverviewAccessPolicy())->allows($user, (int) $tenant->id));
     }
 
