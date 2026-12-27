@@ -268,7 +268,7 @@ final class AuthorizationService
                 return true;
             }
 
-            return app(\\MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantScopedAssignmentResolver::class)
+            return app(\MaaleArna\Arna\Core\Tenancy\Services\TenantScopedAssignmentResolver::class)
                 ->hasPermission($user, $permissionSlug, $tenantId, $applicationId);
         });
     }
