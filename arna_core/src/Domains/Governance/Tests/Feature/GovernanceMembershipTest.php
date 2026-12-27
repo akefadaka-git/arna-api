@@ -1038,6 +1038,7 @@ final class GovernanceMembershipTest extends TestCase
         $this->user->permissions()->attach($permission->id, [
             'assigned_at' => now(),
         ]);
+        $this->grantTenantScopedPermission($this->user, $this->tenant, $permission);
 
         return $permission;
     }
