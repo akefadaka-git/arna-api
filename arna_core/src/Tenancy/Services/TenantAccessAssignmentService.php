@@ -75,8 +75,7 @@ final class TenantAccessAssignmentService
             UserRoleAssignment::query()->where('tenant_id', $tenant->id)
                 ->where('user_id', $userId)->where('role_id', $role->id)
                 ->where('status', 'active')->update([
-                    'status' => 'revoked', 'revoked_at' => now(),
-                    'revoked_by' => $actor->id, 'updated_at' => now(),
+                    'status' => 'expired', 'expired_at' => now(), 'updated_at' => now(),
                 ]);
 
             DB::table('user_has_roles')->updateOrInsert(
@@ -235,9 +234,7 @@ final class TenantAccessAssignmentService
                 'status' => 'revoked', 'revoked_at' => now(), 'revoked_by' => $actor->id,
                 'updated_at' => now(),
             ];
-            if ($kind !== 'user_role') {
-                $revocation['revocation_reason'] = trim($reason);
-            }
+            $revocation['revocation_reason'] = trim($reason);
             $record->forceFill($revocation)->save();
 
             return [$record, $userIds];

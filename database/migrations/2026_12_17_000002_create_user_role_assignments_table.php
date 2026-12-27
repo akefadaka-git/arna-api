@@ -39,6 +39,8 @@ return new class extends Migration
             $table->timestamp('starts_at')->nullable();
             $table->timestamp('expires_at')->nullable()->index();
             $table->timestamp('revoked_at')->nullable()->index();
+            $table->timestamp('expired_at')->nullable()->index();
+            $table->string('revocation_reason', 1000)->nullable();
             $table->foreignId('assigned_by')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
             $table->string('reason', 1000)->nullable();

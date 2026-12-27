@@ -289,7 +289,7 @@ final class TenantAccessController extends Controller
         $tenantId = (int) $this->tenant()->id;
 
         $history = DB::table('user_role_assignments')->where('tenant_id', $tenantId)
-            ->selectRaw("tenant_id, 'user_role' AS assignment_type, 'user' AS subject_type, user_id AS subject_id, NULL AS group_id, role_id, NULL AS permission_id, id, status, created_at AS assigned_at, assigned_by, reason, starts_at AS valid_from, expires_at AS valid_until, revoked_at, revoked_by, NULL AS revocation_reason, NULL AS expired_at, created_at, updated_at")
+            ->selectRaw("tenant_id, 'user_role' AS assignment_type, 'user' AS subject_type, user_id AS subject_id, NULL AS group_id, role_id, NULL AS permission_id, id, status, created_at AS assigned_at, assigned_by, reason, starts_at AS valid_from, expires_at AS valid_until, revoked_at, revoked_by, revocation_reason, expired_at, created_at, updated_at")
             ->unionAll(DB::table('tenant_group_memberships')->where('tenant_id', $tenantId)
                 ->selectRaw("tenant_id, 'group_membership' AS assignment_type, 'user' AS subject_type, user_id AS subject_id, group_id, NULL AS role_id, NULL AS permission_id, id, status, assigned_at, assigned_by, reason, valid_from, valid_until, revoked_at, revoked_by, revocation_reason, expired_at, created_at, updated_at"))
             ->unionAll(DB::table('tenant_group_role_assignments')->where('tenant_id', $tenantId)

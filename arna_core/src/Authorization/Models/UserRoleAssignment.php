@@ -22,7 +22,7 @@ final class UserRoleAssignment extends Model
         'user_id', 'role_id', 'tenant_id', 'application_id', 'scope_type', 'scope_id',
         'department_id', 'financial_entity_id', 'financial_account_id', 'financial_period_id', 'hr_unit_id', 'governance_body_id',
         'position_id', 'committee_id', 'mandate', 'status', 'starts_at', 'expires_at',
-        'revoked_at', 'assigned_by', 'revoked_by', 'reason', 'approval_reference',
+        'revoked_at', 'expired_at', 'revocation_reason', 'assigned_by', 'revoked_by', 'reason', 'approval_reference',
     ];
 
     protected $casts = [
@@ -30,6 +30,7 @@ final class UserRoleAssignment extends Model
         'starts_at' => 'datetime',
         'expires_at' => 'datetime',
         'revoked_at' => 'datetime',
+        'expired_at' => 'datetime',
     ];
 
     public function user(): BelongsTo
