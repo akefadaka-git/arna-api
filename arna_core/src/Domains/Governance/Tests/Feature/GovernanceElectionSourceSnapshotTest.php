@@ -15,6 +15,7 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Files\Models\File;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionSourceSnapshotService;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionVoterRegisterService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use Tests\TestCase;
@@ -327,6 +328,9 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
             'governance.election.register.view',
             'governance.election.register.approve',
         ], $tenant);
+        [, $viewer] = $this->makeActor('vreg-view-only', [
+            'governance.election.register.view',
+        ], $tenant);
 
         $electionId = $this->makeAuthorizedElection($tenant, $preparer, $reconciler);
         $this->makeShareholder($tenant);
@@ -337,6 +341,21 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
             '2026-01-01T00:00:00+03:00',
             $preparer,
         );
+
+        $service = app(GovernanceElectionVoterRegisterService::class);
+        try {
+            $service->prepare(
+                (int) $tenant->id,
+                $electionId,
+                (int) $snapshot['id'],
+                'Preparation must wait for independent source reconciliation.',
+                $preparer,
+            );
+            self::fail('An unmatched source snapshot must not enter voter-register preparation.');
+        } catch (\Illuminate\Validation\ValidationException) {
+            self::assertDatabaseCount('governance_election_voter_registers', 0);
+        }
+
         $snapshotService->reconcile(
             (int) $tenant->id,
             $electionId,
@@ -480,11 +499,21 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         try {
             $service->assertApprovalBlocked((int) $tenant->id, $electionId, (int) $register['id'], $approver);
             self::fail('Approval must remain blocked until holder-level legal adjudication is implemented.');
-        } catch (\Symfony\Component\HttpKernel\Exception\ConflictHttpException) {
+        } catch (\\Symfony\\Component\\HttpKernel\\Exception\\ConflictHttpException) {
             self::assertDatabaseHas('governance_election_voter_registers', [
                 'id' => $register['id'],
                 'status' => 'reconciled',
                 'electorate_state' => 'blocked_unverified',
+            ]);
+        }
+
+        try {
+            $service->assertApprovalBlocked((int) $tenant->id, $electionId, (int) $register['id'], $viewer);
+            self::fail('A view-only actor must not reach the approval guard.');
+        } catch (\\Illuminate\\Auth\\Access\\AuthorizationException) {
+            self::assertDatabaseHas('governance_election_voter_registers', [
+                'id' => $register['id'],
+                'status' => 'reconciled',
             ]);
         }
 
