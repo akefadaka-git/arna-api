@@ -155,6 +155,9 @@ final class AdminAuditSecurityTest extends TestCase
             'assigned_at' => now(),
             'assigned_by' => $this->actor->id,
         ]);
+        if ($scope === 'tenant') {
+            $this->grantTenantScopedPermission($this->actor, $this->tenant, $permission);
+        }
 
         return $permission;
     }
