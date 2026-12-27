@@ -385,7 +385,7 @@ final class AuthorizationService
         $tenantRoleExists = $tenantId !== null && Role::query()
             ->where('slug', $roleSlug)->whereIn('scope', ['tenant', 'application'])->where('tenant_id', $tenantId)
             ->where('is_active', true)->whereNull('deleted_at')
-            ->when($applicationId !== null, fn ($query) => $query->where('application_id', $applicationId))
+            ->when($applicationId !== null, fn ($query) => $query->where(fn ($scope) => $scope->where('application_id', $applicationId)->orWhereNull('application_id')))
             ->exists();
 
         if ($tenantRoleExists) {
@@ -411,7 +411,7 @@ final class AuthorizationService
         return $user->roles()
             ->where('slug', $roleSlug)->where('is_active', true)->where('scope', '<>', 'tenant')
             ->whereNull('roles.tenant_id')
-            ->when($applicationId !== null, fn ($query) => $query->where('application_id', $applicationId))
+            ->when($applicationId !== null, fn ($query) => $query->where(fn ($scope) => $scope->where('application_id', $applicationId)->orWhereNull('application_id')))
             ->whereExists(function ($assignment): void {
                 $assignment->selectRaw('1')->from('user_role_assignments as ura')
                     ->whereColumn('ura.user_id', 'user_has_roles.user_id')
