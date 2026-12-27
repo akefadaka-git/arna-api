@@ -118,8 +118,8 @@ final class HistoricalDividendLifecycleService
             ], true)) {
                 throw ValidationException::withMessages(['payment_method' => 'Choose a supported historical payment instrument.']);
             }
-            $paidDate = $paidOn === '' ? false : \\DateTimeImmutable::createFromFormat('!Y-m-d', $paidOn);
-            $dateErrors = \\DateTimeImmutable::getLastErrors();
+            $paidDate = $paidOn === '' ? false : \DateTimeImmutable::createFromFormat('!Y-m-d', $paidOn);
+            $dateErrors = \DateTimeImmutable::getLastErrors();
             if ($paidDate === false
                 || ($dateErrors !== false && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0))
                 || $paidDate->format('Y-m-d') !== $paidOn

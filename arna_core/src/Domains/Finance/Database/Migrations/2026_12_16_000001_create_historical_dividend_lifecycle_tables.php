@@ -16,7 +16,7 @@ return new class extends Migration
             $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
             $table->foreignId('legal_entity_id')->constrained('legal_entities')->restrictOnDelete();
             $table->foreignId('distribution_id')->constrained('finance_dividend_distributions')->restrictOnDelete();
-            $table->foreignId('distribution_item_id')->constrained('finance_dividend_distribution_items')->restrictOnDelete();
+            $table->foreignId('distribution_item_id')->constrained('finance_dividend_distribution_items', 'id', 'fhdp_item_fk')->restrictOnDelete();
             $table->foreignId('shareholder_id')->constrained('shareholders')->restrictOnDelete();
             $table->string('payment_reference', 200);
             $table->string('source_reference', 200);
@@ -47,10 +47,10 @@ return new class extends Migration
 
         Schema::create('finance_historical_dividend_entitlement_adjustments', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
-            $table->foreignId('distribution_id')->constrained('finance_dividend_distributions')->restrictOnDelete();
-            $table->foreignId('distribution_item_id')->constrained('finance_dividend_distribution_items')->restrictOnDelete();
-            $table->foreignId('shareholder_id')->constrained('shareholders')->restrictOnDelete();
+            $table->foreignId('tenant_id')->constrained('tenants', 'id', 'fhda_tenant_fk')->restrictOnDelete();
+            $table->foreignId('distribution_id')->constrained('finance_dividend_distributions', 'id', 'fhda_distribution_fk')->restrictOnDelete();
+            $table->foreignId('distribution_item_id')->constrained('finance_dividend_distribution_items', 'id', 'fhda_item_fk')->restrictOnDelete();
+            $table->foreignId('shareholder_id')->constrained('shareholders', 'id', 'fhda_shareholder_fk')->restrictOnDelete();
             $table->decimal('gross_delta', 20, 4);
             $table->decimal('withholding_delta', 20, 4)->nullable();
             $table->decimal('net_delta', 20, 4)->nullable();
@@ -64,10 +64,10 @@ return new class extends Migration
             $table->string('source_reference', 200);
             $table->string('evidence_reference', 500);
             $table->string('status', 24)->default('pending');
-            $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
-            $table->foreignId('approved_by')->nullable()->constrained('users')->restrictOnDelete();
+            $table->foreignId('created_by')->constrained('users', 'id', 'fhda_created_by_fk')->restrictOnDelete();
+            $table->foreignId('approved_by')->nullable()->constrained('users', 'id', 'fhda_approved_by_fk')->restrictOnDelete();
             $table->timestamp('approved_at')->nullable();
-            $table->foreignId('reviewed_by')->nullable()->constrained('users')->restrictOnDelete();
+            $table->foreignId('reviewed_by')->nullable()->constrained('users', 'id', 'fhda_reviewed_by_fk')->restrictOnDelete();
             $table->timestamp('reviewed_at')->nullable();
             $table->text('decision_reason')->nullable();
             $table->timestamps();
