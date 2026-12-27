@@ -297,10 +297,7 @@ final class AdminLoginLookupDiagnosticCommandTest extends TestCase
             'application_id' => null,
             'is_active' => true,
         ]);
-        $user->roles()->attach($role->getKey(), [
-            'assigned_at' => now(),
-            'assigned_by' => null,
-        ]);
+        (new UserAttacher())->attachRole($user, $role, null);
     }
 
     #[Test]
