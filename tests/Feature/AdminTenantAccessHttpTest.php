@@ -60,9 +60,8 @@ final class AdminTenantAccessHttpTest extends TestCase
         $group = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
             'name' => 'Privileged Role Group', 'slug' => 'privileged-role-group',
         ])->assertCreated();
-        $role = Role::query()->create([
-            'name_en' => 'Tenant Administrator', 'slug' => 'tenant_admin',
-            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        $role = Role::query()->updateOrCreate(['slug' => 'tenant_admin'], [
+            'name_en' => 'Tenant Administrator', 'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
         ]);
 
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$group->json('data.id').'/roles', [
@@ -143,9 +142,8 @@ final class AdminTenantAccessHttpTest extends TestCase
             'name_en'=>'HTTP Group Permission','slug'=>'http-group-permission-'.bin2hex(random_bytes(3)),
             'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
         ]);
-        $role = Role::query()->create([
-            'name_en'=>'HTTP Tenant Role','slug'=>'employee',
-            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        $role = Role::query()->updateOrCreate(['slug' => 'employee'], [
+            'name_en' => 'Employee', 'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
         ]);
         $role->permissions()->attach($permission->id,['assigned_at'=>now()]);
 
@@ -574,12 +572,8 @@ final class AdminTenantAccessHttpTest extends TestCase
     #[Test]
     public function all_tenant_assignment_kinds_can_be_revoked_without_deleting_history_and_are_auditable(): void
     {
-        $role = Role::query()->create([
-            'name_en' => 'Lifecycle Revocation Role',
-            'slug' => 'employee',
-            'scope' => 'tenant',
-            'tenant_id' => $this->tenantA->id,
-            'is_active' => true,
+        $role = Role::query()->updateOrCreate(['slug' => 'employee'], [
+            'name_en' => 'Employee', 'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
         ]);
         $permission = Permission::query()->create([
             'name_en' => 'Lifecycle Revocation Permission',
@@ -714,12 +708,8 @@ final class AdminTenantAccessHttpTest extends TestCase
     #[Test]
     public function duplicate_active_assignments_return_conflict_and_expired_assignments_can_be_replaced(): void
     {
-        $role = Role::query()->create([
-            'name_en' => 'Duplicate Guard Role',
-            'slug' => 'employee',
-            'scope' => 'tenant',
-            'tenant_id' => $this->tenantA->id,
-            'is_active' => true,
+        $role = Role::query()->updateOrCreate(['slug' => 'employee'], [
+            'name_en' => 'Employee', 'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
         ]);
         $permission = Permission::query()->create([
             'name_en' => 'Duplicate Guard Permission',
