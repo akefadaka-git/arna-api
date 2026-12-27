@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\Support\UserAttacher;
 use DomainException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -138,7 +139,7 @@ final class PersonIdentityContractTest extends TestCase
             'slug' => 'people.manage',
             'category' => 'user',
             'scope' => 'tenant',
-            'tenant_id' => null,
+            'tenant_id' => $tenant->id,
             'is_active' => true,
             'is_system' => false,
         ]);
@@ -150,7 +151,7 @@ final class PersonIdentityContractTest extends TestCase
             'is_active' => true,
         ]);
         $platformRole->permissions()->attach($permission->getKey(), ['assigned_at' => now()]);
-        $actor->roles()->attach($platformRole->getKey(), ['assigned_at' => now()]);
+        (new UserAttacher())->attachRole($actor, $platformRole, null);
 
         $this->expectException(DomainException::class);
         $this->expectExceptionMessage('people.manage');

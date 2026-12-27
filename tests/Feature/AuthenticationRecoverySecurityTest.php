@@ -88,7 +88,7 @@ final class AuthenticationRecoverySecurityTest extends TestCase
             'tenant_id' => null,
             'is_active' => true,
         ]);
-        $admin->roles()->attach($role->id, ['assigned_at' => now(), 'assigned_by' => null]);
+        (new UserAttacher())->attachRole($admin, $role, null);
 
         $target = User::factory()->create([
             'email' => 'recovery-target@example.test',
@@ -174,7 +174,7 @@ final class AuthenticationRecoverySecurityTest extends TestCase
             'tenant_id' => null,
             'is_active' => true,
         ]);
-        $admin->roles()->attach($role->id, ['assigned_at' => now(), 'assigned_by' => null]);
+        (new UserAttacher())->attachRole($admin, $role, null);
 
         $firstTarget = User::factory()->create();
         $secondTarget = User::factory()->create();

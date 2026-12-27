@@ -560,7 +560,7 @@ final class PersonApiIntegrationTest extends TestCase
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->getKey(), ['assigned_at' => now()]);
-        $actor->roles()->attach($role->getKey(), ['assigned_at' => now()]);
+        (new UserAttacher())->attachRole($actor, $role, null);
 
         return [$tenant, $actor];
     }

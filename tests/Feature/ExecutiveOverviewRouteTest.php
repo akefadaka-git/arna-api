@@ -188,7 +188,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => true,
         ]);
         $ceo->permissions()->attach([$entryPermission->id, $workforcePermission->id]);
-        $user->roles()->attach($ceo->id);
+        (new UserAttacher())->attachRole($user, $ceo, null);
 
         foreach ([
             [$tenant->id, 'EMP-ACTIVE-1', true, null],
@@ -254,7 +254,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'is_active' => true,
         ]);
         $ceo->permissions()->attach([$entryPermission->id, $workforcePermission->id]);
-        $user->roles()->attach($ceo->id);
+        (new UserAttacher())->attachRole($user, $ceo, null);
 
         $request = fn () => $this->actingAs($user, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $tenant->id)
@@ -301,7 +301,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'is_active' => true,
         ]);
         $ceo->permissions()->attach($entryPermission->id);
-        $user->roles()->attach($ceo->id);
+        (new UserAttacher())->attachRole($user, $ceo, null);
 
         $workforcePermission = Permission::factory()->create([
             'slug' => 'people.workforce.view',
