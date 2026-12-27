@@ -37,17 +37,31 @@ final class TenantAccessManagementService
 
     private function permission(int $id): Permission
     {
-        return Permission::query()->where('scope', 'tenant')->where('tenant_id', $this->tenantId())
+        return Permission::query()->where('scope', 'tenant')
+            ->where(fn ($query) => $query->where('tenant_id', $this->tenantId())->orWhereNull('tenant_id'))
             ->where('is_active', true)->findOrFail($id);
     }
 
     private function validRole(Role $role): bool
     {
-        return !$role->permissions()->where(function ($q): void {
+        return ! $role->permissions()->where(function ($q): void {
+            $tenantId = $this->tenantId();
             $q->where('permissions.is_active', false)
-                ->orWhere('permissions.scope', '<>', 'tenant')
-                ->orWhereNull('permissions.tenant_id')
-                ->orWhere('permissions.tenant_id', '<>', $this->tenantId());
+                ->orWhereNotIn('permissions.scope', ['tenant', 'application'])
+                ->orWhere(function ($scope) use ($tenantId): void {
+                    $scope->where('permissions.scope', 'tenant')
+                        ->whereNotNull('permissions.tenant_id')
+                        ->where('permissions.tenant_id', '<>', $tenantId);
+                })
+                ->orWhere(function ($scope) use ($tenantId): void {
+                    $scope->where('permissions.scope', 'application')
+                        ->whereNotNull('permissions.tenant_id')
+                        ->where('permissions.tenant_id', '<>', $tenantId);
+                })
+                ->orWhere(function ($scope): void {
+                    $scope->where('permissions.scope', 'application')
+                        ->whereNull('permissions.application_id');
+                });
         })->exists();
     }
 
@@ -128,6 +142,7 @@ final class TenantAccessManagementService
         } else {
             DB::table('tenant_group_memberships')->insert($key + $values + ['created_at' => $now]);
         }
+        $this->clearUserCaches([$userId]);
         return $key + ['status' => 'active'];
     }
 
@@ -137,6 +152,7 @@ final class TenantAccessManagementService
         DB::table('tenant_group_memberships')->where('tenant_id', $this->tenantId())
             ->where('group_id', $group->id)->where('user_id', $userId)->where('status', 'active')
             ->update(['status' => 'revoked', 'revoked_at' => now(), 'revoked_by' => $actorId, 'reason' => $reason, 'updated_at' => now()]);
+        $this->clearUserCaches([$userId]);
     }
 
     public function assignGroupRole(int $groupId, int $roleId, int $actorId, array $data): array
@@ -145,7 +161,9 @@ final class TenantAccessManagementService
         $role = $this->role($roleId);
         abort_unless($this->validRole($role), 422, 'Roles containing inactive or foreign permissions cannot be assigned.');
         $key = ['tenant_id' => $this->tenantId(), 'group_id' => $group->id, 'role_id' => $role->id];
-        return $this->upsert('tenant_group_role_assignments', $key, $actorId, $data);
+        $record = $this->upsert('tenant_group_role_assignments', $key, $actorId, $data);
+        $this->clearGroupMemberCaches((int) $group->id);
+        return $record;
     }
 
     public function assignUserRole(int $userId, int $roleId, int $actorId, array $data): array
@@ -154,7 +172,9 @@ final class TenantAccessManagementService
         $role = $this->role($roleId);
         abort_unless($this->validRole($role), 422, 'Roles containing inactive or foreign permissions cannot be assigned.');
         $key = ['tenant_id' => $this->tenantId(), 'user_id' => $user->id, 'role_id' => $role->id];
-        return $this->upsert('tenant_user_role_assignments', $key, $actorId, $data);
+        $record = $this->upsert('tenant_user_role_assignments', $key, $actorId, $data);
+        $this->clearUserCaches([(int) $user->id]);
+        return $record;
     }
 
     private function upsert(string $table, array $key, int $actorId, array $data): array
@@ -173,8 +193,14 @@ final class TenantAccessManagementService
 
     public function revokeGroupRole(int $assignmentId, int $actorId, ?string $reason): void
     {
+        $assignment = DB::table('tenant_group_role_assignments')->where('tenant_id', $this->tenantId())->where('id', $assignmentId)->first();
+        if ($assignment === null) {
+            return;
+        }
+
         DB::table('tenant_group_role_assignments')->where('tenant_id', $this->tenantId())->where('id', $assignmentId)
             ->where('status', 'active')->update(['status' => 'revoked', 'revoked_by' => $actorId, 'revoked_at' => now(), 'reason' => $reason, 'updated_at' => now()]);
+        $this->clearGroupMemberCaches((int) $assignment->group_id);
     }
 
     public function assignPermission(string $subjectType, int $subjectId, int $permissionId, int $actorId, array $data): array
@@ -194,6 +220,11 @@ final class TenantAccessManagementService
             DB::table('scoped_permission_assignments')->where('id', $existing->id)->update($values);
         } else {
             DB::table('scoped_permission_assignments')->insert($key + $values + ['created_at' => now()]);
+        }
+        if ($subjectType === 'user') {
+            $this->clearUserCaches([$subjectId]);
+        } else {
+            $this->clearGroupMemberCaches($subjectId);
         }
         return (array) DB::table('scoped_permission_assignments')->where($key)->first();
     }
@@ -217,8 +248,40 @@ final class TenantAccessManagementService
         } else {
             DB::table('tenant_policy_assignments')->insert($key + $values + ['created_at' => now()]);
         }
+        $this->clearTenantMemberCaches();
         return (array) DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId)
             ->where('assignment_type', $type)->where('target_id', $targetId)->first();
+    }
+
+    private function clearUserCaches(array $userIds): void
+    {
+        $authorization = app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class);
+        foreach (array_unique(array_map('intval', $userIds)) as $userId) {
+            $user = User::query()->find($userId);
+            if ($user !== null) {
+                $authorization->clearUserCache($user);
+            }
+        }
+    }
+
+    private function clearGroupMemberCaches(int $groupId): void
+    {
+        $tenantId = $this->tenantId();
+        $userIds = DB::table('tenant_group_memberships as gm')
+            ->join('tenant_memberships as tm', function ($join): void {
+                $join->on('tm.tenant_id', '=', 'gm.tenant_id')->on('tm.user_id', '=', 'gm.user_id');
+            })
+            ->where('gm.tenant_id', $tenantId)->where('gm.group_id', $groupId)
+            ->where('gm.status', 'active')->where('tm.status', 'active')
+            ->pluck('gm.user_id')->all();
+        $this->clearUserCaches($userIds);
+    }
+
+    private function clearTenantMemberCaches(): void
+    {
+        $userIds = DB::table('tenant_memberships')->where('tenant_id', $this->tenantId())
+            ->where('status', 'active')->pluck('user_id')->all();
+        $this->clearUserCaches($userIds);
     }
 
     private function like(string $column, string $term, $query): void

@@ -231,7 +231,7 @@ final class AuthorizationService
             // permissions matches the requested slug, subject to the same
             // tenant and application scoping rules as Path A.
             // ------------------------------------------------------------
-            return $user->roles()
+            $hasLegacyRolePermission = $user->roles()
                 ->where('is_active', true)
                 ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
                     $query->where('slug', $permissionSlug)
@@ -264,6 +264,12 @@ final class AuthorizationService
                     });
                 })
                 ->exists();
+            if ($hasLegacyRolePermission) {
+                return true;
+            }
+
+            return app(\\MaaleArna\\Arna\\Core\\Tenancy\\Services\\TenantScopedAssignmentResolver::class)
+                ->hasPermission($user, $permissionSlug, $tenantId, $applicationId);
         });
     }
 
