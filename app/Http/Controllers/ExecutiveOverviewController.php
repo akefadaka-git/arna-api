@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 use MaaleArna\Arna\Core\Domains\Finance\Contracts\FinancialReportContract;
@@ -132,10 +133,37 @@ final class ExecutiveOverviewController
     }
 
 
-    /** Checks workforce access through the authoritative tenant assignment ledger. */
+    /** Checks workforce access through eligible, unbound tenant permissions and the assignment ledger. */
     private function hasFreshPeopleWorkforcePermission(User $user, int $tenantId): bool
     {
-        return $this->hasFreshTenantPermission($user, 'people.workforce.view', $tenantId);
+        $eligiblePermissionIds = DB::table('permissions')
+            ->where('slug', 'people.workforce.view')
+            ->where('scope', 'tenant')
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->whereNull('application_id')
+            ->where(fn ($query) => $query->whereNull('tenant_id')->orWhere('tenant_id', $tenantId))
+            ->pluck('id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        if ($eligiblePermissionIds === []) {
+            return false;
+        }
+
+        $access = $this->accessResolver->resolveForCurrentTenant($user);
+        if ((int) ($access['tenant_id'] ?? 0) !== $tenantId) {
+            return false;
+        }
+
+        foreach ($access['permissions'] ?? [] as $permission) {
+            if (($permission['slug'] ?? null) === 'people.workforce.view'
+                && in_array((int) ($permission['id'] ?? 0), $eligiblePermissionIds, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Checks current direct, group, policy, and role-derived tenant grants without shared-cache reliance. */
