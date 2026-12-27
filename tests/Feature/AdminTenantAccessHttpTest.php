@@ -699,7 +699,15 @@ final class AdminTenantAccessHttpTest extends TestCase
     #[Test]
     public function tenant_access_audit_history_requires_the_dedicated_audit_permission(): void
     {
-        $role = $this->admin->roles()->where('tenant_id', $this->tenantA->id)->firstOrFail();
+        $roleId = DB::table('tenant_user_role_assignments')
+            ->where('tenant_id', $this->tenantA->id)
+            ->where('user_id', $this->admin->id)
+            ->where('status', 'active')
+            ->value('role_id');
+        $this->assertNotNull($roleId, 'The test administrator must have an active tenant role assignment.');
+        $role = Role::query()
+            ->where('tenant_id', $this->tenantA->id)
+            ->findOrFail((int) $roleId);
         $permission = Permission::query()->where('tenant_id', $this->tenantA->id)
             ->where('slug', 'platform.access.audit.read')->firstOrFail();
         $role->permissions()->detach($permission->id);
