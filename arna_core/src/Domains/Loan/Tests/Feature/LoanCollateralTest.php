@@ -1282,6 +1282,7 @@ final class LoanCollateralTest extends TestCase
             $user->permissions()->syncWithoutDetaching([
                 $permission->id => ['assigned_at' => now()],
             ]);
+            $this->grantTenantScopedPermission($user, $this->tenant, $permission);
         }
 
         return $permission;
