@@ -899,6 +899,7 @@ final class StatementTest extends TestCase
 
         foreach ($recipients as $user) {
             $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+            $this->grantTenantScopedPermission($user, $this->tenant, $permission);
         }
 
         return $permission;
