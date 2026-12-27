@@ -152,6 +152,9 @@ final class TenantAccessAssignmentService
                 ->where('group_id', $group->id)->where('user_id', $actor->id)->exists(), 403,
                 'A group member cannot grant roles to a group they belong to.');
             $role = $this->eligibleRole($tenant, $roleId);
+            if (in_array($role->slug, ['manager', 'department_head', 'finance_manager', 'cashier', 'cfo', 'hr_manager', 'committee', 'committee_chair'], true)) {
+                throw ValidationException::withMessages(['role_id' => 'Department, financial, HR and committee leadership roles require an individually scoped assignment.']);
+            }
             $this->expirePrior(TenantGroupRoleAssignment::query()->where('tenant_id', $tenant->id)
                 ->where('group_id', $group->id)->where('role_id', $role->id));
             $record = TenantGroupRoleAssignment::query()->create([
@@ -178,11 +181,17 @@ final class TenantAccessAssignmentService
 
         [$record, $userIds] = DB::transaction(function () use ($tenant, $actor, $subjectType, $subjectId, $permissionId, $reason, $validFrom, $validUntil) {
             if ($subjectType === ScopedPermissionAssignment::SUBJECT_USER) {
+                if ($subjectId === (int) $actor->id) {
+                    throw ValidationException::withMessages(['subject_id' => 'Direct self-permission grants are not permitted.']);
+                }
                 $this->assertTenantMember($tenant, $subjectId, true, true);
                 $userIds = [$subjectId];
             } else {
                 $group = TenantGroup::query()->where('tenant_id', $tenant->id)->lockForUpdate()->findOrFail($subjectId);
                 abort_unless($group->is_active && $group->deleted_at === null, 404);
+                abort_if(TenantGroupMembership::query()->effective()->where('tenant_id', $tenant->id)
+                    ->where('group_id', $group->id)->where('user_id', $actor->id)->exists(), 403,
+                    'A group member cannot grant permissions to a group they belong to.');
                 $userIds = TenantGroupMembership::query()->effective()->where('tenant_id', $tenant->id)
                     ->where('group_id', $group->id)->pluck('user_id')->all();
             }

@@ -51,7 +51,11 @@ final class TenantEffectiveAccessResolver
                 $scope->where(fn ($q) => $q->whereIn('r.slug', ['manager', 'department_head'])->where('a.scope_type', 'department')->whereNotNull('a.department_id'))
                     ->orWhere(fn ($q) => $q->whereIn('r.slug', ['finance_manager', 'cashier', 'cfo'])->where('a.scope_type', 'financial_entity')->whereNotNull('a.financial_entity_id'))
                     ->orWhere(fn ($q) => $q->where('r.slug', 'hr_manager')->where('a.scope_type', 'hr_unit')->whereNotNull('a.hr_unit_id'))
-                    ->orWhere(fn ($q) => $q->whereIn('r.slug', ['committee', 'committee_chair'])->where('a.scope_type', 'committee')->whereNotNull('a.committee_id')->whereNotNull('a.mandate'))
+                    ->orWhere(fn ($q) => $q->whereIn('r.slug', ['committee', 'committee_chair'])
+                        ->where('a.scope_type', 'committee')->whereNotNull('a.committee_id')->whereNotNull('a.mandate')
+                        ->whereNotNull('a.mandate->authority')->where('a.mandate->authority', '!=', '')
+                        ->whereNotNull('a.mandate->starts_at')->where('a.mandate->starts_at', '<=', $now->toIso8601String())
+                        ->whereNotNull('a.mandate->ends_at')->where('a.mandate->ends_at', '>', $now->toIso8601String()))
                     ->orWhere(fn ($q) => $q->whereNotIn('r.slug', ['manager', 'department_head', 'finance_manager', 'cashier', 'cfo', 'hr_manager', 'committee', 'committee_chair'])->where('a.scope_type', 'tenant'));
             })
             ->where('r.is_active', true)->whereNull('r.deleted_at')

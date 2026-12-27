@@ -854,4 +854,78 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
 
+
+    #[Test]
+    public function tenant_access_rejects_direct_self_role_and_permission_grants(): void
+    {
+        $role = Role::query()->create([
+            'name_en' => 'Self Grant Role', 'slug' => 'self-grant-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->admin->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Attempt direct self-role grant',
+        ])->assertUnprocessable();
+
+        $permission = Permission::query()->create([
+            'name_en' => 'Self Grant Permission', 'slug' => 'self.grant.permission.view',
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->admin->id.'/permissions', [
+            'permission_id' => $permission->id, 'reason' => 'Attempt direct self-permission grant',
+        ])->assertUnprocessable();
+    }
+
+    #[Test]
+    public function tenant_access_rejects_group_based_self_escalation(): void
+    {
+        $group = TenantGroup::query()->create([
+            'tenant_id' => $this->tenantA->id, 'name' => 'Admin Group',
+            'slug' => 'admin-group-'.bin2hex(random_bytes(3)), 'is_active' => true,
+        ]);
+        DB::table('tenant_group_memberships')->insert([
+            'tenant_id' => $this->tenantA->id, 'group_id' => $group->id, 'user_id' => $this->admin->id,
+            'status' => 'active', 'assigned_at' => now(), 'valid_from' => now(),
+            'reason' => 'Test actor group membership', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Group Escalation Role', 'slug' => 'group-escalation-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$group->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Attempt group-based self escalation',
+        ])->assertForbidden();
+    }
+
+    #[Test]
+    public function tenant_wide_policies_reject_write_permissions(): void
+    {
+        $permission = Permission::query()->create([
+            'name_en' => 'Sensitive Write Permission', 'slug' => 'finance.transaction.approve',
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
+            'permission_id' => $permission->id, 'reason' => 'Attempt broad tenant write policy',
+        ])->assertUnprocessable();
+    }
+
+    #[Test]
+    public function department_head_role_requires_a_department_scope(): void
+    {
+        $role = Role::query()->create([
+            'name_en' => 'Department Head', 'slug' => 'department_head',
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Assign department head without scope',
+        ])->assertUnprocessable();
+
+        $assigned = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Assign department head with scope', 'department_id' => 10,
+        ])->assertCreated();
+        $this->assertDatabaseHas('user_role_assignments', [
+            'id' => $assigned->json('data.id'), 'scope_type' => 'department', 'department_id' => 10,
+        ]);
+    }
+
+
 }
