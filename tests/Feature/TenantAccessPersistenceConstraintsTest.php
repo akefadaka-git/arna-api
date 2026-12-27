@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
@@ -56,6 +57,43 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
             'name_en' => 'Tenant B Permission', 'slug' => 'tenant-b.permission',
             'scope' => 'tenant', 'tenant_id' => $this->tenantB->id, 'is_active' => true,
         ]);
+    }
+
+    #[Test]
+    public function application_scope_reference_cannot_be_silently_nulled_while_assignment_history_exists(): void
+    {
+        $application = PlatformApplication::query()->create([
+            'name_am' => 'ፋይናንስ', 'name_en' => 'Finance',
+            'slug' => 'finance-history-test', 'domain' => 'finance-history-test.example.test',
+            'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Finance Manager', 'slug' => 'finance-manager-history-test',
+            'scope' => 'application', 'tenant_id' => $this->tenantA->id,
+            'application_id' => $application->id, 'is_active' => true,
+        ]);
+        DB::table('user_has_roles')->insert([
+            'user_id' => $this->userA->id, 'role_id' => $role->id,
+            'assigned_at' => now(), 'assigned_by' => null,
+        ]);
+        DB::table('user_role_assignments')->insert([
+            'user_id' => $this->userA->id, 'role_id' => $role->id,
+            'tenant_id' => $this->tenantA->id, 'application_id' => $application->id,
+            'scope_type' => 'application', 'scope_id' => $application->id,
+            'status' => 'active', 'starts_at' => now(),
+            'reason' => 'Preserve application-scoped role history',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        try {
+            DB::table('platform_applications')->where('id', $application->id)->delete();
+            self::fail('Deleting an application must not silently erase an active role assignment scope.');
+        } catch (QueryException) {
+            $this->assertDatabaseHas('user_role_assignments', [
+                'user_id' => $this->userA->id, 'role_id' => $role->id,
+                'application_id' => $application->id, 'status' => 'active',
+            ]);
+        }
     }
 
     #[Test]

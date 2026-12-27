@@ -22,8 +22,8 @@ return new class extends Migration
             // Scope records extend the canonical user_has_roles pivot; they do not replace it.
             $table->foreign(['user_id', 'role_id'], 'user_role_assignment_canonical_pivot_fk')
                 ->references(['user_id', 'role_id'])->on('user_has_roles')->cascadeOnDelete();
-            $table->foreignId('tenant_id')->nullable()->constrained('tenants')->nullOnDelete();
-            $table->foreignId('application_id')->nullable()->constrained('platform_applications')->nullOnDelete();
+            $table->foreignId('tenant_id')->nullable()->constrained('tenants')->restrictOnDelete();
+            $table->foreignId('application_id')->nullable()->constrained('platform_applications')->restrictOnDelete();
             $table->string('scope_type', 40)->default('tenant');
             $table->unsignedBigInteger('scope_id')->nullable();
             $table->unsignedBigInteger('department_id')->nullable()->index();
