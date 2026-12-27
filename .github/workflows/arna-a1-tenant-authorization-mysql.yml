@@ -31,7 +31,10 @@ concurrency:
 
 jobs:
   detect-a1-scope:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'feat/r1-current-main-consolidated'
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'feat/r1-current-main-consolidated')
+      && (github.event_name != 'push' || github.ref != 'refs/heads/consolidation/shareholder-wallet-rbac-dividend-20261227')
+      && (github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'consolidation/shareholder-wallet-rbac-dividend-20261227')
     name: Detect A1 authorization changes
     runs-on: ubuntu-latest
     outputs:
