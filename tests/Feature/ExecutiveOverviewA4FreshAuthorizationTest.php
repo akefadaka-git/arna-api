@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\Support\UserAttacher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use MaaleArna\Arna\Core\Auth\Models\User;
@@ -61,7 +62,7 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
             static fn (Permission $permission): int => (int) $permission->id,
             array_values($permissions)
         ));
-        $user->roles()->attach($role->id);
+        (new UserAttacher())->attachRole($user, $role, null);
 
         return [$user, $role, $permissions];
     }
@@ -246,9 +247,11 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
         $this->configuredEntity($tenant);
 
         $role->revokePermissionTo($permissions['finance.report.view']);
-        $user->permissions()->attach($permissions['finance.report.view']->id, [
-            'assigned_at' => now(),
-            'assigned_by' => $user->id,
+        DB::table('scoped_permission_assignments')->insert([
+            'tenant_id' => $tenant->id, 'subject_type' => 'user', 'subject_id' => $user->id,
+            'permission_id' => $permissions['finance.report.view']->id, 'scope_type' => 'tenant', 'status' => 'active',
+            'assigned_at' => now(), 'assigned_by' => $user->id, 'reason' => 'Explicit tenant-scoped finance report grant',
+            'valid_from' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 
         $response = $this->actingAs($user, 'sanctum')
