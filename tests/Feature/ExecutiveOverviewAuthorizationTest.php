@@ -323,7 +323,8 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
         $role = $this->createRole(['slug' => 'ceo', 'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => true]);
         $permission = Permission::factory()->create(['slug' => 'dashboard.executive.view', 'scope' => 'tenant', 'is_active' => false, 'is_system' => false]);
         $role->permissions()->attach($permission->id);
-        $user->roles()->attach($role->id);
+        $this->activateContext($tenant, $user);
+        $this->assignCanonicalRole($user, $role);
         $this->assertFalse((new ExecutiveOverviewAccessPolicy())->allows($user, (int) $tenant->id));
     }
 
@@ -336,7 +337,8 @@ final class ExecutiveOverviewAuthorizationTest extends TestCase
         $role = $this->createRole(['slug' => 'ceo', 'scope' => 'tenant', 'tenant_id' => $tenantA->id, 'is_active' => true]);
         $permission = Permission::factory()->create(['slug' => 'dashboard.executive.view', 'scope' => 'tenant', 'tenant_id' => $tenantB->id, 'is_active' => true, 'is_system' => false]);
         $role->permissions()->attach($permission->id);
-        $user->roles()->attach($role->id);
+        $this->activateContext($tenantA, $user);
+        $this->assignCanonicalRole($user, $role);
         $this->assertFalse((new ExecutiveOverviewAccessPolicy())->allows($user, (int) $tenantA->id));
     }
 
