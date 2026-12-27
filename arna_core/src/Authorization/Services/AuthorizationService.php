@@ -206,14 +206,8 @@ final class AuthorizationService
             $hasTenantBoundRoleGrant = $tenantId !== null && Role::query()
                 ->where('tenant_id', $tenantId)->whereIn('scope', ['tenant', 'application'])
                 ->where('is_active', true)->whereNull('deleted_at')
-                ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId): void {
-                    $query->where('slug', $permissionSlug)->where('is_active', true)->whereNull('deleted_at')
-                        ->where(function ($scope) use ($tenantId): void {
-                            $scope->where(fn ($q) => $q->where('scope', 'tenant')
-                                ->where(fn ($tenant) => $tenant->whereNull('tenant_id')->orWhere('tenant_id', $tenantId)))
-                                ->orWhere(fn ($q) => $q->where('scope', 'application')
-                                    ->whereColumn('permissions.application_id', 'roles.application_id'));
-                        });
+                ->whereHas('permissions', function ($query) use ($permissionSlug): void {
+                    $query->where('slug', $permissionSlug)->where('is_active', true)->whereNull('deleted_at');
                 })->exists();
 
             $isTenantScopedPermission = $hasTenantBoundRoleGrant || Permission::query()
@@ -291,40 +285,60 @@ final class AuthorizationService
             // shared catalogue form (tenant_id NULL), never tenant-owned rows.
             $roles = $user->roles()->where('is_active', true);
             if ($isTenantScopedPermission) {
-                // Tenant-bound roles, including application-scoped roles,
-                // are excluded here and resolved only by the assignment ledger.
-                $roles->where(function ($scope) use ($isTenantSpecificPermission): void {
+                // Tenant-bound roles are resolved only by the assignment ledger.
+                $roles->where(function ($scope) use ($isTenantSpecificPermission, $applicationId): void {
                     if (! $isTenantSpecificPermission) {
                         $scope->whereIn('scope', ['platform', 'global'])->whereNull('tenant_id');
+                        if ($applicationId !== null) {
+                            $scope->orWhere(fn ($application) => $application->where('scope', 'application')
+                                ->where('application_id', $applicationId)->whereNull('tenant_id'));
+                        }
                     } else {
                         $scope->whereRaw('1 = 0');
                     }
                 });
             } else {
-                $roles->where('scope', '<>', 'tenant')
-                    ->where(function ($query) use ($tenantId) {
-                        $query->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
-                    });
+                $roles->whereNull('tenant_id')->where(function ($scope) use ($applicationId): void {
+                    if ($applicationId !== null) {
+                        $scope->where('scope', 'application')->where('application_id', $applicationId);
+                    } else {
+                        $scope->whereIn('scope', ['platform', 'global']);
+                    }
+                });
             }
 
-            // ------------------------------------------------------------
-            // Path B — legacy/global and tenant-bound application roles.
-            // Tenant-scoped roles are never read from the legacy pivot.
-            // ------------------------------------------------------------
-            return $roles
-                ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
+            // A pivot row alone never grants a platform/global role: it must have
+            // a matching active scope/effectivity record in user_role_assignments.
+            return $roles->whereNull('roles.tenant_id')
+                ->whereExists(function ($assignment): void {
+                    $assignment->selectRaw('1')->from('user_role_assignments as ura')
+                        ->whereColumn('ura.user_id', 'user_has_roles.user_id')
+                        ->whereColumn('ura.role_id', 'user_has_roles.role_id')
+                        ->whereNull('ura.tenant_id')
+                        ->whereColumn('ura.scope_type', 'roles.scope')
+                        ->where('ura.status', 'active')->whereNull('ura.revoked_at')
+                        ->where(fn ($q) => $q->whereNull('ura.starts_at')->orWhere('ura.starts_at', '<=', now()))
+                        ->where(fn ($q) => $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now()))
+                        ->where(function ($scope): void {
+                            $scope->where(fn ($q) => $q->whereNull('ura.application_id')->whereNull('roles.application_id'))
+                                ->orWhereColumn('ura.application_id', 'roles.application_id');
+                        });
+                })
+                ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId, $applicationId) {
                     $query->where('slug', $permissionSlug)
                         ->where('is_active', true)
                         ->when(
                             $tenantId !== null,
                             function ($permissionQuery) use ($tenantId) {
                                 $permissionQuery->where(function ($q) use ($tenantId) {
-                                    $q->where('tenant_id', $tenantId)
-                                        ->orWhereNull('tenant_id');
+                                    $q->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
                                 });
                             },
                             fn ($permissionQuery) => $permissionQuery->whereNull('tenant_id')
-                        );
+                        )
+                        ->when($applicationId !== null, function ($permissionQuery) use ($applicationId) {
+                            $permissionQuery->where(fn ($q) => $q->where('application_id', $applicationId)->orWhereNull('application_id'));
+                        });
                 })
                 ->when(
                     $tenantId !== null,
@@ -422,27 +436,23 @@ final class AuthorizationService
         }
 
         return $user->roles()
-            ->where('slug', $roleSlug)
-            ->where('is_active', true)
-            ->where('scope', '<>', 'tenant')
-            ->when(
-                $tenantId !== null,
-                function ($query) use ($tenantId) {
-                    $query->where(function ($q) use ($tenantId) {
-                        $q->where(function ($tenantRole) use ($tenantId) {
-                            $tenantRole->where('scope', 'application')->where('tenant_id', $tenantId);
-                        })->orWhereNull('tenant_id');
+            ->where('slug', $roleSlug)->where('is_active', true)->where('scope', '<>', 'tenant')
+            ->whereNull('roles.tenant_id')
+            ->when($applicationId !== null, fn ($query) => $query->where('application_id', $applicationId))
+            ->whereExists(function ($assignment): void {
+                $assignment->selectRaw('1')->from('user_role_assignments as ura')
+                    ->whereColumn('ura.user_id', 'user_has_roles.user_id')
+                    ->whereColumn('ura.role_id', 'user_has_roles.role_id')
+                    ->whereNull('ura.tenant_id')
+                    ->whereColumn('ura.scope_type', 'roles.scope')
+                    ->where('ura.status', 'active')->whereNull('ura.revoked_at')
+                    ->where(fn ($q) => $q->whereNull('ura.starts_at')->orWhere('ura.starts_at', '<=', now()))
+                    ->where(fn ($q) => $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now()))
+                    ->where(function ($scope): void {
+                        $scope->where(fn ($q) => $q->whereNull('ura.application_id')->whereNull('roles.application_id'))
+                            ->orWhereColumn('ura.application_id', 'roles.application_id');
                     });
-                },
-                fn ($query) => $query->whereNull('tenant_id')
-            )
-            ->when($applicationId !== null, function ($query) use ($applicationId) {
-                $query->where(function ($q) use ($applicationId) {
-                    $q->where('application_id', $applicationId)
-                        ->orWhereNull('application_id');
-                });
-            })
-            ->exists();
+            })->exists();
     }
 
     /**
