@@ -124,16 +124,13 @@ return new class extends Migration
         Schema::create('tenant_policy_assignments', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('tenant_id');
-            $table->enum('assignment_type', ['role', 'permission']);
-            $table->unsignedBigInteger('role_id')->nullable();
-            $table->unsignedBigInteger('permission_id')->nullable();
+            $table->enum('assignment_type', ['permission']);
+            $table->unsignedBigInteger('permission_id');
             $this->assignmentLifecycle($table);
-            $table->unsignedBigInteger('active_target_id')->storedAs("CASE WHEN assignment_type = 'role' THEN role_id ELSE permission_id END");
+            $table->unsignedBigInteger('active_target_id')->storedAs('permission_id');
 
             $table->foreign('tenant_id', 'tenant_policy_tenant_fk')
                 ->references('id')->on('tenants')->restrictOnDelete()->cascadeOnUpdate();
-            $table->foreign(['tenant_id', 'role_id'], 'tenant_policy_role_fk')
-                ->references(['tenant_id', 'id'])->on('roles')->restrictOnDelete()->restrictOnUpdate();
             $table->foreign(['tenant_id', 'permission_id'], 'tenant_policy_permission_fk')
                 ->references(['tenant_id', 'id'])->on('permissions')->restrictOnDelete()->restrictOnUpdate();
             $table->unique(
@@ -161,7 +158,7 @@ return new class extends Migration
             }
 
             DB::statement("ALTER TABLE scoped_permission_assignments ADD CONSTRAINT scoped_permissions_scope_check CHECK (scope_type = 'tenant')");
-            DB::statement("ALTER TABLE tenant_policy_assignments ADD CONSTRAINT tenant_policy_target_check CHECK ((assignment_type = 'role' AND role_id IS NOT NULL AND permission_id IS NULL) OR (assignment_type = 'permission' AND permission_id IS NOT NULL AND role_id IS NULL))");
+            DB::statement("ALTER TABLE tenant_policy_assignments ADD CONSTRAINT tenant_policy_target_check CHECK (assignment_type = 'permission' AND permission_id IS NOT NULL)");
         }
     }
 

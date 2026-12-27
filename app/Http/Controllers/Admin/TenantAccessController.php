@@ -214,14 +214,6 @@ final class TenantAccessController extends Controller
             'subject_id' => (int) $record->subject_id, 'permission_id' => (int) $record->permission_id, 'status' => $record->status]);
     }
 
-    public function storePolicyRole(Request $request): JsonResponse
-    {
-        $data = $request->validate(['role_id' => ['required', 'integer'], 'reason' => ['required', 'string', 'min:5', 'max:1000']]);
-        $record = $this->assignments->assignTenantPolicy($request->user(), 'role', (int) $data['role_id'], $data['reason']);
-        return $this->created(['id' => (int) $record->id, 'assignment_type' => $record->assignment_type,
-            'role_id' => (int) $record->role_id, 'status' => $record->status]);
-    }
-
     public function storePolicyPermission(Request $request): JsonResponse
     {
         $data = $request->validate(['permission_id' => ['required', 'integer'], 'reason' => ['required', 'string', 'min:5', 'max:1000']]);
