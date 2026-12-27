@@ -386,11 +386,11 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
             // A direct SQL status write must not bypass the append-only transition ledger.
             try {
                 DB::table('governance_election_voter_registers')->where('id', $register['id'])->update([
-                'status' => 'reconciled',
-                'reconciled_by' => $reconciler->id,
-                'reconciled_at_utc' => now('UTC')->format('Y-m-d H:i:s.u'),
-                'reconciled_source_digest' => $snapshot['source_digest'],
-            ]);
+                    'status' => 'reconciled',
+                    'reconciled_by' => $reconciler->id,
+                    'reconciled_at_utc' => now('UTC')->format('Y-m-d H:i:s.u'),
+                    'reconciled_source_digest' => $snapshot['source_digest'],
+                ]);
                 self::fail('A direct lifecycle transition without a matching event must be rejected by the database guard.');
             } catch (QueryException) {
                 self::assertDatabaseHas('governance_election_voter_registers', [
@@ -463,7 +463,7 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
             ]);
         }
 
-        if (DB::getDriverName() === 'mysql') {
+        if (in_array(DB::getDriverName(), ['mysql', 'sqlite', 'pgsql'], true)) {
             try {
                 DB::table('governance_election_voter_registers')
                     ->where('id', $register['id'])

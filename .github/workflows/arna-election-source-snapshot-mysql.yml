@@ -161,6 +161,13 @@ on:
       - "!tests/TestCase.php"
       - "!tests/Unit/AuthorizationServiceTest.php"
       - "!tests/Unit/UserPermissionScopeTest.php"
+      # A3.4 voter-register controls: run the isolated MySQL migration/integrity gate.
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_15_000001_create_governance_election_voter_register_controls.php"
+      - "arna_core/src/Domains/Governance/Models/GovernanceElectionVoterRegister*.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceElectionVoterRegisterService.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionVoterRegisterController.php"
+      - "arna_core/src/Domains/Governance/Routes/api.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php"
   workflow_dispatch:
     inputs:
       target_sha:

@@ -207,7 +207,7 @@ return new class extends Migration
             return;
         }
         if ($driver === 'pgsql') {
-            DB::unprepared("CREATE OR REPLACE FUNCTION ge_guard_voter_register() RETURNS trigger AS $function$
+            DB::unprepared("CREATE OR REPLACE FUNCTION ge_guard_voter_register() RETURNS trigger AS \$function\$
                 BEGIN
                     IF TG_OP = 'INSERT' THEN
                         IF NEW.status <> 'prepared'
@@ -267,12 +267,12 @@ return new class extends Migration
                     END IF;
                     RAISE EXCEPTION 'Voter register records are append-only';
                 END;
-                $function$ LANGUAGE plpgsql");
-            DB::unprepared("CREATE OR REPLACE FUNCTION ge_reject_voter_register_event_mutation() RETURNS trigger AS $function$
+                \$function\$ LANGUAGE plpgsql");
+            DB::unprepared("CREATE OR REPLACE FUNCTION ge_reject_voter_register_event_mutation() RETURNS trigger AS \$function\$
                 BEGIN
                     RAISE EXCEPTION 'Voter register events are append-only';
                 END;
-                $function$ LANGUAGE plpgsql");
+                \$function\$ LANGUAGE plpgsql");
             DB::unprepared("CREATE TRIGGER ge_vreg_bi BEFORE INSERT ON governance_election_voter_registers FOR EACH ROW EXECUTE FUNCTION ge_guard_voter_register()");
             DB::unprepared("CREATE TRIGGER ge_vreg_bu BEFORE UPDATE ON governance_election_voter_registers FOR EACH ROW EXECUTE FUNCTION ge_guard_voter_register()");
             DB::unprepared("CREATE TRIGGER ge_vreg_bd BEFORE DELETE ON governance_election_voter_registers FOR EACH ROW EXECUTE FUNCTION ge_guard_voter_register()");
@@ -280,6 +280,8 @@ return new class extends Migration
             DB::unprepared("CREATE TRIGGER ge_vreg_events_bd BEFORE DELETE ON governance_election_voter_register_events FOR EACH ROW EXECUTE FUNCTION ge_reject_voter_register_event_mutation()");
             return;
         }
+    }
+
     private function dropGuards(): void
     {
         $driver = DB::getDriverName();
