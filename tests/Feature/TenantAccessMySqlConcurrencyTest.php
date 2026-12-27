@@ -16,8 +16,8 @@ use Tests\TestCase;
 use Throwable;
 
 /**
- * Confirms duplicate assignment attempts serialize on the tenant membership
- * row when independent MySQL sessions race the same user/role target.
+ * Confirms duplicate assignment attempts serialize on the canonical user_has_roles
+ * pivot row when independent MySQL sessions race the same user/role target.
  */
 final class TenantAccessMySqlConcurrencyTest extends TestCase
 {
@@ -91,7 +91,7 @@ final class TenantAccessMySqlConcurrencyTest extends TestCase
                             usleep(10000);
                         }
                         if (! is_file($releasePath)) {
-                            throw new RuntimeException('Timed out waiting for R1 worker release.');
+                            throw new RuntimeException('Timed out waiting for the canonical RBAC worker release.');
                         }
 
                         app(TenantContextService::class)->setTenantById((int) $tenant->id);

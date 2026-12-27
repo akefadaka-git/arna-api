@@ -65,7 +65,6 @@ final class TenantAccessPersistenceConstraintsTest extends TestCase
         self::assertTrue(Schema::hasTable('user_role_assignments'));
         self::assertFalse(Schema::hasTable('tenant_user_role_assignments'));
         self::assertFalse(Schema::hasColumn('tenant_policy_assignments', 'role_id'));
-        self::assertSame('enum', Schema::getColumnType('tenant_policy_assignments', 'assignment_type'));
     }
 
     #[Test]

@@ -92,7 +92,7 @@ final class TenantAccessAssignmentService
                 ->where('status', 'active')->lockForUpdate()->get();
             foreach ($priorAssignments as $prior) {
                 if ($prior->expires_at === null || $prior->expires_at->gt(now())) {
-                    throw ValidationException::withMessages(['role_id' => 'An effective assignment for this role already exists in the tenant.']);
+                    abort(409, 'An effective assignment for this role already exists in the tenant.');
                 }
                 $prior->forceFill(['status' => 'expired', 'expired_at' => now()])->save();
             }
