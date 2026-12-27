@@ -55,6 +55,24 @@ final class AdminTenantAccessHttpTest extends TestCase
     private function tenantHeaders(): array { return ['X-Tenant-ID'=>(string)$this->tenantA->id]; }
 
     #[Test]
+    public function tenant_groups_cannot_inherit_privileged_or_scope_constrained_roles(): void
+    {
+        $group = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
+            'name' => 'Privileged Role Group', 'slug' => 'privileged-role-group',
+        ])->assertCreated();
+        $role = Role::query()->create([
+            'name_en' => 'Tenant Administrator', 'slug' => 'tenant_admin',
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$group->json('data.id').'/roles', [
+            'role_id' => $role->id, 'reason' => 'Must not inherit tenant administrator authority',
+        ])->assertStatus(422);
+
+        $this->assertDatabaseCount('tenant_group_role_assignments', 0);
+    }
+
+    #[Test]
     public function group_reads_and_writes_are_tenant_scoped_and_private(): void
     {
         $response=$this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/groups');
@@ -126,7 +144,7 @@ final class AdminTenantAccessHttpTest extends TestCase
             'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
         ]);
         $role = Role::query()->create([
-            'name_en'=>'HTTP Tenant Role','slug'=>'http-tenant-role-'.bin2hex(random_bytes(3)),
+            'name_en'=>'HTTP Tenant Role','slug'=>'employee',
             'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
         ]);
         $role->permissions()->attach($permission->id,['assigned_at'=>now()]);
@@ -558,7 +576,7 @@ final class AdminTenantAccessHttpTest extends TestCase
     {
         $role = Role::query()->create([
             'name_en' => 'Lifecycle Revocation Role',
-            'slug' => 'lifecycle-revocation-role-'.bin2hex(random_bytes(3)),
+            'slug' => 'employee',
             'scope' => 'tenant',
             'tenant_id' => $this->tenantA->id,
             'is_active' => true,
@@ -698,7 +716,7 @@ final class AdminTenantAccessHttpTest extends TestCase
     {
         $role = Role::query()->create([
             'name_en' => 'Duplicate Guard Role',
-            'slug' => 'duplicate-guard-role-'.bin2hex(random_bytes(3)),
+            'slug' => 'employee',
             'scope' => 'tenant',
             'tenant_id' => $this->tenantA->id,
             'is_active' => true,

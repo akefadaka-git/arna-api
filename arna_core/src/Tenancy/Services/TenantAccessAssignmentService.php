@@ -189,8 +189,8 @@ final class TenantAccessAssignmentService
                 ->where('group_id', $group->id)->where('user_id', $actor->id)->exists(), 403,
                 'A group member cannot grant roles to a group they belong to.');
             $role = $this->eligibleRole($tenant, $roleId);
-            if ($role->scope !== 'tenant' || in_array($role->slug, ['manager', 'department_head', 'finance_manager', 'cashier', 'cfo', 'hr_manager', 'committee', 'committee_chair'], true)) {
-                throw ValidationException::withMessages(['role_id' => 'Department, financial, HR and committee leadership roles require an individually scoped assignment.']);
+            if ($role->scope !== 'tenant' || $role->slug !== 'employee') {
+                throw ValidationException::withMessages(['role_id' => 'Tenant groups may inherit only the non-privileged employee role; ownership, leadership and scoped roles require individual assignment.']);
             }
             $this->expirePrior(TenantGroupRoleAssignment::query()->where('tenant_id', $tenant->id)
                 ->where('group_id', $group->id)->where('role_id', $role->id));
