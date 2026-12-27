@@ -35,6 +35,11 @@ on:
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
+      - "docs/admin-control-plane/ARNA-ADMIN-A2-SOURCE-CROSSWALK-API-001.md"
+      - "docs/dashboard/ARNA-UDM-CONTRACT-2.0.0.md"
+      - "docs/dashboard/ARNA-UDM-W0-W1-IMPLEMENTATION-PLAN-002.md"
+      - "docs/progress/daily/2026-12-27.md"
+      - "docs/progress/latest.md"
 
 permissions:
   contents: read
