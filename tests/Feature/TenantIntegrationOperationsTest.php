@@ -194,6 +194,13 @@ final class TenantIntegrationOperationsTest extends TestCase
         $user->permissions()->syncWithoutDetaching([
             $permission->id => ['assigned_at' => now(), 'assigned_by' => $user->id],
         ]);
+        if ($permission->scope === 'tenant') {
+            $tenantIds = DB::table('tenant_memberships')->where('user_id', $user->id)
+                ->where('status', 'active')->pluck('tenant_id');
+            foreach ($tenantIds as $tenantId) {
+                $this->grantTenantScopedPermission($user, Tenant::findOrFail((int) $tenantId), $permission);
+            }
+        }
     }
 
     private function activeConnection(User $user, Tenant $tenant): int
