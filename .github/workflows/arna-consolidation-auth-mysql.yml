@@ -12,6 +12,8 @@ on:
       - "database/migrations/**"
       - "database/seeders/**"
       - "routes/**"
+      - "app/Http/Controllers/Admin/TenantAccessController.php"
+      - "app/Http/Controllers/ExecutiveOverviewController.php"
       - "tests/Feature/AdminTenantAccessHttpTest.php"
       - "tests/Feature/TenantAccess*"
       - "tests/Feature/UserAttacherScopeRecordTest.php"
