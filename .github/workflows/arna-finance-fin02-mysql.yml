@@ -140,6 +140,13 @@ on:
   push:
     branches: [main]
 
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact candidate SHA to validate
+        required: true
+        type: string
+
 permissions:
   contents: read
 
@@ -166,7 +173,7 @@ jobs:
           --health-timeout=5s
           --health-retries=20
     env:
-      EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      EXPECTED_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
       APP_ENV: testing
       APP_DEBUG: "false"
       APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
