@@ -33,6 +33,12 @@ final class GovernanceElectionCommitteePermissionsSeeder extends Seeder
         ['slug' => 'governance.election.committee.conflict.declare', 'name_am' => 'የጥቅም ግጭትን ማሳወቅ', 'name_en' => 'Declare committee conflicts of interest'],
         ['slug' => 'governance.election.committee.decide', 'name_am' => 'የኮሚቴ ጉዳዮችን መወሰን', 'name_en' => 'Record committee decisions'],
         ['slug' => 'governance.election.committee.audit.view', 'name_am' => 'የኮሚቴ የደህንነት ኦዲትን ማየት', 'name_en' => 'View committee security audit'],
+        ['slug' => 'governance.election.certification.view', 'name_am' => 'የምርጫ ማረጋገጫን ማየት', 'name_en' => 'View election certification'],
+        ['slug' => 'governance.election.certification.prepare', 'name_am' => 'የምርጫ ማረጋገጫ ማስረጃን ማዘጋጀት', 'name_en' => 'Prepare election certification evidence'],
+        ['slug' => 'governance.election.certification.decide', 'name_am' => 'የምርጫ ማረጋገጫ ውሳኔ መመዝገብ', 'name_en' => 'Decide election certification'],
+        ['slug' => 'governance.election.certification.verify', 'name_am' => 'የምርጫ ማረጋገጫን በተናጠል ማረጋገጥ', 'name_en' => 'Independently verify election certification'],
+        ['slug' => 'governance.election.ratification.view', 'name_am' => 'የምርጫ ማጽደቅን ማየት', 'name_en' => 'View election ratification'],
+        ['slug' => 'governance.election.ratification.decide', 'name_am' => 'የምርጫ ማጽደቅ ውሳኔ መመዝገብ', 'name_en' => 'Record election ratification decision'],
     ];
 
     public function run(): void
