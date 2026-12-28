@@ -1,5 +1,5 @@
 name: ARNA PR validation coordinator
-run-name: ARNA coordinator checks ${{ github.ref_name }} @ ${{ github.sha }}
+run-name: ARNA coordinator PR #${{ inputs.pr_number || 'self-test' }} target ${{ inputs.target_sha || github.sha }}
 
 on:
   push:
@@ -19,6 +19,10 @@ on:
         type: string
       target_sha:
         description: Exact PR head commit SHA
+        required: true
+        type: string
+      target_branch:
+        description: Exact PR head branch name
         required: true
         type: string
       pr_number:
@@ -48,15 +52,24 @@ jobs:
     timeout-minutes: 10
     env:
       TARGET_SHA: ${{ inputs.target_sha || github.sha }}
-      TARGET_BRANCH: ${{ github.ref_name }}
+      TARGET_BRANCH: ${{ inputs.target_branch || github.ref_name }}
       GITHUB_REPOSITORY: ${{ github.repository }}
     steps:
       - name: Check out exact candidate SHA
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target_sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Fetch exact target commit for plan calculation
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin "$TARGET_SHA"
+          git cat-file -e "$TARGET_SHA^{commit}"
 
       - name: Validate PHP and Python runtimes
         run: |
@@ -102,7 +115,9 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       GITHUB_REPOSITORY: ${{ github.repository }}
       TARGET_SHA: ${{ inputs.target_sha }}
-      TARGET_BRANCH: ${{ github.ref_name }}
+      TARGET_BRANCH: ${{ inputs.target_branch }}
+      DISPATCH_BRANCH: ${{ github.ref_name }}
+      DISPATCH_REF_SHA: ${{ github.sha }}
       PR_NUMBER: ${{ inputs.pr_number }}
       BASE_SHA: ${{ inputs.base_sha }}
       GATE_TIMEOUT_SECONDS: "10800"
@@ -111,9 +126,15 @@ jobs:
       - name: Check out exact candidate SHA
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target_sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Fetch exact PR target commit
+        run: |
+          set -euo pipefail
+          git fetch origin "$TARGET_SHA"
+          git cat-file -e "$TARGET_SHA^{commit}"
 
       - name: Build exact-SHA plan
         env:
