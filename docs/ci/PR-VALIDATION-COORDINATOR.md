@@ -30,7 +30,7 @@ The planner records exact changed files responsible for each selected gate. Gene
 3. Authorization and HTTP checks — only when their path rules match.
 4. Business MySQL integration — one database bootstrap; affected domain suites run in deterministic order.
 5. Clean-install/migration gate — one fresh schema and seed validation when schema inputs changed.
-6. Full suite — only for global runtime/test-harness changes; suppress overlapping focused PHPUnit gates.
+6. Full suite — only for global runtime/test-harness changes; suppresses the separate HTTP-contract gate, but does not suppress MySQL integration or tenant-isolation gates.
 7. Evidence reconciliation — exact SHA, test counts, JUnit, logs, workflow definition hash and input fingerprint.
 
 A failed prerequisite blocks dependent gates. Retry only a failed gate after a relevant fix or explicit retry. Never rerun a completed passing gate with an identical evidence key.
@@ -54,7 +54,7 @@ The companion workflow is deliberately workflow_dispatch and **plan-only**. It r
 
 ## PR #432 expected selection
 
-PR #432 at head `53027483c94c6a0e6f46f2eed004320dc2e6fc15` has 172 changed files. Based on the current path registry, the expected selected gates are: static preflight; tenant authorization; one consolidated business MySQL integration for Shareholder, Wallet, Finance, Governance, Loan and Documents; HTTP contracts; and one clean-install/migration gate. Workflow-only edits do not independently select their domain-specific workflows. This expected set still requires execution of the exact-SHA planner workflow to produce the authoritative artifact.
+PR #432 at head `53027483c94c6a0e6f46f2eed004320dc2e6fc15` has 172 changed files. Based on the current path registry, the expected selected gates are: static preflight; tenant authorization; one full PHPUnit suite because `tests/TestCase.php` changed; one consolidated business MySQL integration for Shareholder, Wallet, Finance, Governance, Loan and Documents (including the changed MySQL PHPUnit configuration); and one clean-install/migration gate. The separate HTTP-contract gate is folded into the full suite. Workflow-only edits do not independently select their domain-specific workflows. This expected set still requires execution of the exact-SHA planner workflow to produce the authoritative artifact.
 
 It should not launch separate full-suite, A5-shard, per-domain duplicate MySQL, or unrelated login/document/election workflows merely because a broad shared path such as database/migrations/**, routes/api.php or tests/Feature/** changed.
 
