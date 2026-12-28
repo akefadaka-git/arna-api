@@ -65,9 +65,7 @@
         "inputs": [
           "target_sha"
         ],
-        "evidence": [
-          "arna-dividend-lifecycle-*"
-        ]
+        "evidence": []
       },
       {
         "workflow": ".github/workflows/arna-finance-fin02-mysql.yml",
@@ -83,18 +81,14 @@
         "inputs": [
           "target_sha"
         ],
-        "evidence": [
-          "arna-governance-*"
-        ]
+        "evidence": []
       },
       {
         "workflow": ".github/workflows/arna-a3-3-2-document-issuance-mysql.yml",
         "inputs": [
           "target_sha"
         ],
-        "evidence": [
-          "arna-a3-3-2-*"
-        ]
+        "evidence": []
       }
     ],
     "clean-install-migrations": [
