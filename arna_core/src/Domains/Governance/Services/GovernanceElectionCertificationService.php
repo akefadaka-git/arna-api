@@ -211,7 +211,7 @@ final class GovernanceElectionCertificationService
             }
             $approvers = $this->assertCommitteeQuorum($tenantId, $electionId, $approvingMemberIds, $quorumRequired, (int) $actor->getAuthIdentifier());
             if ($decision === 'certify') {
-                $this->assertPreparedEvidenceCurrent($tenantId, $electionId, $cert);
+                $this->assertPreparedEvidenceCurrent($tenantId, $electionId, $cert, $actor);
             }
             $digest = hash('sha256', json_encode([
                 'tenant_id' => $tenantId, 'election_id' => $electionId, 'certification_id' => $certificationId,
@@ -380,7 +380,7 @@ final class GovernanceElectionCertificationService
         return $manifest;
     }
 
-    private function assertPreparedEvidenceCurrent(int $tenantId, int $electionId, object $cert): void
+    private function assertPreparedEvidenceCurrent(int $tenantId, int $electionId, object $cert, User $actor): void
     {
         $manifest = $this->verifiedEvidenceManifest($tenantId, $electionId, self::REQUIRED_CERTIFICATION_EVIDENCE);
         $digest = hash('sha256', json_encode($manifest, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
@@ -391,7 +391,7 @@ final class GovernanceElectionCertificationService
         foreach ($manifest as $item) {
             $row = DB::table('governance_election_certification_evidence')->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)->where('id', $item['id'])->first();
-            [, $actual] = $this->publishedDocument($tenantId, (int) $row->document_id, auth()->user());
+            [, $actual] = $this->publishedDocument($tenantId, (int) $row->document_id, $actor);
             if (!hash_equals($item['sha256'], $actual)) throw new ConflictHttpException('A published certification evidence document changed after verification.');
         }
     }
