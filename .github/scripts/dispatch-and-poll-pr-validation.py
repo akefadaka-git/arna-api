@@ -131,7 +131,7 @@ def dispatch_and_poll(workflow_file, target_input_names, timeout, gate_id):
     deadline=time.monotonic()+timeout
     run=None
     while time.monotonic()<deadline:
-        listing=api("GET",f"/repos/{REPO}/actions/workflows/{wid}/runs?event=workflow_dispatch&branch={urllib.parse.quote(BRANCH)}&per_page=100")
+        listing=api("GET",f"/repos/{REPO}/actions/workflows/{wid}/runs?event=workflow_dispatch&branch={urllib.parse.quote(DISPATCH_BRANCH)}&per_page=100")
         candidates=[r for r in listing.get("workflow_runs",[])
                     if r.get("head_sha")==DISPATCH_REF_SHA and parse_time(r["created_at"])>=parse_time(started)]
         if candidates:
