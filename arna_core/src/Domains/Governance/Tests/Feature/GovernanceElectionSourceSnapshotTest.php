@@ -799,4 +799,175 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         ]);
     }
 
+    public function test_holder_evidence_metadata_and_event_chain_are_tenant_scoped_and_append_only(): void
+    {
+        [$tenant, $preparer] = $this->makeActor('evidence-schema-prepare', [
+            'governance.election.register.view',
+            'governance.election.register.prepare',
+        ]);
+        [, $reconciler] = $this->makeActor('evidence-schema-reconcile', [
+            'governance.election.register.view',
+            'governance.election.register.reconcile',
+        ], $tenant);
+
+        $electionId = $this->makeAuthorizedElection($tenant, $preparer, $reconciler);
+        $this->makeShareholder($tenant);
+
+        $snapshotService = app(GovernanceElectionSourceSnapshotService::class);
+        $snapshot = $snapshotService->capture(
+            (int) $tenant->id,
+            $electionId,
+            '2026-01-01T00:00:00+03:00',
+            $preparer,
+        );
+        $snapshotService->reconcile(
+            (int) $tenant->id,
+            $electionId,
+            (int) $snapshot['id'],
+            'Evidence schema fixture source reconciliation.',
+            $reconciler,
+        );
+
+        $registerService = app(GovernanceElectionVoterRegisterService::class);
+        $register = $registerService->prepare(
+            (int) $tenant->id,
+            $electionId,
+            (int) $snapshot['id'],
+            'Evidence schema fixture register preparation.',
+            $preparer,
+        );
+        $registerService->reconcile(
+            (int) $tenant->id,
+            $electionId,
+            (int) $register['id'],
+            'Evidence schema fixture register reconciliation.',
+            $reconciler,
+        );
+
+        $cases = app(\MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionHolderEligibilityCaseService::class)
+            ->initializeForRegister((int) $tenant->id, $electionId, (int) $register['id'], $preparer);
+        self::assertCount(1, $cases['cases']);
+        $case = $cases['cases'][0];
+
+        $now = now('UTC');
+        $evidenceId = DB::table('governance_election_holder_evidence_items')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'election_id' => $electionId,
+            'voter_register_id' => $register['id'],
+            'source_snapshot_id' => $snapshot['id'],
+            'holder_case_id' => $case->id,
+            'shareholder_id' => $case->shareholder_id,
+            'holder_digest' => $case->holder_digest,
+            'source_digest' => $case->source_digest,
+            'case_manifest_digest' => $case->manifest_digest,
+            'evidence_class' => 'identity',
+            'document_type_code' => 'identity_document',
+            'issuer_label' => 'Fixture issuer',
+            'source_reference_token' => null,
+            'source_reference_hmac' => null,
+            'source_reference_hmac_key_version' => null,
+            'original_media_type' => 'application/pdf',
+            'original_byte_length' => 3,
+            'original_sha256' => hash('sha256', 'abc'),
+            'manifest_profile' => 'arna-evidence-jcs-v1',
+            'canonical_manifest_sha256' => hash('sha256', '{}'),
+            'storage_provider' => 'minio',
+            'object_key' => 'opaque-test-object-001',
+            'object_version_id' => null,
+            'encryption_profile' => 'AES-256-GCM',
+            'key_provider' => 'vault-transit',
+            'key_version' => 'test-key-v1',
+            'wrapped_data_key' => 'test-only-wrapped-key-material',
+            'retention_policy_code' => 'identity-purpose-v1',
+            'retention_policy_version' => '1',
+            'retention_basis_date' => '2026-01-01',
+            'retain_until' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $eventService = app(\MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionHolderEvidenceEventService::class);
+        $first = $eventService->append(
+            (int) $tenant->id,
+            $evidenceId,
+            (int) $preparer->id,
+            'received',
+            ['zeta' => 1, 'alpha' => 'accepted'],
+        );
+        $second = $eventService->append(
+            (int) $tenant->id,
+            $evidenceId,
+            (int) $reconciler->id,
+            'integrity_checked',
+            ['digest_match' => true, 'byte_length' => 3],
+        );
+
+        self::assertSame(1, $first['sequence']);
+        self::assertSame(2, $second['sequence']);
+        self::assertSame($first['event_digest'], $second['prior_event_digest']);
+        self::assertSame(
+            '{"alpha":"accepted","zeta":1}',
+            DB::table('governance_election_holder_evidence_events')->where('id', $first['id'])->value('payload_json'),
+        );
+        self::assertDatabaseHas('governance_election_holder_evidence_events', [
+            'id' => $second['id'],
+            'tenant_id' => $tenant->id,
+            'evidence_item_id' => $evidenceId,
+            'sequence' => 2,
+            'event_type' => 'integrity_checked',
+        ]);
+
+        try {
+            DB::table('governance_election_holder_evidence_items')
+                ->where('id', $evidenceId)
+                ->update(['original_sha256' => str_repeat('f', 64)]);
+            self::fail('Evidence metadata must reject in-place updates.');
+        } catch (QueryException) {
+            self::assertDatabaseHas('governance_election_holder_evidence_items', [
+                'id' => $evidenceId,
+                'original_sha256' => hash('sha256', 'abc'),
+            ]);
+        }
+
+        try {
+            DB::table('governance_election_holder_evidence_events')
+                ->where('id', $first['id'])
+                ->update(['event_type' => 'disputed']);
+            self::fail('Evidence events must reject in-place updates.');
+        } catch (QueryException) {
+            self::assertDatabaseHas('governance_election_holder_evidence_events', [
+                'id' => $first['id'],
+                'event_type' => 'received',
+            ]);
+        }
+
+        try {
+            DB::table('governance_election_holder_evidence_events')
+                ->where('id', $first['id'])
+                ->delete();
+            self::fail('Evidence events must reject deletion.');
+        } catch (QueryException) {
+            self::assertDatabaseCount('governance_election_holder_evidence_events', 2);
+        }
+
+        try {
+            DB::table('governance_election_holder_evidence_items')
+                ->where('id', $evidenceId)
+                ->delete();
+            self::fail('Evidence metadata must reject deletion.');
+        } catch (QueryException) {
+            self::assertDatabaseCount('governance_election_holder_evidence_items', 1);
+        }
+
+        self::assertDatabaseHas('governance_election_holder_eligibility_cases', [
+            'id' => $case->id,
+            'case_state' => 'unadjudicated',
+            'eligibility_state' => 'blocked_unverified',
+        ]);
+        self::assertDatabaseHas('governance_election_voter_registers', [
+            'id' => $register['id'],
+            'electorate_state' => 'blocked_unverified',
+        ]);
+    }
+
 }
