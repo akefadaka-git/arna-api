@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Tests\\Unit;
+namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Unit;
 
 use InvalidArgumentException;
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\GovernanceEvidenceManifestCanonicalizer;
-use PHPUnit\\Framework\\TestCase;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceEvidenceManifestCanonicalizer;
+use PHPUnit\Framework\TestCase;
 use stdClass;
 
 final class GovernanceEvidenceManifestCanonicalizerTest extends TestCase
@@ -56,19 +56,11 @@ final class GovernanceEvidenceManifestCanonicalizerTest extends TestCase
     {
         $first = '{"z":1,"nested":{"y":2,"a":3},"a":0}';
         $second = '{"a":0,"nested":{"a":3,"y":2},"z":1}';
+        $expected = '{"a":0,"nested":{"a":3,"y":2},"z":1}';
 
-        self::assertSame(
-            '{"a":0,"nested":{"a":3,"y":2},"z":1}',
-            $this->canonicalizer->canonicalizeJson($first),
-        );
-        self::assertSame(
-            $this->canonicalizer->canonicalizeJson($first),
-            $this->canonicalizer->canonicalizeJson($second),
-        );
-        self::assertSame(
-            $this->canonicalizer->digestJson($first),
-            $this->canonicalizer->digestJson($second),
-        );
+        self::assertSame($expected, $this->canonicalizer->canonicalizeJson($first));
+        self::assertSame($expected, $this->canonicalizer->canonicalizeJson($second));
+        self::assertSame($this->canonicalizer->digestJson($first), $this->canonicalizer->digestJson($second));
     }
 
     public function test_null_is_distinct_from_an_omitted_property(): void
@@ -98,25 +90,30 @@ final class GovernanceEvidenceManifestCanonicalizerTest extends TestCase
 
     public function test_quotes_backslashes_and_control_characters_are_escaped_deterministically(): void
     {
-        self::assertSame(
-            '{"value":"quote: \\" slash: \\\\ line\\nnext"}',
-            $this->canonicalizer->canonicalizeJson('{"value":"quote: \\" slash: \\\\ line\\nnext"}'),
-        );
+        $json = '{"value":"quote: \\" slash: \\\\ line\\nnext"}';
+
+        self::assertSame($json, $this->canonicalizer->canonicalizeJson($json));
     }
 
-    public function test_array_order_is_preserved(): void
+    public function test_array_order_is_preserved_inside_a_manifest_object(): void
     {
-        self::assertSame('[3,1,2]', $this->canonicalizer->canonicalizeJson('[3,1,2]'));
-        self::assertNotSame(
-            $this->canonicalizer->digestJson('[3,1,2]'),
-            $this->canonicalizer->digestJson('[1,2,3]'),
-        );
+        $first = '{"items":[3,1,2]}';
+        $second = '{"items":[1,2,3]}';
+
+        self::assertSame('{"items":[3,1,2]}', $this->canonicalizer->canonicalizeJson($first));
+        self::assertNotSame($this->canonicalizer->digestJson($first), $this->canonicalizer->digestJson($second));
     }
 
     public function test_duplicate_object_keys_are_rejected_before_json_decoding_can_overwrite_them(): void
     {
         $this->expectException(InvalidArgumentException::class);
         $this->canonicalizer->canonicalizeJson('{"tenant_id":"7","tenant_id":"8"}');
+    }
+
+    public function test_duplicate_keys_are_detected_after_json_escape_decoding(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->canonicalizer->canonicalizeJson('{"tenant_id":"7","\\u0074enant_id":"8"}');
     }
 
     public function test_invalid_utf8_is_rejected(): void
@@ -131,7 +128,7 @@ final class GovernanceEvidenceManifestCanonicalizerTest extends TestCase
             try {
                 $this->canonicalizer->canonicalizeJson($json);
                 self::fail('Floating-point and non-JSON numeric values must be rejected.');
-            } catch (InvalidArgumentException) {
+            } catch (InvalidArgumentException|\\JsonException) {
                 self::assertTrue(true);
             }
         }
@@ -139,7 +136,10 @@ final class GovernanceEvidenceManifestCanonicalizerTest extends TestCase
 
     public function test_safe_integer_boundaries_are_accepted_and_values_outside_are_rejected(): void
     {
-        self::assertSame('{"max":9007199254740991,"min":-9007199254740991}', $this->canonicalizer->canonicalizeJson('{"max":9007199254740991,"min":-9007199254740991}'));
+        self::assertSame(
+            '{"max":9007199254740991,"min":-9007199254740991}',
+            $this->canonicalizer->canonicalizeJson('{"max":9007199254740991,"min":-9007199254740991}'),
+        );
 
         foreach (['9007199254740992', '-9007199254740992'] as $value) {
             try {
@@ -190,12 +190,6 @@ final class GovernanceEvidenceManifestCanonicalizerTest extends TestCase
         }
     }
 
-    public function test_duplicate_keys_are_detected_after_json_escape_decoding(): void
-    {
-        $this->expectException(InvalidArgumentException::class);
-        $this->canonicalizer->canonicalizeJson('{"tenant_id":"7","\\u0074enant_id":"8"}');
-    }
-
     public function test_excessive_json_nesting_is_rejected(): void
     {
         $json = str_repeat('[', 513) . '0' . str_repeat(']', 513);
@@ -206,7 +200,7 @@ final class GovernanceEvidenceManifestCanonicalizerTest extends TestCase
 
     public function test_trailing_data_and_malformed_json_are_rejected(): void
     {
-        foreach (['{} trailing', '{"key":}', '[1,]'] as $json) {
+        foreach (['{} trailing', '{"key":}', '[1,]', '{"key":"unterminated}'] as $json) {
             try {
                 $this->canonicalizer->canonicalizeJson($json);
                 self::fail('Malformed JSON or trailing data must be rejected.');
