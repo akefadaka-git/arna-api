@@ -19,6 +19,7 @@ on:
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceManifestCanonicalizerTest.php"
       - "arna_core/src/Domains/Governance/Services/GovernanceEvidenceSourceReferenceMessage.php"
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceMessageTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceHmacContractTest.php"
 
 permissions:
   contents: read
