@@ -36,6 +36,20 @@ final class GovernanceElectionCertificationController extends Controller
         return response()->json(['success' => true, 'data' => $result], 201);
     }
 
+    public function recordRatificationEvidence(Request $request, int $election, GovernanceElectionCertificationService $service): JsonResponse
+    {
+        $data = $request->validate([
+            'evidence_type' => ['required', 'in:ratification_authority,ratification_resolution'],
+            'document_id' => ['required', 'integer', 'min:1'],
+            'source_reference' => ['required', 'string', 'min:5', 'max:200'],
+        ]);
+        $result = $service->recordEvidence(
+            $this->tenantId(), $election, $data['evidence_type'], (int) $data['document_id'],
+            $data['source_reference'], $this->actor($request),
+        );
+        return response()->json(['success' => true, 'data' => $result], 201);
+    }
+
     public function verifyEvidence(Request $request, int $election, int $evidence, GovernanceElectionCertificationService $service): JsonResponse
     {
         $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:2000']]);
