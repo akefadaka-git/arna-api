@@ -128,7 +128,7 @@ final class GovernanceEvidenceManifestCanonicalizerTest extends TestCase
             try {
                 $this->canonicalizer->canonicalizeJson($json);
                 self::fail('Floating-point and non-JSON numeric values must be rejected.');
-            } catch (InvalidArgumentException|\\JsonException) {
+            } catch (InvalidArgumentException|\JsonException) {
                 self::assertTrue(true);
             }
         }
@@ -204,7 +204,7 @@ final class GovernanceEvidenceManifestCanonicalizerTest extends TestCase
             try {
                 $this->canonicalizer->canonicalizeJson($json);
                 self::fail('Malformed JSON or trailing data must be rejected.');
-            } catch (InvalidArgumentException|\\JsonException) {
+            } catch (InvalidArgumentException|\JsonException) {
                 self::assertTrue(true);
             }
         }
