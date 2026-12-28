@@ -22,6 +22,7 @@ final class GovernanceEvidenceManifestCanonicalizer
     private string $input = '';
     private int $offset = 0;
     private int $length = 0;
+    private int $depth = 0;
 
     public function canonicalize(stdClass|array $value): string
     {
@@ -41,6 +42,7 @@ final class GovernanceEvidenceManifestCanonicalizer
         $this->input = $json;
         $this->offset = 0;
         $this->length = strlen($json);
+        $this->depth = 0;
         $value = $this->parseValue();
         if (!$value instanceof stdClass) {
             throw new InvalidArgumentException('The evidence manifest root must be a JSON object.');
@@ -126,30 +128,39 @@ final class GovernanceEvidenceManifestCanonicalizer
 
     private function parseValue(): mixed
     {
-        $this->skipWhitespace();
-        $char = $this->input[$this->offset] ?? '';
-
-        if ($char === '{') {
-            return $this->parseObject();
+        if (++$this->depth > 512) {
+            $this->depth--;
+            throw new InvalidArgumentException('Manifest JSON exceeds the maximum nesting depth.');
         }
 
-        if ($char === '[') {
-            return $this->parseArray();
-        }
+        try {
+            $this->skipWhitespace();
+            $char = $this->input[$this->offset] ?? '';
 
-        if ($char === '"') {
-            return $this->parseString();
-        }
-
-        foreach (['true' => true, 'false' => false, 'null' => null] as $literal => $value) {
-            if (substr($this->input, $this->offset, strlen($literal)) === $literal) {
-                $this->offset += strlen($literal);
-
-                return $value;
+            if ($char === '{') {
+                return $this->parseObject();
             }
-        }
 
-        return $this->parseInteger();
+            if ($char === '[') {
+                return $this->parseArray();
+            }
+
+            if ($char === '"') {
+                return $this->parseString();
+            }
+
+            foreach (['true' => true, 'false' => false, 'null' => null] as $literal => $value) {
+                if (substr($this->input, $this->offset, strlen($literal)) === $literal) {
+                    $this->offset += strlen($literal);
+
+                    return $value;
+                }
+            }
+
+            return $this->parseInteger();
+        } finally {
+            $this->depth--;
+        }
     }
 
     private function parseObject(): stdClass
