@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\\Database\\Migrations\\Migration;
+use Illuminate\\Database\\Schema\\Blueprint;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Facades\\Schema;
 
 return new class extends Migration
 {
@@ -30,8 +30,16 @@ return new class extends Migration
             $table->decimal('historical_original_gross_amount', 20, 4)->nullable();
             $table->decimal('historical_dividend_per_share_rate', 20, 4)->nullable();
             $table->string('historical_source_reference', 200)->nullable();
-            $table->foreignId('historical_entered_by')->nullable()->constrained('users', 'id', 'fddi_hist_entered_by_fk')->restrictOnDelete();
-            $table->foreignId('historical_approved_by')->nullable()->constrained('users', 'id', 'fddi_hist_approved_by_fk')->restrictOnDelete();
+
+            // Use explicit short constraint names: MySQL limits identifiers to 64 characters.
+            $table->unsignedBigInteger('historical_entered_by')->nullable();
+            $table->foreign('historical_entered_by', 'fddi_hist_entered_by_fk')
+                ->references('id')->on('users')->restrictOnDelete();
+
+            $table->unsignedBigInteger('historical_approved_by')->nullable();
+            $table->foreign('historical_approved_by', 'fddi_hist_approved_by_fk')
+                ->references('id')->on('users')->restrictOnDelete();
+
             $table->dateTime('historical_approved_at')->nullable();
         });
     }
@@ -42,6 +50,8 @@ return new class extends Migration
             $table->dropForeign('fddi_hist_entered_by_fk');
             $table->dropForeign('fddi_hist_approved_by_fk');
             $table->dropColumn([
+                'historical_entered_by',
+                'historical_approved_by',
                 'historical_original_gross_amount',
                 'historical_dividend_per_share_rate',
                 'historical_source_reference',
