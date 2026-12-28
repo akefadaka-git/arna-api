@@ -221,7 +221,7 @@ final class HistoricalDividendLifecycleService
             $effectiveGross = $this->effectiveGross($tenantId, $item);
             $paymentCeiling = $effectiveNet ?? $effectiveGross;
             if ($paymentCeiling === null) {
-                throw ConflictHttpException('The historical entitlement has no known gross or net payment ceiling.');
+                throw new ConflictHttpException('The historical entitlement has no known gross or net payment ceiling.');
             }
             $reserved = (string) DB::table('finance_historical_dividend_payments')
                 ->where('tenant_id', $tenantId)
@@ -230,7 +230,7 @@ final class HistoricalDividendLifecycleService
                 ->where('id', '!=', $paymentId)
                 ->sum('amount');
             if (bccomp(bcadd($reserved, (string) $payment->amount, 4), $paymentCeiling, 4) > 0) {
-                throw ConflictHttpException($effectiveNet === null
+                throw new ConflictHttpException($effectiveNet === null
                     ? 'The historical entitlement changed; this payment would exceed the approved gross upper bound.'
                     : 'The historical entitlement changed; this payment would exceed the remaining approved net amount.');
             }
@@ -360,7 +360,7 @@ final class HistoricalDividendLifecycleService
                 ->get();
 
             if ($item->gross_amount === null) {
-                throw ConflictHttpException('A historical adjustment cannot calculate an after-balance while the original gross source amount is unknown.');
+                throw new ConflictHttpException('A historical adjustment cannot calculate an after-balance while the original gross source amount is unknown.');
             }
             $beforeGross = bcadd((string) $item->gross_amount, '0', 4);
             $beforeWithholding = $item->withholding_amount === null ? null : bcadd((string) $item->withholding_amount, '0', 4);
@@ -399,7 +399,7 @@ final class HistoricalDividendLifecycleService
                 ->sum('amount');
             $paymentCeiling = $afterNet ?? $afterGross;
             if (bccomp($payments, $paymentCeiling, 4) > 0) {
-                throw ConflictHttpException($afterNet === null
+                throw new ConflictHttpException($afterNet === null
                     ? 'The adjustment would reduce the known gross upper bound below already recorded payments while net entitlement is unknown.'
                     : 'The adjustment would reduce the approved net entitlement below already recorded payments.');
             }

@@ -30,8 +30,8 @@ return new class extends Migration
             $table->decimal('historical_original_gross_amount', 20, 4)->nullable();
             $table->decimal('historical_dividend_per_share_rate', 20, 4)->nullable();
             $table->string('historical_source_reference', 200)->nullable();
-            $table->foreignId('historical_entered_by')->nullable()->constrained('users')->restrictOnDelete();
-            $table->foreignId('historical_approved_by')->nullable()->constrained('users')->restrictOnDelete();
+            $table->foreignId('historical_entered_by')->nullable()->constrained('users', 'id', 'fddi_hist_entered_by_fk')->restrictOnDelete();
+            $table->foreignId('historical_approved_by')->nullable()->constrained('users', 'id', 'fddi_hist_approved_by_fk')->restrictOnDelete();
             $table->dateTime('historical_approved_at')->nullable();
         });
     }
@@ -39,8 +39,8 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('finance_dividend_distribution_items', function (Blueprint $table): void {
-            $table->dropConstrainedForeignId('historical_entered_by');
-            $table->dropConstrainedForeignId('historical_approved_by');
+            $table->dropForeign('fddi_hist_entered_by_fk');
+            $table->dropForeign('fddi_hist_approved_by_fk');
             $table->dropColumn([
                 'historical_original_gross_amount',
                 'historical_dividend_per_share_rate',

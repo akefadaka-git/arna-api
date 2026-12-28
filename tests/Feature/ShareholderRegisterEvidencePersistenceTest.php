@@ -165,6 +165,28 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
             'assigned_at' => now(),
             'assigned_by' => $actor->id,
         ]]);
+
+        $tenantId = DB::table('tenant_memberships')
+            ->where('user_id', $actor->id)
+            ->where('status', 'active')
+            ->value('tenant_id');
+
+        if ($tenantId !== null) {
+            DB::table('scoped_permission_assignments')->insertOrIgnore([
+                'tenant_id' => (int) $tenantId,
+                'subject_type' => 'user',
+                'subject_id' => $actor->id,
+                'permission_id' => $permission->id,
+                'scope_type' => 'tenant',
+                'status' => 'active',
+                'assigned_at' => now(),
+                'assigned_by' => $actor->id,
+                'reason' => 'Shareholder register evidence test fixture',
+                'valid_from' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
     }
 
     private function tenantActor(Tenant $tenant, string $permissionSlug): User
@@ -180,25 +202,7 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $permission = Permission::query()->firstOrCreate(
-            ['slug' => $permissionSlug],
-            [
-                'name_am' => $permissionSlug,
-                'name_en' => $permissionSlug,
-                'description_am' => $permissionSlug,
-                'description_en' => $permissionSlug,
-                'category' => 'shareholder_register',
-                'scope' => 'tenant',
-                'tenant_id' => null,
-                'application_id' => null,
-                'is_active' => true,
-                'is_system' => false,
-            ],
-        );
-        $actor->permissions()->attach($permission->id, [
-            'assigned_at' => now(),
-            'assigned_by' => $actor->id,
-        ]);
+        $this->grantPermission($actor, $permissionSlug);
 
         return $actor;
     }

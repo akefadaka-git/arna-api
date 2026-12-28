@@ -251,10 +251,32 @@ final class ShareholderImportReviewPersistenceTest extends TestCase
             ],
         );
 
-        $actor->permissions()->attach($permission->id, [
+        $actor->permissions()->syncWithoutDetaching([$permission->id => [
             'assigned_at' => now(),
             'assigned_by' => $actor->id,
-        ]);
+        ]]);
+
+        $tenantId = DB::table('tenant_memberships')
+            ->where('user_id', $actor->id)
+            ->where('status', 'active')
+            ->value('tenant_id');
+
+        if ($tenantId !== null) {
+            DB::table('scoped_permission_assignments')->insertOrIgnore([
+                'tenant_id' => (int) $tenantId,
+                'subject_type' => 'user',
+                'subject_id' => $actor->id,
+                'permission_id' => $permission->id,
+                'scope_type' => 'tenant',
+                'status' => 'active',
+                'assigned_at' => now(),
+                'assigned_by' => $actor->id,
+                'reason' => 'Shareholder import review test fixture',
+                'valid_from' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
     }
 
     /** @return array<string,mixed> */
