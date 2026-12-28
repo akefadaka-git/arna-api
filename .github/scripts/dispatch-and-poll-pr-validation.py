@@ -7,7 +7,9 @@ API = "https://api.github.com"
 TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 HEAD = os.environ.get("TARGET_SHA", "")
-BRANCH = os.environ.get("TARGET_BRANCH", "")
+TARGET_BRANCH = os.environ.get("TARGET_BRANCH", "")
+DISPATCH_BRANCH = os.environ.get("DISPATCH_BRANCH", "")
+DISPATCH_REF_SHA = os.environ.get("DISPATCH_REF_SHA", "")
 PR_NUMBER = os.environ.get("PR_NUMBER", "")
 RUN_ID = os.environ.get("GITHUB_RUN_ID", "local")
 POLL_SECONDS = int(os.environ.get("POLL_SECONDS", "20"))
@@ -71,7 +73,7 @@ def verify_pr_identity():
     if PR_NUMBER != "432":
         raise ApiError("This coordinator is restricted to PR #432; refusing to dispatch any other PR")
     pr=api("GET",f"/repos/{REPO}/pulls/{PR_NUMBER}")
-    if pr.get("head",{}).get("sha")!=HEAD or pr.get("head",{}).get("ref")!=BRANCH:
+    if pr.get("head",{}).get("sha")!=HEAD or pr.get("head",{}).get("ref")!=TARGET_BRANCH:
         raise ApiError("PR head SHA/branch does not match the requested coordinator target")
     if pr.get("base",{}).get("sha")!=os.environ.get("BASE_SHA",""):
         raise ApiError("PR base SHA does not match the requested coordinator base")
@@ -79,8 +81,8 @@ def verify_pr_identity():
 def wait_for_coordinator_slot(workflow_file):
     wid=workflow_id(workflow_file)
     while True:
-        listing=api("GET",f"/repos/{REPO}/actions/workflows/{wid}/runs?event=workflow_dispatch&branch={urllib.parse.quote(BRANCH)}&per_page=100")
-        active=[r for r in listing.get("workflow_runs",[]) if r.get("head_sha")==HEAD and r.get("status") in ("queued","in_progress")]
+        listing=api("GET",f"/repos/{REPO}/actions/workflows/{wid}/runs?event=workflow_dispatch&branch={urllib.parse.quote(DISPATCH_BRANCH)}&per_page=100")
+        active=[r for r in listing.get("workflow_runs",[]) if HEAD in r.get("display_title","") and "PR #432" in r.get("display_title","") and r.get("status") in ("queued","in_progress")]
         active.sort(key=lambda r:(r.get("created_at",""),r.get("id",0)))
         if not active or active[0].get("id")==int(RUN_ID):
             return
@@ -91,9 +93,9 @@ def load_prior_cache(workflow_file):
     # Read coordinator evidence manifests from prior runs on this same branch and SHA.
     found=[]
     wid=workflow_id(workflow_file)
-    listing=api("GET",f"/repos/{REPO}/actions/workflows/{wid}/runs?event=workflow_dispatch&branch={urllib.parse.quote(BRANCH)}&per_page=100")
+    listing=api("GET",f"/repos/{REPO}/actions/workflows/{wid}/runs?event=workflow_dispatch&branch={urllib.parse.quote(DISPATCH_BRANCH)}&per_page=100")
     for run in listing.get("workflow_runs",[]):
-        if run.get("id")==int(RUN_ID) or run.get("head_sha")!=HEAD:
+        if run.get("id")==int(RUN_ID) or HEAD not in run.get("display_title",""):
             continue
         try:
             artifacts=artifact_inventory(int(run["id"]))
@@ -125,13 +127,13 @@ def dispatch_and_poll(workflow_file, target_input_names, timeout, gate_id):
     if "base_sha" in target_input_names: inputs["base_sha"]=os.environ.get("BASE_SHA","")
     if "coordinator_run_id" in target_input_names: inputs["coordinator_run_id"]=str(RUN_ID)
     if "coordinator_gate_id" in target_input_names: inputs["coordinator_gate_id"]=gate_id
-    api("POST",f"/repos/{REPO}/actions/workflows/{wid}/dispatches",{"ref":BRANCH,"inputs":inputs})
+    api("POST",f"/repos/{REPO}/actions/workflows/{wid}/dispatches",{"ref":DISPATCH_BRANCH,"inputs":inputs})
     deadline=time.monotonic()+timeout
     run=None
     while time.monotonic()<deadline:
         listing=api("GET",f"/repos/{REPO}/actions/workflows/{wid}/runs?event=workflow_dispatch&branch={urllib.parse.quote(BRANCH)}&per_page=100")
         candidates=[r for r in listing.get("workflow_runs",[])
-                    if r.get("head_sha")==HEAD and parse_time(r["created_at"])>=parse_time(started)]
+                    if r.get("head_sha")==DISPATCH_REF_SHA and parse_time(r["created_at"])>=parse_time(started)]
         if candidates:
             candidates.sort(key=lambda r:(r["created_at"],r["id"]),reverse=True)
             run=candidates[0]
@@ -147,7 +149,7 @@ def main():
     parser.add_argument("--output",default="coordinator-evidence.json")
     parser.add_argument("--timeout",type=int,default=TIMEOUT_SECONDS)
     args=parser.parse_args()
-    if not REPO or not HEAD or not BRANCH or not PR_NUMBER: raise SystemExit("GITHUB_REPOSITORY, TARGET_SHA, TARGET_BRANCH and PR_NUMBER are required")
+    if not REPO or not HEAD or not TARGET_BRANCH or not DISPATCH_BRANCH or not DISPATCH_REF_SHA or not PR_NUMBER: raise SystemExit("GITHUB_REPOSITORY, TARGET_SHA, TARGET_BRANCH, DISPATCH_BRANCH, DISPATCH_REF_SHA and PR_NUMBER are required")
     import subprocess
     if subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()!=HEAD:
         raise SystemExit("Coordinator checkout does not equal TARGET_SHA")
@@ -194,7 +196,7 @@ def main():
                 break
         if failures: break
     result={"schema_version":1,"target_sha":HEAD,"base_sha":plan.get("base_sha"),
-            "coordinator_run_id":str(RUN_ID),"branch":BRANCH,"evidence":evidence,
+            "coordinator_run_id":str(RUN_ID),"target_branch":TARGET_BRANCH,"dispatch_branch":DISPATCH_BRANCH,"dispatch_ref_sha":DISPATCH_REF_SHA,"evidence":evidence,
             "status":"failure" if failures else "success","failures":failures}
     pathlib.Path(args.output).write_text(json.dumps(result,indent=2)+"\n")
     print(json.dumps(result,indent=2))
