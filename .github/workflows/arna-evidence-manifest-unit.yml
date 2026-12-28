@@ -16,6 +16,8 @@ on:
       - ".github/workflows/arna-evidence-manifest-unit.yml"
       - "arna_core/src/Domains/Governance/Services/GovernanceEvidenceManifestCanonicalizer.php"
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceManifestCanonicalizerTest.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceEvidenceSourceReferenceMessage.php"
+      - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceMessageTest.php"
 
 permissions:
   contents: read
