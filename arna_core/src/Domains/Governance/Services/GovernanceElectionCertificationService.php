@@ -287,6 +287,7 @@ final class GovernanceElectionCertificationService
         int $electionId,
         int $certificationId,
         int $resolutionEvidenceId,
+        string $idempotencyKey,
         string $resolutionReference,
         string $decision,
         string $reason,
@@ -296,12 +297,13 @@ final class GovernanceElectionCertificationService
     ): object {
         $this->authorize($actor, $tenantId, 'governance.election.ratification.decide');
         if (!in_array($decision, ['ratified', 'rejected', 'deferred'], true)
+            || trim($idempotencyKey) === '' || mb_strlen($idempotencyKey) > 100
             || trim($resolutionReference) === '' || mb_strlen($resolutionReference) > 200
             || mb_strlen(trim($reason)) < 10 || mb_strlen($reason) > 2000 || $quorumRequired < 1) {
             throw ValidationException::withMessages(['ratification' => 'A supported ratification outcome, resolution reference, reason and positive quorum are required.']);
         }
 
-        return DB::transaction(function () use ($tenantId, $electionId, $certificationId, $resolutionEvidenceId, $resolutionReference, $decision, $reason, $quorumRequired, $approvingMemberIds, $actor): object {
+        return DB::transaction(function () use ($tenantId, $electionId, $certificationId, $resolutionEvidenceId, $idempotencyKey, $resolutionReference, $decision, $reason, $quorumRequired, $approvingMemberIds, $actor): object {
             $this->election($tenantId, $electionId, true);
             $cert = DB::table('governance_election_certifications')->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)->where('id', $certificationId)->lockForUpdate()->first();
@@ -318,6 +320,13 @@ final class GovernanceElectionCertificationService
             if (!$authority || !$resolution) {
                 throw new ConflictHttpException('Verified ratifying-organ authority and resolution evidence are required.');
             }
+            if (!hash_equals(trim($resolutionReference), (string) $resolution->source_reference)) {
+                throw new ConflictHttpException('The supplied ratification resolution reference must match the independently verified resolution evidence.');
+            }
+            if (!$this->verifyEventChain($tenantId, $electionId, 'evidence', (int) $authority->id)
+                || !$this->verifyEventChain($tenantId, $electionId, 'evidence', (int) $resolution->id)) {
+                throw new ConflictHttpException('Ratification evidence event-chain verification failed.');
+            }
             [, $authorityBytesDigest] = $this->publishedDocument($tenantId, (int) $authority->document_id, $actor);
             [, $resolutionBytesDigest] = $this->publishedDocument($tenantId, (int) $resolution->document_id, $actor);
             if (!hash_equals((string) $authority->content_sha256, $authorityBytesDigest)
@@ -325,17 +334,31 @@ final class GovernanceElectionCertificationService
                 throw new ConflictHttpException('Ratification authority or resolution document changed after independent verification.');
             }
             $approvers = $this->assertTenantQuorum($tenantId, $approvingMemberIds, $quorumRequired, (int) $actor->getAuthIdentifier());
+            $requestDigest = hash('sha256', json_encode([
+                'certification_id' => $certificationId, 'resolution_evidence_id' => $resolutionEvidenceId,
+                'resolution_reference' => trim($resolutionReference), 'decision' => $decision,
+                'reason' => trim($reason), 'quorum_required' => $quorumRequired, 'approving_member_ids' => $approvers,
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+            $existing = DB::table('governance_election_ratifications')->where('tenant_id', $tenantId)
+                ->where('election_id', $electionId)->where('idempotency_key', trim($idempotencyKey))->first();
+            if ($existing) {
+                if (!hash_equals((string) $existing->request_digest, $requestDigest)) {
+                    throw new ConflictHttpException('The ratification idempotency key was reused with a different decision payload.');
+                }
+                return $existing;
+            }
             $version = (int) DB::table('governance_election_ratifications')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)->max('version') + 1;
             $digest = hash('sha256', json_encode([
                 'tenant_id' => $tenantId, 'election_id' => $electionId, 'certification_digest' => $cert->certification_digest,
                 'resolution_digest' => $resolution->content_sha256, 'authority_digest' => $authority->content_sha256,
-                'decision' => $decision, 'reason' => trim($reason), 'quorum_required' => $quorumRequired,
+                'decision' => $decision, 'reason' => trim($reason), 'request_digest' => $requestDigest, 'quorum_required' => $quorumRequired,
                 'approving_member_ids' => $approvers, 'resolution_reference' => trim($resolutionReference), 'version' => $version,
             ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
             $id = DB::table('governance_election_ratifications')->insertGetId([
                 'tenant_id' => $tenantId, 'election_id' => $electionId, 'certification_id' => $certificationId,
-                'version' => $version, 'status' => $decision, 'resolution_evidence_id' => $resolutionEvidenceId,
+                'version' => $version, 'status' => $decision, 'idempotency_key' => trim($idempotencyKey),
+                'request_digest' => $requestDigest, 'resolution_evidence_id' => $resolutionEvidenceId,
                 'resolution_reference' => trim($resolutionReference), 'quorum_required' => $quorumRequired,
                 'approving_member_ids' => json_encode($approvers, JSON_THROW_ON_ERROR),
                 'decided_by' => (int) $actor->getAuthIdentifier(), 'decision_reason' => trim($reason),
