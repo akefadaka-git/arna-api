@@ -2,6 +2,12 @@ name: ARNA Finance FIN-02 exact-SHA MySQL acceptance
 # Exact-SHA acceptance batch refresh: 2026-12-16.
 
 on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact candidate SHA to validate
+        required: true
+        type: string
   pull_request:
     branches: [main]
     paths:
