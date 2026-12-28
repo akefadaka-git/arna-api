@@ -60,6 +60,14 @@ final class GovernanceElectionCertificationService
         ];
     }
 
+    public function showRatifications(int $tenantId, int $electionId, User $actor): array
+    {
+        $this->authorize($actor, $tenantId, 'governance.election.ratification.view');
+        $this->election($tenantId, $electionId);
+        return DB::table('governance_election_ratifications')
+            ->where('tenant_id', $tenantId)->where('election_id', $electionId)->orderBy('version')->get()->all();
+    }
+
     public function recordEvidence(
         int $tenantId,
         int $electionId,
@@ -345,6 +353,8 @@ final class GovernanceElectionCertificationService
     {
         $candidates = DB::table('governance_election_candidates')->where('tenant_id', $tenantId)
             ->where('election_id', $electionId)->orderBy('id')->get()->toArray();
+        $cases = DB::table('governance_election_candidate_cases')->where('tenant_id', $tenantId)
+            ->where('election_id', $electionId)->orderBy('id')->get()->toArray();
         if ($candidates === []) throw new ConflictHttpException('Certification is blocked because no persisted candidate list exists.');
         foreach ($candidates as $candidate) {
             if (!in_array($candidate->status, ['approved_for_election', 'ineligible'], true)
@@ -366,7 +376,7 @@ final class GovernanceElectionCertificationService
         }
         $decisions = DB::table('governance_election_candidate_decisions')->where('tenant_id', $tenantId)
             ->where('election_id', $electionId)->orderBy('candidate_id')->orderBy('aggregate_version')->get()->toArray();
-        return hash('sha256', json_encode(['candidates' => $candidates, 'decisions' => $decisions], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode(['candidates' => $candidates, 'decisions' => $decisions, 'cases' => $cases], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
 
     private function verifiedEvidenceManifest(int $tenantId, int $electionId, array $requiredTypes): array
