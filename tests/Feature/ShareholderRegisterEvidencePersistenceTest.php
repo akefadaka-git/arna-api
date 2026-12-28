@@ -103,6 +103,7 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
         app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $evidence = $service->submit($this->validEvidence(), $submitter, (int) $tenant->id);
 
+        app(TenantContextService::class)->setTenantById((int) $otherTenant->id);
         try {
             $service->decide((int) $evidence->id, $otherVerifier, (int) $otherTenant->id, 1, 'verify', 'Cross-tenant attempt.');
             self::fail('Evidence must not be visible across tenants.');
