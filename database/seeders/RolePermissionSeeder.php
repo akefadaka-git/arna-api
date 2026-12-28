@@ -6,6 +6,7 @@ namespace Database\Seeders;
 
 use Database\Seeders\Data\RolePermissionGrants;
 use MaaleArna\Arna\Core\Authorization\ExecutiveOverviewAccessPolicy;
+use MaaleArna\Arna\Core\Authorization\Events\RolePermissionsChanged;
 use Illuminate\Database\Seeder;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -18,6 +19,29 @@ use RuntimeException;
  */
 final class RolePermissionSeeder extends Seeder
 {
+    /**
+     * Policy V2 explicitly revoked legacy grants. Reconciliation detaches
+     * only these prohibited grants, preserving all unrelated domain grants.
+     *
+     * @var array<string, list<string>>
+     */
+    public const POLICY_V2_REVOKED_GRANTS = [
+        'platform_admin' => ['file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'tenant_admin' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'manager' => ['task.view_all', 'user.list', 'app.hr.access', 'app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'finance_manager' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'cashier' => ['app.admin.access', 'finance.journal.post', 'finance.report.view', 'finance.account.manage', 'finance.period.manage', 'finance.governance_settlement.approve', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'hr_manager' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'shareholder' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'board' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'president' => ['app.admin.access', 'role.list', 'permission.list', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'secretary' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'ceo' => ['role.list', 'permission.list', 'user.list', 'user.create', 'user.update', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'coo' => ['app.admin.access'],
+        'auditor' => ['app.admin.access'],
+        'committee' => ['app.admin.access'],
+    ];
+
     /**
      * Resolve each role's grant spec and sync it to the role's
      * permission pivot.
@@ -79,7 +103,55 @@ final class RolePermissionSeeder extends Seeder
             }
 
             $roles[$roleSlug]->permissions()->syncWithoutDetaching($permissionIds);
+            $this->dispatchRolePermissionChange($roles[$roleSlug]);
         }
+
+        $this->reconcilePolicyV2DeniedGrants($roles, $permissions);
+    }
+
+    /**
+     * Remove only the explicitly prohibited Policy V2 grants. Domain-owned
+     * permissions outside this list are intentionally left untouched.
+     *
+     * @param array<string, Role> $roles
+     * @param array<string, Permission> $permissions
+     */
+    private function reconcilePolicyV2DeniedGrants(array $roles, array $permissions): void
+    {
+        foreach (self::POLICY_V2_REVOKED_GRANTS as $roleSlug => $deniedSlugs) {
+            if (!isset($roles[$roleSlug])) {
+                continue;
+            }
+
+            $deniedIds = [];
+            foreach ($deniedSlugs as $slug) {
+                if (isset($permissions[$slug])) {
+                    $deniedIds[] = (int) $permissions[$slug]->id;
+                }
+            }
+
+            if ($deniedIds === []) {
+                continue;
+            }
+
+            $detached = $roles[$roleSlug]->permissions()->detach(array_values(array_unique($deniedIds)));
+            if ($detached > 0) {
+                $this->dispatchRolePermissionChange($roles[$roleSlug]);
+            }
+        }
+    }
+
+    private function dispatchRolePermissionChange(Role $role): void
+    {
+        $permissionIds = $role->permissions()->pluck('permissions.id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        RolePermissionsChanged::dispatch(
+            roleId: (int) $role->id,
+            roleSlug: (string) $role->slug,
+            permissionIds: $permissionIds,
+        );
     }
 
     /**
