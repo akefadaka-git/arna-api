@@ -80,6 +80,7 @@ final class GovernanceElectionCertificationController extends Controller
         $data = $request->validate([
             'certification_id' => ['required', 'integer', 'min:1'],
             'resolution_evidence_id' => ['required', 'integer', 'min:1'],
+            'idempotency_key' => ['required', 'string', 'max:100'],
             'resolution_reference' => ['required', 'string', 'min:3', 'max:200'],
             'decision' => ['required', 'in:ratified,rejected,deferred'],
             'reason' => ['required', 'string', 'min:10', 'max:2000'],
@@ -89,7 +90,7 @@ final class GovernanceElectionCertificationController extends Controller
         ]);
         $result = $service->decideRatification(
             $this->tenantId(), $election, (int) $data['certification_id'], (int) $data['resolution_evidence_id'],
-            $data['resolution_reference'], $data['decision'], $data['reason'], (int) $data['quorum_required'],
+            $data['idempotency_key'], $data['resolution_reference'], $data['decision'], $data['reason'], (int) $data['quorum_required'],
             array_map('intval', $data['approving_member_ids']), $this->actor($request),
         );
         return response()->json(['success' => true, 'data' => $result], 201);
