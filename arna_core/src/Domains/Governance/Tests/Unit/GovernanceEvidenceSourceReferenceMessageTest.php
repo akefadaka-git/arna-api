@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Tests\\Unit;
+namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Unit;
 
 use InvalidArgumentException;
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\GovernanceEvidenceSourceReferenceMessage;
-use PHPUnit\\Framework\\TestCase;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceEvidenceSourceReferenceMessage;
+use PHPUnit\Framework\TestCase;
 
 final class GovernanceEvidenceSourceReferenceMessageTest extends TestCase
 {
