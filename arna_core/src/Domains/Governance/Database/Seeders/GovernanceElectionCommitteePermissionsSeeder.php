@@ -37,6 +37,7 @@ final class GovernanceElectionCommitteePermissionsSeeder extends Seeder
         ['slug' => 'governance.election.certification.prepare', 'name_am' => 'የምርጫ ማረጋገጫ ማስረጃን ማዘጋጀት', 'name_en' => 'Prepare election certification evidence'],
         ['slug' => 'governance.election.certification.decide', 'name_am' => 'የምርጫ ማረጋገጫ ውሳኔ መመዝገብ', 'name_en' => 'Decide election certification'],
         ['slug' => 'governance.election.certification.verify', 'name_am' => 'የምርጫ ማረጋገጫን በተናጠል ማረጋገጥ', 'name_en' => 'Independently verify election certification'],
+        ['slug' => 'governance.election.ratification.prepare', 'name_am' => 'የምርጫ ማጽደቅ ማስረጃን ማዘጋጀት', 'name_en' => 'Prepare election ratification evidence'],
         ['slug' => 'governance.election.ratification.view', 'name_am' => 'የምርጫ ማጽደቅን ማየት', 'name_en' => 'View election ratification'],
         ['slug' => 'governance.election.ratification.decide', 'name_am' => 'የምርጫ ማጽደቅ ውሳኔ መመዝገብ', 'name_en' => 'Record election ratification decision'],
     ];
