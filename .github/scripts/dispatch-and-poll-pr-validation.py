@@ -80,15 +80,15 @@ def load_prior_cache(workflow_file):
     return found
 
 def workflow_id(workflow_file):
-    data=api("GET",f"/repos/{REPO}/actions/workflows/{urllib.parse.quote(workflow_file,safe='/')}")
+    data=api("GET",f"/repos/{REPO}/actions/workflows/{urllib.parse.quote(workflow_file,safe='')}")
     return int(data["id"])
 
-def dispatch_and_poll(workflow_file, target_input_names, timeout):
+def dispatch_and_poll(workflow_file, target_input_names, timeout, gate_id):
     wid=workflow_id(workflow_file)
     started=iso_now()
     inputs={name:HEAD for name in target_input_names if name=="target_sha"}
     if "coordinator_run_id" in target_input_names: inputs["coordinator_run_id"]=str(RUN_ID)
-    if "coordinator_gate_id" in target_input_names: inputs["coordinator_gate_id"]=CURRENT_GATE
+    if "coordinator_gate_id" in target_input_names: inputs["coordinator_gate_id"]=gate_id
     api("POST",f"/repos/{REPO}/actions/workflows/{wid}/dispatches",{"ref":BRANCH,"inputs":inputs})
     deadline=time.monotonic()+timeout
     run=None
@@ -125,7 +125,6 @@ def main():
         gate_id=gate["gate"]
         specs=gate_map.get("gates",{}).get(gate_id)
         if not specs: failures.append(f"{gate_id}: no gate-map entry"); break
-        CURRENT_GATE=gate_id
         for spec in specs:
             workflow=spec["workflow"]
             try:
@@ -137,7 +136,7 @@ def main():
                     evidence.append(record); print(f"REUSE {gate_id}: {workflow} run {record['run_id']}")
                     continue
                 inputs=spec.get("inputs",["target_sha"])
-                run=dispatch_and_poll(workflow,inputs,args.timeout)
+                run=dispatch_and_poll(workflow,inputs,args.timeout,gate_id)
                 artifacts=artifact_match(artifact_inventory(int(run["id"])),spec.get("evidence",[]))
                 record={"gate":gate_id,"workflow":workflow,"target_sha":HEAD,
                         "workflow_definition_sha":wsha,"input_fingerprint":fingerprint,
