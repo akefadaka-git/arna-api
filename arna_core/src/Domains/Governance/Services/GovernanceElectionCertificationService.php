@@ -215,7 +215,7 @@ final class GovernanceElectionCertificationService
             }
             $digest = hash('sha256', json_encode([
                 'tenant_id' => $tenantId, 'election_id' => $electionId, 'certification_id' => $certificationId,
-                'version' => $expectedVersion + 1, 'decision' => $decision, 'reason' => trim($reason),
+                'version' => $expectedVersion + 1, 'decision' => $decision, 'decided_by' => (int) $actor->getAuthIdentifier(), 'reason' => trim($reason),
                 'quorum_required' => $quorumRequired, 'approving_member_ids' => $approvers,
                 'quorum_reference' => trim($quorumReference), 'evidence_manifest_digest' => $cert->evidence_manifest_digest,
                 'candidate_snapshot_digest' => $cert->candidate_snapshot_digest,
@@ -310,6 +310,12 @@ final class GovernanceElectionCertificationService
             if (!$authority || !$resolution) {
                 throw new ConflictHttpException('Verified ratifying-organ authority and resolution evidence are required.');
             }
+            [, $authorityBytesDigest] = $this->publishedDocument($tenantId, (int) $authority->document_id, $actor);
+            [, $resolutionBytesDigest] = $this->publishedDocument($tenantId, (int) $resolution->document_id, $actor);
+            if (!hash_equals((string) $authority->content_sha256, $authorityBytesDigest)
+                || !hash_equals((string) $resolution->content_sha256, $resolutionBytesDigest)) {
+                throw new ConflictHttpException('Ratification authority or resolution document changed after independent verification.');
+            }
             $approvers = $this->assertTenantQuorum($tenantId, $approvingMemberIds, $quorumRequired, (int) $actor->getAuthIdentifier());
             $version = (int) DB::table('governance_election_ratifications')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)->max('version') + 1;
@@ -382,6 +388,8 @@ final class GovernanceElectionCertificationService
 
     private function assertPreparedEvidenceCurrent(int $tenantId, int $electionId, object $cert, User $actor): void
     {
+        $election = $this->election($tenantId, $electionId);
+        $this->assertVerifiedAuthority($tenantId, $electionId, $election);
         $manifest = $this->verifiedEvidenceManifest($tenantId, $electionId, self::REQUIRED_CERTIFICATION_EVIDENCE);
         $digest = hash('sha256', json_encode($manifest, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
         if (!hash_equals((string) $cert->evidence_manifest_digest, $digest)
@@ -391,6 +399,9 @@ final class GovernanceElectionCertificationService
         foreach ($manifest as $item) {
             $row = DB::table('governance_election_certification_evidence')->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)->where('id', $item['id'])->first();
+            if (!$this->verifyEventChain($tenantId, $electionId, 'evidence', (int) $row->id)) {
+                throw new ConflictHttpException('A certification evidence event chain failed verification.');
+            }
             [, $actual] = $this->publishedDocument($tenantId, (int) $row->document_id, $actor);
             if (!hash_equals($item['sha256'], $actual)) throw new ConflictHttpException('A published certification evidence document changed after verification.');
         }
@@ -418,7 +429,9 @@ final class GovernanceElectionCertificationService
             $member = DB::table('governance_election_committee_members')->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)->where('user_id', $id)->where('status', 'active')->first();
             if (!$member || ($member->member_role ?? null) !== 'committee_member'
-                || ($member->recused_at !== null && ($member->recusal_scope ?? 'all') === 'all')) {
+                || ($member->recused_at !== null && ($member->recusal_scope ?? 'all') === 'all')
+                || !DB::table('person_tenant_accesses')->where('tenant_id', $tenantId)
+                    ->where('person_id', (int) ($member->person_id ?? 0))->where('status', 'active')->exists()) {
                 throw new AuthorizationException('Every certifying member must have an active committee appointment and no election-wide recusal.');
             }
         }
