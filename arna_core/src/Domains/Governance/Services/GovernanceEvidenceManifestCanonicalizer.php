@@ -42,6 +42,9 @@ final class GovernanceEvidenceManifestCanonicalizer
         $this->offset = 0;
         $this->length = strlen($json);
         $value = $this->parseValue();
+        if (!$value instanceof stdClass) {
+            throw new InvalidArgumentException('The evidence manifest root must be a JSON object.');
+        }
         $this->skipWhitespace();
 
         if ($this->offset !== $this->length) {
