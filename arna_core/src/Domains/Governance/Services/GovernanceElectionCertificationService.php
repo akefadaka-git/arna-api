@@ -408,10 +408,16 @@ final class GovernanceElectionCertificationService
             ->where('election_id', $electionId)->orderBy('id')->get()->toArray();
         if ($candidates === []) throw new ConflictHttpException('Certification is blocked because no persisted candidate list exists.');
         foreach ($candidates as $candidate) {
-            if (!in_array($candidate->status, ['approved_for_election', 'ineligible'], true)
-                || !DB::table('governance_election_candidate_decisions')->where('tenant_id', $tenantId)
-                    ->where('election_id', $electionId)->where('candidate_id', $candidate->id)->exists()) {
-                throw new ConflictHttpException('Certification is blocked until every candidate has a persisted final eligibility decision.');
+            $decision = DB::table('governance_election_candidate_decisions')->where('tenant_id', $tenantId)
+                ->where('election_id', $electionId)->where('candidate_id', $candidate->id)
+                ->orderByDesc('aggregate_version')->first();
+            $finalStatus = in_array($candidate->status, ['eligible', 'ineligible', 'approved_for_election'], true);
+            $decisionMatches = $decision && (
+                ($candidate->status === 'approved_for_election' && $decision->outcome === 'eligible')
+                || (in_array($candidate->status, ['eligible', 'ineligible'], true) && $decision->outcome === $candidate->status)
+            );
+            if (!$finalStatus || !$decisionMatches) {
+                throw new ConflictHttpException('Certification is blocked until every candidate has a persisted final eligibility decision matching the current candidate state.');
             }
         }
         if (DB::table('governance_election_candidate_cases')->where('tenant_id', $tenantId)
