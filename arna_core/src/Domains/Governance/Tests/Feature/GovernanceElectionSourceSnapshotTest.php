@@ -970,4 +970,31 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         ]);
     }
 
+    public function test_a36_canonical_manifest_sha256_reference_vectors(): void
+    {
+        $vectors = [
+            [
+                '{}',
+                '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a',
+            ],
+            [
+                '{"evidence_class":"identity","manifest_version":"arna-evidence-jcs-v1","original_byte_length":"3","original_sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","tenant_id":"7"}',
+                'ddf61e664fb99a75d817b9105a619fcf5e043de86ee29d2cf9f8da0e2c635f21',
+            ],
+            [
+                '{"issuer_label":"ማሌ","manifest_version":"arna-evidence-jcs-v1","source_date":"2026-12-28","tenant_id":"7"}',
+                '9747d40a10ce56a10fd45a136068a3404646d3dbc171bed8cffb2bfa1e7f8387',
+            ],
+        ];
+
+        foreach ($vectors as [$canonicalBytes, $expectedDigest]) {
+            self::assertSame($expectedDigest, hash('sha256', $canonicalBytes));
+        }
+
+        self::assertSame(
+            'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+            hash('sha256', 'abc'),
+        );
+    }
+
 }
