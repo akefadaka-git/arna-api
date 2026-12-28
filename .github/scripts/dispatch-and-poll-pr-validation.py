@@ -117,7 +117,7 @@ def load_prior_cache(workflow_file):
     return found
 
 def workflow_id(workflow_file):
-    data=api("GET",f"/repos/{REPO}/actions/workflows/{urllib.parse.quote(workflow_file,safe='')}")
+    data=api("GET",f"/repos/{REPO}/actions/workflows/{urllib.parse.quote(pathlib.PurePosixPath(workflow_file).name,safe='')}")
     return int(data["id"])
 
 def dispatch_and_poll(workflow_file, target_input_names, timeout, gate_id):
