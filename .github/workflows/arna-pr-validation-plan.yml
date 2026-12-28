@@ -2,15 +2,6 @@ name: ARNA PR validation coordinator
 run-name: ARNA coordinator PR #${{ inputs.pr_number || 'self-test' }} target ${{ inputs.target_sha || github.sha }}
 
 on:
-  push:
-    branches:
-      - work/arna-pr-validation-coordinator
-    paths:
-      - ".github/ci/pr-validation-gates.json"
-      - ".github/scripts/dispatch-and-poll-pr-validation.py"
-      - ".github/scripts/plan-pr-validation.php"
-      - "tests/ci/**"
-      - ".github/workflows/arna-pr-validation-plan.yml"
   workflow_dispatch:
     inputs:
       base_sha:
