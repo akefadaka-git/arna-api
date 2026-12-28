@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: arna-pr-validation-plan-\${{ inputs.target_sha }}
+  group: arna-pr-validation-plan-${{ inputs.target_sha }}
   cancel-in-progress: true
 
 jobs:
@@ -27,15 +27,15 @@ jobs:
       - name: Check out exact target SHA
         uses: actions/checkout@v4
         with:
-          ref: \${{ inputs.target_sha }}
+          ref: ${{ inputs.target_sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Validate SHA inputs and base ancestry
         shell: bash
         env:
-          BASE_SHA: \${{ inputs.base_sha }}
-          TARGET_SHA: \${{ inputs.target_sha }}
+          BASE_SHA: ${{ inputs.base_sha }}
+          TARGET_SHA: ${{ inputs.target_sha }}
         run: |
           set -euo pipefail
           [[ "$BASE_SHA" =~ ^[a-f0-9]{40}$ ]]
@@ -46,14 +46,14 @@ jobs:
 
       - name: Generate deterministic gate plan
         env:
-          BASE_SHA: \${{ inputs.base_sha }}
-          TARGET_SHA: \${{ inputs.target_sha }}
+          BASE_SHA: ${{ inputs.base_sha }}
+          TARGET_SHA: ${{ inputs.target_sha }}
         run: php .github/scripts/plan-pr-validation.php "$BASE_SHA" "$TARGET_SHA" | tee validation-plan.json
 
       - name: Upload plan artifact
         uses: actions/upload-artifact@v4
         with:
-          name: arna-pr-validation-plan-\${{ inputs.target_sha }}
+          name: arna-pr-validation-plan-${{ inputs.target_sha }}
           path: validation-plan.json
           if-no-files-found: error
           retention-days: 30
