@@ -12,6 +12,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareholderImportDecision;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderImportReviewService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -134,6 +135,7 @@ final class ShareholderImportReviewPersistenceTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         $actor = User::factory()->create(['is_active' => true]);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $this->grantPermission($actor, 'shareholder.import.submit');
 
         try {
@@ -216,6 +218,7 @@ final class ShareholderImportReviewPersistenceTest extends TestCase
 
     private function tenantActor(Tenant $tenant, string $permissionSlug): User
     {
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $actor = User::factory()->create(['is_active' => true]);
 
         DB::table('tenant_memberships')->insert([
