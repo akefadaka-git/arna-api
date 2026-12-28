@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCertificationService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
@@ -33,11 +34,23 @@ final class GovernanceElectionCertificationRatificationTest extends TestCase
             'domain' => 'certification-' . uniqid() . '.example.test',
             'is_active' => true,
         ]);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
         $this->actor = $this->user('certification-actor');
 
-        $authorization = \Mockery::mock(AuthorizationService::class);
-        $authorization->shouldReceive('hasPermission')->andReturnTrue();
-        $this->app->instance(AuthorizationService::class, $authorization);
+        $permission = Permission::query()->create([
+            'name_am' => 'የምርጫ ማረጋገጫ ማዘጋጀት',
+            'name_en' => 'Prepare election certification',
+            'slug' => 'governance.election.certification.prepare',
+            'description_am' => 'የምርጫ ማረጋገጫ ማዘጋጀት',
+            'description_en' => 'Prepare election certification',
+            'category' => 'governance',
+            'scope' => 'tenant',
+            'tenant_id' => (int) $this->tenant->id,
+            'application_id' => null,
+            'is_active' => true,
+            'is_system' => true,
+        ]);
+        $this->actor->permissions()->attach($permission->id);
     }
 
     public function test_certification_is_blocked_until_the_election_has_verified_authority(): void
