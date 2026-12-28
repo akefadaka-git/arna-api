@@ -62,7 +62,7 @@ It should not launch separate full-suite, A5-shard, per-domain duplicate MySQL, 
 
 - Planner tests cover every path rule, deleted/renamed files and empty diffs.
 - PR #432 plan is reviewed against the exact changed-file inventory.
-- A simulated PR #433 plan proves only voter/election gates are selected and has independent concurrency/evidence keys.
+- A simulated PR #433 plan selects static preflight, Governance/election regression, and clean-install/migration validation because its diff includes PHP source/tests and Governance migrations; it retains independent concurrency/evidence keys and does not join PR #432 execution.
 - Every execution gate has a documented command, required services, artifacts, dependency edges and unique test ownership.
 - Evidence-reuse tests prove workflow-file or input changes invalidate only affected gates.
 - No execution batch starts until these checks pass.
