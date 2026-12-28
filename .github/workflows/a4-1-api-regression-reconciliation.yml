@@ -163,6 +163,13 @@ on:
       - "!tests/Feature/TenantAuthorizationSettingsBoundaryTest.php"
       - "!.github/a4-1-skip-allowlist.txt"
 
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact candidate SHA to validate
+        required: true
+        type: string
+
 permissions:
   contents: read
 
@@ -225,7 +232,7 @@ jobs:
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
       MAIL_MAILER: array
-      TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
       A4_STAGE: ${{ matrix.stage }}
     steps:
       - name: Check out and assert exact candidate SHA
@@ -546,7 +553,7 @@ jobs:
       ONLINE_VOTE_MYSQL_DATABASE: arna_a4_1_${{ matrix.shard }}_ci
       ONLINE_VOTE_MYSQL_USERNAME: root
       ONLINE_VOTE_MYSQL_PASSWORD: root
-      TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      TARGET_SHA: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
       A4_SHARD: ${{ matrix.shard }}
       A4_TEST_PATH: ${{ matrix.test_path }}
       A4_TEST_TIMEOUT_MINUTES: ${{ matrix.timeout_minutes }}
