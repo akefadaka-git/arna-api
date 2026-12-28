@@ -196,6 +196,14 @@ final class GovernanceEvidenceManifestCanonicalizerTest extends TestCase
         $this->canonicalizer->canonicalizeJson('{"tenant_id":"7","\\u0074enant_id":"8"}');
     }
 
+    public function test_excessive_json_nesting_is_rejected(): void
+    {
+        $json = str_repeat('[', 513) . '0' . str_repeat(']', 513);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->canonicalizer->canonicalizeJson('{"value":' . $json . '}');
+    }
+
     public function test_trailing_data_and_malformed_json_are_rejected(): void
     {
         foreach (['{} trailing', '{"key":}', '[1,]'] as $json) {
