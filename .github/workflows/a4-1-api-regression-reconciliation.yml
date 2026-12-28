@@ -1,6 +1,12 @@
 name: ARNA A4.1 focused MySQL acceptance (isolated schemas)
 
 on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact candidate SHA to validate
+        required: true
+        type: string
   push:
     branches:
       - integration/a4-1-mysql-isolation-finance-shareholder-2026-12-15
