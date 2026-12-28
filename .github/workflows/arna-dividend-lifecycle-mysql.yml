@@ -1,6 +1,12 @@
 name: ARNA dividend lifecycle MySQL regression
 
 on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact candidate SHA to validate
+        required: true
+        type: string
   push:
     branches:
       - 'integration/**'
