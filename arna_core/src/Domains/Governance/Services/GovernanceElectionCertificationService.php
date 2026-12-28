@@ -158,6 +158,12 @@ final class GovernanceElectionCertificationService
             $candidateDigest = $this->candidateSnapshotDigest($tenantId, $electionId);
             $evidence = $this->verifiedEvidenceManifest($tenantId, $electionId, self::REQUIRED_CERTIFICATION_EVIDENCE);
             $manifestDigest = hash('sha256', json_encode($evidence, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+            $latestPrepared = DB::table('governance_election_certifications')->where('tenant_id', $tenantId)
+                ->where('election_id', $electionId)->where('status', 'prepared')->orderByDesc('version')->first();
+            if ($latestPrepared && hash_equals((string) $latestPrepared->candidate_snapshot_digest, $candidateDigest)
+                && hash_equals((string) $latestPrepared->evidence_manifest_digest, $manifestDigest)) {
+                return $latestPrepared;
+            }
             $version = (int) DB::table('governance_election_certifications')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)->max('version') + 1;
             $id = DB::table('governance_election_certifications')->insertGetId([
@@ -218,6 +224,10 @@ final class GovernanceElectionCertificationService
                 throw new ConflictHttpException('Certification package is not prepared or its version is stale.');
             }
             $approvers = $this->assertCommitteeQuorum($tenantId, $electionId, $approvingMemberIds, $quorumRequired, (int) $actor->getAuthIdentifier());
+            $committeeResolution = $this->verifiedEvidenceOfType($tenantId, $electionId, 'committee_resolution');
+            if (!$committeeResolution || !hash_equals((string) $committeeResolution->source_reference, trim($quorumReference))) {
+                throw new ConflictHttpException('The quorum reference must match the independently verified committee-resolution evidence.');
+            }
             if ($decision === 'certify') {
                 $this->assertPreparedEvidenceCurrent($tenantId, $electionId, $cert, $actor);
             }
@@ -334,6 +344,9 @@ final class GovernanceElectionCertificationService
                 throw new ConflictHttpException('Ratification authority or resolution document changed after independent verification.');
             }
             $approvers = $this->assertTenantQuorum($tenantId, $approvingMemberIds, $quorumRequired, (int) $actor->getAuthIdentifier());
+            if (array_intersect($approvers, [(int) $cert->prepared_by, (int) $cert->decided_by, (int) $cert->verified_by]) !== []) {
+                throw new AuthorizationException('Certification preparer, certifier and verifier cannot participate in the ratifying quorum.');
+            }
             $requestDigest = hash('sha256', json_encode([
                 'certification_id' => $certificationId, 'resolution_evidence_id' => $resolutionEvidenceId,
                 'resolution_reference' => trim($resolutionReference), 'decision' => $decision,
@@ -462,7 +475,7 @@ final class GovernanceElectionCertificationService
             $member = DB::table('governance_election_committee_members')->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)->where('user_id', $id)->where('status', 'active')->first();
             if (!$member || ($member->member_role ?? null) !== 'committee_member'
-                || ($member->recused_at !== null && ($member->recusal_scope ?? 'all') === 'all')
+                || $member->recused_at !== null
                 || !DB::table('person_tenant_accesses')->where('tenant_id', $tenantId)
                     ->where('person_id', (int) ($member->person_id ?? 0))->where('status', 'active')->exists()) {
                 throw new AuthorizationException('Every certifying member must have an active committee appointment and no election-wide recusal.');
