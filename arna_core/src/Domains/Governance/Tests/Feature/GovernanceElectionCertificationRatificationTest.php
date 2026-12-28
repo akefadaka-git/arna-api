@@ -112,15 +112,18 @@ final class GovernanceElectionCertificationRatificationTest extends TestCase
         $certification = Route::getRoutes()->getByName('api.governance.elections.certification.prepare');
         $decision = Route::getRoutes()->getByName('api.governance.elections.certification.decision');
         $verification = Route::getRoutes()->getByName('api.governance.elections.certification.verify');
+        $ratificationRead = Route::getRoutes()->getByName('api.governance.elections.ratification.index');
         $ratification = Route::getRoutes()->getByName('api.governance.elections.ratification.decision');
 
         $this->assertNotNull($certification);
         $this->assertNotNull($decision);
         $this->assertNotNull($verification);
+        $this->assertNotNull($ratificationRead);
         $this->assertNotNull($ratification);
         $this->assertContains('auth.permission:governance.election.certification.prepare', $certification->gatherMiddleware());
         $this->assertContains('auth.permission:governance.election.certification.decide', $decision->gatherMiddleware());
         $this->assertContains('auth.permission:governance.election.certification.verify', $verification->gatherMiddleware());
+        $this->assertContains('auth.permission:governance.election.ratification.view', $ratificationRead->gatherMiddleware());
         $this->assertContains('auth.permission:governance.election.ratification.decide', $ratification->gatherMiddleware());
     }
 
