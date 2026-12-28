@@ -7,11 +7,13 @@ if (!is_file($planner)) { fwrite(STDERR, "Planner not found: {$planner}\n"); exi
 $cases = [
     'shareholder wallet finance scope' => [
         ['arna_core/src/Domains/Shareholder/Models/Shareholder.php','arna_core/src/Domains/Wallet/Services/WalletService.php','tests/Feature/DividendLifecycleTest.php','database/migrations/2026_12_01_000000_add_dividend_entries.php'],
-        ['static-preflight','tenant-authorization','business-mysql-integration','clean-install-migrations'],
+        ['static-preflight','shareholder-wallet-finance','clean-install-migrations'],
     ],
     'unrelated documentation only' => [['README.md'], []],
     'workflow-only change' => [['.github/workflows/arna-admin-sso.yml'], []],
     'global runtime configuration' => [['composer.json'], ['static-preflight','clean-install-migrations','full-suite']],
+    'generic migration selects only clean install' => [['database/migrations/2026_12_01_000000_add_reporting_index.php'], ['clean-install-migrations']],
+    'shareholder migration selects shareholder gate' => [['database/migrations/2026_12_01_000000_add_dividend_entries.php'], ['clean-install-migrations','shareholder-wallet-finance']],
     'governance and shareholder share one mysql slot' => [
         ['arna_core/src/Domains/Governance/Models/Committee.php','arna_core/src/Domains/Shareholder/Models/Shareholder.php'],
         ['static-preflight','business-mysql-integration'],
@@ -44,7 +46,7 @@ function runCase(string $planner, array $files): array {
         git($dir, 'add -A');
         git($dir, 'commit -qm change');
         $head = trim(shell_exec('git -C '.escapeshellarg($dir).' rev-parse HEAD'));
-        $cmd = 'php '.escapeshellarg($dir.'/.github/scripts/plan-pr-validation.php').' '.escapeshellarg($base).' '.escapeshellarg($head);
+        $cmd = 'cd '.escapeshellarg($dir).' && php '.escapeshellarg($dir.'/.github/scripts/plan-pr-validation.php').' '.escapeshellarg($base).' '.escapeshellarg($head);
         exec($cmd.' 2>&1', $out, $code);
         if ($code !== 0) throw new RuntimeException(implode("\n", $out));
         $json = json_decode(implode("\n", $out), true, 512, JSON_THROW_ON_ERROR);
