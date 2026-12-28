@@ -137,8 +137,15 @@ final class GovernanceElectionHolderEvidenceEventService
             throw new InvalidArgumentException('Canonical evidence event payloads must not contain floating-point values.');
         }
 
+        if (is_int($value) && abs($value) > 9007199254740991) {
+            throw new InvalidArgumentException('Canonical evidence event integers must remain within the interoperable JSON safe-integer range.');
+        }
+
         if (is_array($value)) {
-            foreach ($value as $item) {
+            foreach ($value as $key => $item) {
+                if (!is_int($key) && preg_match('/^[A-Za-z][A-Za-z0-9_]*$/D', (string) $key) !== 1) {
+                    throw new InvalidArgumentException('Canonical evidence event object keys must use the documented ASCII key profile.');
+                }
                 $this->assertNoFloatingPointValues($item);
             }
         }
