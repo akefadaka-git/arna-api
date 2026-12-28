@@ -178,6 +178,24 @@ final class GovernanceEvidenceManifestCanonicalizerTest extends TestCase
         self::assertNotSame(hash('sha256', $original), hash('sha256', $changed));
     }
 
+    public function test_manifest_root_must_be_a_json_object(): void
+    {
+        foreach (['[]', 'null', '"scalar"'] as $json) {
+            try {
+                $this->canonicalizer->canonicalizeJson($json);
+                self::fail('The manifest root must be a JSON object.');
+            } catch (InvalidArgumentException) {
+                self::assertTrue(true);
+            }
+        }
+    }
+
+    public function test_duplicate_keys_are_detected_after_json_escape_decoding(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->canonicalizer->canonicalizeJson('{"tenant_id":"7","\\u0074enant_id":"8"}');
+    }
+
     public function test_trailing_data_and_malformed_json_are_rejected(): void
     {
         foreach (['{} trailing', '{"key":}', '[1,]'] as $json) {
