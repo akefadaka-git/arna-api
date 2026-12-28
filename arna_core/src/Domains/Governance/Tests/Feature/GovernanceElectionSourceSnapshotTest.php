@@ -544,4 +544,151 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
             self::assertContains($permission, $route->gatherMiddleware());
         }
     }
+
+    public function test_holder_eligibility_cases_are_one_per_snapshot_holder_and_never_infer_eligibility(): void
+    {
+        [$tenant, $preparer] = $this->makeActor('eligibility-case-prepare', [
+            'governance.election.register.view',
+            'governance.election.register.prepare',
+        ]);
+        [, $reconciler] = $this->makeActor('eligibility-case-reconcile', [
+            'governance.election.register.view',
+            'governance.election.register.reconcile',
+        ], $tenant);
+        [, $linkedUser] = $this->makeActor('eligibility-case-linked-user', [], $tenant);
+
+        $electionId = $this->makeAuthorizedElection($tenant, $preparer, $reconciler);
+        $holderRows = [
+            [
+                'shareholder_type' => 'individual',
+                'user_id' => $linkedUser->id,
+                'representative_user_id' => null,
+                'is_active' => true,
+                'deleted_at' => null,
+            ],
+            [
+                'shareholder_type' => 'individual',
+                'user_id' => null,
+                'representative_user_id' => null,
+                'is_active' => false,
+                'deleted_at' => null,
+            ],
+            [
+                'shareholder_type' => 'company',
+                'user_id' => null,
+                'representative_user_id' => $linkedUser->id,
+                'is_active' => true,
+                'deleted_at' => now(),
+            ],
+        ];
+
+        foreach ($holderRows as $index => $row) {
+            DB::table('shareholders')->insert([
+                'tenant_id' => $tenant->id,
+                'shareholder_number' => 'ELIG-' . strtoupper(substr(uniqid(), -8)) . '-' . $index,
+                'shareholder_type' => $row['shareholder_type'],
+                'first_name_en' => $row['shareholder_type'] === 'individual' ? 'Eligibility Holder ' . $index : null,
+                'entity_name_en' => $row['shareholder_type'] === 'company' ? 'Eligibility Entity ' . $index : null,
+                'user_id' => $row['user_id'],
+                'representative_user_id' => $row['representative_user_id'],
+                'is_active' => $row['is_active'],
+                'deleted_at' => $row['deleted_at'],
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $snapshotService = app(GovernanceElectionSourceSnapshotService::class);
+        $snapshot = $snapshotService->capture(
+            (int) $tenant->id,
+            $electionId,
+            '2026-01-01T00:00:00+03:00',
+            $preparer,
+        );
+        $snapshotService->reconcile(
+            (int) $tenant->id,
+            $electionId,
+            (int) $snapshot['id'],
+            'Independent source snapshot reconciliation for holder-case initialization.',
+            $reconciler,
+        );
+
+        $registerService = app(GovernanceElectionVoterRegisterService::class);
+        $register = $registerService->prepare(
+            (int) $tenant->id,
+            $electionId,
+            (int) $snapshot['id'],
+            'Prepare the technical register before creating holder review cases.',
+            $preparer,
+        );
+        $registerService->reconcile(
+            (int) $tenant->id,
+            $electionId,
+            (int) $register['id'],
+            'Independently reconcile the technical voter-register control.',
+            $reconciler,
+        );
+
+        $caseService = app(\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\GovernanceElectionHolderEligibilityCaseService::class);
+        $result = $caseService->initializeForRegister(
+            (int) $tenant->id,
+            $electionId,
+            (int) $register['id'],
+            $preparer,
+        );
+
+        self::assertSame(3, $result['case_count']);
+        self::assertSame('unadjudicated', $result['case_state']);
+        self::assertSame('blocked_unverified', $result['eligibility_state']);
+        self::assertCount(3, $result['cases']);
+
+        $snapshotHolders = DB::table('governance_election_source_snapshot_holders')
+            ->where('snapshot_id', $snapshot['id'])
+            ->orderBy('shareholder_id')
+            ->get();
+        foreach ($snapshotHolders as $holder) {
+            self::assertDatabaseHas('governance_election_holder_eligibility_cases', [
+                'tenant_id' => $tenant->id,
+                'election_id' => $electionId,
+                'voter_register_id' => $register['id'],
+                'source_snapshot_id' => $snapshot['id'],
+                'shareholder_id' => $holder->shareholder_id,
+                'holder_digest' => $holder->holder_digest,
+                'source_digest' => $snapshot['source_digest'],
+                'manifest_digest' => $snapshot['manifest_digest'],
+                'case_state' => 'unadjudicated',
+                'eligibility_state' => 'blocked_unverified',
+            ]);
+        }
+
+        // Repeated initialization is idempotent and cannot duplicate cases.
+        $again = $caseService->initializeForRegister(
+            (int) $tenant->id,
+            $electionId,
+            (int) $register['id'],
+            $preparer,
+        );
+        self::assertSame(3, $again['case_count']);
+        self::assertDatabaseCount('governance_election_holder_eligibility_cases', 3);
+
+        // Case state and source bindings cannot be altered or deleted in A3.5.
+        try {
+            DB::table('governance_election_holder_eligibility_cases')
+                ->where('voter_register_id', $register['id'])
+                ->update(['eligibility_state' => 'eligible']);
+            self::fail('A3.5 must not permit an eligibility decision before the adjudication stage.');
+        } catch (QueryException) {
+            self::assertDatabaseCount('governance_election_holder_eligibility_cases', 3);
+        }
+
+        try {
+            DB::table('governance_election_holder_eligibility_cases')
+                ->where('voter_register_id', $register['id'])
+                ->delete();
+            self::fail('Holder eligibility case records must be append-only.');
+        } catch (QueryException) {
+            self::assertDatabaseCount('governance_election_holder_eligibility_cases', 3);
+        }
+    }
+
 }
