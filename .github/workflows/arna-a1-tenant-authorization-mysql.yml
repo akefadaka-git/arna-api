@@ -28,6 +28,10 @@ on:
         description: Exact candidate SHA to validate
         required: true
         type: string
+      base_sha:
+        description: Exact base SHA for changed-file scope detection
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -55,11 +59,15 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_SHA: ${{ inputs.base_sha || github.event.pull_request.base.sha }}
           PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            git diff --name-only "${PR_BASE_SHA}" HEAD > /tmp/changed-files.txt
+          elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            [[ "${PR_BASE_SHA}" =~ ^[a-f0-9]{40}$ ]]
+            git cat-file -e "${PR_BASE_SHA}^{commit}"
             git diff --name-only "${PR_BASE_SHA}" HEAD > /tmp/changed-files.txt
           elif [[ "${PUSH_BEFORE_SHA}" =~ ^0+$ ]]; then
             git diff-tree --no-commit-id --name-only -r HEAD > /tmp/changed-files.txt
