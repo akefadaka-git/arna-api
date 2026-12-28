@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "policy": {
+    "max_parallel_gates": 1,
+    "dispatch_event": "workflow_dispatch",
+    "poll_event": "workflow_dispatch",
+    "require_exact_head_sha": true,
+    "reuse_only_manifested_success": true
+  },
+  "gates": {
+    "static-preflight": [
+      {
+        "workflow": ".github/workflows/arna-api-exact-sha-verification.yml",
+        "inputs": [
+          "target_sha"
+        ],
+        "evidence": [
+          "arna-api-exact-sha-evidence"
+        ]
+      }
+    ],
+    "tenant-authorization": [
+      {
+        "workflow": ".github/workflows/arna-a1-tenant-authorization-mysql.yml",
+        "inputs": [
+          "target_sha"
+        ],
+        "evidence": [
+          "arna-a1-tenant-authorization-*"
+        ]
+      },
+      {
+        "workflow": ".github/workflows/arna-g01-tenant-isolation-exact-sha.yml",
+        "inputs": [
+          "target_sha"
+        ],
+        "evidence": [
+          "arna-g01-exact-sha-evidence"
+        ]
+      }
+    ],
+    "full-suite": [
+      {
+        "workflow": ".github/workflows/full-phpunit.yml",
+        "inputs": [
+          "target_sha"
+        ],
+        "evidence": [
+          "arna-full-phpunit-*"
+        ]
+      }
+    ],
+    "business-mysql-integration": [
+      {
+        "workflow": ".github/workflows/a4-1-api-regression-reconciliation.yml",
+        "inputs": [
+          "target_sha"
+        ],
+        "evidence": [
+          "arna-a4-1-*"
+        ]
+      },
+      {
+        "workflow": ".github/workflows/arna-dividend-lifecycle-mysql.yml",
+        "inputs": [
+          "target_sha"
+        ],
+        "evidence": [
+          "arna-dividend-lifecycle-*"
+        ]
+      },
+      {
+        "workflow": ".github/workflows/arna-finance-fin02-mysql.yml",
+        "inputs": [
+          "target_sha"
+        ],
+        "evidence": [
+          "arna-fin02-mysql-evidence-*"
+        ]
+      },
+      {
+        "workflow": ".github/workflows/arna-governance-body-regression.yml",
+        "inputs": [
+          "target_sha"
+        ],
+        "evidence": [
+          "arna-governance-*"
+        ]
+      },
+      {
+        "workflow": ".github/workflows/arna-a3-3-2-document-issuance-mysql.yml",
+        "inputs": [
+          "target_sha"
+        ],
+        "evidence": [
+          "arna-a3-3-2-*"
+        ]
+      }
+    ],
+    "clean-install-migrations": [
+      {
+        "workflow": ".github/workflows/arna-clean-install-mysql.yml",
+        "inputs": [
+          "target_sha"
+        ],
+        "evidence": [
+          "arna-clean-install-evidence-*"
+        ]
+      }
+    ]
+  }
+}
