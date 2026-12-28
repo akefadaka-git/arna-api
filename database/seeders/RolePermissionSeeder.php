@@ -37,9 +37,12 @@ final class RolePermissionSeeder extends Seeder
         'president' => ['app.admin.access', 'role.list', 'permission.list', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
         'secretary' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
         'ceo' => ['role.list', 'permission.list', 'user.list', 'user.create', 'user.update', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
-        'coo' => ['app.admin.access'],
-        'auditor' => ['app.admin.access'],
-        'committee' => ['app.admin.access'],
+        'coo' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'auditor' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'committee' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'cfo' => ['app.admin.access', 'finance.journal.post', 'finance.account.manage', 'finance.period.manage', 'finance.governance_settlement.approve', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'department_head' => ['app.admin.access', 'task.view_all', 'user.list', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
+        'committee_chair' => ['app.admin.access', 'file.list', 'file.view', 'file.download', 'file.upload', 'file.update', 'file.share'],
     ];
 
     /**
