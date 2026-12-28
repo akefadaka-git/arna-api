@@ -74,6 +74,8 @@ return new class extends Migration
             $table->unsignedBigInteger('certification_id');
             $table->unsignedInteger('version');
             $table->string('status', 24);
+            $table->string('idempotency_key', 100);
+            $table->char('request_digest', 64);
             $table->unsignedBigInteger('resolution_evidence_id');
             $table->string('resolution_reference', 200);
             $table->unsignedInteger('quorum_required');
@@ -85,6 +87,7 @@ return new class extends Migration
             $table->timestamps();
             $table->unique(['tenant_id', 'election_id', 'version'], 'ger_version_uq');
             $table->unique(['tenant_id', 'election_id', 'id'], 'ger_tenant_id_uq');
+            $table->unique(['tenant_id', 'election_id', 'idempotency_key'], 'ger_idempotency_uq');
             $table->foreign(['tenant_id', 'election_id'], 'ger_election_fk')
                 ->references(['tenant_id', 'id'])->on('governance_elections')->restrictOnDelete();
             $table->foreign(['tenant_id', 'election_id', 'certification_id'], 'ger_certification_fk')
