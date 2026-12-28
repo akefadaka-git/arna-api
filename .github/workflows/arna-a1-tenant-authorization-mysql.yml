@@ -22,6 +22,13 @@ on:
       - "tests/Feature/TenantAuthorization*"
       - "tests/Feature/TenantFeatureRegistryTest.php"
 
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Exact candidate SHA to validate
+        required: true
+        type: string
+
 permissions:
   contents: read
 
@@ -39,7 +46,7 @@ jobs:
       - name: Check out exact candidate commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -114,7 +121,7 @@ jobs:
       - name: Check out exact candidate commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.target_sha || github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - name: Set up PHP 8.3
