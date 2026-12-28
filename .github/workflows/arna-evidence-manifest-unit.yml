@@ -10,6 +10,7 @@ on:
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceManifestCanonicalizerTest.php"
       - "arna_core/src/Domains/Governance/Services/GovernanceEvidenceSourceReferenceMessage.php"
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceMessageTest.php"
+      - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceHmacContractTest.php"
   pull_request:
     branches: [main]
     paths:
@@ -81,8 +82,10 @@ jobs:
           php -l arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceManifestCanonicalizerTest.php
           php -l arna_core/src/Domains/Governance/Services/GovernanceEvidenceSourceReferenceMessage.php
           php -l arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceMessageTest.php
+          php -l arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceHmacContractTest.php
 
       - name: Run deterministic canonical manifest suite
         run: |
           vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceManifestCanonicalizerTest.php
           vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceMessageTest.php
+          vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceHmacContractTest.php
