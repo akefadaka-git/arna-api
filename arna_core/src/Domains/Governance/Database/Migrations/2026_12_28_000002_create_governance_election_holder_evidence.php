@@ -13,6 +13,10 @@ return new class extends Migration
     {
         Schema::table('governance_election_holder_eligibility_cases', function (Blueprint $table): void {
             $table->unique(['tenant_id', 'id'], 'ge_hec_tenant_id_uq');
+            $table->unique(
+                ['tenant_id', 'id', 'election_id', 'voter_register_id', 'source_snapshot_id', 'shareholder_id', 'holder_digest', 'source_digest', 'manifest_digest'],
+                'ge_hec_evidence_binding_uq',
+            );
         });
 
         Schema::create('governance_election_holder_evidence_items', function (Blueprint $table): void {
@@ -58,8 +62,11 @@ return new class extends Migration
             $table->index(['tenant_id', 'holder_case_id'], 'ge_hevi_case_idx');
             $table->index(['tenant_id', 'evidence_class', 'retention_policy_code'], 'ge_hevi_retention_idx');
 
-            $table->foreign(['tenant_id', 'holder_case_id'], 'ge_hevi_case_fk')
-                ->references(['tenant_id', 'id'])
+            $table->foreign(
+                ['tenant_id', 'holder_case_id', 'election_id', 'voter_register_id', 'source_snapshot_id', 'shareholder_id', 'holder_digest', 'source_digest', 'case_manifest_digest'],
+                'ge_hevi_case_binding_fk',
+            )
+                ->references(['tenant_id', 'id', 'election_id', 'voter_register_id', 'source_snapshot_id', 'shareholder_id', 'holder_digest', 'source_digest', 'manifest_digest'])
                 ->on('governance_election_holder_eligibility_cases')
                 ->restrictOnDelete();
         });
@@ -145,6 +152,7 @@ return new class extends Migration
         Schema::dropIfExists('governance_election_holder_evidence_items');
 
         Schema::table('governance_election_holder_eligibility_cases', function (Blueprint $table): void {
+            $table->dropUnique('ge_hec_evidence_binding_uq');
             $table->dropUnique('ge_hec_tenant_id_uq');
         });
     }
