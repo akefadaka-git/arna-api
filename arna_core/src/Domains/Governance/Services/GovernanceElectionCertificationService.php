@@ -74,7 +74,10 @@ final class GovernanceElectionCertificationService
         string $sourceReference,
         User $actor,
     ): object {
-        $this->authorize($actor, $tenantId, 'governance.election.certification.prepare');
+        $permission = in_array($evidenceType, ['ratification_authority', 'ratification_resolution'], true)
+            ? 'governance.election.ratification.prepare'
+            : 'governance.election.certification.prepare';
+        $this->authorize($actor, $tenantId, $permission);
         if (!in_array($evidenceType, self::ALLOWED_EVIDENCE_TYPES, true)
             || $documentId < 1 || mb_strlen(trim($sourceReference)) < 5 || mb_strlen($sourceReference) > 200) {
             throw ValidationException::withMessages(['evidence' => 'A supported evidence type, published document and source reference are required.']);
@@ -155,7 +158,12 @@ final class GovernanceElectionCertificationService
             $this->assertVerifiedAuthority($tenantId, $electionId, $election);
             $candidateDigest = $this->candidateSnapshotDigest($tenantId, $electionId);
             $evidence = $this->verifiedEvidenceManifest($tenantId, $electionId, self::REQUIRED_CERTIFICATION_EVIDENCE);
-            $manifestDigest = hash('sha256', json_encode($evidence, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+            $manifestDigest = hash('sha256', json_encode([
+                'evidence' => $evidence, 'authority_evidence_id' => (int) $election->authority_evidence_id,
+                'authority_reference' => (string) $election->authority_reference,
+                'rule_set_version' => (string) $election->rule_set_version,
+                'rule_set_digest' => strtolower((string) $election->rule_set_digest),
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
             $latestPrepared = DB::table('governance_election_certifications')->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)->where('status', 'prepared')->orderByDesc('version')->first();
             if ($latestPrepared && hash_equals((string) $latestPrepared->candidate_snapshot_digest, $candidateDigest)
@@ -337,9 +345,18 @@ final class GovernanceElectionCertificationService
             }
             [, $authorityBytesDigest] = $this->publishedDocument($tenantId, (int) $authority->document_id, $actor);
             [, $resolutionBytesDigest] = $this->publishedDocument($tenantId, (int) $resolution->document_id, $actor);
-            if (!hash_equals((string) $authority->content_sha256, $authorityBytesDigest)
+            if ((int) $actor->getAuthIdentifier() === (int) $authority->recorded_by
+                || (int) $actor->getAuthIdentifier() === (int) $authority->verified_by
+                || (int) $actor->getAuthIdentifier() === (int) $resolution->recorded_by
+                || (int) $actor->getAuthIdentifier() === (int) $resolution->verified_by
+                || !hash_equals((string) $authority->content_sha256, $authorityBytesDigest)
                 || !hash_equals((string) $resolution->content_sha256, $resolutionBytesDigest)) {
                 throw new ConflictHttpException('Ratification authority or resolution document changed after independent verification.');
+            }
+            $latestRatification = DB::table('governance_election_ratifications')->where('tenant_id', $tenantId)
+                ->where('election_id', $electionId)->orderByDesc('version')->first();
+            if ($latestRatification && $latestRatification->status === 'ratified') {
+                throw new ConflictHttpException('This election already has a ratified result; a new ratification cannot silently supersede it.');
             }
             $approvers = $this->assertTenantQuorum($tenantId, $approvingMemberIds, $quorumRequired, (int) $actor->getAuthIdentifier());
             if (array_intersect($approvers, [(int) $cert->prepared_by, (int) $cert->decided_by, (int) $cert->verified_by]) !== []) {
@@ -441,7 +458,12 @@ final class GovernanceElectionCertificationService
             throw new ConflictHttpException('The published election authority document changed after verification.');
         }
         $manifest = $this->verifiedEvidenceManifest($tenantId, $electionId, self::REQUIRED_CERTIFICATION_EVIDENCE);
-        $digest = hash('sha256', json_encode($manifest, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $digest = hash('sha256', json_encode([
+            'evidence' => $manifest, 'authority_evidence_id' => (int) $election->authority_evidence_id,
+            'authority_reference' => (string) $election->authority_reference,
+            'rule_set_version' => (string) $election->rule_set_version,
+            'rule_set_digest' => strtolower((string) $election->rule_set_digest),
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
         if (!hash_equals((string) $cert->evidence_manifest_digest, $digest)
             || !hash_equals((string) $cert->candidate_snapshot_digest, $this->candidateSnapshotDigest($tenantId, $electionId))) {
             throw new ConflictHttpException('Certification evidence or candidate list changed after package preparation.');
