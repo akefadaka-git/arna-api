@@ -706,6 +706,8 @@ Route::name('api.governance.')->group(static function (): void {
         ->whereNumber('election')->whereNumber('certification')->middleware('auth.permission:governance.election.certification.decide')->name('elections.certification.decision');
     Route::post('/elections/{election}/certification/{certification}/verify', [GovernanceElectionCertificationController::class, 'verify'])
         ->whereNumber('election')->whereNumber('certification')->middleware('auth.permission:governance.election.certification.verify')->name('elections.certification.verify');
+    Route::get('/elections/{election}/ratification', [GovernanceElectionCertificationController::class, 'ratifications'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ratification.view')->name('elections.ratification.index');
     Route::post('/elections/{election}/ratification/decision', [GovernanceElectionCertificationController::class, 'ratify'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.ratification.decide')->name('elections.ratification.decision');
 
