@@ -67,16 +67,30 @@ def prior_evidence(workflow_file, gate_id, workflow_sha, fingerprint, cache):
     return None
 
 def load_prior_cache(workflow_file):
-    # The coordinator workflow downloads prior evidence artifacts into this directory.
-    root=pathlib.Path(os.environ.get("EVIDENCE_CACHE_DIR","evidence-cache"))
+    # Read coordinator evidence manifests from prior runs on this same branch and SHA.
     found=[]
-    if root.exists():
-        for path in root.rglob("*.json"):
-            try:
-                data=json.loads(path.read_text())
-                found.extend(data if isinstance(data,list) else data.get("evidence",[]))
-            except (OSError,ValueError):
-                continue
+    wid=workflow_id(workflow_file)
+    listing=api("GET",f"/repos/{REPO}/actions/workflows/{wid}/runs?event=workflow_dispatch&branch={urllib.parse.quote(BRANCH)}&per_page=100")
+    for run in listing.get("workflow_runs",[]):
+        if run.get("id")==int(RUN_ID) or run.get("head_sha")!=HEAD:
+            continue
+        try:
+            artifacts=artifact_inventory(int(run["id"]))
+            candidates=[a for a in artifacts if a.get("name")==f"arna-pr-validation-evidence-{HEAD}"]
+            for artifact in candidates:
+                request=urllib.request.Request(artifact["archive_download_url"],headers={
+                    "Accept":"application/vnd.github+json","Authorization":f"Bearer {TOKEN}",
+                    "X-GitHub-Api-Version":"2022-11-28","User-Agent":"arna-pr-validation-coordinator"})
+                with urllib.request.urlopen(request,timeout=60) as response:
+                    archive=response.read()
+                import zipfile,io
+                with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+                    for name in bundle.namelist():
+                        if name.endswith("coordinator-evidence.json"):
+                            data=json.loads(bundle.read(name))
+                            found.extend(data.get("evidence",[]))
+        except Exception as exc:
+            print(f"Evidence cache ignored for prior coordinator run {run.get('id')}: {exc}",file=sys.stderr)
     return found
 
 def workflow_id(workflow_file):
