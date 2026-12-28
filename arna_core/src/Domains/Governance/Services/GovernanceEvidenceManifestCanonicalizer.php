@@ -25,6 +25,10 @@ final class GovernanceEvidenceManifestCanonicalizer
 
     public function canonicalize(stdClass|array $value): string
     {
+        if (!$value instanceof stdClass) {
+            throw new InvalidArgumentException('The evidence manifest root must be a JSON object.');
+        }
+
         return $this->encodeValue($value);
     }
 
