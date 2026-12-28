@@ -982,11 +982,11 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
             ],
             [
                 '{"evidence_class":"identity","manifest_version":"arna-evidence-jcs-v1","original_byte_length":"3","original_sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","tenant_id":"7"}',
-                'ddf61e664fb99a75d817b9105a619fcf5e043de86ee29d2cf9f8da0e2c635f21',
+                '76be2030ad069c898201ed62e57fa9dbcae976975aee215c203cfa2e58a016cf',
             ],
             [
                 '{"issuer_label":"ማሌ","manifest_version":"arna-evidence-jcs-v1","source_date":"2026-12-28","tenant_id":"7"}',
-                '9747d40a10ce56a10fd45a136068a3404646d3dbc171bed8cffb2bfa1e7f8387',
+                '3a260ea98cce72ec58bc23220d638e588dca29ced53f1085188e1aef9583508f',
             ],
         ];
 
