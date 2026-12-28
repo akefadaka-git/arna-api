@@ -1,6 +1,6 @@
 # ARNA PR Validation Coordinator and Gate Deduplication
 
-Status: **plan-only coordinator design implemented; execution intentionally disabled**.
+Status: **deterministic scope planner implemented and locally contract-tested; workflow execution adapter remains disabled**.
 
 ## Goals
 
@@ -21,7 +21,7 @@ Status: **plan-only coordinator design implemented; execution intentionally disa
 | Clean-install migrations | Migrations, seeders, migration framework and dependency changes | One clean-install/migration gate, never one per domain |
 | Full PHPUnit suite | Global bootstrap/provider/runtime or test-harness changes | Supersedes focused PHPUnit domain gates; never runs alongside them |
 
-The planner records exact changed files responsible for each selected gate. Workflow-definition-only changes do not imply application-domain tests unless the changed file is the coordinator, planner, or gate definition itself.
+The planner records exact changed files responsible for each selected gate. Generic migrations and seeders select the one clean-install gate; they do not automatically select every domain gate. Tenant/RBAC and business-domain migration rules use domain-specific filename patterns. Workflow-definition-only changes do not imply application-domain tests.
 
 ## Execution DAG
 
@@ -50,17 +50,18 @@ Relevant inputs include Composer lockfile, PHP/runtime matrix, PHPUnit configura
 
 ## Safe rollout
 
-The companion workflow is deliberately workflow_dispatch and **plan-only**. It requires explicit base/head SHAs, uploads a JSON plan, and does not dispatch tests. This permits review of the scope map and dedup decisions before enabling the execution adapter. Existing validation workflows remain available for independent/manual use during this design stage.
+The companion workflow is deliberately workflow_dispatch and **plan-only**. It requires explicit base/head SHAs, runs the planner contract tests, uploads a JSON plan, and does not dispatch domain tests. This permits review of the scope map and dedup decisions before enabling the execution adapter. Existing validation workflows remain available for independent/manual use during this design stage. This phase does not yet serialize or suppress legacy PR-triggered workflows.
 
 ## PR #432 expected selection
 
-PR #432 changes tenant/RBAC, Shareholder, Wallet, Finance, Governance, Loan, migrations/seeders and related tests. Its plan should select static preflight, tenant authorization, one consolidated business MySQL integration and one clean-install/migration gate. HTTP contracts are selected only when changed route/controller/API contract files match.
+PR #432 at head `53027483c94c6a0e6f46f2eed004320dc2e6fc15` has 172 changed files. Based on the current path registry, the expected selected gates are: static preflight; tenant authorization; one consolidated business MySQL integration for Shareholder, Wallet, Finance, Governance, Loan and Documents; HTTP contracts; and one clean-install/migration gate. Workflow-only edits do not independently select their domain-specific workflows. This expected set still requires execution of the exact-SHA planner workflow to produce the authoritative artifact.
 
 It should not launch separate full-suite, A5-shard, per-domain duplicate MySQL, or unrelated login/document/election workflows merely because a broad shared path such as database/migrations/**, routes/api.php or tests/Feature/** changed.
 
 ## Acceptance criteria before execution is enabled
 
-- Planner tests cover every path rule, deleted/renamed files and empty diffs.
+- Planner contract tests pass for shareholder/wallet scope, governance+shareholder MySQL deduplication, generic migration isolation, shareholder-specific migration mapping, global runtime changes, documentation-only changes and workflow-only changes.
+- Additional tests cover deleted/renamed files and empty diffs.
 - PR #432 plan is reviewed against the exact changed-file inventory.
 - A simulated PR #433 plan selects static preflight, Governance/election regression, and clean-install/migration validation because its diff includes PHP source/tests and Governance migrations; it retains independent concurrency/evidence keys and does not join PR #432 execution.
 - Every execution gate has a documented command, required services, artifacts, dependency edges and unique test ownership.
