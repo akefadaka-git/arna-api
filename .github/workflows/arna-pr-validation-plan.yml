@@ -1,0 +1,59 @@
+name: ARNA PR validation plan (plan-only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_sha:
+        description: "Exact base commit SHA"
+        required: true
+        type: string
+      target_sha:
+        description: "Exact PR head commit SHA"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-pr-validation-plan-\${{ inputs.target_sha }}
+  cancel-in-progress: true
+
+jobs:
+  build-plan:
+    name: Build deduplicated validation plan (no tests)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out exact target SHA
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ inputs.target_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate SHA inputs and base ancestry
+        shell: bash
+        env:
+          BASE_SHA: \${{ inputs.base_sha }}
+          TARGET_SHA: \${{ inputs.target_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          git cat-file -e "$BASE_SHA^{commit}"
+          git merge-base "$BASE_SHA" "$TARGET_SHA" >/dev/null
+
+      - name: Generate deterministic gate plan
+        env:
+          BASE_SHA: \${{ inputs.base_sha }}
+          TARGET_SHA: \${{ inputs.target_sha }}
+        run: php .github/scripts/plan-pr-validation.php "$BASE_SHA" "$TARGET_SHA" | tee validation-plan.json
+
+      - name: Upload plan artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-pr-validation-plan-\${{ inputs.target_sha }}
+          path: validation-plan.json
+          if-no-files-found: error
+          retention-days: 30
