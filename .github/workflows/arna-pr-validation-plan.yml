@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   build-plan:
-    name: Build deduplicated validation plan (no tests)
+    name: Test planner and build deterministic gate plan (no domain tests)
     runs-on: ubuntu-latest
     steps:
       - name: Check out exact target SHA
@@ -30,6 +30,15 @@ jobs:
           ref: ${{ inputs.target_sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: Run planner contract tests
+        run: php tests/ci/plan-pr-validation-test.php
 
       - name: Validate SHA inputs and base ancestry
         shell: bash
