@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Dispatch selected legacy gates one at a time and poll exact-SHA completion."""
+from __future__ import annotations
+import argparse, datetime as dt, fnmatch, hashlib, json, os, pathlib, sys, time, urllib.error, urllib.parse, urllib.request
+
+API = "https://api.github.com"
+TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+REPO = os.environ.get("GITHUB_REPOSITORY", "")
+HEAD = os.environ.get("TARGET_SHA", "")
+BRANCH = os.environ.get("TARGET_BRANCH", "")
+RUN_ID = os.environ.get("GITHUB_RUN_ID", "local")
+POLL_SECONDS = int(os.environ.get("POLL_SECONDS", "20"))
+TIMEOUT_SECONDS = int(os.environ.get("GATE_TIMEOUT_SECONDS", "10800"))
+
+class ApiError(RuntimeError): pass
+
+def api(method: str, path: str, payload=None):
+    if not TOKEN: raise ApiError("GITHUB_TOKEN is required")
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(API + path, data=data, method=method, headers={
+        "Accept":"application/vnd.github+json", "Authorization":f"Bearer {TOKEN}",
+        "X-GitHub-Api-Version":"2022-11-28", "User-Agent":"arna-pr-validation-coordinator",
+        **({"Content-Type":"application/json"} if data is not None else {})
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=60) as response:
+            raw=response.read()
+            return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as exc:
+        body=exc.read().decode(errors="replace")
+        raise ApiError(f"{method} {path} returned HTTP {exc.code}: {body}") from exc
+
+def iso_now():
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00","Z")
+
+def parse_time(value):
+    return dt.datetime.fromisoformat(value.replace("Z","+00:00"))
+
+def file_sha(path: str) -> str:
+    import subprocess
+    raw=subprocess.check_output(["git","show",f"{HEAD}:{path}"])
+    return hashlib.sha256(raw).hexdigest()
+
+def input_fingerprint(gate: dict) -> str:
+    raw=json.dumps(sorted(set(gate.get("changed_files",[]))),separators=(",",":")).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+def artifact_inventory(run_id: int):
+    data=api("GET",f"/repos/{REPO}/actions/runs/{run_id}/artifacts?per_page=100")
+    return [a for a in data.get("artifacts",[]) if not a.get("expired",False)]
+
+def artifact_match(artifacts, patterns):
+    return [a for a in artifacts if any(fnmatch.fnmatch(a.get("name",""),p) for p in patterns)]
+
+def prior_evidence(workflow_file, gate_id, workflow_sha, fingerprint, cache):
+    for item in cache:
+        if (item.get("gate")==gate_id and item.get("workflow")==workflow_file and
+            item.get("target_sha")==HEAD and item.get("workflow_definition_sha")==workflow_sha and
+            item.get("input_fingerprint")==fingerprint and item.get("conclusion")=="success"):
+            try:
+                present=artifact_inventory(int(item["run_id"]))
+            except Exception:
+                continue
+            ids={a["id"] for a in present}
+            if item.get("artifact_ids") and all(int(i) in ids for i in item["artifact_ids"]):
+                return item
+    return None
+
+def load_prior_cache(workflow_file):
+    # The coordinator workflow downloads prior evidence artifacts into this directory.
+    root=pathlib.Path(os.environ.get("EVIDENCE_CACHE_DIR","evidence-cache"))
+    found=[]
+    if root.exists():
+        for path in root.rglob("*.json"):
+            try:
+                data=json.loads(path.read_text())
+                found.extend(data if isinstance(data,list) else data.get("evidence",[]))
+            except (OSError,ValueError):
+                continue
+    return found
+
+def workflow_id(workflow_file):
+    data=api("GET",f"/repos/{REPO}/actions/workflows/{urllib.parse.quote(workflow_file,safe='/')}")
+    return int(data["id"])
+
+def dispatch_and_poll(workflow_file, target_input_names, timeout):
+    wid=workflow_id(workflow_file)
+    started=iso_now()
+    inputs={name:HEAD for name in target_input_names if name=="target_sha"}
+    if "coordinator_run_id" in target_input_names: inputs["coordinator_run_id"]=str(RUN_ID)
+    if "coordinator_gate_id" in target_input_names: inputs["coordinator_gate_id"]=CURRENT_GATE
+    api("POST",f"/repos/{REPO}/actions/workflows/{wid}/dispatches",{"ref":BRANCH,"inputs":inputs})
+    deadline=time.monotonic()+timeout
+    run=None
+    while time.monotonic()<deadline:
+        listing=api("GET",f"/repos/{REPO}/actions/workflows/{wid}/runs?event=workflow_dispatch&branch={urllib.parse.quote(BRANCH)}&per_page=100")
+        candidates=[r for r in listing.get("workflow_runs",[])
+                    if r.get("head_sha")==HEAD and parse_time(r["created_at"])>=parse_time(started)]
+        if candidates:
+            candidates.sort(key=lambda r:(r["created_at"],r["id"]),reverse=True)
+            run=candidates[0]
+            if run.get("status")=="completed": return run
+        time.sleep(POLL_SECONDS)
+    if run: raise ApiError(f"Timed out waiting for {workflow_file}; run_id={run['id']} status={run['status']}")
+    raise ApiError(f"Timed out waiting for dispatch of {workflow_file}; no exact-SHA run appeared")
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--plan",default="validation-plan.json")
+    parser.add_argument("--map",default=".github/ci/pr-validation-gates.json")
+    parser.add_argument("--output",default="coordinator-evidence.json")
+    parser.add_argument("--timeout",type=int,default=TIMEOUT_SECONDS)
+    args=parser.parse_args()
+    if not REPO or not HEAD or not BRANCH: raise SystemExit("GITHUB_REPOSITORY, TARGET_SHA and TARGET_BRANCH are required")
+    import subprocess
+    if subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()!=HEAD:
+        raise SystemExit("Coordinator checkout does not equal TARGET_SHA")
+    plan=json.loads(pathlib.Path(args.plan).read_text())
+    gate_map=json.loads(pathlib.Path(args.map).read_text())
+    if plan.get("head_sha")!=HEAD: raise SystemExit("Plan head SHA does not match TARGET_SHA")
+    cache=load_prior_cache(".github/workflows/arna-pr-validation-plan.yml")
+    evidence=[]
+    failures=[]
+    for gate in sorted(plan.get("gates",[]),key=lambda x:(x.get("order",0),x.get("gate",""))):
+        gate_id=gate["gate"]
+        specs=gate_map.get("gates",{}).get(gate_id)
+        if not specs: failures.append(f"{gate_id}: no gate-map entry"); break
+        CURRENT_GATE=gate_id
+        for spec in specs:
+            workflow=spec["workflow"]
+            try:
+                wsha=file_sha(workflow)
+                fingerprint=input_fingerprint(gate)
+                reused=prior_evidence(workflow,gate_id,wsha,fingerprint,cache)
+                if reused:
+                    record=dict(reused); record["reused"]=True
+                    evidence.append(record); print(f"REUSE {gate_id}: {workflow} run {record['run_id']}")
+                    continue
+                inputs=spec.get("inputs",["target_sha"])
+                run=dispatch_and_poll(workflow,inputs,args.timeout)
+                artifacts=artifact_match(artifact_inventory(int(run["id"])),spec.get("evidence",[]))
+                record={"gate":gate_id,"workflow":workflow,"target_sha":HEAD,
+                        "workflow_definition_sha":wsha,"input_fingerprint":fingerprint,
+                        "run_id":int(run["id"]),"conclusion":run.get("conclusion"),
+                        "artifact_ids":[int(a["id"]) for a in artifacts],
+                        "artifact_names":[a["name"] for a in artifacts],"reused":False}
+                evidence.append(record)
+                print(f"{run.get('conclusion','unknown').upper()} {gate_id}: {workflow} run {run['id']} artifacts={len(artifacts)}")
+                if run.get("conclusion")!="success":
+                    failures.append(f"{gate_id}: {workflow} concluded {run.get('conclusion')}")
+                    break
+                if not artifacts:
+                    failures.append(f"{gate_id}: {workflow} passed but produced no recognized evidence artifact")
+                    break
+            except Exception as exc:
+                failures.append(f"{gate_id}: {workflow}: {exc}")
+                break
+        if failures: break
+    result={"schema_version":1,"target_sha":HEAD,"base_sha":plan.get("base_sha"),
+            "coordinator_run_id":str(RUN_ID),"branch":BRANCH,"evidence":evidence,
+            "status":"failure" if failures else "success","failures":failures}
+    pathlib.Path(args.output).write_text(json.dumps(result,indent=2)+"\n")
+    print(json.dumps(result,indent=2))
+    return 1 if failures else 0
+
+if __name__=="__main__":
+    sys.exit(main())
