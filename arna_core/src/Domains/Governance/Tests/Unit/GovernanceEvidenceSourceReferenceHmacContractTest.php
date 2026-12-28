@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Tests\\Unit;
+namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Unit;
 
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\GovernanceEvidenceSourceReferenceMessage;
-use PHPUnit\\Framework\\TestCase;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceEvidenceSourceReferenceMessage;
+use PHPUnit\Framework\TestCase;
 
 /**
  * Vault-independent normative HMAC contract vectors.
@@ -134,7 +134,7 @@ final class GovernanceEvidenceSourceReferenceHmacContractTest extends TestCase
 
     public function test_invalid_source_reference_is_rejected_before_hmac_input_exists(): void
     {
-        $this->expectException(\\InvalidArgumentException::class);
-        $this->messages->frame(7, 'share_register', "\\xB1");
+        $this->expectException(\InvalidArgumentException::class);
+        $this->messages->frame(7, 'share_register', "\xB1");
     }
 }
