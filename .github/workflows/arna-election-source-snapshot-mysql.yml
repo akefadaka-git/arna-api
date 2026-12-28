@@ -48,7 +48,6 @@ on:
       - "!.github/workflows/arna-d01-login-throttling.yml"
       - "!.github/workflows/arna-d08-task-management.yml"
       - "!.github/workflows/arna-device-session-pin.yml"
-      - "!.github/workflows/arna-election-source-snapshot-mysql.yml"
       - "!.github/workflows/arna-employee-id-login.yml"
       - "!.github/workflows/arna-fin01-canonical-profile-mysql.yml"
       - "!.github/workflows/arna-finance-fin02-mysql.yml"
@@ -90,7 +89,6 @@ on:
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCandidateIntakeTest.php"
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCommitteeSecurityTest.php"
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionLifecycleTest.php"
-      - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php"
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingAttendanceTest.php"
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingLifecycleTest.php"
       - "!arna_core/src/Domains/Governance/Tests/Feature/GovernanceMembershipTest.php"
@@ -161,6 +159,13 @@ on:
       - "!tests/TestCase.php"
       - "!tests/Unit/AuthorizationServiceTest.php"
       - "!tests/Unit/UserPermissionScopeTest.php"
+      # A3.4 voter-register controls: run the isolated MySQL migration/integrity gate.
+      - "arna_core/src/Domains/Governance/Database/Migrations/2026_12_15_000001_create_governance_election_voter_register_controls.php"
+      - "arna_core/src/Domains/Governance/Models/GovernanceElectionVoterRegister*.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceElectionVoterRegisterService.php"
+      - "arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionVoterRegisterController.php"
+      - "arna_core/src/Domains/Governance/Routes/api.php"
+      - "arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php"
   workflow_dispatch:
     inputs:
       target_sha:
@@ -182,7 +187,7 @@ jobs:
     timeout-minutes: 35
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_snapshot_test
@@ -257,17 +262,27 @@ jobs:
         run: php artisan config:clear
       - name: Verify disposable MySQL connection
         run: mysql -h 127.0.0.1 -P 3306 -uroot -proot arna_snapshot_test -e "SELECT VERSION();"
+      - name: PHP syntax check for voter-register lifecycle
+        run: |
+          php -l arna_core/src/Domains/Governance/Database/Migrations/2026_12_15_000001_create_governance_election_voter_register_controls.php
+          php -l arna_core/src/Domains/Governance/Models/GovernanceElectionVoterRegister.php
+          php -l arna_core/src/Domains/Governance/Models/GovernanceElectionVoterRegisterEvent.php
+          php -l arna_core/src/Domains/Governance/Services/GovernanceElectionVoterRegisterService.php
+          php -l arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionVoterRegisterController.php
+          php -l arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php
       - name: Run every registered migration on an empty MySQL database
         run: php artisan migrate --force -vvv
       - name: Confirm the source snapshot migration was applied
         run: php artisan migrate:status --no-ansi | grep -F "2026_11_27_000001_create_governance_election_source_snapshots"
+      - name: Confirm the voter-register controls migration was applied
+        run: php artisan migrate:status --no-ansi | grep -F "2026_12_15_000001_create_governance_election_voter_register_controls"
       - name: Confirm proxy entitlement migrations were applied
         run: |
           php artisan migrate:status --no-ansi | grep -F "2026_11_30_100000_create_governance_election_entitlement_claims"
           php artisan migrate:status --no-ansi | grep -F "2026_11_30_100001_add_proxy_appointment_target_scope"
           php artisan migrate:status --no-ansi | grep -F "2026_11_30_100002_add_representative_shareholder_to_proxy_authorizations"
           php artisan migrate:status --no-ansi | grep -F "2026_11_30_110000_create_governance_election_entitlement_claim_events"
-      - name: Run MySQL source snapshot, tenant and append-only integration tests
+      - name: Run MySQL voter-register lifecycle and source snapshot integration tests
         run: vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php
       - name: Run MySQL proxy appointment and entitlement integration tests
         env:
