@@ -27,7 +27,34 @@ final class HistoricalDividendAmountSchemaTest extends TestCase
             );
         }
 
-        $this->assertTrue($columns->has('historical_evidence_reference'));
-        $this->assertTrue($columns->has('historical_import_reason'));
+        foreach (['eligible_share_quantity', 'weighted_share_quantity'] as $column) {
+            $this->assertTrue($columns->has($column));
+            $this->assertTrue(
+                (bool) $columns->get($column)['nullable'],
+                "Historical shareholder quantity {$column} must allow NULL when the source does not establish it."
+            );
+        }
+
+        foreach ([
+            'historical_evidence_reference',
+            'historical_import_reason',
+            'historical_original_gross_amount',
+            'historical_dividend_per_share_rate',
+            'historical_source_reference',
+            'historical_entered_by',
+            'historical_approved_by',
+            'historical_approved_at',
+        ] as $column) {
+            $this->assertTrue($columns->has($column), "Missing historical dividend provenance column: {$column}");
+        }
+
+        $distributionColumns = collect(DB::getSchemaBuilder()->getColumns('finance_dividend_distributions'))->keyBy('name');
+        $this->assertTrue($distributionColumns->has('dividend_mode'));
+        $this->assertTrue((bool) $distributionColumns->get('gross_total')['nullable']);
+        $this->assertTrue((bool) $distributionColumns->get('net_total')['nullable']);
+
+        $this->assertTrue(DB::getSchemaBuilder()->hasTable('finance_historical_dividend_payments'));
+        $this->assertTrue(DB::getSchemaBuilder()->hasTable('finance_historical_dividend_entitlement_adjustments'));
+        $this->assertTrue(DB::getSchemaBuilder()->hasTable('finance_historical_dividend_lifecycle_events'));
     }
 }

@@ -39,8 +39,8 @@ final class DividendWalletSettlementServiceTest extends TestCase
         );
         $this->assertSame('posted', $result['status']);
         $this->assertFalse($result['idempotent_replay']);
-        $this->assertSame('850.0000', $wallet->fresh()->current_balance);
-        $this->assertSame('850.0000', DB::table('finance_shareholder_dividend_payables')->where('id', $payable->id)->value('wallet_credited_amount'));
+        $this->assertDecimal('850.0000', $wallet->fresh()->current_balance);
+        $this->assertDecimal('850.0000', DB::table('finance_shareholder_dividend_payables')->where('id', $payable->id)->value('wallet_credited_amount'));
         $this->assertSame('posted', DB::table('journal_entries')->where('id', $result['journal_id'])->value('status'));
 
         $replay = $service->settle(
@@ -66,8 +66,8 @@ final class DividendWalletSettlementServiceTest extends TestCase
 
         $reversal = $service->reverse((int) $tenant->id, (int) $result['settlement_id'], (int) $reverser->id, today()->toDateString(), 'Corrected recipient wallet allocation');
         $this->assertSame('reversed', $reversal['status']);
-        $this->assertSame('0.0000', $wallet->fresh()->current_balance);
-        $this->assertSame('0.0000', DB::table('finance_shareholder_dividend_payables')->where('id', $payable->id)->value('wallet_credited_amount'));
+        $this->assertDecimal('0.0000', $wallet->fresh()->current_balance);
+        $this->assertDecimal('0.0000', DB::table('finance_shareholder_dividend_payables')->where('id', $payable->id)->value('wallet_credited_amount'));
         $this->assertSame('payable', DB::table('finance_shareholder_dividend_payables')->where('id', $payable->id)->value('status'));
         $this->assertDatabaseCount('wallet_entries', 2);
 
@@ -183,4 +183,9 @@ final class DividendWalletSettlementServiceTest extends TestCase
             app(\MaaleArna\Arna\Core\Domains\Wallet\Services\WalletService::class),
         );
     }
+    private function assertDecimal(string $expected, mixed $actual): void
+    {
+        $this->assertSame(0, bccomp((string) $actual, $expected, 4));
+    }
+
 }

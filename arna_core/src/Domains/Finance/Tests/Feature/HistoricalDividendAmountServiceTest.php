@@ -34,6 +34,7 @@ final class HistoricalDividendAmountServiceTest extends TestCase
                 'gross_amount' => null,
                 'withholding_amount' => null,
                 'net_amount' => null,
+                'source_reference' => 'ARCHIVE-REGISTER-2018-001',
                 'evidence_reference' => 'ARCHIVE-DIV-2018-001',
                 'import_reason' => 'Original shareholder statement does not state the monetary breakdown.',
             ],
@@ -46,25 +47,32 @@ final class HistoricalDividendAmountServiceTest extends TestCase
     }
 
     #[Test]
-    public function historical_item_rejects_partial_monetary_amount_sets(): void
+    public function historical_item_preserves_known_amounts_independently_without_deriving_unknown_values(): void
     {
         [$service, $tenant, $actor, $shareholderId, $distributionId] = $this->fixture();
 
-        $this->expectException(ValidationException::class);
-        $service->recordHistoricalItem(
+        $item = $service->recordHistoricalItem(
             (int) $tenant->id,
             $distributionId,
             $shareholderId,
             (int) $actor->id,
             [
-                'eligible_share_quantity' => '25.0000',
+                'eligible_share_quantity' => null,
                 'gross_amount' => '100.0000',
                 'withholding_amount' => null,
-                'net_amount' => null,
+                'net_amount' => '90.0000',
+                'source_reference' => 'ARCHIVE-REGISTER-2018-002',
                 'evidence_reference' => 'ARCHIVE-DIV-2018-002',
-                'import_reason' => 'Partial values must not be inferred.',
+                'import_reason' => 'Gross and net are legible; withholding is not stated in the source.',
             ],
         );
+
+        $this->assertNull($item->eligible_share_quantity);
+        $this->assertSame('100.0000', (string) $item->gross_amount);
+        $this->assertNull($item->withholding_amount);
+        $this->assertSame('90.0000', (string) $item->net_amount);
+        $this->assertNull($item->weighted_share_quantity);
+        $this->assertSame('ARCHIVE-REGISTER-2018-002', $item->historical_source_reference);
     }
 
     #[Test]
