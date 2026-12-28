@@ -12,8 +12,8 @@ $cases = [
     'unrelated documentation only' => [['README.md'], []],
     'workflow-only change' => [['.github/workflows/arna-admin-sso.yml'], []],
     'global runtime configuration' => [['composer.json'], ['static-preflight','clean-install-migrations','full-suite']],
-    'generic migration selects only clean install' => [['database/migrations/2026_12_01_000000_add_reporting_index.php'], ['clean-install-migrations']],
-    'shareholder migration selects shareholder gate' => [['database/migrations/2026_12_01_000000_add_dividend_entries.php'], ['clean-install-migrations','shareholder-wallet-finance']],
+    'generic migration selects only clean install' => [['database/migrations/2026_12_01_000000_add_reporting_index.php'], ['static-preflight','clean-install-migrations']],
+    'shareholder migration selects shareholder gate' => [['database/migrations/2026_12_01_000000_add_dividend_entries.php'], ['static-preflight','clean-install-migrations','shareholder-wallet-finance']],
     'governance and shareholder share one mysql slot' => [
         ['arna_core/src/Domains/Governance/Models/Committee.php','arna_core/src/Domains/Shareholder/Models/Shareholder.php'],
         ['static-preflight','business-mysql-integration'],
