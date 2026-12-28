@@ -122,6 +122,7 @@ def dispatch_and_poll(workflow_file, target_input_names, timeout, gate_id):
     wid=workflow_id(workflow_file)
     started=iso_now()
     inputs={name:HEAD for name in target_input_names if name=="target_sha"}
+    if "base_sha" in target_input_names: inputs["base_sha"]=os.environ.get("BASE_SHA","")
     if "coordinator_run_id" in target_input_names: inputs["coordinator_run_id"]=str(RUN_ID)
     if "coordinator_gate_id" in target_input_names: inputs["coordinator_gate_id"]=gate_id
     api("POST",f"/repos/{REPO}/actions/workflows/{wid}/dispatches",{"ref":BRANCH,"inputs":inputs})
