@@ -8,6 +8,8 @@ on:
       - ".github/workflows/arna-evidence-manifest-unit.yml"
       - "arna_core/src/Domains/Governance/Services/GovernanceEvidenceManifestCanonicalizer.php"
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceManifestCanonicalizerTest.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceEvidenceSourceReferenceMessage.php"
+      - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceMessageTest.php"
   pull_request:
     branches: [main]
     paths:
@@ -75,6 +77,10 @@ jobs:
         run: |
           php -l arna_core/src/Domains/Governance/Services/GovernanceEvidenceManifestCanonicalizer.php
           php -l arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceManifestCanonicalizerTest.php
+          php -l arna_core/src/Domains/Governance/Services/GovernanceEvidenceSourceReferenceMessage.php
+          php -l arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceMessageTest.php
 
       - name: Run deterministic canonical manifest suite
-        run: vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceManifestCanonicalizerTest.php
+        run: |
+          vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceManifestCanonicalizerTest.php
+          vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceMessageTest.php
