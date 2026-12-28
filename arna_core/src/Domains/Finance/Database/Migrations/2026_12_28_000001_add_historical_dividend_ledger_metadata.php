@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use Illuminate\\Database\\Migrations\\Migration;
-use Illuminate\\Database\\Schema\\Blueprint;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Schema;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -31,7 +31,7 @@ return new class extends Migration
             $table->decimal('historical_dividend_per_share_rate', 20, 4)->nullable();
             $table->string('historical_source_reference', 200)->nullable();
 
-            // Use explicit short constraint names: MySQL limits identifiers to 64 characters.
+            // Explicit short names keep both identifiers below MySQL's 64-character limit.
             $table->unsignedBigInteger('historical_entered_by')->nullable();
             $table->foreign('historical_entered_by', 'fddi_hist_entered_by_fk')
                 ->references('id')->on('users')->restrictOnDelete();
