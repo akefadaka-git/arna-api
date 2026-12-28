@@ -21,6 +21,10 @@ on:
         description: Exact PR head commit SHA
         required: true
         type: string
+      pr_number:
+        description: Pull request number (this workflow is restricted to PR 432)
+        required: true
+        type: string
       execute_gates:
         description: Dispatch selected domain gates (leave false for coordinator self-test)
         required: true
@@ -99,6 +103,8 @@ jobs:
       GITHUB_REPOSITORY: ${{ github.repository }}
       TARGET_SHA: ${{ inputs.target_sha }}
       TARGET_BRANCH: ${{ github.ref_name }}
+      PR_NUMBER: ${{ inputs.pr_number }}
+      BASE_SHA: ${{ inputs.base_sha }}
       GATE_TIMEOUT_SECONDS: "10800"
       POLL_SECONDS: "20"
     steps:
