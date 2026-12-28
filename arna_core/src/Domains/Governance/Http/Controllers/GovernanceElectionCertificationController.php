@@ -17,6 +17,11 @@ final class GovernanceElectionCertificationController extends Controller
         return response()->json(['success' => true, 'data' => $service->show($this->tenantId(), $election, $this->actor($request))]);
     }
 
+    public function ratifications(Request $request, int $election, GovernanceElectionCertificationService $service): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $service->showRatifications($this->tenantId(), $election, $this->actor($request))]);
+    }
+
     public function recordEvidence(Request $request, int $election, GovernanceElectionCertificationService $service): JsonResponse
     {
         $data = $request->validate([
