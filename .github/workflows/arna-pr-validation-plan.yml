@@ -1,65 +1,128 @@
-name: ARNA PR validation plan (plan-only)
+name: ARNA PR validation coordinator
+run-name: ARNA coordinator checks ${{ github.ref_name }} @ ${{ github.sha }}
 
 on:
+  push:
+    branches:
+      - work/arna-pr-validation-coordinator
+    paths:
+      - ".github/ci/pr-validation-gates.json"
+      - ".github/scripts/dispatch-and-poll-pr-validation.py"
+      - ".github/scripts/plan-pr-validation.php"
+      - "tests/ci/**"
+      - ".github/workflows/arna-pr-validation-plan.yml"
   workflow_dispatch:
     inputs:
       base_sha:
-        description: "Exact base commit SHA"
+        description: Exact base commit SHA
         required: true
         type: string
       target_sha:
-        description: "Exact PR head commit SHA"
+        description: Exact PR head commit SHA
         required: true
         type: string
+      execute_gates:
+        description: Dispatch selected domain gates (leave false for coordinator self-test)
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
-  group: arna-pr-validation-plan-${{ inputs.target_sha }}
-  cancel-in-progress: true
+  # Unique group prevents GitHub's single-pending-run replacement behavior.
+  # The adapter performs exact-SHA serialization before dispatching domain gates.
+  group: arna-pr-validation-coordinator-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
-  build-plan:
-    name: Test planner and build deterministic gate plan (no domain tests)
+  coordinator-contract:
+    name: Planner and adapter contract validation
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TARGET_SHA: ${{ inputs.target_sha || github.sha }}
+      TARGET_BRANCH: ${{ github.ref_name }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
     steps:
-      - name: Check out exact target SHA
+      - name: Check out exact candidate SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate PHP and Python runtimes
+        run: |
+          php -v
+          python3 --version
+
+      - name: Run planner contract tests
+        run: php tests/ci/plan-pr-validation-test.php
+
+      - name: Validate exact SHA ancestry and gate map
+        env:
+          BASE_SHA: ${{ inputs.base_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          if [[ -n "$BASE_SHA" ]]; then
+            [[ "$BASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+            git cat-file -e "$BASE_SHA^{commit}"
+            git merge-base "$BASE_SHA" "$TARGET_SHA" >/dev/null
+            php .github/scripts/plan-pr-validation.php "$BASE_SHA" "$TARGET_SHA" > validation-plan.json
+          else
+            echo '{"schema_version":1,"mode":"coordinator-self-test","head_sha":"'"$TARGET_SHA"'","gates":[]}' > validation-plan.json
+          fi
+          python3 -m py_compile .github/scripts/dispatch-and-poll-pr-validation.py
+          python3 -m json.tool .github/ci/pr-validation-gates.json >/dev/null
+
+      - name: Publish plan and contract evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-pr-validation-contract-${{ env.TARGET_SHA }}-${{ github.run_id }}
+          path: validation-plan.json
+          if-no-files-found: error
+          retention-days: 30
+
+  execute-selected-gates:
+    name: Serial exact-SHA gate dispatch and polling
+    needs: coordinator-contract
+    if: github.event_name == 'workflow_dispatch' && inputs.execute_gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      TARGET_SHA: ${{ inputs.target_sha }}
+      TARGET_BRANCH: ${{ github.ref_name }}
+      GATE_TIMEOUT_SECONDS: "10800"
+      POLL_SECONDS: "20"
+    steps:
+      - name: Check out exact candidate SHA
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.target_sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify runner PHP availability
-        run: php -v
-
-      - name: Run planner contract tests
-        run: php tests/ci/plan-pr-validation-test.php
-
-      - name: Validate SHA inputs and base ancestry
-        shell: bash
+      - name: Build exact-SHA plan
         env:
           BASE_SHA: ${{ inputs.base_sha }}
           TARGET_SHA: ${{ inputs.target_sha }}
-        run: |
-          set -euo pipefail
-          [[ "$BASE_SHA" =~ ^[a-f0-9]{40}$ ]]
-          [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ ]]
-          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-          git cat-file -e "$BASE_SHA^{commit}"
-          git merge-base "$BASE_SHA" "$TARGET_SHA" >/dev/null
+        run: php .github/scripts/plan-pr-validation.php "$BASE_SHA" "$TARGET_SHA" > validation-plan.json
 
-      - name: Generate deterministic gate plan
-        env:
-          BASE_SHA: ${{ inputs.base_sha }}
-          TARGET_SHA: ${{ inputs.target_sha }}
-        run: php .github/scripts/plan-pr-validation.php "$BASE_SHA" "$TARGET_SHA" | tee validation-plan.json
+      - name: Dispatch selected gates sequentially and poll exact runs
+        run: python3 .github/scripts/dispatch-and-poll-pr-validation.py --plan validation-plan.json --map .github/ci/pr-validation-gates.json --output coordinator-evidence.json
 
-      - name: Upload plan artifact
+      - name: Upload exact-SHA gate evidence manifest
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: arna-pr-validation-plan-${{ inputs.target_sha }}
-          path: validation-plan.json
-          if-no-files-found: error
+          name: arna-pr-validation-evidence-${{ inputs.target_sha }}
+          path: coordinator-evidence.json
+          if-no-files-found: warn
           retention-days: 30
