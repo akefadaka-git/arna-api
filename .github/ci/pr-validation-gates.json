@@ -23,7 +23,8 @@
       {
         "workflow": ".github/workflows/arna-a1-tenant-authorization-mysql.yml",
         "inputs": [
-          "target_sha"
+          "target_sha",
+          "base_sha"
         ],
         "evidence": [
           "arna-a1-tenant-authorization-*"
