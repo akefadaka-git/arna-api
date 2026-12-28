@@ -629,7 +629,7 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
             $reconciler,
         );
 
-        $caseService = app(\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\GovernanceElectionHolderEligibilityCaseService::class);
+        $caseService = app(\MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionHolderEligibilityCaseService::class);
         $result = $caseService->initializeForRegister(
             (int) $tenant->id,
             $electionId,
