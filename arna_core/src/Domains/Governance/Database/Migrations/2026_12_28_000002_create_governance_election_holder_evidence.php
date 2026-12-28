@@ -38,9 +38,12 @@ return new class extends Migration
             $table->string('manifest_profile', 64)->default('arna-evidence-jcs-v1');
             $table->char('canonical_manifest_sha256', 64);
             $table->string('storage_provider', 32)->default('minio');
-            $table->string('object_key', 512);
-            $table->string('object_version_id', 255)->nullable();
+            $table->string('object_key', 384);
+            $table->string('object_version_id', 128)->nullable();
             $table->string('encryption_profile', 64)->default('AES-256-GCM');
+            $table->string('encryption_nonce', 32);
+            $table->string('encryption_tag', 32);
+            $table->string('encryption_aad_version', 32)->default('arna-evidence-aad-v1');
             $table->string('key_provider', 32)->default('vault-transit');
             $table->string('key_version', 128);
             $table->longText('wrapped_data_key');
@@ -69,6 +72,8 @@ return new class extends Migration
             $table->string('event_type', 40);
             $table->unsignedBigInteger('actor_id');
             $table->dateTime('occurred_at_utc', 6);
+            $table->string('payload_profile', 64)->default('arna-event-jcs-v1');
+            $table->string('event_schema_version', 32)->default('1');
             $table->longText('payload_json');
             $table->char('prior_event_digest', 64)->nullable();
             $table->char('event_digest', 64);
