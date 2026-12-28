@@ -8,7 +8,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceElectionHolderEvidenceItem;
-use RuntimeException;
 
 final class GovernanceElectionHolderEvidenceEventService
 {
@@ -66,7 +65,6 @@ final class GovernanceElectionHolderEvidenceEventService
                 'occurred_at_utc' => str_replace(' ', 'T', $occurredAt) . 'Z',
                 'payload_profile' => 'arna-event-jcs-v1',
                 'event_schema_version' => '1',
-                'payload_profile' => 'arna-event-jcs-v1',
                 'payload_json' => $payloadJson,
                 'prior_event_digest' => $priorDigest,
                 'sequence' => $sequence,
@@ -81,16 +79,14 @@ final class GovernanceElectionHolderEvidenceEventService
                 'event_type' => $eventType,
                 'actor_id' => $actorId,
                 'occurred_at_utc' => $occurredAt,
+                'payload_profile' => 'arna-event-jcs-v1',
+                'event_schema_version' => '1',
                 'payload_json' => $payloadJson,
                 'prior_event_digest' => $priorDigest,
                 'event_digest' => $eventDigest,
                 'created_at' => $occurredAt,
                 'updated_at' => $occurredAt,
             ]);
-
-            if (!$item->exists) {
-                throw new RuntimeException('Evidence item disappeared while appending its event.');
-            }
 
             return [
                 'id' => $eventId,
