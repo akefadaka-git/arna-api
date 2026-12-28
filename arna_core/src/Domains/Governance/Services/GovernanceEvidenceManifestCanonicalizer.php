@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Services;
+namespace MaaleArna\Arna\Core\Domains\Governance\Services;
 
 use InvalidArgumentException;
 use stdClass;
@@ -244,7 +244,7 @@ final class GovernanceEvidenceManifestCanonicalizer
                 $escaped = false;
                 continue;
             }
-            if ($char === '\\\\') {
+            if ($char === '\\') {
                 $escaped = true;
                 continue;
             }
