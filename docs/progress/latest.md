@@ -11,7 +11,7 @@
 - **Readiness:** BLOCKED / NOT CLEARED FOR PRODUCTION.
 - **API main:** `689dba28ad6c2cafaa6866415d52fa63dca7ed49`; no application source changes since the preceding report.
 - **App main:** `a1bcafe76d179f5d13278017b9603952f97cc285`; unchanged.
-- **API R1 PR #432:** head `1a4384de0bdb5413623e8e06a1b808223119d8c1`; 36 exact-head runs completed: 16 PASS, 19 FAIL, 1 SKIPPED. A4.1/A5/clean-install fail on MySQL identifier length; tenant authorization failures remain; full PHPUnit artifact target SHA mismatch is unresolved.
+- **API R1 PR #432:** head `1a4384de0bdb5413623e8e06a1b808223119d8c1`; 37 exact-head workflows across pull_request and push events completed: 16 PASS, 20 FAIL, 1 SKIPPED. The push RBAC/MySQL gate, A4.1, A5 and clean-install fail on the MySQL 1059 overlong foreign-key identifier; tenant authorization failures remain; full PHPUnit artifact target SHA mismatch is unresolved.
 - **Composer security:** fixed lock versions are on draft PR #434, but the cited audit was on an earlier SHA. R1 candidate still has vulnerable lock versions.
 - **App PR #291:** 9/9 checks pass for App SHA `fbc7a74f3fae35f8cc04a765185878e8a6ad1752` against pinned API SHA `ca8a4b2f4d83012612c0ba70727454d6cb03de29`; this does not validate API R1.
 
