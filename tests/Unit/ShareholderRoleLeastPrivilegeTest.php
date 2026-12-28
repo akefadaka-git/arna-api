@@ -49,7 +49,7 @@ final class ShareholderRoleLeastPrivilegeTest extends TestCase
         $matrix = (new ReflectionClass(ShareholderRolesSeeder::class))->getConstant('ROLE_PERMISSIONS');
         $permissions = $matrix['shareholder'] ?? [];
 
-        foreach (['shareholder.view_own', 'shareholding.view_own', 'certificate.view_own'] as $permission) {
+        foreach (['shareholder.view_own', 'share_holding.view_own', 'certificate.view_own'] as $permission) {
             self::assertContains($permission, $permissions);
         }
 
