@@ -166,10 +166,11 @@ on:
 permissions:
   contents: read
 
-# Keep each candidate SHA independent so stale queued PR runs cannot hold the newest evidence gate.
+# One active A4.1 run per PR: a newer commit supersedes stale queued/running
+# evidence for that same PR. Other PRs (including PR #433) remain independent.
 concurrency:
-  group: arna-a4-1-focused-${{ github.event.pull_request.head.sha || github.sha }}
-  cancel-in-progress: false
+  group: arna-a4-1-focused-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   focused-mysql-acceptance:
@@ -179,6 +180,8 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      # Bound MySQL service fan-out on GitHub-hosted free runners.
+      max-parallel: 2
       matrix:
         include:
           - stage: shareholder-seed
@@ -456,6 +459,9 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
+      # Keep the 14-shard regression suite useful without occupying the full
+      # repository runner pool at once; two isolated MySQL shards run concurrently.
+      max-parallel: 2
       matrix:
         include:
           - shard: unit
