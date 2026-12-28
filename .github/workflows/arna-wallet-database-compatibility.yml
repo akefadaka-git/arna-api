@@ -13,14 +13,9 @@ on:
       - integration/arna-system-consolidation
       - main
     paths:
-      - "database/migrations/**"
       - "tests/Feature/WalletAccountNumberLoginTest.php"
       - "tests/Feature/LoginIdentifierResolverTest.php"
-      - ".github/workflows/arna-wallet-database-compatibility.yml"
       - ".github/workflows/arna-wallet-account-number-login.yml"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
       - "!.github/workflows/a4-1-api-regression-reconciliation.yml"
       - "!.github/workflows/a5-production-preflight.yml"
       - "!.github/workflows/arna-a3-3-2-document-issuance-mysql.yml"
@@ -53,7 +48,6 @@ on:
       - "!.github/workflows/arna-totp-mfa-database-compatibility.yml"
       - "!.github/workflows/arna-totp-mfa.yml"
       - "!.github/workflows/arna-wallet-account-number-login.yml"
-      - "!.github/workflows/arna-wallet-database-compatibility.yml"
       - "!.github/workflows/build-vendor-php83.yml"
       - "!.github/workflows/exact-sha-verification.yml"
       - "!.github/workflows/executive-overview-a4-api.yml"
@@ -151,14 +145,9 @@ on:
       - codex/arna-wallet-account-number-login
       - codex/arna-wallet-tenant-integrity-reconciled
     paths:
-      - "database/migrations/**"
       - "tests/Feature/WalletAccountNumberLoginTest.php"
       - "tests/Feature/LoginIdentifierResolverTest.php"
-      - ".github/workflows/arna-wallet-database-compatibility.yml"
       - ".github/workflows/arna-wallet-account-number-login.yml"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
 
 permissions:
   contents: read

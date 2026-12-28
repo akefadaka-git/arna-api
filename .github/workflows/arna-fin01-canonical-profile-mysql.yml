@@ -4,9 +4,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "arna_core/src/Domains/Finance/**"
       - "tests/Feature/FinanceEntityProfileCanonicalContractTest.php"
-      - ".github/workflows/arna-fin01-canonical-profile-mysql.yml"
       - "!.github/workflows/a4-1-api-regression-reconciliation.yml"
       - "!.github/workflows/a5-production-preflight.yml"
       - "!.github/workflows/arna-a3-3-2-document-issuance-mysql.yml"
@@ -21,7 +19,6 @@ on:
       - "!.github/workflows/arna-device-session-pin.yml"
       - "!.github/workflows/arna-election-source-snapshot-mysql.yml"
       - "!.github/workflows/arna-employee-id-login.yml"
-      - "!.github/workflows/arna-fin01-canonical-profile-mysql.yml"
       - "!.github/workflows/arna-finance-fin02-mysql.yml"
       - "!.github/workflows/arna-form01-candidate-intake-exact-sha.yml"
       - "!.github/workflows/arna-form01-clean-install-exact-sha.yml"

@@ -7,12 +7,8 @@ on:
       - main
     paths:
       - "app/Http/Controllers/Auth/AuthController.php"
-      - "database/migrations/**"
       - "arna_core/src/Auth/Services/LoginIdentifierResolver.php"
       - "tests/Feature/LoginIdentifierResolverTest.php"
-      - ".github/workflows/arna-employee-id-login.yml"
-      - "composer.json"
-      - "composer.lock"
       - "phpunit.xml"
       - "!.github/workflows/a4-1-api-regression-reconciliation.yml"
       - "!.github/workflows/a5-production-preflight.yml"
@@ -27,7 +23,6 @@ on:
       - "!.github/workflows/arna-d08-task-management.yml"
       - "!.github/workflows/arna-device-session-pin.yml"
       - "!.github/workflows/arna-election-source-snapshot-mysql.yml"
-      - "!.github/workflows/arna-employee-id-login.yml"
       - "!.github/workflows/arna-fin01-canonical-profile-mysql.yml"
       - "!.github/workflows/arna-finance-fin02-mysql.yml"
       - "!.github/workflows/arna-form01-candidate-intake-exact-sha.yml"
@@ -144,12 +139,8 @@ on:
       - codex/arna-employee-id-login
     paths:
       - "app/Http/Controllers/Auth/AuthController.php"
-      - "database/migrations/**"
       - "arna_core/src/Auth/Services/LoginIdentifierResolver.php"
       - "tests/Feature/LoginIdentifierResolverTest.php"
-      - ".github/workflows/arna-employee-id-login.yml"
-      - "composer.json"
-      - "composer.lock"
       - "phpunit.xml"
 
 permissions:

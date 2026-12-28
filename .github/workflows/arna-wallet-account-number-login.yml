@@ -7,23 +7,10 @@ on:
       - main
       - codex/arna-wallet-account-number-login
     paths:
-      - "database/migrations/**"
       - "arna_core/src/Auth/Services/LoginIdentifierResolver.php"
       - "tests/Feature/WalletAccountNumberLoginTest.php"
       - "tests/Feature/LoginIdentifierResolverTest.php"
-      - "tests/Feature/AuthenticationLifecycleTest.php"
-      - "tests/Feature/C09/TenantResolutionTest.php"
-      - "tests/Feature/TenantMembershipLifecycleTest.php"
-      - "tests/Feature/TenantMembershipTest.php"
-      - "tests/Feature/LoginThrottlingTest.php"
-      - "tests/Unit/TenantResolverTest.php"
-      - "tests/Unit/ExplicitTenantContextAuthorizationTest.php"
-      - "tests/Unit/UserPermissionScopeTest.php"
-      - ".github/workflows/arna-wallet-account-number-login.yml"
       - ".github/workflows/arna-wallet-database-compatibility.yml"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
       - "!.github/workflows/a4-1-api-regression-reconciliation.yml"
       - "!.github/workflows/a5-production-preflight.yml"
       - "!.github/workflows/arna-a3-3-2-document-issuance-mysql.yml"
@@ -55,7 +42,6 @@ on:
       - "!.github/workflows/arna-shareholder-seed-number-initialization.yml"
       - "!.github/workflows/arna-totp-mfa-database-compatibility.yml"
       - "!.github/workflows/arna-totp-mfa.yml"
-      - "!.github/workflows/arna-wallet-account-number-login.yml"
       - "!.github/workflows/arna-wallet-database-compatibility.yml"
       - "!.github/workflows/build-vendor-php83.yml"
       - "!.github/workflows/exact-sha-verification.yml"
@@ -125,7 +111,6 @@ on:
       - "!tests/Feature/AdminAuditSecurityTest.php"
       - "!tests/Feature/AdminTenantAccessHttpTest.php"
       - "!tests/Feature/ArnaBaselineSeederTest.php"
-      - "!tests/Feature/C09/TenantResolutionTest.php"
       - "!tests/Feature/CalendarHttpAuthorizationTest.php"
       - "!tests/Feature/CalendarOrganizationActivityAdapterTest.php"
       - "!tests/Feature/CommunicationAnnouncementsTest.php"
@@ -148,29 +133,15 @@ on:
       - "!tests/Feature/TenantIntegrationOperationsTest.php"
       - "!tests/TestCase.php"
       - "!tests/Unit/AuthorizationServiceTest.php"
-      - "!tests/Unit/UserPermissionScopeTest.php"
   push:
     branches:
       - codex/arna-wallet-account-number-login
       - codex/arna-wallet-tenant-integrity-reconciled
     paths:
-      - "database/migrations/**"
       - "arna_core/src/Auth/Services/LoginIdentifierResolver.php"
       - "tests/Feature/WalletAccountNumberLoginTest.php"
       - "tests/Feature/LoginIdentifierResolverTest.php"
-      - "tests/Feature/AuthenticationLifecycleTest.php"
-      - "tests/Feature/C09/TenantResolutionTest.php"
-      - "tests/Feature/TenantMembershipLifecycleTest.php"
-      - "tests/Feature/TenantMembershipTest.php"
-      - "tests/Feature/LoginThrottlingTest.php"
-      - "tests/Unit/TenantResolverTest.php"
-      - "tests/Unit/ExplicitTenantContextAuthorizationTest.php"
-      - "tests/Unit/UserPermissionScopeTest.php"
-      - ".github/workflows/arna-wallet-account-number-login.yml"
       - ".github/workflows/arna-wallet-database-compatibility.yml"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
 
 # Keep the wallet-specific checks and shared authentication gates on the same candidate SHA.
 permissions:

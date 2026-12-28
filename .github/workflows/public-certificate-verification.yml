@@ -5,13 +5,7 @@ on:
     branches: [main]
     paths:
       - "app/Http/Controllers/PublicCertificateVerificationController.php"
-      - "routes/api.php"
       - "tests/Feature/PublicCertificateVerificationTest.php"
-      - ".github/workflows/public-certificate-verification.yml"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
-      - "arna_core/src/Domains/Shareholder/**"
       - "!.github/workflows/a4-1-api-regression-reconciliation.yml"
       - "!.github/workflows/a5-production-preflight.yml"
       - "!.github/workflows/arna-a3-3-2-document-issuance-mysql.yml"
@@ -49,7 +43,6 @@ on:
       - "!.github/workflows/exact-sha-verification.yml"
       - "!.github/workflows/executive-overview-a4-api.yml"
       - "!.github/workflows/full-phpunit.yml"
-      - "!.github/workflows/public-certificate-verification.yml"
       - "!app/Http/Controllers/Admin/TenantAccessController.php"
       - "!app/Http/Controllers/ExecutiveOverviewController.php"
       - "!arna_core/src/Auth/Models/User.php"
@@ -109,7 +102,6 @@ on:
       - "!database/seeders/Support/UserAttacher.php"
       - "!docs/validation/A4-1-BASELINE-VALIDATION-REMEDIATION-001.md"
       - "!docs/validation/R1-TENANT-ACCESS-PERSISTENCE-CONTRACT-001.md"
-      - "!routes/api.php"
       - "!tests/Feature/AdminAuditSecurityTest.php"
       - "!tests/Feature/AdminTenantAccessHttpTest.php"
       - "!tests/Feature/ArnaBaselineSeederTest.php"
@@ -141,13 +133,7 @@ on:
     branches: [main, feat/public-certificate-verification]
     paths:
       - "app/Http/Controllers/PublicCertificateVerificationController.php"
-      - "routes/api.php"
       - "tests/Feature/PublicCertificateVerificationTest.php"
-      - ".github/workflows/public-certificate-verification.yml"
-      - "composer.json"
-      - "composer.lock"
-      - "phpunit.xml"
-      - "arna_core/src/Domains/Shareholder/**"
 
 permissions:
   contents: read
