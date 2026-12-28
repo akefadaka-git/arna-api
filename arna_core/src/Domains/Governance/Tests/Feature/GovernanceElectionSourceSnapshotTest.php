@@ -691,4 +691,112 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
         }
     }
 
+    public function test_holder_case_initialization_fails_closed_for_prepared_changed_and_unauthorized_registers(): void
+    {
+        [$tenant, $preparer] = $this->makeActor('eligibility-gates-prepare', [
+            'governance.election.register.view',
+            'governance.election.register.prepare',
+        ]);
+        [, $reconciler] = $this->makeActor('eligibility-gates-reconcile', [
+            'governance.election.register.view',
+            'governance.election.register.reconcile',
+        ], $tenant);
+        [, $unauthorized] = $this->makeActor('eligibility-gates-unauthorized', [
+            'governance.election.register.view',
+        ], $tenant);
+
+        $electionId = $this->makeAuthorizedElection($tenant, $preparer, $reconciler);
+        $shareholderId = $this->makeShareholder($tenant);
+        $snapshotService = app(GovernanceElectionSourceSnapshotService::class);
+        $snapshot = $snapshotService->capture(
+            (int) $tenant->id,
+            $electionId,
+            '2026-01-01T00:00:00+03:00',
+            $preparer,
+        );
+        $snapshotService->reconcile(
+            (int) $tenant->id,
+            $electionId,
+            (int) $snapshot['id'],
+            'Initial independent source reconciliation.',
+            $reconciler,
+        );
+
+        $registerService = app(GovernanceElectionVoterRegisterService::class);
+        $register = $registerService->prepare(
+            (int) $tenant->id,
+            $electionId,
+            (int) $snapshot['id'],
+            'Prepare register for holder-case fail-closed tests.',
+            $preparer,
+        );
+        $caseService = app(\MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionHolderEligibilityCaseService::class);
+
+        // A prepared-but-not-reconciled register must not create even a partial case set.
+        try {
+            $caseService->initializeForRegister(
+                (int) $tenant->id,
+                $electionId,
+                (int) $register['id'],
+                $preparer,
+            );
+            self::fail('Holder cases must not initialize from a merely prepared register.');
+        } catch (\Illuminate\Validation\ValidationException) {
+            self::assertDatabaseCount('governance_election_holder_eligibility_cases', 0);
+        }
+
+        $registerService->reconcile(
+            (int) $tenant->id,
+            $electionId,
+            (int) $register['id'],
+            'Independent register reconciliation for holder-case gate tests.',
+            $reconciler,
+        );
+
+        // Permission denial is enforced by the service, not only by HTTP middleware.
+        try {
+            $caseService->initializeForRegister(
+                (int) $tenant->id,
+                $electionId,
+                (int) $register['id'],
+                $unauthorized,
+            );
+            self::fail('An actor without register.prepare must not initialize holder cases.');
+        } catch (\Illuminate\Auth\Access\AuthorizationException) {
+            self::assertDatabaseCount('governance_election_holder_eligibility_cases', 0);
+        }
+
+        // A later source reconciliation that detects changed inputs invalidates initialization.
+        DB::table('shareholders')->where('id', $shareholderId)->update([
+            'is_active' => false,
+            'updated_at' => now(),
+        ]);
+        $changed = $snapshotService->reconcile(
+            (int) $tenant->id,
+            $electionId,
+            (int) $snapshot['id'],
+            'Reconcile again after a source record changed.',
+            $reconciler,
+        );
+        self::assertSame('changed', $changed['result']);
+
+        try {
+            $caseService->initializeForRegister(
+                (int) $tenant->id,
+                $electionId,
+                (int) $register['id'],
+                $preparer,
+            );
+            self::fail('Holder cases must not initialize when the latest source reconciliation is changed.');
+        } catch (\Illuminate\Validation\ValidationException) {
+            self::assertDatabaseCount('governance_election_holder_eligibility_cases', 0);
+        }
+
+        self::assertDatabaseHas('governance_election_voter_registers', [
+            'id' => $register['id'],
+            'status' => 'reconciled',
+            'electorate_state' => 'blocked_unverified',
+        ]);
+    }
+
 }
