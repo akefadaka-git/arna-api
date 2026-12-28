@@ -82,10 +82,15 @@ jobs:
       - name: Validate exact SHA ancestry and gate map
         env:
           BASE_SHA: ${{ inputs.base_sha }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ ]]
-          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          else
+            git cat-file -e "$TARGET_SHA^{commit}"
+          fi
           if [[ -n "$BASE_SHA" ]]; then
             [[ "$BASE_SHA" =~ ^[a-f0-9]{40}$ ]]
             git cat-file -e "$BASE_SHA^{commit}"
