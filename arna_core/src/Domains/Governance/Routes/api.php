@@ -16,6 +16,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionAu
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCommitteeAppointmentController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionManualBallotController;
+use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCertificationController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMeetingAttendanceController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceMeetingLifecycleController;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceProxyAuthorizationController;
@@ -689,5 +690,23 @@ Route::name('api.governance.')->group(static function (): void {
     // Shareholder attendance history in the governance domain.
     Route::get('/shareholders/{shareholder}/meeting-attendance', [GovernanceMeetingAttendanceController::class, 'shareholderAttendance'])
         ->whereNumber('shareholder')->middleware('auth.permission:governance.meeting.view')->name('shareholders.meeting-attendance.index');
+
+
+
+    // Election certification and ratification — separate evidence, decision and verification authorities.
+    Route::get('/elections/{election}/certification', [GovernanceElectionCertificationController::class, 'show'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.certification.view')->name('elections.certification.show');
+    Route::post('/elections/{election}/certification/evidence', [GovernanceElectionCertificationController::class, 'recordEvidence'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.certification.prepare')->name('elections.certification.evidence.store');
+    Route::post('/elections/{election}/certification/evidence/{evidence}/verify', [GovernanceElectionCertificationController::class, 'verifyEvidence'])
+        ->whereNumber('election')->whereNumber('evidence')->middleware('auth.permission:governance.election.certification.verify')->name('elections.certification.evidence.verify');
+    Route::post('/elections/{election}/certification/prepare', [GovernanceElectionCertificationController::class, 'prepare'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.certification.prepare')->name('elections.certification.prepare');
+    Route::post('/elections/{election}/certification/{certification}/decision', [GovernanceElectionCertificationController::class, 'decide'])
+        ->whereNumber('election')->whereNumber('certification')->middleware('auth.permission:governance.election.certification.decide')->name('elections.certification.decision');
+    Route::post('/elections/{election}/certification/{certification}/verify', [GovernanceElectionCertificationController::class, 'verify'])
+        ->whereNumber('election')->whereNumber('certification')->middleware('auth.permission:governance.election.certification.verify')->name('elections.certification.verify');
+    Route::post('/elections/{election}/ratification/decision', [GovernanceElectionCertificationController::class, 'ratify'])
+        ->whereNumber('election')->middleware('auth.permission:governance.election.ratification.decide')->name('elections.ratification.decision');
 
 });
