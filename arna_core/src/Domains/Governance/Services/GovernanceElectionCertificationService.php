@@ -55,8 +55,6 @@ final class GovernanceElectionCertificationService
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)->orderBy('id')->get(),
             'certification' => DB::table('governance_election_certifications')
                 ->where('tenant_id', $tenantId)->where('election_id', $electionId)->orderByDesc('version')->first(),
-            'ratifications' => DB::table('governance_election_ratifications')
-                ->where('tenant_id', $tenantId)->where('election_id', $electionId)->orderBy('version')->get(),
         ];
     }
 
@@ -436,6 +434,12 @@ final class GovernanceElectionCertificationService
     {
         $election = $this->election($tenantId, $electionId);
         $this->assertVerifiedAuthority($tenantId, $electionId, $election);
+        $authorityEvidence = DB::table('governance_election_authority_evidence')->where('tenant_id', $tenantId)
+            ->where('election_id', $electionId)->where('id', $election->authority_evidence_id)->first();
+        [, $authorityDigest] = $this->publishedDocument($tenantId, (int) $authorityEvidence->document_id, $actor);
+        if (!hash_equals(strtolower((string) $authorityEvidence->content_sha256), $authorityDigest)) {
+            throw new ConflictHttpException('The published election authority document changed after verification.');
+        }
         $manifest = $this->verifiedEvidenceManifest($tenantId, $electionId, self::REQUIRED_CERTIFICATION_EVIDENCE);
         $digest = hash('sha256', json_encode($manifest, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
         if (!hash_equals((string) $cert->evidence_manifest_digest, $digest)
