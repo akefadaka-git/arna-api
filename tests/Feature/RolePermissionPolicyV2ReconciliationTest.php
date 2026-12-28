@@ -20,7 +20,7 @@ final class RolePermissionPolicyV2ReconciliationTest extends TestCase
     {
         Event::fake([RolePermissionsChanged::class]);
 
-        $roleSlugs = ['manager', 'cashier', 'president', 'ceo', 'coo'];
+        $roleSlugs = ['manager', 'cashier', 'president', 'ceo', 'coo', 'auditor', 'committee', 'cfo', 'department_head', 'committee_chair'];
         $roles = [];
         foreach ($roleSlugs as $slug) {
             $roles[$slug] = Role::create([
