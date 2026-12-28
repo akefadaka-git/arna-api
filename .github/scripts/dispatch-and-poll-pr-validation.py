@@ -8,6 +8,7 @@ TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
 REPO = os.environ.get("GITHUB_REPOSITORY", "")
 HEAD = os.environ.get("TARGET_SHA", "")
 BRANCH = os.environ.get("TARGET_BRANCH", "")
+PR_NUMBER = os.environ.get("PR_NUMBER", "")
 RUN_ID = os.environ.get("GITHUB_RUN_ID", "local")
 POLL_SECONDS = int(os.environ.get("POLL_SECONDS", "20"))
 TIMEOUT_SECONDS = int(os.environ.get("GATE_TIMEOUT_SECONDS", "10800"))
@@ -65,6 +66,26 @@ def prior_evidence(workflow_file, gate_id, workflow_sha, fingerprint, cache):
             if item.get("artifact_ids") and all(int(i) in ids for i in item["artifact_ids"]):
                 return item
     return None
+
+def verify_pr_identity():
+    if PR_NUMBER != "432":
+        raise ApiError("This coordinator is restricted to PR #432; refusing to dispatch any other PR")
+    pr=api("GET",f"/repos/{REPO}/pulls/{PR_NUMBER}")
+    if pr.get("head",{}).get("sha")!=HEAD or pr.get("head",{}).get("ref")!=BRANCH:
+        raise ApiError("PR head SHA/branch does not match the requested coordinator target")
+    if pr.get("base",{}).get("sha")!=os.environ.get("BASE_SHA",""):
+        raise ApiError("PR base SHA does not match the requested coordinator base")
+
+def wait_for_coordinator_slot(workflow_file):
+    wid=workflow_id(workflow_file)
+    while True:
+        listing=api("GET",f"/repos/{REPO}/actions/workflows/{wid}/runs?event=workflow_dispatch&branch={urllib.parse.quote(BRANCH)}&per_page=100")
+        active=[r for r in listing.get("workflow_runs",[]) if r.get("head_sha")==HEAD and r.get("status") in ("queued","in_progress")]
+        active.sort(key=lambda r:(r.get("created_at",""),r.get("id",0)))
+        if not active or active[0].get("id")==int(RUN_ID):
+            return
+        print(f"Waiting for earlier coordinator run {active[0].get('id')} on PR #432 exact SHA {HEAD}")
+        time.sleep(POLL_SECONDS)
 
 def load_prior_cache(workflow_file):
     # Read coordinator evidence manifests from prior runs on this same branch and SHA.
@@ -125,10 +146,12 @@ def main():
     parser.add_argument("--output",default="coordinator-evidence.json")
     parser.add_argument("--timeout",type=int,default=TIMEOUT_SECONDS)
     args=parser.parse_args()
-    if not REPO or not HEAD or not BRANCH: raise SystemExit("GITHUB_REPOSITORY, TARGET_SHA and TARGET_BRANCH are required")
+    if not REPO or not HEAD or not BRANCH or not PR_NUMBER: raise SystemExit("GITHUB_REPOSITORY, TARGET_SHA, TARGET_BRANCH and PR_NUMBER are required")
     import subprocess
     if subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()!=HEAD:
         raise SystemExit("Coordinator checkout does not equal TARGET_SHA")
+    verify_pr_identity()
+    wait_for_coordinator_slot(".github/workflows/arna-pr-validation-plan.yml")
     plan=json.loads(pathlib.Path(args.plan).read_text())
     gate_map=json.loads(pathlib.Path(args.map).read_text())
     if plan.get("head_sha")!=HEAD: raise SystemExit("Plan head SHA does not match TARGET_SHA")
