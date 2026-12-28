@@ -12,6 +12,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareholderRegisterEvidenceDecision;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderRegisterEvidenceService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -99,6 +100,7 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
         $verifier = $this->tenantActor($tenant, 'shareholder.register_evidence.verify');
         $otherVerifier = $this->tenantActor($otherTenant, 'shareholder.register_evidence.verify');
         $service = app(ShareholderRegisterEvidenceService::class);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $evidence = $service->submit($this->validEvidence(), $submitter, (int) $tenant->id);
 
         try {
@@ -108,6 +110,7 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
             self::assertStringContainsString('not found in this tenant', $exception->getMessage());
         }
 
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $service->decide((int) $evidence->id, $verifier, (int) $tenant->id, 1, 'reject', 'Source reference is incomplete.');
         try {
             $service->decide((int) $evidence->id, $verifier, (int) $tenant->id, 1, 'verify', 'Stale decision.');
@@ -203,6 +206,7 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
         ]);
 
         $this->grantPermission($actor, $permissionSlug);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
 
         return $actor;
     }
