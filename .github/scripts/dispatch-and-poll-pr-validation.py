@@ -116,6 +116,26 @@ def load_prior_cache(workflow_file):
             print(f"Evidence cache ignored for prior coordinator run {run.get('id')}: {exc}",file=sys.stderr)
     return found
 
+def preflight_dispatchability(plan, gate_map):
+    missing=[]
+    seen=set()
+    for gate in plan.get("gates",[]):
+        for spec in gate_map.get("gates",{}).get(gate["gate"],[]):
+            path=spec["workflow"]
+            if path in seen: continue
+            seen.add(path)
+            encoded=urllib.parse.quote(path,safe="/")
+            try:
+                payload=api("GET",f"/repos/{REPO}/contents/{encoded}?ref=main")
+                import base64
+                source=base64.b64decode(payload.get("content","")).decode(errors="replace")
+                if "workflow_dispatch:" not in source:
+                    missing.append(path)
+            except Exception as exc:
+                missing.append(f"{path} (unavailable: {exc})")
+    if missing:
+        raise ApiError("No gates dispatched: these workflows are not workflow_dispatch-enabled on the repository default branch: "+", ".join(missing))
+
 def workflow_id(workflow_file):
     data=api("GET",f"/repos/{REPO}/actions/workflows/{urllib.parse.quote(pathlib.PurePosixPath(workflow_file).name,safe='')}")
     return int(data["id"])
@@ -158,6 +178,7 @@ def main():
     plan=json.loads(pathlib.Path(args.plan).read_text())
     gate_map=json.loads(pathlib.Path(args.map).read_text())
     if plan.get("head_sha")!=HEAD: raise SystemExit("Plan head SHA does not match TARGET_SHA")
+    preflight_dispatchability(plan,gate_map)
     cache=load_prior_cache(".github/workflows/arna-pr-validation-plan.yml")
     evidence=[]
     failures=[]
