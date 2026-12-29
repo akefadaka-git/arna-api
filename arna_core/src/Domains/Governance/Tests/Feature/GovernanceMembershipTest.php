@@ -129,7 +129,7 @@ final class GovernanceMembershipTest extends TestCase
             ->where('subject_type', 'user')
             ->where('subject_id', $this->user->id)
             ->delete();
-        app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class)
+        app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class)
             ->clearUserCache($this->user);
 
         $body = $this->createGovernanceBody();

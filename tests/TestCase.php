@@ -136,7 +136,7 @@ abstract class TestCase extends BaseTestCase
             ->whereNull('expired_at');
 
         if ($query->exists()) {
-            app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class)
+            app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class)
                 ->clearUserCache($user);
             return;
         }
@@ -164,7 +164,7 @@ abstract class TestCase extends BaseTestCase
 
         // The authorization cache is keyed by user ID and survives between
         // RefreshDatabase test methods; invalidate it after every fixture grant.
-        app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class)
+        app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class)
             ->clearUserCache($user);
     }
 }
