@@ -48,6 +48,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         $this->financeViewer = User::factory()->create();
         $this->financeViewer->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $this->financeViewer->permissions()->attach($permission->id);
+        $this->grantTenantScopedPermission($this->financeViewer, $this->tenant, $permission);
         $this->financeViewer->load('permissions');
 
         $this->app->instance('tenant',$this->tenant);
