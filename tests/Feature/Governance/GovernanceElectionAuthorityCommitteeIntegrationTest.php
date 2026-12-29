@@ -295,6 +295,7 @@ final class GovernanceElectionAuthorityCommitteeIntegrationTest extends TestCase
             'is_system' => true,
         ]);
         $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantScopedPermission($user, $tenant, $permission);
     }
 
     private function publishedFile(Tenant $tenant, User $owner, string $bytes): File
