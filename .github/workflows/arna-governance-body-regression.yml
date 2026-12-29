@@ -30,6 +30,7 @@ on:
   push:
     branches:
       - main
+      - work/election-certification-ratification-20261228
     paths:
       - ".github/workflows/arna-governance-body-regression.yml"
       - "arna_core/src/Domains/Governance/**"
@@ -201,6 +202,16 @@ jobs:
           php -l arna_core/src/Domains/Governance/Models/GovernanceElectionSourceSnapshotEntry.php
           php -l arna_core/src/Domains/Governance/Models/GovernanceElectionSourceSnapshotReconciliation.php
           php -l arna_core/src/Domains/Governance/Database/Migrations/2026_11_27_000001_create_governance_election_source_snapshots.php
+          php -l arna_core/src/Domains/Governance/Database/Migrations/2026_12_15_000001_create_governance_election_voter_register_controls.php
+          php -l arna_core/src/Domains/Governance/Database/Migrations/2026_12_28_000001_create_governance_election_holder_eligibility_cases.php
+          php -l arna_core/src/Domains/Governance/Database/Migrations/2026_12_28_000002_create_governance_election_certification_ratification.php
+          php -l arna_core/src/Domains/Governance/Services/GovernanceElectionCertificationService.php
+          php -l arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionCertificationController.php
+          php -l arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCertificationRatificationTest.php
+          php -l arna_core/src/Domains/Governance/Models/GovernanceElectionVoterRegister.php
+          php -l arna_core/src/Domains/Governance/Models/GovernanceElectionVoterRegisterEvent.php
+          php -l arna_core/src/Domains/Governance/Services/GovernanceElectionVoterRegisterService.php
+          php -l arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionVoterRegisterController.php
           php -l arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php
           php -l arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionShareholderSourceServiceTest.php
           php -l arna_core/src/Domains/Governance/Models/GovernanceElectionAuthorityEvidence.php
@@ -235,6 +246,9 @@ jobs:
           vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionLifecycleTest.php
           vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Unit/GovernanceElectionShareholderSourceServiceTest.php
           vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php
+          vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCandidateIntakeTest.php
+          vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionManualBallotTest.php
+          vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCertificationRatificationTest.php
           vendor/bin/phpunit tests/Feature/Governance/GovernanceElectionAuthorityCommitteeIntegrationTest.php
           vendor/bin/phpunit arna_core/src/Domains/Finance/Tests/Feature/FinanceSourceEntityMappingResolverTest.php
           vendor/bin/phpunit arna_core/src/Domains/Finance/Tests/Feature/GovernancePenaltySettlementServiceTest.php
