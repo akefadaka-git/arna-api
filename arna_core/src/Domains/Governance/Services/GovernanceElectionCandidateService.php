@@ -14,6 +14,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceElection;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceElectionCandidate;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceElectionNominationWindow;
 use MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
+use MaaleArna\Arna\Core\Exceptions\FileException;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityService;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -718,6 +719,60 @@ final class GovernanceElectionCandidateService
         });
     }
 
+    public function reviewEvidence(
+        int $tenantId,
+        int $electionId,
+        int $candidateId,
+        int $evidenceId,
+        User $actor,
+        string $decision,
+        string $reason,
+    ): object {
+        $this->authorize($actor, $tenantId, 'governance.election.candidate.evidence.review');
+        if (!in_array($decision, ['accepted', 'rejected'], true)
+            || mb_strlen(trim($reason)) < 10 || mb_strlen($reason) > 2000) {
+            throw ValidationException::withMessages(['reason' => 'Choose accepted or rejected and provide a reason of at least 10 characters.']);
+        }
+
+        return DB::transaction(function () use ($tenantId, $electionId, $candidateId, $evidenceId, $actor, $decision, $reason): object {
+            $candidate = GovernanceElectionCandidate::query()->forElection($tenantId, $electionId)
+                ->whereKey($candidateId)->lockForUpdate()->first();
+            if (!$candidate) {
+                throw new NotFoundHttpException('Candidate not found in this tenant and election.');
+            }
+            $evidence = DB::table('governance_election_candidate_evidence')
+                ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+                ->where('candidate_id', $candidateId)->where('id', $evidenceId)
+                ->lockForUpdate()->first();
+            if (!$evidence) {
+                throw new NotFoundHttpException('Candidate evidence not found in this tenant and election.');
+            }
+            if ($evidence->review_status !== 'pending_review') {
+                throw new ConflictHttpException('Candidate evidence review is immutable after its first decision.');
+            }
+
+            $this->assertEvidenceReviewerIndependent($tenantId, $electionId, $candidate, $evidence, $actor);
+            [, , $actualDigest] = $this->privateEvidenceFile($tenantId, (int) $evidence->file_id, $actor);
+            if (!is_string($evidence->content_sha256) || !hash_equals(strtolower($evidence->content_sha256), $actualDigest)) {
+                throw ValidationException::withMessages(['evidence_id' => 'Stored evidence bytes no longer match the digest recorded at attachment.']);
+            }
+
+            DB::table('governance_election_candidate_evidence')->where('id', $evidenceId)->update([
+                'review_status' => $decision,
+                'reviewed_by' => (int) $actor->getAuthIdentifier(),
+                'reviewed_at' => now('UTC'),
+                'review_reason' => trim($reason),
+                'updated_at' => now('UTC'),
+            ]);
+            $this->appendCandidateEvent($tenantId, $electionId, $candidateId, 'candidate.evidence.reviewed', $actor, [
+                'evidence_id' => $evidenceId,
+                'review_status' => $decision,
+                'content_sha256' => $actualDigest,
+            ]);
+            return DB::table('governance_election_candidate_evidence')->where('id', $evidenceId)->first();
+        }, 3);
+    }
+
     public function decideEligibility(
         int $tenantId,
         int $electionId,
@@ -800,12 +855,14 @@ final class GovernanceElectionCandidateService
                 $ruleSetSnapshot['legal_approval'] = $legalApproval;
             }
 
-            $evidence = DB::table('governance_election_candidate_evidence')->where('tenant_id', $tenantId)
+            $requestedEvidenceIds = array_values(array_unique(array_map('intval', $evidenceIds)));
+            $evidenceRows = DB::table('governance_election_candidate_evidence')->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)->where('candidate_id', $candidateId)
-                ->whereIn('id', array_map('intval', $evidenceIds))->pluck('id')->map(fn ($id) => (int) $id)->all();
-            if (count(array_unique(array_map('intval', $evidenceIds))) !== count($evidence)) {
+                ->whereIn('id', $requestedEvidenceIds)->orderBy('id')->get();
+            if (count($requestedEvidenceIds) !== count($evidenceRows)) {
                 throw ValidationException::withMessages(['evidence_ids' => 'Every decision evidence reference must belong to this candidate and election.']);
             }
+            $evidence = $evidenceRows->pluck('id')->map(fn ($id) => (int) $id)->all();
 
             $submittedByActor = DB::table('governance_election_nomination_submissions as submissions')
                 ->where('submissions.tenant_id', $tenantId)
@@ -823,6 +880,18 @@ final class GovernanceElectionCandidateService
             }
 
             $this->committeeSecurity->assertMayDecide($tenantId, $electionId, (int) $candidate->person_id, $actor);
+
+            foreach ($evidenceRows as $evidenceRow) {
+                if ($evidenceRow->review_status !== 'accepted' || $evidenceRow->reviewed_by === null
+                    || (int) $evidenceRow->reviewed_by === (int) $actor->getAuthIdentifier()) {
+                    throw ValidationException::withMessages(['evidence_ids' => 'Eligibility decisions require independently accepted evidence reviewed by another actor.']);
+                }
+                [, , $actualDigest] = $this->privateEvidenceFile($tenantId, (int) $evidenceRow->file_id, $actor);
+                if (!is_string($evidenceRow->content_sha256)
+                    || !hash_equals(strtolower($evidenceRow->content_sha256), $actualDigest)) {
+                    throw ValidationException::withMessages(['evidence_ids' => 'Candidate evidence changed after review; eligibility decision is blocked.']);
+                }
+            }
 
             $nextVersion = $expectedVersion + 1;
             DB::table('governance_election_candidate_decisions')->insert([
@@ -1005,7 +1074,7 @@ final class GovernanceElectionCandidateService
             ->with([
                 'election:id,code,title_am,title_en,election_scope,election_type,status',
                 'nominations:id,candidate_id,status,self_nomination,statement,submitted_at',
-                'evidence:id,candidate_id,evidence_type,attached_at',
+                'evidence:id,candidate_id,evidence_type,attached_at,review_status,reviewed_at',
                 'decisions:id,candidate_id,outcome,rationale,decided_at',
             ])
             ->orderBy('election_id')
@@ -1057,7 +1126,7 @@ final class GovernanceElectionCandidateService
                     ->select(['id', 'tenant_id', 'person_id'])
                     ->with('person:id,first_name_am,father_name_am,grandfather_name_am,first_name_en,father_name_en,grandfather_name_en'),
                 'nominations.events:id,nomination_submission_id,sequence,event_type,payload,occurred_at',
-                'evidence:id,candidate_id,evidence_type,attached_at',
+                'evidence:id,candidate_id,evidence_type,attached_at,review_status,reviewed_at',
                 'decisions:id,candidate_id,outcome,rationale,rule_set_version,decided_at',
             ])
             ->orderBy('id')->get();
@@ -1180,6 +1249,87 @@ final class GovernanceElectionCandidateService
         return $matches->first();
     }
 
+    private function privateEvidenceFile(int $tenantId, int $fileId, User $actor): array
+    {
+        try {
+            $file = $this->files->find($fileId, false, $actor);
+        } catch (FileException) {
+            $file = null;
+        }
+        if (!$file || (int) $file->tenant_id !== $tenantId || $file->status !== 'published'
+            || $file->deleted_at !== null || (bool) $file->is_public) {
+            throw ValidationException::withMessages(['file_id' => 'Candidate evidence must be private, published, non-deleted, and accessible in this tenant.']);
+        }
+        try {
+            $response = $this->files->download($file, $actor);
+            $bytes = $response->getContent();
+        } catch (FileException) {
+            $bytes = false;
+        }
+        if (!is_string($bytes) || $bytes === '' || strlen($bytes) !== (int) $file->size) {
+            throw ValidationException::withMessages(['file_id' => 'The private evidence bytes are unavailable or do not match the stored file size.']);
+        }
+        return [$file, $bytes, hash('sha256', $bytes)];
+    }
+
+    private function assertEvidenceReviewerIndependent(
+        int $tenantId,
+        int $electionId,
+        GovernanceElectionCandidate $candidate,
+        object $evidence,
+        User $actor,
+    ): void {
+        $actorId = (int) $actor->getAuthIdentifier();
+        $candidateUserId = (int) (DB::table('people')->where('id', $candidate->person_id)->value('user_id') ?? 0);
+        if ($actorId === $candidateUserId
+            || $actorId === (int) $evidence->attached_by
+            || ($evidence->uploaded_by !== null && $actorId === (int) $evidence->uploaded_by)) {
+            throw new AuthorizationException('Candidate, evidence uploader, and evidence submitter cannot review this evidence.');
+        }
+
+        $relatedSubmission = DB::table('governance_election_nomination_submissions as submissions')
+            ->leftJoin('shareholders as holders', function ($join): void {
+                $join->on('holders.id', '=', 'submissions.nominated_by_shareholder_id')
+                    ->on('holders.tenant_id', '=', 'submissions.tenant_id');
+            })
+            ->where('submissions.tenant_id', $tenantId)
+            ->where('submissions.election_id', $electionId)
+            ->where('submissions.candidate_id', (int) $candidate->id)
+            ->where(function ($query) use ($actorId): void {
+                $query->where('submissions.submitted_by_user_id', $actorId)
+                    ->orWhere('holders.user_id', $actorId)
+                    ->orWhere('holders.representative_user_id', $actorId);
+            })->exists();
+        if ($relatedSubmission) {
+            throw new AuthorizationException('A candidate nominator or nomination submitter cannot review this evidence.');
+        }
+
+        $member = DB::table('governance_election_committee_members')
+            ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+            ->where('user_id', $actorId)->where('status', 'active')->first();
+        if ($member && $member->recused_at !== null) {
+            $scope = (string) ($member->recusal_scope ?? '');
+            if ($scope === 'all' || $scope === 'candidate:' . (int) $candidate->person_id
+                || preg_match('/^candidate:[1-9][0-9]*$/', $scope) !== 1) {
+                throw new AuthorizationException('A recused committee member cannot review evidence for this candidate.');
+            }
+        }
+
+        $conflict = DB::table('governance_election_committee_conflicts')
+            ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+            ->where('committee_user_id', $actorId)->where('status', 'active')
+            ->where(function ($query) use ($candidate): void {
+                $query->where('scope', 'all')
+                    ->orWhere(function ($candidateScope) use ($candidate): void {
+                        $candidateScope->where('scope', 'candidate')
+                            ->where('subject_person_id', (int) $candidate->person_id);
+                    });
+            })->exists();
+        if ($conflict) {
+            throw new AuthorizationException('An active committee conflict prevents evidence review for this candidate.');
+        }
+    }
+
     private function attachEvidenceRecord(
         int $tenantId,
         int $electionId,
@@ -1188,10 +1338,7 @@ final class GovernanceElectionCandidateService
         int $fileId,
         string $evidenceType,
     ): object {
-        $file = $this->files->find($fileId);
-        if (!$file || (int) $file->tenant_id !== $tenantId || $file->status !== 'published' || $file->deleted_at !== null) {
-            throw ValidationException::withMessages(['file_id' => 'Evidence must be an accessible, published, non-deleted file belonging to this tenant.']);
-        }
+        [$file, , $contentDigest] = $this->privateEvidenceFile($tenantId, $fileId, $actor);
         $metadataDigest = hash('sha256', json_encode([
             'tenant_id' => $tenantId,
             'file_id' => (int) $file->id,
@@ -1207,6 +1354,13 @@ final class GovernanceElectionCandidateService
             'file_id' => $fileId,
             'evidence_type' => $evidenceType,
             'metadata_digest' => $metadataDigest,
+            'content_sha256' => $contentDigest,
+            'uploaded_by' => $file->user_id === null ? null : (int) $file->user_id,
+            'uploaded_at' => $file->created_at?->toDateTimeString(),
+            'review_status' => 'pending_review',
+            'reviewed_by' => null,
+            'reviewed_at' => null,
+            'review_reason' => null,
             'attached_by' => $actor->getAuthIdentifier(),
             'attached_at' => now('UTC'),
             'created_at' => now('UTC'),
@@ -1217,6 +1371,7 @@ final class GovernanceElectionCandidateService
             'file_id' => $fileId,
             'evidence_type' => $evidenceType,
             'metadata_digest' => $metadataDigest,
+            'content_sha256' => $contentDigest,
         ]);
         return DB::table('governance_election_candidate_evidence')->where('id', $id)->first();
     }

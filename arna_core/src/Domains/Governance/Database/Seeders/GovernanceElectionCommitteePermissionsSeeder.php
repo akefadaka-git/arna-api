@@ -25,6 +25,7 @@ final class GovernanceElectionCommitteePermissionsSeeder extends Seeder
         ['slug' => 'governance.election.entitlement.manage', 'name_am' => 'የምርጫ የድምፅ መብት መያዣዎችን ማስተዳደር', 'name_en' => 'Manage election entitlement claims'],
         ['slug' => 'governance.election.manage', 'name_am' => 'ምርጫዎችን ማስተዳደር', 'name_en' => 'Manage elections'],
         ['slug' => 'governance.election.authority.review', 'name_am' => 'የምርጫ ሥልጣን ማስረጃን መገምገም', 'name_en' => 'Review election authority evidence'],
+        ['slug' => 'governance.election.candidate.evidence.review', 'name_am' => 'የእጩ ማስረጃን በተናጠል መገምገም', 'name_en' => 'Independently review candidate evidence'],
         ['slug' => 'governance.election.authority.verify', 'name_am' => 'የምርጫ ሥልጣንን ማረጋገጥ', 'name_en' => 'Verify election authority'],
         ['slug' => 'governance.election.committee.administer', 'name_am' => 'የምርጫ ኮሚቴ አስተዳዳሪዎችን መመደብ', 'name_en' => 'Administer election committee authorities'],
         ['slug' => 'governance.election.committee.view', 'name_am' => 'የምርጫ ኮሚቴን ማየት', 'name_en' => 'View election committee'],

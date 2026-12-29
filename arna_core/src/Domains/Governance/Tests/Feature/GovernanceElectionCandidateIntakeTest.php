@@ -470,6 +470,99 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         );
     }
 
+    public function test_candidate_evidence_is_private_byte_hashed_and_independently_reviewed(): void
+    {
+        $nominator = $this->makeUser('r2-evidence-nominator');
+        $nominatorPerson = $this->makePerson($nominator);
+        $shareholderId = $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+        $candidateAccount = $this->makeUser('r2-evidence-candidate');
+        $candidatePerson = $this->makePerson($candidateAccount);
+        $submission = app(GovernanceElectionCandidateService::class)->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $nominator,
+            (int) $candidatePerson->id, 'r2-evidence-nomination-001', 'Candidate evidence review test.',
+        );
+        $candidate = app(GovernanceElectionCandidateService::class)->recordConsent(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->candidate_id,
+            $candidateAccount, 'direct',
+        );
+
+        $bytes = "%PDF-1.4\\nCandidate evidence bytes for R2\\n";
+        $file = $this->makePublishedAuthorityFile($this->tenant, $this->manager, $bytes);
+        $service = app(GovernanceElectionCandidateService::class);
+        $evidence = $service->attachEvidence(
+            (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
+            $this->manager, (int) $file->id, 'qualification',
+        );
+        $stored = DB::table('governance_election_candidate_evidence')->where('id', $evidence->id)->first();
+        $this->assertSame(hash('sha256', $bytes), $stored->content_sha256);
+        $this->assertSame((int) $this->manager->id, (int) $stored->uploaded_by);
+        $this->assertNotNull($stored->uploaded_at);
+        $this->assertSame('pending_review', $stored->review_status);
+        $this->assertNull($stored->reviewed_by);
+        $this->assertSame('eligibility_pending', $candidate->status);
+        $this->assertSame(0, DB::table('governance_election_candidate_decisions')->where('candidate_id', $candidate->id)->count());
+
+        $publicFile = $this->makePublishedAuthorityFile($this->tenant, $this->manager, "%PDF-1.4\\nPublic evidence must fail\\n");
+        $publicFile->is_public = true;
+        $publicFile->save();
+        try {
+            $service->attachEvidence(
+                (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
+                $this->manager, (int) $publicFile->id, 'other',
+            );
+            $this->fail('Public files must not be accepted as candidate evidence.');
+        } catch (\\Illuminate\\Validation\\ValidationException) {
+            $this->assertSame(1, DB::table('governance_election_candidate_evidence')->where('candidate_id', $candidate->id)->count());
+        }
+
+        foreach ([$this->manager, $nominator, $candidateAccount] as $blockedReviewer) {
+            $this->grant($blockedReviewer, 'governance.election.candidate.evidence.review');
+            $this->grant($blockedReviewer, 'file.view');
+            $this->grant($blockedReviewer, 'file.download');
+            try {
+                $service->reviewEvidence(
+                    (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
+                    (int) $evidence->id, $blockedReviewer, 'accepted',
+                    'Attempt by a non-independent evidence reviewer.',
+                );
+                $this->fail('Uploader, nominator, and candidate must not review the evidence.');
+            } catch (AuthorizationException) {
+                $this->assertSame('pending_review', DB::table('governance_election_candidate_evidence')
+                    ->where('id', $evidence->id)->value('review_status'));
+            }
+        }
+
+        $reviewer = $this->makeUser('r2-independent-evidence-reviewer');
+        $this->grant($reviewer, 'governance.election.candidate.evidence.review');
+        $this->grant($reviewer, 'file.view');
+        $this->grant($reviewer, 'file.download');
+        Storage::disk('local')->put($file->path, $bytes . 'tampered');
+        try {
+            $service->reviewEvidence(
+                (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
+                (int) $evidence->id, $reviewer, 'accepted',
+                'Review must detect bytes changed after evidence attachment.',
+            );
+            $this->fail('Changed evidence bytes must fail integrity verification.');
+        } catch (\\Illuminate\\Validation\\ValidationException) {
+            $this->assertSame('pending_review', DB::table('governance_election_candidate_evidence')
+                ->where('id', $evidence->id)->value('review_status'));
+        }
+
+        Storage::disk('local')->put($file->path, $bytes);
+        $reviewed = $service->reviewEvidence(
+            (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
+            (int) $evidence->id, $reviewer, 'accepted',
+            'Independent review confirms the private evidence bytes and provenance.',
+        );
+        $this->assertSame('accepted', $reviewed->review_status);
+        $this->assertSame((int) $reviewer->id, (int) $reviewed->reviewed_by);
+        $this->assertNotNull($reviewed->reviewed_at);
+        $this->assertSame('eligibility_pending', DB::table('governance_election_candidates')
+            ->where('id', $candidate->id)->value('status'));
+        $this->assertSame(0, DB::table('governance_election_candidate_decisions')->where('candidate_id', $candidate->id)->count());
+    }
+
     public function test_candidate_consent_and_eligibility_decision_require_evidence_and_unconflicted_committee_member(): void
     {
         $nominator = $this->makeUser('decision-nominator');
@@ -492,26 +585,26 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertSame('accepted', $candidate->consent_status);
 
         Auth::login($this->manager);
-        $file = File::query()->create([
-            'user_id' => $this->manager->id,
-            'tenant_id' => $this->tenant->id,
-            'original_name' => 'candidate-qualification.pdf',
-            'name' => 'candidate-qualification-' . uniqid() . '.pdf',
-            'mime_type' => 'application/pdf',
-            'extension' => 'pdf',
-            'size' => 128,
-            'path' => 'tenant_' . $this->tenant->id . '/candidate-qualification.pdf',
-            'disk' => 'local',
-            'version' => 1,
-            'status' => 'published',
-            'is_public' => false,
-        ]);
-        $evidence = app(GovernanceElectionCandidateService::class)->attachEvidence(
+        $candidateEvidenceBytes = "%PDF-1.4\\nCandidate qualification evidence\\n";
+        $file = $this->makePublishedAuthorityFile($this->tenant, $this->manager, $candidateEvidenceBytes);
+        $candidateService = app(GovernanceElectionCandidateService::class);
+        $evidence = $candidateService->attachEvidence(
             (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
             $this->manager, (int) $file->id, 'qualification',
         );
+        $evidenceReviewer = $this->makeUser('candidate-evidence-reviewer');
+        $this->grant($evidenceReviewer, 'governance.election.candidate.evidence.review');
+        $this->grant($evidenceReviewer, 'file.view');
+        $this->grant($evidenceReviewer, 'file.download');
+        $candidateService->reviewEvidence(
+            (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
+            (int) $evidence->id, $evidenceReviewer, 'accepted',
+            'Independent review confirms the candidate qualification evidence.',
+        );
 
         $committeeUser = $this->makeUser('committee-reviewer');
+        $this->grant($committeeUser, 'file.view');
+        $this->grant($committeeUser, 'file.download');
         $committeePerson = $this->makePerson($committeeUser);
         $this->grant($committeeUser, 'governance.election.committee.decide');
         DB::table('governance_election_committee_members')->insert([

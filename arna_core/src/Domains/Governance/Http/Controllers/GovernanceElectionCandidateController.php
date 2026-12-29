@@ -224,6 +224,19 @@ final class GovernanceElectionCandidateController extends Controller
         return response()->json(['success' => true, 'data' => $result], 201);
     }
 
+    public function reviewEvidence(Request $request, int $election, int $candidate, int $evidence, GovernanceElectionCandidateService $service): JsonResponse
+    {
+        $data = $request->validate([
+            'decision' => ['required', 'in:accepted,rejected'],
+            'reason' => ['required', 'string', 'min:10', 'max:2000'],
+        ]);
+        $result = $service->reviewEvidence(
+            $this->tenantId(), $election, $candidate, $evidence, $this->actor($request),
+            $data['decision'], $data['reason'],
+        );
+        return response()->json(['success' => true, 'data' => $result]);
+    }
+
     public function decide(Request $request, int $election, int $candidate, GovernanceElectionCandidateService $service): JsonResponse
     {
         $data = $request->validate([
