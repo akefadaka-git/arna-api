@@ -141,7 +141,7 @@ jobs:
           touch .env
           composer validate --no-check-publish
           composer install --prefer-dist --no-interaction --no-progress
-          composer audit --locked
+          env -u COMPOSER_NO_AUDIT composer audit --locked
 
       - name: Verify fresh disposable MySQL 8.0.32
         run: |

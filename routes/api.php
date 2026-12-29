@@ -691,7 +691,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     Route::get('/launcher', [ApplicationController::class, 'index'])
         ->name('api.launcher');
 
-    Route::get('/welcome', [\\App\\Http\\Controllers\\WelcomeController::class, 'show'])
+    Route::get('/welcome', [\App\Http\Controllers\WelcomeController::class, 'show'])
         ->middleware('auth.permission:notifications.view')
         ->name('api.welcome');
 
