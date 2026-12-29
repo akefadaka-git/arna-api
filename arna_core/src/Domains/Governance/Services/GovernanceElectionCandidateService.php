@@ -783,13 +783,13 @@ final class GovernanceElectionCandidateService
                 }
 
                 try {
-                    $approvalTimezone = new \\DateTimeZone('Africa/Addis_Ababa');
-                    $approvedAt = new \\DateTimeImmutable($legalApproval['approved_at'], $approvalTimezone);
-                    $effectiveFrom = new \\DateTimeImmutable($legalApproval['effective_from'], $approvalTimezone);
+                    $approvalTimezone = new \DateTimeZone('Africa/Addis_Ababa');
+                    $approvedAt = new \DateTimeImmutable($legalApproval['approved_at'], $approvalTimezone);
+                    $effectiveFrom = new \DateTimeImmutable($legalApproval['effective_from'], $approvalTimezone);
                     $effectiveUntil = isset($legalApproval['effective_until'])
-                        ? new \\DateTimeImmutable($legalApproval['effective_until'], $approvalTimezone)
+                        ? new \DateTimeImmutable($legalApproval['effective_until'], $approvalTimezone)
                         : null;
-                } catch (\\Throwable) {
+                } catch (\Throwable) {
                     throw new ConflictHttpException('The approved legal rule set must include valid calendar dates.');
                 }
                 $decisionDate = now('Africa/Addis_Ababa')->startOfDay();
