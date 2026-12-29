@@ -691,6 +691,9 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     Route::get('/launcher', [ApplicationController::class, 'index'])
         ->name('api.launcher');
 
+    Route::get('/welcome', [\\App\\Http\\Controllers\\WelcomeController::class, 'show'])
+        ->name('api.welcome');
+
     // Central notification inbox: active tenant membership is enforced by
     // this enclosing group; the service additionally scopes every record
     // to the authenticated recipient and resolved tenant.
