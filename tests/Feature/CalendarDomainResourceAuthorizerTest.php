@@ -157,6 +157,7 @@ final class CalendarDomainResourceAuthorizerTest extends TestCase
         $actor->permissions()->syncWithoutDetaching([
             $permission->getKey() => ['assigned_at' => now()],
         ]);
+        $this->grantTenantScopedPermission($actor, $tenant, $permission);
 
         $resolved = app(CalendarDomainResourceAuthorizer::class)->resolveAndAuthorize(
             $actor, $tenant->getKey(), 'governance', 'meeting', (string) $meeting->getKey(),
