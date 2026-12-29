@@ -47,6 +47,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
             'is_active' => true,
         ]);
         $this->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
 
         $this->administrator = $this->makeUser('admin@authority.example.test');
         $this->grantee = $this->makeUser('grantee@authority.example.test');
