@@ -15,8 +15,10 @@ These are newly reconstructed candidates based on the repository `main` workflow
 - PyYAML: PASS for all three files.
 - ruamel.yaml: PASS for all three files.
 - Contract assertions: PASS for all three files.
-- actionlint: NOT RUN; executable is not installed in the execution environment.
-- GitHub Actions were not triggered.
-- No repository files or settings were changed by this local reconstruction.
+- actionlint v1.7.12: EXECUTED on a GitHub-hosted runner against the exact committed API candidate blobs; exit code 1.
+- Findings: SC2129 at deletion-preflight line 57; SC2016 and SC2129 at lifecycle line 66; SC2034 at lifecycle line 156.
+- Run: https://github.com/akefadaka-git/arna-api/actions/runs/52432068072 (run ID `52432068072`, commit `6524ab4ce6d52f47be2752ed2b0fdbecd2bad5a5`).
+- GitHub Actions diagnostic artifact retained for 90 days; a repository copy is stored in `actionlint-diagnostics.log`.
+- The candidate files were not modified by validation; no PR, merge, or deployment was performed.
 
-See `validation/` for raw parser output, exit codes, contract checks, actionlint availability, and SHA-256 checksums.
+See `validation/` for parser and contract checks, and `actionlint-diagnostics.log` for preserved runner diagnostics.
