@@ -10,9 +10,7 @@ on:
       - integration/arna-system-consolidation
       - main
     paths:
-      - 'routes/api.php'
       - 'tests/Feature/LoginThrottlingTest.php'
-      - '.github/workflows/arna-d01-login-throttling.yml'
       - "!.github/workflows/a4-1-api-regression-reconciliation.yml"
       - "!.github/workflows/a5-production-preflight.yml"
       - "!.github/workflows/arna-a3-3-2-document-issuance-mysql.yml"
@@ -22,7 +20,6 @@ on:
       - "!.github/workflows/arna-audit-listener-targeted.yml"
       - "!.github/workflows/arna-brand-identity-guard.yml"
       - "!.github/workflows/arna-clean-install-mysql.yml"
-      - "!.github/workflows/arna-d01-login-throttling.yml"
       - "!.github/workflows/arna-d08-task-management.yml"
       - "!.github/workflows/arna-device-session-pin.yml"
       - "!.github/workflows/arna-election-source-snapshot-mysql.yml"
@@ -110,7 +107,6 @@ on:
       - "!database/seeders/Support/UserAttacher.php"
       - "!docs/validation/A4-1-BASELINE-VALIDATION-REMEDIATION-001.md"
       - "!docs/validation/R1-TENANT-ACCESS-PERSISTENCE-CONTRACT-001.md"
-      - "!routes/api.php"
       - "!tests/Feature/AdminAuditSecurityTest.php"
       - "!tests/Feature/AdminTenantAccessHttpTest.php"
       - "!tests/Feature/ArnaBaselineSeederTest.php"

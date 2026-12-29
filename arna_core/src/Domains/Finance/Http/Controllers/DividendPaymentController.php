@@ -13,6 +13,7 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Notifications\Services\NotificationService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Domains\Finance\Services\DividendPaymentService;
+use MaaleArna\Arna\Core\Domains\Finance\Services\DividendWalletSettlementService;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 
 final class DividendPaymentController extends Controller
@@ -20,6 +21,7 @@ final class DividendPaymentController extends Controller
     public function __construct(
         private readonly TenantContextService $tenantContext,
         private readonly DividendPaymentService $payments,
+        private readonly DividendWalletSettlementService $walletSettlements,
         private readonly NotificationService $notifications,
     ) {}
 
@@ -122,6 +124,94 @@ final class DividendPaymentController extends Controller
             $data['statement_reference'], (string) $data['statement_amount']
         );
         return response()->json(['success' => true, 'data' => $batch]);
+    }
+
+    public function walletSettlements(Request $request): JsonResponse
+    {
+        $tenantId = $this->tenantId();
+        $query = DB::table('finance_dividend_wallet_settlements')->where('tenant_id', $tenantId);
+        foreach (['legal_entity_id', 'distribution_id', 'payable_id', 'shareholder_id', 'status'] as $field) {
+            if ($request->filled($field)) $query->where($field, $request->input($field));
+        }
+        $rows = $query->orderByDesc('id')->paginate(min(max($request->integer('per_page', 25), 1), 100));
+
+        return response()->json([
+            'success' => true,
+            'data' => $rows->items(),
+            'meta' => ['current_page' => $rows->currentPage(), 'per_page' => $rows->perPage(),
+                'total' => $rows->total(), 'last_page' => $rows->lastPage()],
+        ]);
+    }
+
+    public function settleToWallet(Request $request, int $payableId): JsonResponse
+    {
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.0001', 'decimal:0,4'],
+            'effective_date' => ['required', 'date'],
+            'settlement_reference' => ['required', 'string', 'max:150'],
+            'evidence_reference' => ['required', 'string', 'max:500'],
+            'idempotency_key' => ['required', 'string', 'max:128'],
+        ]);
+        $tenantId = $this->tenantId();
+        $result = $this->walletSettlements->settle(
+            $tenantId, $payableId, (int) $request->user()->getAuthIdentifier(),
+            (string) $data['amount'], $data['effective_date'],
+            $data['settlement_reference'], $data['evidence_reference'], $data['idempotency_key'],
+        );
+        if (!($result['idempotent_replay'] ?? false)) {
+            $this->notifyDividendWalletRecipient($tenantId, (int) $result['settlement_id']);
+        }
+
+        return response()->json(['success' => true, 'data' => $result], 201);
+    }
+
+    public function reverseWalletSettlement(Request $request, int $settlementId): JsonResponse
+    {
+        $data = $request->validate([
+            'effective_date' => ['required', 'date'],
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+        $result = $this->walletSettlements->reverse(
+            $this->tenantId(), $settlementId,
+            (int) $request->user()->getAuthIdentifier(),
+            $data['effective_date'], $data['reason'],
+        );
+
+        return response()->json(['success' => true, 'data' => $result]);
+    }
+
+    private function notifyDividendWalletRecipient(int $tenantId, int $settlementId): void
+    {
+        $settlement = DB::table('finance_dividend_wallet_settlements')
+            ->where('tenant_id', $tenantId)->where('id', $settlementId)->first();
+        if (!$settlement) return;
+        $userId = DB::table('shareholders')->where('tenant_id', $tenantId)
+            ->where('id', (int) $settlement->shareholder_id)->value('user_id');
+        if ($userId === null) return;
+        $tenant = Tenant::query()->find($tenantId);
+        $recipient = User::query()->find((int) $userId);
+        if ($tenant === null || $recipient === null) return;
+
+        try {
+            $this->notifications->publish($tenant, [$recipient], [
+                'event_key' => 'finance.dividend.wallet.credited',
+                'category' => 'finance',
+                'priority' => 'normal',
+                'action_route_name' => 'portal-my-dividends',
+                'title' => ['am' => 'የትርፍ ድርሻ ወደ ዋሌት ገብቷል', 'en' => 'Dividend credited to Wallet'],
+                'body' => [
+                    'am' => 'የተፈቀደው የትርፍ ድርሻ ወደ ዋሌትዎ ገብቷል።',
+                    'en' => 'Your approved dividend has been credited to your Wallet.',
+                ],
+                'resource_ref' => ['shareholder_id' => (int) $settlement->shareholder_id, 'wallet_settlement_id' => $settlementId],
+                'dedupe_key' => 'dividend-wallet-credited:'.$tenantId.':'.$settlementId,
+            ]);
+        } catch (\Throwable $exception) {
+            Log::warning('Dividend Wallet notification could not be published.', [
+                'tenant_id' => $tenantId, 'wallet_settlement_id' => $settlementId,
+                'exception' => $exception->getMessage(),
+            ]);
+        }
     }
 
     private function notifyDividendPaymentRecipient(int $tenantId, int $batchId, int $itemId): void

@@ -12,11 +12,9 @@ on:
       - integration/arna-system-consolidation
       - main
     paths:
-      - "database/migrations/**"
       - "arna_core/src/Auth/Services/TotpMfaService.php"
       - "arna_core/src/Auth/Services/AuthenticationService.php"
       - "tests/Feature/TotpMfaTest.php"
-      - ".github/workflows/arna-totp-mfa-database-compatibility.yml"
       - "!.github/workflows/a4-1-api-regression-reconciliation.yml"
       - "!.github/workflows/a5-production-preflight.yml"
       - "!.github/workflows/arna-a3-3-2-document-issuance-mysql.yml"
@@ -46,7 +44,6 @@ on:
       - "!.github/workflows/arna-shareholder-import-preview.yml"
       - "!.github/workflows/arna-shareholder-register-evidence.yml"
       - "!.github/workflows/arna-shareholder-seed-number-initialization.yml"
-      - "!.github/workflows/arna-totp-mfa-database-compatibility.yml"
       - "!.github/workflows/arna-totp-mfa.yml"
       - "!.github/workflows/arna-wallet-account-number-login.yml"
       - "!.github/workflows/arna-wallet-database-compatibility.yml"
@@ -146,11 +143,9 @@ on:
     branches:
       - codex/arna-totp-mfa
     paths:
-      - "database/migrations/**"
       - "arna_core/src/Auth/Services/TotpMfaService.php"
       - "arna_core/src/Auth/Services/AuthenticationService.php"
       - "tests/Feature/TotpMfaTest.php"
-      - ".github/workflows/arna-totp-mfa-database-compatibility.yml"
 
 permissions:
   contents: read

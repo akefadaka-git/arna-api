@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\Support\UserAttacher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
@@ -559,7 +560,7 @@ final class PersonApiIntegrationTest extends TestCase
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->getKey(), ['assigned_at' => now()]);
-        $actor->roles()->attach($role->getKey(), ['assigned_at' => now()]);
+        (new UserAttacher())->attachRole($actor, $role, null);
 
         return [$tenant, $actor];
     }

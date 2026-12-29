@@ -13,6 +13,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareholderRegistered;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareholderUpdated;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Domains\Shareholder\Repositories\ShareholderRepository;
+use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 
 /**
  * ShareholderService
@@ -181,9 +182,8 @@ final class ShareholderService
      */
     public function register(array $data, int $tenantId): Shareholder
     {
-        $attributes = $this->normaliseForRegister($data, $tenantId);
-
-        return DB::transaction(function () use ($attributes, $tenantId): Shareholder {
+        return DB::transaction(function () use ($data, $tenantId): Shareholder {
+            $attributes = $this->normaliseForRegister($data, $tenantId);
             $now = now();
 
             // Fail closed until every existing shareholder in this tenant has a reconciled
@@ -287,13 +287,13 @@ final class ShareholderService
      */
     public function update(Shareholder $shareholder, array $data): Shareholder
     {
-        $attributes = $this->normaliseForUpdate($shareholder, $data);
+        return DB::transaction(function () use ($shareholder, $data): Shareholder {
+            $attributes = $this->normaliseForUpdate($shareholder, $data);
 
-        if ($attributes === []) {
-            return $shareholder;
-        }
+            if ($attributes === []) {
+                return $shareholder;
+            }
 
-        return DB::transaction(function () use ($shareholder, $attributes): Shareholder {
             $shareholder->fill($attributes)->save();
 
             $this->dispatchAfterCommit(new ShareholderUpdated($shareholder));
@@ -381,11 +381,17 @@ final class ShareholderService
             ]);
         }
 
-        if ($shareholder->representative_user_id === $representative->id) {
-            return $shareholder;
-        }
-
         return DB::transaction(function () use ($shareholder, $representative): Shareholder {
+            $this->assertActiveTenantMembership(
+                (int) $representative->getKey(),
+                (int) $shareholder->tenant_id,
+                'representative_user_id',
+            );
+
+            if ($shareholder->representative_user_id === $representative->id) {
+                return $shareholder;
+            }
+
             $shareholder->representative_user_id = $representative->id;
             $shareholder->save();
 
@@ -523,6 +529,8 @@ final class ShareholderService
                 ]);
             }
 
+            $this->assertActiveTenantMembership($userId, $tenantId, 'user_id');
+
             if ($this->repository->isUserLinked($tenantId, $userId)) {
                 throw ValidationException::withMessages([
                     'user_id' => [
@@ -558,6 +566,8 @@ final class ShareholderService
                 ]);
             }
 
+            $this->assertActiveTenantMembership((int) $repId, $tenantId, 'representative_user_id');
+
             $attributes['representative_user_id'] = (int) $repId;
         } else {
             // Individual: representative is optional. Validate only if set.
@@ -569,6 +579,8 @@ final class ShareholderService
                         ],
                     ]);
                 }
+
+                $this->assertActiveTenantMembership((int) $repId, $tenantId, 'representative_user_id');
 
                 $attributes['representative_user_id'] = (int) $repId;
             } else {
@@ -643,6 +655,8 @@ final class ShareholderService
                 ]);
             }
 
+            $this->assertActiveTenantMembership($userId, (int) $shareholder->tenant_id, 'user_id');
+
             if ($this->repository->isUserLinked($shareholder->tenant_id, $userId, $shareholder->id)) {
                 throw ValidationException::withMessages([
                     'user_id' => [
@@ -679,6 +693,11 @@ final class ShareholderService
                         ],
                     ]);
                 }
+                $this->assertActiveTenantMembership(
+                    (int) $repId,
+                    (int) $shareholder->tenant_id,
+                    'representative_user_id',
+                );
                 $attributes['representative_user_id'] = (int) $repId;
             }
         }
@@ -792,4 +811,29 @@ final class ShareholderService
             Event::dispatch($event);
         });
     }
+
+    /**
+     * Require the linked account or representative to be an active member of
+     * the shareholder's tenant. Call only inside the enclosing write
+     * transaction so the membership row is locked against concurrent
+     * suspension or revocation until the shareholder mutation commits.
+     *
+     * @throws ValidationException
+     */
+    private function assertActiveTenantMembership(int $userId, int $tenantId, string $field): void
+    {
+        $membership = TenantMembership::query()
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
+            ->lockForUpdate()
+            ->first();
+
+        if ($membership === null || $membership->status !== TenantMembership::STATUS_ACTIVE) {
+            throw ValidationException::withMessages([
+                $field => ['The selected user must have an active membership in this tenant.'],
+            ]);
+        }
+    }
+
+
 }

@@ -57,6 +57,7 @@ final class D08TaskManagementTest extends TestCase
                 'assigned_at' => now(),
                 'assigned_by' => $user->id,
             ]);
+            $this->grantTenantScopedPermission($user, $tenant, $permission);
         }
     }
 

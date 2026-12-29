@@ -187,7 +187,7 @@ jobs:
       CACHE_STORE: array
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
-      LOG_CHANNEL: null
+      LOG_CHANNEL: stderr
     steps:
       - name: Check out proposed revision
         uses: actions/checkout@v4

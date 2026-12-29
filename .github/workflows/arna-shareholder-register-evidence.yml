@@ -1,10 +1,32 @@
-name: ARNA Shareholder register evidence verification (MySQL)
+name: ARNA Shareholder and dividend lifecycle acceptance (MySQL)
 
 on:
   pull_request:
     branches: [main]
     paths:
       - "arna_core/src/Domains/Shareholder/Database/Migrations/2026_12_01_000001_create_shareholder_register_evidence_tables.php"
+      - "arna_core/src/Domains/Shareholder/Services/ShareholderService.php"
+      - "arna_core/src/Domains/Shareholder/Tests/Unit/ShareholderServiceTest.php"
+      - "arna_core/src/Domains/Shareholder/Tests/Feature/CertificateTest.php"
+      - "arna_core/src/Domains/Shareholder/Http/Controllers/ShareholderUserLinkController.php"
+      - "arna_core/src/Domains/Shareholder/Http/Controllers/MyDividendStatementsController.php"
+      - "arna_core/src/Domains/Shareholder/Tests/Feature/MyDividendStatementsControllerTest.php"
+      - "tests/Feature/ShareholderUserLinkControllerTest.php"
+      - "tests/Feature/ShareholderLifecycleNotificationsTest.php"
+      - "tests/Feature/ShareholderImportReviewPersistenceTest.php"
+      - "tests/Unit/ShareholderRoleLeastPrivilegeTest.php"
+      - "arna_core/src/Domains/Finance/Database/Migrations/2026_12_28_000001_add_historical_dividend_ledger_metadata.php"
+      - "arna_core/src/Domains/Finance/Database/Migrations/2026_12_28_000002_create_historical_dividend_lifecycle_tables.php"
+      - "arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php"
+      - "arna_core/src/Domains/Finance/Services/HistoricalDividendLifecycleService.php"
+      - "arna_core/src/Domains/Finance/Services/DividendWalletSettlementService.php"
+      - "arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php"
+      - "arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountSchemaTest.php"
+      - "arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php"
+      - "arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendLifecycleTest.php"
+      - "arna_core/src/Domains/Wallet/Services/WalletService.php"
+      - "arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php"
+      - "tests/Feature/DividendLifecycleMySqlRegressionTest.php"
       - "arna_core/src/Domains/Shareholder/Models/ShareholderRegisterEvidence.php"
       - "arna_core/src/Domains/Shareholder/Models/ShareholderRegisterEvidenceDecision.php"
       - "arna_core/src/Domains/Shareholder/Services/ShareholderRegisterEvidencePolicy.php"
@@ -85,7 +107,6 @@ on:
       - "!arna_core/src/Domains/Loan/Tests/Feature/LoanStatementTest.php"
       - "!arna_core/src/Domains/Loan/Tests/Feature/TenantIsolationTest.php"
       - "!arna_core/src/Domains/People/Services/PersonIdentityService.php"
-      - "!arna_core/src/Domains/Shareholder/Tests/Feature/CertificateTest.php"
       - "!arna_core/src/Domains/Shareholder/Tests/Feature/ShareHoldingTest.php"
       - "!arna_core/src/Domains/Shareholder/Tests/Feature/ShareholderRegistryTest.php"
       - "!arna_core/src/Domains/Shareholder/Tests/Feature/TenantIsolationTest.php"
@@ -130,8 +151,6 @@ on:
       - "!tests/Feature/PersonApiIntegrationTest.php"
       - "!tests/Feature/PersonIdentityMySqlConcurrencyTest.php"
       - "!tests/Feature/RbacAuthorizationTest.php"
-      - "!tests/Feature/ShareholderImportReviewPersistenceTest.php"
-      - "!tests/Feature/ShareholderRegisterEvidencePersistenceTest.php"
       - "!tests/Feature/TenantAccessMySqlConcurrencyTest.php"
       - "!tests/Feature/TenantAccessPersistenceConstraintsTest.php"
       - "!tests/Feature/TenantIntegrationConnectionTest.php"
@@ -158,7 +177,7 @@ permissions:
 
 jobs:
   register-evidence:
-    name: Shareholder register evidence persistence (MySQL 8)
+    name: Shareholder identity, access, dividend and evidence (MySQL 8)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -197,6 +216,28 @@ jobs:
       - name: Lint register evidence source and migration
         run: |
           php -l arna_core/src/Domains/Shareholder/Database/Migrations/2026_12_01_000001_create_shareholder_register_evidence_tables.php
+          php -l arna_core/src/Domains/Shareholder/Services/ShareholderService.php
+          php -l arna_core/src/Domains/Shareholder/Tests/Unit/ShareholderServiceTest.php
+          php -l arna_core/src/Domains/Shareholder/Tests/Feature/CertificateTest.php
+          php -l arna_core/src/Domains/Shareholder/Http/Controllers/ShareholderUserLinkController.php
+          php -l arna_core/src/Domains/Shareholder/Http/Controllers/MyDividendStatementsController.php
+          php -l arna_core/src/Domains/Shareholder/Tests/Feature/MyDividendStatementsControllerTest.php
+          php -l tests/Feature/ShareholderUserLinkControllerTest.php
+          php -l tests/Feature/ShareholderLifecycleNotificationsTest.php
+          php -l tests/Feature/ShareholderImportReviewPersistenceTest.php
+          php -l tests/Unit/ShareholderRoleLeastPrivilegeTest.php
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_12_28_000001_add_historical_dividend_ledger_metadata.php
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_12_28_000002_create_historical_dividend_lifecycle_tables.php
+          php -l arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php
+          php -l arna_core/src/Domains/Finance/Services/HistoricalDividendLifecycleService.php
+          php -l arna_core/src/Domains/Finance/Services/DividendWalletSettlementService.php
+          php -l arna_core/src/Domains/Wallet/Services/WalletService.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountSchemaTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendLifecycleTest.php
+          php -l arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php
+          php -l tests/Feature/DividendLifecycleMySqlRegressionTest.php
           php -l arna_core/src/Domains/Shareholder/Models/ShareholderRegisterEvidence.php
           php -l arna_core/src/Domains/Shareholder/Models/ShareholderRegisterEvidenceDecision.php
           php -l arna_core/src/Domains/Shareholder/Services/ShareholderRegisterEvidencePolicy.php
@@ -212,4 +253,18 @@ jobs:
           DB_PORT: "3306"
           DB_USERNAME: root
           DB_PASSWORD: root
-        run: php artisan test --compact tests/Feature/ShareholderRegisterEvidencePersistenceTest.php
+        run: |
+          php artisan test --compact arna_core/src/Domains/Shareholder/Tests/Unit/ShareholderServiceTest.php
+          php artisan test --compact arna_core/src/Domains/Shareholder/Tests/Feature/CertificateTest.php
+          php artisan test --compact arna_core/src/Domains/Shareholder/Tests/Feature/MyDividendStatementsControllerTest.php
+          php artisan test --compact tests/Feature/ShareholderUserLinkControllerTest.php
+          php artisan test --compact tests/Feature/ShareholderLifecycleNotificationsTest.php
+          php artisan test --compact tests/Feature/ShareholderImportReviewPersistenceTest.php
+          php artisan test --compact tests/Feature/ShareholderRegisterEvidencePersistenceTest.php
+          php artisan test --compact tests/Unit/ShareholderRoleLeastPrivilegeTest.php
+          php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php
+          php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountSchemaTest.php
+          php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php
+          php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendLifecycleTest.php
+          php artisan test --compact arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php
+          php artisan test --compact tests/Feature/DividendLifecycleMySqlRegressionTest.php

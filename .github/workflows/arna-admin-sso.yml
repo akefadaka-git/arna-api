@@ -25,9 +25,6 @@ on:
       - 'config/sanctum.php'
       - 'config/session.php'
       - 'tests/Feature/FirstPartySpaOriginTest.php'
-      - 'tests/Feature/AuthenticationLifecycleTest.php'
-      - 'tests/Feature/AuthenticationRecoverySecurityTest.php'
-      - '.github/workflows/arna-admin-sso.yml'
 
 permissions:
   contents: read

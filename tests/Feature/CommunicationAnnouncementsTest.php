@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\Support\UserAttacher;
 use Database\Seeders\Data\PermissionCatalogue;
 use Database\Seeders\Data\RolePermissionGrants;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -294,7 +295,7 @@ final class CommunicationAnnouncementsTest extends TestCase
                 'is_active' => true,
             ]);
             $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
-            $user->roles()->attach($role->id, ['assigned_at' => now(), 'assigned_by' => $user->id]);
+            (new UserAttacher())->attachRole($user, $role, null);
         }
 
         return [$tenant, $user];

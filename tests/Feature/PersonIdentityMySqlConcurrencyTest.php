@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\Support\UserAttacher;
 use DomainException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -113,7 +114,7 @@ final class PersonIdentityMySqlConcurrencyTest extends TestCase
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->getKey(), ['assigned_at' => now()]);
-        $actor->roles()->attach($role->getKey(), ['assigned_at' => now()]);
+        (new UserAttacher())->attachRole($actor, $role, null);
 
         $person = Person::query()->create(['first_name_en' => 'Employee Link Concurrency']);
         DB::table('person_tenant_accesses')->insert([
@@ -257,7 +258,7 @@ final class PersonIdentityMySqlConcurrencyTest extends TestCase
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->getKey(), ['assigned_at' => now()]);
-        $actor->roles()->attach($role->getKey(), ['assigned_at' => now()]);
+        (new UserAttacher())->attachRole($actor, $role, null);
 
         $person = Person::query()->create(['first_name_en' => 'Governance Link Concurrency']);
         DB::table('person_tenant_accesses')->insert([

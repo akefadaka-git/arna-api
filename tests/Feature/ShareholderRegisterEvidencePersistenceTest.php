@@ -12,6 +12,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareholderRegisterEvidenceDecision;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderRegisterEvidenceService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -99,8 +100,10 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
         $verifier = $this->tenantActor($tenant, 'shareholder.register_evidence.verify');
         $otherVerifier = $this->tenantActor($otherTenant, 'shareholder.register_evidence.verify');
         $service = app(ShareholderRegisterEvidenceService::class);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $evidence = $service->submit($this->validEvidence(), $submitter, (int) $tenant->id);
 
+        app(TenantContextService::class)->setTenantById((int) $otherTenant->id);
         try {
             $service->decide((int) $evidence->id, $otherVerifier, (int) $otherTenant->id, 1, 'verify', 'Cross-tenant attempt.');
             self::fail('Evidence must not be visible across tenants.');
@@ -108,6 +111,7 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
             self::assertStringContainsString('not found in this tenant', $exception->getMessage());
         }
 
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $service->decide((int) $evidence->id, $verifier, (int) $tenant->id, 1, 'reject', 'Source reference is incomplete.');
         try {
             $service->decide((int) $evidence->id, $verifier, (int) $tenant->id, 1, 'verify', 'Stale decision.');
@@ -165,6 +169,28 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
             'assigned_at' => now(),
             'assigned_by' => $actor->id,
         ]]);
+
+        $tenantId = DB::table('tenant_memberships')
+            ->where('user_id', $actor->id)
+            ->where('status', 'active')
+            ->value('tenant_id');
+
+        if ($tenantId !== null) {
+            DB::table('scoped_permission_assignments')->insertOrIgnore([
+                'tenant_id' => (int) $tenantId,
+                'subject_type' => 'user',
+                'subject_id' => $actor->id,
+                'permission_id' => $permission->id,
+                'scope_type' => 'tenant',
+                'status' => 'active',
+                'assigned_at' => now(),
+                'assigned_by' => $actor->id,
+                'reason' => 'Shareholder register evidence test fixture',
+                'valid_from' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
     }
 
     private function tenantActor(Tenant $tenant, string $permissionSlug): User
@@ -180,25 +206,8 @@ final class ShareholderRegisterEvidencePersistenceTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $permission = Permission::query()->firstOrCreate(
-            ['slug' => $permissionSlug],
-            [
-                'name_am' => $permissionSlug,
-                'name_en' => $permissionSlug,
-                'description_am' => $permissionSlug,
-                'description_en' => $permissionSlug,
-                'category' => 'shareholder_register',
-                'scope' => 'tenant',
-                'tenant_id' => null,
-                'application_id' => null,
-                'is_active' => true,
-                'is_system' => false,
-            ],
-        );
-        $actor->permissions()->attach($permission->id, [
-            'assigned_at' => now(),
-            'assigned_by' => $actor->id,
-        ]);
+        $this->grantPermission($actor, $permissionSlug);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
 
         return $actor;
     }

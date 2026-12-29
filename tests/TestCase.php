@@ -5,6 +5,8 @@ namespace Tests;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Auth\Services\AdaptiveStepUpContext;
 
 abstract class TestCase extends BaseTestCase
@@ -85,5 +87,77 @@ abstract class TestCase extends BaseTestCase
         }
 
         return parent::postJson($uri, $data, $headers, $options);
+    }
+
+    /**
+     * Create authoritative ledger grants for a set of tenant-scoped permission IDs.
+     *
+     * @param array<int>|int $permissionIds
+     */
+    protected function grantTenantScopedPermissions(User $user, Tenant $tenant, array|int $permissionIds, string $reason = 'Test fixture: explicit tenant permission grant'): void
+    {
+        $ids = array_values(array_unique(array_map('intval', is_array($permissionIds) ? $permissionIds : [$permissionIds])));
+        foreach (Permission::query()->whereIn('id', $ids)->where('scope', 'tenant')->get() as $permission) {
+            $this->grantTenantScopedPermission($user, $tenant, $permission, $reason);
+        }
+    }
+
+    /**
+     * Create a tenant-scoped permission grant in the authoritative lifecycle
+     * ledger for tests. Legacy user_has_permissions rows may be retained by a
+     * test for relation/presentation assertions, but they are not authority
+     * for tenant-scoped requests.
+     */
+    protected function grantTenantScopedPermission(User $user, Tenant $tenant, Permission $permission, string $reason = 'Test fixture: explicit tenant permission grant'): void
+    {
+        if ($permission->scope !== 'tenant'
+            || ($permission->tenant_id !== null && (int) $permission->tenant_id !== (int) $tenant->id)) {
+            throw new \LogicException('A tenant-scoped permission fixture must use a shared or same-tenant permission.');
+        }
+
+        $membership = DB::table('tenant_memberships')
+            ->where('tenant_id', $tenant->id)
+            ->where('user_id', $user->id)
+            ->where('status', 'active')
+            ->exists();
+
+        if (! $membership) {
+            throw new \LogicException('A tenant-scoped permission fixture requires active membership in the same tenant.');
+        }
+
+        $query = DB::table('scoped_permission_assignments')
+            ->where('tenant_id', $tenant->id)
+            ->where('subject_type', 'user')
+            ->where('subject_id', $user->id)
+            ->where('permission_id', $permission->id)
+            ->where('scope_type', 'tenant')
+            ->where('status', 'active')
+            ->whereNull('revoked_at')
+            ->whereNull('expired_at');
+
+        if ($query->exists()) {
+            return;
+        }
+
+        $now = now();
+        DB::table('scoped_permission_assignments')->insert([
+            'tenant_id' => $tenant->id,
+            'subject_type' => 'user',
+            'subject_id' => $user->id,
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'status' => 'active',
+            'assigned_at' => $now,
+            'assigned_by' => $user->id,
+            'reason' => $reason,
+            'valid_from' => $now,
+            'valid_until' => null,
+            'revoked_at' => null,
+            'revoked_by' => null,
+            'revocation_reason' => null,
+            'expired_at' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
     }
 }

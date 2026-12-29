@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Authorization;
 
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantEffectiveAccessResolver;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * Owner-frozen audience boundary for the ARNA Executive Overview.
  *
- * The entry permission is necessary but not sufficient: callers must hold
- * one of the approved tenant-bound roles in the resolved tenant. Domain
- * permissions are checked separately by each widget provider.
+ * Entry permission and approved audience role are both resolved from the
+ * tenant's canonical scope/effectivity ledger. This deliberately bypasses
+ * the general authorization cache so a stale positive cache cannot preserve
+ * a revoked audience grant.
  */
 final class ExecutiveOverviewAccessPolicy
 {
@@ -20,33 +25,31 @@ final class ExecutiveOverviewAccessPolicy
 
     public function allows(User $user, int $tenantId): bool
     {
-        return $user->roles()
-            ->where('roles.is_active', true)
-            ->where('roles.tenant_id', $tenantId)
-            ->where(function ($query): void {
-                $query->where(function ($tenantRole): void {
-                    $tenantRole
-                        ->whereIn('roles.slug', ['ceo', 'president'])
-                        ->where('roles.scope', 'tenant');
-                })->orWhere(function ($financeRole): void {
-                    $financeRole
-                        ->where('roles.slug', 'finance_manager')
-                        ->where('roles.scope', 'application')
-                        ->whereHas('application', static fn ($application) => $application
-                            ->where('slug', 'finance')
-                            ->where('is_active', true));
-                });
-            })
-            ->whereHas('permissions', static function ($permissionQuery) use ($tenantId): void {
-                $permissionQuery
-                    ->where('permissions.slug', 'dashboard.executive.view')
-                    ->where('permissions.scope', 'tenant')
-                    ->where('permissions.is_active', true)
-                    ->where(function ($tenantScope) use ($tenantId): void {
-                        $tenantScope->whereNull('permissions.tenant_id')
-                            ->orWhere('permissions.tenant_id', $tenantId);
-                    });
-            })
-            ->exists();
+        $context = app(TenantContextService::class);
+        if ((int) $context->getTenantId() !== $tenantId) {
+            return false;
+        }
+
+        try {
+            $access = app(TenantEffectiveAccessResolver::class)->resolveForCurrentTenant($user);
+        } catch (HttpExceptionInterface) {
+            return false;
+        }
+
+        $financeApplicationId = DB::table('platform_applications')
+            ->where('slug', 'finance')->where('is_active', true)->value('id');
+
+        $hasApprovedRole = collect($access['roles'] ?? [])->contains(
+            static fn (array $role): bool => in_array($role['slug'] ?? null, ['ceo', 'president'], true)
+                || (($role['slug'] ?? null) === 'finance_manager'
+                    && $financeApplicationId !== null
+                    && (int) ($role['application_id'] ?? 0) === (int) $financeApplicationId)
+        );
+
+        $hasEntryPermission = collect($access['permissions'] ?? [])->contains(
+            static fn (array $permission): bool => ($permission['slug'] ?? null) === 'dashboard.executive.view'
+        );
+
+        return $hasApprovedRole && $hasEntryPermission;
     }
 }

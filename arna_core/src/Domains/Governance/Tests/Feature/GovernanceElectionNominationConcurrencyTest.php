@@ -354,6 +354,19 @@ final class GovernanceElectionNominationConcurrencyTest extends TestCase
                 'is_system' => true,
             ],
         );
-        $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        DB::table('scoped_permission_assignments')->insertOrIgnore([
+            'tenant_id' => (int) $user->default_tenant_id,
+            'subject_type' => 'user',
+            'subject_id' => $user->id,
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'status' => 'active',
+            'assigned_at' => now(),
+            'assigned_by' => $user->id,
+            'reason' => 'Election nomination concurrency scoped permission fixture',
+            'valid_from' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 }

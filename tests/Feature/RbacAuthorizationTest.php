@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\Support\UserAttacher;
 use MaaleArna\Arna\Core\Tenancy\Services\RequestTenantResolver;
 use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\WithFaker;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Config;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
@@ -191,6 +194,17 @@ final class RbacAuthorizationTest extends TestCase
         ], $attributes));
     }
 
+    private function assignScopedPermission(User $user, Tenant $tenant, Permission $permission): void
+    {
+        DB::table('scoped_permission_assignments')->insert([
+            'tenant_id' => $tenant->id, 'subject_type' => 'user', 'subject_id' => $user->id,
+            'permission_id' => $permission->id, 'scope_type' => 'tenant', 'status' => 'active',
+            'assigned_at' => now(), 'assigned_by' => $user->id,
+            'reason' => 'RBAC tenant-scoped permission test fixture', 'valid_from' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
     // --------------------------------------------------------------
     // Test methods
     // --------------------------------------------------------------
@@ -210,7 +224,7 @@ final class RbacAuthorizationTest extends TestCase
             'scope' => 'tenant',
             'tenant_id' => $tenant->id,
         ]);
-        $user->permissions()->attach($permission->id);
+        $this->assignScopedPermission($user, $tenant, $permission);
 
         $this->actingAs($user, 'sanctum');
 
@@ -270,7 +284,7 @@ final class RbacAuthorizationTest extends TestCase
             'tenant_id' => $tenant->id,
         ]);
         $role->permissions()->attach($permission->id);
-        $user->roles()->attach($role->id);
+        (new UserAttacher())->attachRole($user, $role, null);
 
         $this->actingAs($user, 'sanctum');
 
@@ -301,7 +315,14 @@ final class RbacAuthorizationTest extends TestCase
             'scope' => 'application',
             'application_id' => $app->id,
         ]);
-        $user->permissions()->attach($permission->id);
+        $role = $this->createRoleRecord([
+            'slug' => 'finance-access-reader',
+            'scope' => 'application',
+            'tenant_id' => $tenant->id,
+            'application_id' => $app->id,
+        ]);
+        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        (new UserAttacher())->attachRole($user, $role, null);
 
         $this->actingAs($user, 'sanctum');
 
@@ -366,17 +387,11 @@ final class RbacAuthorizationTest extends TestCase
             'scope' => 'tenant',
             'tenant_id' => $tenantA->id,
         ]);
-        $user->permissions()->attach($permission->id);
-
-        // Assert permission is valid for tenantA
-        $this->assertTrue(
-            $this->authService->hasPermission('test.tenant.scoped', $user, $tenantA->id)
-        );
-
-        // Assert permission is NOT valid for tenantB
-        $this->assertFalse(
-            $this->authService->hasPermission('test.tenant.scoped', $user, $tenantB->id)
-        );
+        $this->assignScopedPermission($user, $tenantA, $permission);
+        app(TenantContextService::class)->setTenantById((int) $tenantA->id);
+        $this->assertTrue($this->authService->hasPermission('test.tenant.scoped', $user, $tenantA->id));
+        app(TenantContextService::class)->setTenantById((int) $tenantB->id);
+        $this->assertFalse($this->authService->hasPermission('test.tenant.scoped', $user, $tenantB->id));
     }
 
     /**
@@ -457,7 +472,8 @@ final class RbacAuthorizationTest extends TestCase
             'scope' => 'tenant',
             'tenant_id' => $tenant->id,
         ]);
-        $user->permissions()->attach($permission->id);
+        $this->assignScopedPermission($user, $tenant, $permission);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
 
         $this->assertTrue($this->authService->hasPermission('test.service', $user, $tenant->id));
         $this->assertFalse($this->authService->hasPermission('test.missing', $user, $tenant->id));
@@ -480,7 +496,8 @@ final class RbacAuthorizationTest extends TestCase
             'tenant_id' => $tenant->id,
         ]);
         $role->permissions()->attach($permission->id);
-        $user->roles()->attach($role->id);
+        (new UserAttacher())->attachRole($user, $role, null);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
 
         $this->assertTrue($this->authService->hasPermission('test.role.service', $user, $tenant->id));
         $this->assertTrue($this->authService->hasPermission('test.role.service', $user, $tenant->id));
@@ -553,7 +570,7 @@ final class RbacAuthorizationTest extends TestCase
         $superRole = $this->createRoleRecord(['scope' => 'platform', 'slug' => 'super_admin']);
         $permission = $this->createPermissionRecord(['slug' => 'super.anything', 'scope' => 'global']);
         $superRole->permissions()->attach($permission->id);
-        $user->roles()->attach($superRole->id);
+        (new UserAttacher())->attachRole($user, $superRole, null);
 
         $this->actingAs($user, 'sanctum');
 

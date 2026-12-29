@@ -6,18 +6,12 @@ on:
       - integration/arna-system-consolidation
       - main
     paths:
-      - "database/migrations/**"
       - "config/phone-verification.php"
-      - "arna_core/src/Auth/Models/User.php"
       - "arna_core/src/Auth/Services/PhoneVerificationService.php"
       - "arna_core/src/Auth/Services/PhoneVerificationDelivery.php"
       - "app/Http/Controllers/Auth/PhoneVerificationController.php"
-      - "routes/api.php"
       - "tests/Feature/PhoneVerificationServiceTest.php"
       - "tests/Feature/PhoneVerificationEndpointsTest.php"
-      - ".github/workflows/arna-phone-verification-core.yml"
-      - "composer.json"
-      - "composer.lock"
       - "!.github/workflows/a4-1-api-regression-reconciliation.yml"
       - "!.github/workflows/a5-production-preflight.yml"
       - "!.github/workflows/arna-a3-3-2-document-issuance-mysql.yml"
@@ -41,7 +35,6 @@ on:
       - "!.github/workflows/arna-module2-current-main-integration.yml"
       - "!.github/workflows/arna-online-voting-synthetic-mysql.yml"
       - "!.github/workflows/arna-phase0-effective-authorization.yml"
-      - "!.github/workflows/arna-phone-verification-core.yml"
       - "!.github/workflows/arna-r1-ordered-validation.yml"
       - "!.github/workflows/arna-serial-branch-consolidation.yml"
       - "!.github/workflows/arna-shareholder-import-preview.yml"
@@ -58,7 +51,6 @@ on:
       - "!.github/workflows/public-certificate-verification.yml"
       - "!app/Http/Controllers/Admin/TenantAccessController.php"
       - "!app/Http/Controllers/ExecutiveOverviewController.php"
-      - "!arna_core/src/Auth/Models/User.php"
       - "!arna_core/src/Authorization/ExecutiveOverviewAccessPolicy.php"
       - "!arna_core/src/Authorization/Models/Permission.php"
       - "!arna_core/src/Authorization/Models/Role.php"
@@ -115,7 +107,6 @@ on:
       - "!database/seeders/Support/UserAttacher.php"
       - "!docs/validation/A4-1-BASELINE-VALIDATION-REMEDIATION-001.md"
       - "!docs/validation/R1-TENANT-ACCESS-PERSISTENCE-CONTRACT-001.md"
-      - "!routes/api.php"
       - "!tests/Feature/AdminAuditSecurityTest.php"
       - "!tests/Feature/AdminTenantAccessHttpTest.php"
       - "!tests/Feature/ArnaBaselineSeederTest.php"
@@ -147,14 +138,9 @@ on:
     branches:
       - codex/arna-phone-verification-core
     paths:
-      - "database/migrations/**"
       - "config/phone-verification.php"
-      - "arna_core/src/Auth/Models/User.php"
       - "arna_core/src/Auth/Services/PhoneVerificationService.php"
       - "tests/Feature/PhoneVerificationServiceTest.php"
-      - ".github/workflows/arna-phone-verification-core.yml"
-      - "composer.json"
-      - "composer.lock"
 
 permissions:
   contents: read

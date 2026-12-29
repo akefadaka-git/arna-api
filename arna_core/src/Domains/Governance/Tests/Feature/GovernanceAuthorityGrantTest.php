@@ -67,6 +67,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
             'is_system' => true,
         ]);
         $this->administrator->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantScopedPermissions($this->administrator, $this->tenant, $this->administrator->permissions()->pluck('id')->all());
 
         $this->body = GovernanceBody::query()->create([
             'tenant_id' => $this->tenant->id,
@@ -475,6 +476,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
             'is_system' => false,
         ]);
         $this->grantee->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantScopedPermissions($this->grantee, $this->tenant, $this->grantee->permissions()->pluck('id')->all());
 
         $this->postJson(route('api.governance.authority-grants.store'), [
             'governance_position_id' => (int) $this->position->id,
@@ -519,6 +521,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
             'is_system' => false,
         ]);
         $this->grantee->permissions()->attach($issuePermission->id, ['assigned_at' => now()]);
+        $this->grantTenantScopedPermissions($this->grantee, $this->tenant, $this->grantee->permissions()->pluck('id')->all());
 
         // A tenant RBAC permission alone does not create a Governance grant.
         $this->assertFalse($authorization->allowsGovernedAction(
@@ -604,6 +607,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
             'is_system' => false,
         ]);
         $actingUser->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantScopedPermissions($actingUser, $this->tenant, $actingUser->permissions()->pluck('id')->all());
 
         $seats = app(GovernanceSeatService::class);
         $seat = $seats->createSeat(

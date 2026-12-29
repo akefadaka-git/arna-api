@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Database\Seeders\Support\UserAttacher;
 use Illuminate\Support\Facades\Hash;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
@@ -83,9 +84,7 @@ foreach ($permissionSlugs as $slug) {
         $permission->id => ['assigned_at' => now()],
     ]);
 }
-$user->roles()->syncWithoutDetaching([
-    $role->id => ['assigned_at' => now(), 'assigned_by' => $user->id],
-]);
+(new UserAttacher())->attachRole($user, $role, null);
 
 $shareholderId = (int) DB::table('shareholders')->insertGetId([
     'tenant_id' => $tenant->id,

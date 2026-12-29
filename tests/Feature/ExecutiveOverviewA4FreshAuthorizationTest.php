@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\Support\UserAttacher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -15,6 +17,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Contracts\FinancialReportContract;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LedgerAccount;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -61,7 +64,8 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
             static fn (Permission $permission): int => (int) $permission->id,
             array_values($permissions)
         ));
-        $user->roles()->attach($role->id);
+        (new UserAttacher())->attachRole($user, $role, null);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
 
         return [$user, $role, $permissions];
     }
@@ -109,9 +113,8 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
             ->getJson('/api/dashboard/v1/overview');
         $first->assertOk()->assertJsonCount(1, 'data.widgets');
 
-        // Deliberately demonstrate that the legacy general-purpose cache
-        // still contains a positive answer, then prove the Executive
-        // Overview path rechecks authoritative Finance pivots.
+        // Deliberately restore a stale positive shared-cache entry. Tenant-scoped
+        // authorization must still resolve the current assignment ledger.
         $role->revokePermissionTo($permissions['finance.report.view']);
         // Reinsert a stale positive cache result to model an invalidation
         // listener/cache-store failure after the authoritative pivot changed.
@@ -121,7 +124,7 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
             $tenant->id
         );
         Cache::put($staleKey, true, 300);
-        $this->assertTrue($authorization->hasPermission(
+        $this->assertFalse($authorization->hasPermission(
             'finance.report.view',
             $user,
             (int) $tenant->id
@@ -156,10 +159,9 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
         );
         Cache::put($staleKey, true, 300);
 
-        // The generic route middleware sees the deliberately stale positive
-        // cache entry; the controller's uncached audience policy must still
-        // deny the request using the current role-permission pivot.
-        $this->assertTrue($authorization->hasPermission(
+        // The tenant authorization service ignores the stale shared-cache entry
+        // and resolves the current assignment ledger before the request proceeds.
+        $this->assertFalse($authorization->hasPermission(
             'dashboard.executive.view',
             $user,
             (int) $tenant->id
@@ -246,9 +248,11 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
         $this->configuredEntity($tenant);
 
         $role->revokePermissionTo($permissions['finance.report.view']);
-        $user->permissions()->attach($permissions['finance.report.view']->id, [
-            'assigned_at' => now(),
-            'assigned_by' => $user->id,
+        DB::table('scoped_permission_assignments')->insert([
+            'tenant_id' => $tenant->id, 'subject_type' => 'user', 'subject_id' => $user->id,
+            'permission_id' => $permissions['finance.report.view']->id, 'scope_type' => 'tenant', 'status' => 'active',
+            'assigned_at' => now(), 'assigned_by' => $user->id, 'reason' => 'Explicit tenant-scoped finance report grant',
+            'valid_from' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 
         $response = $this->actingAs($user, 'sanctum')
@@ -314,7 +318,10 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
         $tenantA = Tenant::factory()->create(['is_active' => true]);
         $tenantB = Tenant::factory()->create(['is_active' => true]);
         [$user, $role] = $this->financeFixture($tenantA);
+        DB::table('user_role_assignments')->where('user_id', $user->id)->where('role_id', $role->id)->delete();
+        $user->roles()->detach($role->id);
         $role->update(['tenant_id' => $tenantB->id]);
+        (new UserAttacher())->attachRole($user, $role, null);
 
         $response = $this->actingAs($user, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $tenantA->id)

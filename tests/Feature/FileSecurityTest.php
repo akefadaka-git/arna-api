@@ -16,6 +16,7 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Files\Models\File;
 use MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Exceptions\FileException;
 use Tests\TestCase;
@@ -40,15 +41,29 @@ final class FileSecurityTest extends TestCase
     }
 
     /**
-     * Give a global permission to a user.
+     * Grant a shared tenant permission to a user through the canonical scoped ledger.
      */
-    private function givePermission(User $user, string $permissionSlug): void
+    private function givePermission(User $user, string $permissionSlug, Tenant $tenant): void
     {
         $permission = Permission::firstOrCreate(
             ['slug' => $permissionSlug],
             ['name' => $permissionSlug, 'scope' => 'tenant', 'tenant_id' => null]
         );
-        $user->permissions()->attach($permission->id);
+        DB::table('scoped_permission_assignments')->insertOrIgnore([
+            'tenant_id' => $tenant->id,
+            'subject_type' => 'user',
+            'subject_id' => $user->id,
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'status' => 'active',
+            'assigned_at' => now(),
+            'assigned_by' => $user->id,
+            'reason' => 'File security test scoped permission fixture',
+            'valid_from' => now(),
+            'valid_until' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     /**
@@ -60,9 +75,13 @@ final class FileSecurityTest extends TestCase
     {
         $tenant = $tenant ?? Tenant::factory()->create();
         $user = User::factory()->create();
-        $user->tenants()->attach($tenant->id);
+        $user->tenants()->attach($tenant->id, ['status' => 'active']);
+        // FileService delegates tenant-scoped authorization to the trusted
+        // tenant context; direct service tests must establish that context
+        // rather than passing an arbitrary tenant ID as authority.
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         foreach ($permissions as $perm) {
-            $this->givePermission($user, $perm);
+            $this->givePermission($user, $perm, $tenant);
         }
         return ['user' => $user, 'tenant' => $tenant];
     }
@@ -134,7 +153,7 @@ final class FileSecurityTest extends TestCase
         $tenantB = Tenant::factory()->create();
         $user = User::factory()->create();
         $user->tenants()->attach($tenantA->id);
-        $this->givePermission($user, 'file.upload');
+        $this->givePermission($user, 'file.upload', $tenantA);
         $this->actingAs($user, 'sanctum');
 
         $uploadedFile = UploadedFile::fake()->create('document.pdf', 100, 'application/pdf');
@@ -562,7 +581,7 @@ final class FileSecurityTest extends TestCase
         $tenantB = Tenant::factory()->create();
         $user = User::factory()->create();
         $user->tenants()->attach($tenantA->id);
-        $this->givePermission($user, 'file.download');
+        $this->givePermission($user, 'file.download', $tenantA);
         $file = File::create([
             'tenant_id' => $tenantB->id,
             'user_id' => $user->id,
@@ -1059,7 +1078,7 @@ final class FileSecurityTest extends TestCase
         $user = User::factory()->create();
         $user->tenants()->attach([$tenantA->id, $tenantB->id]);
         foreach (['file.upload', 'file.view', 'file.update'] as $permission) {
-            $this->givePermission($user, $permission);
+            $this->givePermission($user, $permission, $tenantB);
         }
 
         $file = $this->fileService->upload(
@@ -1240,16 +1259,19 @@ final class FileSecurityTest extends TestCase
         $tenantB = Tenant::factory()->create();
         ['user' => $ownerA] = $this->createUserWithPermissions(['file.upload'], $tenantA);
         ['user' => $ownerB] = $this->createUserWithPermissions(['file.upload'], $tenantB);
+        app(TenantContextService::class)->setTenantById((int) $tenantA->id);
         $fileA = $this->fileService->upload(
             uploadedFile: UploadedFile::fake()->create('event-a.pdf', 10, 'application/pdf'),
             tenantId: $tenantA->id,
             user: $ownerA
         );
+        app(TenantContextService::class)->setTenantById((int) $tenantB->id);
         $fileB = $this->fileService->upload(
             uploadedFile: UploadedFile::fake()->create('event-b.pdf', 10, 'application/pdf'),
             tenantId: $tenantB->id,
             user: $ownerB
         );
+        app(TenantContextService::class)->setTenantById((int) $tenantA->id);
         $otherFileA = $this->fileService->upload(
             uploadedFile: UploadedFile::fake()->create('event-a-other.pdf', 10, 'application/pdf'),
             tenantId: $tenantA->id,

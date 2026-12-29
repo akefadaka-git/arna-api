@@ -13,6 +13,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -40,11 +41,35 @@ final class AdminTenantAccessHttpTest extends TestCase
             $permission=Permission::query()->firstOrCreate(['slug'=>$slug,'tenant_id'=>$this->tenantA->id],['name_en'=>$slug,'scope'=>'tenant','is_active'=>true]);
             $role->permissions()->attach($permission->id,['assigned_at'=>now()]);
         }
-        $this->admin->roles()->attach($role->id,['assigned_at'=>now(),'assigned_by'=>$this->admin->id]);
+        $this->admin->roles()->attach($role->id, ['assigned_at' => now(), 'assigned_by' => $this->admin->id]);
+        DB::table('user_role_assignments')->insert([
+            'tenant_id' => $this->tenantA->id, 'user_id' => $this->admin->id, 'role_id' => $role->id,
+            'scope_type' => 'tenant', 'scope_id' => $this->tenantA->id, 'status' => 'active',
+            'starts_at' => now(), 'assigned_by' => $this->admin->id,
+            'reason' => 'Tenant access HTTP test administrator role',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
         Sanctum::actingAs($this->admin);
     }
 
     private function tenantHeaders(): array { return ['X-Tenant-ID'=>(string)$this->tenantA->id]; }
+
+    #[Test]
+    public function tenant_groups_cannot_inherit_privileged_or_scope_constrained_roles(): void
+    {
+        $group = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
+            'name' => 'Privileged Role Group', 'slug' => 'privileged-role-group',
+        ])->assertCreated();
+        $role = Role::query()->updateOrCreate(['slug' => 'tenant_admin'], [
+            'name_en' => 'Tenant Administrator', 'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$group->json('data.id').'/roles', [
+            'role_id' => $role->id, 'reason' => 'Must not inherit tenant administrator authority',
+        ])->assertStatus(422);
+
+        $this->assertDatabaseCount('tenant_group_role_assignments', 0);
+    }
 
     #[Test]
     public function group_reads_and_writes_are_tenant_scoped_and_private(): void
@@ -95,7 +120,7 @@ final class AdminTenantAccessHttpTest extends TestCase
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles',[
             'role_id'=>$foreignRole->id,'reason'=>'Cross tenant role assignment must fail',
         ])->assertNotFound();
-        $this->assertDatabaseMissing('tenant_user_role_assignments',['tenant_id'=>$this->tenantA->id,'user_id'=>$this->member->id,'role_id'=>$foreignRole->id]);
+        $this->assertDatabaseMissing('user_role_assignments',['tenant_id'=>$this->tenantA->id,'user_id'=>$this->member->id,'role_id'=>$foreignRole->id]);
     }
 
     #[Test]
@@ -117,9 +142,8 @@ final class AdminTenantAccessHttpTest extends TestCase
             'name_en'=>'HTTP Group Permission','slug'=>'http-group-permission-'.bin2hex(random_bytes(3)),
             'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
         ]);
-        $role = Role::query()->create([
-            'name_en'=>'HTTP Tenant Role','slug'=>'http-tenant-role-'.bin2hex(random_bytes(3)),
-            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        $role = Role::query()->updateOrCreate(['slug' => 'employee'], [
+            'name_en' => 'Employee', 'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
         ]);
         $role->permissions()->attach($permission->id,['assigned_at'=>now()]);
 
@@ -152,7 +176,7 @@ final class AdminTenantAccessHttpTest extends TestCase
     public function tenant_admin_can_assign_user_roles_and_permissions_and_apply_tenant_policies(): void
     {
         $permission = Permission::query()->create([
-            'name_en'=>'HTTP User Permission','slug'=>'http-user-permission-'.bin2hex(random_bytes(3)),
+            'name_en'=>'HTTP User Permission','slug'=>'http.user.permission.view',
             'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
         ]);
         $role = Role::query()->create([
@@ -164,7 +188,7 @@ final class AdminTenantAccessHttpTest extends TestCase
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
             'role_id'=>$role->id,'reason'=>'Assign the approved tenant role to this user',
         ])->assertCreated();
-        $this->assertDatabaseHas('tenant_user_role_assignments', [
+        $this->assertDatabaseHas('user_role_assignments', [
             'tenant_id'=>$this->tenantA->id,'user_id'=>$this->member->id,'role_id'=>$role->id,'status'=>'active',
         ]);
 
@@ -176,11 +200,8 @@ final class AdminTenantAccessHttpTest extends TestCase
         ]);
 
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
-            'role_id'=>$role->id,'reason'=>'Apply the approved role as tenant policy',
-        ])->assertCreated();
-        $this->assertDatabaseHas('tenant_policy_assignments', [
-            'tenant_id'=>$this->tenantA->id,'assignment_type'=>'role','role_id'=>$role->id,'status'=>'active',
-        ]);
+            'role_id'=>$role->id,'reason'=>'Tenant-wide role policies must be rejected',
+        ])->assertStatus(405);
 
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
             'permission_id'=>$permission->id,'reason'=>'Apply the approved permission as tenant policy',
@@ -296,7 +317,7 @@ final class AdminTenantAccessHttpTest extends TestCase
             ])
             ->assertUnprocessable();
 
-        $this->assertDatabaseMissing('tenant_user_role_assignments', [
+        $this->assertDatabaseMissing('user_role_assignments', [
             'tenant_id' => $this->tenantA->id,
             'user_id' => $this->member->id,
             'role_id' => $role->id,
@@ -309,7 +330,7 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
     #[Test]
-    public function user_assignments_include_effective_direct_group_and_tenant_policy_roles_and_permissions(): void
+    public function user_assignments_include_effective_direct_group_and_read_only_policy_permissions(): void
     {
         $group = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
             'name' => 'Inherited Access Group',
@@ -323,14 +344,13 @@ final class AdminTenantAccessHttpTest extends TestCase
 
         $permission = Permission::query()->create([
             'name_en' => 'Inherited Assignment Permission',
-            'slug' => 'inherited-assignment-permission-'.bin2hex(random_bytes(3)),
+            'slug' => 'inherited.assignment.view',
             'scope' => 'tenant',
             'tenant_id' => $this->tenantA->id,
             'is_active' => true,
         ]);
-        $role = Role::query()->create([
-            'name_en' => 'Inherited Assignment Role',
-            'slug' => 'inherited-assignment-role-'.bin2hex(random_bytes(3)),
+        $role = Role::query()->updateOrCreate(['slug' => 'employee'], [
+            'name_en' => 'Employee',
             'scope' => 'tenant',
             'tenant_id' => $this->tenantA->id,
             'is_active' => true,
@@ -345,11 +365,6 @@ final class AdminTenantAccessHttpTest extends TestCase
             'role_id' => $role->id,
             'reason' => 'Inherited group role for assignment summary',
         ])->assertCreated();
-        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/roles', [
-            'role_id' => $role->id,
-            'reason' => 'Tenant policy role for assignment summary',
-        ])->assertCreated();
-
         $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
             'permission_id' => $permission->id,
             'scope_type' => 'tenant',
@@ -371,7 +386,6 @@ final class AdminTenantAccessHttpTest extends TestCase
 
         $response->assertJsonFragment(['source_type' => 'user', 'role_id' => $role->id]);
         $response->assertJsonFragment(['source_type' => 'group', 'role_id' => $role->id]);
-        $response->assertJsonFragment(['source_type' => 'tenant_policy', 'role_id' => $role->id]);
         $response->assertJsonFragment(['source_type' => 'role', 'role_id' => $role->id, 'permission_id' => $permission->id]);
         $response->assertJsonFragment(['source_type' => 'user', 'permission_id' => $permission->id]);
         $response->assertJsonFragment(['source_type' => 'group', 'permission_id' => $permission->id]);
@@ -391,8 +405,8 @@ final class AdminTenantAccessHttpTest extends TestCase
         $legacyResponse = $this->withHeaders($this->tenantHeaders())
             ->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/assignments')
             ->assertOk();
-        $legacyResponse->assertJsonFragment([
-            'source_type' => 'legacy_user',
+        // Legacy direct pivots remain for history but are not effective tenant assignments.
+        $legacyResponse->assertJsonMissing([
             'permission_id' => $legacyPermission->id,
         ]);
         $response->assertJsonFragment(['id' => $groupId, 'slug' => 'inherited-access-group']);
@@ -410,9 +424,8 @@ final class AdminTenantAccessHttpTest extends TestCase
             'user_id' => $this->member->id,
         ])->assertCreated();
 
-        $role = Role::query()->create([
-            'name_en' => 'Expired Inherited Role',
-            'slug' => 'expired-inherited-role-'.bin2hex(random_bytes(3)),
+        $role = Role::query()->updateOrCreate(['slug' => 'employee'], [
+            'name_en' => 'Employee',
             'scope' => 'tenant',
             'tenant_id' => $this->tenantA->id,
             'is_active' => true,
@@ -550,6 +563,465 @@ final class AdminTenantAccessHttpTest extends TestCase
             ->getJson('/api/admin/tenant-access/groups')
             ->assertOk()
             ->assertJsonPath('data.data.0.active_memberships_count', 1);
+    }
+
+
+
+    #[Test]
+    public function all_tenant_assignment_kinds_can_be_revoked_without_deleting_history_and_are_auditable(): void
+    {
+        $role = Role::query()->updateOrCreate(['slug' => 'employee'], [
+            'name_en' => 'Employee', 'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $permission = Permission::query()->create([
+            'name_en' => 'Lifecycle Revocation Permission',
+            'slug' => 'lifecycle.permission.view',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $group = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
+            'name' => 'Lifecycle Revocation Group',
+            'slug' => 'lifecycle-revocation-group',
+        ])->assertCreated();
+        $groupId = (int) $group->json('data.id');
+        $groupMember = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/members', [
+            'user_id' => $this->member->id,
+            'reason' => 'Add group member for revocation audit',
+        ])->assertCreated();
+        $groupRole = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Grant group role for revocation audit',
+        ])->assertCreated();
+
+        $userRole = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Grant direct role for revocation test',
+        ])->assertCreated();
+        $userPermission = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'reason' => 'Grant direct permission for revocation test',
+        ])->assertCreated();
+        $groupPermission = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/permissions', [
+            'permission_id' => $permission->id,
+            'scope_type' => 'tenant',
+            'reason' => 'Grant group permission for revocation test',
+        ])->assertCreated();
+        $policyPermission = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'Grant policy permission for revocation test',
+        ])->assertCreated();
+
+        $revocations = [
+            ['/api/admin/tenant-access/groups/'.$groupId.'/members/'.$this->member->id, 'group_member'],
+            ['/api/admin/tenant-access/group-role-assignments/'.$groupRole->json('data.id'), 'group_role'],
+            ['/api/admin/tenant-access/user-role-assignments/'.$userRole->json('data.id'), 'user_role'],
+            ['/api/admin/tenant-access/scoped-permission-assignments/'.$userPermission->json('data.id'), 'scoped_permission'],
+            ['/api/admin/tenant-access/scoped-permission-assignments/'.$groupPermission->json('data.id'), 'scoped_permission'],
+            ['/api/admin/tenant-access/tenant-policy-assignments/'.$policyPermission->json('data.id'), 'tenant_policy'],
+        ];
+
+        foreach ($revocations as [$url]) {
+            $this->withHeaders($this->tenantHeaders())->deleteJson($url, [
+                'reason' => 'Revoked by lifecycle acceptance test',
+            ])->assertOk()->assertJsonPath('data.status', 'revoked');
+        }
+
+        foreach ([
+            ['tenant_group_memberships', $groupMember->json('data.id')],
+            ['tenant_group_role_assignments', $groupRole->json('data.id')],
+            ['user_role_assignments', $userRole->json('data.id')],
+            ['scoped_permission_assignments', $userPermission->json('data.id')],
+            ['scoped_permission_assignments', $groupPermission->json('data.id')],
+            ['tenant_policy_assignments', $policyPermission->json('data.id')],
+        ] as [$table, $id]) {
+            $this->assertDatabaseHas($table, [
+                'id' => $id,
+                'tenant_id' => $this->tenantA->id,
+                'status' => 'revoked',
+                'revoked_by' => $this->admin->id,
+                'revocation_reason' => 'Revoked by lifecycle acceptance test',
+            ]);
+        }
+
+        $foreignUser = User::factory()->create(['is_active' => true]);
+        $foreignUser->tenants()->attach($this->tenantB->id, ['status' => 'active', 'joined_at' => now()]);
+        $foreignRole = Role::query()->create([
+            'name_en' => 'Foreign Audit Role',
+            'slug' => 'foreign-audit-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantB->id,
+            'is_active' => true,
+        ]);
+        $foreignUser->roles()->attach($foreignRole->id, ['assigned_at' => now()->subDay(), 'assigned_by' => $this->admin->id]);
+        DB::table('user_role_assignments')->insert([
+            'tenant_id' => $this->tenantB->id, 'user_id' => $foreignUser->id, 'role_id' => $foreignRole->id,
+            'scope_type' => 'tenant', 'scope_id' => $this->tenantB->id, 'status' => 'revoked',
+            'starts_at' => now()->subDay(), 'assigned_by' => $this->admin->id,
+            'reason' => 'Foreign tenant audit fixture', 'revoked_at' => now(),
+            'revoked_by' => $this->admin->id, 'revocation_reason' => 'Foreign tenant audit fixture',
+            'created_at' => now()->subDay(), 'updated_at' => now(),
+        ]);
+
+        $history = $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/audit-history?status=revoked&per_page=100')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonCount(6, 'data.data');
+
+        $history->assertJsonFragment(['assignment_type' => 'group_membership']);
+        $history->assertJsonFragment(['assignment_type' => 'group_role']);
+        $history->assertJsonFragment(['assignment_type' => 'user_role']);
+        $history->assertJsonFragment(['assignment_type' => 'scoped_permission']);
+        $history->assertJsonFragment(['assignment_type' => 'tenant_policy_permission']);
+        $history->assertJsonMissing(['role_id' => $foreignRole->id]);
+        self::assertStringContainsString('private', (string) $history->headers->get('Cache-Control'));
+        self::assertStringContainsString('no-store', (string) $history->headers->get('Cache-Control'));
+    }
+
+    #[Test]
+    public function tenant_access_audit_history_requires_the_dedicated_audit_permission(): void
+    {
+        $assignment = DB::table('user_role_assignments')
+            ->where('tenant_id', $this->tenantA->id)
+            ->where('user_id', $this->admin->id)
+            ->where('status', 'active')
+            ->where('starts_at', '<=', now())
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->first();
+        self::assertNotNull($assignment, 'The administrator must have an active direct tenant-role assignment.');
+        $role = Role::query()->where('tenant_id', $this->tenantA->id)->findOrFail($assignment->role_id);
+        $permission = Permission::query()->where('tenant_id', $this->tenantA->id)
+            ->where('slug', 'platform.access.audit.read')->firstOrFail();
+        $role->permissions()->detach($permission->id);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/audit-history')
+            ->assertForbidden();
+    }
+
+
+
+    #[Test]
+    public function duplicate_active_assignments_return_conflict_and_expired_assignments_can_be_replaced(): void
+    {
+        $role = Role::query()->updateOrCreate(['slug' => 'employee'], [
+            'name_en' => 'Employee', 'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $permission = Permission::query()->create([
+            'name_en' => 'Duplicate Guard Permission',
+            'slug' => 'duplicate-guard.view',
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $group = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups', [
+            'name' => 'Duplicate Guard Group',
+            'slug' => 'duplicate-guard-group',
+        ])->assertCreated();
+        $groupId = (int) $group->json('data.id');
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/members', [
+            'user_id' => $this->member->id,
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/members', [
+            'user_id' => $this->member->id,
+        ])->assertStatus(409);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'First direct role assignment',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Duplicate direct role assignment',
+        ])->assertStatus(409);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'First group role assignment',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Duplicate group role assignment',
+        ])->assertStatus(409);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'First direct permission assignment',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'Duplicate direct permission assignment',
+        ])->assertStatus(409);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'First group permission assignment',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$groupId.'/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'Duplicate group permission assignment',
+        ])->assertStatus(409);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'First tenant policy permission',
+        ])->assertCreated();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
+            'permission_id' => $permission->id,
+            'reason' => 'Duplicate tenant policy permission',
+        ])->assertStatus(409);
+
+        $expiringRole = Role::query()->create([
+            'name_en' => 'Expired Replacement Role',
+            'slug' => 'expired-replacement-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $elapsed = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $expiringRole->id,
+            'reason' => 'Create elapsed role assignment history',
+            'starts_at' => now()->subDay()->toISOString(),
+            'ends_at' => now()->subSecond()->toISOString(),
+        ])->assertCreated();
+        $replacement = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $expiringRole->id,
+            'reason' => 'Replace elapsed role assignment',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('user_role_assignments', [
+            'id' => $elapsed->json('data.id'),
+            'status' => 'expired',
+        ]);
+        self::assertSame('active', $replacement->json('data.status'));
+    }
+
+
+
+    #[Test]
+    public function tenant_ledger_authorization_stops_grants_after_role_or_permission_deactivation(): void
+    {
+        $permission = Permission::query()->create([
+            'name_en' => 'Lifecycle Effective Permission',
+            'slug' => 'lifecycle-effective-permission-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            // Shared catalogue permissions are tenant-effective only through a tenant-owned role grant.
+            'tenant_id' => null,
+            'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Lifecycle Effective Role',
+            'slug' => 'lifecycle-effective-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant',
+            'tenant_id' => $this->tenantA->id,
+            'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Grant tenant role for lifecycle resolution test',
+        ])->assertCreated();
+
+        app(TenantContextService::class)->setTenantById((int) $this->tenantA->id);
+        $authorization = app(AuthorizationService::class);
+        $this->assertTrue($authorization->hasPermission($permission->slug, $this->member, $this->tenantA->id));
+
+        $permission->update(['is_active' => false]);
+        $this->assertFalse($authorization->hasPermission($permission->slug, $this->member, $this->tenantA->id));
+
+        $permission->update(['is_active' => true]);
+        $this->assertTrue($authorization->hasPermission($permission->slug, $this->member, $this->tenantA->id));
+
+        $role->update(['is_active' => false]);
+        $this->assertFalse($authorization->hasPermission($permission->slug, $this->member, $this->tenantA->id));
+    }
+
+
+
+    #[Test]
+    public function tenant_access_rejects_direct_self_role_and_permission_grants(): void
+    {
+        $role = Role::query()->create([
+            'name_en' => 'Self Grant Role', 'slug' => 'self-grant-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->admin->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Attempt direct self-role grant',
+        ])->assertUnprocessable();
+
+        $permission = Permission::query()->create([
+            'name_en' => 'Self Grant Permission', 'slug' => 'self.grant.permission.view',
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->admin->id.'/permissions', [
+            'permission_id' => $permission->id, 'reason' => 'Attempt direct self-permission grant',
+        ])->assertUnprocessable();
+    }
+
+    #[Test]
+    public function tenant_access_rejects_group_based_self_escalation(): void
+    {
+        $group = TenantGroup::query()->create([
+            'tenant_id' => $this->tenantA->id, 'name' => 'Admin Group',
+            'slug' => 'admin-group-'.bin2hex(random_bytes(3)), 'is_active' => true,
+        ]);
+        DB::table('tenant_group_memberships')->insert([
+            'tenant_id' => $this->tenantA->id, 'group_id' => $group->id, 'user_id' => $this->admin->id,
+            'status' => 'active', 'assigned_at' => now(), 'valid_from' => now(),
+            'reason' => 'Test actor group membership', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Group Escalation Role', 'slug' => 'group-escalation-role-'.bin2hex(random_bytes(3)),
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/groups/'.$group->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Attempt group-based self escalation',
+        ])->assertForbidden();
+    }
+
+    #[Test]
+    public function tenant_wide_policies_reject_write_permissions(): void
+    {
+        $permission = Permission::query()->create([
+            'name_en' => 'Sensitive Write Permission', 'slug' => 'finance.transaction.approve',
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/policies/permissions', [
+            'permission_id' => $permission->id, 'reason' => 'Attempt broad tenant write policy',
+        ])->assertUnprocessable();
+    }
+
+    #[Test]
+    public function department_head_role_requires_a_department_scope(): void
+    {
+        $role = Role::query()->create([
+            'name_en' => 'Department Head', 'slug' => 'department_head',
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Assign department head without scope',
+        ])->assertUnprocessable();
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Assign department head with an unregistered scope', 'department_id' => 10,
+        ])->assertUnprocessable();
+        $this->assertDatabaseMissing('user_role_assignments', [
+            'tenant_id' => $this->tenantA->id, 'user_id' => $this->member->id, 'role_id' => $role->id,
+        ]);
+
+        $departmentId = DB::table('organization_units')->insertGetId([
+            'tenant_id' => $this->tenantA->id, 'parent_id' => null,
+            'code' => 'AUTH-DEPT-'.bin2hex(random_bytes(3)), 'unit_type' => 'department',
+            'name_en' => 'Authorization Department', 'status' => 'active',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $assigned = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Assign department head to registered department',
+            'department_id' => $departmentId,
+        ])->assertCreated();
+        $this->assertDatabaseHas('user_role_assignments', [
+            'id' => $assigned->json('data.id'), 'tenant_id' => $this->tenantA->id,
+            'user_id' => $this->member->id, 'role_id' => $role->id,
+            'scope_type' => 'department', 'scope_id' => $departmentId, 'department_id' => $departmentId,
+            'status' => 'active',
+        ]);
+        app(TenantContextService::class)->setTenantById((int) $this->tenantA->id);
+        $this->assertTrue(app(AuthorizationService::class)->hasRole('department_head', $this->member, $this->tenantA->id));
+    }
+
+
+
+    #[Test]
+    public function cfo_assignment_is_bound_to_an_active_legal_entity_in_the_same_tenant(): void
+    {
+        $entityId = DB::table('legal_entities')->insertGetId([
+            'tenant_id' => $this->tenantA->id, 'code' => 'AUTH-CFO-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Authorization CFO Entity', 'base_currency' => 'ETB', 'status' => 'active',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Chief Financial Officer', 'slug' => 'cfo',
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $assigned = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Assign CFO to approved legal entity',
+            'financial_entity_id' => $entityId,
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('user_role_assignments', [
+            'id' => $assigned->json('data.id'), 'scope_type' => 'financial_entity',
+            'financial_entity_id' => $entityId, 'tenant_id' => $this->tenantA->id,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/assignments')
+            ->assertOk()->assertJsonFragment(['slug' => 'cfo']);
+    }
+
+    #[Test]
+    public function committee_chair_assignment_requires_a_live_tenant_committee_and_mandate(): void
+    {
+        $bodyId = DB::table('governance_bodies')->insertGetId([
+            'tenant_id' => $this->tenantA->id, 'code' => 'AUTH-COM-'.bin2hex(random_bytes(3)),
+            'body_type' => 'committee', 'name_en' => 'Authorization Committee',
+            'is_active' => true, 'effective_from' => now()->toDateString(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Committee Chair', 'slug' => 'committee_chair',
+            'scope' => 'tenant', 'tenant_id' => $this->tenantA->id, 'is_active' => true,
+        ]);
+        $assigned = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Assign chair within approved committee mandate',
+            'committee_id' => $bodyId,
+            'mandate' => [
+                'authority' => 'Committee charter authority',
+                'starts_at' => now()->subDay()->toIso8601String(),
+                'ends_at' => now()->addYear()->toIso8601String(),
+            ],
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('user_role_assignments', [
+            'id' => $assigned->json('data.id'), 'scope_type' => 'committee',
+            'committee_id' => $bodyId, 'tenant_id' => $this->tenantA->id,
+        ]);
+        $this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/assignments')
+            ->assertOk()->assertJsonFragment(['slug' => 'committee_chair']);
+    }
+
+    #[Test]
+    public function tenant_bound_application_role_is_resolved_through_its_scope_ledger(): void
+    {
+        $applicationId = DB::table('platform_applications')->insertGetId([
+            'slug' => 'finance', 'name_en' => 'Finance', 'domain' => 'finance.auth.test',
+            'is_active' => true, 'is_frontend_ready' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $entityId = DB::table('legal_entities')->insertGetId([
+            'tenant_id' => $this->tenantA->id, 'code' => 'AUTH-FIN-'.bin2hex(random_bytes(3)),
+            'name_en' => 'Finance Scope Entity', 'base_currency' => 'ETB', 'status' => 'active',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $permission = Permission::query()->create([
+            'name_en' => 'Finance Application Access', 'slug' => 'app.finance.access',
+            'scope' => 'application', 'application_id' => $applicationId, 'is_active' => true,
+        ]);
+        $role = Role::query()->create([
+            'name_en' => 'Finance Manager', 'slug' => 'finance_manager',
+            'scope' => 'application', 'tenant_id' => $this->tenantA->id,
+            'application_id' => $applicationId, 'is_active' => true,
+        ]);
+        $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id' => $role->id, 'reason' => 'Assign finance role to active legal entity',
+            'financial_entity_id' => $entityId,
+        ])->assertCreated();
+
+        $this->app->make(TenantContextService::class)->setTenantById($this->tenantA->id);
+        $authorization = $this->app->make(AuthorizationService::class);
+        self::assertTrue($authorization->hasRole('finance_manager', $this->member, $this->tenantA->id, 'finance'));
+        self::assertTrue($authorization->hasPermission('app.finance.access', $this->member, $this->tenantA->id, 'finance'));
     }
 
 

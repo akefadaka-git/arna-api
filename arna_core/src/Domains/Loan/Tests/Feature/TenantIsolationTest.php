@@ -164,7 +164,7 @@ final class TenantIsolationTest extends TestCase
             'email' => 'iso-admin-' . uniqid() . '@example.test',
         ]);
         $this->admin->forceFill(['default_tenant_id' => $this->tenantA->id])->save();
-        $this->admin->tenants()->attach($this->tenantA->id, ['joined_at' => now()]);
+        $this->admin->tenants()->attach($this->tenantA->id, ['status' => 'active', 'joined_at' => now()]);
 
         // ---------------------------------------------------------------------
         // Every Loan-domain permission. Because the admin holds all of
@@ -814,6 +814,7 @@ final class TenantIsolationTest extends TestCase
         ]);
 
         $this->admin->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantScopedPermission($this->admin, $this->tenantA, $permission);
 
         return $permission;
     }

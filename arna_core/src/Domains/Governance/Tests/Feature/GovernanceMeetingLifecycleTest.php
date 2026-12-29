@@ -59,6 +59,7 @@ final class GovernanceMeetingLifecycleTest extends TestCase
             'is_system' => true,
         ]);
         $this->actor->permissions()->attach($permission->id);
+        $this->grantTenantScopedPermission($this->actor, $this->tenant, $permission);
         $this->actor->load('permissions');
 
         $this->unprivileged = User::create([

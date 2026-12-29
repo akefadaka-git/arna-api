@@ -6,8 +6,11 @@ namespace MaaleArna\Arna\Core\Authorization\Services;
 
 use Illuminate\Contracts\Cache\Repository as CacheContract;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantEffectiveAccessResolver;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
@@ -93,9 +96,11 @@ final class AuthorizationService
     /**
      * Check whether a user has a specific permission.
      *
-     * The permission may be held either directly (via the `user_has_permissions`
-     * pivot) or indirectly (via any role the user holds, through `roles.permissions`).
-     * Both paths are considered. The method returns true if either path matches.
+     * For non-tenant scopes, legacy direct-permission pivots and non-tenant
+     * role grants remain supported. Tenant-scoped permissions are effective
+     * only through scoped-permission assignments or ledger-backed tenant
+     * role/group/policy assignments. Legacy user_has_permissions and
+     * user_has_roles pivots cannot independently authorize tenant access.
      *
      * Tenant scoping:
      *   When `$tenantId` is supplied and non-null, the check matches
@@ -143,7 +148,7 @@ final class AuthorizationService
      *                                          membership; see the paragraph above.
      * @param string|null     $applicationSlug   Application slug, e.g. 'finance'. Null = no scoping.
      *
-     * @return bool  True if the user holds the permission (directly or via a role).
+     * @return bool  True if the user holds the permission through a valid scope-specific source.
      */
     public function hasPermission(
         string $permissionSlug,
@@ -152,7 +157,7 @@ final class AuthorizationService
         ?string $applicationSlug = null
     ): bool {
         $user = $this->resolveUser($user);
-        if (!$user) {
+        if (!$user || ! $user->is_active || $user->deleted_at !== null) {
             return false;
         }
 
@@ -166,13 +171,13 @@ final class AuthorizationService
         $tenantId      = $tenantId ?? arna_tenant_id();
         $applicationId = $applicationSlug
             ? $this->resolveApplicationId($applicationSlug)
-            : null;
+            : $this->resolvePermissionApplicationId($permissionSlug);
 
         // Build the fully-qualified cache key for this specific check.
         // Every dimension of the check appears in the key, so different
         // contexts (same user, different tenant) never collide.
         $cacheKey = sprintf(
-            'auth:permission:%d:%s:%s:%s',
+            'auth:permission:v2:%d:%s:%s:%s',
             $user->id,
             $permissionSlug,
             $tenantId ?: 'null',
@@ -189,29 +194,63 @@ final class AuthorizationService
         //      checks on the same key perform zero writes.
         $this->addUserCacheKey($user, $cacheKey);
 
-        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
+        $legacyAllowed = $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
             $user,
             $permissionSlug,
             $tenantId,
             $applicationId
         ) {
+            // Tenant-scoped role grants must come from the tenant assignment
+            // ledger, never from the legacy/global user_has_roles pivot.
+            // Legacy direct pivots are considered only for non-tenant scopes; tenant-scoped grants must be ledger-backed.
+            $hasTenantBoundRoleGrant = $tenantId !== null && Role::query()
+                ->where('tenant_id', $tenantId)->whereIn('scope', ['tenant', 'application'])
+                ->where('is_active', true)->whereNull('deleted_at')
+                ->whereHas('permissions', function ($query) use ($permissionSlug): void {
+                    $query->where('slug', $permissionSlug)->where('is_active', true)->whereNull('deleted_at');
+                })->exists();
+
+            $isTenantScopedPermission = $hasTenantBoundRoleGrant || Permission::query()
+                ->where('slug', $permissionSlug)
+                ->where(function ($scope) use ($tenantId, $applicationId): void {
+                    $scope->where('scope', 'tenant');
+                    if ($tenantId !== null && $applicationId !== null) {
+                        $scope->orWhere(fn ($q) => $q->where('scope', 'application')->where('application_id', $applicationId));
+                    }
+                })
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->exists();
+            $isTenantSpecificPermission = $tenantId !== null && Permission::query()
+                ->where('slug', $permissionSlug)
+                ->where('scope', 'tenant')
+                ->where('tenant_id', $tenantId)
+                ->where('is_active', true)
+                ->whereNull('deleted_at')
+                ->exists();
+
             // ------------------------------------------------------------
             // Path A — direct permissions.
-            // A user may hold a permission without it being attached to
-            // any of their roles. Check the direct pivot first.
+            // Direct legacy pivots remain valid only for non-tenant scopes.
+            // Tenant-scoped direct grants are resolved below from the ledger.
             // ------------------------------------------------------------
-            $hasDirect = $user->permissions()
+            $hasDirect = ! $isTenantScopedPermission && $user->permissions()
                 ->where('slug', $permissionSlug)
                 ->where('is_active', true)
                 ->when(
-                    $tenantId !== null,
+                    $isTenantScopedPermission,
+                    fn ($query) => $query->where('scope', 'tenant')->where('tenant_id', $tenantId),
                     function ($query) use ($tenantId) {
-                        $query->where(function ($q) use ($tenantId) {
-                            $q->where('tenant_id', $tenantId)
-                                ->orWhereNull('tenant_id');
-                        });
-                    },
-                    fn ($query) => $query->whereNull('tenant_id')
+                        $query->when(
+                            $tenantId !== null,
+                            function ($nested) use ($tenantId) {
+                                $nested->where(function ($q) use ($tenantId) {
+                                    $q->where('tenant_id', $tenantId)->orWhereNull('tenant_id');
+                                });
+                            },
+                            fn ($nested) => $nested->whereNull('tenant_id')
+                        );
+                    }
                 )
                 ->when($applicationId !== null, function ($query) use ($applicationId) {
                     $query->where(function ($q) use ($applicationId) {
@@ -222,49 +261,89 @@ final class AuthorizationService
                 ->exists();
 
             if ($hasDirect) {
-                return true;
+                if (! $isTenantScopedPermission) {
+                    return true;
+                }
+
+                return $tenantId !== null
+                    && $user->is_active
+                    && $user->deleted_at === null
+                    && $this->hasActiveTenantMembership($user, $tenantId);
             }
 
-            // ------------------------------------------------------------
-            // Path B — permissions inherited via roles.
-            // For every role the user holds, check if any of its attached
-            // permissions matches the requested slug, subject to the same
-            // tenant and application scoping rules as Path A.
-            // ------------------------------------------------------------
-            return $user->roles()
-                ->where('is_active', true)
-                ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
-                    $query->where('slug', $permissionSlug)
-                        ->where('is_active', true)
+            if ($isTenantScopedPermission) {
+                $hasActiveMembership = $tenantId !== null
+                    && $this->hasActiveTenantMembership($user, $tenantId);
+                if (! $hasActiveMembership) {
+                    return false;
+                }
+            }
+
+            // Tenant-bound roles are resolved only by the tenant assignment ledger.
+            $roles = $user->roles()->where('is_active', true);
+            if ($isTenantScopedPermission) {
+                $roles->where(function ($scope) use ($isTenantSpecificPermission, $applicationId): void {
+                    if (! $isTenantSpecificPermission) {
+                        $scope->whereIn('scope', ['platform', 'global'])->whereNull('tenant_id');
+                        if ($applicationId !== null) {
+                            $scope->orWhere(fn ($application) => $application->where('scope', 'application')
+                                ->where('application_id', $applicationId)->whereNull('tenant_id'));
+                        }
+                    } else {
+                        $scope->whereRaw('1 = 0');
+                    }
+                });
+            } else {
+                $roles->whereNull('tenant_id')->where(function ($scope) use ($applicationId): void {
+                    if ($applicationId !== null) {
+                        $scope->where('scope', 'application')->where('application_id', $applicationId);
+                    } else {
+                        $scope->whereIn('scope', ['platform', 'global']);
+                    }
+                });
+            }
+
+            // A pivot row alone never grants a platform/global role: it must have
+            // a matching active scope/effectivity record in user_role_assignments.
+            return $roles->whereNull('roles.tenant_id')
+                ->whereExists(function ($assignment): void {
+                    $assignment->selectRaw('1')->from('user_role_assignments as ura')
+                        ->whereColumn('ura.user_id', 'user_has_roles.user_id')
+                        ->whereColumn('ura.role_id', 'user_has_roles.role_id')
+                        ->whereNull('ura.tenant_id')
+                        ->whereColumn('ura.scope_type', 'roles.scope')
+                        ->where('ura.status', 'active')->whereNull('ura.revoked_at')->whereNull('ura.expired_at')
+                        ->where(fn ($q) => $q->whereNull('ura.starts_at')->orWhere('ura.starts_at', '<=', now()))
+                        ->where(fn ($q) => $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now()))
+                        ->where(function ($scope): void {
+                            $scope->where(fn ($q) => $q->whereNull('ura.application_id')->whereNull('roles.application_id'))
+                                ->orWhereColumn('ura.application_id', 'roles.application_id');
+                        })
+                        ->where(function ($scope): void {
+                            $scope->where(fn ($q) => $q->where('roles.scope', 'platform')->whereNull('ura.scope_id'))
+                                ->orWhere(fn ($q) => $q->where('roles.scope', 'application')->whereColumn('ura.scope_id', 'roles.application_id'));
+                        });
+                })
+                ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId, $applicationId) {
+                    $query->where('slug', $permissionSlug)->where('is_active', true)
                         ->when(
                             $tenantId !== null,
-                            function ($permissionQuery) use ($tenantId) {
-                                $permissionQuery->where(function ($q) use ($tenantId) {
-                                    $q->where('tenant_id', $tenantId)
-                                        ->orWhereNull('tenant_id');
-                                });
-                            },
+                            fn ($permissionQuery) => $permissionQuery->where(fn ($q) => $q->where('tenant_id', $tenantId)->orWhereNull('tenant_id')),
                             fn ($permissionQuery) => $permissionQuery->whereNull('tenant_id')
-                        );
-                })
-                ->when(
-                    $tenantId !== null,
-                    function ($query) use ($tenantId) {
-                        $query->where(function ($q) use ($tenantId) {
-                            $q->where('tenant_id', $tenantId)
-                                ->orWhereNull('tenant_id');
-                        });
-                    },
-                    fn ($query) => $query->whereNull('tenant_id')
-                )
-                ->when($applicationId !== null, function ($query) use ($applicationId) {
-                    $query->where(function ($q) use ($applicationId) {
-                        $q->where('application_id', $applicationId)
-                            ->orWhereNull('application_id');
-                    });
+                        )
+                        ->when($applicationId !== null, fn ($permissionQuery) => $permissionQuery->where(fn ($q) => $q->where('application_id', $applicationId)->orWhereNull('application_id')));
                 })
                 ->exists();
         });
+
+        // Tenant-ledger grants are resolved on every check, outside the
+        // shared legacy permission cache, so expiry/revocation takes effect
+        // immediately and new direct/group/policy assignments are honored.
+        if ($legacyAllowed) {
+            return true;
+        }
+
+        return $tenantId !== null && $this->hasTenantPermission($permissionSlug, $user);
     }
 
     /**
@@ -292,7 +371,7 @@ final class AuthorizationService
         ?string $applicationSlug = null
     ): bool {
         $user = $this->resolveUser($user);
-        if (!$user) {
+        if (!$user || ! $user->is_active || $user->deleted_at !== null) {
             return false;
         }
 
@@ -307,26 +386,90 @@ final class AuthorizationService
             ? $this->resolveApplicationId($applicationSlug)
             : null;
 
-        return $user->roles()
-            ->where('slug', $roleSlug)
-            ->where('is_active', true)
-            ->when(
-                $tenantId !== null,
-                function ($query) use ($tenantId) {
-                    $query->where(function ($q) use ($tenantId) {
-                        $q->where('tenant_id', $tenantId)
-                            ->orWhereNull('tenant_id');
-                    });
-                },
-                fn ($query) => $query->whereNull('tenant_id')
-            )
-            ->when($applicationId !== null, function ($query) use ($applicationId) {
-                $query->where(function ($q) use ($applicationId) {
-                    $q->where('application_id', $applicationId)
-                        ->orWhereNull('application_id');
-                });
-            })
+        $tenantRoleExists = $tenantId !== null && Role::query()
+            ->where('slug', $roleSlug)->whereIn('scope', ['tenant', 'application'])->where('tenant_id', $tenantId)
+            ->where('is_active', true)->whereNull('deleted_at')
+            ->when($applicationId !== null, fn ($query) => $query->where(fn ($scope) => $scope->where('application_id', $applicationId)->orWhereNull('application_id')))
             ->exists();
+
+        if ($tenantRoleExists) {
+            $tenantContext = app(TenantContextService::class);
+            if (! $tenantContext->hasTenant()
+                || (int) $tenantContext->getTenantId() !== (int) $tenantId
+                || ! $user->is_active
+                || $user->deleted_at !== null
+                || ! $this->hasActiveTenantMembership($user, (int) $tenantId)) {
+                return false;
+            }
+
+            $access = app(TenantEffectiveAccessResolver::class)->resolveForCurrentTenant($user);
+            foreach ($access['roles'] as $role) {
+                if ($role['slug'] === $roleSlug) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return $user->roles()
+            ->where('slug', $roleSlug)->where('is_active', true)->where('scope', '<>', 'tenant')
+            ->whereNull('roles.tenant_id')
+            ->when($applicationId !== null, fn ($query) => $query->where(fn ($scope) => $scope->where('application_id', $applicationId)->orWhereNull('application_id')))
+            ->whereExists(function ($assignment): void {
+                $assignment->selectRaw('1')->from('user_role_assignments as ura')
+                    ->whereColumn('ura.user_id', 'user_has_roles.user_id')
+                    ->whereColumn('ura.role_id', 'user_has_roles.role_id')
+                    ->whereNull('ura.tenant_id')
+                    ->whereColumn('ura.scope_type', 'roles.scope')
+                    ->where('ura.status', 'active')->whereNull('ura.revoked_at')->whereNull('ura.expired_at')
+                    ->where(fn ($q) => $q->whereNull('ura.starts_at')->orWhere('ura.starts_at', '<=', now()))
+                    ->where(fn ($q) => $q->whereNull('ura.expires_at')->orWhere('ura.expires_at', '>', now()))
+                    ->where(function ($scope): void {
+                        $scope->where(fn ($q) => $q->whereNull('ura.application_id')->whereNull('roles.application_id'))
+                            ->orWhereColumn('ura.application_id', 'roles.application_id');
+                    })
+                    ->where(function ($scope): void {
+                        $scope->where(fn ($q) => $q->where('roles.scope', 'platform')->whereNull('ura.scope_id'))
+                            ->orWhere(fn ($q) => $q->where('roles.scope', 'application')->whereColumn('ura.scope_id', 'roles.application_id'));
+                    });
+            })->exists();
+    }
+
+
+    /**
+     * Check a permission using the tenant-specific assignment ledger.
+     * This path uses trusted tenant context and bypasses shared permission cache.
+     */
+    public function hasTenantPermission(string $permissionSlug, ?User $user = null): bool
+    {
+        $user = $this->resolveUser($user);
+        if ($user === null) {
+            return false;
+        }
+
+        // Legacy/global permission checks may run without tenant middleware.
+        // Never call requireTenant() in that context: a missing tenant means
+        // there is no tenant-ledger grant to resolve, not a tenant exception.
+        $tenantContext = app(TenantContextService::class);
+        $tenantId = $tenantContext->getTenantId();
+        if ($tenantId === null
+            || ! $user->is_active
+            || $user->deleted_at !== null
+            || ! $this->hasActiveTenantMembership($user, (int) $tenantId)) {
+            return false;
+        }
+
+        $access = app(TenantEffectiveAccessResolver::class)
+            ->resolveForCurrentTenant($user);
+
+        foreach ($access['permissions'] as $permission) {
+            if ($permission['slug'] === $permissionSlug) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -520,6 +663,51 @@ final class AuthorizationService
     }
 
     /**
+     * Invalidate permission decisions affected by a role lifecycle change.
+     */
+    public function clearRoleCache(Role $role): void
+    {
+        $userIds = DB::table('user_has_roles')
+            ->where('role_id', $role->id)
+            ->pluck('user_id')
+            ->unique();
+
+        foreach ($userIds as $userId) {
+            $user = User::query()->find($userId);
+            if ($user !== null) {
+                $this->clearUserCache($user);
+            }
+        }
+    }
+
+    /**
+     * Invalidate direct and role-derived permission decisions.
+     */
+    public function clearPermissionCache(Permission $permission): void
+    {
+        $userIds = DB::table('user_has_permissions')
+            ->where('permission_id', $permission->id)
+            ->pluck('user_id');
+
+        $roleIds = DB::table('role_has_permissions')
+            ->where('permission_id', $permission->id)
+            ->pluck('role_id');
+
+        $userIds = $userIds->merge(
+            DB::table('user_has_roles')->whereIn('role_id', $roleIds)->pluck('user_id')
+        )->unique();
+
+        foreach ($userIds as $userId) {
+            $user = User::query()->find($userId);
+            if ($user !== null) {
+                $this->clearUserCache($user);
+            }
+        }
+
+        $this->cache->forget(sprintf('auth:permission_app_id:%s', $permission->slug));
+    }
+
+    /**
      * Clear cached application-ID lookups.
      *
      * Intended for the rare case where an application's slug is changed or
@@ -606,6 +794,69 @@ final class AuthorizationService
      *
      * @return User|null
      */
+    private function hasActiveTenantMembership(User $user, int|string $tenantId): bool
+    {
+        return DB::table('tenant_memberships')
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $user->id)
+            ->where('status', 'active')
+            ->exists();
+    }
+
+    private function resolvePermissionApplicationId(string $permissionSlug): ?int
+    {
+        if (str_starts_with($permissionSlug, 'app.') && str_ends_with($permissionSlug, '.access')) {
+            $applicationSlug = substr($permissionSlug, 4, -7);
+            return $this->resolveApplicationId($applicationSlug);
+        }
+
+        $cacheKey = sprintf('auth:permission_app_id:%s', $permissionSlug);
+
+        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use ($permissionSlug): ?int {
+            $applicationId = Permission::where('slug', $permissionSlug)->value('application_id');
+            if ($applicationId !== null) {
+                return (int) $applicationId;
+            }
+
+            // Domain permissions are associated with their owning platform even
+            // when an older catalogue row has no explicit application_id.
+            $applicationPrefixes = [
+                'finance.' => 'finance',
+                'hr.' => 'hr',
+                'people.' => 'hr',
+                'calendar.' => 'calendar',
+                'task.' => 'app',
+                'documents.' => 'app',
+                'governance.' => 'app',
+                'shareholder.' => 'portal',
+                'wallet.' => 'finance',
+                'loan.' => 'finance',
+                'file.' => 'app',
+                'organization.' => 'app',
+                'platform.access.' => 'admin',
+                'public-content.' => 'admin',
+                'user.' => 'admin',
+                'role.' => 'admin',
+                'permission.' => 'admin',
+                'application.' => 'admin',
+                'audit.' => 'admin',
+                'announcement.' => 'admin',
+                'security.' => 'admin',
+            ];
+            if ($permissionSlug === 'audit.view') {
+                return $this->resolveApplicationId('admin');
+            }
+
+            foreach ($applicationPrefixes as $prefix => $applicationSlug) {
+                if (str_starts_with($permissionSlug, $prefix)) {
+                    return $this->resolveApplicationId($applicationSlug);
+                }
+            }
+
+            return null;
+        });
+    }
+
     private function resolveUser(?User $user): ?User
     {
         return $user ?? auth()->user();

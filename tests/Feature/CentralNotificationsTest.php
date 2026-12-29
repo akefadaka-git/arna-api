@@ -48,6 +48,7 @@ final class CentralNotificationsTest extends TestCase
         $user->permissions()->syncWithoutDetaching([
             $permission->id => ['assigned_at' => now()],
         ]);
+        $this->grantTenantScopedPermission($user, $tenant, $permission);
     }
 
     public function test_inbox_is_scoped_to_authenticated_user_and_active_tenant(): void

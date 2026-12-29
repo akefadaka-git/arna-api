@@ -10,7 +10,7 @@ use MaaleArna\Arna\Core\Domains\Documents\Database\Seeders\DocumentsRolePermissi
 /**
  * RolePermissionGrants
  *
- * The mapping of which permissions each of the twelve platform roles
+ * The mapping of which permissions each of the eighteen platform roles
  * holds. This is the join-table data the seeder writes into the
  * role-to-permission pivot; the pivot's name is discovered from the
  * Role model at runtime (typically `role_has_permissions` or
@@ -35,6 +35,11 @@ final class RolePermissionGrants
      */
     public const WILDCARD_EXCLUSIONS = [
         'people.workforce.view',
+        // Own-record permissions are explicitly assigned by ShareholderRolesSeeder;
+        // they must not be inherited from the super-admin wildcard expansion.
+        'shareholder.view_own',
+        'share_holding.view_own',
+        'certificate.view_own',
         // Proxy identity, verification and approval are consequential
         // corporate authorities. They require explicit role grants and
         // must never be inherited from the platform super-admin wildcard.
@@ -93,10 +98,17 @@ final class RolePermissionGrants
             'file.upload', 'file.download', 'file.view', 'file.list', 'file.folder.view', 'file.tag.view', 'file.favorite',
             'user.profile.view',
         ],
-        'shareholder'     => [
-            'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', 'user.profile.view',
-            'file.view', 'file.list', 'file.download',
+        'shareholder' => [
+            // Personal and explicitly assigned tasks only; no tenant-wide task visibility.
+            'task.view', 'task.create', 'task.update',
+            'app.app.access',
+            'app.launcher.access',
+            'notifications.view',
+            'announcement.view',
+            'app.calendar.access',
+            'calendar.view',
+            'app.portal.access',
+            'user.profile.view',
         ],
         'board'           => [
             ...DocumentsRolePermissionGrants::MAP['board'],
@@ -131,5 +143,23 @@ final class RolePermissionGrants
             'file.view', 'file.list', 'file.download', 'file.upload', 'file.update',
             'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
         ],
+        // Executive operational access is deliberately narrower than CEO.
+        'coo' => ['app.launcher.access', 'app.app.access', 'app.calendar.access', 'calendar.view', 'task.view'],
+        // Audit is read-only; security-event resolution and all mutation grants remain excluded.
+        'auditor' => ['app.launcher.access', 'app.app.access', 'audit.view'],
+        // Committee reads are limited by active body membership in Governance policies and queries.
+        'committee' => ['app.launcher.access', 'app.app.access', 'governance.body.view'],
+        // CFO receives Finance read/report capabilities only; no posting, reversal, approval or execution.
+        'cfo' => [
+            'app.launcher.access', 'app.app.access', 'app.finance.access',
+            'finance.entity.view', 'finance.account.view', 'finance.period.view',
+            'finance.journal.view', 'finance.report.view', 'finance.document.view',
+            'finance.dimension.view', 'finance.ai.view', 'finance.subledger.view',
+            'finance.integration.view',
+        ],
+        // Department-head reads are restricted to the active assigned unit tree by Organization policies.
+        'department_head' => ['app.launcher.access', 'app.app.access', 'task.view', 'organization.unit.view', 'organization.assignment.view'],
+        // Chair-specific actions require a matching active Governance appointment and authority grant.
+        'committee_chair' => ['app.launcher.access', 'app.app.access', 'governance.body.view'],
     ];
 }

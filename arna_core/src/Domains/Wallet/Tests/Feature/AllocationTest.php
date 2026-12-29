@@ -243,6 +243,7 @@ final class AllocationTest extends TestCase
             $createPermission->id,
             ['assigned_at' => now()],
         );
+        $this->grantTenantScopedPermission($this->userWithCreateOnly, $this->tenant, $createPermission);
 
         $this->admin->load('permissions');
         $this->userWithCreateOnly->load('permissions');
@@ -1373,6 +1374,7 @@ final class AllocationTest extends TestCase
         ]);
 
         $this->admin->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantScopedPermission($this->admin, $this->tenant, $permission);
 
         return $permission;
     }

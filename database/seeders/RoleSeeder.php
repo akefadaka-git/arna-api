@@ -20,11 +20,11 @@ use RuntimeException;
 final class RoleSeeder extends Seeder
 {
     /**
-     * Upsert the twelve roles and return the map of persisted models,
+     * Upsert the eighteen roles and return the map of persisted models,
      * keyed by slug.
      *
      * Idempotent: running repeatedly against a database that already
-     * has the twelve roles updates the existing rows in place.
+     * has the eighteen roles updates the existing rows in place.
      *
      * @param Tenant $tenant
      *        the tenant the roles are scoped to. Its id is written

@@ -10,17 +10,6 @@ on:
   push:
     branches:
       - 'integration/**'
-  pull_request:
-    branches: [main]
-    paths:
-      - ".github/workflows/arna-dividend-lifecycle-mysql.yml"
-      - "arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php"
-      - "arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php"
-      - "arna_core/src/Domains/Finance/Database/Migrations/*dividend*"
-      - "tests/Feature/DividendLifecycleMySqlRegressionTest.php"
-      - "composer.json"
-      - "composer.lock"
-
 permissions:
   contents: read
 
@@ -59,7 +48,7 @@ jobs:
       CACHE_STORE: array
       SESSION_DRIVER: array
       QUEUE_CONNECTION: sync
-      LOG_CHANNEL: null
+      LOG_CHANNEL: stderr
     steps:
       - name: Check out exact source SHA
         uses: actions/checkout@v4

@@ -7,6 +7,8 @@ namespace Database\Seeders\Support;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Idempotent pivot helper for tenant membership and role assignment; records joined_at, assigned_at and assigned_by.
@@ -82,13 +84,56 @@ final class UserAttacher
         /*
          * Existence check. Same rationale as the tenant attach.
          */
-        if ($user->roles()->where('role_id', $role->id)->exists()) {
+        if (!$user->roles()->where('role_id', $role->id)->exists()) {
+            $user->roles()->attach($role->id, [
+                'assigned_at' => now(),
+                'assigned_by' => $assignedBy?->id,
+            ]);
+        }
+
+        // New role grants must always receive their scope/effectivity record.
+        // Existing history (including revocation) is never silently reactivated.
+        if (!Schema::hasTable('user_role_assignments')
+            || DB::table('user_role_assignments')->where('user_id', $user->id)
+                ->where('role_id', $role->id)->exists()) {
             return;
         }
 
-        $user->roles()->attach($role->id, [
-            'assigned_at' => now(),
+        $scopeType = match ($role->slug) {
+            'super_admin' => 'platform',
+            'platform_admin' => 'platform',
+            'department_head' => 'department',
+            'cfo' => 'financial_entity',
+            'committee_chair' => 'committee',
+            default => $role->scope,
+        };
+        // Platform assignments are global by definition; never bind them to a user's default tenant.
+        $tenantId = $scopeType === 'platform'
+            ? null
+            : ($role->tenant_id ?? $user->default_tenant_id);
+        $scopeId = match ($scopeType) {
+            'platform' => null,
+            'application' => $role->application_id,
+            'tenant' => $tenantId,
+            default => null,
+        };
+        $needsDimension = in_array($scopeType, ['department', 'financial_entity', 'hr_unit', 'committee'], true);
+        $status = ($needsDimension || ($scopeType === 'application' && $role->application_id === null)
+            || ($scopeType === 'tenant' && $tenantId === null)) ? 'suspended' : 'active';
+
+        DB::table('user_role_assignments')->insert([
+            'user_id' => $user->id,
+            'role_id' => $role->id,
+            'tenant_id' => $tenantId,
+            'application_id' => $role->application_id,
+            'scope_type' => $scopeType,
+            'scope_id' => $scopeId,
+            'status' => $status,
+            'starts_at' => now(),
             'assigned_by' => $assignedBy?->id,
+            'reason' => 'Seeder role membership scope record; privileged dimensions require explicit approval.',
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
     }
 }

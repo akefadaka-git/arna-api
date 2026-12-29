@@ -1,0 +1,227 @@
+name: ARNA Consolidation RBAC and Tenant Access MySQL Acceptance
+# The exact-SHA gate also validates the current-main documentation reconciliation.
+
+on:
+  push:
+    branches:
+      - consolidation/shareholder-wallet-rbac-dividend-20261227
+    paths:
+      - ".github/workflows/arna-consolidation-auth-mysql.yml"
+      - ".phpunit.mysql.consolidation.xml"
+      - "arna_core/src/Authorization/**"
+      - "arna_core/src/Tenancy/**"
+      - "database/migrations/**"
+      - "database/seeders/**"
+      - "routes/**"
+      - "app/Http/Controllers/Admin/TenantAccessController.php"
+      - "app/Http/Controllers/ExecutiveOverviewController.php"
+      - "tests/Feature/AdminTenantAccessHttpTest.php"
+      - "tests/Feature/TenantAccess*"
+      - "tests/Feature/UserAttacherScopeRecordTest.php"
+      - "tests/Feature/ExecutiveOverviewAuthorizationTest.php"
+      - "tests/Feature/ExecutiveOverviewRouteTest.php"
+      - "tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php"
+      - "tests/Feature/PersonIdentityContractTest.php"
+      - "tests/Feature/PersonIdentityMySqlConcurrencyTest.php"
+      - "tests/Feature/C09/TenantResolutionTest.php"
+      - "tests/Feature/CommunicationAnnouncementsTest.php"
+      - "tests/Feature/AdminLoginLookupDiagnosticCommandTest.php"
+      - "tests/Feature/PersonApiIntegrationTest.php"
+      - "tests/Feature/OrganizationDomainTest.php"
+      - "tests/Feature/CalendarOrganizationActivityAdapterTest.php"
+      - "tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php"
+      - "tests/Unit/AuthorizationServiceTest.php"
+      - "tests/Unit/UserPermissionScopeTest.php"
+      - "arna_core/src/Domains/Finance/**"
+      - "arna_core/src/Domains/Shareholder/Http/Controllers/MyDividendStatementsController.php"
+      - "arna_core/src/Domains/Wallet/**"
+      - "tests/Feature/DividendLifecycleMySqlRegressionTest.php"
+      - "tests/Feature/RbacAuthorizationTest.php"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+      - "docs/admin-control-plane/ARNA-ADMIN-A2-SOURCE-CROSSWALK-API-001.md"
+      - "docs/dashboard/ARNA-UDM-CONTRACT-2.0.0.md"
+      - "docs/dashboard/ARNA-UDM-W0-W1-IMPLEMENTATION-PLAN-002.md"
+      - "docs/progress/daily/2026-12-27.md"
+      - "docs/progress/latest.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-consolidation-auth-mysql-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mysql-rbac-tenant-access:
+    name: Fresh MySQL 8.0.32 RBAC and tenant-access acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      TARGET_SHA: ${{ github.sha }}
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      APP_URL: http://api.maalearna.test
+      AUTH_MODEL: MaaleArna\Arna\Core\Auth\Models\User
+      ARNA_ENV: testing
+      ARNA_TENANT_ISOLATION: "false"
+      ARNA_DEFAULT_LOCALE: am
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_auth_acceptance
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      DB_FOREIGN_KEYS: "true"
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      BROADCAST_CONNECTION: log
+      MAIL_MAILER: array
+      BCRYPT_ROUNDS: "4"
+      LOG_CHANNEL: stderr
+      ARNA_RUN_MYSQL_CONCURRENCY: "1"
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_auth_acceptance
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - name: Check out exact candidate SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Assert exact checkout SHA
+        id: exact
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$TARGET_SHA"
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+          echo "Exact candidate SHA: $actual" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up PHP 8.3 with MySQL and concurrency extensions
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcntl, pcre, pdo_mysql, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate and install locked dependencies
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Verify fresh disposable MySQL 8.0.32
+        run: |
+          set -euo pipefail
+          version="$(mysql --protocol=tcp -h127.0.0.1 -uroot -proot -NBe 'SELECT VERSION()')"
+          echo "MySQL server: $version"
+          [[ "$version" =~ ^8\.0\.32([-.+]|$) ]]
+          tables="$(mysql --protocol=tcp -h127.0.0.1 -uroot -proot arna_auth_acceptance -Nse 'SHOW TABLES' | wc -l)"
+          test "$tables" -eq 0
+
+      - name: Run all registered migrations on the empty database
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          php artisan migrate --force -vvv 2>&1 | tee artifacts/migrate-first-pass.log
+
+      - name: Lint historical dividend and Wallet integration source
+        run: |
+          set -euo pipefail
+          php -l arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php
+          php -l arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php
+          php -l arna_core/src/Domains/Finance/Services/DividendWalletSettlementService.php
+          php -l arna_core/src/Domains/Finance/Http/Controllers/DividendPaymentController.php
+          php -l arna_core/src/Domains/Finance/Routes/api.php
+          php -l arna_core/src/Domains/Finance/Providers/FinanceServiceProvider.php
+          php -l arna_core/src/Domains/Finance/Services/GovernancePenaltySettlementService.php
+          php -l arna_core/src/Domains/Finance/Models/ShareholderDividendPayable.php
+          php -l arna_core/src/Domains/Finance/Models/GovernanceSettlementAccountMapping.php
+          php -l arna_core/src/Domains/Shareholder/Http/Controllers/MyDividendStatementsController.php
+          php -l arna_core/src/Domains/Wallet/Services/WalletService.php
+          php -l arna_core/src/Domains/Wallet/Models/WalletEntry.php
+          php -l arna_core/src/Domains/Wallet/Enums/WalletEntryType.php
+          php -l arna_core/src/Domains/Wallet/Events/DividendCredited.php
+          php -l arna_core/src/Domains/Wallet/Listeners/AuditWalletEvent.php
+          php -l arna_core/src/Domains/Wallet/Providers/WalletServiceProvider.php
+          php -l arna_core/src/Domains/Wallet/Database/Migrations/2026_12_23_150000_add_wallet_entry_idempotency.php
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_12_23_130000_add_historical_dividend_item_evidence.php
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_12_23_140000_create_dividend_wallet_settlements.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountSchemaTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php
+          php -l arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php
+          php -l tests/Feature/DividendLifecycleMySqlRegressionTest.php
+
+      - name: Verify dividend Wallet API routes are registered
+        run: php artisan route:list --path=dividend-wallet-settlements --except-vendor
+
+      - name: Run historical, Wallet, dividend payment and reinvestment regressions
+        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountSchemaTest.php arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendPaymentServiceTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendReinvestmentJournalTest.php arna_core/src/Domains/Finance/Tests/Feature/GovernancePenaltySettlementAccountingTest.php
+
+      - name: Run dividend cancellation, posting and MySQL lock-order regressions
+        run: php artisan test --compact tests/Feature/DividendLifecycleMySqlRegressionTest.php
+
+      - name: Run focused authorization, tenant-access, seeder and HTTP acceptance tests
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --configuration=.phpunit.mysql.consolidation.xml --display-skipped --log-junit=artifacts/rbac-tenant-access-junit.xml \
+            tests/Feature/TenantAccessPersistenceConstraintsTest.php \
+            tests/Feature/AdminTenantAccessHttpTest.php \
+            tests/Feature/UserAttacherScopeRecordTest.php \
+            tests/Unit/AuthorizationServiceTest.php \
+            tests/Unit/UserPermissionScopeTest.php \
+            tests/Feature/RbacAuthorizationTest.php \
+            tests/Feature/ExecutiveOverviewAuthorizationTest.php \
+            tests/Feature/ExecutiveOverviewRouteTest.php \
+            tests/Feature/ExecutiveOverviewA4FreshAuthorizationTest.php \
+            tests/Feature/PersonIdentityContractTest.php \
+            tests/Feature/C09/TenantResolutionTest.php \
+            tests/Feature/CommunicationAnnouncementsTest.php \
+            tests/Feature/AdminLoginLookupDiagnosticCommandTest.php \
+            tests/Feature/PersonApiIntegrationTest.php \
+            tests/Feature/OrganizationDomainTest.php \
+            tests/Feature/CalendarOrganizationActivityAdapterTest.php
+
+      - name: Run MySQL concurrency and generated-constraint acceptance
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --configuration=.phpunit.mysql.consolidation.xml --display-skipped --log-junit=artifacts/rbac-concurrency-junit.xml \
+            tests/Feature/TenantAccessMySqlConcurrencyTest.php \
+            tests/Feature/PersonIdentityMySqlConcurrencyTest.php \
+            tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php
+
+      - name: Verify migration idempotence and final schema
+        run: |
+          set -euo pipefail
+          php artisan migrate --force -vvv 2>&1 | tee artifacts/migrate-second-pass.log
+          php artisan migrate:status > artifacts/migration-status.txt
+          mysql --protocol=tcp -h127.0.0.1 -uroot -proot arna_auth_acceptance -e 'SHOW TABLES' > artifacts/mysql-tables.txt
+
+      - name: Upload exact-SHA MySQL acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-consolidation-rbac-tenant-access-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14

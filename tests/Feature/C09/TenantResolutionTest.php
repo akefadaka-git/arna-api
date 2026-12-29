@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\C09;
 
+use Database\Seeders\Support\UserAttacher;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -630,7 +631,7 @@ final class TenantResolutionTest extends TestCase
         ]);
 
         $role->permissions()->attach($permission->id, ['assigned_at' => now()]);
-        $user->roles()->attach($role->id, ['assigned_at' => now()]);
+        (new UserAttacher())->attachRole($user, $role, null);
 
         // One shareholder in each tenant, distinguished by a sentinel
         // string in `first_name_en` so the response content can be

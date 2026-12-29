@@ -170,7 +170,7 @@ final class GovernanceInvariantsMySqlConcurrencyTest extends TestCase
             'is_active' => true,
             'default_tenant_id' => $tenant->id,
         ]);
-        $actor->tenants()->attach($tenant->id, ['joined_at' => now()]);
+        $actor->tenants()->attach($tenant->id, ['status' => 'active', 'joined_at' => now()]);
         $permission = Permission::query()->firstOrCreate(
             ['slug' => 'governance.body.manage'],
             [
@@ -187,7 +187,13 @@ final class GovernanceInvariantsMySqlConcurrencyTest extends TestCase
             ],
         );
         $createdPermission = $permission->wasRecentlyCreated;
-        $actor->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        DB::table('scoped_permission_assignments')->insert([
+            'tenant_id' => $tenant->id, 'subject_type' => 'user', 'subject_id' => $actor->id,
+            'permission_id' => $permission->id, 'scope_type' => 'tenant', 'status' => 'active',
+            'assigned_at' => now(), 'assigned_by' => $actor->id,
+            'reason' => 'Governance seat concurrency scoped permission fixture',
+            'valid_from' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         $people = [];
         foreach ([1, 2] as $n) {
@@ -206,6 +212,7 @@ final class GovernanceInvariantsMySqlConcurrencyTest extends TestCase
             $people[] = (int) $person->id;
         }
 
+        app(\MaaleArna\Arna\Core\Tenancy\Services\TenantContextService::class)->setTenantById((int) $tenant->id);
         $seat = app(GovernanceSeatService::class)->createSeat(
             $actor,
             (int) $tenant->id,
@@ -232,7 +239,7 @@ final class GovernanceInvariantsMySqlConcurrencyTest extends TestCase
             DB::table('governance_seats')->where('id', $seat->id)->delete();
             DB::table('person_tenant_accesses')->whereIn('person_id', $people)->delete();
             DB::table('people')->whereIn('id', $people)->delete();
-            DB::table('user_has_permissions')->where('user_id', $actor->id)->delete();
+            DB::table('scoped_permission_assignments')->where('subject_type', 'user')->where('subject_id', $actor->id)->delete();
             DB::table('tenant_memberships')->where('user_id', $actor->id)->delete();
             DB::table('users')->where('id', $actor->id)->delete();
             DB::table('governance_positions')->where('id', $position->id)->delete();

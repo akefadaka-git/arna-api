@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Database\Seeders\Support\UserAttacher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -54,7 +55,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'is_active' => true,
         ]);
         $ceo->permissions()->attach([$entryPermission->id, $managePermission->id]);
-        $user->roles()->attach($ceo->id);
+        (new UserAttacher())->attachRole($user, $ceo, null);
 
         $response = $this->actingAs($user, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $tenant->id)
@@ -113,7 +114,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             ]);
         }
         $role->permissions()->attach(array_map(static fn (Permission $permission): int => (int) $permission->id, $permissions));
-        $user->roles()->attach($role->id);
+        (new UserAttacher())->attachRole($user, $role, null);
 
         $configuredEntity = LegalEntity::create([
             'tenant_id' => $tenant->id,
@@ -187,7 +188,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'scope' => 'tenant', 'tenant_id' => $tenant->id, 'is_active' => true,
         ]);
         $ceo->permissions()->attach([$entryPermission->id, $workforcePermission->id]);
-        $user->roles()->attach($ceo->id);
+        (new UserAttacher())->attachRole($user, $ceo, null);
 
         foreach ([
             [$tenant->id, 'EMP-ACTIVE-1', true, null],
@@ -253,7 +254,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'is_active' => true,
         ]);
         $ceo->permissions()->attach([$entryPermission->id, $workforcePermission->id]);
-        $user->roles()->attach($ceo->id);
+        (new UserAttacher())->attachRole($user, $ceo, null);
 
         $request = fn () => $this->actingAs($user, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $tenant->id)
@@ -300,7 +301,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'is_active' => true,
         ]);
         $ceo->permissions()->attach($entryPermission->id);
-        $user->roles()->attach($ceo->id);
+        (new UserAttacher())->attachRole($user, $ceo, null);
 
         $workforcePermission = Permission::factory()->create([
             'slug' => 'people.workforce.view',
@@ -309,7 +310,12 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'application_id' => null,
             'is_active' => true,
         ]);
-        $user->permissions()->attach($workforcePermission->id);
+        DB::table('scoped_permission_assignments')->insert([
+            'tenant_id' => $tenant->id, 'subject_type' => 'user', 'subject_id' => $user->id,
+            'permission_id' => $workforcePermission->id, 'scope_type' => 'tenant', 'status' => 'active',
+            'assigned_at' => now(), 'assigned_by' => $user->id, 'reason' => 'Explicit tenant-scoped workforce grant',
+            'valid_from' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         $response = $this->actingAs($user, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $tenant->id)
@@ -368,7 +374,8 @@ final class ExecutiveOverviewRouteTest extends TestCase
         ]);
         $executiveRole->permissions()->attach($entryPermission->id);
         $role->permissions()->attach($workforcePermission->id);
-        $user->roles()->attach([$executiveRole->id, $role->id]);
+        (new UserAttacher())->attachRole($user, $executiveRole, null);
+        (new UserAttacher())->attachRole($user, $role, null);
 
         DB::table('employees')->insert([
             'tenant_id' => $tenant->id,
@@ -441,7 +448,7 @@ final class ExecutiveOverviewRouteTest extends TestCase
             'tenant_id' => $tenant->id,
             'is_active' => true,
         ]);
-        $user->roles()->attach($manager->id);
+        (new UserAttacher())->attachRole($user, $manager, null);
 
         $response = $this->actingAs($user, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $tenant->id)

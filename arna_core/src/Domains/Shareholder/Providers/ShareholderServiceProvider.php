@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Domains\Shareholder\Providers;
 
+use App\Console\Commands\RetryShareholderNotificationDeliveries;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +16,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareHoldingChanged;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareholderRegistered;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\ShareholderUpdated;
 use MaaleArna\Arna\Core\Domains\Shareholder\Listeners\AuditShareholderEvent;
+use MaaleArna\Arna\Core\Domains\Shareholder\Listeners\NotifyShareholderLifecycleEvent;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareCertificate;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareClass;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding;
@@ -29,6 +31,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareClassService;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareHoldingService;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderService;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderRegisterEvidenceService;
+use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderNotificationDeliveryService;
 
 /**
  * ShareholderServiceProvider
@@ -293,6 +296,11 @@ final class ShareholderServiceProvider extends ServiceProvider
             return;
         }
 
+        $this->registerLifecycleNotificationListeners();
+        if ($this->app->runningInConsole()) {
+            $this->commands([RetryShareholderNotificationDeliveries::class]);
+        }
+
         $this->loadDomainMigrations();
         $this->loadDomainRoutes();
     }
@@ -316,6 +324,7 @@ final class ShareholderServiceProvider extends ServiceProvider
         $this->app->singleton(ShareholderRepository::class);
         $this->app->singleton(ShareholderService::class);
         $this->app->singleton(ShareholderRegisterEvidenceService::class);
+        $this->app->singleton(ShareholderNotificationDeliveryService::class);
         $this->app->singleton(ShareClassService::class);
         $this->app->singleton(ShareHoldingService::class);
         $this->app->singleton(CertificateService::class);
@@ -413,6 +422,13 @@ final class ShareholderServiceProvider extends ServiceProvider
         Event::listen(ShareholderUpdated::class,    AuditShareholderEvent::class);
         Event::listen(ShareHoldingChanged::class,   AuditShareholderEvent::class);
         Event::listen(CertificateIssued::class,     AuditShareholderEvent::class);
+    }
+
+    /** Register outbox listeners only while the Shareholder domain is enabled. */
+    private function registerLifecycleNotificationListeners(): void
+    {
+        Event::listen(ShareholderRegistered::class, NotifyShareholderLifecycleEvent::class);
+        Event::listen(ShareholderUpdated::class, NotifyShareholderLifecycleEvent::class);
     }
 
     // =========================================================================

@@ -97,7 +97,7 @@ final class ShareholderRegistryTest extends TestCase
             'email'             => 'admin-' . uniqid() . '@example.test',
             'default_tenant_id' => $this->tenant->id,
         ]);
-        $this->admin->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $this->admin->tenants()->attach($this->tenant->id, ['status' => 'active', 'joined_at' => now()]);
 
         $this->userWithoutPermission = User::factory()->create([
             'email'             => 'unauthorized-' . uniqid() . '@example.test',
@@ -441,6 +441,7 @@ final class ShareholderRegistryTest extends TestCase
         ]);
 
         $this->admin->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantScopedPermission($this->admin, $this->tenant, $permission);
 
         return $permission;
     }

@@ -544,6 +544,7 @@ final class DocumentWorkflowAggregateServiceTest extends TestCase
                 'is_system' => false,
             ]);
             $actor->permissions()->attach($permission->id, ['assigned_at' => now()]);
+            $this->grantTenantScopedPermission($actor, Tenant::findOrFail($tenantId), $permission);
         }
 
         $bodyId = (int) DB::table('governance_bodies')->insertGetId([
