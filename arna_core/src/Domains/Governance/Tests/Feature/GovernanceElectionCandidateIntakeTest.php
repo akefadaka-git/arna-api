@@ -232,7 +232,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
     public function test_candidate_portal_route_requires_candidate_self_service_permission(): void
     {
         $candidateAccount = $this->makeUser('route-self-service-candidate');
-        $this->makePerson($candidateAccount);
+        $candidatePerson = $this->makePerson($candidateAccount);
 
         $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)
             ->actingAs($candidateAccount, 'sanctum')
@@ -244,7 +244,11 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             ->actingAs($candidateAccount, 'sanctum')
             ->getJson('/api/governance/elections/my/candidacies')
             ->assertOk()
-            ->assertJsonCount(0, 'data');
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.person_id', (int) $candidatePerson->id)
+            ->assertJsonPath('data.0.election.id', $this->electionId)
+            ->assertJsonPath('data.0.candidacy', null)
+            ->assertJsonPath('data.0.can_self_nominate', false);
     }
 
     public function test_candidate_can_self_nominate_and_record_direct_consent_and_declarations_over_http(): void

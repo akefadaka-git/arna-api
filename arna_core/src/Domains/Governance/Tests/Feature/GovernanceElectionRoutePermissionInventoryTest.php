@@ -27,7 +27,7 @@ final class GovernanceElectionRoutePermissionInventoryTest extends TestCase
 
     public function test_every_candidate_committee_authority_and_voter_register_route_has_an_inventory_permission_and_tenant_guards(): void
     {
-        (new GovernanceApplicationSeeder())->run();
+        $this->seed(GovernanceApplicationSeeder::class);
         (new GovernancePermissionsSeeder())->run();
         (new GovernanceElectionCommitteePermissionsSeeder())->run();
 
@@ -126,7 +126,7 @@ final class GovernanceElectionRoutePermissionInventoryTest extends TestCase
             }
         }
 
-        (new GovernanceApplicationSeeder())->run();
+        $this->seed(GovernanceApplicationSeeder::class);
         (new GovernancePermissionsSeeder())->run();
         (new GovernanceElectionCommitteePermissionsSeeder())->run();
 
