@@ -84,6 +84,7 @@ use App\Http\Controllers\Account\AccountPreferencesController;
 use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
+use App\Http\Controllers\WelcomeController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\TenantContextController;
 use App\Http\Controllers\PublicCertificateVerificationController;
@@ -668,17 +669,18 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     // -------------------------------------------------------------------------
     //
     // Returns the applications from the platform_applications registry
-    // that are (a) active, (b) frontend-ready, and (c) reachable by the
-    // authenticated user — i.e. the caller holds the matching
+    // that are (a) active and (b) reachable by the authenticated user —
+    // i.e. the caller holds the matching
     // `app.{slug}.access` permission (granted directly or via a role).
     //
     // The permission filter runs in the controller, not as route
     // middleware, because the required permission varies per row. See
     // ApplicationController's class docblock for the filter semantics
-    // and the reasoning behind the PHP-side check.
+    // Readiness is returned separately so the UI can render authorized,
+    // not-yet-ready applications as disabled tiles.
     //
-    // No additional middleware is applied. Application-level
-    // authorization is enforced inside the controller.
+    // Launcher entry is gated by app.launcher.access; the controller
+    // independently filters each application through AuthorizationService.
     //
     // Route name: api.launcher. The frontend's launcher feature
     // (src/features/launcher/service.ts) fetches this endpoint after
@@ -689,7 +691,19 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     // -------------------------------------------------------------------------
 
     Route::get('/launcher', [ApplicationController::class, 'index'])
+        ->middleware('auth.permission:app.launcher.access')
         ->name('api.launcher');
+
+    // Shared authenticated Welcome feed. The enclosing route group enforces
+    // Sanctum authentication, password-change completion and active tenancy;
+    // common app and recipient-feed permissions are checked explicitly.
+    Route::get('/welcome', [WelcomeController::class, 'show'])
+        ->middleware([
+            'auth.permission:app.app.access',
+            'auth.permission:notifications.view',
+            'auth.permission:announcement.view',
+        ])
+        ->name('api.welcome');
 
     // Central notification inbox: active tenant membership is enforced by
     // this enclosing group; the service additionally scopes every record

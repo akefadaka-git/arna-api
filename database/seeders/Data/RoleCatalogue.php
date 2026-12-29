@@ -14,7 +14,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceRoleCatalogue;
 final class RoleCatalogue
 {
     /**
-     * The twelve platform roles, keyed by slug.
+     * The fifteen platform roles, keyed by slug.
      *
      * The keys duplicate the 'slug' value inside each row so that the
      * seeder can address a row by slug without scanning. The two are
@@ -83,6 +83,24 @@ final class RoleCatalogue
             'slug' => 'ceo', 'name_am' => 'ዋና ሥራ አስፈጻሚ', 'name_en' => 'CEO',
             'description_am' => 'ዋና ሥራ አስፈጻሚ — የድርጅቱን የዕለት ተዕለት ሥራ የሚመራ',
             'description_en' => 'Chief Executive Officer — leads the day-to-day operations.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
+        'coo' => [
+            'slug' => 'coo', 'name_am' => 'ዋና የሥራ ኦፊሰር', 'name_en' => 'Chief Operating Officer',
+            'description_am' => 'በተመደበው ቴናንት ውስጥ የሥራ አፈጻጸምን የሚመራ',
+            'description_en' => 'Operational authority within the assigned tenant and organizational scope.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
+        'auditor' => [
+            'slug' => 'auditor', 'name_am' => 'ኦዲተር', 'name_en' => 'Auditor',
+            'description_am' => 'በተመደበው የኦዲት ወሰን ውስጥ የንባብ ብቻ የኦዲት መዳረሻ',
+            'description_en' => 'Read-only audit access within the assigned audit scope.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
+        'committee' => [
+            'slug' => 'committee', 'name_am' => 'የኮሚቴ አባል', 'name_en' => 'Committee Member',
+            'description_am' => 'በተመደበው ኮሚቴ፣ ሥልጣንና የሥራ ዘመን ውስጥ ብቻ የሚሠራ',
+            'description_en' => 'Authority limited to the assigned committee, mandate and appointment term.',
             'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
         ],
     ];
