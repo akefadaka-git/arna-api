@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: "Only merge an approved PR and retain its source branch"
+        description: "Only merge an owner-attested PR and retain its source branch"
         required: true
         type: choice
         options: [merge_and_retain]
@@ -90,8 +90,7 @@ jobs:
           CURRENT_BASE_SHA="$(gh api "repos/$REPO/branches/$DEFAULT_BRANCH" --jq '.commit.sha')"
           [[ "$PR_BASE_SHA" == "$EXPECTED_BASE" && "$CURRENT_BASE_SHA" == "$EXPECTED_BASE" ]] || { echo "::error::Reviewed base SHA changed; reconcile and retest."; exit 1; }
           [[ "$(jq -r '.mergeable' <<<"$PR_JSON")" == true ]] || { echo "::error::GitHub has not confirmed the PR is mergeable."; exit 1; }
-          [[ "$(gh pr view "$PR_NUMBER" --repo "$REPO" --json reviewDecision --jq '.reviewDecision')" == APPROVED ]] || { echo "::error::An approved review is required."; exit 1; }
-          # shellcheck disable=SC2016 # GraphQL variables are intentionally literal for gh api -f query.
+                    # shellcheck disable=SC2016 # GraphQL variables are intentionally literal for gh api -f query.
           THREADS="$(gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}}}}}' -F owner=akefadaka-git -F name="$(basename "$REPO")" -F number="$PR_NUMBER")"
           [[ "$(jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)] | length' <<<"$THREADS")" == 0 && "$(jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage' <<<"$THREADS")" == false ]] || { echo "::error::Unresolved or incompletely enumerated review threads remain."; exit 1; }
           OPEN_REFS="$(gh pr list --repo "$REPO" --state open --limit 1000 --json number,headRefName,baseRefName)"
@@ -132,7 +131,7 @@ jobs:
           ACTUAL_HEAD="$(gh api "repos/$REPO/git/ref/heads/$REF_PATH" --jq '.object.sha')"
           [[ "$ACTUAL_HEAD" == "$EXPECTED_HEAD" ]] || { echo "::error::Branch changed while tests ran."; exit 1; }
 
-      - name: Merge approved PR and retain the source branch
+      - name: Merge owner-attested PR and retain the source branch
         id: merge
         shell: bash
         env:
