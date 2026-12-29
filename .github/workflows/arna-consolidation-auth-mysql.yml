@@ -1,5 +1,5 @@
 name: ARNA Consolidation RBAC and Tenant Access MySQL Acceptance
-# Exact-SHA acceptance for the reconciled shareholder/API candidate branch.
+# Exact-SHA acceptance for the reconciled shareholder/API candidate branch; lint all PHP before test discovery.
 # The exact-SHA gate also validates the current-main documentation reconciliation.
 
 on:
@@ -186,6 +186,11 @@ jobs:
           php -l arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php
           php -l arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php
           php -l tests/Feature/DividendLifecycleMySqlRegressionTest.php
+
+      - name: Lint all PHP source and test files
+        run: |
+          set -euo pipefail
+          find app arna_core database routes tests -type f -name '*.php' ! -name '*.blade.php' -print0 | xargs -0 -r -n1 php -l
 
       - name: Verify dividend Wallet API routes are registered
         run: php artisan route:list --path=dividend-wallet-settlements --except-vendor
