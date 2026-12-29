@@ -35,9 +35,11 @@ final class GovernanceSeeder extends Seeder
             GovernanceApplicationSeeder::class,
             GovernancePermissionsSeeder::class,
             ProxyPermissionsSeeder::class,
-            ProxyRolePermissionsSeeder::class,
             GovernanceElectionCommitteePermissionsSeeder::class,
             GovernanceRolesSeeder::class,
+            // Apply shareholder self-service proxy grants after the Governance
+            // matrix, whose composite sync replaces Governance-domain pivots.
+            ProxyRolePermissionsSeeder::class,
         ]);
     }
 }
