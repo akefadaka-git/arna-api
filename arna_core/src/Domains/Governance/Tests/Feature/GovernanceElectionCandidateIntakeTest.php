@@ -14,6 +14,7 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCandidateService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityContract;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityService;
 use RuntimeException;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionAuthorityService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionLifecycleService;

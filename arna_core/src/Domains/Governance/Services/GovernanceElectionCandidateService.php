@@ -783,6 +783,7 @@ final class GovernanceElectionCandidateService
                 $tenantId, $electionId, 'candidate_evidence', $evidenceId, 'candidate.evidence.reviewed',
             );
             $eventPayload = [
+                'candidate_id' => $candidateId,
                 'evidence_id' => $evidenceId,
                 'review_status' => $decision,
                 'content_sha256' => $actualDigest,
@@ -1586,12 +1587,21 @@ final class GovernanceElectionCandidateService
             $action = 'governance.election.' . $eventType;
         }
 
+        $auditResourceType = $resourceType;
+        $auditResourceId = $resourceId;
+        if (in_array($eventType, ['candidate.evidence.attached', 'candidate.evidence.reviewed'], true)
+            && is_numeric($payload['evidence_id'] ?? null)) {
+            $auditResourceType = 'governance_election_candidate_evidence';
+            $auditResourceId = (int) $payload['evidence_id'];
+        }
         $metadata = [
             'actor_user_id' => (int) $actor->getAuthIdentifier(),
             'tenant_id' => $tenantId,
             'election_id' => $electionId,
-            'subject_type' => $resourceType,
-            'subject_id' => $resourceId,
+            'candidate_id' => $resourceType === 'governance_election_candidate' ? $resourceId : ($payload['candidate_id'] ?? null),
+            'evidence_id' => is_numeric($payload['evidence_id'] ?? null) ? (int) $payload['evidence_id'] : null,
+            'subject_type' => $auditResourceType,
+            'subject_id' => $auditResourceId,
             'action' => $eventType,
             'decision' => $decision,
             'reason_sha256' => $reasonDigest,
@@ -1614,8 +1624,8 @@ final class GovernanceElectionCandidateService
             data: $metadata,
             user: $actor,
             tenantId: $tenantId,
-            resourceType: $resourceType,
-            resourceId: (string) $resourceId,
+            resourceType: $auditResourceType,
+            resourceId: (string) $auditResourceId,
             oldValues: $oldValues,
             newValues: $newValues,
             requestId: $correlationKey,
