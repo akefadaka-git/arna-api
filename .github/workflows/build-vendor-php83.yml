@@ -296,6 +296,19 @@ jobs:
           grep -Fxq SHA256SUMS dist/archive-files.txt
           unzip -t "dist/$package"
 
+          # Verify every packaged file, the ZIP sidecar, and embedded source identity.
+          (cd release && sha256sum -c SHA256SUMS)
+          (cd dist && sha256sum -c "$package.sha256")
+          unzip -p "dist/$package" RELEASE_SOURCE.txt | grep -Fxq "source_sha=$SOURCE_SHA"
+
+          # Fail closed on common private-key and credential formats in shipped text files.
+          if grep -RInE --binary-files=without-match \\
+            '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{20,}' \\
+            release; then
+            echo "Potential secret material detected in release tree"
+            exit 1
+          fi
+
       - name: Upload exact-SHA Plesk release package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
