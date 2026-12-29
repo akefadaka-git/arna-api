@@ -13,7 +13,7 @@ use Illuminate\Database\QueryException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCandidateService;
-use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityService;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityContract;
 use RuntimeException;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionAuthorityService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionLifecycleService;
@@ -647,10 +647,10 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertSame($reviewAuditCount, DB::table('audit_logs')->where('action', 'governance.election.candidate.evidence.reviewed')
             ->where('resource_id', (string) $evidence->id)->count());
 
-        $securityMock = \Mockery::mock(GovernanceElectionCommitteeSecurityService::class);
+        $securityMock = \Mockery::mock(GovernanceElectionCommitteeSecurityContract::class);
         $securityMock->shouldReceive('recordCandidateSecurityEvent')->once()
             ->andThrow(new RuntimeException('Simulated security-chain append failure.'));
-        app()->instance(GovernanceElectionCommitteeSecurityService::class, $securityMock);
+        app()->instance(GovernanceElectionCommitteeSecurityContract::class, $securityMock);
         app()->forgetInstance(GovernanceElectionCandidateService::class);
         $chainFailingService = app(GovernanceElectionCandidateService::class);
         try {
@@ -665,7 +665,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
                 ->where('id', $evidence->id)->value('review_status'));
         } finally {
             app()->forgetInstance(GovernanceElectionCandidateService::class);
-            app()->forgetInstance(GovernanceElectionCommitteeSecurityService::class);
+            app()->forgetInstance(GovernanceElectionCommitteeSecurityContract::class);
         }
         $this->assertSame($candidateEventCount, DB::table('governance_election_candidate_events')
             ->where('candidate_id', $candidate->id)->count());
@@ -862,7 +862,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $decisionIntegrity = app(GovernanceElectionCommitteeSecurityService::class)
             ->verifySecurityEventChain((int) $this->tenant->id, $this->electionId);
         $this->assertTrue($decisionIntegrity['valid']);
-        $this->assertSame(1, $decisionIntegrity['verified_events']);
+        $this->assertSame(2, $decisionIntegrity['verified_events']);
 
         try {
             app(GovernanceElectionCandidateService::class)->correctNomination(

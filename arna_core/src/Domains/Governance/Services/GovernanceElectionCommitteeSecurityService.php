@@ -22,7 +22,7 @@ use RuntimeException;
  * shareholder voting weight, candidate legal qualification, appeal merits,
  * election tally, certification, or ratification.
  */
-final class GovernanceElectionCommitteeSecurityService
+final class GovernanceElectionCommitteeSecurityService implements GovernanceElectionCommitteeSecurityContract
 {
     private const ADMIN_PERMISSION = 'governance.election.committee.administer';
 

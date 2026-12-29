@@ -17,7 +17,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceElectionCandidate;
 use MaaleArna\Arna\Core\Domains\Governance\Models\GovernanceElectionNominationWindow;
 use MaaleArna\Arna\Core\Domains\FileManagement\Services\FileService;
 use MaaleArna\Arna\Core\Exceptions\FileException;
-use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityService;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityContract;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -25,7 +25,7 @@ final class GovernanceElectionCandidateService
 {
     public function __construct(
         private readonly AuthorizationService $authorization,
-        private readonly GovernanceElectionCommitteeSecurityService $committeeSecurity,
+        private readonly GovernanceElectionCommitteeSecurityContract $committeeSecurity,
         private readonly FileService $files,
         private readonly AuditService $audit,
     ) {

@@ -8,6 +8,8 @@ on:
       - 'arna_core/src/Domains/Governance/Services/GovernanceElectionCandidateService.php'
       - 'arna_core/src/Domains/Governance/Services/GovernanceElectionCommitteeSecurityService.php'
       - 'arna_core/src/Domains/Governance/Services/GovernanceElectionCommitteeAppointmentService.php'
+      - 'arna_core/src/Domains/Governance/Services/GovernanceElectionCommitteeSecurityContract.php'
+      - 'arna_core/src/Domains/Governance/Providers/GovernanceServiceProvider.php'
       - 'arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCandidateIntakeTest.php'
       - 'arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCommitteeSecurityTest.php'
       - 'docs/governance/P2.4-R3-implementation-notes.md'

@@ -40,6 +40,8 @@ use MaaleArna\Arna\Core\Domains\Governance\Repositories\GovernancePositionReposi
 use MaaleArna\Arna\Core\Domains\Governance\Repositories\GovernanceTermRepository;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceAppointmentService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceAuthorityGrantService;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityContract;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceBodyService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceMembershipService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernancePositionService;
@@ -348,6 +350,9 @@ final class GovernanceServiceProvider extends ServiceProvider
 
         // P1.3-B3 — explicit position-scoped authority grants.
         $this->app->singleton(GovernanceAuthorityGrantService::class);
+
+        // P2.4 — candidate screening delegates to the existing final committee-chain writer.
+        $this->app->singleton(GovernanceElectionCommitteeSecurityContract::class, GovernanceElectionCommitteeSecurityService::class);
     }
 
     // =========================================================================
