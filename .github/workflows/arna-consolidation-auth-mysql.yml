@@ -1,5 +1,5 @@
 name: ARNA Consolidation RBAC and Tenant Access MySQL Acceptance
-# Exact-SHA acceptance for the reconciled shareholder/API candidate branch; lint all PHP before test discovery.
+# Exact-SHA acceptance for the reconciled shareholder/API candidate branch; lint all PHP before test discovery. Re-run after tenant fixture corrections.
 # The exact-SHA gate also validates the current-main documentation reconciliation.
 
 on:
