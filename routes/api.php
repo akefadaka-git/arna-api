@@ -82,6 +82,7 @@ use App\Http\Controllers\Auth\AccountPasswordController;
 use App\Http\Controllers\Account\AccountProfileController;
 use App\Http\Controllers\Account\AccountPreferencesController;
 use App\Http\Middleware\RequirePasswordChange;
+use App\Http\Middleware\TenantAccessActiveAccount;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
 use App\Http\Controllers\FileController;
@@ -95,6 +96,8 @@ use App\Http\Controllers\CorporateSiteEntryController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\LocalePreferenceController;
 use App\Http\Controllers\CommunicationAnnouncementController;
+use App\Http\Controllers\Admin\TenantAccessManagementController;
+use App\Http\Controllers\Admin\TenantMembershipAdminController;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionOnlineVotingSimulationController;
 use MaaleArna\Arna\Core\Domains\Governance\Services\Simulation\GovernanceElectionOnlineVotingSimulation;
@@ -1177,6 +1180,62 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::get('/deliveries', [$controller, 'deliveries'])->middleware('auth.permission:integration.delivery.view')->name('deliveries.index');
         Route::get('/deliveries/{id}', [$controller, 'delivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.view')->name('deliveries.show');
         Route::post('/deliveries/{id}/retry', [$controller, 'retryDelivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.retry')->name('deliveries.retry');
+    });
+
+
+// Tenant-scoped administration access management. Tenant identity and actor
+// identity are always resolved server-side; request payload authority fields
+// are ignored. The route group is intentionally separate from platform-global
+// administration and requires an active tenant membership.
+Route::middleware([
+    'auth:sanctum',
+    RequirePasswordChange::class,
+    TenantAccessActiveAccount::class,
+    'tenant.membership',
+    'auth.permission:app.admin.access',
+])
+    ->prefix('admin/tenant-access')
+    ->name('api.admin.tenant-access.')
+    ->group(static function (): void {
+        $controller = TenantAccessManagementController::class;
+
+        $membershipController = TenantMembershipAdminController::class;
+        Route::get('/memberships', [$membershipController, 'index'])->middleware('auth.permission:platform.access.memberships.read')->name('memberships.index');
+        Route::post('/memberships/{user}/suspend', [$membershipController, 'suspend'])->whereNumber('user')->middleware('auth.permission:platform.access.memberships.manage')->name('memberships.suspend');
+        Route::post('/memberships/{user}/reactivate', [$membershipController, 'reactivate'])->whereNumber('user')->middleware('auth.permission:platform.access.memberships.manage')->name('memberships.reactivate');
+        Route::post('/memberships/{user}/revoke', [$membershipController, 'revoke'])->whereNumber('user')->middleware('auth.permission:platform.access.memberships.manage')->name('memberships.revoke');
+
+        Route::get('/groups', [$controller, 'groups'])->middleware('auth.permission:platform.access.assignments.read')->name('groups.index');
+        Route::post('/groups', [$controller, 'storeGroup'])->middleware('auth.permission:platform.access.assignments.manage')->name('groups.store');
+        Route::get('/groups/{group}', [$controller, 'showGroup'])->whereNumber('group')->middleware('auth.permission:platform.access.assignments.read')->name('groups.show');
+        Route::patch('/groups/{group}', [$controller, 'updateGroup'])->whereNumber('group')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.update');
+        Route::delete('/groups/{group}', [$controller, 'archiveGroup'])->whereNumber('group')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.destroy');
+        Route::post('/groups/{group}/members', [$controller, 'addMember'])->whereNumber('group')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.members.store');
+        Route::delete('/groups/{group}/members/{user}', [$controller, 'removeMember'])->whereNumber('group')->whereNumber('user')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.members.destroy');
+        Route::post('/groups/{group}/roles', [$controller, 'addGroupRole'])->whereNumber('group')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.roles.store');
+        Route::post('/groups/{group}/permissions', [$controller, 'addGroupPermission'])->whereNumber('group')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.permissions.store');
+        Route::delete('/groups/{group}/permissions/{permission}', [$controller, 'revokeGroupPermission'])->whereNumber('group')->whereNumber('permission')->middleware('auth.permission:platform.access.assignments.manage')->name('groups.permissions.destroy');
+        Route::delete('/group-role-assignments/{assignment}', [$controller, 'revokeGroupRole'])->whereNumber('assignment')->middleware('auth.permission:platform.access.assignments.manage')->name('group-role-assignments.destroy');
+
+        Route::get('/users', [$controller, 'users'])->middleware('auth.permission:platform.access.assignments.read')->name('users.index');
+        Route::get('/users/{user}', [$controller, 'showUser'])->whereNumber('user')->middleware('auth.permission:platform.access.assignments.read')->name('users.show');
+        Route::get('/users/{user}/assignments', [$controller, 'assignments'])->whereNumber('user')
+            ->middleware('auth.permission:platform.access.assignments.read')->name('users.assignments');
+        Route::get('/audit', [$controller, 'auditTrail'])
+            ->middleware('auth.permission:platform.access.audit.read')->name('audit.index');
+        Route::post('/users/{user}/roles', [$controller, 'addUserRole'])->whereNumber('user')->middleware('auth.permission:platform.access.overrides.manage')->name('users.roles.store');
+        Route::delete('/users/{user}/roles/{role}', [$controller, 'revokeUserRole'])->whereNumber('user')->whereNumber('role')->middleware('auth.permission:platform.access.overrides.manage')->name('users.roles.destroy');
+        Route::post('/users/{user}/permissions', [$controller, 'addUserPermission'])->whereNumber('user')->middleware('auth.permission:platform.access.overrides.manage')->name('users.permissions.store');
+        Route::delete('/users/{user}/permissions/{permission}', [$controller, 'revokeUserPermission'])->whereNumber('user')->whereNumber('permission')->middleware('auth.permission:platform.access.overrides.manage')->name('users.permissions.destroy');
+
+        Route::post('/policies/roles', [$controller, 'policyRole'])->middleware('auth.permission:platform.access.overrides.manage')->name('policies.roles.store');
+        Route::delete('/policies/roles/{role}', [$controller, 'revokePolicyRole'])->whereNumber('role')->middleware('auth.permission:platform.access.overrides.manage')->name('policies.roles.destroy');
+        Route::post('/policies/permissions', [$controller, 'policyPermission'])->middleware('auth.permission:platform.access.overrides.manage')->name('policies.permissions.store');
+        Route::delete('/policies/permissions/{permission}', [$controller, 'revokePolicyPermission'])->whereNumber('permission')->middleware('auth.permission:platform.access.overrides.manage')->name('policies.permissions.destroy');
+
+        Route::get('/roles', [$controller, 'roles'])->middleware('auth.permission:platform.access.assignments.read')->name('roles.index');
+        Route::get('/roles/{role}', [$controller, 'showRole'])->whereNumber('role')->middleware('auth.permission:platform.access.assignments.read')->name('roles.show');
+        Route::get('/permissions', [$controller, 'permissions'])->middleware('auth.permission:platform.access.assignments.read')->name('permissions.index');
     });
 
 Route::fallback(static function (): never {

@@ -22,8 +22,11 @@ final class RolePermissionSeeder extends Seeder
      * Resolve each role's grant spec and sync it to the role's
      * permission pivot.
      *
-     * Idempotent: sync replaces with diff, so a second run is a
-     * no-op. See the class docblock §"The sync semantics".
+     * Idempotent and additive: syncWithoutDetaching attaches missing
+     * canonical grants without revoking permissions owned by later
+     * domain-specific seeders. Removing a grant requires an explicit,
+     * separately reviewed revocation step; rerunning this seeder is not
+     * a destructive reconciliation.
      *
      * @param array<string, Role>       $roles
      *        the persisted role models, keyed by slug, as returned by
@@ -58,8 +61,8 @@ final class RolePermissionSeeder extends Seeder
 
             /*
              * Resolve the grant spec to a concrete list of permission
-             * ids, then sync it. sync() replaces with diff — see the
-             * class docblock §"The sync semantics".
+             * IDs, then attach missing grants. syncWithoutDetaching()
+             * deliberately preserves grants owned by domain seeders.
              */
             $permissionIds = $this->resolvePermissionIds($grantSpec, $permissions);
 
