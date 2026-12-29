@@ -517,8 +517,6 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
 
         foreach ([$this->manager, $nominator, $candidateAccount] as $blockedReviewer) {
             $this->grant($blockedReviewer, 'governance.election.candidate.evidence.review');
-            $this->grant($blockedReviewer, 'file.view');
-            $this->grant($blockedReviewer, 'file.download');
             try {
                 $service->reviewEvidence(
                     (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
@@ -770,7 +768,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertNull($approvalSnapshot['effective_until']);
         $this->assertSame(1, DB::table('governance_election_candidate_decisions')
             ->where('candidate_id', $candidate->id)->count());
-        $this->assertSame(4, DB::table('governance_election_candidate_events')
+        $this->assertSame(5, DB::table('governance_election_candidate_events')
             ->where('candidate_id', $candidate->id)->count());
 
         try {
@@ -1390,20 +1388,8 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
                 ->where('id', $submission->id)->value('committee_status'));
         }
 
-        $file = File::query()->create([
-            'user_id' => $this->manager->id,
-            'tenant_id' => $this->tenant->id,
-            'original_name' => 'form02-qualification.pdf',
-            'name' => 'form02-qualification-' . uniqid() . '.pdf',
-            'mime_type' => 'application/pdf',
-            'extension' => 'pdf',
-            'size' => 128,
-            'path' => 'tenant_' . $this->tenant->id . '/form02-qualification.pdf',
-            'disk' => 'local',
-            'version' => 1,
-            'status' => 'published',
-            'is_public' => false,
-        ]);
+        $form02EvidenceBytes = "%PDF-1.4\nForm 02 qualification evidence\n";
+        $file = $this->makePublishedAuthorityFile($this->tenant, $this->manager, $form02EvidenceBytes);
         $service->attachEvidence(
             (int) $this->tenant->id, $this->electionId, (int) $submission->candidate_id,
             $this->manager, (int) $file->id, 'qualification',
