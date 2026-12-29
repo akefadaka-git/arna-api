@@ -1,0 +1,64 @@
+name: Validate reconstructed workflows with actionlint
+
+on:
+  push:
+    branches:
+      - reconstructed/owner-branch-lifecycle-20261229
+    paths:
+      - .github/workflows/owner-approved-branch-deletion.yml
+      - .github/workflows/owner-governed-branch-lifecycle.yml
+      - .github/workflows/actionlint-reconstructed-candidates.yml
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out exact pushed commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Verify committed candidate blob identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object .github/workflows/owner-approved-branch-deletion.yml)" = "9f9e258986334cb8c638aef79e580fc47a9a81ea"
+          test "$(git hash-object .github/workflows/owner-governed-branch-lifecycle.yml)" = "ba6dab057edfad965b2673bc2ed878846e37258a"
+
+      - name: Install pinned actionlint
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=actionlint_1.7.12_linux_amd64.tar.gz
+          curl --fail --location --retry 3 --output "$archive" "https://github.com/rhysd/actionlint/releases/download/v1.7.12/$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check
+          tar -xzf "$archive" actionlint
+          chmod +x actionlint
+          ./actionlint -version
+
+      - name: Lint exact committed candidates and preserve diagnostics
+        shell: bash
+        run: |
+          set +e
+          ./actionlint \
+            .github/workflows/owner-approved-branch-deletion.yml \
+            .github/workflows/owner-governed-branch-lifecycle.yml \
+            > actionlint-diagnostics.log 2>&1
+          status=$?
+          cat actionlint-diagnostics.log
+          printf '\nACTIONLINT_EXIT_CODE=%s\n' "$status" | tee -a actionlint-diagnostics.log
+          exit "$status"
+
+      - name: Preserve actionlint diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: actionlint-diagnostics-${{ github.sha }}
+          path: actionlint-diagnostics.log
+          if-no-files-found: warn
+          retention-days: 90
