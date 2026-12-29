@@ -772,10 +772,10 @@ final class GovernanceElectionCandidateService
                 }
 
                 try {
-                    $approvedAt = new \\DateTimeImmutable((string) ($legalApproval['approved_at'] ?? ''));
-                    $effectiveFrom = new \\DateTimeImmutable((string) ($legalApproval['effective_from'] ?? ''));
-                    $effectiveUntil = new \\DateTimeImmutable((string) ($legalApproval['effective_until'] ?? ''));
-                } catch (\\Throwable) {
+                    $approvedAt = new \DateTimeImmutable((string) ($legalApproval['approved_at'] ?? ''));
+                    $effectiveFrom = new \DateTimeImmutable((string) ($legalApproval['effective_from'] ?? ''));
+                    $effectiveUntil = new \DateTimeImmutable((string) ($legalApproval['effective_until'] ?? ''));
+                } catch (\Throwable) {
                     throw new ConflictHttpException('The approved legal rule set must include valid approval and effective-interval timestamps.');
                 }
                 $decisionAt = now('UTC');
