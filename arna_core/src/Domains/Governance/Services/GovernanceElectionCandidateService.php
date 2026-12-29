@@ -591,7 +591,7 @@ final class GovernanceElectionCandidateService
                     throw new AuthorizationException('Direct consent must be submitted by the candidate Person’s directly linked account.');
                 }
             } elseif ($method === 'documented') {
-                $this->authorize($actor, $tenantId, 'governance.election.manage');
+                $this->authorize($actor, $tenantId, 'governance.election.candidate.evidence.attach');
                 if ($evidenceFileIds === []) {
                     throw ValidationException::withMessages(['evidence_file_ids' => 'Documented consent requires at least one published evidence file.']);
                 }
@@ -657,7 +657,7 @@ final class GovernanceElectionCandidateService
                     throw ValidationException::withMessages(['evidence_file_ids' => 'Direct declarations do not accept proxy evidence files.']);
                 }
             } elseif ($method === 'documented') {
-                $this->authorize($actor, $tenantId, 'governance.election.manage');
+                $this->authorize($actor, $tenantId, 'governance.election.candidate.evidence.attach');
                 if ($evidenceFileIds === []) {
                     throw ValidationException::withMessages(['evidence_file_ids' => 'Documented declarations require at least one published evidence file.']);
                 }
@@ -709,7 +709,7 @@ final class GovernanceElectionCandidateService
         int $fileId,
         string $evidenceType,
     ): object {
-        $this->authorize($actor, $tenantId, 'governance.election.manage');
+        $this->authorize($actor, $tenantId, 'governance.election.candidate.evidence.attach');
         if (!in_array($evidenceType, ['identity', 'qualification', 'declaration', 'consent', 'other'], true)) {
             throw ValidationException::withMessages(['evidence_type' => 'Unsupported candidate evidence type.']);
         }

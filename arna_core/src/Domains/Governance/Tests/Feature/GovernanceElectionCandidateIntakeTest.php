@@ -52,6 +52,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->grant($this->manager, 'governance.election.manage');
         $this->grant($this->manager, 'governance.election.authorize');
         $this->grant($this->manager, 'governance.election.view');
+        $this->grant($this->manager, 'governance.election.candidate.evidence.attach');
         $this->grant($this->manager, 'governance.election.authority.review');
         $this->grant($this->manager, 'governance.election.authority.verify');
         $this->grant($this->manager, 'file.view');
@@ -203,11 +204,55 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         }
     }
 
+    public function test_nomination_route_requires_the_specific_candidate_nominate_permission(): void
+    {
+        $nominator = $this->makeUser('route-permission-nominator');
+        $nominatorPerson = $this->makePerson($nominator);
+        $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+        $candidatePerson = $this->makePerson($this->makeUser('route-permission-candidate'));
+        $payload = [
+            'candidate_person_id' => (int) $candidatePerson->id,
+            'idempotency_key' => 'route-permission-nomination-001',
+            'statement' => 'Candidate nomination route permission test.',
+        ];
+
+        $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)
+            ->actingAs($nominator, 'sanctum')
+            ->postJson('/api/governance/elections/' . $this->electionId . '/nominations', $payload)
+            ->assertForbidden();
+
+        $this->grant($nominator, 'governance.election.candidate.nominate');
+        $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)
+            ->actingAs($nominator, 'sanctum')
+            ->postJson('/api/governance/elections/' . $this->electionId . '/nominations', $payload)
+            ->assertCreated();
+    }
+
+    public function test_candidate_portal_route_requires_candidate_self_service_permission(): void
+    {
+        $candidateAccount = $this->makeUser('route-self-service-candidate');
+        $this->makePerson($candidateAccount);
+
+        $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)
+            ->actingAs($candidateAccount, 'sanctum')
+            ->getJson('/api/governance/elections/my/candidacies')
+            ->assertForbidden();
+
+        $this->grant($candidateAccount, 'governance.election.candidate.self-service');
+        $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)
+            ->actingAs($candidateAccount, 'sanctum')
+            ->getJson('/api/governance/elections/my/candidacies')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
     public function test_candidate_can_self_nominate_and_record_direct_consent_and_declarations_over_http(): void
     {
         $candidateAccount = $this->makeUser('portal-self-service-candidate');
         $candidatePerson = $this->makePerson($candidateAccount);
         $this->makeShareholder($candidateAccount, $candidatePerson, 'individual');
+        $this->grant($candidateAccount, 'governance.election.candidate.nominate');
+        $this->grant($candidateAccount, 'governance.election.candidate.self-service');
         $tenantHeader = ['X-Tenant-ID' => (string) $this->tenant->id];
 
         $nomination = $this->withHeaders($tenantHeader)
@@ -260,6 +305,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $candidateAccount = $this->makeUser('portal-candidate');
         $candidatePerson = $this->makePerson($candidateAccount);
         $otherCandidatePerson = $this->makePerson($this->makeUser('portal-other-candidate'));
+        $this->grant($candidateAccount, 'governance.election.candidate.self-service');
 
         Auth::login($nominator);
         $service = app(GovernanceElectionCandidateService::class);
@@ -287,6 +333,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             ->assertJsonMissing(['person_id' => (int) $otherCandidatePerson->id]);
 
         $unrelated = $this->makeUser('portal-unrelated');
+        $this->grant($unrelated, 'governance.election.candidate.self-service');
         $emptyResponse = $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)
             ->actingAs($unrelated, 'sanctum')
             ->getJson('/api/governance/elections/my/candidacies');

@@ -553,7 +553,7 @@ Route::name('api.governance.')->group(static function (): void {
     // Module 2 — candidate intake, nomination, consent and human eligibility decisions.
     // Identity-scoped candidate portal read; auth + tenant membership are supplied by the domain middleware.
     Route::get('/elections/my/candidacies', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'mine'])
-        ->name('elections.my-candidacies.index');
+        ->middleware('auth.permission:governance.election.candidate.self-service')->name('elections.my-candidacies.index');
 
     Route::get('/elections/{election}/nomination-window', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'showWindow'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.view')->name('elections.nomination-window.show');
@@ -564,27 +564,27 @@ Route::name('api.governance.')->group(static function (): void {
     Route::post('/elections/{election}/nomination-window/close', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'closeWindow'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.nomination-window.close');
     Route::get('/elections/{election}/nomination-form-context', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'nominationFormContext'])
-        ->whereNumber('election')->name('elections.nomination-form.context');
+        ->whereNumber('election')->middleware('auth.permission:governance.election.candidate.nominate')->name('elections.nomination-form.context');
     Route::get('/elections/{election}/nomination-candidates/search', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'searchNominationCandidates'])
-        ->whereNumber('election')->name('elections.nomination-candidates.search');
+        ->whereNumber('election')->middleware('auth.permission:governance.election.candidate.nominate')->name('elections.nomination-candidates.search');
     Route::get('/elections/{election}/nomination-shareholders/search', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'searchNominationShareholders'])
-        ->whereNumber('election')->name('elections.nomination-shareholders.search');
+        ->whereNumber('election')->middleware('auth.permission:governance.election.candidate.nominate')->name('elections.nomination-shareholders.search');
     Route::post('/elections/{election}/nominations', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'submitNomination'])
-        ->whereNumber('election')->name('elections.nominations.store');
+        ->whereNumber('election')->middleware('auth.permission:governance.election.candidate.nominate')->name('elections.nominations.store');
     Route::patch('/elections/{election}/nominations/{submission}/committee-status', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'updateCommitteeStatus'])
-        ->whereNumber('election')->whereNumber('submission')->name('elections.nominations.committee-status.update');
+        ->whereNumber('election')->whereNumber('submission')->middleware('auth.permission:governance.election.committee.decide')->name('elections.nominations.committee-status.update');
     Route::match(['patch', 'put'], '/elections/{election}/nominations/{submission}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'correctNomination'])
-        ->whereNumber('election')->whereNumber('submission')->name('elections.nominations.correct');
+        ->whereNumber('election')->whereNumber('submission')->middleware('auth.permission:governance.election.candidate.nominate')->name('elections.nominations.correct');
     Route::post('/elections/{election}/nominations/{submission}/withdraw', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'withdrawNomination'])
-        ->whereNumber('election')->whereNumber('submission')->name('elections.nominations.withdraw');
+        ->whereNumber('election')->whereNumber('submission')->middleware('auth.permission:governance.election.candidate.nominate')->name('elections.nominations.withdraw');
     Route::get('/elections/{election}/candidates', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'index'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.view')->name('elections.candidates.index');
     Route::post('/elections/{election}/candidates/{candidate}/consent', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'consent'])
-        ->whereNumber('election')->whereNumber('candidate')->name('elections.candidates.consent');
+        ->whereNumber('election')->whereNumber('candidate')->middleware('auth.permission:governance.election.candidate.self-service')->name('elections.candidates.consent');
     Route::post('/elections/{election}/candidates/{candidate}/declarations', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'declarations'])
-        ->whereNumber('election')->whereNumber('candidate')->name('elections.candidates.declarations');
+        ->whereNumber('election')->whereNumber('candidate')->middleware('auth.permission:governance.election.candidate.self-service')->name('elections.candidates.declarations');
     Route::post('/elections/{election}/candidates/{candidate}/evidence', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'evidence'])
-        ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.candidates.evidence');
+        ->whereNumber('election')->middleware('auth.permission:governance.election.candidate.evidence.attach')->name('elections.candidates.evidence');
     Route::patch('/elections/{election}/candidates/{candidate}/evidence/{evidence}/review', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'reviewEvidence'])
         ->whereNumber('election')->whereNumber('candidate')->whereNumber('evidence')
         ->middleware('auth.permission:governance.election.candidate.evidence.review')->name('elections.candidates.evidence.review');
@@ -593,20 +593,20 @@ Route::name('api.governance.')->group(static function (): void {
 
     // A3.2 — authority-backed candidate objections and appeals.
     Route::get('/elections/my/candidate-cases', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'mine'])
-        ->name('elections.my-candidate-cases.index');
+        ->middleware('auth.permission:governance.election.candidate.self-service')->name('elections.my-candidate-cases.index');
     Route::get('/elections/{election}/candidate-cases', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'index'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidate-cases.index');
     Route::get('/elections/{election}/candidate-case-windows', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'windowsForMe'])
-        ->whereNumber('election')->name('elections.candidate-case-windows.mine');
+        ->whereNumber('election')->middleware('auth.permission:governance.election.candidate.self-service')->name('elections.candidate-case-windows.mine');
     Route::post('/elections/{election}/candidate-case-windows', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'configureWindow'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.candidate-case-windows.configure');
     Route::post('/elections/{election}/candidate-case-windows/{caseType}/{action}', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'transitionWindow'])
         ->whereNumber('election')->whereIn('caseType', ['objection', 'appeal'])->whereIn('action', ['open', 'close'])
         ->middleware('auth.permission:governance.election.manage')->name('elections.candidate-case-windows.transition');
     Route::post('/elections/{election}/candidates/{candidate}/objections', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'object'])
-        ->whereNumber('election')->whereNumber('candidate')->name('elections.candidates.objections.store');
+        ->whereNumber('election')->whereNumber('candidate')->middleware('auth.permission:governance.election.candidate.self-service')->name('elections.candidates.objections.store');
     Route::post('/elections/{election}/candidates/{candidate}/appeals', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'appeal'])
-        ->whereNumber('election')->whereNumber('candidate')->name('elections.candidates.appeals.store');
+        ->whereNumber('election')->whereNumber('candidate')->middleware('auth.permission:governance.election.candidate.self-service')->name('elections.candidates.appeals.store');
     Route::post('/elections/{election}/candidate-cases/{case}/review', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'review'])
         ->whereNumber('election')->whereNumber('case')->middleware('auth.permission:governance.election.committee.decide')->name('elections.candidate-cases.review');
     Route::post('/elections/{election}/candidate-cases/{case}/decision', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateCaseController::class, 'decide'])
