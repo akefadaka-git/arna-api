@@ -23,3 +23,10 @@ These are newly reconstructed candidates based on the repository `main` workflow
 - The candidate files were not modified by validation; no PR, merge, or deployment was performed.
 
 See `validation/` for parser and contract checks, and `actionlint-diagnostics.log` for preserved runner diagnostics.
+
+## Lifecycle safety hardening — 2026-12-29
+- Both lifecycle candidates require both the original workflow actor and the rerun-triggering actor to be `akefadaka-git`, enforced at the job gate and runtime.
+- Both merge commands now pass `--match-head-commit` with the preflight-validated `steps.request.outputs.expected_head`, preventing a changed PR head from being merged between validation and merge.
+- Exact-SHA actionlint v1.7.12 validation passed on a GitHub-hosted runner: [run 52447302732](https://github.com/akefadaka-git/arna-api/actions/runs/52447302732), commit `cbb943ace9655bbb5e6f40729e61e65e0a72072c`, lifecycle blob `f48ca40909d17d3c6fe1b74ec8946c567091e17c`, job `162244574070`, `ACTIONLINT_EXIT_CODE=0`.
+- Diagnostic artifact: [18113877324](https://github.com/akefadaka-git/arna-api/actions/runs/52447302732/artifacts/18113877324). Earlier passing evidence remains preserved in the diagnostic log.
+- No PR, merge, or deployment was performed.
