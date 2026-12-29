@@ -45,7 +45,7 @@ concurrency:
 
 jobs:
   lifecycle:
-    if: github.actor == 'akefadaka-git'
+    if: github.actor == 'akefadaka-git' && github.triggering_actor == 'akefadaka-git'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -56,6 +56,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
           OPERATION: ${{ inputs.operation }}
           PR_NUMBER: ${{ inputs.pr_number }}
           BRANCH: ${{ inputs.branch_name }}
@@ -65,7 +66,7 @@ jobs:
           REVIEW_EVIDENCE: ${{ inputs.review_evidence_url }}
         run: |
           set -euo pipefail
-          [[ "$ACTOR" == "akefadaka-git" ]] || { echo "::error::Only the repository Owner may run this workflow."; exit 1; }
+          [[ "$ACTOR" == "akefadaka-git" && "$TRIGGERING_ACTOR" == "akefadaka-git" ]] || { echo "::error::Only the repository Owner may start or rerun this workflow."; exit 1; }
           [[ "$OPERATION" == "merge_and_retain" ]] || { echo "::error::Unsupported lifecycle operation."; exit 1; }
           [[ "$ATTESTATION" == "ANALYZED-UPDATED-ENHANCED" ]] || { echo "::error::Readiness attestation is missing or incorrect."; exit 1; }
           [[ "$EXPECTED_HEAD" =~ ^[0-9a-fA-F]{40}$ && "$EXPECTED_BASE" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "::error::Full 40-character head and base SHAs are required."; exit 1; }
@@ -138,9 +139,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_HEAD: ${{ steps.request.outputs.expected_head }}
         run: |
           set -euo pipefail
-          gh pr merge "$PR_NUMBER" --repo "$REPO" --squash
+          gh pr merge "$PR_NUMBER" --repo "$REPO" --match-head-commit "$EXPECTED_HEAD" --squash
           PR_JSON="$(gh api "repos/$REPO/pulls/$PR_NUMBER")"
           [[ "$(jq -r '.merged' <<<"$PR_JSON")" == true ]] || { echo "::error::Merge was not confirmed."; exit 1; }
           MERGE_SHA="$(jq -r '.merge_commit_sha // ""' <<<"$PR_JSON")"
