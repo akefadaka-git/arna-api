@@ -96,5 +96,9 @@ final class TenantAuthorizationSeederContractTest extends TestCase
             'permission_id' => $unrelated->id,
         ]);
         Event::assertDispatched(RolePermissionsChanged::class);
+
+        // Role-to-permission catalogue pivots are not user tenant grants.
+        // The seeder must not manufacture scoped assignments or membership.
+        self::assertDatabaseCount('scoped_permission_assignments', 0);
     }
 }
