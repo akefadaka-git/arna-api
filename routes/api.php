@@ -1111,6 +1111,49 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.deliveries.retry')->name('integrations.deliveries.retry');
     });
 
+// Central access-control administration. Every mutation is permission-gated and audited.
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permission:app.admin.access'])
+    ->prefix('admin/access')
+    ->name('api.admin.access.')
+    ->group(static function (): void {
+        $controller = \App\Http\Controllers\Admin\AccessControlManagementController::class;
+
+        Route::patch('/applications/{applicationId}', [$controller, 'updateApplication'])
+            ->whereNumber('applicationId')->middleware('auth.permission:platform.access.manage')->name('applications.update');
+        Route::get('/permissions', [$controller, 'permissions'])
+            ->middleware('auth.permission:platform.access.read')->name('permissions.index');
+        Route::post('/permissions', [$controller, 'createPermission'])
+            ->middleware('auth.permission:platform.access.manage')->name('permissions.store');
+        Route::get('/roles', [$controller, 'roles'])
+            ->middleware('auth.permission:platform.access.read')->name('roles.index');
+        Route::post('/roles', [$controller, 'storeRole'])
+            ->middleware('auth.permission:platform.access.manage')->name('roles.store');
+        Route::patch('/roles/{roleId}', [$controller, 'updateRole'])
+            ->whereNumber('roleId')->middleware('auth.permission:platform.access.manage')->name('roles.update');
+        Route::put('/roles/{roleId}/permissions', [$controller, 'updateRolePermissions'])
+            ->whereNumber('roleId')->middleware('auth.permission:platform.access.manage')->name('roles.permissions.update');
+
+        Route::get('/users/{userId}/access', [$controller, 'userAccess'])
+            ->whereNumber('userId')->middleware('auth.permission:platform.access.read')->name('users.access');
+        Route::put('/users/{userId}/roles', [$controller, 'assignRoles'])
+            ->whereNumber('userId')->middleware('auth.permission:platform.access.manage')->name('users.roles.assign');
+        Route::delete('/users/{userId}/roles/{roleId}', [$controller, 'revokeRoleAssignment'])
+            ->whereNumber('userId')->whereNumber('roleId')
+            ->middleware('auth.permission:platform.access.manage')->name('users.roles.revoke');
+        Route::post('/users/{userId}/overrides', [$controller, 'createOverride'])
+            ->whereNumber('userId')->middleware('auth.permission:platform.access.manage')->name('users.overrides.store');
+        Route::delete('/overrides/{overrideId}', [$controller, 'revokeOverride'])
+            ->whereNumber('overrideId')->middleware('auth.permission:platform.access.manage')->name('overrides.revoke');
+        Route::get('/data-scopes', [$controller, 'dataScopePolicies'])
+            ->middleware('auth.permission:platform.access.read')->name('data-scopes.index');
+        Route::post('/data-scopes', [$controller, 'createDataScopePolicy'])
+            ->middleware('auth.permission:platform.access.manage')->name('data-scopes.store');
+        Route::delete('/data-scopes/{policyId}', [$controller, 'revokeDataScopePolicy'])
+            ->whereNumber('policyId')->middleware('auth.permission:platform.access.manage')->name('data-scopes.revoke');
+        Route::get('/audit', [$controller, 'audit'])
+            ->middleware('auth.permission:platform.access.read')->name('audit.index');
+    });
+
 // Tenant-scoped Administration monitoring and notification delivery operations.
 Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
     ->prefix('admin/monitoring')

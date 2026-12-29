@@ -152,119 +152,21 @@ final class AuthorizationService
         ?string $applicationSlug = null
     ): bool {
         $user = $this->resolveUser($user);
+
         if (!$user) {
             return false;
         }
 
-        // A caller-supplied tenant is a scope selector, not authority to
-        // switch away from the trusted request tenant. Validate it before
-        // resolving permissions or consulting the permission cache.
         if ($tenantId !== null && !$this->explicitTenantMatchesTrustedContext($tenantId)) {
             return false;
         }
 
-        $tenantId      = $tenantId ?? arna_tenant_id();
-        $applicationId = $applicationSlug
-            ? $this->resolveApplicationId($applicationSlug)
-            : null;
-
-        // Build the fully-qualified cache key for this specific check.
-        // Every dimension of the check appears in the key, so different
-        // contexts (same user, different tenant) never collide.
-        $cacheKey = sprintf(
-            'auth:permission:%d:%s:%s:%s',
-            $user->id,
+        return app(EffectivePermissionResolver::class)->allows(
             $permissionSlug,
-            $tenantId ?: 'null',
-            $applicationId ?: 'null'
-        );
-
-        // Register the key BEFORE the remember() call. Two reasons:
-        //   1. If the closure throws (e.g. DB error), the key was still
-        //      tracked, so an invalidation later will still attempt to
-        //      remove it — harmless if it never got written.
-        //   2. The registry is consulted by addUserCacheKey() to decide
-        //      whether a write is needed; registering first means the very
-        //      first check on a cold cache performs one write, subsequent
-        //      checks on the same key perform zero writes.
-        $this->addUserCacheKey($user, $cacheKey);
-
-        return $this->cache->remember($cacheKey, self::CACHE_DURATION, function () use (
             $user,
-            $permissionSlug,
-            $tenantId,
-            $applicationId
-        ) {
-            // ------------------------------------------------------------
-            // Path A — direct permissions.
-            // A user may hold a permission without it being attached to
-            // any of their roles. Check the direct pivot first.
-            // ------------------------------------------------------------
-            $hasDirect = $user->permissions()
-                ->where('slug', $permissionSlug)
-                ->where('is_active', true)
-                ->when(
-                    $tenantId !== null,
-                    function ($query) use ($tenantId) {
-                        $query->where(function ($q) use ($tenantId) {
-                            $q->where('tenant_id', $tenantId)
-                                ->orWhereNull('tenant_id');
-                        });
-                    },
-                    fn ($query) => $query->whereNull('tenant_id')
-                )
-                ->when($applicationId !== null, function ($query) use ($applicationId) {
-                    $query->where(function ($q) use ($applicationId) {
-                        $q->where('application_id', $applicationId)
-                            ->orWhereNull('application_id');
-                    });
-                })
-                ->exists();
-
-            if ($hasDirect) {
-                return true;
-            }
-
-            // ------------------------------------------------------------
-            // Path B — permissions inherited via roles.
-            // For every role the user holds, check if any of its attached
-            // permissions matches the requested slug, subject to the same
-            // tenant and application scoping rules as Path A.
-            // ------------------------------------------------------------
-            return $user->roles()
-                ->where('is_active', true)
-                ->whereHas('permissions', function ($query) use ($permissionSlug, $tenantId) {
-                    $query->where('slug', $permissionSlug)
-                        ->where('is_active', true)
-                        ->when(
-                            $tenantId !== null,
-                            function ($permissionQuery) use ($tenantId) {
-                                $permissionQuery->where(function ($q) use ($tenantId) {
-                                    $q->where('tenant_id', $tenantId)
-                                        ->orWhereNull('tenant_id');
-                                });
-                            },
-                            fn ($permissionQuery) => $permissionQuery->whereNull('tenant_id')
-                        );
-                })
-                ->when(
-                    $tenantId !== null,
-                    function ($query) use ($tenantId) {
-                        $query->where(function ($q) use ($tenantId) {
-                            $q->where('tenant_id', $tenantId)
-                                ->orWhereNull('tenant_id');
-                        });
-                    },
-                    fn ($query) => $query->whereNull('tenant_id')
-                )
-                ->when($applicationId !== null, function ($query) use ($applicationId) {
-                    $query->where(function ($q) use ($applicationId) {
-                        $q->where('application_id', $applicationId)
-                            ->orWhereNull('application_id');
-                    });
-                })
-                ->exists();
-        });
+            $tenantId ?? arna_tenant_id(),
+            $applicationSlug
+        );
     }
 
     /**
@@ -308,22 +210,22 @@ final class AuthorizationService
             : null;
 
         return $user->roles()
-            ->where('slug', $roleSlug)
-            ->where('is_active', true)
+            ->where('roles.slug', $roleSlug)
+            ->where('roles.is_active', true)
             ->when(
                 $tenantId !== null,
                 function ($query) use ($tenantId) {
                     $query->where(function ($q) use ($tenantId) {
-                        $q->where('tenant_id', $tenantId)
-                            ->orWhereNull('tenant_id');
+                        $q->where('roles.tenant_id', $tenantId)
+                            ->orWhereNull('roles.tenant_id');
                     });
                 },
-                fn ($query) => $query->whereNull('tenant_id')
+                fn ($query) => $query->whereNull('roles.tenant_id')
             )
             ->when($applicationId !== null, function ($query) use ($applicationId) {
                 $query->where(function ($q) use ($applicationId) {
-                    $q->where('application_id', $applicationId)
-                        ->orWhereNull('application_id');
+                    $q->where('roles.application_id', $applicationId)
+                        ->orWhereNull('roles.application_id');
                 });
             })
             ->exists();

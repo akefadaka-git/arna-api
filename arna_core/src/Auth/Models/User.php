@@ -320,10 +320,13 @@ class User extends Authenticatable
     {
         return $this->roles()
             ->where('slug', $roleSlug)
-            ->when($tenantId !== null, function ($query) use ($tenantId) {
-                $query->where(function ($q) use ($tenantId) {
-                    $q->where('tenant_id', $tenantId)
-                      ->orWhereNull('tenant_id');
+            ->when($tenantId !== null, function ($query) use ($tenantId): void {
+                $query->where(function ($roleScope) use ($tenantId): void {
+                    $roleScope->where('roles.tenant_id', $tenantId)
+                        ->orWhereNull('roles.tenant_id');
+                })->where(function ($assignmentScope) use ($tenantId): void {
+                    $assignmentScope->where('user_has_roles.tenant_id', $tenantId)
+                        ->orWhereNull('user_has_roles.tenant_id');
                 });
             })
             ->exists();
@@ -352,10 +355,13 @@ class User extends Authenticatable
             ->whereHas('permissions', function ($query) use ($permissionSlug) {
                 $query->where('slug', $permissionSlug);
             })
-            ->when($tenantId !== null, function ($query) use ($tenantId) {
-                $query->where(function ($q) use ($tenantId) {
-                    $q->where('tenant_id', $tenantId)
-                      ->orWhereNull('tenant_id');
+            ->when($tenantId !== null, function ($query) use ($tenantId): void {
+                $query->where(function ($roleScope) use ($tenantId): void {
+                    $roleScope->where('roles.tenant_id', $tenantId)
+                        ->orWhereNull('roles.tenant_id');
+                })->where(function ($assignmentScope) use ($tenantId): void {
+                    $assignmentScope->where('user_has_roles.tenant_id', $tenantId)
+                        ->orWhereNull('user_has_roles.tenant_id');
                 });
             })
             ->exists();

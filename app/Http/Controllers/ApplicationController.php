@@ -7,57 +7,52 @@ namespace App\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
 /**
- * Returns active, frontend-ready applications accessible to the current user.
- * Tenant membership is enforced by route middleware; access includes direct
- * and role-derived permissions. The response is the launcher API envelope.
+ * The launcher is available to every authenticated active tenant member.
+ * Its destinations are filtered by the same effective authorization resolver
+ * used by destination API middleware.
  */
 final class ApplicationController extends Controller
 {
-    /** Returns the user's authorized launcher catalog. */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, AuthorizationService $authorization): JsonResponse
     {
-
         $user = $request->user();
-        $user->loadMissing(['permissions', 'roles.permissions']);
 
-        $permissionSlugs = array_flip(
-            $user->permissions
-                ->pluck('slug')
-                ->merge($user->roles->flatMap->permissions->pluck('slug'))
-                ->unique()
-                ->values()
-                ->all()
-        );
+        if (!$user || !$user->is_active) {
+            return response()->json([
+                'success' => false,
+                'error' => ['code' => 'AUTH_APPLICATION_DENIED', 'message' => 'An active account is required.'],
+            ], 403)->header('Cache-Control', 'private, no-store');
+        }
 
         $applications = PlatformApplication::query()
             ->where('is_active', true)
             ->where('is_frontend_ready', true)
+            ->whereNull('deleted_at')
             ->orderBy('display_order')
-            ->get();
-
-        $launchable = $applications
-            ->filter(function (PlatformApplication $application) use ($permissionSlugs): bool {
-                return isset($permissionSlugs['app.' . $application->slug . '.access']);
-            })
+            ->get()
+            ->filter(fn (PlatformApplication $application): bool =>
+                $authorization->canAccessApplication($application->slug, $user, arna_tenant_id())
+            )
             ->values();
 
         return response()->json([
             'success' => true,
-            'data'    => $launchable->map(static fn (PlatformApplication $application): array => [
-                'slug'              => $application->slug,
-                'name_am'           => $application->name_am,
-                'name_en'           => $application->name_en,
-                'description_am'    => $application->description_am,
-                'description_en'    => $application->description_en,
-                'domain'            => $application->domain,
-                'is_active'         => $application->is_active,
-                'is_frontend_ready' => $application->is_frontend_ready,
-                'icon_key'          => $application->icon_key,
-                'category'          => $application->category,
-                'display_order'     => $application->display_order,
+            'data' => $applications->map(static fn (PlatformApplication $application): array => [
+                'slug' => $application->slug,
+                'name_am' => $application->name_am,
+                'name_en' => $application->name_en,
+                'description_am' => $application->description_am,
+                'description_en' => $application->description_en,
+                'domain' => $application->domain,
+                'is_active' => (bool) $application->is_active,
+                'is_frontend_ready' => (bool) $application->is_frontend_ready,
+                'icon_key' => $application->icon_key,
+                'category' => $application->category,
+                'display_order' => (int) $application->display_order,
             ])->all(),
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 }
