@@ -69,7 +69,6 @@ on:
       - "!.github/workflows/arna-totp-mfa.yml"
       - "!.github/workflows/arna-wallet-account-number-login.yml"
       - "!.github/workflows/arna-wallet-database-compatibility.yml"
-      - "!.github/workflows/build-vendor-php83.yml"
       - "!.github/workflows/exact-sha-verification.yml"
       - "!.github/workflows/executive-overview-a4-api.yml"
       - "!.github/workflows/full-phpunit.yml"
