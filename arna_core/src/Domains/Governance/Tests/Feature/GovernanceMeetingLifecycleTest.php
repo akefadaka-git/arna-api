@@ -194,6 +194,7 @@ final class GovernanceMeetingLifecycleTest extends TestCase
             'is_active' => true,
         ]);
         $this->actor->tenants()->attach($otherTenant->id, ['joined_at' => now()]);
+        $this->grantTenantScopedPermissions($this->actor, $otherTenant, $this->actor->permissions()->pluck('id')->all());
 
         $this->withHeaders(['X-Tenant-ID' => (string) $otherTenant->id])
             ->postJson($this->endpoint('start'), ['expected_version' => 0])
