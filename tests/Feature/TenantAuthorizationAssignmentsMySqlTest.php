@@ -23,7 +23,7 @@ final class TenantAuthorizationAssignmentsMySqlTest extends TestCase
             'role_id',
             'tenant_id',
             'scope_type',
-            'department_id',
+            'scope_id',
             'status',
             'starts_at',
             'expires_at',
@@ -36,14 +36,17 @@ final class TenantAuthorizationAssignmentsMySqlTest extends TestCase
 
         $tenant = Tenant::factory()->create();
         $user = User::factory()->create();
+        $user->tenants()->attach($tenant->id);
         $role = Role::query()->create([
-            'name_en' => 'Department Manager',
-            'slug' => 'manager',
+            'name_en' => 'Employee',
+            'slug' => 'employee',
             'scope' => 'tenant',
             'tenant_id' => $tenant->id,
             'is_active' => true,
         ]);
 
+        // The canonical pivot records role membership; this ledger row scopes
+        // that membership to the active tenant and its lifecycle.
         $user->roles()->attach($role->id, [
             'assigned_at' => now(),
             'assigned_by' => $user->id,
@@ -53,8 +56,8 @@ final class TenantAuthorizationAssignmentsMySqlTest extends TestCase
             'user_id' => $user->id,
             'role_id' => $role->id,
             'tenant_id' => $tenant->id,
-            'scope_type' => 'department',
-            'department_id' => 14,
+            'scope_type' => 'tenant',
+            'scope_id' => $tenant->id,
             'status' => 'active',
             'starts_at' => now()->subMinute(),
             'assigned_by' => $user->id,
@@ -65,6 +68,9 @@ final class TenantAuthorizationAssignmentsMySqlTest extends TestCase
         self::assertTrue($assignment->fresh('role')->isEffective());
         self::assertDatabaseHas('user_role_assignments', [
             'id' => $assignment->id,
+            'tenant_id' => $tenant->id,
+            'scope_type' => 'tenant',
+            'scope_id' => $tenant->id,
             'assigned_by' => $user->id,
             'approval_reference' => 'A1-TEST-001',
             'reason' => 'A1 acceptance assignment',
@@ -92,9 +98,10 @@ final class TenantAuthorizationAssignmentsMySqlTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         $user = User::factory()->create();
+        $user->tenants()->attach($tenant->id);
         $role = Role::query()->create([
-            'name_en' => 'Department Manager',
-            'slug' => 'manager',
+            'name_en' => 'Employee',
+            'slug' => 'employee',
             'scope' => 'tenant',
             'tenant_id' => $tenant->id,
             'is_active' => true,
@@ -109,8 +116,8 @@ final class TenantAuthorizationAssignmentsMySqlTest extends TestCase
             'user_id' => $user->id,
             'role_id' => $role->id,
             'tenant_id' => $tenant->id,
-            'scope_type' => 'department',
-            'department_id' => 14,
+            'scope_type' => 'tenant',
+            'scope_id' => $tenant->id,
             'status' => 'active',
             'assigned_by' => $user->id,
             'reason' => 'Canonical pivot cascade acceptance',
