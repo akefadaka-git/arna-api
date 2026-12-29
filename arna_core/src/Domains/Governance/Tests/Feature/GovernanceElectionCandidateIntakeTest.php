@@ -89,6 +89,23 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             ],
         );
         $this->electionId = (int) $election->id;
+
+        // Test-only legal approval snapshot; production approval must come from the authorized legal/governance owner.
+        $authoritySnapshot = json_decode((string) DB::table('governance_elections')
+            ->where('tenant_id', $this->tenant->id)->where('id', $this->electionId)
+            ->value('authority_snapshot'), true, 512, JSON_THROW_ON_ERROR);
+        $authoritySnapshot['rule_set']['legal_approval'] = [
+            'approving_authority' => 'Test Legal Authority',
+            'approval_reference' => 'TEST-LEGAL-APPROVAL-001',
+            'approved_by' => (int) $this->manager->id,
+            'approved_at' => now('UTC')->subDay()->toIso8601String(),
+            'effective_from' => now('UTC')->subDay()->toIso8601String(),
+            'effective_until' => now('UTC')->addYear()->toIso8601String(),
+        ];
+        DB::table('governance_elections')->where('tenant_id', $this->tenant->id)
+            ->where('id', $this->electionId)->update([
+                'authority_snapshot' => json_encode($authoritySnapshot, JSON_THROW_ON_ERROR),
+            ]);
         $service = app(GovernanceElectionCandidateService::class);
         $service->configureNominationWindow(
             (int) $this->tenant->id, $this->electionId, $this->manager,
