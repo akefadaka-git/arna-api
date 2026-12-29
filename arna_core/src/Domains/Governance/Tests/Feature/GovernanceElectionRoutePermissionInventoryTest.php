@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceApplicationSeeder;
 use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceElectionCommitteePermissionsSeeder;
 use MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernancePermissionsSeeder;
 use MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionAuthorityController;
@@ -26,6 +27,7 @@ final class GovernanceElectionRoutePermissionInventoryTest extends TestCase
 
     public function test_every_candidate_committee_authority_and_voter_register_route_has_an_inventory_permission_and_tenant_guards(): void
     {
+        (new GovernanceApplicationSeeder())->run();
         (new GovernancePermissionsSeeder())->run();
         (new GovernanceElectionCommitteePermissionsSeeder())->run();
 
@@ -124,6 +126,7 @@ final class GovernanceElectionRoutePermissionInventoryTest extends TestCase
             }
         }
 
+        (new GovernanceApplicationSeeder())->run();
         (new GovernancePermissionsSeeder())->run();
         (new GovernanceElectionCommitteePermissionsSeeder())->run();
 

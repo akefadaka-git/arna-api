@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\QueryException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCandidateService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityContract;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityService;
@@ -1446,6 +1447,9 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             ],
         );
         $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        // The authorization service caches both grants and denials; invalidate
+        // this user's entries after changing the direct-permission pivot.
+        app(AuthorizationService::class)->clearUserCache($user);
     }
     public function test_form02_records_not_accepted_receipt_only_after_committee_action_and_exposes_nominator_identity(): void
     {
