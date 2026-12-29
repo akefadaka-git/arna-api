@@ -14,7 +14,7 @@
         "php": "^8.3",
         "laravel/framework": "^12.77.0",
         "laravel/sanctum": "^4.0",
-        "guzzlehttp/guzzle": "^7.17.4",
+        "guzzlehttp/guzzle": "^7.19.1",
         "laravel/tinker": "^2.10"
     },
     "require-dev": {

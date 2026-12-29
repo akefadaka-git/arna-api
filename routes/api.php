@@ -84,6 +84,7 @@ use App\Http\Controllers\Account\AccountPreferencesController;
 use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Controllers\Auth\PhoneVerificationController;
 use App\Http\Controllers\ApplicationController;
+use App\Http\Controllers\WelcomeController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\TenantContextController;
 use App\Http\Controllers\PublicCertificateVerificationController;
@@ -668,17 +669,18 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     // -------------------------------------------------------------------------
     //
     // Returns the applications from the platform_applications registry
-    // that are (a) active, (b) frontend-ready, and (c) reachable by the
-    // authenticated user — i.e. the caller holds the matching
+    // that are (a) active and (b) reachable by the authenticated user —
+    // i.e. the caller holds the matching
     // `app.{slug}.access` permission (granted directly or via a role).
     //
     // The permission filter runs in the controller, not as route
     // middleware, because the required permission varies per row. See
     // ApplicationController's class docblock for the filter semantics
-    // and the reasoning behind the PHP-side check.
+    // Readiness is returned separately so the UI can render authorized,
+    // not-yet-ready applications as disabled tiles.
     //
-    // No additional middleware is applied. Application-level
-    // authorization is enforced inside the controller.
+    // Launcher entry is gated by app.launcher.access; the controller
+    // independently filters each application through AuthorizationService.
     //
     // Route name: api.launcher. The frontend's launcher feature
     // (src/features/launcher/service.ts) fetches this endpoint after
@@ -689,7 +691,19 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     // -------------------------------------------------------------------------
 
     Route::get('/launcher', [ApplicationController::class, 'index'])
+        ->middleware('auth.permission:app.launcher.access')
         ->name('api.launcher');
+
+    // Shared authenticated Welcome feed. The enclosing route group enforces
+    // Sanctum authentication, password-change completion and active tenancy;
+    // common app and recipient-feed permissions are checked explicitly.
+    Route::get('/welcome', [WelcomeController::class, 'show'])
+        ->middleware([
+            'auth.permission:app.app.access',
+            'auth.permission:notifications.view',
+            'auth.permission:announcement.view',
+        ])
+        ->name('api.welcome');
 
     // Central notification inbox: active tenant membership is enforced by
     // this enclosing group; the service additionally scopes every record
@@ -1177,6 +1191,39 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::get('/deliveries', [$controller, 'deliveries'])->middleware('auth.permission:integration.delivery.view')->name('deliveries.index');
         Route::get('/deliveries/{id}', [$controller, 'delivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.view')->name('deliveries.show');
         Route::post('/deliveries/{id}/retry', [$controller, 'retryDelivery'])->whereNumber('id')->middleware('auth.permission:integration.delivery.retry')->name('deliveries.retry');
+    });
+
+/**
+ * Tenant Access Management — all authority is derived from the resolved
+ * tenant context and authenticated actor. Controller-level permission checks
+ * distinguish assignment reads from mutations.
+ */
+Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership', 'auth.permission:app.admin.access'])
+    ->prefix('admin/tenant-access')
+    ->name('api.admin.tenant-access.')
+    ->group(static function (): void {
+        $controller = \App\Http\Controllers\Admin\TenantAccessManagementController::class;
+        Route::get('/groups', [$controller, 'groups'])->name('groups.index');
+        Route::post('/groups', [$controller, 'storeGroup'])->name('groups.store');
+        Route::get('/groups/{group}', [$controller, 'showGroup'])->whereNumber('group')->name('groups.show');
+        Route::post('/groups/{group}/members', [$controller, 'addMember'])->whereNumber('group')->name('groups.members.store');
+        Route::delete('/groups/{group}/members/{user}', [$controller, 'removeMember'])->whereNumber('group')->whereNumber('user')->name('groups.members.destroy');
+        Route::post('/groups/{group}/roles', [$controller, 'assignGroupRole'])->whereNumber('group')->name('groups.roles.store');
+        Route::post('/groups/{group}/permissions', [$controller, 'assignGroupPermission'])->whereNumber('group')->name('groups.permissions.store');
+        Route::delete('/group-role-assignments/{assignment}', [$controller, 'revokeGroupRole'])->whereNumber('assignment')->name('group-role-assignments.destroy');
+        Route::get('/roles', [$controller, 'roles'])->name('roles.index');
+        Route::get('/roles/{role}', [$controller, 'showRole'])->whereNumber('role')->name('roles.show');
+        Route::get('/permissions', [$controller, 'permissions'])->name('permissions.index');
+        Route::get('/users', [$controller, 'users'])->name('users.index');
+        Route::get('/users/{user}', [$controller, 'showUser'])->whereNumber('user')->name('users.show');
+        Route::get('/users/{user}/assignments', [$controller, 'assignments'])->whereNumber('user')->name('users.assignments');
+        Route::post('/users/{user}/roles', [$controller, 'assignUserRole'])->whereNumber('user')->name('users.roles.store');
+        Route::post('/users/{user}/permissions', [$controller, 'assignUserPermission'])->whereNumber('user')->name('users.permissions.store');
+        Route::delete('/user-role-assignments/{assignment}', [$controller, 'revokeUserRole'])->whereNumber('assignment')->name('user-role-assignments.destroy');
+        Route::delete('/scoped-permission-assignments/{assignment}', [$controller, 'revokeScopedPermission'])->whereNumber('assignment')->name('scoped-permission-assignments.destroy');
+        Route::delete('/policy-assignments/{assignment}', [$controller, 'revokePolicy'])->whereNumber('assignment')->name('policy-assignments.destroy');
+        Route::post('/policies/roles', [$controller, 'assignPolicyRole'])->name('policies.roles.store');
+        Route::post('/policies/permissions', [$controller, 'assignPolicyPermission'])->name('policies.permissions.store');
     });
 
 Route::fallback(static function (): never {

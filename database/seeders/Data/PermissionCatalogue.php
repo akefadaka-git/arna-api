@@ -123,5 +123,15 @@ final class PermissionCatalogue
             ['slug' => 'integration.webhook.manage', 'name_am' => 'የቴናንት ዌብሁኮችን ማስተዳደር', 'name_en' => 'Manage Tenant Integration Webhooks', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'integration.delivery.view', 'name_am' => 'የቴናንት ውህደት ማድረሻ ታሪክን ማየት', 'name_en' => 'View Tenant Integration Delivery History', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'integration.delivery.retry', 'name_am' => 'የቴናንት ውህደት ማድረሻን እንደገና መጠየቅ', 'name_en' => 'Queue Tenant Integration Delivery Retries', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'platform.access.read', 'name_am' => 'የመዳረሻ ቁጥጥርን ማየት', 'name_en' => 'View Access Control', 'category' => 'access_control', 'scope' => 'global', 'is_system' => false],
+        ['slug' => 'platform.access.applications.manage', 'name_am' => 'የመተግበሪያ መዳረሻን ማስተዳደር', 'name_en' => 'Manage Application Access', 'category' => 'access_control', 'scope' => 'global', 'is_system' => false],
+        ['slug' => 'platform.access.permissions.read', 'name_am' => 'ፈቃዶችን ማየት', 'name_en' => 'View Permission Catalogue', 'category' => 'access_control', 'scope' => 'global', 'is_system' => false],
+        ['slug' => 'platform.access.permissions.manage', 'name_am' => 'ፈቃዶችን ማስተዳደር', 'name_en' => 'Manage Permission Catalogue', 'category' => 'access_control', 'scope' => 'global', 'is_system' => false],
+        ['slug' => 'platform.access.roles.read', 'name_am' => 'ሚናዎችን ማየት', 'name_en' => 'View Role Catalogue', 'category' => 'access_control', 'scope' => 'global', 'is_system' => false],
+        ['slug' => 'platform.access.roles.manage', 'name_am' => 'ሚናዎችን ማስተዳደር', 'name_en' => 'Manage Role Catalogue', 'category' => 'access_control', 'scope' => 'global', 'is_system' => false],
+        ['slug' => 'platform.access.assignments.read', 'name_am' => 'የሚና ምደባዎችን ማየት', 'name_en' => 'View Role Assignments', 'category' => 'access_control', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'platform.access.assignments.manage', 'name_am' => 'የሚና ምደባዎችን ማስተዳደር', 'name_en' => 'Manage Role Assignments', 'category' => 'access_control', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'platform.access.overrides.manage', 'name_am' => 'የግል ፈቃድ ማስተካከያዎችን ማስተዳደር', 'name_en' => 'Manage Individual Access Overrides', 'category' => 'access_control', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'platform.access.audit.read', 'name_am' => 'የመዳረሻ ለውጥ ኦዲትን ማየት', 'name_en' => 'View Access Control Audit', 'category' => 'access_control', 'scope' => 'tenant', 'is_system' => false],
 ];
 }

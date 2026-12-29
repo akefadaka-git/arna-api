@@ -208,7 +208,12 @@ final class GovernanceElectionNominationConcurrencyTest extends TestCase
                 usleep(1000);
             }
         }
-        file_put_contents($gate, $bothReady ? 'go' : 'abort');
+        $gateTemporary = $gate . '.publish';
+        if (file_put_contents($gateTemporary, $bothReady ? 'go' : 'abort', LOCK_EX) === false
+            || !rename($gateTemporary, $gate)) {
+            @unlink($gateTemporary);
+            $this->fail('Unable to publish the shared nomination start signal.');
+        }
         $workerStatuses = [];
         foreach ($children as $pid) {
             pcntl_waitpid($pid, $status);

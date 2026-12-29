@@ -7,11 +7,12 @@ namespace App\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
 /**
- * Returns active, frontend-ready applications accessible to the current user.
- * Tenant membership is enforced by route middleware; access includes direct
- * and role-derived permissions. The response is the launcher API envelope.
+ * Returns every active application the current user is authorized to enter.
+ * Readiness remains a separate presentation state so authorized-but-not-ready
+ * applications can be displayed as disabled, non-actionable launcher tiles.
  */
 final class ApplicationController extends Controller
 {
@@ -20,27 +21,13 @@ final class ApplicationController extends Controller
     {
 
         $user = $request->user();
-        $user->loadMissing(['permissions', 'roles.permissions']);
+        $authorization = app(AuthorizationService::class);
 
-        $permissionSlugs = array_flip(
-            $user->permissions
-                ->pluck('slug')
-                ->merge($user->roles->flatMap->permissions->pluck('slug'))
-                ->unique()
-                ->values()
-                ->all()
-        );
-
-        $applications = PlatformApplication::query()
-            ->where('is_active', true)
-            ->where('is_frontend_ready', true)
-            ->orderBy('display_order')
-            ->get();
-
-        $launchable = $applications
-            ->filter(function (PlatformApplication $application) use ($permissionSlugs): bool {
-                return isset($permissionSlugs['app.' . $application->slug . '.access']);
-            })
+        // The central service evaluates active grants and trusted tenant scope.
+        // Do not hide authorized-but-not-ready apps: the UI must show them as unavailable.
+        $launchable = $authorization->getAccessibleApplications($user)
+            ->reject(static fn (PlatformApplication $application): bool => $application->slug === 'launcher')
+            ->sortBy('display_order')
             ->values();
 
         return response()->json([
