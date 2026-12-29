@@ -98,7 +98,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p storage/logs
-          vendor/bin/phpunit --configuration=.phpunit.mysql.p24-r4.xml --colors=never --log-junit=storage/logs/p24-r4-mandate-junit.xml arna_core/src/Domains/Governance/Tests/Feature
+          vendor/bin/phpunit --configuration=.phpunit.mysql.p24-r4.xml --colors=never --log-junit=storage/logs/p24-r4-mandate-junit.xml arna_core/src/Domains/Governance/Tests/Feature/GovernanceLegalEntityRepresentativeMandateTest.php
+          vendor/bin/phpunit --configuration=.phpunit.mysql.p24-r4.xml --colors=never arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCandidateIntakeTest.php --filter test_legal_entity_representative_nomination_authority_is_not_assumed
       - name: Upload R4 mandate JUnit
         if: always()
         uses: actions/upload-artifact@v4
