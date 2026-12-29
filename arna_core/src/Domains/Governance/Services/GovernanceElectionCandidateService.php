@@ -1306,7 +1306,7 @@ final class GovernanceElectionCandidateService
 
         $member = DB::table('governance_election_committee_members')
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)
-            ->where('user_id', $actorId)->where('status', 'active')->first();
+            ->where('user_id', $actorId)->first();
         if ($member && $member->recused_at !== null) {
             $scope = (string) ($member->recusal_scope ?? '');
             if ($scope === 'all' || $scope === 'candidate:' . (int) $candidate->person_id

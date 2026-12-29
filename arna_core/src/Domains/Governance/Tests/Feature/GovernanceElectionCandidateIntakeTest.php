@@ -486,7 +486,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             $candidateAccount, 'direct',
         );
 
-        $bytes = "%PDF-1.4\\nCandidate evidence bytes for R2\\n";
+        $bytes = "%PDF-1.4\nCandidate evidence bytes for R2\n";
         $file = $this->makePublishedAuthorityFile($this->tenant, $this->manager, $bytes);
         $service = app(GovernanceElectionCandidateService::class);
         $evidence = $service->attachEvidence(
@@ -502,7 +502,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertSame('eligibility_pending', $candidate->status);
         $this->assertSame(0, DB::table('governance_election_candidate_decisions')->where('candidate_id', $candidate->id)->count());
 
-        $publicFile = $this->makePublishedAuthorityFile($this->tenant, $this->manager, "%PDF-1.4\\nPublic evidence must fail\\n");
+        $publicFile = $this->makePublishedAuthorityFile($this->tenant, $this->manager, "%PDF-1.4\nPublic evidence must fail\n");
         $publicFile->is_public = true;
         $publicFile->save();
         try {
@@ -511,7 +511,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
                 $this->manager, (int) $publicFile->id, 'other',
             );
             $this->fail('Public files must not be accepted as candidate evidence.');
-        } catch (\\Illuminate\\Validation\\ValidationException) {
+        } catch (\Illuminate\Validation\ValidationException) {
             $this->assertSame(1, DB::table('governance_election_candidate_evidence')->where('candidate_id', $candidate->id)->count());
         }
 
@@ -532,6 +532,74 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             }
         }
 
+        $recusedReviewer = $this->makeUser('r2-recused-evidence-reviewer');
+        $recusedPerson = $this->makePerson($recusedReviewer);
+        $this->grant($recusedReviewer, 'governance.election.candidate.evidence.review');
+        $this->grant($recusedReviewer, 'file.view');
+        $this->grant($recusedReviewer, 'file.download');
+        DB::table('governance_election_committee_members')->insert([
+            'tenant_id' => $this->tenant->id,
+            'election_id' => $this->electionId,
+            'person_id' => $recusedPerson->id,
+            'user_id' => $recusedReviewer->id,
+            'member_role' => 'committee_member',
+            'ex_officio' => false,
+            'status' => 'revoked',
+            'appointed_at' => now(),
+            'appointed_by' => $this->manager->id,
+            'recused_at' => now(),
+            'recusal_scope' => 'all',
+            'appointment_reference' => 'GA-RESOLUTION-RECUSAL',
+            'appointment_evidence_id' => $this->authorityEvidenceId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        try {
+            $service->reviewEvidence(
+                (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
+                (int) $evidence->id, $recusedReviewer, 'accepted',
+                'A previously recused committee member must remain excluded.',
+            );
+            $this->fail('A recused reviewer must remain excluded after committee revocation.');
+        } catch (AuthorizationException) {
+            $this->assertSame('pending_review', DB::table('governance_election_candidate_evidence')
+                ->where('id', $evidence->id)->value('review_status'));
+        }
+
+        $conflictedReviewer = $this->makeUser('r2-conflicted-evidence-reviewer');
+        $conflictedPerson = $this->makePerson($conflictedReviewer);
+        $this->grant($conflictedReviewer, 'governance.election.candidate.evidence.review');
+        $this->grant($conflictedReviewer, 'file.view');
+        $this->grant($conflictedReviewer, 'file.download');
+        DB::table('governance_election_committee_conflicts')->insert([
+            'tenant_id' => $this->tenant->id,
+            'election_id' => $this->electionId,
+            'committee_user_id' => $conflictedReviewer->id,
+            'committee_person_id' => $conflictedPerson->id,
+            'subject_person_id' => $candidatePerson->id,
+            'conflict_type' => 'professional',
+            'scope' => 'candidate',
+            'disclosure' => 'Declared conflict for this candidate evidence review test.',
+            'evidence_reference' => null,
+            'declared_at' => now(),
+            'status' => 'active',
+            'withdrawn_by' => null,
+            'withdrawn_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        try {
+            $service->reviewEvidence(
+                (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
+                (int) $evidence->id, $conflictedReviewer, 'accepted',
+                'An active conflict must prevent evidence review.',
+            );
+            $this->fail('An actively conflicted reviewer must be excluded.');
+        } catch (AuthorizationException) {
+            $this->assertSame('pending_review', DB::table('governance_election_candidate_evidence')
+                ->where('id', $evidence->id)->value('review_status'));
+        }
+
         $reviewer = $this->makeUser('r2-independent-evidence-reviewer');
         $this->grant($reviewer, 'governance.election.candidate.evidence.review');
         $this->grant($reviewer, 'file.view');
@@ -544,7 +612,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
                 'Review must detect bytes changed after evidence attachment.',
             );
             $this->fail('Changed evidence bytes must fail integrity verification.');
-        } catch (\\Illuminate\\Validation\\ValidationException) {
+        } catch (\Illuminate\Validation\ValidationException) {
             $this->assertSame('pending_review', DB::table('governance_election_candidate_evidence')
                 ->where('id', $evidence->id)->value('review_status'));
         }
@@ -585,7 +653,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertSame('accepted', $candidate->consent_status);
 
         Auth::login($this->manager);
-        $candidateEvidenceBytes = "%PDF-1.4\\nCandidate qualification evidence\\n";
+        $candidateEvidenceBytes = "%PDF-1.4\nCandidate qualification evidence\n";
         $file = $this->makePublishedAuthorityFile($this->tenant, $this->manager, $candidateEvidenceBytes);
         $candidateService = app(GovernanceElectionCandidateService::class);
         $evidence = $candidateService->attachEvidence(
