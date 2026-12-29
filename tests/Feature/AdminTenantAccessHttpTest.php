@@ -734,3 +734,4 @@ final class AdminTenantAccessHttpTest extends TestCase
 
 
 }
+// Exact-SHA A4 tenant-access acceptance trigger; no test behavior changed.
