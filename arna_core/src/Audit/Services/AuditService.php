@@ -10,17 +10,7 @@ use MaaleArna\Arna\Core\Audit\Models\AuditLog;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 
-/**
- * AuditService
- *
- * Central service for recording and retrieving audit logs in the ARNA platform.
- * Provides methods to log actions, track changes to models, and query audit trails.
- *
- * This service is used to maintain a complete audit trail of all significant
- * actions performed by users across the platform.
- *
- * @package MaaleArna\Arna\Core\Audit\Services
- */
+/** Central service for recording, querying, and sanitizing ARNA audit records. */
 final class AuditService
 {
     /**
@@ -88,14 +78,7 @@ final class AuditService
             $userAgent = request()->userAgent();
         }
 
-        // Resolve request ID if not provided.
-        //
-        // G1-AUDIT-02: prefer the X-Request-ID header, then X-Correlation-ID,
-        // matching the resolution order used by the audit listeners
-        // (LogSuccessfulLogin::resolveRequestId(), LogFailedLogin,
-        // LogLogout). The previous body called request()->id(), which is
-        // not a method on Illuminate\Http\Request or its parent, and threw
-        // BadMethodCallException whenever $requestId was null.
+        // Prefer X-Request-ID, then X-Correlation-ID, when no ID was supplied.
         if ($requestId === null) {
             $requestId = request()->header('X-Request-ID')
                 ?? request()->header('X-Correlation-ID')

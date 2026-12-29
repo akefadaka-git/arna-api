@@ -10,43 +10,17 @@ use MaaleArna\Arna\Core\Auth\Events\FailedLogin;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use Throwable;
 
-/**
- * Writes failed-login audit records; SecurityEventService separately records the security event.
- *
- * @package MaaleArna\Arna\Core\Audit\Listeners
- */
+/** Writes failed-login audit records separately from security events. */
 final class LogFailedLogin
 {
-    /**
-     * The audit service used to write the trail entry.
-     *
-     * @var AuditService
-     */
     private AuditService $auditService;
 
-    /**
-     * Create a new listener instance.
-     *
-     * @param AuditService $auditService
-     */
     public function __construct(AuditService $auditService)
     {
         $this->auditService = $auditService;
     }
 
-    /**
-     * Handle the `FailedLogin` event.
-     *
-     * Called by Laravel's event dispatcher when `AuthenticationService`
-     * dispatches the event, immediately before it raises its
-     * `AuthenticationException`. The order matters: the listener runs to
-     * completion (or fails safely) before the exception reaches the
-     * canonical renderer.
-     *
-     * @param FailedLogin $event
-     *
-     * @return void
-     */
+    /** Record the failure before the authentication exception is rendered. */
     public function handle(FailedLogin $event): void
     {
         try {
@@ -89,9 +63,7 @@ final class LogFailedLogin
                 requestId: $this->resolveRequestId(),
             );
         } catch (Throwable $e) {
-            // Audit failures must never surface to the client as anything
-            // other than the original authentication failure. Log and
-            // continue; do not re-throw.
+            // Audit failure must not replace the original authentication failure.
             Log::error('LogFailedLogin listener failed', [
                 'error'   => $e->getMessage(),
                 'email'   => $event->email,
@@ -101,19 +73,7 @@ final class LogFailedLogin
         }
     }
 
-    /**
-     * Resolve the request ID for the current request, if available.
-     *
-     * Priority:
-     *   1. `X-Request-ID` header (set by upstream proxies / clients).
-     *   2. `X-Correlation-ID` header (alternative common name).
-     *   3. A freshly generated UUID v4.
-     *
-     * Mirrors `LogSuccessfulLogin::resolveRequestId()` and the canonical
-     * renderer in `bootstrap/app.php`.
-     *
-     * @return string
-     */
+    /** Resolve the shared request correlation ID or generate a UUID. */
     private function resolveRequestId(): string
     {
         $request = request();

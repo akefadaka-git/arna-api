@@ -16,10 +16,7 @@ class AdaptiveStepUpGuard
     ) {
     }
 
-    /**
-     * Consume the one-time grant only after the caller has resolved the
-     * tenant-scoped resource and completed its ordinary authorization checks.
-     */
+    /** Consume the grant only after tenant resolution and ordinary authorization succeed. */
     public function assert(Request $request, string $action, int $tenantId): void
     {
         $user = $request->user();

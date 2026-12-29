@@ -23,10 +23,9 @@ use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 
 /**
- * Central authentication service for credentials, tokens, account lifecycle
- * and security events. Tenant attribution prefers verified request context,
- * then explicit tenant input, then the user's default tenant. Token revocation
- * uses both database deletion and a SHA-256 cache blacklist.
+ * Stateless authentication, account lifecycle, and security-event service.
+ * Tenant attribution prefers verified request context, then explicit input,
+ * then the user's default tenant. Revocation uses DB deletion and a SHA-256 blacklist.
  */
 final class AuthenticationService
 {
@@ -60,51 +59,19 @@ final class AuthenticationService
     // Authentication (Login, Logout, Token Refresh)
 
     /**
-     * Attempt to log a user in with email and password.
+     * Verify credentials and tenant membership, complete any supplied MFA challenge,
+     * then issue a Sanctum token. Failure events are recorded before exceptions.
      *
-     * Performs a stateless credential check and issues a Sanctum bearer token.
+     * Inactive and unknown accounts share AUTH_INVALID_CREDENTIALS to prevent
+     * account enumeration; an explicit tenant mismatch returns HTTP 403.
      *
-     * Sequence:
-     *   1. Look up an active user by email. If not found, or if the password
-     *      does not match, dispatch `FailedLogin` with reason
-     *      'invalid_credentials', log a `login.failed` security event, and
-     *      raise `AUTH_INVALID_CREDENTIALS` (HTTP 401).
-     *   2. If a tenant context is supplied, verify that the user belongs to
-     *      that tenant. If not, dispatch `FailedLogin` with reason
-     *      'tenant_mismatch', log `login.failed` with the appropriate
-     *      reason, and raise `AUTH_TENANT_ACCESS_DENIED` (HTTP 403).
-     *   3. Issue a Sanctum personal access token with the `*` ability.
-     *   4. Dispatch the framework `Login` event so any registered listener
-     *      (e.g. `LogSuccessfulLogin`, A6) runs.
-     *   5. Log a `login.successful` security event.
-     *
-     * A stateless check is used deliberately instead of `Auth::attempt()`;
-     * see the class docblock for the reasoning.
-     *
-     * -----------------------------------------------------------------------------
-     * Failure-reason vocabulary (CR-006, Option 1)
-     * -----------------------------------------------------------------------------
-     * The current implementation queries `is_active = true` together with the
-     * email lookup, so an inactive account and a wrong password produce the
-     * same `AUTH_INVALID_CREDENTIALS` response and the same failure reason
-     * ('invalid_credentials'). This is deliberate: it prevents account
-     * enumeration — an attacker cannot distinguish "email does not exist"
-     * from "email exists but is disabled" from "wrong password".
-     *
-     * A future CR may split the query to distinguish these cases, in which
-     * case the inactive-account path would dispatch with
-     * reason 'inactive_account'. The `FailedLogin` event contract already
-     * supports that value.
-     *
-     * @param string          $email
-     * @param string          $password
-     * @param bool            $remember
+     * @param string $email
+     * @param string $password
+     * @param bool $remember
      * @param int|string|null $tenantId
      * @param string|null $mfaChallengeToken
-     * @param string|null $mfaCode TOTP code or one-time recovery code
-     *
+     * @param string|null $mfaCode TOTP or one-time recovery code
      * @return array{user: User, token?: string, mfa_required?: bool, challenge_token?: string}
-     *
      * @throws AuthenticationException
      */
     public function login(
@@ -124,10 +91,7 @@ final class AuthenticationService
             ->first();
 
         if (!$user instanceof User || !Hash::check($password, $user->password)) {
-            // Dispatch the FailedLogin domain event first, so listeners run
-            // before the exception reaches the canonical renderer. The event
-            // is the audit-trail hook (A7b); the SecurityEventService call
-            // below is the security-record hook. Both run for every failure.
+            // Persist both audit and security events before rendering the authentication failure.
             Event::dispatch(new FailedLogin(
                 email:    $email,
                 reason:   'invalid_credentials',
@@ -233,18 +197,7 @@ final class AuthenticationService
 
         $tenantId = $effectiveTenantId;
 
-        // ---------------------------------------------------------------------
-        // 3. Apply the single-authenticator login policy.
-        //
-        // TOTP is an independent login authenticator and remains available
-        // through AuthController::loginWithAuthenticator. Enrolling TOTP does
-        // not silently convert password login into mandatory two-factor login;
-        // ARNA's standard login policy permits one selected authenticator.
-        //
-        // The explicit legacy challenge fields remain accepted for a short
-        // compatibility window, but the server no longer issues new mandatory
-        // TOTP challenges after a correct password.
-        // ---------------------------------------------------------------------
+        // 03. Complete an explicitly supplied legacy TOTP challenge; enrollment alone does not force MFA.
         $mfa = app(TotpMfaService::class);
         if ($mfaChallengeToken !== null || $mfaCode !== null) {
             if (
@@ -279,28 +232,7 @@ final class AuthenticationService
 
         Event::dispatch(new Login('api', $user, $remember));
 
-        // ---------------------------------------------------------------------
-        // 4. Security event — tenant attribution (v1.9.1).
-        //
-        // Resolution order:
-        //
-        //   1. `arna_tenant_id()` — post-C-09, the middleware-verified
-        //      tenant (from the X-Tenant-ID header or subdomain) when one
-        //      was resolved. This is the most authoritative value and is
-        //      the correct first choice.
-        //
-        //   2. `$tenantId` — the explicit login parameter. Used when no
-        //      header-context tenant exists. `/api/login` deliberately does
-        //      not carry the `tenant.membership` middleware, so this
-        //      fallback is the common case.
-        //
-        //   3. `$user->default_tenant_id` — last resort when neither of the
-        //      above are available.
-        //
-        // See the class docblock "Revision history" for why v1.9.0 used only
-        // values 2 and 3, and why v1.9.1 restores value 1 to the front of
-        // the chain.
-        // ---------------------------------------------------------------------
+        // 04. Attribute login events to verified context, explicit tenant, then the user's default tenant.
         $this->logSecurityEvent('login.successful', [
             'user_id'    => $user->id,
             'email'      => $user->email,
@@ -337,13 +269,7 @@ final class AuthenticationService
             return;
         }
 
-        // ---------------------------------------------------------------------
-        // Security event — tenant attribution (v1.9.0, unchanged in v1.9.1).
-        //
-        // Logout is user-scoped, not request-scoped: no tenant is specified
-        // on the logout request. The correct attribution is the user's
-        // default tenant.
-        // ---------------------------------------------------------------------
+        // Attribute logout to the user's default tenant; logout is not tenant-selected.
         $this->logSecurityEvent('logout', [
             'user_id'    => $user->id,
             'email'      => $user->email,
@@ -457,41 +383,18 @@ final class AuthenticationService
     // Registration
 
     /**
-     * Register a new user.
+     * Create a user with structured bilingual names or the legacy first-space fallback.
+     * Never writes a `name` column; duplicate email raises AUTH_EMAIL_TAKEN (409).
      *
-     * Creates a `User` row with the six bilingual Ethiopian name columns
-     * populated (see the class docblock section "Name handling"). Never
-     * writes to a `name` column, because none exists. Never passes `name` to
-     * `User::create()` — doing so would be silently discarded by Laravel's
-     * mass-assignment protection.
+     * Structured fields in $additionalData take precedence; absent fields stay null.
+     * The legacy $name is split only when no structured name field is supplied.
      *
-     * -----------------------------------------------------------------------------
-     * Name resolution precedence
-     * -----------------------------------------------------------------------------
-     *   1. Any structured field present in `$additionalData` is used verbatim.
-     *   2. Any structured field absent from `$additionalData` is left null.
-     *   3. If `$additionalData` contains no structured name at all, the
-     *      single-string `$name` is split on the first whitespace boundary:
-     *        first token   → first_name_en
-     *        remaining     → father_name_en
-     *      This fallback is the approved temporary compatibility behaviour.
-     *
-     * -----------------------------------------------------------------------------
-     * Duplicate email handling
-     * -----------------------------------------------------------------------------
-     * A `AUTH_EMAIL_TAKEN` exception (HTTP 409) is raised if the email already
-     * exists. The controller deliberately does not include `unique:users,email`
-     * in its validation rules so that this contract-specific error code reaches
-     * the client instead of a generic 422 VALIDATION_ERROR.
-     *
-     * @param string               $name           Legacy single-string name; used only when no structured name is provided.
-     * @param string               $email
-     * @param string               $password
-     * @param array<string, mixed> $additionalData Optional structured fields (see class docblock).
-     * @param int|string|null      $tenantId
-     *
+     * @param string $name Legacy name, used only without structured name fields
+     * @param string $email
+     * @param string $password
+     * @param array<string, mixed> $additionalData
+     * @param int|string|null $tenantId
      * @return User
-     *
      * @throws AuthenticationException
      */
     public function register(
@@ -517,12 +420,7 @@ final class AuthenticationService
         // ---------------------------------------------------------------------
         $names = $this->resolveNameComponents($name, $additionalData);
 
-        // ---------------------------------------------------------------------
-        // 3. Create the user row.
-        //    IMPORTANT: do NOT pass 'name' here. There is no `name` column;
-        //    including the key would be silently discarded by Laravel's
-        //    mass-assignment protection and would mask the bug fixed by A13.
-        // ---------------------------------------------------------------------
+        // 03. Create the user row without the nonexistent `name` column.
         $user = User::create([
             'first_name_en'       => $names['first_name_en'],
             'first_name_am'       => $names['first_name_am'],
@@ -706,37 +604,15 @@ final class AuthenticationService
     // Private helpers
 
     /**
-     * Resolve the six bilingual name components from the supplied inputs.
+     * Resolve six bilingual name fields from structured data or the legacy name.
+     * Structured values win; otherwise split once into first and father names.
      *
-     * Precedence:
-     *
-     *   1. Structured fields in $additionalData — used verbatim when present.
-     *      Missing structured fields remain null.
-     *
-     *   2. Legacy single-string $name — used only when $additionalData
-     *      contains no structured name at all. The string is split on the
-     *      FIRST whitespace boundary:
-     *
-     *          "Akefa Ayele Daka"  →  first_name_en = "Akefa"
-     *                                 father_name_en = "Ayele Daka"
-     *
-     *      No further splitting is attempted. Guessing the mapping beyond
-     *      the first space would require an approved rule; none exists. A
-     *      single-token string (no whitespace) becomes first_name_en only.
-     *
-     *   3. Neither supplied — all six components are null. The `User` row is
-     *      still valid because the schema allows null names.
-     *
-     * @param string               $name
+     * @param string $name
      * @param array<string, mixed> $additionalData
-     *
      * @return array{
-     *     first_name_en:       string|null,
-     *     first_name_am:       string|null,
-     *     father_name_en:      string|null,
-     *     father_name_am:      string|null,
-     *     grandfather_name_en: string|null,
-     *     grandfather_name_am: string|null,
+     *     first_name_en: string|null, first_name_am: string|null,
+     *     father_name_en: string|null, father_name_am: string|null,
+     *     grandfather_name_en: string|null, grandfather_name_am: string|null,
      * }
      */
     private function resolveNameComponents(string $name, array $additionalData): array

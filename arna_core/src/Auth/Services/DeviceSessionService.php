@@ -80,10 +80,7 @@ final class DeviceSessionService
         return hash_hmac('sha256', $installationId, $key);
     }
 
-    /**
-     * Replace the just-issued legacy login token with a device-bound token.
-     * The legacy token has not yet been returned to the caller.
-     */
+    /** Replace the unreturned legacy login token with a device-bound token. */
     public function establish(User $user, string $legacyPlainToken, array $device, ?int $tenantId): array
     {
         $legacy = PersonalAccessToken::findToken($legacyPlainToken);
@@ -232,11 +229,7 @@ final class DeviceSessionService
     }
 
 
-    /**
-     * Enroll a six-digit PIN on an active, authenticated device session.
-     * The caller must have passed the API's step-up middleware before this
-     * method is invoked.
-     */
+    /** Enroll a six-digit PIN after authentication and step-up authorization. */
     public function enrollPin(User $user, string $sessionId, string $pin): void
     {
         if (! preg_match('/^\\d{6}$/', $pin)) {
@@ -268,11 +261,7 @@ final class DeviceSessionService
         }, 3);
     }
 
-    /**
-     * Verify a PIN for one active device session, with bounded attempts and
-     * a temporary lock. PINs are never accepted without the recognized
-     * server-side session record.
-     */
+    /** Verify a PIN only for its recognized session, with bounded attempts and temporary lockout. */
     public function verifyPin(User $user, string $sessionId, string $pin): bool
     {
         if (! preg_match('/^\\d{6}$/', $pin) || ! $user->is_active || $user->trashed()) {
@@ -318,10 +307,7 @@ final class DeviceSessionService
         }, 3);
     }
 
-    /**
-     * Resume a previously recognized Android installation using its PIN.
-     * First login is excluded: last_login_at must already be present.
-     */
+    /** Resume a recognized Android installation; first login is not eligible. */
     public function resumeWithPin(User $user, int $tenantId, string $installationId, string $pin): ?array
     {
         if ($user->last_login_at === null || ! $user->is_active || $user->trashed()
@@ -383,15 +369,8 @@ final class DeviceSessionService
         }, 3);
     }
 
-    /**
-     * Verify the PIN associated with the current mobile bearer token.
-     * The token-to-session link is resolved server-side; callers cannot
-     * select another device session by supplying an identifier.
-     */
-    /**
-     * Revoke all bearer tokens, recognized devices and database-backed
-     * browser sessions after account recovery or a credential compromise.
-     */
+    /** Verify the token-bound device PIN; session identity is resolved server-side. */
+    /** Revoke tokens, recognized devices, and browser sessions after recovery or compromise. */
     public function revokeAllForUser(User $user, string $reason = 'security_event'): void
     {
         $connection = $user->getConnection();
