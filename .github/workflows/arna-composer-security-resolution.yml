@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           expected="${{ github.event.pull_request.head.sha || github.sha }}"
           actual="$(git rev-parse HEAD)"
-          printf 'Expected SHA: %s\nActual SHA:   %s\n' "$expected" "$actual"
+          printf 'Expected SHA: %s\\nActual SHA:   %s\\n' "$expected" "$actual"
           test "$actual" = "$expected"
 
       - name: Set up PHP and Composer
@@ -53,7 +53,7 @@ jobs:
 
       - name: Resolve patched dependency versions
         run: >
-          composer update league/commonmark nesbot/carbon nette/utils
+          composer update league/commonmark nesbot/carbon nette/utils egulias/email-validator
           --with-all-dependencies
           --no-interaction
           --prefer-dist
@@ -76,12 +76,13 @@ jobs:
               "league/commonmark" => "2.12.0",
               "nesbot/carbon" => "3.17.0",
               "nette/utils" => "4.1.7",
+              "egulias/email-validator" => "4.0.7",
           ];
           foreach ($minimum as $name => $required) {
               $actual = ltrim($packages[$name] ?? "", "v");
-              printf("%s: %s (minimum %s)\n", $name, $actual ?: "MISSING", $required);
+              printf("%s: %s (minimum %s)\\n", $name, $actual ?: "MISSING", $required);
               if ($actual === "" || version_compare($actual, $required, "<")) {
-                  fwrite(STDERR, "Unpatched package version: {$name}\n");
+                  fwrite(STDERR, "Unpatched package version: {$name}\\n");
                   exit(1);
               }
           }
