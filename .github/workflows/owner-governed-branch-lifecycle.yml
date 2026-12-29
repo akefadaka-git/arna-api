@@ -90,15 +90,18 @@ jobs:
           [[ "$PR_BASE_SHA" == "$EXPECTED_BASE" && "$CURRENT_BASE_SHA" == "$EXPECTED_BASE" ]] || { echo "::error::Reviewed base SHA changed; reconcile and retest."; exit 1; }
           [[ "$(jq -r '.mergeable' <<<"$PR_JSON")" == true ]] || { echo "::error::GitHub has not confirmed the PR is mergeable."; exit 1; }
           [[ "$(gh pr view "$PR_NUMBER" --repo "$REPO" --json reviewDecision --jq '.reviewDecision')" == APPROVED ]] || { echo "::error::An approved review is required."; exit 1; }
+          # shellcheck disable=SC2016 # GraphQL variables are intentionally literal for gh api -f query.
           THREADS="$(gh api graphql -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}}}}}' -F owner=akefadaka-git -F name="$(basename "$REPO")" -F number="$PR_NUMBER")"
           [[ "$(jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)] | length' <<<"$THREADS")" == 0 && "$(jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage' <<<"$THREADS")" == false ]] || { echo "::error::Unresolved or incompletely enumerated review threads remain."; exit 1; }
           OPEN_REFS="$(gh pr list --repo "$REPO" --state open --limit 1000 --json number,headRefName,baseRefName)"
           OTHER_OPEN="$(jq --arg b "$BRANCH" --arg n "$PR_NUMBER" '[.[] | select((.headRefName == $b or .baseRefName == $b) and (.number|tostring) != $n)] | length' <<<"$OPEN_REFS")"
           [[ "$OTHER_OPEN" == 0 ]] || { echo "::error::Another open PR references this branch."; exit 1; }
-          echo "default_branch=$DEFAULT_BRANCH" >> "$GITHUB_OUTPUT"
-          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
-          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
-          echo "expected_head=$EXPECTED_HEAD" >> "$GITHUB_OUTPUT"
+          {
+            echo "default_branch=$DEFAULT_BRANCH"
+            echo "pr_number=$PR_NUMBER"
+            echo "branch=$BRANCH"
+            echo "expected_head=$EXPECTED_HEAD"
+          } >> "$GITHUB_OUTPUT"
           echo "Preflight PASS for PR #$PR_NUMBER and $BRANCH @ $EXPECTED_HEAD. Source branch retention guard is active. Evidence: $REVIEW_EVIDENCE"
 
       - name: Analyze changed paths and run exact-head PR checks
@@ -159,7 +162,7 @@ jobs:
           STARTED="$(date -u +%s)"
           gh workflow run "$TEST_WORKFLOW" --repo "$REPO" --ref "$DEFAULT_BRANCH" -f target_sha="$MERGE_SHA"
           RUN_ID=""
-          for attempt in $(seq 1 36); do
+          for _ in $(seq 1 36); do
             RUNS="$(gh run list --repo "$REPO" --workflow "$TEST_WORKFLOW" --branch "$DEFAULT_BRANCH" --limit 30 --json databaseId,createdAt,actor,event,url)"
             CANDIDATES="$(jq -c --argjson started "$STARTED" --arg actor "$GITHUB_ACTOR" '[.[] | select((.createdAt | fromdateiso8601) >= $started and .event == "workflow_dispatch" and ((.actor.login // .actor // "") == $actor))]' <<<"$RUNS")"
             COUNT="$(jq 'length' <<<"$CANDIDATES")"
@@ -169,7 +172,7 @@ jobs:
           done
           [[ -n "$RUN_ID" ]] || { echo "::error::No unique post-merge test run was found; source branch retained."; exit 1; }
           STATUS=""; CONCLUSION=""; RUN="{}"
-          for attempt in $(seq 1 180); do
+          for _ in $(seq 1 180); do
             RUN="$(gh run view "$RUN_ID" --repo "$REPO" --json status,conclusion,url)"
             STATUS="$(jq -r '.status' <<<"$RUN")"
             CONCLUSION="$(jq -r '.conclusion // ""' <<<"$RUN")"
