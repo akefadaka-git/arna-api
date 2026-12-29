@@ -7,6 +7,8 @@ namespace MaaleArna\Arna\Core\Domains\Governance\Services;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Audit\Services\AuditService;
+use RuntimeException;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
@@ -25,6 +27,7 @@ final class GovernanceElectionCandidateService
         private readonly AuthorizationService $authorization,
         private readonly GovernanceElectionCommitteeSecurityService $committeeSecurity,
         private readonly FileService $files,
+        private readonly AuditService $audit,
     ) {
     }
 
@@ -358,6 +361,7 @@ final class GovernanceElectionCandidateService
                 'committee_status' => 'pending_receipt',
                 'rule_set_version' => $window->rule_set_version,
                 'rule_set_digest' => $window->rule_set_digest,
+                'idempotency_key' => $key,
             ]);
             $this->appendCandidateEvent($tenantId, $electionId, (int) $candidate->id, 'nomination.submitted', $actor, [
                 'nomination_submission_id' => $submissionId,
@@ -764,11 +768,34 @@ final class GovernanceElectionCandidateService
                 'review_reason' => trim($reason),
                 'updated_at' => now('UTC'),
             ]);
-            $this->appendCandidateEvent($tenantId, $electionId, $candidateId, 'candidate.evidence.reviewed', $actor, [
+            $reasonDigest = hash('sha256', trim($reason));
+            $beforeDigest = hash('sha256', json_encode([
+                'review_status' => 'pending_review',
+                'content_sha256' => $actualDigest,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+            $afterDigest = hash('sha256', json_encode([
+                'review_status' => $decision,
+                'content_sha256' => $actualDigest,
+                'reviewed_by' => (int) $actor->getAuthIdentifier(),
+                'reason_sha256' => $reasonDigest,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+            $correlationKey = $this->auditCorrelationKey(
+                $tenantId, $electionId, 'candidate_evidence', $evidenceId, 'candidate.evidence.reviewed',
+            );
+            $eventPayload = [
                 'evidence_id' => $evidenceId,
                 'review_status' => $decision,
                 'content_sha256' => $actualDigest,
-            ]);
+                'reason_sha256' => $reasonDigest,
+                'before_sha256' => $beforeDigest,
+                'after_sha256' => $afterDigest,
+                'correlation_key' => $correlationKey,
+            ];
+            $this->appendCandidateEvent($tenantId, $electionId, $candidateId, 'candidate.evidence.reviewed', $actor, $eventPayload);
+            $this->committeeSecurity->recordCandidateSecurityEvent(
+                $tenantId, $electionId, $candidateId, (int) $candidate->person_id,
+                'candidate.evidence.reviewed', $eventPayload, $actor, 'candidate-evidence:' . $evidenceId,
+            );
             return DB::table('governance_election_candidate_evidence')->where('id', $evidenceId)->first();
         }, 3);
     }
@@ -912,15 +939,42 @@ final class GovernanceElectionCandidateService
                 'created_at' => now('UTC'),
                 'updated_at' => now('UTC'),
             ]);
+            $previousStatus = (string) $candidate->status;
+            $previousVersion = (int) $candidate->version;
+            $evidenceDigests = $evidenceRows->pluck('content_sha256')->map(fn ($digest) => strtolower((string) $digest))->all();
+            $rationaleDigest = hash('sha256', trim($rationale));
+            $beforeDigest = hash('sha256', json_encode([
+                'status' => $previousStatus,
+                'version' => $previousVersion,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+            $afterDigest = hash('sha256', json_encode([
+                'status' => $outcome,
+                'version' => $nextVersion,
+                'rule_set_digest' => (string) $window->rule_set_digest,
+                'evidence_sha256s' => $evidenceDigests,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+            $correlationKey = $this->auditCorrelationKey(
+                $tenantId, $electionId, 'candidate', $candidateId, 'candidate.eligibility.decided',
+            );
             $candidate->status = $outcome;
             $candidate->version = $nextVersion;
             $candidate->save();
-            $this->appendCandidateEvent($tenantId, $electionId, $candidateId, 'candidate.eligibility.decided', $actor, [
+            $eventPayload = [
                 'outcome' => $outcome,
                 'rule_set_version' => $window->rule_set_version,
                 'rule_set_digest' => $window->rule_set_digest,
                 'decision_version' => $nextVersion,
-            ]);
+                'evidence_sha256s' => $evidenceDigests,
+                'rationale_sha256' => $rationaleDigest,
+                'before_sha256' => $beforeDigest,
+                'after_sha256' => $afterDigest,
+                'correlation_key' => $correlationKey,
+            ];
+            $this->appendCandidateEvent($tenantId, $electionId, $candidateId, 'candidate.eligibility.decided', $actor, $eventPayload);
+            $this->committeeSecurity->recordCandidateSecurityEvent(
+                $tenantId, $electionId, $candidateId, (int) $candidate->person_id,
+                'candidate.eligibility.decided', $eventPayload, $actor, 'candidate-eligibility:' . $candidateId . ':' . $nextVersion,
+            );
             return $candidate->refresh();
         });
     }
@@ -1416,6 +1470,7 @@ final class GovernanceElectionCandidateService
         $sequence = (int) DB::table('governance_election_nomination_window_events')
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)
             ->where('window_id', $windowId)->max('sequence') + 1;
+        $occurredAt = now('UTC')->toDateTimeString();
         DB::table('governance_election_nomination_window_events')->insert([
             'tenant_id' => $tenantId,
             'election_id' => $electionId,
@@ -1423,11 +1478,15 @@ final class GovernanceElectionCandidateService
             'sequence' => $sequence,
             'event_type' => $eventType,
             'actor_user_id' => $actor->getAuthIdentifier(),
-            'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
-            'occurred_at' => now('UTC'),
-            'created_at' => now('UTC'),
-            'updated_at' => now('UTC'),
+            'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            'occurred_at' => $occurredAt,
+            'created_at' => $occurredAt,
+            'updated_at' => $occurredAt,
         ]);
+        $this->auditDomainEvent(
+            $tenantId, $electionId, 'governance_election_nomination_window', $windowId,
+            'nomination_window.' . $eventType, $actor, $sequence, $payload, $occurredAt,
+        );
     }
 
     private function appendNominationEvent(
@@ -1442,6 +1501,7 @@ final class GovernanceElectionCandidateService
         $sequence = (int) DB::table('governance_election_nomination_events')
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)
             ->where('nomination_submission_id', $submissionId)->max('sequence') + 1;
+        $occurredAt = now('UTC')->toDateTimeString();
         DB::table('governance_election_nomination_events')->insert([
             'tenant_id' => $tenantId,
             'election_id' => $electionId,
@@ -1450,11 +1510,15 @@ final class GovernanceElectionCandidateService
             'sequence' => $sequence,
             'event_type' => $eventType,
             'actor_user_id' => $actor->getAuthIdentifier(),
-            'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
-            'occurred_at' => now('UTC'),
-            'created_at' => now('UTC'),
-            'updated_at' => now('UTC'),
+            'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            'occurred_at' => $occurredAt,
+            'created_at' => $occurredAt,
+            'updated_at' => $occurredAt,
         ]);
+        $this->auditDomainEvent(
+            $tenantId, $electionId, 'governance_election_nomination', $submissionId,
+            'nomination.' . $eventType, $actor, $sequence, $payload, $occurredAt,
+        );
     }
 
     private function appendCandidateEvent(int $tenantId, int $electionId, int $candidateId, string $eventType, User $actor, array $payload): void
@@ -1462,6 +1526,7 @@ final class GovernanceElectionCandidateService
         $sequence = (int) DB::table('governance_election_candidate_events')
             ->where('tenant_id', $tenantId)->where('election_id', $electionId)
             ->where('candidate_id', $candidateId)->max('sequence') + 1;
+        $occurredAt = now('UTC')->toDateTimeString();
         DB::table('governance_election_candidate_events')->insert([
             'tenant_id' => $tenantId,
             'election_id' => $electionId,
@@ -1469,11 +1534,113 @@ final class GovernanceElectionCandidateService
             'sequence' => $sequence,
             'event_type' => $eventType,
             'actor_user_id' => $actor->getAuthIdentifier(),
-            'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
-            'occurred_at' => now('UTC'),
-            'created_at' => now('UTC'),
-            'updated_at' => now('UTC'),
+            'payload' => json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            'occurred_at' => $occurredAt,
+            'created_at' => $occurredAt,
+            'updated_at' => $occurredAt,
         ]);
+        $this->auditDomainEvent(
+            $tenantId, $electionId, 'governance_election_candidate', $candidateId,
+            $eventType, $actor, $sequence, $payload, $occurredAt,
+        );
+    }
+
+    private function auditDomainEvent(
+        int $tenantId,
+        int $electionId,
+        string $resourceType,
+        int $resourceId,
+        string $eventType,
+        User $actor,
+        int $sequence,
+        array $payload,
+        string $occurredAt,
+    ): void {
+        if (DB::transactionLevel() < 1) {
+            throw new RuntimeException('Governance audit records must share the domain mutation transaction.');
+        }
+
+        $safePayload = array_diff_key($payload, array_flip([
+            'reason', 'remarks', 'statement', 'disclosure', 'content', 'file', 'evidence',
+            'password', 'token', 'secret', 'authorization',
+        ]));
+        $payloadDigest = hash('sha256', json_encode(
+            $safePayload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+        ));
+        $beforeDigest = is_string($payload['before_sha256'] ?? null) ? $payload['before_sha256'] : null;
+        $afterDigest = is_string($payload['after_sha256'] ?? null) ? $payload['after_sha256'] : $payloadDigest;
+        $reason = $payload['reason'] ?? $payload['remarks'] ?? $payload['statement'] ?? null;
+        $reasonDigest = $payload['reason_sha256'] ?? $payload['rationale_sha256']
+            ?? (is_string($reason) && trim($reason) !== '' ? hash('sha256', trim($reason)) : null);
+        $decision = $payload['outcome'] ?? $payload['review_status'] ?? $payload['to_status'] ?? $payload['committee_status'] ?? null;
+        $idempotencyKey = is_scalar($payload['idempotency_key'] ?? null) ? (string) $payload['idempotency_key'] : null;
+        $correlationKey = is_string($payload['correlation_key'] ?? null) && trim($payload['correlation_key']) !== ''
+            ? $payload['correlation_key']
+            : $this->auditCorrelationKey($tenantId, $electionId, $resourceType, $resourceId, $eventType, $idempotencyKey);
+
+        if ($resourceType === 'governance_election_nomination_window') {
+            $action = 'governance.election.nomination_window.' . $eventType;
+        } elseif ($resourceType === 'governance_election_nomination') {
+            $action = 'governance.election.nomination.' . $eventType;
+        } else {
+            $action = 'governance.election.' . $eventType;
+        }
+
+        $metadata = [
+            'actor_user_id' => (int) $actor->getAuthIdentifier(),
+            'tenant_id' => $tenantId,
+            'election_id' => $electionId,
+            'subject_type' => $resourceType,
+            'subject_id' => $resourceId,
+            'action' => $eventType,
+            'decision' => $decision,
+            'reason_sha256' => $reasonDigest,
+            'correlation_key' => $correlationKey,
+            'idempotency_key' => $idempotencyKey,
+            'event_sequence' => $sequence,
+            'occurred_at' => $occurredAt,
+            'before_sha256' => $beforeDigest,
+            'after_sha256' => $afterDigest,
+            'payload_sha256' => $payloadDigest,
+        ];
+        $oldValues = $beforeDigest === null ? null : ['sha256' => $beforeDigest];
+        $newValues = ['sha256' => $afterDigest, 'event_type' => $eventType];
+        if ($decision !== null) {
+            $newValues['decision'] = $decision;
+        }
+
+        $entry = $this->audit->log(
+            action: $action,
+            data: $metadata,
+            user: $actor,
+            tenantId: $tenantId,
+            resourceType: $resourceType,
+            resourceId: (string) $resourceId,
+            oldValues: $oldValues,
+            newValues: $newValues,
+            requestId: $correlationKey,
+        );
+        if ($entry === null) {
+            throw new RuntimeException('Required governance audit record could not be persisted; domain transaction rolled back.');
+        }
+    }
+
+    private function auditCorrelationKey(
+        int $tenantId,
+        int $electionId,
+        string $resourceType,
+        int $resourceId,
+        string $eventType,
+        ?string $idempotencyKey = null,
+    ): string {
+        $requestId = request()->header('X-Request-ID') ?? request()->header('X-Correlation-ID');
+        if (is_string($requestId) && trim($requestId) !== '') {
+            $requestId = trim($requestId);
+            return strlen($requestId) <= 64 ? $requestId : hash('sha256', $requestId);
+        }
+        return hash('sha256', implode('|', [
+            $tenantId, $electionId, $resourceType, $resourceId, $eventType, $idempotencyKey ?? '',
+        ]));
     }
 
     private function authorize(User $actor, int $tenantId, string $permission): void

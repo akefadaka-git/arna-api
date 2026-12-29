@@ -13,6 +13,8 @@ use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityService;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeAppointmentService;
+use RuntimeException;
 use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Domains\People\Models\PersonTenantAccess;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
@@ -94,6 +96,92 @@ final class GovernanceElectionCommitteeSecurityTest extends TestCase
         $this->assertTrue($integrity['valid']);
         $this->assertSame(2, $integrity['verified_events']);
         $this->assertNull($integrity['first_invalid_sequence']);
+
+        $auditEntries = DB::table('audit_logs')->where('tenant_id', $this->tenant->id)
+            ->whereIn('action', [
+                'governance.election.committee.admin.granted',
+                'governance.election.committee.admin.revoked',
+            ])->orderBy('id')->get();
+        $this->assertCount(2, $auditEntries);
+        $grantMetadata = json_decode((string) $auditEntries[0]->metadata, true, 512, JSON_THROW_ON_ERROR);
+        $revokeMetadata = json_decode((string) $auditEntries[1]->metadata, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame($this->electionId, $grantMetadata['election_id']);
+        $this->assertSame($this->electionId, $revokeMetadata['election_id']);
+        $this->assertNotEmpty($grantMetadata['correlation_key']);
+        $this->assertNotEmpty($revokeMetadata['correlation_key']);
+        $this->assertSame($grantMetadata['correlation_key'], $auditEntries[0]->request_id);
+        $this->assertSame($revokeMetadata['correlation_key'], $auditEntries[1]->request_id);
+        $this->assertArrayNotHasKey('reason', $revokeMetadata);
+        $this->assertStringNotContainsString('Committee administrator duties concluded', json_encode($revokeMetadata, JSON_THROW_ON_ERROR));
+        $revocationPayload = json_decode((string) $events[1]->payload, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertArrayHasKey('reason_sha256', $revocationPayload);
+        $this->assertArrayNotHasKey('reason', $revocationPayload);
+
+        DB::table('governance_election_committee_security_events')->where('id', $events[0]->id)
+            ->update(['payload' => json_encode(['tampered' => true], JSON_THROW_ON_ERROR)]);
+        $tamperedIntegrity = app(GovernanceElectionCommitteeSecurityService::class)
+            ->verifySecurityEventChain((int) $this->tenant->id, $this->electionId);
+        $this->assertFalse($tamperedIntegrity['valid']);
+        $this->assertSame(1, $tamperedIntegrity['first_invalid_sequence']);
+    }
+
+    public function test_committee_audit_failure_rolls_back_admin_grant_and_security_chain_event(): void
+    {
+        $auditEnabled = config('arna.features.audit_enabled', true);
+        config()->set('arna.features.audit_enabled', false);
+        try {
+            app(GovernanceElectionCommitteeSecurityService::class)->grantAdministrator(
+                (int) $this->tenant->id,
+                $this->electionId,
+                (int) $this->committeePerson->id,
+                (int) $this->committeeMember->id,
+                'GA-RESOLUTION-AUDIT-FAILURE',
+                $this->administrator,
+            );
+            $this->fail('Committee administrator grants must fail closed when central audit persistence is unavailable.');
+        } catch (RuntimeException) {
+            $this->assertSame(0, DB::table('governance_election_committee_admins')
+                ->where('tenant_id', $this->tenant->id)->where('election_id', $this->electionId)->count());
+            $this->assertSame(0, DB::table('governance_election_committee_security_events')
+                ->where('tenant_id', $this->tenant->id)->where('election_id', $this->electionId)->count());
+        } finally {
+            config()->set('arna.features.audit_enabled', $auditEnabled);
+        }
+        $this->assertSame(0, DB::table('audit_logs')->where('tenant_id', $this->tenant->id)
+            ->where('action', 'governance.election.committee.admin.granted')->count());
+    }
+
+    public function test_committee_appointment_and_revocation_are_centrally_audited_with_hashes(): void
+    {
+        $this->grantPermission($this->administrator, 'governance.election.committee.appoint');
+        $this->grantPermission($this->administrator, 'governance.election.committee.revoke');
+        $service = app(GovernanceElectionCommitteeAppointmentService::class);
+        $member = $service->appoint(
+            (int) $this->tenant->id, $this->electionId,
+            (int) $this->committeePerson->id, (int) $this->committeeMember->id,
+            $this->authorityEvidenceId, 'GA-RESOLUTION-APPOINTMENT-AUDIT',
+            'committee_member', false, now('UTC')->toDateTimeString(), $this->administrator,
+        );
+        $service->revoke(
+            (int) $this->tenant->id, $this->electionId, (int) $member->id,
+            'Committee appointment period concluded.', $this->administrator,
+        );
+        $audits = DB::table('audit_logs')->where('tenant_id', $this->tenant->id)
+            ->whereIn('action', [
+                'governance.election.committee.member.appointed',
+                'governance.election.committee.member.revoked',
+            ])->orderBy('id')->get();
+        $this->assertCount(2, $audits);
+        foreach ($audits as $audit) {
+            $metadata = json_decode((string) $audit->metadata, true, 512, JSON_THROW_ON_ERROR);
+            $this->assertSame($this->electionId, $metadata['election_id']);
+            $this->assertNotEmpty($metadata['correlation_key']);
+            $this->assertSame($metadata['correlation_key'], $audit->request_id);
+            $this->assertArrayHasKey('payload_sha256', $metadata);
+        }
+        $revocationMetadata = json_decode((string) $audits[1]->metadata, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertArrayHasKey('reason_sha256', $revocationMetadata);
+        $this->assertArrayNotHasKey('reason', $revocationMetadata);
     }
 
     public function test_immediate_family_conflict_is_recorded_and_blocks_candidate_decision(): void
@@ -125,6 +213,14 @@ final class GovernanceElectionCommitteeSecurityTest extends TestCase
             'disclosure' => 'The candidate is an immediate family member.',
             'evidence_reference' => 'DECLARATION-TEST-001',
         ])->assertCreated()->assertJsonPath('data.conflict_type', 'immediate_family');
+
+        $conflictAudit = DB::table('audit_logs')->where('tenant_id', $this->tenant->id)
+            ->where('action', 'governance.election.committee.conflict.declared')->first();
+        $this->assertNotNull($conflictAudit);
+        $conflictMetadata = json_decode((string) $conflictAudit->metadata, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame($this->electionId, $conflictMetadata['election_id']);
+        $this->assertSame(hash('sha256', 'The candidate is an immediate family member.'), $conflictMetadata['disclosure_sha256']);
+        $this->assertArrayNotHasKey('disclosure', $conflictMetadata);
 
         $this->expectException(AuthorizationException::class);
         app(GovernanceElectionCommitteeSecurityService::class)->assertMayDecide(

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
+use MaaleArna\Arna\Core\Audit\Services\AuditService;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use RuntimeException;
@@ -27,6 +28,7 @@ final class GovernanceElectionCommitteeSecurityService
 
     public function __construct(
         private readonly AuthorizationService $authorization,
+        private readonly AuditService $audit,
     ) {}
 
     /**
@@ -76,7 +78,7 @@ final class GovernanceElectionCommitteeSecurityService
         }
 
         return DB::transaction(function () use (
-            $tenantId, $electionId, $personId, $userId, $appointmentReference, $actorId
+            $tenantId, $electionId, $personId, $userId, $appointmentReference, $actorId, $actor
         ): object {
             $this->lockTenant($tenantId);
 
@@ -124,6 +126,20 @@ final class GovernanceElectionCommitteeSecurityService
                 'appointment_reference' => trim($appointmentReference),
             ], $userId, $personId, trim($appointmentReference));
 
+            $beforeDigest = hash('sha256', json_encode(['status' => $existing?->status], JSON_THROW_ON_ERROR));
+            $afterDigest = hash('sha256', json_encode([
+                'status' => 'active', 'user_id' => $userId, 'person_id' => $personId,
+                'appointment_reference' => trim($appointmentReference),
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+            $this->auditOrFail(
+                'governance.election.committee.admin.granted', $tenantId, $electionId, $actor,
+                'governance_election_committee_admin', (string) $id,
+                ['subject_user_id' => $userId, 'subject_person_id' => $personId,
+                    'appointment_reference' => trim($appointmentReference), 'decision' => 'active'],
+                ['sha256' => $beforeDigest],
+                ['status' => 'active', 'sha256' => $afterDigest],
+            );
+
             return DB::table('governance_election_committee_admins')->where('id', $id)->first();
         }, 3);
     }
@@ -143,7 +159,7 @@ final class GovernanceElectionCommitteeSecurityService
             throw ValidationException::withMessages(['reason' => 'A reason between 5 and 2000 characters is required.']);
         }
 
-        DB::transaction(function () use ($tenantId, $electionId, $userId, $actorId, $reason): void {
+        DB::transaction(function () use ($tenantId, $electionId, $userId, $actorId, $reason, $actor): void {
             $this->lockTenant($tenantId);
             $admin = DB::table('governance_election_committee_admins')
                 ->where('tenant_id', $tenantId)
@@ -163,10 +179,25 @@ final class GovernanceElectionCommitteeSecurityService
                 'updated_at' => now(),
             ]);
 
+            $reasonDigest = hash('sha256', trim($reason));
             $this->appendEvent($tenantId, $electionId, $actorId, 'committee_admin.revoked', [
                 'subject_user_id' => $userId,
-                'reason' => trim($reason),
+                'reason_sha256' => $reasonDigest,
             ], $userId, (int) $admin->person_id, null);
+            $beforeDigest = hash('sha256', json_encode([
+                'status' => 'active', 'user_id' => $userId, 'person_id' => (int) $admin->person_id,
+            ], JSON_THROW_ON_ERROR));
+            $afterDigest = hash('sha256', json_encode([
+                'status' => 'revoked', 'reason_sha256' => $reasonDigest,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+            $this->auditOrFail(
+                'governance.election.committee.admin.revoked', $tenantId, $electionId, $actor,
+                'governance_election_committee_admin', (string) $admin->id,
+                ['subject_user_id' => $userId, 'subject_person_id' => (int) $admin->person_id,
+                    'reason_sha256' => $reasonDigest, 'decision' => 'revoked'],
+                ['status' => 'active', 'sha256' => $beforeDigest],
+                ['status' => 'revoked', 'sha256' => $afterDigest],
+            );
         }, 3);
     }
 
@@ -220,7 +251,7 @@ final class GovernanceElectionCommitteeSecurityService
 
         return DB::transaction(function () use (
             $tenantId, $electionId, $subjectPersonId, $conflictType, $scope,
-            $disclosure, $evidenceReference, $actorId
+            $disclosure, $evidenceReference, $actorId, $actor
         ): object {
             $this->lockTenant($tenantId);
 
@@ -275,6 +306,26 @@ final class GovernanceElectionCommitteeSecurityService
                 'scope' => $scope,
                 'evidence_reference' => $evidenceReference,
             ], $actorId, (int) $member->person_id, $evidenceReference);
+
+            $disclosureDigest = hash('sha256', trim($disclosure));
+            $beforeDigest = hash('sha256', json_encode([
+                'recused_at' => $member->recused_at,
+                'recusal_scope' => $member->recusal_scope,
+            ], JSON_THROW_ON_ERROR));
+            $afterDigest = hash('sha256', json_encode([
+                'recusal_scope' => $recusalScope,
+                'disclosure_sha256' => $disclosureDigest,
+                'conflict_type' => $conflictType,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+            $this->auditOrFail(
+                'governance.election.committee.conflict.declared', $tenantId, $electionId, $actor,
+                'governance_election_committee_conflict', (string) $id,
+                ['conflict_id' => $id, 'subject_person_id' => $scope === 'all' ? null : $subjectPersonId,
+                    'conflict_type' => $conflictType, 'scope' => $scope,
+                    'evidence_reference' => $evidenceReference, 'disclosure_sha256' => $disclosureDigest],
+                ['sha256' => $beforeDigest],
+                ['recusal_scope' => $recusalScope, 'sha256' => $afterDigest],
+            );
 
             return DB::table('governance_election_committee_conflicts')->where('id', $id)->first();
         }, 3);
@@ -385,7 +436,7 @@ final class GovernanceElectionCommitteeSecurityService
 
         $this->appendEvent($tenantId, $electionId, (int) $actor->getAuthIdentifier(), 'committee_member.revoked', [
             'member_id' => $memberId,
-            'reason' => trim($reason),
+            'reason_sha256' => hash('sha256', trim($reason)),
         ], $userId, $personId, null);
     }
 
@@ -499,6 +550,47 @@ final class GovernanceElectionCommitteeSecurityService
     }
 
     /**
+     * Append candidate screening and evidence-review events to the existing
+     * per-election committee security chain using its canonical hash rules.
+     * The caller must hold the domain mutation transaction open.
+     *
+     * @param array<string, mixed> $payload
+     */
+    public function recordCandidateSecurityEvent(
+        int $tenantId,
+        int $electionId,
+        int $candidateId,
+        int $candidatePersonId,
+        string $eventType,
+        array $payload,
+        User $actor,
+        string $reference,
+    ): void {
+        if (DB::transactionLevel() < 1) {
+            throw new RuntimeException('Candidate screening chain events must share the candidate mutation transaction.');
+        }
+        if (!in_array($eventType, ['candidate.evidence.reviewed', 'candidate.eligibility.decided'], true)) {
+            throw new RuntimeException('Unsupported candidate security-chain event type.');
+        }
+        $this->assertElectionTenant($tenantId, $electionId);
+        $candidateExists = DB::table('governance_election_candidates')
+            ->where('tenant_id', $tenantId)->where('election_id', $electionId)
+            ->where('id', $candidateId)->where('person_id', $candidatePersonId)->exists();
+        if (!$candidateExists) {
+            throw new RuntimeException('Candidate security-chain subject could not be verified in this tenant and election.');
+        }
+        if (trim($reference) === '' || mb_strlen($reference) > 160) {
+            throw new RuntimeException('A bounded candidate security-chain reference is required.');
+        }
+
+        $this->lockTenant($tenantId);
+        $this->appendEvent(
+            $tenantId, $electionId, (int) $actor->getAuthIdentifier(), $eventType,
+            $payload, null, $candidatePersonId, $reference,
+        );
+    }
+
+    /**
      * Verify the complete per-election event chain from sequence 1.
      *
      * A successful result proves consistency with the stored chain, not
@@ -604,6 +696,64 @@ final class GovernanceElectionCommitteeSecurityService
      *
      * @param array<string, mixed> $payload
      */
+    private function auditOrFail(
+        string $action,
+        int $tenantId,
+        int $electionId,
+        User $actor,
+        string $resourceType,
+        string $resourceId,
+        array $metadata,
+        ?array $oldValues,
+        ?array $newValues,
+    ): void {
+        if (DB::transactionLevel() < 1) {
+            throw new RuntimeException('Committee audit records must share the committee mutation transaction.');
+        }
+        $correlationKey = $this->auditCorrelationKey($action, $tenantId, $electionId, $resourceType, $resourceId);
+        $occurredAt = now('UTC')->toIso8601String();
+        $safeMetadata = array_merge($metadata, [
+            'actor_user_id' => (int) $actor->getAuthIdentifier(),
+            'tenant_id' => $tenantId,
+            'election_id' => $electionId,
+            'action' => $action,
+            'correlation_key' => $correlationKey,
+            'occurred_at' => $occurredAt,
+        ]);
+        $safeMetadata['payload_sha256'] = hash('sha256', json_encode(
+            $safeMetadata, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+        ));
+        $entry = $this->audit->log(
+            action: $action,
+            data: $safeMetadata,
+            user: $actor,
+            tenantId: $tenantId,
+            resourceType: $resourceType,
+            resourceId: $resourceId,
+            oldValues: $oldValues,
+            newValues: $newValues,
+            requestId: $correlationKey,
+        );
+        if ($entry === null) {
+            throw new RuntimeException('Required committee audit record could not be persisted; committee transaction rolled back.');
+        }
+    }
+
+    private function auditCorrelationKey(
+        string $action,
+        int $tenantId,
+        int $electionId,
+        string $resourceType,
+        string $resourceId,
+    ): string {
+        $requestId = request()->header('X-Request-ID') ?? request()->header('X-Correlation-ID');
+        if (is_string($requestId) && trim($requestId) !== '') {
+            $requestId = trim($requestId);
+            return strlen($requestId) <= 64 ? $requestId : hash('sha256', $requestId);
+        }
+        return hash('sha256', implode('|', [$action, $tenantId, $electionId, $resourceType, $resourceId]));
+    }
+
     private function appendEvent(
         int $tenantId,
         int $electionId,

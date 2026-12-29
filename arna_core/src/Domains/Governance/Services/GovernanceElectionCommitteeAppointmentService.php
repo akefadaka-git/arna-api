@@ -126,11 +126,20 @@ final class GovernanceElectionCommitteeAppointmentService
                 $tenantId, $electionId, $id, $personId, $userId, $evidenceId,
                 $appointmentReference, $memberRole, $exOfficio, $appointedAt, $actor,
             );
-            $this->auditOrFail('governance.election.committee.member.appointed', $tenantId, $actor, $id, [
+            $beforeDigest = hash('sha256', json_encode(['active_appointment' => false], JSON_THROW_ON_ERROR));
+            $afterDigest = hash('sha256', json_encode([
+                'member_id' => $id, 'person_id' => $personId, 'user_id' => $userId,
+                'appointment_evidence_id' => $evidenceId, 'member_role' => trim($memberRole),
+                'ex_officio' => $exOfficio, 'status' => 'active',
+                'appointment_reference' => trim($appointmentReference),
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+            $this->auditOrFail('governance.election.committee.member.appointed', $tenantId, $electionId, $actor, $id, [
                 'person_id' => $personId, 'user_id' => $userId,
+                'election_id' => $electionId,
                 'appointment_evidence_id' => $evidenceId,
                 'appointment_reference' => trim($appointmentReference),
                 'member_role' => trim($memberRole), 'ex_officio' => $exOfficio,
+                'before_sha256' => $beforeDigest, 'after_sha256' => $afterDigest,
             ]);
 
             return DB::table('governance_election_committee_members')->where('id', $id)->first();
@@ -173,10 +182,21 @@ final class GovernanceElectionCommitteeAppointmentService
                 $tenantId, $electionId, $memberId, (int) $member->person_id,
                 (int) $member->user_id, $reason, $actor,
             );
-            $this->auditOrFail('governance.election.committee.member.revoked', $tenantId, $actor, $memberId, [
+            $reasonDigest = hash('sha256', trim($reason));
+            $beforeDigest = hash('sha256', json_encode([
+                'member_id' => $memberId, 'person_id' => (int) $member->person_id,
+                'user_id' => (int) $member->user_id, 'status' => 'active',
+            ], JSON_THROW_ON_ERROR));
+            $afterDigest = hash('sha256', json_encode([
+                'member_id' => $memberId, 'status' => 'revoked',
+                'revoked_by' => (int) $actor->getAuthIdentifier(), 'reason_sha256' => $reasonDigest,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
+            $this->auditOrFail('governance.election.committee.member.revoked', $tenantId, $electionId, $actor, $memberId, [
                 'person_id' => (int) $member->person_id,
                 'user_id' => (int) $member->user_id,
-                'reason' => trim($reason),
+                'election_id' => $electionId,
+                'reason_sha256' => $reasonDigest,
+                'before_sha256' => $beforeDigest, 'after_sha256' => $afterDigest,
             ]);
 
             return DB::table('governance_election_committee_members')->where('id', $memberId)->first();
@@ -215,11 +235,45 @@ final class GovernanceElectionCommitteeAppointmentService
         }
     }
 
-    private function auditOrFail(string $action, int $tenantId, User $actor, int $memberId, array $metadata): void
-    {
+    private function auditOrFail(
+        string $action,
+        int $tenantId,
+        int $electionId,
+        User $actor,
+        int $memberId,
+        array $metadata,
+    ): void {
+        if (DB::transactionLevel() < 1) {
+            throw new RuntimeException('Committee appointment audit records must share the appointment transaction.');
+        }
+        $beforeDigest = is_string($metadata['before_sha256'] ?? null) ? $metadata['before_sha256'] : null;
+        $afterDigest = is_string($metadata['after_sha256'] ?? null) ? $metadata['after_sha256'] : null;
+        unset($metadata['before_sha256'], $metadata['after_sha256']);
+        $requestId = request()->header('X-Request-ID') ?? request()->header('X-Correlation-ID');
+        $correlationKey = is_string($requestId) && trim($requestId) !== ''
+            ? (strlen(trim($requestId)) <= 64 ? trim($requestId) : hash('sha256', trim($requestId)))
+            : hash('sha256', implode('|', [$action, $tenantId, $electionId, $memberId]));
+        $metadata = array_merge($metadata, [
+            'actor_user_id' => (int) $actor->getAuthIdentifier(),
+            'tenant_id' => $tenantId,
+            'election_id' => $electionId,
+            'action' => $action,
+            'correlation_key' => $correlationKey,
+            'occurred_at' => now('UTC')->toIso8601String(),
+        ]);
+        $metadata['payload_sha256'] = hash('sha256', json_encode(
+            $metadata, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+        ));
         $entry = $this->audit->log(
-            action: $action, data: $metadata, user: $actor, tenantId: $tenantId,
-            resourceType: 'governance_election_committee_member', resourceId: (string) $memberId,
+            action: $action,
+            data: $metadata,
+            user: $actor,
+            tenantId: $tenantId,
+            resourceType: 'governance_election_committee_member',
+            resourceId: (string) $memberId,
+            oldValues: $beforeDigest === null ? null : ['sha256' => $beforeDigest],
+            newValues: $afterDigest === null ? null : ['sha256' => $afterDigest],
+            requestId: $correlationKey,
         );
         if ($entry === null) {
             throw new RuntimeException('Required committee appointment audit record could not be persisted; transaction rolled back.');

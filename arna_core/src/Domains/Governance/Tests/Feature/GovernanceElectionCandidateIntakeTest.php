@@ -13,6 +13,8 @@ use Illuminate\Database\QueryException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCandidateService;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityService;
+use RuntimeException;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionAuthorityService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionLifecycleService;
 use MaaleArna\Arna\Core\Domains\People\Models\Person;
@@ -616,6 +618,62 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         }
 
         Storage::disk('local')->put($file->path, $bytes);
+        $candidateEventCount = DB::table('governance_election_candidate_events')
+            ->where('candidate_id', $candidate->id)->count();
+        $securityEventCount = DB::table('governance_election_committee_security_events')
+            ->where('tenant_id', $this->tenant->id)->where('election_id', $this->electionId)->count();
+        $reviewAuditCount = DB::table('audit_logs')->where('action', 'governance.election.candidate.evidence.reviewed')
+            ->where('resource_id', (string) $evidence->id)->count();
+
+        $auditEnabled = config('arna.features.audit_enabled', true);
+        config()->set('arna.features.audit_enabled', false);
+        try {
+            $service->reviewEvidence(
+                (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
+                (int) $evidence->id, $reviewer, 'accepted',
+                'Central audit failure must roll back evidence review.',
+            );
+            $this->fail('Evidence review must fail closed when central audit persistence is unavailable.');
+        } catch (RuntimeException) {
+            $this->assertSame('pending_review', DB::table('governance_election_candidate_evidence')
+                ->where('id', $evidence->id)->value('review_status'));
+        } finally {
+            config()->set('arna.features.audit_enabled', $auditEnabled);
+        }
+        $this->assertSame($candidateEventCount, DB::table('governance_election_candidate_events')
+            ->where('candidate_id', $candidate->id)->count());
+        $this->assertSame($securityEventCount, DB::table('governance_election_committee_security_events')
+            ->where('tenant_id', $this->tenant->id)->where('election_id', $this->electionId)->count());
+        $this->assertSame($reviewAuditCount, DB::table('audit_logs')->where('action', 'governance.election.candidate.evidence.reviewed')
+            ->where('resource_id', (string) $evidence->id)->count());
+
+        $securityMock = \Mockery::mock(GovernanceElectionCommitteeSecurityService::class);
+        $securityMock->shouldReceive('recordCandidateSecurityEvent')->once()
+            ->andThrow(new RuntimeException('Simulated security-chain append failure.'));
+        app()->instance(GovernanceElectionCommitteeSecurityService::class, $securityMock);
+        app()->forgetInstance(GovernanceElectionCandidateService::class);
+        $chainFailingService = app(GovernanceElectionCandidateService::class);
+        try {
+            $chainFailingService->reviewEvidence(
+                (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
+                (int) $evidence->id, $reviewer, 'accepted',
+                'Security-chain failure must roll back central audit and evidence review.',
+            );
+            $this->fail('Evidence review must roll back when the security-chain append fails.');
+        } catch (RuntimeException) {
+            $this->assertSame('pending_review', DB::table('governance_election_candidate_evidence')
+                ->where('id', $evidence->id)->value('review_status'));
+        } finally {
+            app()->forgetInstance(GovernanceElectionCandidateService::class);
+            app()->forgetInstance(GovernanceElectionCommitteeSecurityService::class);
+        }
+        $this->assertSame($candidateEventCount, DB::table('governance_election_candidate_events')
+            ->where('candidate_id', $candidate->id)->count());
+        $this->assertSame($securityEventCount, DB::table('governance_election_committee_security_events')
+            ->where('tenant_id', $this->tenant->id)->where('election_id', $this->electionId)->count());
+        $this->assertSame($reviewAuditCount, DB::table('audit_logs')->where('action', 'governance.election.candidate.evidence.reviewed')
+            ->where('resource_id', (string) $evidence->id)->count());
+
         $reviewed = $service->reviewEvidence(
             (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
             (int) $evidence->id, $reviewer, 'accepted',
@@ -627,6 +685,26 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertSame('eligibility_pending', DB::table('governance_election_candidates')
             ->where('id', $candidate->id)->value('status'));
         $this->assertSame(0, DB::table('governance_election_candidate_decisions')->where('candidate_id', $candidate->id)->count());
+
+        $reviewAudit = DB::table('audit_logs')->where('action', 'governance.election.candidate.evidence.reviewed')
+            ->where('resource_id', (string) $evidence->id)->first();
+        $this->assertNotNull($reviewAudit);
+        $reviewMetadata = json_decode((string) $reviewAudit->metadata, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame((int) $this->tenant->id, $reviewMetadata['tenant_id']);
+        $this->assertSame($this->electionId, $reviewMetadata['election_id']);
+        $this->assertSame(hash('sha256', 'Independent review confirms the private evidence bytes and provenance.'), $reviewMetadata['reason_sha256']);
+        $this->assertArrayNotHasKey('review_reason', $reviewMetadata);
+        $this->assertStringNotContainsString($bytes, json_encode($reviewMetadata, JSON_THROW_ON_ERROR));
+        $this->assertNotNull($reviewAudit->request_id);
+
+        $securityEvents = DB::table('governance_election_committee_security_events')
+            ->where('tenant_id', $this->tenant->id)->where('election_id', $this->electionId)
+            ->where('event_type', 'candidate.evidence.reviewed')->get();
+        $this->assertCount(1, $securityEvents);
+        $integrity = app(GovernanceElectionCommitteeSecurityService::class)
+            ->verifySecurityEventChain((int) $this->tenant->id, $this->electionId);
+        $this->assertTrue($integrity['valid']);
+        $this->assertSame(1, $integrity['verified_events']);
     }
 
     public function test_candidate_consent_and_eligibility_decision_require_evidence_and_unconflicted_committee_member(): void
@@ -770,6 +848,21 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             ->where('candidate_id', $candidate->id)->count());
         $this->assertSame(5, DB::table('governance_election_candidate_events')
             ->where('candidate_id', $candidate->id)->count());
+        $decisionAudit = DB::table('audit_logs')->where('action', 'governance.election.candidate.eligibility.decided')
+            ->where('resource_id', (string) $candidate->id)->first();
+        $this->assertNotNull($decisionAudit);
+        $decisionMetadata = json_decode((string) $decisionAudit->metadata, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame($this->electionId, $decisionMetadata['election_id']);
+        $this->assertSame(hash('sha256', 'Verified against the approved nomination rule set.'), $decisionMetadata['reason_sha256']);
+        $this->assertArrayNotHasKey('rationale', $decisionMetadata);
+        $decisionChainEvents = DB::table('governance_election_committee_security_events')
+            ->where('tenant_id', $this->tenant->id)->where('election_id', $this->electionId)
+            ->where('event_type', 'candidate.eligibility.decided')->get();
+        $this->assertCount(1, $decisionChainEvents);
+        $decisionIntegrity = app(GovernanceElectionCommitteeSecurityService::class)
+            ->verifySecurityEventChain((int) $this->tenant->id, $this->electionId);
+        $this->assertTrue($decisionIntegrity['valid']);
+        $this->assertSame(1, $decisionIntegrity['verified_events']);
 
         try {
             app(GovernanceElectionCandidateService::class)->correctNomination(
