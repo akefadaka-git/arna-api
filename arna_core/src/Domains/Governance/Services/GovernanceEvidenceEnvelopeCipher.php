@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Services;
+namespace MaaleArna\Arna\Core\Domains\Governance\Services;
 
 use InvalidArgumentException;
 use RuntimeException;
