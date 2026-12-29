@@ -235,6 +235,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
     public function test_explicit_seat_rejects_overlapping_primary_occupancy_but_allows_adjacent_periods(): void
     {
         $seats = app(GovernanceSeatService::class);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
         $seat = $seats->createSeat($this->administrator, (int) $this->tenant->id, (int) $this->body->id, (int) $this->position->id, 'BOARD-CHAIR');
         $start = CarbonImmutable::today()->toDateString();
         $end = CarbonImmutable::today()->addDays(4)->toDateString();
@@ -256,6 +257,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
     public function test_seat_occupancy_rejects_person_without_explicit_tenant_access(): void
     {
         $seats = app(GovernanceSeatService::class);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
         $seat = $seats->createSeat($this->administrator, (int) $this->tenant->id, (int) $this->body->id, (int) $this->position->id, 'TENANT-GUARD');
         PersonTenantAccess::query()
             ->where('person_id', $this->granteePerson->id)
@@ -286,6 +288,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
         ]);
 
         $seats = app(GovernanceSeatService::class);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
         $seat = $seats->createSeat($this->administrator, (int) $this->tenant->id, (int) $this->body->id, (int) $this->position->id, 'MEMBERSHIP-GUARD');
         $membership = GovernanceMembership::query()->where('user_id', $this->grantee->id)->firstOrFail();
 
@@ -300,6 +303,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
     public function test_acting_assignment_is_bounded_scoped_and_revocable_without_replacing_primary_occupancy(): void
     {
         $seats = app(GovernanceSeatService::class);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
         $seat = $seats->createSeat($this->administrator, (int) $this->tenant->id, (int) $this->body->id, (int) $this->position->id, 'BOARD-SECRETARY');
         $start = CarbonImmutable::today()->toDateString();
         $primary = $seats->occupy($this->administrator, (int) $this->tenant->id, (int) $seat->id, (int) $this->administratorPerson->id, $start, null);
@@ -348,6 +352,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
     public function test_acting_assignment_rejects_person_without_explicit_tenant_access(): void
     {
         $seats = app(GovernanceSeatService::class);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
         $seat = $seats->createSeat($this->administrator, (int) $this->tenant->id, (int) $this->body->id, (int) $this->position->id, 'ACTING-TENANT-GUARD');
         $start = CarbonImmutable::today()->toDateString();
         $primary = $seats->occupy($this->administrator, (int) $this->tenant->id, (int) $seat->id, (int) $this->administratorPerson->id, $start, null);
@@ -414,6 +419,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
     public function test_primary_occupancy_can_be_ended_with_reason_and_succeeded_by_next_interval(): void
     {
         $seats = app(GovernanceSeatService::class);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
         $seat = $seats->createSeat($this->administrator, (int) $this->tenant->id, (int) $this->body->id, (int) $this->position->id, 'END-OCCUPANCY');
         $start = CarbonImmutable::today()->toDateString();
         $occupancy = $seats->occupy($this->administrator, (int) $this->tenant->id, (int) $seat->id, (int) $this->administratorPerson->id, $start, null);
@@ -441,6 +447,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
     public function test_acting_assignment_api_creates_and_revokes_with_auditable_reason(): void
     {
         $seats = app(GovernanceSeatService::class);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
         $seat = $seats->createSeat($this->administrator, (int) $this->tenant->id, (int) $this->body->id, (int) $this->position->id, 'API-ACTING');
         $start = CarbonImmutable::today()->toDateString();
         $primary = $seats->occupy($this->administrator, (int) $this->tenant->id, (int) $seat->id, (int) $this->administratorPerson->id, $start, null);
@@ -611,6 +618,7 @@ final class GovernanceAuthorityGrantTest extends TestCase
         $this->grantTenantScopedPermissions($actingUser, $this->tenant, $actingUser->permissions()->pluck('id')->all());
 
         $seats = app(GovernanceSeatService::class);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
         $seat = $seats->createSeat(
             $this->administrator,
             (int) $this->tenant->id,
