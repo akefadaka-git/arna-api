@@ -69,7 +69,6 @@ on:
       - "!.github/workflows/arna-totp-mfa.yml"
       - "!.github/workflows/arna-wallet-account-number-login.yml"
       - "!.github/workflows/arna-wallet-database-compatibility.yml"
-      - "!.github/workflows/build-vendor-php83.yml"
       - "!.github/workflows/exact-sha-verification.yml"
       - "!.github/workflows/executive-overview-a4-api.yml"
       - "!.github/workflows/full-phpunit.yml"
@@ -234,6 +233,8 @@ jobs:
           mkdir -p release dist
           git archive --format=tar "$SOURCE_SHA" | tar -xf - -C release
           rm -rf release/.git release/.github release/tests release/docs release/node_modules
+          # Remove nested test suites as well as the root Laravel tests directory.
+          find release -type d \( -name tests -o -name Tests \) -prune -exec rm -rf {} +
           find release -maxdepth 1 -type f -name '.env*' ! -name '.env.example' -delete
           rm -f release/phpunit.xml release/phpunit.xml.dist
           cp -a vendor release/vendor
@@ -287,13 +288,25 @@ jobs:
 
           # Fail closed on secret environment files, repository metadata, or missing runtime files.
           ! grep -E '(^|/)\.env$|(^|/)\.env\.(production|local|staging)(\.|$)' dist/archive-files.txt
-          ! grep -E '(^|/)(\.git|\.github|tests|node_modules)/' dist/archive-files.txt
+          ! grep -E '(^|/)(\.git|\.github|tests|Tests|node_modules)/' dist/archive-files.txt
           grep -Fxq artisan dist/archive-files.txt
           grep -Fxq vendor/autoload.php dist/archive-files.txt
           grep -Fxq public/index.php dist/archive-files.txt
           grep -Fxq RELEASE_SOURCE.txt dist/archive-files.txt
           grep -Fxq SHA256SUMS dist/archive-files.txt
           unzip -t "dist/$package"
+
+          # Verify every packaged file, the ZIP sidecar, and embedded source identity.
+          (cd release && sha256sum -c SHA256SUMS)
+          (cd dist && sha256sum -c "$package.sha256")
+          unzip -p "dist/$package" RELEASE_SOURCE.txt | grep -Fxq "source_sha=$SOURCE_SHA"
+
+          # Fail closed on common private-key and credential formats in shipped text files.
+          secret_pattern='-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{20,}'
+          if grep -RInE --binary-files=without-match -- "$secret_pattern" release; then
+            echo "Potential secret material detected in release tree"
+            exit 1
+          fi
 
       - name: Upload exact-SHA Plesk release package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
