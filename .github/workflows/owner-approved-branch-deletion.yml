@@ -72,7 +72,9 @@ jobs:
           [[ "${ACTUAL_SHA,,}" == "${EXPECTED_SHA,,}" ]] || { echo "::error::Exact branch-head mismatch."; exit 1; }
           OPEN_REFS="$(gh pr list --repo "$REPO" --state open --limit 1000 --json headRefName,baseRefName)"
           [[ "$(jq --arg b "$BRANCH" '[.[] | select(.headRefName == $b or .baseRefName == $b)] | length' <<<"$OPEN_REFS")" == 0 ]] || { echo "::error::An open PR references this evidence ref."; exit 1; }
-          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
-          echo "expected_sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
-          echo "reason=$REASON" >> "$GITHUB_OUTPUT"
+          {
+            echo "branch=$BRANCH"
+            echo "expected_sha=$EXPECTED_SHA"
+            echo "reason=$REASON"
+          } >> "$GITHUB_OUTPUT"
           echo "PREFLIGHT_ONLY — NO REF MUTATION. $BRANCH remains present at $ACTUAL_SHA."
