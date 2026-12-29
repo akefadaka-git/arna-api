@@ -17,7 +17,9 @@ on:
       - .github/workflows/arna-composer-security-resolution.yml
 
 permissions:
-  contents: read
+  actions: read
+  checks: read
+  contents: write
 
 concurrency:
   group: arna-composer-security-resolution-${{ github.ref }}
@@ -27,7 +29,7 @@ jobs:
   resolve:
     name: Resolve patched Composer packages
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 120
     steps:
       - name: Check out exact candidate
         uses: actions/checkout@v4
@@ -66,6 +68,10 @@ jobs:
           set -euo pipefail
           composer validate --strict --no-check-publish
           composer audit --locked
+          actual_lock_sha256="$(sha256sum composer.lock | awk '{print $1}')"
+          expected_lock_sha256="28e72fe50d8717d9bf73e5b0f4656056e77aeb63725757a580865f593725ecdc"
+          printf 'Audited artifact lock SHA-256: %s\\n' "$actual_lock_sha256"
+          test "$actual_lock_sha256" = "$expected_lock_sha256"
           php -r '
           $lock = json_decode(file_get_contents("composer.lock"), true, 512, JSON_THROW_ON_ERROR);
           $packages = [];
@@ -98,3 +104,44 @@ jobs:
             composer-security-versions.txt
           if-no-files-found: warn
           retention-days: 14
+      - name: Commit audited lockfile after exact-SHA checks finish
+        if: github.event_name == 'push' && github.ref == 'refs/heads/work/a3-voter-register-current-main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git diff --quiet -- composer.lock && { echo "composer.lock already matches the audited candidate; no commit needed."; exit 0; }
+          actual_lock_sha256="$(sha256sum composer.lock | awk '{print $1}')"
+          expected_lock_sha256="28e72fe50d8717d9bf73e5b0f4656056e77aeb63725757a580865f593725ecdc"
+          test "$actual_lock_sha256" = "$expected_lock_sha256"
+
+          run_url="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          suite_id="$(curl -fsSL -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" "$run_url" | jq -r '.check_suite_id')"
+          test -n "$suite_id" && test "$suite_id" != "null"
+          checks_url="https://api.github.com/repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?per_page=100"
+          deadline=$((SECONDS + 6600))
+          while true; do
+            response="$(curl -fsSL -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" "$checks_url")"
+            total="$(jq -r '.total_count' <<< "$response")"
+            returned="$(jq -r '.check_runs | length' <<< "$response")"
+            test "$total" -eq "$returned" || { echo "Check-run pagination required; refusing to commit."; exit 1; }
+            pending="$(jq --argjson suite "$suite_id" '[.check_runs[] | select(.check_suite.id != $suite) | select(.status != "completed")] | length' <<< "$response")"
+            echo "Exact-SHA checks outside this Composer run still pending: $pending"
+            if [ "$pending" -eq 0 ]; then
+              break
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "Timed out waiting for exact-SHA checks; lockfile was not committed."
+              exit 1
+            fi
+            sleep 30
+          done
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- composer.lock
+          staged="$(git diff --cached --name-only)"
+          test "$staged" = "composer.lock" || { echo "Refusing commit with unexpected staged paths: $staged"; exit 1; }
+          git commit -m "fix(deps): commit audited Composer security lockfile"
+          git push origin "HEAD:$GITHUB_REF_NAME"
