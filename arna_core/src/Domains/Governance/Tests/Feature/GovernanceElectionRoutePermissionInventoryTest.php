@@ -28,8 +28,8 @@ final class GovernanceElectionRoutePermissionInventoryTest extends TestCase
     public function test_every_candidate_committee_authority_and_voter_register_route_has_an_inventory_permission_and_tenant_guards(): void
     {
         $this->seed(GovernanceApplicationSeeder::class);
-        (new GovernancePermissionsSeeder())->run();
-        (new GovernanceElectionCommitteePermissionsSeeder())->run();
+        $this->seed(GovernancePermissionsSeeder::class);
+        $this->seed(GovernanceElectionCommitteePermissionsSeeder::class);
 
         $controllers = [
             GovernanceElectionAuthorityController::class,
@@ -127,8 +127,8 @@ final class GovernanceElectionRoutePermissionInventoryTest extends TestCase
         }
 
         $this->seed(GovernanceApplicationSeeder::class);
-        (new GovernancePermissionsSeeder())->run();
-        (new GovernanceElectionCommitteePermissionsSeeder())->run();
+        $this->seed(GovernancePermissionsSeeder::class);
+        $this->seed(GovernanceElectionCommitteePermissionsSeeder::class);
 
         $after = [];
         foreach (array_keys($before) as $table) {
