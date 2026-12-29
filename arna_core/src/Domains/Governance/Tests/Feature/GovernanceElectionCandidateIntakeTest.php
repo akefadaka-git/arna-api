@@ -536,7 +536,7 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->grant($reviewer, 'governance.election.candidate.evidence.review');
         $this->grant($reviewer, 'file.view');
         $this->grant($reviewer, 'file.download');
-        Storage::disk('local')->put($file->path, $bytes . 'tampered');
+        Storage::disk('local')->put($file->path, str_repeat('X', strlen($bytes)));
         try {
             $service->reviewEvidence(
                 (int) $this->tenant->id, $this->electionId, (int) $candidate->id,

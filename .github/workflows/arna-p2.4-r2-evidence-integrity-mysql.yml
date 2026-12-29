@@ -6,8 +6,12 @@ on:
       - feat/p2.4-current-main-remediation
     paths:
       - 'arna_core/src/Domains/Governance/Services/GovernanceElectionCandidateService.php'
-      - 'arna_core/src/Domains/Governance/Database/Migrations/2026_12_29_140000_add_legal_rule_set_approval_snapshot_to_candidate_decisions.php'
-      - 'docs/governance/P2.4-R1-implementation-notes.md'
+      - 'arna_core/src/Domains/Governance/Http/Controllers/GovernanceElectionCandidateController.php'
+      - 'arna_core/src/Domains/Governance/Routes/api.php'
+      - 'arna_core/src/Domains/Governance/Database/Seeders/GovernanceElectionCommitteePermissionsSeeder.php'
+      - 'arna_core/src/Domains/Governance/Database/Migrations/2026_12_29_150000_add_candidate_evidence_integrity_and_review.php'
+      - 'arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCandidateIntakeTest.php'
+      - 'docs/governance/P2.4-R2-implementation-notes.md'
       - '.github/workflows/arna-p2.4-r2-evidence-integrity-mysql.yml'
       - 'phpunit.xml'
       - 'composer.json'

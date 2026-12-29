@@ -585,7 +585,7 @@ Route::name('api.governance.')->group(static function (): void {
         ->whereNumber('election')->whereNumber('candidate')->name('elections.candidates.declarations');
     Route::post('/elections/{election}/candidates/{candidate}/evidence', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'evidence'])
         ->whereNumber('election')->middleware('auth.permission:governance.election.manage')->name('elections.candidates.evidence');
-    Route::patch('/elections/{election}/candidates/{candidate}/evidence/{evidence}/review', [\\MaaleArna\\Arna\\Core\\Domains\\Governance\\Http\\Controllers\\GovernanceElectionCandidateController::class, 'reviewEvidence'])
+    Route::patch('/elections/{election}/candidates/{candidate}/evidence/{evidence}/review', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'reviewEvidence'])
         ->whereNumber('election')->whereNumber('candidate')->whereNumber('evidence')
         ->middleware('auth.permission:governance.election.candidate.evidence.review')->name('elections.candidates.evidence.review');
     Route::post('/elections/{election}/candidates/{candidate}/eligibility-decision', [\MaaleArna\Arna\Core\Domains\Governance\Http\Controllers\GovernanceElectionCandidateController::class, 'decide'])
