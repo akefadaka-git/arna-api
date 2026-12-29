@@ -124,6 +124,13 @@ final class GovernanceMembershipTest extends TestCase
         gc_collect_cycles();
 
         $this->user->permissions()->detach();
+        DB::table('scoped_permission_assignments')
+            ->where('tenant_id', $this->tenant->id)
+            ->where('subject_type', 'user')
+            ->where('subject_id', $this->user->id)
+            ->delete();
+        app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class)
+            ->clearUserCache($this->user);
 
         $body = $this->createGovernanceBody();
 
