@@ -84,6 +84,7 @@ final class TenantAuthorizationAssignmentsMySqlTest extends TestCase
             'status' => 'revoked',
             'revoked_at' => now(),
             'revoked_by' => $user->id,
+            'revocation_reason' => 'A1 acceptance test revocation',
         ])->save();
 
         self::assertFalse($assignment->fresh('role')->isEffective());
