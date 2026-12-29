@@ -25,3 +25,22 @@ Exit code: 1
     |         ^~~~
 
 ACTIONLINT_EXIT_CODE=1
+
+---
+
+## Corrected validation — 2026-12-29
+
+GitHub Actions run: https://github.com/akefadaka-git/arna-api/actions/runs/52444678246
+Run ID: 52444678246
+Run commit: fba637a05b4ee87babd433a0711ebb0516441c26
+Job ID: 162235960118
+Tool: actionlint v1.7.12
+Exact candidate blobs verified by runner:
+  owner-approved-branch-deletion.yml adea1b46d09182bf02eb4fc7e3278075122d5f78
+  owner-governed-branch-lifecycle.yml 3a48b239a427b9afc9ddc50959d8842150dc3a6d
+Pinned actionlint archive SHA-256: verified
+Lint result: PASS
+ACTIONLINT_EXIT_CODE=0
+Diagnostic artifact: https://github.com/akefadaka-git/arna-api/actions/runs/52444678246/artifacts/18112274248
+Artifact ID: 18112274248
+Artifact SHA-256: 1067caa865341066d9c1df5dd37a287b7025ef2ec10b077887af717fa915b6e0
