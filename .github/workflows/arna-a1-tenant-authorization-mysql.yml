@@ -70,9 +70,11 @@ jobs:
           else
             git diff --name-only "${PUSH_BEFORE_SHA}" HEAD > /tmp/changed-files.txt
           fi
-          # Match nested catalogue seeders (for example Data/RolePermissionGrants.php)
-          # and DatabaseSeeder itself; case-insensitive matching avoids naming-case gaps.
-          if grep -Ei '^(database/migrations/.*(tenant|authorization|role|permission|feature|access|membership|group)|database/seeders/.*(role|permission|tenant|feature|authorization|access|group).*\.php|database/seeders/DatabaseSeeder\.php|arna_core/src/(Authorization|Tenancy)/|tests/Feature/TenantAuthorization|tests/Feature/TenantFeatureRegistryTest\.php)' /tmp/changed-files.txt; then
+          # Match A1 authorization contracts only: authorization services, the scoped assignment resolver,
+          # A1 migrations/seeders and their acceptance tests. Tenant-access-management models,
+          # service, PermissionCatalogue additions and its dedicated A4 migration are validated by A4,
+          # so they must not activate this separate A1 acceptance suite.
+          if grep -Ei '^(database/migrations/.*(tenant_authorization|tenant_assignment|tenant_feature|tenant_membership|tenant_group|role_permission)|database/seeders/.*(RolePermissionGrants|PermissionSeeder|TenantAuthorization|TenantFeature).*\.php|database/seeders/DatabaseSeeder\.php|arna_core/src/Authorization/|arna_core/src/Tenancy/Services/TenantScopedAssignmentResolver\.php|tests/Feature/TenantAuthorization|tests/Feature/TenantFeatureRegistryTest\.php|tests/Feature/TenantScopedAssignmentAuthorizationTest\.php)' /tmp/changed-files.txt; then
             echo "has_a1_changes=true" >> "$GITHUB_OUTPUT"
             echo "A1 authorization implementation or nested catalogue seeder changes detected."
           else
