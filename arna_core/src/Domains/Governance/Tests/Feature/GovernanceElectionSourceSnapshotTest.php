@@ -216,6 +216,7 @@ final class GovernanceElectionSourceSnapshotTest extends TestCase
                 ],
             );
             $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+            $this->grantTenantScopedPermission($user, $tenant, $permission);
         }
 
         return [$tenant, $user];
