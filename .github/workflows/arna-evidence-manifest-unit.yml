@@ -11,6 +11,9 @@ on:
       - "arna_core/src/Domains/Governance/Services/GovernanceEvidenceSourceReferenceMessage.php"
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceMessageTest.php"
       - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceHmacContractTest.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceEvidenceEnvelopeAad.php"
+      - "arna_core/src/Domains/Governance/Services/GovernanceEvidenceEnvelopeCipher.php"
+      - "arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceEnvelopeCipherTest.php"
   pull_request:
     branches: [main]
     paths:
@@ -71,7 +74,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: mbstring, json
+          extensions: mbstring, json, openssl
           coverage: none
 
       - name: Install locked dependencies
@@ -84,9 +87,13 @@ jobs:
           php -l arna_core/src/Domains/Governance/Services/GovernanceEvidenceSourceReferenceMessage.php
           php -l arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceMessageTest.php
           php -l arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceHmacContractTest.php
+          php -l arna_core/src/Domains/Governance/Services/GovernanceEvidenceEnvelopeAad.php
+          php -l arna_core/src/Domains/Governance/Services/GovernanceEvidenceEnvelopeCipher.php
+          php -l arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceEnvelopeCipherTest.php
 
       - name: Run deterministic canonical manifest suite
         run: |
           vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceManifestCanonicalizerTest.php
           vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceMessageTest.php
           vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceSourceReferenceHmacContractTest.php
+          vendor/bin/phpunit arna_core/src/Domains/Governance/Tests/Unit/GovernanceEvidenceEnvelopeCipherTest.php
