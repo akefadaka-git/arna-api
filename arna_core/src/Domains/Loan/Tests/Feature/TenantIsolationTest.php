@@ -22,6 +22,7 @@ use MaaleArna\Arna\Core\Domains\Wallet\Models\Obligation;
 use MaaleArna\Arna\Core\Domains\Wallet\Models\Wallet;
 use MaaleArna\Arna\Core\Policy\Models\VersionedPolicy;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use Tests\TestCase;
 
 /**
@@ -165,6 +166,7 @@ final class TenantIsolationTest extends TestCase
         ]);
         $this->admin->forceFill(['default_tenant_id' => $this->tenantA->id])->save();
         $this->admin->tenants()->attach($this->tenantA->id, ['status' => 'active', 'joined_at' => now()]);
+        app(TenantContextService::class)->setTenantById((int) $this->tenantA->id);
 
         // ---------------------------------------------------------------------
         // Every Loan-domain permission. Because the admin holds all of

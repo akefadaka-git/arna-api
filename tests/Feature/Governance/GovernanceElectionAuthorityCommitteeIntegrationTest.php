@@ -295,6 +295,7 @@ final class GovernanceElectionAuthorityCommitteeIntegrationTest extends TestCase
             'is_system' => true,
         ]);
         $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $tenant = Tenant::query()->findOrFail((int) $user->default_tenant_id);
         $this->grantTenantScopedPermission($user, $tenant, $permission);
     }
 

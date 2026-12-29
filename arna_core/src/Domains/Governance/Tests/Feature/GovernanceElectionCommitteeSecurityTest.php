@@ -16,6 +16,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeS
 use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Domains\People\Models\PersonTenantAccess;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use Tests\TestCase;
 
 final class GovernanceElectionCommitteeSecurityTest extends TestCase
@@ -43,6 +44,7 @@ final class GovernanceElectionCommitteeSecurityTest extends TestCase
             'is_active' => true,
         ]);
         $this->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
 
         $this->administrator = $this->makeUser('election-admin@example.test');
         $this->committeeMember = $this->makeUser('committee-member@example.test');

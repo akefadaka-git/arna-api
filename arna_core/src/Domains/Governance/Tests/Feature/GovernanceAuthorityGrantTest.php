@@ -20,6 +20,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceActingAssignmentSe
 use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Domains\People\Models\PersonTenantAccess;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use Tests\TestCase;
 
 final class GovernanceAuthorityGrantTest extends TestCase

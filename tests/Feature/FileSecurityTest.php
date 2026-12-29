@@ -49,21 +49,7 @@ final class FileSecurityTest extends TestCase
             ['slug' => $permissionSlug],
             ['name' => $permissionSlug, 'scope' => 'tenant', 'tenant_id' => null]
         );
-        DB::table('scoped_permission_assignments')->insertOrIgnore([
-            'tenant_id' => $tenant->id,
-            'subject_type' => 'user',
-            'subject_id' => $user->id,
-            'permission_id' => $permission->id,
-            'scope_type' => 'tenant',
-            'status' => 'active',
-            'assigned_at' => now(),
-            'assigned_by' => $user->id,
-            'reason' => 'File security test scoped permission fixture',
-            'valid_from' => now(),
-            'valid_until' => null,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $this->grantTenantScopedPermission($user, $tenant, $permission, 'File security test scoped permission fixture');
     }
 
     /**
@@ -263,6 +249,7 @@ final class FileSecurityTest extends TestCase
         $userA = $this->createUserWithPermissions(['file.upload', 'file.delete'], $tenantA)['user'];
         $userB = $this->createUserWithPermissions(['file.upload', 'file.delete'], $tenantB)['user'];
 
+        app(TenantContextService::class)->setTenantById((int) $tenantA->id);
         $this->actingAs($userA, 'sanctum');
         $uploadedFile = UploadedFile::fake()->create('delete.pdf', 100, 'application/pdf');
         $file = $this->fileService->upload(
@@ -272,6 +259,7 @@ final class FileSecurityTest extends TestCase
             user: $userA
         );
 
+        app(TenantContextService::class)->setTenantById((int) $tenantB->id);
         $this->actingAs($userB, 'sanctum');
         $this->assertFileException(403, function () use ($file, $userB) {
             $this->fileService->delete($file, $userB);
@@ -347,6 +335,7 @@ final class FileSecurityTest extends TestCase
         $owner = $this->createUserWithPermissions(['file.upload'], $tenantA)['user'];
         $otherTenantUser = $this->createUserWithPermissions(['file.upload', 'file.force_delete'], $tenantB)['user'];
 
+        app(TenantContextService::class)->setTenantById((int) $tenantA->id);
         $this->actingAs($owner, 'sanctum');
         $uploadedFile = UploadedFile::fake()->create('cross-tenant.pdf', 100, 'application/pdf');
         $file = $this->fileService->upload(
@@ -357,6 +346,7 @@ final class FileSecurityTest extends TestCase
         );
         $path = $file->path;
 
+        app(TenantContextService::class)->setTenantById((int) $tenantB->id);
         $this->actingAs($otherTenantUser, 'sanctum');
         $this->assertFileException(403, function () use ($file, $otherTenantUser) {
             $this->fileService->forceDelete($file, $otherTenantUser);
@@ -399,6 +389,7 @@ final class FileSecurityTest extends TestCase
         $userA = $this->createUserWithPermissions(['file.upload', 'file.update'], $tenantA)['user'];
         $userB = $this->createUserWithPermissions(['file.upload', 'file.update'], $tenantB)['user'];
 
+        app(TenantContextService::class)->setTenantById((int) $tenantA->id);
         $this->actingAs($userA, 'sanctum');
         $uploadedFile = UploadedFile::fake()->create('doc.pdf', 100, 'application/pdf');
         $file = $this->fileService->upload(
@@ -408,6 +399,7 @@ final class FileSecurityTest extends TestCase
             user: $userA
         );
 
+        app(TenantContextService::class)->setTenantById((int) $tenantB->id);
         $this->actingAs($userB, 'sanctum');
         $this->assertFileException(403, function () use ($file, $userB) {
             $this->fileService->update($file, ['metadata' => ['x' => 1]], user: $userB);
@@ -509,6 +501,7 @@ final class FileSecurityTest extends TestCase
         $userA = $this->createUserWithPermissions(['file.upload', 'file.view'], $tenantA)['user'];
         $userB = $this->createUserWithPermissions(['file.upload', 'file.view'], $tenantB)['user'];
 
+        app(TenantContextService::class)->setTenantById((int) $tenantA->id);
         $this->actingAs($userA, 'sanctum');
         $uploadedFile = UploadedFile::fake()->create('meta.pdf', 100, 'application/pdf');
         $file = $this->fileService->upload(
@@ -518,6 +511,7 @@ final class FileSecurityTest extends TestCase
             user: $userA
         );
 
+        app(TenantContextService::class)->setTenantById((int) $tenantB->id);
         $this->actingAs($userB, 'sanctum');
         $this->assertFileException(403, function () use ($file) {
             $this->fileService->find($file->id);
@@ -1082,6 +1076,7 @@ final class FileSecurityTest extends TestCase
             $this->givePermission($user, $permission, $tenantA);
         }
 
+        app(TenantContextService::class)->setTenantById((int) $tenantB->id);
         $file = $this->fileService->upload(
             uploadedFile: UploadedFile::fake()->create('tenant-b-original.pdf', 10, 'application/pdf'),
             tenantId: $tenantB->id,
@@ -1155,11 +1150,13 @@ final class FileSecurityTest extends TestCase
         ];
         ['user' => $ownerA] = $this->createUserWithPermissions($permissions, $tenantA);
         ['user' => $ownerB] = $this->createUserWithPermissions($permissions, $tenantB);
+        app(TenantContextService::class)->setTenantById((int) $tenantA->id);
         $fileA = $this->fileService->upload(
             uploadedFile: UploadedFile::fake()->create('workspace-a.pdf', 12, 'application/pdf'),
             tenantId: $tenantA->id,
             user: $ownerA
         );
+        app(TenantContextService::class)->setTenantById((int) $tenantB->id);
         $fileB = $this->fileService->upload(
             uploadedFile: UploadedFile::fake()->create('workspace-b.pdf', 12, 'application/pdf'),
             tenantId: $tenantB->id,
