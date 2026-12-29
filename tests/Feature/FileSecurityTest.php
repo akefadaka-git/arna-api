@@ -261,7 +261,7 @@ final class FileSecurityTest extends TestCase
         $tenantA = Tenant::factory()->create();
         $tenantB = Tenant::factory()->create();
         $userA = $this->createUserWithPermissions(['file.upload', 'file.delete'], $tenantA)['user'];
-        $userB = $this->createUserWithPermissions(['file.delete'], $tenantB)['user'];
+        $userB = $this->createUserWithPermissions(['file.upload', 'file.delete'], $tenantB)['user'];
 
         $this->actingAs($userA, 'sanctum');
         $uploadedFile = UploadedFile::fake()->create('delete.pdf', 100, 'application/pdf');
@@ -345,7 +345,7 @@ final class FileSecurityTest extends TestCase
         $tenantA = Tenant::factory()->create();
         $tenantB = Tenant::factory()->create();
         $owner = $this->createUserWithPermissions(['file.upload'], $tenantA)['user'];
-        $otherTenantUser = $this->createUserWithPermissions(['file.force_delete'], $tenantB)['user'];
+        $otherTenantUser = $this->createUserWithPermissions(['file.upload', 'file.force_delete'], $tenantB)['user'];
 
         $this->actingAs($owner, 'sanctum');
         $uploadedFile = UploadedFile::fake()->create('cross-tenant.pdf', 100, 'application/pdf');
@@ -397,7 +397,7 @@ final class FileSecurityTest extends TestCase
         $tenantA = Tenant::factory()->create();
         $tenantB = Tenant::factory()->create();
         $userA = $this->createUserWithPermissions(['file.upload', 'file.update'], $tenantA)['user'];
-        $userB = $this->createUserWithPermissions(['file.update'], $tenantB)['user'];
+        $userB = $this->createUserWithPermissions(['file.upload', 'file.update'], $tenantB)['user'];
 
         $this->actingAs($userA, 'sanctum');
         $uploadedFile = UploadedFile::fake()->create('doc.pdf', 100, 'application/pdf');
@@ -507,7 +507,7 @@ final class FileSecurityTest extends TestCase
         $tenantA = Tenant::factory()->create();
         $tenantB = Tenant::factory()->create();
         $userA = $this->createUserWithPermissions(['file.upload', 'file.view'], $tenantA)['user'];
-        $userB = $this->createUserWithPermissions(['file.view'], $tenantB)['user'];
+        $userB = $this->createUserWithPermissions(['file.upload', 'file.view'], $tenantB)['user'];
 
         $this->actingAs($userA, 'sanctum');
         $uploadedFile = UploadedFile::fake()->create('meta.pdf', 100, 'application/pdf');
@@ -1079,6 +1079,7 @@ final class FileSecurityTest extends TestCase
         $user->tenants()->attach([$tenantA->id, $tenantB->id]);
         foreach (['file.upload', 'file.view', 'file.update'] as $permission) {
             $this->givePermission($user, $permission, $tenantB);
+            $this->givePermission($user, $permission, $tenantA);
         }
 
         $file = $this->fileService->upload(
