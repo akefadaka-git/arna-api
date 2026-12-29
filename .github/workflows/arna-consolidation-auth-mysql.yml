@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - consolidation/shareholder-wallet-rbac-dividend-20261227
+      - reconcile/shareholder-a3-2-donor-preservation-20261229
     paths:
       - ".github/workflows/arna-consolidation-auth-mysql.yml"
       - ".phpunit.mysql.consolidation.xml"
@@ -14,6 +15,18 @@ on:
       - "database/seeders/**"
       - "routes/**"
       - "app/Http/Controllers/Admin/TenantAccessController.php"
+      - "app/Http/Controllers/ApplicationController.php"
+      - "app/Http/Controllers/WelcomeController.php"
+      - "arna_core/src/Domains/Governance/**"
+      - "arna_core/src/Domains/Loan/Tests/Feature/**"
+      - "arna_core/src/Domains/Finance/Tests/Feature/GovernancePenaltySettlementAuthorizationTest.php"
+      - "tests/Feature/TenantAuthorization*.php"
+      - "tests/Feature/TenantFeatureRegistryTest.php"
+      - "tests/Unit/PolicyV2RoleGrantContractTest.php"
+      - "tests/Feature/FileSecurityTest.php"
+      - "tests/Feature/CalendarDomainResourceAuthorizerTest.php"
+      - "tests/Feature/Governance/**"
+      - "tests/TestCase.php"
       - "app/Http/Controllers/ExecutiveOverviewController.php"
       - "tests/Feature/AdminTenantAccessHttpTest.php"
       - "tests/Feature/TenantAccess*"
@@ -128,6 +141,7 @@ jobs:
           touch .env
           composer validate --no-check-publish
           composer install --prefer-dist --no-interaction --no-progress
+          composer audit --locked
 
       - name: Verify fresh disposable MySQL 8.0.32
         run: |
@@ -181,15 +195,20 @@ jobs:
       - name: Run dividend cancellation, posting and MySQL lock-order regressions
         run: php artisan test --compact tests/Feature/DividendLifecycleMySqlRegressionTest.php
 
-      - name: Run focused authorization, tenant-access, seeder and HTTP acceptance tests
+      - name: Run focused authorization, tenant-access, governance, finance, loan and file acceptance tests
         run: |
           set -euo pipefail
           vendor/bin/phpunit --configuration=.phpunit.mysql.consolidation.xml --display-skipped --log-junit=artifacts/rbac-tenant-access-junit.xml \
             tests/Feature/TenantAccessPersistenceConstraintsTest.php \
             tests/Feature/AdminTenantAccessHttpTest.php \
             tests/Feature/UserAttacherScopeRecordTest.php \
+            tests/Feature/TenantAuthorizationAssignmentsMySqlTest.php \
+            tests/Feature/TenantAuthorizationSeederContractTest.php \
+            tests/Feature/TenantAuthorizationSettingsBoundaryTest.php \
+            tests/Feature/TenantFeatureRegistryTest.php \
             tests/Unit/AuthorizationServiceTest.php \
             tests/Unit/UserPermissionScopeTest.php \
+            tests/Unit/PolicyV2RoleGrantContractTest.php \
             tests/Feature/RbacAuthorizationTest.php \
             tests/Feature/ExecutiveOverviewAuthorizationTest.php \
             tests/Feature/ExecutiveOverviewRouteTest.php \
@@ -200,8 +219,21 @@ jobs:
             tests/Feature/AdminLoginLookupDiagnosticCommandTest.php \
             tests/Feature/PersonApiIntegrationTest.php \
             tests/Feature/OrganizationDomainTest.php \
-            tests/Feature/CalendarOrganizationActivityAdapterTest.php
-
+            tests/Feature/CalendarOrganizationActivityAdapterTest.php \
+            tests/Feature/CalendarDomainResourceAuthorizerTest.php \
+            tests/Feature/FileSecurityTest.php \
+            tests/Feature/Governance/GovernanceElectionAuthorityCommitteeIntegrationTest.php \
+            arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionFinalCandidateListApprovalTest.php \
+            arna_core/src/Domains/Governance/Tests/Feature/GovernanceAuthorityGrantTest.php \
+            arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionCommitteeSecurityTest.php \
+            arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionSourceSnapshotTest.php \
+            arna_core/src/Domains/Governance/Tests/Feature/GovernanceElectionProxyEntitlementTest.php \
+            arna_core/src/Domains/Governance/Tests/Feature/GovernanceMembershipTest.php \
+            arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingAttendanceTest.php \
+            arna_core/src/Domains/Governance/Tests/Feature/GovernanceMeetingLifecycleTest.php \
+            arna_core/src/Domains/Loan/Tests/Feature/LoanProductTest.php \
+            arna_core/src/Domains/Loan/Tests/Feature/TenantIsolationTest.php \
+            arna_core/src/Domains/Finance/Tests/Feature/GovernancePenaltySettlementAuthorizationTest.php
       - name: Run MySQL concurrency and generated-constraint acceptance
         run: |
           set -euo pipefail
@@ -209,6 +241,11 @@ jobs:
             tests/Feature/TenantAccessMySqlConcurrencyTest.php \
             tests/Feature/PersonIdentityMySqlConcurrencyTest.php \
             tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php
+
+      - name: Run full PHPUnit regression suite
+        run: |
+          set -euo pipefail
+          vendor/bin/phpunit --configuration=phpunit.xml --display-skipped --log-junit=artifacts/full-phpunit-junit.xml
 
       - name: Verify migration idempotence and final schema
         run: |
