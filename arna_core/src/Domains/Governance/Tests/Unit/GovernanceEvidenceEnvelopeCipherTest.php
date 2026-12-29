@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Governance\\Tests\\Unit;
+namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Unit;
 
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\GovernanceEvidenceEnvelopeAad;
-use MaaleArna\\Arna\\Core\\Domains\\Governance\\Services\\GovernanceEvidenceEnvelopeCipher;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceEvidenceEnvelopeAad;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceEvidenceEnvelopeCipher;
 use InvalidArgumentException;
-use PHPUnit\\Framework\\TestCase;
+use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 final class GovernanceEvidenceEnvelopeCipherTest extends TestCase
