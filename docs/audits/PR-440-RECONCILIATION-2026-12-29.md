@@ -40,7 +40,7 @@ The mainline implementation is the more complete implementation and remains auth
 
 ## 4. Exact-SHA validation evidence
 
-The accepted resulting SHA is the existing mainline SHA `54f840237f71f5b21b13381e7d0de24bac4d1a2d`; reconciliation created no new code commit.
+The code-validation baseline is mainline SHA `54f840237f71f5b21b13381e7d0de24bac4d1a2d`; reconciliation created no application-code commit. This audit record itself was subsequently committed as documentation-only commit `d165bb8947770af815448a3e59d67bfbae32332a` on `main`. The cited test runs validate the earlier code SHA, not the documentation commit as a new application-code candidate.
 
 The recorded post-merge exact-SHA validation inventory reports **14/14 successful workflow runs** on that SHA. Selected evidence:
 
@@ -67,14 +67,14 @@ Full PHPUnit evidence: 2,553 tests, 10,993 assertions, zero failures, zero error
 
 ## 6. Branch cleanup notes
 
-A prior branch inventory identified `inventory/branch-snapshot-20261226` as a cleanup candidate at **0 commits ahead / 27 behind / 0 changed files** at the time of that inventory. This is a candidate for deletion only after a fresh comparison to current `main`, confirmation that no open PR or workflow references it, and confirmation that it is not protected or otherwise operationally required.
+A fresh comparison against the current `main` tip after this audit commit (`d165bb8947770af815448a3e59d67bfbae32332a`) identifies `inventory/branch-snapshot-20261226` at **0 commits ahead / 29 behind / 0 changed files**. This is the only branch in the targeted cleanup set that currently qualifies as a low-risk deletion candidate. Before deleting, confirm no open PR or workflow references it and that it is not protected or operationally required.
 
 Preserve these branches unless a separate audit proves their unique history has been retained and their owners approve retirement:
 
 - `integration/arna-api-release-2026-12-20` — previously 11 ahead / 74 behind / 7 changed files.
 - `ops/rebase-runner-2026-12-12` — previously 45 ahead / 534 behind / 2 changed files.
 
-The PR #440 source branch is `feat/admin-tenant-access-management`. Keep it until PR #440 is explicitly closed and its current branch divergence/open-PR dependencies are rechecked. Redundancy of its code does not alone prove its branch is safe to delete.
+The PR #440 source branch is `fix/tenant-access-mainline-regression-clean-20261229` (confirmed from PR metadata). PR #440 remains open and draft. A fresh comparison after the audit commit shows 1 commit ahead / 3 behind `main`; the branch contains its dedicated candidate files relative to its merge base. Keep it while PR #440 is open. If PR #440 is closed as redundant, recheck all PR references and compare the branch again before deletion. Redundancy of its code does not alone prove its branch is safe to delete.
 
 **Branch-management page:** https://github.com/akefadaka-git/arna-api/branches
 
