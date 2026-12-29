@@ -475,6 +475,7 @@ final class GovernanceMeetingAttendanceTest extends TestCase
             'is_active' => true,
         ]);
         $this->admin->tenants()->attach($otherTenant->id, ['joined_at' => now()]);
+        $this->grantTenantScopedPermissions($this->admin, $otherTenant, $this->admin->permissions()->pluck('id')->all());
         $this->app->instance('tenant', $otherTenant);
         $this->app->instance('arna.tenant', $otherTenant);
         $this->app->instance('current_tenant', $otherTenant);
