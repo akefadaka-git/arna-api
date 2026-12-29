@@ -309,5 +309,6 @@ final class GovernanceElectionFinalCandidateListApprovalTest extends TestCase
             'application_id' => null, 'is_active' => true, 'is_system' => true,
         ]);
         $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantScopedPermission($user, $this->tenant, $permission);
     }
 }
