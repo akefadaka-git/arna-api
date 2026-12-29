@@ -302,9 +302,8 @@ jobs:
           unzip -p "dist/$package" RELEASE_SOURCE.txt | grep -Fxq "source_sha=$SOURCE_SHA"
 
           # Fail closed on common private-key and credential formats in shipped text files.
-          if grep -RInE --binary-files=without-match \\
-            '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{20,}' \\
-            release; then
+          secret_pattern='-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{20,}'
+          if grep -RInE --binary-files=without-match -- "$secret_pattern" release; then
             echo "Potential secret material detected in release tree"
             exit 1
           fi
