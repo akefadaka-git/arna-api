@@ -1,0 +1,93 @@
+name: ARNA Tenant Access Management A4
+
+on:
+  push:
+    branches:
+      - fix/tenant-access-mainline-regression-20261224
+    paths:
+      - ".github/workflows/tenant-access-management-a4.yml"
+      - "app/Http/Controllers/Admin/TenantAccessManagementController.php"
+      - "app/Http/Middleware/TenantAccessActiveAccount.php"
+      - "arna_core/src/Tenancy/Models/TenantGroup.php"
+      - "arna_core/src/Tenancy/Models/TenantGroupMembership.php"
+      - "arna_core/src/Tenancy/Services/TenantAccessManagementService.php"
+      - "database/factories/TenantGroupFactory.php"
+      - "database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php"
+      - "database/seeders/Data/PermissionCatalogue.php"
+      - "routes/api.php"
+      - "tests/Feature/AdminTenantAccessHttpTest.php"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tenant-access-a4-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  tenant-access-http:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_tenant_access_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_DATABASE: arna_tenant_access_test
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, mbstring, mysqli, openssl, pcre, pdo_mysql, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Verify exact checkout
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          test "${ACTUAL_SHA}" = "${EXPECTED_SHA}"
+          echo "Tenant Access A4 target SHA: ${ACTUAL_SHA}"
+      - name: Create deterministic local environment
+        run: touch .env
+      - name: Install locked dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Lint tenant access PHP
+        run: |
+          php -l app/Http/Controllers/Admin/TenantAccessManagementController.php
+          php -l app/Http/Middleware/TenantAccessActiveAccount.php
+          php -l arna_core/src/Tenancy/Models/TenantGroup.php
+          php -l arna_core/src/Tenancy/Models/TenantGroupMembership.php
+          php -l arna_core/src/Tenancy/Services/TenantAccessManagementService.php
+          php -l database/factories/TenantGroupFactory.php
+          php -l database/migrations/2026_12_20_000001_create_tenant_access_management_tables.php
+          php -l routes/api.php
+          php -l tests/Feature/AdminTenantAccessHttpTest.php
+      - name: Run clean MySQL migrations
+        run: php artisan migrate --force
+      - name: Run tenant access HTTP acceptance suite
+        run: php artisan test --compact tests/Feature/AdminTenantAccessHttpTest.php
