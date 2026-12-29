@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Authorization\Models;
 
+use Database\Factories\PlatformApplicationFactory;
+use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -44,6 +46,11 @@ final class PlatformApplication extends Model
 {
     use SoftDeletes;
     use HasFactory;
+
+    protected static function newFactory(): Factory
+    {
+        return PlatformApplicationFactory::new();
+    }
 
     /**
      * The table associated with the model.
