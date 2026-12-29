@@ -7,7 +7,7 @@ on:
     paths:
       - ".github/workflows/arna-serial-branch-consolidation.yml"
   push:
-    branches: [main, inventory/branch-snapshot-20261226]
+    branches: [main]
     paths:
       - ".github/workflows/arna-serial-branch-consolidation.yml"
       - "docs/ops/branch-inventory-trigger.md"
