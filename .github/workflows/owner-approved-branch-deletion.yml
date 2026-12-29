@@ -44,15 +44,15 @@ jobs:
         id: request
         shell: bash
         env:
-          GH_TOKEN: ${ github.token }}
-          REPO: ${ github.repository }}
-          ACTOR: ${ github.actor }}
-          BRANCH: ${ inputs.branch_name }}
-          CONFIRM: ${ inputs.confirm_branch_name }}
-          EXPECTED_SHA: ${ inputs.expected_sha }}
-          REASON: ${ inputs.cleanup_reason }}
-          EVIDENCE: ${ inputs.evidence_reference }}
-          OWNER_CONFIRMATION: ${ inputs.owner_confirmation }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          BRANCH: ${{ inputs.branch_name }}
+          CONFIRM: ${{ inputs.confirm_branch_name }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          REASON: ${{ inputs.cleanup_reason }}
+          EVIDENCE: ${{ inputs.evidence_reference }}
+          OWNER_CONFIRMATION: ${{ inputs.owner_confirmation }}
         run: |
           set -euo pipefail
           [[ "$ACTOR" == "akefadaka-git" ]] || { echo "::error::Only the repository Owner may run this workflow."; exit 1; }
@@ -78,10 +78,10 @@ jobs:
       - name: Delete only the confirmed ops evidence ref
         shell: bash
         env:
-          GH_TOKEN: ${ github.token }}
-          REPO: ${ github.repository }}
-          BRANCH: ${ steps.request.outputs.branch }}
-          EXPECTED_SHA: ${ steps.request.outputs.expected_sha }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ steps.request.outputs.branch }}
+          EXPECTED_SHA: ${{ steps.request.outputs.expected_sha }}
         run: |
           set -euo pipefail
           REF_PATH="$(BRANCH="$BRANCH" python -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["BRANCH"],safe=""))')"
