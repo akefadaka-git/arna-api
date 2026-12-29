@@ -47,6 +47,7 @@ final class TenantFeatureRegistryTest extends TestCase
         self::assertNotEmpty($applicationAccessRows);
         foreach ($applicationAccessRows as $row) {
             self::assertSame('application', $row['scope'], "Application access {$row['slug']} must be application-scoped.");
+            self::assertNull($row['tenant_id'] ?? null, "Application access {$row['slug']} must not be tenant-owned.");
         }
     }
 
