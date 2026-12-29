@@ -761,33 +761,41 @@ final class GovernanceElectionCandidateService
             $ruleSetSnapshot = data_get($election->authority_snapshot, 'rule_set');
             $legalApproval = is_array($ruleSetSnapshot) ? ($ruleSetSnapshot['legal_approval'] ?? null) : null;
             if ($outcome !== 'deferred_unresolved') {
+                $datePattern = '/^\\d{4}-\\d{2}-\\d{2}$/';
                 if (!is_array($legalApproval)
+                    || ($legalApproval['approval_status'] ?? null) !== 'authenticated'
                     || trim((string) ($legalApproval['approving_authority'] ?? '')) === ''
-                    || trim((string) ($legalApproval['approval_reference'] ?? '')) === ''
-                    || (int) ($legalApproval['approved_by'] ?? 0) < 1
                     || !is_string($legalApproval['approved_at'] ?? null)
-                    || !preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:Z|[+-]\\d{2}:\\d{2})$/', $legalApproval['approved_at'])
+                    || !preg_match($datePattern, $legalApproval['approved_at'])
                     || !is_string($legalApproval['effective_from'] ?? null)
-                    || !preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:Z|[+-]\\d{2}:\\d{2})$/', $legalApproval['effective_from'])
-                    || !is_string($legalApproval['effective_until'] ?? null)
-                    || !preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:Z|[+-]\\d{2}:\\d{2})$/', $legalApproval['effective_until'])
+                    || !preg_match($datePattern, $legalApproval['effective_from'])
+                    || (($legalApproval['approval_reference'] ?? null) !== null
+                        && trim((string) $legalApproval['approval_reference']) === '')
+                    || (($legalApproval['approved_by'] ?? null) !== null
+                        && (int) $legalApproval['approved_by'] < 1)
+                    || (($legalApproval['effective_until'] ?? null) !== null
+                        && (!is_string($legalApproval['effective_until'])
+                            || !preg_match($datePattern, $legalApproval['effective_until'])))
                     || !preg_match('/^[a-f0-9]{64}$/i', (string) ($ruleSetSnapshot['sha256'] ?? ''))
                     || !hash_equals(strtolower((string) ($ruleSetSnapshot['sha256'] ?? '')), strtolower((string) $election->rule_set_digest))
                     || !hash_equals((string) ($ruleSetSnapshot['version'] ?? ''), (string) $election->rule_set_version)) {
-                    throw new ConflictHttpException('A separately recorded legal rule-set approval is required; record deferred_unresolved until it is verified.');
+                    throw new ConflictHttpException('An authenticated GA legal approval snapshot matching the versioned rule set is required; record deferred_unresolved until it is available.');
                 }
 
                 try {
-                    $approvedAt = new \DateTimeImmutable((string) ($legalApproval['approved_at'] ?? ''));
-                    $effectiveFrom = new \DateTimeImmutable((string) ($legalApproval['effective_from'] ?? ''));
-                    $effectiveUntil = new \DateTimeImmutable((string) ($legalApproval['effective_until'] ?? ''));
-                } catch (\Throwable) {
-                    throw new ConflictHttpException('The approved legal rule set must include valid approval and effective-interval timestamps.');
+                    $approvalTimezone = new \\DateTimeZone('Africa/Addis_Ababa');
+                    $approvedAt = new \\DateTimeImmutable($legalApproval['approved_at'], $approvalTimezone);
+                    $effectiveFrom = new \\DateTimeImmutable($legalApproval['effective_from'], $approvalTimezone);
+                    $effectiveUntil = isset($legalApproval['effective_until'])
+                        ? new \\DateTimeImmutable($legalApproval['effective_until'], $approvalTimezone)
+                        : null;
+                } catch (\\Throwable) {
+                    throw new ConflictHttpException('The approved legal rule set must include valid calendar dates.');
                 }
-                $decisionAt = now('UTC');
-                if ($approvedAt > $decisionAt || $effectiveFrom > $decisionAt || $effectiveUntil <= $decisionAt
-                    || $effectiveFrom >= $effectiveUntil) {
-                    throw new ConflictHttpException('The legal rule set is not approved and effective at the decision time.');
+                $decisionDate = now('Africa/Addis_Ababa')->startOfDay();
+                if ($approvedAt > $decisionDate || $effectiveFrom > $decisionDate
+                    || ($effectiveUntil !== null && ($effectiveUntil < $decisionDate || $effectiveUntil < $effectiveFrom))) {
+                    throw new ConflictHttpException('The legal rule set is not authenticated and effective at the decision date.');
                 }
                 $ruleSetSnapshot['legal_approval'] = $legalApproval;
             }

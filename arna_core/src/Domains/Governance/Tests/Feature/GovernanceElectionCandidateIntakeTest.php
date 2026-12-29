@@ -90,17 +90,20 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         );
         $this->electionId = (int) $election->id;
 
-        // Test-only legal approval snapshot; production approval must come from the authorized legal/governance owner.
+        // Mirrors the recorded GA decision without inventing a resolution number,
+        // individual signatory ID, time-of-day, or expiry date.
         $authoritySnapshot = json_decode((string) DB::table('governance_elections')
             ->where('tenant_id', $this->tenant->id)->where('id', $this->electionId)
             ->value('authority_snapshot'), true, 512, JSON_THROW_ON_ERROR);
         $authoritySnapshot['rule_set']['legal_approval'] = [
-            'approving_authority' => 'Test Legal Authority',
-            'approval_reference' => 'TEST-LEGAL-APPROVAL-001',
-            'approved_by' => (int) $this->manager->id,
-            'approved_at' => now('UTC')->subDay()->toIso8601String(),
-            'effective_from' => now('UTC')->subDay()->toIso8601String(),
-            'effective_until' => now('UTC')->addYear()->toIso8601String(),
+            'approval_status' => 'authenticated',
+            'approval_basis' => 'project_owner_confirmation',
+            'approving_authority' => 'General Assembly (GA)',
+            'approval_reference' => null,
+            'approved_by' => null,
+            'approved_at' => '2026-12-11',
+            'effective_from' => '2026-12-11',
+            'effective_until' => null,
         ];
         DB::table('governance_elections')->where('tenant_id', $this->tenant->id)
             ->where('id', $this->electionId)->update([
@@ -594,6 +597,16 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
             'Verified against the approved nomination rule set.', [(int) $evidence->id],
         );
         $this->assertSame('eligible', $decided->status);
+        $approvalSnapshot = json_decode((string) DB::table('governance_election_candidate_decisions')
+            ->where('tenant_id', $this->tenant->id)->where('candidate_id', $candidate->id)
+            ->value('rule_set_approval_snapshot'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('authenticated', $approvalSnapshot['approval_status']);
+        $this->assertSame('General Assembly (GA)', $approvalSnapshot['approving_authority']);
+        $this->assertNull($approvalSnapshot['approval_reference']);
+        $this->assertNull($approvalSnapshot['approved_by']);
+        $this->assertSame('2026-12-11', $approvalSnapshot['approved_at']);
+        $this->assertSame('2026-12-11', $approvalSnapshot['effective_from']);
+        $this->assertNull($approvalSnapshot['effective_until']);
         $this->assertSame(1, DB::table('governance_election_candidate_decisions')
             ->where('candidate_id', $candidate->id)->count());
         $this->assertSame(4, DB::table('governance_election_candidate_events')
