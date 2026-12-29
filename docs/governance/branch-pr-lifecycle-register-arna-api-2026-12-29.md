@@ -43,3 +43,7 @@
 - pull-request-lifecycle-register-arna-api-2026-12-29.csv: one row per PR with head/base refs and lifecycle timestamps.
 
 Low-confidence classifications require manual ancestry/last-commit review. This is a point-in-time inventory, not a claim that every unlinked branch is actively maintained.
+
+## Snapshot cut-off
+
+The branch and PR inventories were captured immediately before this register branch and draft PR were created. Therefore this snapshot intentionally excludes its own register branch and PR. At publication, one additional branch ref and one additional open draft PR were created in this repository; include those when calculating live post-publication totals. The historical source-branch names absent from the current ref listing are not asserted to be deleted: they may have been deleted, renamed, or originated from another head context.
