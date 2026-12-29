@@ -1,0 +1,109 @@
+name: ARNA P2.4 R4 legal-entity mandate MySQL validation
+
+on:
+  push:
+    branches:
+      - feat/p2.4-current-main-remediation
+    paths:
+      - 'arna_core/src/Domains/Governance/Services/GovernanceElectionCandidateService.php'
+      - 'arna_core/src/Domains/Governance/Services/GovernanceLegalEntityRepresentativeMandate.php'
+      - 'arna_core/src/Domains/Governance/Services/GovernanceLegalEntityRepresentativeMandateSource.php'
+      - 'arna_core/src/Domains/Governance/Services/DisabledGovernanceLegalEntityRepresentativeMandateSource.php'
+      - 'arna_core/src/Domains/Governance/Services/GovernanceLegalEntityRepresentativeMandateAuthorizationService.php'
+      - 'arna_core/src/Domains/Governance/Providers/GovernanceServiceProvider.php'
+      - 'arna_core/src/Domains/Governance/Tests/Feature/GovernanceLegalEntityRepresentativeMandateTest.php'
+      - 'docs/governance/P2.4-R4-implementation-notes.md'
+      - '.github/workflows/arna-p2.4-r4-legal-entity-mandate-mysql.yml'
+      - 'phpunit.xml'
+      - 'composer.json'
+      - 'composer.lock'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arna-p2.4-r4-legal-entity-mandate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  governance-mandate-mysql:
+    name: Governance mandate tests + fresh MySQL 8.0.32 migration
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: arna_p24_r4_mandate
+      DB_USERNAME: root
+      DB_PASSWORD: root
+    services:
+      mysql:
+        image: mysql:8.0.32
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: arna_p24_r4_mandate
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    steps:
+      - name: Checkout exact pushed SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Assert checkout SHA
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "${GITHUB_SHA}"
+          echo "candidate_sha=$actual" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, mysqli, openssl, pcre, pdo_mysql, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install dependencies and configure MySQL PHPUnit
+        run: |
+          set -euo pipefail
+          touch .env
+          composer install --prefer-dist --no-interaction --no-progress
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("phpunit.xml").read_text()
+          replacements = {
+              'name="DB_CONNECTION"          value="sqlite" force="true"': 'name="DB_CONNECTION"          value="mysql" force="true"',
+              'name="DB_DATABASE"            value=":memory:" force="true"': 'name="DB_DATABASE"            value="arna_p24_r4_mandate" force="true"',
+          }
+          for old, new in replacements.items():
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one forced PHPUnit setting {old!r}; got {count}")
+              source = source.replace(old, new, 1)
+          Path(".phpunit.mysql.p24-r4.xml").write_text(source)
+          print("Prepared MySQL PHPUnit configuration.")
+          PY
+      - name: Run fresh MySQL migrations
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          php artisan migrate:status
+      - name: Run R4 legal-entity mandate and fail-closed governance tests
+        run: |
+          set -euo pipefail
+          mkdir -p storage/logs
+          vendor/bin/phpunit --configuration=.phpunit.mysql.p24-r4.xml --colors=never --log-junit=storage/logs/p24-r4-mandate-junit.xml arna_core/src/Domains/Governance/Tests/Feature
+      - name: Upload R4 mandate JUnit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-p24-r4-mandate-${{ github.sha }}
+          path: storage/logs/p24-r4-mandate-junit.xml
+          if-no-files-found: warn
+          retention-days: 14

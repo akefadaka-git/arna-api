@@ -1299,7 +1299,7 @@ final class GovernanceElectionCandidateService
             ->select('shareholder.*')->limit(2);
         $matches = $query->get();
         if ($matches->count() !== 1) {
-            throw new AuthorizationException('The authenticated account must resolve to exactly one active shareholder identity or authorized legal-entity representative in this tenant.');
+            throw new AuthorizationException('The authenticated account must resolve to exactly one active individual shareholder identity in this tenant; legal-entity representation remains disabled until an authoritative mandate source is approved.');
         }
         return $matches->first();
     }

@@ -42,6 +42,9 @@ use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceAppointmentService
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceAuthorityGrantService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityContract;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceElectionCommitteeSecurityService;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceLegalEntityRepresentativeMandateAuthorizationService;
+use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceLegalEntityRepresentativeMandateSource;
+use MaaleArna\Arna\Core\Domains\Governance\Services\DisabledGovernanceLegalEntityRepresentativeMandateSource;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceBodyService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceMembershipService;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernancePositionService;
@@ -353,6 +356,10 @@ final class GovernanceServiceProvider extends ServiceProvider
 
         // P2.4 — candidate screening delegates to the existing final committee-chain writer.
         $this->app->singleton(GovernanceElectionCommitteeSecurityContract::class, GovernanceElectionCommitteeSecurityService::class);
+
+        // P2.4 R4 — no legal-entity mandate source is approved; bind an explicit fail-closed source.
+        $this->app->singleton(GovernanceLegalEntityRepresentativeMandateSource::class, DisabledGovernanceLegalEntityRepresentativeMandateSource::class);
+        $this->app->singleton(GovernanceLegalEntityRepresentativeMandateAuthorizationService::class);
     }
 
     // =========================================================================
