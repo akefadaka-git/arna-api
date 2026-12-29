@@ -1,0 +1,27 @@
+GitHub Actions run: https://github.com/akefadaka-git/arna-api/actions/runs/52432068072
+Run ID: 52432068072
+Run commit: 6524ab4ce6d52f47be2752ed2b0fdbecd2bad5a5
+Tool: actionlint v1.7.12
+Candidate blobs:
+  owner-approved-branch-deletion.yml 9f9e258986334cb8c638aef79e580fc47a9a81ea
+  owner-governed-branch-lifecycle.yml ba6dab057edfad965b2673bc2ed878846e37258a
+Exit code: 1
+
+.github/workflows/owner-approved-branch-deletion.yml:57:9: shellcheck reported issue in this script: SC2129:style:18:1: Consider using { cmd1; cmd2; } >> file instead of individual redirects [shellcheck]
+   |
+57 |         run: |
+   |         ^~~~
+.github/workflows/owner-governed-branch-lifecycle.yml:66:9: shellcheck reported issue in this script: SC2016:info:27:36: Expressions don't expand in single quotes, use double quotes for that [shellcheck]
+   |
+66 |         run: |
+   |         ^~~~
+.github/workflows/owner-governed-branch-lifecycle.yml:66:9: shellcheck reported issue in this script: SC2129:style:32:1: Consider using { cmd1; cmd2; } >> file instead of individual redirects [shellcheck]
+   |
+66 |         run: |
+   |         ^~~~
+.github/workflows/owner-governed-branch-lifecycle.yml:156:9: shellcheck reported issue in this script: SC2034:warning:16:1: attempt appears unused. Verify use (or export if used externally) [shellcheck]
+    |
+156 |         run: |
+    |         ^~~~
+
+ACTIONLINT_EXIT_CODE=1
