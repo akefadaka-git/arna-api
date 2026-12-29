@@ -764,7 +764,13 @@ final class GovernanceElectionCandidateService
                 if (!is_array($legalApproval)
                     || trim((string) ($legalApproval['approving_authority'] ?? '')) === ''
                     || trim((string) ($legalApproval['approval_reference'] ?? '')) === ''
-                    || !filter_var($legalApproval['approved_by'] ?? null, FILTER_VALIDATE_INT)
+                    || (int) ($legalApproval['approved_by'] ?? 0) < 1
+                    || !is_string($legalApproval['approved_at'] ?? null)
+                    || !preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:Z|[+-]\\d{2}:\\d{2})$/', $legalApproval['approved_at'])
+                    || !is_string($legalApproval['effective_from'] ?? null)
+                    || !preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:Z|[+-]\\d{2}:\\d{2})$/', $legalApproval['effective_from'])
+                    || !is_string($legalApproval['effective_until'] ?? null)
+                    || !preg_match('/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:Z|[+-]\\d{2}:\\d{2})$/', $legalApproval['effective_until'])
                     || !preg_match('/^[a-f0-9]{64}$/i', (string) ($ruleSetSnapshot['sha256'] ?? ''))
                     || !hash_equals(strtolower((string) ($ruleSetSnapshot['sha256'] ?? '')), strtolower((string) $election->rule_set_digest))
                     || !hash_equals((string) ($ruleSetSnapshot['version'] ?? ''), (string) $election->rule_set_version)) {
