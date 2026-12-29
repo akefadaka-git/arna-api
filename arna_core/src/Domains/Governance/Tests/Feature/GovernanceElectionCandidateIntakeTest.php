@@ -563,6 +563,31 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
 
         Auth::login($committeeUser);
 
+        $validSnapshot = json_decode((string) DB::table('governance_elections')
+            ->where('tenant_id', $this->tenant->id)->where('id', $this->electionId)
+            ->value('authority_snapshot'), true, 512, JSON_THROW_ON_ERROR);
+        $unapprovedSnapshot = $validSnapshot;
+        unset($unapprovedSnapshot['rule_set']['legal_approval']);
+        DB::table('governance_elections')->where('tenant_id', $this->tenant->id)
+            ->where('id', $this->electionId)->update([
+                'authority_snapshot' => json_encode($unapprovedSnapshot, JSON_THROW_ON_ERROR),
+            ]);
+        try {
+            app(GovernanceElectionCandidateService::class)->decideEligibility(
+                (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
+                $committeeUser, (int) $candidate->version, 'eligible',
+                'A final decision without a legal approval snapshot must be blocked.', [(int) $evidence->id],
+            );
+            $this->fail('A final eligibility outcome must require a separately approved legal rule set.');
+        } catch (ConflictHttpException) {
+            $this->assertSame(0, DB::table('governance_election_candidate_decisions')
+                ->where('tenant_id', $this->tenant->id)->where('candidate_id', $candidate->id)->count());
+        }
+        DB::table('governance_elections')->where('tenant_id', $this->tenant->id)
+            ->where('id', $this->electionId)->update([
+                'authority_snapshot' => json_encode($validSnapshot, JSON_THROW_ON_ERROR),
+            ]);
+
         $decided = app(GovernanceElectionCandidateService::class)->decideEligibility(
             (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
             $committeeUser, (int) $candidate->version, 'eligible',
