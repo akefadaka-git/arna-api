@@ -757,6 +757,35 @@ final class GovernanceElectionCandidateService
                 || !hash_equals(strtolower((string) $election->rule_set_digest), strtolower((string) $window->rule_set_digest))) {
                 throw new ConflictHttpException('The authoritative rule set changed; eligibility decision is blocked.');
             }
+
+            $ruleSetSnapshot = data_get($election->authority_snapshot, 'rule_set');
+            $legalApproval = is_array($ruleSetSnapshot) ? ($ruleSetSnapshot['legal_approval'] ?? null) : null;
+            if ($outcome !== 'deferred_unresolved') {
+                if (!is_array($legalApproval)
+                    || trim((string) ($legalApproval['approving_authority'] ?? '')) === ''
+                    || trim((string) ($legalApproval['approval_reference'] ?? '')) === ''
+                    || !filter_var($legalApproval['approved_by'] ?? null, FILTER_VALIDATE_INT)
+                    || !preg_match('/^[a-f0-9]{64}$/i', (string) ($ruleSetSnapshot['sha256'] ?? ''))
+                    || !hash_equals(strtolower((string) ($ruleSetSnapshot['sha256'] ?? '')), strtolower((string) $election->rule_set_digest))
+                    || !hash_equals((string) ($ruleSetSnapshot['version'] ?? ''), (string) $election->rule_set_version)) {
+                    throw new ConflictHttpException('A separately recorded legal rule-set approval is required; record deferred_unresolved until it is verified.');
+                }
+
+                try {
+                    $approvedAt = new \\DateTimeImmutable((string) ($legalApproval['approved_at'] ?? ''));
+                    $effectiveFrom = new \\DateTimeImmutable((string) ($legalApproval['effective_from'] ?? ''));
+                    $effectiveUntil = new \\DateTimeImmutable((string) ($legalApproval['effective_until'] ?? ''));
+                } catch (\\Throwable) {
+                    throw new ConflictHttpException('The approved legal rule set must include valid approval and effective-interval timestamps.');
+                }
+                $decisionAt = now('UTC');
+                if ($approvedAt > $decisionAt || $effectiveFrom > $decisionAt || $effectiveUntil <= $decisionAt
+                    || $effectiveFrom >= $effectiveUntil) {
+                    throw new ConflictHttpException('The legal rule set is not approved and effective at the decision time.');
+                }
+                $ruleSetSnapshot['legal_approval'] = $legalApproval;
+            }
+
             $evidence = DB::table('governance_election_candidate_evidence')->where('tenant_id', $tenantId)
                 ->where('election_id', $electionId)->where('candidate_id', $candidateId)
                 ->whereIn('id', array_map('intval', $evidenceIds))->pluck('id')->map(fn ($id) => (int) $id)->all();
@@ -789,6 +818,9 @@ final class GovernanceElectionCandidateService
                 'outcome' => $outcome,
                 'rule_set_version' => $window->rule_set_version,
                 'rule_set_digest' => $window->rule_set_digest,
+                'rule_set_approval_snapshot' => $outcome === 'deferred_unresolved'
+                    ? null
+                    : json_encode($ruleSetSnapshot['legal_approval'], JSON_THROW_ON_ERROR),
                 'rationale' => trim($rationale),
                 'evidence_references' => json_encode($evidence, JSON_THROW_ON_ERROR),
                 'decided_by' => $actor->getAuthIdentifier(),
