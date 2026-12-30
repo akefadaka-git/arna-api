@@ -1,8 +1,13 @@
 # ARNA Shareholder A3.2 — Lifecycle and Cross-Domain Integration Contract
 
-**Status:** implementation contract; API and App work must be verified against exact SHAs.
-**API baseline:** `8d35c16a4f55bca118f1caad7df260915e67414b`
-**App baseline:** `34b0e7ba13eabe545aed52e5a329b7c0ba863d5e`
+**Status:** historical A3.2 implementation contract baseline; superseded for current implementation validation by the accepted exact-SHA evidence recorded in the App repository.
+**Historical API contract baseline:** `8d35c16a4f55bca118f1caad7df260915e67414b`
+**Historical App contract baseline:** `34b0e7ba13eabe545aed52e5a329b7c0ba863d5e`
+
+**Accepted current API implementation SHA:** `81e31ad9c15c22a5b0bed3cbd5d4c5293e0bfbb5`
+**Accepted App PR head SHA:** `af69b937f09601d55879ec5ccbf55f0100a7bee4`
+**Merged App mainline SHA:** `808c8babf2035ad5e64d723b809a123c54e56904`
+**Evidence:** App exact-pair workflow run [#52807261873](https://github.com/akefadaka-git/arna-app/actions/runs/52807261873) passed on the App PR head and the API SHA above. After PR #289 merged, App mainline verification [#52812367478](https://github.com/akefadaka-git/arna-app/actions/runs/52812367478) passed on the merged App SHA. The post-merge run is App mainline validation, not a second combined App/API pair run.
 
 ## 1. Ownership and invariants
 
