@@ -221,7 +221,7 @@ final class TenantResolutionTest extends TestCase
      * This test directly exercises the file-2 change: the removal of
      * `Request::has('tenant_id')` from `SecurityEventService::log()`.
      */
-    public function test_security_event_carries_verified_tenant(): void
+    public function test_login_rejects_body_tenant_conflicting_with_verified_tenant_before_security_event(): void
     {
         $tenantA = Tenant::create([
             'slug' => 'tenant-a-' . uniqid(),
@@ -243,9 +243,9 @@ final class TenantResolutionTest extends TestCase
             'locale' => 'am',
         ]);
 
-        // The user is a legitimate member of both tenants so the login
-        // service accepts the body tenant_id (B) as a valid attempt
-        // target and does not reject.
+        // The user belongs to both tenants, but a body selector that
+        // conflicts with trusted middleware context must now be rejected
+        // before authentication, token issuance, or security-event writes.
         $user->tenants()->attach($tenantA->id);
         $user->tenants()->attach($tenantB->id);
 
@@ -257,20 +257,15 @@ final class TenantResolutionTest extends TestCase
                 'tenant_id' => $tenantB->id,
             ]);
 
-        $response->assertOk();
+        $response->assertStatus(403)
+            ->assertJsonPath('error.code', 'TENANT_MISMATCH')
+            ->assertJsonMissingPath('data.token');
 
-        $event = DB::table('security_events')
-            ->where('event_type', 'login.successful')
-            ->where('user_id', $user->id)
-            ->orderByDesc('id')
-            ->first();
-
-        $this->assertNotNull($event, 'A login.successful security event must have been recorded.');
-        $this->assertEquals(
-            $tenantA->id,
-            (int) $event->tenant_id,
-            'The security event tenant must be the header-verified tenant A, not the body tenant B.'
-        );
+        $this->assertDatabaseMissing('security_events', [
+            'event_type' => 'login.successful',
+            'user_id' => $user->id,
+        ]);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
     // =========================================================================
