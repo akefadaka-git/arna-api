@@ -324,7 +324,7 @@ final class ShareholderServiceProvider extends ServiceProvider
         $this->app->singleton(ShareholderRepository::class);
         $this->app->singleton(ShareholderService::class);
         $this->app->singleton(ShareholderRegisterEvidenceService::class);
-        $this->app->singleton(ShareholderNotificationDeliveryService::class);
+        $this->app->scoped(ShareholderNotificationDeliveryService::class);
         $this->app->singleton(ShareClassService::class);
         $this->app->singleton(ShareHoldingService::class);
         $this->app->singleton(CertificateService::class);
