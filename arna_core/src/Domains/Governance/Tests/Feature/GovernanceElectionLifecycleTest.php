@@ -795,6 +795,8 @@ final class GovernanceElectionLifecycleTest extends TestCase
 
     private function verifyAuthorityEvidence(Tenant $tenant, User $reviewer, int $electionId, File $document, string $authorityReference): int
     {
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
+
         $recorder = User::query()->create([
             'first_name_en' => 'Authority',
             'father_name_en' => 'Recorder',

@@ -312,10 +312,10 @@ final class ShareholderServiceProvider extends ServiceProvider
     /**
      * Register the domain's container bindings.
      *
-     * All bindings use `singleton` with the class name as the abstract. The
-     * container resolves the concrete class itself via reflection; the
-     * bindings are therefore recorded without instantiating anything, and
-     * will not fail if the class files are not yet present at boot time.
+     * Stateless repositories and services use `singleton`. The notification
+     * delivery service is scoped because it captures TenantContextService and
+     * must not retain tenant state across request/job lifecycles. Bindings are
+     * recorded without instantiating their concrete classes at boot time.
      *
      * @return void
      */

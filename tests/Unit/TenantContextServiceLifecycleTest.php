@@ -11,7 +11,6 @@ use MaaleArna\Arna\Core\Calendar\Services\CalendarNotificationReminderAdapter;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarOrganizationActivityAdapter;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarTaskDeadlineAdapter;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderNotificationDeliveryService;
-use MaaleArna\Arna\Core\Tenancy\Middleware\TenantContextMiddleware;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
@@ -42,10 +41,12 @@ final class TenantContextServiceLifecycleTest extends TestCase
         $this->assertSame($tenant->id, $context->getTenantId());
 
         $kernel = app(HttpKernel::class);
-        $this->assertContains(TenantContextMiddleware::class, $kernel->getMiddleware());
+        $request = Request::create('http://localhost/_test/tenant-context-cleanup', 'GET');
+        $response = $kernel->handle($request);
+        $this->assertNull($context->getTenant());
+        $this->assertNull($context->getTenantId());
 
-        $request = Request::create('/_test/tenant-context-cleanup', 'GET');
-        $response = new Response('ok');
+        $context->setTenantById($tenant->id);
         $kernel->terminate($request, $response);
 
         $this->assertNull($context->getTenant());
