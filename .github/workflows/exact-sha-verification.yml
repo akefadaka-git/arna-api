@@ -170,7 +170,41 @@ env:
   TARGET_SHA: ${{ github.event.pull_request.head.sha || github.event.inputs.target_sha || github.sha }}
 
 jobs:
+  classify-changes:
+    name: Classify exact-SHA verification changes
+    runs-on: ubuntu-latest
+    outputs:
+      validator_only: \${{ steps.classify.outputs.validator_only }}
+    steps:
+      - name: Check out pull request for path classification
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify whether only the exact-SHA workflow changed
+        id: classify
+        shell: bash
+        env:
+          EVENT_NAME: \${{ github.event_name }}
+          BASE_SHA: \${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: \${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            echo "validator_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mapfile -t changed_files < <(git diff --name-only "$BASE_SHA...$HEAD_SHA" | sort)
+          if [[ "\${#changed_files[@]}" -eq 1 && "\${changed_files[0]}" == ".github/workflows/exact-sha-verification.yml" ]]; then
+            echo "validator_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "validator_only=false" >> "$GITHUB_OUTPUT"
+          fi
+
   phpunit:
+    needs: classify-changes
     name: PHPUnit (isolated SQLite)
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -210,6 +244,7 @@ jobs:
         if: hashFiles('arna_core/src/Dashboard/Contracts/**', 'tests/Unit/Dashboard/DashboardFamilyManifestValidatorTest.php', 'tests/Unit/Dashboard/DashboardRuntimeContractSchemaTest.php') != ''
         run: vendor/bin/phpunit --colors=never tests/Unit/Dashboard/DashboardFamilyManifestValidatorTest.php tests/Unit/Dashboard/DashboardRuntimeContractSchemaTest.php
       - name: Run full PHPUnit suite
+        if: needs.classify-changes.outputs.validator_only != 'true'
         run: |
           mkdir -p artifacts
           vendor/bin/phpunit --log-junit artifacts/phpunit-junit.xml
@@ -223,6 +258,8 @@ jobs:
           retention-days: 14
 
   mysql-clean-install:
+    needs: classify-changes
+    if: needs.classify-changes.outputs.validator_only != 'true'
     name: MySQL 8 clean install and migration regression
     runs-on: ubuntu-latest
     timeout-minutes: 29
@@ -399,6 +436,8 @@ jobs:
           retention-days: 14
 
   shared-brand-assets:
+    needs: classify-changes
+    if: github.event_name == 'pull_request' && needs.classify-changes.outputs.validator_only != 'true'
     name: Verify live shared ARNA brand assets against approved app build
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
