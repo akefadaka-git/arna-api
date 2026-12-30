@@ -6,6 +6,7 @@ namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Feature;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
@@ -573,6 +574,20 @@ final class GovernanceAuthorityGrantTest extends TestCase
         // Revoking the RBAC permission also denies the action even while
         // the separate Governance grant remains active.
         $this->grantee->permissions()->detach($permission->id);
+        DB::table('scoped_permission_assignments')
+            ->where('tenant_id', $this->tenant->id)
+            ->where('subject_type', 'user')
+            ->where('subject_id', $this->grantee->id)
+            ->where('permission_id', $permission->id)
+            ->where('scope_type', 'tenant')
+            ->where('status', 'active')
+            ->update([
+                'status' => 'revoked',
+                'revoked_at' => now(),
+                'revoked_by' => $this->administrator->id,
+                'revocation_reason' => 'Governance authorization regression fixture revocation',
+                'updated_at' => now(),
+            ]);
         app(\MaaleArna\Arna\Core\Authorization\Services\AuthorizationService::class)
             ->clearUserCache($this->grantee);
         $this->assertFalse($authorization->allowsGovernedAction(
