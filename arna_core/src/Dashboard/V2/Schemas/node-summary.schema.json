@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.maalearna.com.et/schemas/dashboard/v2/node-summary.schema.json",
+  "title": "ARNA UDME v2 Node Summary",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "node_id",
+    "node_type",
+    "parent_node_id",
+    "label_key",
+    "localized_label",
+    "lifecycle_state",
+    "has_children"
+  ],
+  "properties": {
+    "node_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 160,
+      "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "node_type": {
+      "enum": [
+        "global",
+        "executive",
+        "platform",
+        "application",
+        "domain",
+        "department",
+        "functional"
+      ]
+    },
+    "parent_node_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 160
+    },
+    "label_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "localized_label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "lifecycle_state": {
+      "enum": [
+        "draft",
+        "active",
+        "suspended",
+        "retired"
+      ]
+    },
+    "has_children": {
+      "type": "boolean"
+    }
+  }
+}

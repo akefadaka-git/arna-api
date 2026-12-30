@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.maalearna.com.et/schemas/dashboard/v2/composition-request.schema.json",
+  "title": "ARNA UDME v2 Composition Request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "widget_ids",
+    "filters",
+    "client_context_version"
+  ],
+  "properties": {
+    "widget_ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+      }
+    },
+    "filters": {
+      "type": "object",
+      "maxProperties": 40,
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "application"
+            ]
+          },
+          {
+            "required": [
+              "application_id"
+            ]
+          },
+          {
+            "required": [
+              "tenant"
+            ]
+          },
+          {
+            "required": [
+              "tenant_id"
+            ]
+          },
+          {
+            "required": [
+              "legal_entity"
+            ]
+          },
+          {
+            "required": [
+              "legal_entity_id"
+            ]
+          },
+          {
+            "required": [
+              "domain"
+            ]
+          },
+          {
+            "required": [
+              "domain_id"
+            ]
+          },
+          {
+            "required": [
+              "resource"
+            ]
+          },
+          {
+            "required": [
+              "resource_id"
+            ]
+          },
+          {
+            "required": [
+              "scope"
+            ]
+          },
+          {
+            "required": [
+              "principal_id"
+            ]
+          },
+          {
+            "required": [
+              "user_id"
+            ]
+          },
+          {
+            "required": [
+              "actor_id"
+            ]
+          }
+        ]
+      }
+    },
+    "client_context_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    }
+  }
+}

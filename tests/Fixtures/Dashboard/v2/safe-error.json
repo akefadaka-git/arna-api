@@ -1,0 +1,5 @@
+{
+  "code": "ACCESS_DENIED",
+  "correlation_id": "opaque-correlation-123",
+  "message_key": "errors.access_denied"
+}

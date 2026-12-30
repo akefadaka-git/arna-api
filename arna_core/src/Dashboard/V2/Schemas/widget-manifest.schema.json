@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.maalearna.com.et/schemas/dashboard/v2/widget-manifest.schema.json",
+  "title": "ARNA UDME v2 Widget Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "widget_id",
+    "widget_type",
+    "title_key",
+    "provider_key",
+    "provider_contract_version",
+    "permission",
+    "audience_profiles",
+    "data_classification",
+    "scope_requirements",
+    "visualization",
+    "cache_policy",
+    "lineage_policy",
+    "freshness_policy",
+    "layout_constraints",
+    "empty_state_key",
+    "error_state_key"
+  ],
+  "properties": {
+    "widget_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "widget_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "title_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "description_key": {
+      "type": "string",
+      "maxLength": 160
+    },
+    "provider_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "provider_contract_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "permission": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "audience_profiles": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      }
+    },
+    "data_classification": {
+      "enum": [
+        "public",
+        "internal",
+        "confidential",
+        "restricted"
+      ]
+    },
+    "scope_requirements": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 5,
+      "items": {
+        "enum": [
+          "application",
+          "tenant",
+          "legal_entity",
+          "domain",
+          "resource"
+        ]
+      }
+    },
+    "visualization": {
+      "enum": [
+        "metric",
+        "table",
+        "line",
+        "area",
+        "bar",
+        "stacked_bar",
+        "donut",
+        "heatmap",
+        "funnel",
+        "timeline",
+        "status",
+        "graph"
+      ]
+    },
+    "cache_policy": {
+      "const": "private_no_store"
+    },
+    "lineage_policy": {
+      "$ref": "lineage-policy.schema.json"
+    },
+    "freshness_policy": {
+      "$ref": "freshness-policy.schema.json"
+    },
+    "layout_constraints": {
+      "$ref": "layout-constraints.schema.json"
+    },
+    "empty_state_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "error_state_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "drilldown_route_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    }
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.maalearna.com.et/schemas/dashboard/v2/public-projection.schema.json",
+  "title": "ARNA UDME v2 Public Projection",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "projection_key",
+    "publication_revision",
+    "published_at",
+    "data"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "projection_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "publication_revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "published_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data": {
+      "type": "object",
+      "maxProperties": 80,
+      "description": "Payload must also validate against the projection-key-specific, owner-approved public allowlist schema."
+    }
+  }
+}

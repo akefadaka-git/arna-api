@@ -1,0 +1,129 @@
+name: ARNA UDME W1-A1 API v2 contract foundation
+
+on:
+  push:
+    branches: [feat/udme-w1-a1-api-v2-contract-foundation]
+    paths:
+      - "arna_core/src/Dashboard/V2/**"
+      - "tests/Unit/DashboardNodeIdentityTest.php"
+      - "tests/Unit/DomainNodeCatalogueGuardTest.php"
+      - "tests/Unit/DashboardNodeGraphValidatorTest.php"
+      - "tests/Unit/DashboardV2*Test.php"
+      - "tests/Fixtures/Dashboard/v2/**"
+      - "docs/dashboard/ARNA-UDME-W1-V2-IMPLEMENTATION-SPEC-001.md"
+      - ".github/workflows/udme-w1-a1-contract-pr.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: udme-w1-a1-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  exact-sha-contracts:
+    name: Exact-SHA v2 contracts and focused tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      EXPECTED_HEAD_SHA: ${{ github.sha }}
+      BASE_SHA: c6b3768fcbceef292ae9f275bd6b040ecfd2dc94
+    steps:
+      - name: Checkout exact candidate SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Assert exact candidate SHA and bounded diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"
+          changed="$(git diff --name-only "$BASE_SHA...$EXPECTED_HEAD_SHA")"
+          printf '%s\n' "$changed"
+          if printf '%s\n' "$changed" | grep -E '^(routes/|database/migrations/|database/seeders/|app/Http/Controllers/|arna_core/src/Dashboard/(Providers|Runtime)/)'; then
+            echo "W1-A1 boundary violation detected."
+            exit 1
+          fi
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, gd, intl, json, mbstring, openssl, pdo, pdo_sqlite, session, tokenizer, xml, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Validate Composer manifest and install locked dependencies
+        run: |
+          composer validate --strict
+          composer install --no-interaction --prefer-dist --no-progress --optimize-autoloader
+
+      - name: Lint v2 PHP source and tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          find arna_core/src/Dashboard/V2 tests/Unit -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+          vendor/bin/pint --test \
+            arna_core/src/Dashboard/V2/Catalogue/DomainNodeCatalogueGuard.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardCompositionRequest.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardCompositionWidgetResult.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardDiscoveryResult.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardEffectiveContext.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardFreshness.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardFreshnessPolicy.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardLayoutConstraints.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardLineage.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardLineagePolicy.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardNodeDetail.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardNodeIdentity.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardNodeManifest.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardNodeSummary.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardPublicProjection.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardResponseEnvelope.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardSafeError.php \
+            arna_core/src/Dashboard/V2/Contracts/DashboardWidgetManifest.php \
+            arna_core/src/Dashboard/V2/Validation/DashboardManifestValidator.php \
+            arna_core/src/Dashboard/V2/Validation/DashboardNodeGraphValidator.php \
+            tests/Unit/DashboardNodeIdentityTest.php \
+            tests/Unit/DomainNodeCatalogueGuardTest.php \
+            tests/Unit/DashboardNodeGraphValidatorTest.php \
+            tests/Unit/DashboardV2ManifestTest.php \
+            tests/Unit/DashboardV2SchemaTest.php
+
+      - name: Validate JSON Schemas and positive/negative fixtures
+        run: |
+          S=arna_core/src/Dashboard/V2/Schemas
+          F=tests/Fixtures/Dashboard/v2
+          REFS=(-r "$S/widget-manifest.schema.json" -r "$S/lineage-policy.schema.json" -r "$S/freshness-policy.schema.json" -r "$S/layout-constraints.schema.json")
+          npx --yes ajv-cli@5 validate --spec=draft2020 -s "$S/node-manifest.schema.json" "${REFS[@]}" -d "$F/domain-node.json"
+          npx --yes ajv-cli@5 validate --spec=draft2020 -s "$S/node-manifest.schema.json" "${REFS[@]}" -d "$F/application-node.json"
+          npx --yes ajv-cli@5 validate --spec=draft2020 -s "$S/widget-manifest.schema.json" -r "$S/lineage-policy.schema.json" -r "$S/freshness-policy.schema.json" -r "$S/layout-constraints.schema.json" -d "$F/widget-manifest.json"
+          npx --yes ajv-cli@5 validate --spec=draft2020 -s "$S/composition-result.schema.json" -r "$S/lineage.schema.json" -r "$S/freshness.schema.json" -d "$F/composition-result.json"
+          npx --yes ajv-cli@5 validate --spec=draft2020 -s "$S/discovery.schema.json" -r "$S/node-summary.schema.json" -d "$F/discovery-result.json"
+          npx --yes ajv-cli@5 validate --spec=draft2020 -s "$S/node-detail.schema.json" -r "$S/node-manifest.schema.json" "${REFS[@]}" -r "$S/node-summary.schema.json" -r "$S/effective-context.schema.json" -d "$F/node-detail.json"
+          npx --yes ajv-cli@5 validate --spec=draft2020 -s "$S/composition-request.schema.json" -d "$F/composition-request.json"
+          npx --yes ajv-cli@5 validate --spec=draft2020 -s "$S/safe-error.schema.json" -d "$F/safe-error.json"
+          npx --yes ajv-cli@5 validate --spec=draft2020 -s "$S/public-projection.schema.json" -d "$F/public-projection.json"
+          if npx --yes ajv-cli@5 validate --spec=draft2020 -s "$S/node-manifest.schema.json" "${REFS[@]}" -d "$F/domain-node-invalid-id.json"; then exit 1; fi
+          if npx --yes ajv-cli@5 validate --spec=draft2020 -s "$S/node-manifest.schema.json" "${REFS[@]}" -d "$F/application-node-invalid-domain-metadata.json"; then exit 1; fi
+          if npx --yes ajv-cli@5 validate --spec=draft2020 -s "$S/composition-result.schema.json" -r "$S/lineage.schema.json" -r "$S/freshness.schema.json" -d "$F/composition-result-forbidden-invalid.json"; then exit 1; fi
+          if npx --yes ajv-cli@5 validate --spec=draft2020 -s "$S/composition-request.schema.json" -d "$F/composition-request-invalid-authority.json"; then exit 1; fi
+
+      - name: Lint OpenAPI 3.1 contract
+        run: npx --yes @redocly/cli@1.34.5 lint arna_core/src/Dashboard/V2/Schemas/openapi.yaml --extends=spec
+
+      - name: Run focused v2 unit and schema tests
+        run: |
+          mkdir -p storage/logs
+          vendor/bin/phpunit \
+            tests/Unit/DashboardNodeIdentityTest.php \
+            tests/Unit/DomainNodeCatalogueGuardTest.php \
+            tests/Unit/DashboardNodeGraphValidatorTest.php \
+            tests/Unit/DashboardV2ManifestTest.php \
+            tests/Unit/DashboardV2SchemaTest.php \
+            --log-junit=storage/logs/udme-w1-a1-focused-junit.xml
+
+      - name: Verify checkout remains pinned to candidate SHA
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA"

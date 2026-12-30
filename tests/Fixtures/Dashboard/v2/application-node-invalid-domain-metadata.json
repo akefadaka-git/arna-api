@@ -1,0 +1,16 @@
+{
+  "node_id": "app:finance",
+  "node_type": "application",
+  "parent_node_id": "platform:main",
+  "label_key": "dashboard.application.finance",
+  "owner_application_slug": "finance",
+  "audience_profiles": [
+    "admin"
+  ],
+  "entry_permission": "platform.applications.read",
+  "lifecycle_state": "active",
+  "manifest_version": "1.0.0",
+  "children_discovery": "allowed",
+  "widgets": [],
+  "domain_catalogue_id": "arna-business-domains"
+}

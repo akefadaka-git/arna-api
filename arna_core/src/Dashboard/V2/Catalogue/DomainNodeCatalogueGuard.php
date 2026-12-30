@@ -32,7 +32,17 @@ final readonly class DomainNodeCatalogueGuard
             throw new UnexpectedValueException('Domain node has incomplete catalogue identity.');
         }
 
-        if (! $this->catalogue->contains($catalogueId, $catalogueVersion, $ownerDomainKey)) {
+        if ($node->id !== 'domain:'.$ownerDomainKey) {
+            throw new UnexpectedValueException('Domain node ID must match its stable canonical owner key.');
+        }
+
+        try {
+            $resolved = $this->catalogue->contains($catalogueId, $catalogueVersion, $ownerDomainKey);
+        } catch (\Throwable) {
+            throw new UnexpectedValueException('Domain catalogue resolution failed closed.');
+        }
+
+        if (!$resolved) {
             throw new UnexpectedValueException('Domain node does not resolve in the approved catalogue version.');
         }
     }

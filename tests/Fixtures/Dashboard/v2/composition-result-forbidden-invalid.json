@@ -1,0 +1,20 @@
+{
+  "widget_id": "finance.summary",
+  "provider_key": "finance.read-model",
+  "provider_contract_version": "1.0.0",
+  "status": "forbidden",
+  "generated_at": "2026-12-30T12:00:00+03:00",
+  "observed_at": null,
+  "fresh_until": null,
+  "data": {
+    "secret": "must-not-leak"
+  },
+  "lineage": {
+    "source": "private-source",
+    "calculation_version": "1.0.0"
+  },
+  "diagnostics": {
+    "correlation_id": "opaque-correlation-123"
+  },
+  "freshness": null
+}
