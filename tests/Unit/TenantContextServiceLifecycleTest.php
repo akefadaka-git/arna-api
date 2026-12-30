@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use MaaleArna\Arna\Core\Tenancy\Middleware\TenantContextMiddleware;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 final class TenantContextServiceLifecycleTest extends TestCase
@@ -15,22 +19,24 @@ final class TenantContextServiceLifecycleTest extends TestCase
     use RefreshDatabase;
 
     #[Test]
-    public function tenant_context_is_shared_within_a_lifecycle_and_reset_when_scoped_instances_are_flushed(): void
+    public function tenant_context_is_shared_and_cleared_when_the_http_kernel_terminates_a_request(): void
     {
         $tenant = Tenant::factory()->create(['is_active' => true]);
 
-        $firstLifecycle = app(TenantContextService::class);
-        $this->assertSame($firstLifecycle, app(TenantContextService::class));
-        $this->assertSame($tenant->id, $firstLifecycle->setTenantById($tenant->id)?->id);
-        $this->assertSame($tenant->id, $firstLifecycle->getTenantId());
+        $context = app(TenantContextService::class);
+        $this->assertSame($context, app(TenantContextService::class));
+        $this->assertSame($tenant->id, $context->setTenantById($tenant->id)?->id);
+        $this->assertSame($tenant->id, $context->getTenantId());
 
-        // Laravel flushes scoped instances between long-lived worker lifecycles.
-        $this->app->forgetScopedInstances();
+        $kernel = app(HttpKernel::class);
+        $this->assertContains(TenantContextMiddleware::class, $kernel->getMiddleware());
 
-        $nextLifecycle = app(TenantContextService::class);
+        $request = Request::create('/_test/tenant-context-cleanup', 'GET');
+        $response = new Response('ok');
+        $kernel->terminate($request, $response);
 
-        $this->assertNotSame($firstLifecycle, $nextLifecycle);
-        $this->assertNull($nextLifecycle->getTenant());
-        $this->assertNull($nextLifecycle->getTenantId());
+        $this->assertSame($context, app(TenantContextService::class));
+        $this->assertNull($context->getTenant());
+        $this->assertNull($context->getTenantId());
     }
 }
