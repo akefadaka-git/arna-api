@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
+use MaaleArna\Arna\Core\Tenancy\Middleware\TenantContextMiddleware;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -68,9 +70,11 @@ final class TenantRouteMiddlewareTruthTableTest extends TestCase
     public function api_group_has_the_named_user_or_ip_rate_limiter(): void
     {
         $groups = app('router')->getMiddlewareGroups();
+        $kernel = app(HttpKernel::class);
 
         $this->assertArrayHasKey('api', $groups);
         $this->assertContains('throttle:api', $groups['api']);
+        $this->assertContains(TenantContextMiddleware::class, $kernel->getMiddleware());
     }
 
     private function findRoute(string $method, string $uri): RoutingRoute
