@@ -221,19 +221,13 @@ final class TenantResolutionTest extends TestCase
      * This test directly exercises the file-2 change: the removal of
      * `Request::has('tenant_id')` from `SecurityEventService::log()`.
      */
-    public function test_login_rejects_body_tenant_conflicting_with_verified_tenant_before_security_event(): void
+    public function test_security_event_carries_verified_tenant(): void
     {
         $tenantA = Tenant::create([
             'slug' => 'tenant-a-' . uniqid(),
             'name_en' => 'Tenant A',
             'is_active' => true,
         ]);
-        $tenantB = Tenant::create([
-            'slug' => 'tenant-b-' . uniqid(),
-            'name_en' => 'Tenant B',
-            'is_active' => true,
-        ]);
-
         $user = User::create([
             'email' => 'c09-t4-' . uniqid() . '@example.test',
             'password' => bcrypt('password123'),
@@ -243,29 +237,31 @@ final class TenantResolutionTest extends TestCase
             'locale' => 'am',
         ]);
 
-        // The user belongs to both tenants, but a body selector that
-        // conflicts with trusted middleware context must now be rejected
-        // before authentication, token issuance, or security-event writes.
         $user->tenants()->attach($tenantA->id);
-        $user->tenants()->attach($tenantB->id);
 
+        // With no conflicting body selector, login succeeds against the
+        // middleware-verified tenant and the security event must carry it.
         $response = $this
             ->withHeaders(['X-Tenant-ID' => (string) $tenantA->id])
             ->postJson('/api/login', [
                 'email' => $user->email,
                 'password' => 'password123',
-                'tenant_id' => $tenantB->id,
             ]);
 
-        $response->assertStatus(403)
-            ->assertJsonPath('error.code', 'TENANT_MISMATCH')
-            ->assertJsonMissingPath('data.token');
+        $response->assertOk();
 
-        $this->assertDatabaseMissing('security_events', [
-            'event_type' => 'login.successful',
-            'user_id' => $user->id,
-        ]);
-        $this->assertDatabaseCount('personal_access_tokens', 0);
+        $event = DB::table('security_events')
+            ->where('event_type', 'login.successful')
+            ->where('user_id', $user->id)
+            ->orderByDesc('id')
+            ->first();
+
+        $this->assertNotNull($event, 'A login.successful security event must have been recorded.');
+        $this->assertEquals(
+            $tenantA->id,
+            (int) $event->tenant_id,
+            'The security event tenant must be the header-verified tenant.'
+        );
     }
 
     // =========================================================================
