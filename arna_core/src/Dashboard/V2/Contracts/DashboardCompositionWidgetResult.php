@@ -28,7 +28,7 @@ final readonly class DashboardCompositionWidgetResult
             }
         }
 
-        if (! in_array($this->status, self::STATUSES, true)) {
+        if (!in_array($this->status, self::STATUSES, true)) {
             throw new InvalidArgumentException('Unsupported v2 composition result status.');
         }
 
@@ -36,11 +36,11 @@ final readonly class DashboardCompositionWidgetResult
             throw new InvalidArgumentException('Composition diagnostics contain unsupported fields.');
         }
 
-        if (! isset($this->diagnostics['correlation_id']) || ! is_string($this->diagnostics['correlation_id']) || strlen($this->diagnostics['correlation_id']) < 8 || strlen($this->diagnostics['correlation_id']) > 128) {
+        if (!isset($this->diagnostics['correlation_id']) || !is_string($this->diagnostics['correlation_id']) || strlen($this->diagnostics['correlation_id']) < 8 || strlen($this->diagnostics['correlation_id']) > 128) {
             throw new InvalidArgumentException('Composition diagnostics require an opaque correlation ID.');
         }
 
-        if (isset($this->diagnostics['error_code']) && $this->diagnostics['error_code'] !== null && (! is_string($this->diagnostics['error_code']) || strlen($this->diagnostics['error_code']) > 80)) {
+        if (isset($this->diagnostics['error_code']) && $this->diagnostics['error_code'] !== null && (!is_string($this->diagnostics['error_code']) || strlen($this->diagnostics['error_code']) > 80)) {
             throw new InvalidArgumentException('Composition diagnostics error code is invalid.');
         }
 
@@ -48,7 +48,7 @@ final readonly class DashboardCompositionWidgetResult
             throw new InvalidArgumentException('Forbidden results cannot disclose data, lineage or freshness.');
         }
 
-        if ($this->status === 'stale' && ($this->freshness === null || !$this->freshness->isStale)) {
+        if ($this->status === 'stale' && ($this->freshness === null || ! $this->freshness->isStale)) {
             throw new InvalidArgumentException('Stale result status requires stale freshness evidence.');
         }
 

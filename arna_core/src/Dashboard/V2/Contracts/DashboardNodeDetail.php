@@ -25,7 +25,7 @@ final readonly class DashboardNodeDetail
 
         $seen = [];
         foreach ($this->children as $child) {
-            if (!$child instanceof DashboardNodeSummary || isset($seen[$child->identity->id])) {
+            if (! $child instanceof DashboardNodeSummary || isset($seen[$child->identity->id])) {
                 throw new InvalidArgumentException('Dashboard detail children must be typed and unique.');
             }
             $seen[$child->identity->id] = true;

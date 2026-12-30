@@ -11,10 +11,10 @@ final class DashboardV2SchemaTest extends TestCase
     public function test_v2_json_schemas_and_openapi_are_valid_json_documents(): void
     {
         foreach ([
-            'node-manifest.schema.json','node-summary.schema.json','discovery.schema.json','node-detail.schema.json',
-            'widget-manifest.schema.json','lineage-policy.schema.json','freshness-policy.schema.json','layout-constraints.schema.json',
-            'composition-request.schema.json','composition-result.schema.json','lineage.schema.json','freshness.schema.json',
-            'effective-context.schema.json','response-envelope.schema.json','safe-error.schema.json','public-projection.schema.json','openapi.yaml',
+            'node-manifest.schema.json', 'node-summary.schema.json', 'discovery.schema.json', 'node-detail.schema.json',
+            'widget-manifest.schema.json', 'lineage-policy.schema.json', 'freshness-policy.schema.json', 'layout-constraints.schema.json',
+            'composition-request.schema.json', 'composition-result.schema.json', 'lineage.schema.json', 'freshness.schema.json',
+            'effective-context.schema.json', 'response-envelope.schema.json', 'safe-error.schema.json', 'public-projection.schema.json', 'openapi.yaml',
         ] as $file) {
             $path = dirname(__DIR__, 2).'/arna_core/src/Dashboard/V2/Schemas/'.$file;
             self::assertFileExists($path);

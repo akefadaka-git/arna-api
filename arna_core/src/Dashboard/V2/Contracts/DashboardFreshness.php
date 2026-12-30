@@ -24,7 +24,7 @@ final readonly class DashboardFreshness
             throw new InvalidArgumentException('Stale dashboard data requires an observed timestamp and age beyond its freshness limit.');
         }
 
-        if (!$this->isStale && $this->ageSeconds !== null && $this->ageSeconds > $this->maxAgeSeconds) {
+        if (! $this->isStale && $this->ageSeconds !== null && $this->ageSeconds > $this->maxAgeSeconds) {
             throw new InvalidArgumentException('Fresh dashboard data cannot exceed its maximum age.');
         }
     }

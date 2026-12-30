@@ -21,7 +21,7 @@ final readonly class DashboardDiscoveryResult
 
         $seen = [];
         foreach ($this->nodes as $node) {
-            if (!$node instanceof DashboardNodeSummary || isset($seen[$node->identity->id])) {
+            if (! $node instanceof DashboardNodeSummary || isset($seen[$node->identity->id])) {
                 throw new InvalidArgumentException('Dashboard discovery nodes must be typed and unique.');
             }
             $seen[$node->identity->id] = true;

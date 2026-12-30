@@ -38,7 +38,7 @@ final readonly class DashboardNodeGraphValidator
 
         $byId = [];
         foreach ($nodes as $node) {
-            if (!$node instanceof DashboardNodeIdentity) {
+            if (! $node instanceof DashboardNodeIdentity) {
                 throw new InvalidArgumentException('Dashboard graph entries must be typed node identities.');
             }
             if (isset($byId[$node->id])) {
@@ -66,7 +66,7 @@ final readonly class DashboardNodeGraphValidator
             }
 
             $parent = $byId[$node->parentId];
-            if (! in_array($parent->type, self::ALLOWED_PARENTS[$node->type], true)) {
+            if (!in_array($parent->type, self::ALLOWED_PARENTS[$node->type], true)) {
                 throw new InvalidArgumentException('Dashboard node parent type is not permitted.');
             }
 
