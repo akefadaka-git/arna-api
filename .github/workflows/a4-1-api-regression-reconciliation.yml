@@ -481,7 +481,6 @@ jobs:
     needs: [classify-changes, focused-mysql-acceptance]
     if: needs.classify-changes.outputs.workflow_only != 'true'
     name: "PHPUnit regression — ${{ matrix.shard }} — isolated MySQL 8"
-    needs: focused-mysql-acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
