@@ -1,8 +1,10 @@
 # ARNA Shareholder A3.2 — Lifecycle and Cross-Domain Integration Contract
 
-**Status:** implementation contract; API and App work must be verified against exact SHAs.
-**API baseline:** `8d35c16a4f55bca118f1caad7df260915e67414b`
-**App baseline:** `34b0e7ba13eabe545aed52e5a329b7c0ba863d5e`
+**Status:** implementation contract; exact-SHA acceptance evidence is maintained in the App repository's [A3.2 pair record](https://github.com/akefadaka-git/arna-app/blob/main/docs/shareholder/ARNA_SHAREHOLDER_APP_API_SHA_PAIR.json).
+**Historical API baseline:** `8d35c16a4f55bca118f1caad7df260915e67414b` (original A3.2 contract baseline; not the current release candidate).
+**Historical App baseline:** `34b0e7ba13eabe545aed52e5a329b7c0ba863d5e` (original A3.2 contract baseline; not the current release candidate).
+**Accepted API mainline SHA:** `81e31ad9c15c22a5b0bed3cbd5d4c5293e0bfbb5`.
+**Accepted paired App mainline SHA:** `808c8babf2035ad5e64d723b809a123c54e56904` (merged PR #289). The exact pair gate ran pre-merge against App PR head `af69b937f09601d55879ec5ccbf55f0100a7bee4` and this API SHA; post-merge App mainline CI then passed with the A3.2 integration file blobs unchanged.
 
 ## 1. Ownership and invariants
 
