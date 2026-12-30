@@ -291,6 +291,38 @@ final class AuthenticationLifecycleTest extends TestCase
     }
 
     #[Test]
+    public function trusted_tenant_subdomain_cannot_be_overridden_by_login_body_tenant_id(): void
+    {
+        $subdomainTenant = Tenant::factory()->create([
+            'slug' => 'trusted-login-tenant',
+            'is_active' => true,
+        ]);
+        $otherTenant = Tenant::factory()->create(['is_active' => true]);
+        $this->user->tenants()->attach($subdomainTenant->id, [
+            'joined_at' => now(),
+            'status' => TenantMembership::STATUS_ACTIVE,
+        ]);
+        $this->user->tenants()->attach($otherTenant->id, [
+            'joined_at' => now(),
+            'status' => TenantMembership::STATUS_ACTIVE,
+        ]);
+
+        $response = $this->withServerVariables([
+            'HTTP_HOST' => 'trusted-login-tenant.maalearna.com.et',
+        ])->postJson('/api/login', [
+            'email' => 'test@example.com',
+            'password' => 'Password123!',
+            'tenant_id' => $otherTenant->id,
+        ]);
+
+        $response->assertStatus(403)
+            ->assertJsonPath('error.code', 'TENANT_MISMATCH')
+            ->assertJsonMissingPath('data.token');
+
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    #[Test]
     public function invalid_request_tenant_header_cannot_be_rescued_by_login_body_tenant_id(): void
     {
         $response = $this->withHeader('X-Tenant-ID', '999999999')
