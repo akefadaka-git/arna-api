@@ -16,7 +16,8 @@ final class FinanceInboxEvent extends Model
     protected $table = 'finance_inbox_events';
 
     protected $fillable = [
-        'tenant_id', 'source_type', 'source_event_id', 'source_version',
+        'tenant_id', 'source_type', 'source_aggregate_type', 'source_aggregate_id',
+        'source_transaction_id', 'correlation_id', 'source_event_id', 'source_version',
         'event_type', 'payload', 'payload_sha256', 'evidence_ref', 'status',
         'attempts', 'journal_id', 'last_error', 'received_at', 'processed_at',
     ];
