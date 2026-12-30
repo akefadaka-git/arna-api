@@ -451,7 +451,6 @@ jobs:
     if: github.event_name == 'pull_request' && needs.classify-changes.outputs.validator_only != 'true'
     name: Verify live shared ARNA brand assets against approved app build
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
     timeout-minutes: 5
     steps:
       - name: Check out exact API pull request revision
