@@ -2,7 +2,7 @@
 
 - **Document:** ARNA-P0-RECON-001
 - **Assessment date:** 2026-12-30 (Africa/Addis_Ababa)
-- **Status:** P0 reconstruction package prepared; destination scope baseline frozen for review; legacy-source equivalence remains explicitly unresolved
+- **Status:** P0 reconstruction and destination-scope baseline ACCEPTED BY OWNER on 2026-12-30; legacy-source equivalence remains explicitly unresolved
 - **Phase:** P0 — Discovery, reconstruction and scope freeze
 - **Repositories:** `akefadaka-git/arna-api`, `akefadaka-git/arna-app`
 - **API baseline:** `7f0c4293b2377a800b9187e86d3244d1e9bb5787`
@@ -16,9 +16,9 @@ This document consolidates the current destination-repository evidence into one 
 
 The two canonical destination repositories do not contain a standalone legacy MASES source tree or the original MASES specification corpus. However, current App source files retain historical MASES specification references, and current ARNA documentation records the identity migration, historical branch dispositions, domain reconciliations and approved five-host architecture. Those are usable evidence of selected historical UI/contract intent, not a substitute for the original legacy backend, database, business rules or production records.
 
-**P0 disposition: PARTIAL — scope baseline prepared; P0 acceptance remains pending the explicit evidence gaps in §11. P1 is held.**
+**P0 disposition: ACCEPTED BY OWNER on 2026-12-30.** The Owner accepted the evidence-backed destination scope freeze in chat. The historical MASES source/schema and business-equivalence limitations remain explicitly recorded as unresolved evidence limits, not hidden assumptions. P1 may now begin sequentially at P1.0a. This acceptance does not authorize merge, production changes, or deployment.
 
-The Owner's request to proceed sequentially is recognized. No implementation work in P1 is included in this P0 package.
+The Owner accepted this P0 baseline on 2026-12-30. P1 may proceed sequentially, beginning with P1.0a read-only integration reconciliation. This P0 document remains a scope/evidence record; it does not authorize PR merge, code implementation beyond separately approved P1 gates, production changes or deployment.
 
 ## 2. Evidence method and limits
 
