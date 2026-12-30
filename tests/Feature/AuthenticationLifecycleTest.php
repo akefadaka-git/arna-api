@@ -307,9 +307,10 @@ final class AuthenticationLifecycleTest extends TestCase
             'status' => TenantMembership::STATUS_ACTIVE,
         ]);
 
-        $response = $this->withServerVariables([
-            'HTTP_HOST' => 'trusted-login-tenant.maalearna.com.et',
-        ])->postJson('/api/login', [
+        // Match the repository's proven Laravel HTTP-host convention:
+        // pass an absolute HTTPS URL so Symfony's Request::getHost() sees
+        // the tenant subdomain during the real middleware pipeline.
+        $response = $this->postJson('https://trusted-login-tenant.maalearna.com.et/api/login', [
             'email' => 'test@example.com',
             'password' => 'Password123!',
             'tenant_id' => $otherTenant->id,
