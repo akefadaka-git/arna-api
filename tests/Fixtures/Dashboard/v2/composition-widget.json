@@ -1,0 +1,15 @@
+{
+  "widgetId": "finance.summary",
+  "status": "ok",
+  "data": {
+    "currency": "ETB",
+    "amount": 1250.5
+  },
+  "lineage": {
+    "providerId": "finance.read-model",
+    "providerVersion": "1.0.0",
+    "source": "finance.summary",
+    "calculatedAt": "2026-12-23T00:00:00+03:00",
+    "freshnessSeconds": 60
+  }
+}
