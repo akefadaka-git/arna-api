@@ -11,6 +11,7 @@ use InvalidArgumentException;
 use MaaleArna\Arna\Core\Platform\Contracts\TenantContextResolverInterface;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use MaaleArna\Arna\Core\Exceptions\TenantException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * TenantContextMiddleware
@@ -190,5 +191,17 @@ final class TenantContextMiddleware
         // Membership is deliberately not checked here. Tenant-scoped routes
         // must also run TenantMembershipMiddleware after authentication.
         return $next($request);
+    }
+
+    /**
+     * Clear the mutable tenant context after the response has been sent.
+     *
+     * The start-of-request clear above remains defense in depth for requests
+     * that abort before termination; this hook prevents state from remaining
+     * visible to subsequent work in a long-lived HTTP worker.
+     */
+    public function terminate(Request $request, Response $response): void
+    {
+        $this->tenantContext->clearTenant();
     }
 }
