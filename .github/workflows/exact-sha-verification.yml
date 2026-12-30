@@ -1,6 +1,8 @@
 name: ARNA API exact-SHA verification
 
 on:
+  push:
+    branches: ["feat/udme-w1-contract-freeze-api-20261230"]
   pull_request:
     branches: [main]
     paths-ignore:
