@@ -155,6 +155,11 @@ final class TenantIsolationTest extends TestCase
 
         parent::setUp();
 
+        // Freeze time before creating tenant-scoped permission ledger rows.
+        // Their valid_from timestamps must be effective at the frozen test time;
+        // setting the clock after grants makes every grant appear future-dated.
+        Carbon::setTestNow(Carbon::parse('2026-12-15 10:00:00'));
+
         $this->tenantA = $this->makeTenant('tenant-a', 'ቴናንት ኤ');
         $this->tenantB = $this->makeTenant('tenant-b', 'ቴናንት ቢ');
 
@@ -221,8 +226,6 @@ final class TenantIsolationTest extends TestCase
         // ---------------------------------------------------------------------
         $this->walletA = $this->makeWalletFor($this->borrowerA, 'ETB');
         $this->walletB = $this->makeWalletFor($this->borrowerB, 'ETB');
-
-        Carbon::setTestNow(Carbon::parse('2026-12-15 10:00:00'));
 
         gc_collect_cycles();
     }
