@@ -16,7 +16,7 @@ name: ARNA clean-install MySQL verification
 
 on:
   push:
-    branches: [main]
+    branches: [main, acceptance/arna-pr458-full-phpunit]
   pull_request:
     # Include active stacked implementation bases so exact-head MySQL gates run on their PRs.
     branches: [main, feat/p1-4-people-domain-production, feat/people-domain-phase-2-api, feat/a3-1-seeder-registry, a5/production-readiness-hardening-20261215]
@@ -1030,6 +1030,20 @@ jobs:
           php artisan migrate:fresh --force
           vendor/bin/phpunit --log-junit="$RUNNER_TEMP/focused-boundary-mysql.xml" "${focused[@]}"
 
+      - name: Run Calendar HTTP authorization regression on disposable MySQL
+        shell: bash
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: arna_migration_test
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: |
+          set -euo pipefail
+          test -f tests/Feature/CalendarHttpAuthorizationTest.php
+          vendor/bin/phpunit --log-junit="$RUNNER_TEMP/calendar-http-authorization-mysql.xml" tests/Feature/CalendarHttpAuthorizationTest.php
+
       - name: Enforce Composer security advisory gate
         run: composer audit --format=plain
 
@@ -1176,6 +1190,7 @@ jobs:
             clean-install-evidence.txt
             migration-status.txt
             ${{ runner.temp }}/focused-boundary-mysql.xml
+            ${{ runner.temp }}/calendar-http-authorization-mysql.xml
             arna-a4-synthetic-backup.sql
             arna-a4-backup-sha256.txt
             arna-a4-source-manifest.txt
