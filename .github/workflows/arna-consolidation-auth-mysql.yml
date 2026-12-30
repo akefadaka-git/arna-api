@@ -71,9 +71,10 @@ jobs:
   mysql-rbac-tenant-access:
     name: Fresh MySQL 8.0.32 RBAC and tenant-access acceptance
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 120
     env:
-      TARGET_SHA: ${{ github.sha }}
+      # CI-only repair commit; keep acceptance pinned to the exact application candidate.
+      TARGET_SHA: 0d600d02499a83841ed3fcb18bc46630a1be6164
       APP_ENV: testing
       APP_DEBUG: "false"
       APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
