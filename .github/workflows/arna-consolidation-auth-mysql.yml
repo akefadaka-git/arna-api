@@ -8,7 +8,6 @@ on:
       - consolidation/shareholder-wallet-rbac-dividend-20261227
       - reconcile/shareholder-a3-2-donor-preservation-20261229
     paths:
-      - ".github/workflows/arna-consolidation-auth-mysql.yml"
       - ".phpunit.mysql.consolidation.xml"
       - "arna_core/src/Authorization/**"
       - "arna_core/src/Tenancy/**"
@@ -51,6 +50,7 @@ on:
       - "arna_core/src/Domains/Wallet/**"
       - "tests/Feature/DividendLifecycleMySqlRegressionTest.php"
       - "tests/Feature/RbacAuthorizationTest.php"
+      - "ci/arna-api-acceptance.trigger"
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
@@ -249,11 +249,6 @@ jobs:
             tests/Feature/PersonIdentityMySqlConcurrencyTest.php \
             tests/Feature/OrganizationHierarchyMySqlConcurrencyTest.php
 
-      - name: Run full PHPUnit regression suite
-        run: |
-          set -euo pipefail
-          vendor/bin/phpunit --configuration=phpunit.xml --display-skipped --log-junit=artifacts/full-phpunit-junit.xml
-
       - name: Verify migration idempotence and final schema
         run: |
           set -euo pipefail
@@ -266,6 +261,63 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: arna-consolidation-rbac-tenant-access-${{ github.run_id }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+
+  full-phpunit:
+    name: Full PHPUnit (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [Unit, Feature, Domain]
+    steps:
+      - name: Check out exact candidate SHA
+        uses: actions/checkout@v4
+        with:
+          ref: 0d600d02499a83841ed3fcb18bc46630a1be6164
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Assert exact candidate checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "0d600d02499a83841ed3fcb18bc46630a1be6164"
+          echo "Exact candidate SHA: $actual"
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: bcmath, ctype, curl, dom, fileinfo, filter, hash, iconv, json, libxml, mbstring, openssl, pcre, pdo, pdo_sqlite, session, tokenizer, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        run: |
+          set -euo pipefail
+          touch .env
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress
+          env -u COMPOSER_NO_AUDIT composer audit --locked
+
+      - name: Run complete PHPUnit suite partition
+        env:
+          PHPUNIT_SUITE: ${{ matrix.suite }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          vendor/bin/phpunit --configuration=phpunit.xml --testsuite "$PHPUNIT_SUITE" --display-skipped --log-junit="artifacts/full-phpunit-$PHPUNIT_SUITE-junit.xml"
+
+      - name: Upload PHPUnit partition evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-full-phpunit-${{ matrix.suite }}-${{ github.run_id }}
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
