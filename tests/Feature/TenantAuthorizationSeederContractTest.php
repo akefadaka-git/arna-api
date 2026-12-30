@@ -97,6 +97,43 @@ final class TenantAuthorizationSeederContractTest extends TestCase
         ]);
         Event::assertDispatched(RolePermissionsChanged::class);
 
+        // The role-permission catalogue pivot is not itself an effective
+        // tenant grant. The tenant assignment ledger is the required scope
+        // and lifecycle authority for this user's tenant role.
+        $user = User::factory()->create();
+        DB::table('tenant_memberships')->insert([
+            'tenant_id' => $tenant->id,
+            'user_id' => $user->id,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $user->roles()->attach($role->id, [
+            'assigned_at' => now(),
+            'assigned_by' => $user->id,
+        ]);
+
+        $tenantContext = app(TenantContextService::class);
+        self::assertNotNull($tenantContext->setTenantById((int) $tenant->id));
+        $authorization = app(AuthorizationService::class);
+        self::assertFalse($authorization->hasPermission('custom.keep', $user, (int) $tenant->id));
+
+        UserRoleAssignment::query()->create([
+            'user_id' => $user->id,
+            'role_id' => $role->id,
+            'tenant_id' => $tenant->id,
+            'scope_type' => 'tenant',
+            'scope_id' => $tenant->id,
+            'status' => 'active',
+            'starts_at' => now()->subMinute(),
+            'assigned_by' => $user->id,
+            'reason' => 'A1 scoped role assignment acceptance',
+            'approval_reference' => 'A1-ROLE-LEDGER-001',
+        ]);
+
+        self::assertTrue($authorization->hasPermission('custom.keep', $user, (int) $tenant->id));
+        $tenantContext->clearTenant();
+
         // Role-to-permission catalogue pivots are not user tenant grants.
         // The seeder must not manufacture scoped assignments or membership.
         self::assertDatabaseCount('scoped_permission_assignments', 0);
