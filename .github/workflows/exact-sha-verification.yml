@@ -174,22 +174,22 @@ jobs:
     name: Classify exact-SHA verification changes
     runs-on: ubuntu-24.04
     outputs:
-      validator_only: \${{ steps.classify.outputs.validator_only }}
+      validator_only: ${{ steps.classify.outputs.validator_only }}
     steps:
       - name: Check out pull request for path classification
         if: github.event_name == 'pull_request'
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Classify whether only the exact-SHA workflow changed
         id: classify
         shell: bash
         env:
-          EVENT_NAME: \${{ github.event_name }}
-          BASE_SHA: \${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: \${{ github.event.pull_request.head.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" != "pull_request" ]]; then
@@ -197,7 +197,7 @@ jobs:
             exit 0
           fi
           mapfile -t changed_files < <(git diff --name-only "$BASE_SHA...$HEAD_SHA" | sort)
-          if [[ "\${#changed_files[@]}" -eq 1 && "\${changed_files[0]}" == ".github/workflows/exact-sha-verification.yml" ]]; then
+          if [[ "${#changed_files[@]}" -eq 1 && "${changed_files[0]}" == ".github/workflows/exact-sha-verification.yml" ]]; then
             echo "validator_only=true" >> "$GITHUB_OUTPUT"
           else
             echo "validator_only=false" >> "$GITHUB_OUTPUT"
