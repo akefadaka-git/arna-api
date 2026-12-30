@@ -7,6 +7,9 @@ namespace Tests\Unit;
 use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use MaaleArna\Arna\Core\Calendar\Services\CalendarNotificationReminderAdapter;
+use MaaleArna\Arna\Core\Calendar\Services\CalendarOrganizationActivityAdapter;
+use MaaleArna\Arna\Core\Calendar\Services\CalendarTaskDeadlineAdapter;
 use MaaleArna\Arna\Core\Tenancy\Middleware\TenantContextMiddleware;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
@@ -19,12 +22,19 @@ final class TenantContextServiceLifecycleTest extends TestCase
     use RefreshDatabase;
 
     #[Test]
-    public function tenant_context_is_shared_and_cleared_when_the_http_kernel_terminates_a_request(): void
+    public function tenant_context_and_dependent_adapters_are_scoped_and_cleared_at_request_termination(): void
     {
         $tenant = Tenant::factory()->create(['is_active' => true]);
 
         $context = app(TenantContextService::class);
+        $deadlineAdapter = app(CalendarTaskDeadlineAdapter::class);
+        $notificationAdapter = app(CalendarNotificationReminderAdapter::class);
+        $organizationAdapter = app(CalendarOrganizationActivityAdapter::class);
+
         $this->assertSame($context, app(TenantContextService::class));
+        $this->assertSame($deadlineAdapter, app(CalendarTaskDeadlineAdapter::class));
+        $this->assertSame($notificationAdapter, app(CalendarNotificationReminderAdapter::class));
+        $this->assertSame($organizationAdapter, app(CalendarOrganizationActivityAdapter::class));
         $this->assertSame($tenant->id, $context->setTenantById($tenant->id)?->id);
         $this->assertSame($tenant->id, $context->getTenantId());
 
@@ -35,8 +45,18 @@ final class TenantContextServiceLifecycleTest extends TestCase
         $response = new Response('ok');
         $kernel->terminate($request, $response);
 
-        $this->assertSame($context, app(TenantContextService::class));
         $this->assertNull($context->getTenant());
         $this->assertNull($context->getTenantId());
+
+        // Simulate Laravel flushing scoped instances for the next worker lifecycle.
+        $this->app->forgetScopedInstances();
+
+        $nextContext = app(TenantContextService::class);
+        $this->assertNotSame($context, $nextContext);
+        $this->assertNull($nextContext->getTenant());
+
+        $this->assertNotSame($deadlineAdapter, app(CalendarTaskDeadlineAdapter::class));
+        $this->assertNotSame($notificationAdapter, app(CalendarNotificationReminderAdapter::class));
+        $this->assertNotSame($organizationAdapter, app(CalendarOrganizationActivityAdapter::class));
     }
 }
