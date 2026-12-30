@@ -8,7 +8,7 @@
 - **API baseline:** `7f0c4293b2377a800b9187e86d3244d1e9bb5787`
 - **App baseline:** `749bb1dae400635160b8dd0811f1e3a998ed6da7`
 - **Change class:** documentation only; no application code, schema, migrations, seeders, workflows, repository settings, production data, database or deployment changes
-- **Next phase:** P1 is NOT STARTED and must not begin until P0 acceptance is recorded.
+- **Next phase:** P0 accepted by Owner on 2026-12-30; P1 proceeds sequentially, beginning with P1.0a.
 
 ## 1. Decision summary
 
@@ -205,32 +205,24 @@ The following destination scope is frozen for subsequent planning:
 
 Any new capability, policy, legal rule, data transformation or change to these boundaries requires an explicit Owner decision and a traceable change to the requirements register.
 
-## 11. Unresolved items preventing P0 acceptance
+## 11. Evidence limitations carried forward after P0 acceptance
 
 1. **Legacy MASES source package:** no standalone MASES backend repository/source export or original specification corpus was accessible in the inspected canonical repositories. The historical UI references provide partial provenance only.
 2. **Legacy data/schema mapping:** no authoritative MASES database schema, migration history, data dictionary, sample export or field-level mapping was available. No legacy-to-ARNA data migration plan can be approved from assumptions.
 3. **Business-rule equivalence:** historical UI labels/components do not prove legacy calculation, eligibility, approval, accounting, voting or legal rules. These require original authoritative specifications or Owner-approved current policy.
 4. **P0 technical gate refresh:** the 2026-10-29 Phase 0 gate register records failures on much older SHAs. Its security, clean-install, login abuse, audit and exact-head gates need a dedicated current-main acceptance refresh; the present P0 reconstruction is not a substitute.
-5. **Owner acceptance:** this document is a candidate scope baseline. The roadmap's P0 exit gate requires A1 review and A2 read-only reconciliation; explicit acceptance of this package and disposition of the source gaps must be recorded before P1 begins.
+5. **Owner acceptance:** the Owner accepted the P0 destination scope baseline in chat on 2026-12-30. The source gaps below remain visible and are carried forward; acceptance does not claim complete MASES parity or close historical technical gates.
 
 ## 12. P0 exit decision
 
-**P0: NOT ACCEPTED / NOT CLEARED.**
+**P0: ACCEPTED BY OWNER on 2026-12-30 — destination scope baseline and evidence reconstruction accepted.**
 
-The destination repository reconstruction and bounded scope freeze are documented. P0 cannot be declared fully accepted while legacy MASES source/data equivalence and the refreshed technical baseline gates remain unresolved. This is an evidence boundary, not a request to recreate MASES or to block known ARNA engineering indefinitely.
+The Owner's acceptance applies to the known ARNA destination scope, preservation rules, capability crosswalk and recorded evidence limitations. It does not certify complete legacy MASES equivalence, approve inferred legal/financial rules, close historical CI/security gates, authorize a PR merge, or authorize production activity.
 
-**P1: NOT STARTED.** No P1 source implementation, schema work, migrations or CI workflow changes are included in this candidate.
-
-### Required acceptance record
-
-P0 can be accepted when the Owner records one of these explicit dispositions for each unresolved item in §11:
-- provide/identify authoritative legacy source evidence and complete the applicable mapping; or
-- explicitly declare the corresponding legacy equivalence/data mapping out of scope for ARNA's next release, with the affected capabilities marked as new/unknown rather than parity-verified;
-- accept the current P0 technical gate baseline as a separate remediation programme or require its exact-main refresh before P1;
-- approve this destination scope baseline and its change-control rules.
+**P1: AUTHORIZED TO PROCEED SEQUENTIALLY.** P1.0a read-only integration reconciliation is the next package. Each subsequent implementation slice retains its own dependency, exact-SHA verification and acceptance gate. The source gaps in §11 remain open and must be handled as explicit scope exclusions or separately approved remediation items.
 
 No missing business or legal rule is inferred by this document.
 
 ## 13. Immediate next step
 
-Obtain the Owner's explicit P0 acceptance/disposition for §11 and §12. Until then, preserve the P0 candidate unchanged and do not begin P1.
+Proceed with P1.0a read-only integration reconciliation. Preserve the P0 documentation PR as draft/open/unmerged until separately authorized for merge.
