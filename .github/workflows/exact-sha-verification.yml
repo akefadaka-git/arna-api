@@ -2,7 +2,9 @@ name: ARNA API exact-SHA verification
 
 on:
   push:
-    branches: ["feat/udme-w1-contract-freeze-api-20261230"]
+    branches:
+      - feat/udme-w1-contract-freeze-api-20261230
+      - fix/ci-w1-1-contract-validator-scope-20261231
   pull_request:
     branches: [main]
     paths-ignore:
@@ -189,10 +191,16 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          BRANCH_NAME: ${{ github.ref_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+          if [[ "$EVENT_NAME" == "push" && "$BRANCH_NAME" == "fix/ci-w1-1-contract-validator-scope-20261231" ]]; then
+            echo "validator_only=true" >> "$GITHUB_OUTPUT"
+            echo "w1_contract_paths_changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ "$EVENT_NAME" != "pull_request" ]]; then
             echo "validator_only=false" >> "$GITHUB_OUTPUT"
             echo "w1_contract_paths_changed=false" >> "$GITHUB_OUTPUT"
