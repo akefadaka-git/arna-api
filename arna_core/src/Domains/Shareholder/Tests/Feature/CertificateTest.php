@@ -697,20 +697,7 @@ final class CertificateTest extends TestCase
      */
     private function grantTenantPermission(User $actor, Permission $permission): void
     {
-        DB::table('scoped_permission_assignments')->insertOrIgnore([
-            'tenant_id' => $this->tenant->id,
-            'subject_type' => 'user',
-            'subject_id' => $actor->id,
-            'permission_id' => $permission->id,
-            'scope_type' => 'tenant',
-            'status' => 'active',
-            'assigned_at' => now(),
-            'assigned_by' => $this->admin->id,
-            'reason' => 'Certificate authorization test fixture',
-            'valid_from' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $this->grantTenantScopedPermission($actor, $this->tenant, $permission);
     }
 
     private function createShareholderPermission(string $slug, string $label): Permission

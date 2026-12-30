@@ -204,7 +204,7 @@ final class ShareholderLifecycleNotificationsTest extends TestCase
                 'status' => 'revoked',
                 'revoked_at' => now(),
                 'revoked_by' => $operator->id,
-                'revocation_reason' => 'Notification regression permission revocation',
+                'reason' => 'Notification regression permission revocation',
                 'updated_at' => now(),
             ]);
         app(AuthorizationService::class)->clearUserCache($shareholderUser);
@@ -267,22 +267,7 @@ final class ShareholderLifecycleNotificationsTest extends TestCase
             $permission->id => ['assigned_at' => now()],
         ]);
 
-        DB::table('scoped_permission_assignments')->insertOrIgnore([
-            'tenant_id' => $tenant->id,
-            'subject_type' => 'user',
-            'subject_id' => $user->id,
-            'permission_id' => $permission->id,
-            'scope_type' => 'tenant',
-            'status' => 'active',
-            'assigned_at' => now(),
-            'assigned_by' => $user->id,
-            'reason' => 'Shareholder notification test fixture',
-            'valid_from' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        app(AuthorizationService::class)->clearUserCache($user);
+        $this->grantTenantScopedPermission($user, $tenant, $permission);
     }
 
 }

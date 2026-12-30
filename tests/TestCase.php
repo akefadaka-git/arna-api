@@ -6,9 +6,53 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Auth\Services\AdaptiveStepUpContext;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function grantTenantScopedPermission(
+        User $user,
+        Tenant $tenant,
+        Permission $permission,
+        ?User $assignedBy = null,
+    ): void {
+        $now = now();
+        $grantorId = $assignedBy?->getKey() ?? auth()->id() ?? $user->getKey();
+
+        $user->permissions()->syncWithoutDetaching([
+            $permission->getKey() => [
+                'assigned_at' => $now,
+                'assigned_by' => $grantorId,
+            ],
+        ]);
+
+        DB::table('scoped_permission_assignments')->updateOrInsert(
+            [
+                'tenant_id' => (int) $tenant->getKey(),
+                'subject_type' => 'user',
+                'subject_id' => (int) $user->getKey(),
+                'permission_id' => (int) $permission->getKey(),
+            ],
+            [
+                'scope_type' => 'tenant',
+                'status' => 'active',
+                'starts_at' => $now,
+                'ends_at' => null,
+                'assigned_by' => $grantorId,
+                'revoked_by' => null,
+                'revoked_at' => null,
+                'reason' => 'Test fixture tenant-scoped permission grant.',
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
+        );
+
+        $user->unsetRelation('permissions')->load('permissions');
+        app(AuthorizationService::class)->clearUserCache($user);
+    }
+
     /**
      * Arm a single request with a synthetic, context-bound step-up grant.
      *

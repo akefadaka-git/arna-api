@@ -8,7 +8,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
-use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
@@ -149,21 +148,6 @@ final class ShareholderUserLinkControllerTest extends TestCase
             $permission->id => ['assigned_at' => now()],
         ]);
 
-        DB::table('scoped_permission_assignments')->insertOrIgnore([
-            'tenant_id' => $this->tenant->id,
-            'subject_type' => 'user',
-            'subject_id' => $this->operator->id,
-            'permission_id' => $permission->id,
-            'scope_type' => 'tenant',
-            'status' => 'active',
-            'assigned_at' => now(),
-            'assigned_by' => $this->operator->id,
-            'reason' => 'Shareholder account-link test fixture',
-            'valid_from' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        app(AuthorizationService::class)->clearUserCache($this->operator);
+        $this->grantTenantScopedPermission($this->operator, $this->tenant, $permission);
     }
 }

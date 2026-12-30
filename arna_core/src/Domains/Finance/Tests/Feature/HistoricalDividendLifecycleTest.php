@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
-use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\AnnualDividendDistributionService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\GovernancePenaltySettlementService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\HistoricalDividendLifecycleService;
@@ -488,21 +487,7 @@ final class HistoricalDividendLifecycleTest extends TestCase
         $user->permissions()->syncWithoutDetaching([
             $permission->id => ['assigned_at' => now()],
         ]);
-        DB::table('scoped_permission_assignments')->insertOrIgnore([
-            'tenant_id' => $tenant->id,
-            'subject_type' => 'user',
-            'subject_id' => $user->id,
-            'permission_id' => $permission->id,
-            'scope_type' => 'tenant',
-            'status' => 'active',
-            'assigned_at' => now(),
-            'assigned_by' => $user->id,
-            'reason' => 'Historical dividend lifecycle test fixture',
-            'valid_from' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        app(AuthorizationService::class)->clearUserCache($user);
+        $this->grantTenantScopedPermission($user, $tenant, $permission);
     }
 
     private function paymentData(string $reference, string $amount): array

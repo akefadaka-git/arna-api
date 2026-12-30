@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
-use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
@@ -241,20 +240,6 @@ final class MyDividendStatementsControllerTest extends TestCase
         $user->permissions()->syncWithoutDetaching([
             $permission->id => ['assigned_at' => now()],
         ]);
-        DB::table('scoped_permission_assignments')->insertOrIgnore([
-            'tenant_id' => $tenant->id,
-            'subject_type' => 'user',
-            'subject_id' => $user->id,
-            'permission_id' => $permission->id,
-            'scope_type' => 'tenant',
-            'status' => 'active',
-            'assigned_at' => now(),
-            'assigned_by' => $user->id,
-            'reason' => 'My dividend statement test fixture',
-            'valid_from' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        app(AuthorizationService::class)->clearUserCache($user);
+        $this->grantTenantScopedPermission($user, $tenant, $permission);
     }
 }
