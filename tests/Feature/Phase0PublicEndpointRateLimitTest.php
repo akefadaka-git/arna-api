@@ -72,4 +72,29 @@ final class Phase0PublicEndpointRateLimitTest extends TestCase
             $response->assertStatus(429);
         }
     }
+    /**
+     * Password-recovery throttling must preserve the canonical 429 headers.
+     */
+    #[Test]
+    public function password_reset_request_429_exposes_retry_and_limit_headers(): void
+    {
+        $ip = '198.51.100.53';
+
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            $this->withServerVariables(['REMOTE_ADDR' => $ip])
+                ->postJson('/api/password/email', ['email' => 'not-an-email'])
+                ->assertStatus(422);
+        }
+
+        $response = $this->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->postJson('/api/password/email', ['email' => 'not-an-email']);
+
+        $response->assertStatus(429);
+        $response->assertJsonPath('success', false);
+        $response->assertJsonPath('error.code', 'TOO_MANY_REQUESTS');
+        $this->assertGreaterThan(0, (int) $response->headers->get('Retry-After'));
+        $this->assertSame('3', $response->headers->get('X-RateLimit-Limit'));
+        $this->assertSame('0', $response->headers->get('X-RateLimit-Remaining'));
+    }
+
 }
