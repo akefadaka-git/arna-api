@@ -36,7 +36,7 @@ The API recursive tree contained 1,758 entries; the App tree contained 883 entri
 - API domain roots: `Documents`, `FileManagement`, `Finance`, `Governance`, `Loan`, `Organization`, `People`, `PublicContent`, `Shareholder`, `Task`, `Wallet` under `arna_core/src/Domains/`.
 - App feature roots: `account`, `admin-dashboard`, `appointments`, `auth`, `calendar`, `communications`, `dashboard`, `executive-overview`, `files`, `finance`, `governance`, `launcher`, `loans`, `locale`, `notifications`, `organization`, `people`, `portal`, `public-content`, `public-site`, `shareholders`, `tasks`, `wallet`.
 - App entry roots: `workspace-entry/`, `portal-entry/`, `admin-entry/`, `finance-entry/`, `public-entry/`.
-- API platform namespace/autoload: `MaaleArna\\Arna\\Core\\` → `arna_core/src/` in [composer.json](https://github.com/akefadaka-git/arna-api/blob/7f0c4293b2377a800b9187e86f3a1b2491c6f2e6/composer.json).
+- API platform namespace/autoload: `MaaleArna\\Arna\\Core\\` → `arna_core/src/` in [composer.json](https://github.com/akefadaka-git/arna-api/blob/7f0c4293b2377a800b9187e86d3244d1e9bb5787/composer.json).
 - API framework requirements observed: PHP `^8.3`, Laravel `^12.77.0` in the current manifest.
 - App manifest specifies Node `>=20`, npm `>=10`, Vue/Vite package and five static builds. Exact dependency versions remain governed by the lockfile.
 
@@ -65,8 +65,8 @@ Identity/namespace migration evidence:
 
 References:
 - [App identity migration record](https://github.com/akefadaka-git/arna-app/blob/749bb1dae400635160b8dd0811f1e3a998ed6da7/docs/architecture/identity-migration/a3-app-implementation-record.md)
-- [API governance election A2 reconciliation](https://github.com/akefadaka-git/arna-api/blob/7f0c4293b2377a800b9187e86f3a1b2491c6f2e6/docs/governance/elections/A2-RECONCILIATION.md)
-- [API P2.4 current-main remediation specification](https://github.com/akefadaka-git/arna-api/blob/7f0c4293b2377a800b9187e86f3a1b2491c6f2e6/docs/governance/P2.4-current-main-remediation-spec.md)
+- [API governance election A2 reconciliation](https://github.com/akefadaka-git/arna-api/blob/7f0c4293b2377a800b9187e86d3244d1e9bb5787/docs/governance/elections/A2-RECONCILIATION.md)
+- [API P2.4 current-main remediation specification](https://github.com/akefadaka-git/arna-api/blob/7f0c4293b2377a800b9187e86d3244d1e9bb5787/docs/governance/P2.4-current-main-remediation-spec.md)
 
 ## 4. MASES-to-ARNA reconstruction
 
