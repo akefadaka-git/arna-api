@@ -172,7 +172,7 @@ env:
 jobs:
   classify-changes:
     name: Classify exact-SHA verification changes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       validator_only: \${{ steps.classify.outputs.validator_only }}
     steps:
