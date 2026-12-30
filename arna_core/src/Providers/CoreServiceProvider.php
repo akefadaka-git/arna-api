@@ -100,9 +100,9 @@ final class CoreServiceProvider extends ServiceProvider
     /**
      * Register Core container bindings.
      *
-     * All bindings are intentionally non-contextual singletons (or contracts
-     * bound to concrete classes) so the Core behaves consistently regardless
-     * of which entry point (HTTP, CLI, queue worker) boots the framework.
+     * Application-wide services remain singletons; services that hold
+     * request/job state are scoped to one framework lifecycle so long-lived
+     * workers cannot carry contextual state into later requests or jobs.
      *
      * @return void
      */
@@ -116,8 +116,9 @@ final class CoreServiceProvider extends ServiceProvider
             RequestTenantResolver::class
         );
 
-        // The tenant context must be consistent across the request lifecycle.
-        $this->app->singleton(
+        // Share tenant context within one request/job lifecycle, then reset it
+        // when Laravel flushes scoped instances for the next lifecycle.
+        $this->app->scoped(
             TenantContextService::class,
             static fn(): TenantContextService => new TenantContextService()
         );
