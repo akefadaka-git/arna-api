@@ -85,12 +85,12 @@ final class Phase0PublicEndpointRateLimitTest extends TestCase
 
         for ($attempt = 1; $attempt <= 3; $attempt++) {
             $this->withServerVariables(['REMOTE_ADDR' => $ip])
-                ->postJson('/api/password/email', ['email' => 'not-an-email'])
-                ->assertStatus(422);
+                ->postJson('/api/password/email', ['identifier' => 'unknown-recovery-identifier'])
+                ->assertOk();
         }
 
         $response = $this->withServerVariables(['REMOTE_ADDR' => $ip])
-            ->postJson('/api/password/email', ['email' => 'not-an-email']);
+            ->postJson('/api/password/email', ['identifier' => 'unknown-recovery-identifier']);
 
         $response->assertStatus(429);
         $response->assertJsonPath('success', false);
