@@ -55,6 +55,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceConsolidationService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceConsolidationMappingService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceExchangeRateService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\FinanceCurrencyConverter;
+use MaaleArna\Arna\Core\Domains\Finance\Services\DividendWalletSettlementService;
 
 final class FinanceServiceProvider extends ServiceProvider
 {
@@ -78,6 +79,7 @@ final class FinanceServiceProvider extends ServiceProvider
         $this->app->singleton(FinanceConsolidationMappingService::class);
         $this->app->singleton(FinanceExchangeRateService::class);
         $this->app->singleton(FinanceCurrencyConverter::class);
+        $this->app->singleton(DividendWalletSettlementService::class);
         $this->app->singleton(FinanceOutboxDispatcher::class);
         $this->app->singleton(FinanceSubledgerInboxService::class);
         $this->app->singleton(FinanceIntegrationHealthService::class);

@@ -83,6 +83,67 @@ final class AnnualDividendDistributionController extends Controller
         return response()->json(['success' => true, 'data' => $row], 201);
     }
 
+    public function recordHistoricalItem(Request $request, int $distributionId): JsonResponse
+    {
+        $data = $request->validate([
+            'shareholder_id' => ['required', 'integer', 'min:1'],
+            'eligible_share_quantity' => ['sometimes', 'nullable', 'numeric', 'min:0', 'decimal:0,4'],
+            'dividend_per_share_rate' => ['sometimes', 'nullable', 'numeric', 'min:0', 'decimal:0,4'],
+            'gross_amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'decimal:0,4'],
+            'withholding_amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'decimal:0,4'],
+            'net_amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'decimal:0,4'],
+            'source_reference' => ['required', 'string', 'min:3', 'max:200'],
+            'evidence_reference' => ['required', 'string', 'min:3', 'max:500'],
+            'import_reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        $item = $this->distributions->recordHistoricalItem(
+            $this->tenantId(),
+            $distributionId,
+            (int) $data['shareholder_id'],
+            (int) $request->user()->getAuthIdentifier(),
+            $data,
+        );
+
+        return response()->json(['success' => true, 'data' => $item], 201);
+    }
+
+    public function recordHistoricalEntitlements(Request $request, int $distributionId): JsonResponse
+    {
+        $data = $request->validate([
+            'entries' => ['required', 'array', 'min:1', 'max:1000'],
+            'entries.*.shareholder_id' => ['required', 'integer', 'min:1'],
+            'entries.*.eligible_share_quantity' => ['sometimes', 'nullable', 'numeric', 'min:0', 'decimal:0,4'],
+            'entries.*.dividend_per_share_rate' => ['sometimes', 'nullable', 'numeric', 'min:0', 'decimal:0,4'],
+            'entries.*.gross_amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'decimal:0,4'],
+            'entries.*.withholding_amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'decimal:0,4'],
+            'entries.*.net_amount' => ['sometimes', 'nullable', 'numeric', 'min:0', 'decimal:0,4'],
+            'entries.*.source_reference' => ['required', 'string', 'min:3', 'max:200'],
+            'entries.*.evidence_reference' => ['required', 'string', 'min:3', 'max:500'],
+            'entries.*.import_reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        $items = $this->distributions->recordHistoricalEntitlements(
+            $this->tenantId(),
+            $distributionId,
+            (int) $request->user()->getAuthIdentifier(),
+            $data['entries'],
+        );
+
+        return response()->json(['success' => true, 'data' => $items], 201);
+    }
+
+    public function approveHistoricalEntitlements(Request $request, int $distributionId): JsonResponse
+    {
+        $distribution = $this->distributions->approveHistoricalEntitlements(
+            $this->tenantId(),
+            $distributionId,
+            (int) $request->user()->getAuthIdentifier(),
+        );
+
+        return response()->json(['success' => true, 'data' => $distribution]);
+    }
+
     public function certifyProfit(Request $request, int $distributionId): JsonResponse
     {
         $row = $this->distributions->certifyProfit($this->tenantId(), $distributionId, (int) $request->user()->getAuthIdentifier());

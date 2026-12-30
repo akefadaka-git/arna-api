@@ -98,9 +98,10 @@ use RuntimeException;
  *            identically to the others: non-Shareholder permissions
  *            are preserved, Shareholder-domain permissions are set to
  *            the matrix's target. The role's nine Phase 1 grants
- *            (user.profile.view, app.portal.access, three file
- *            permissions, four loan permissions) are preserved by the
- *            partition step.
+ *            (Workspace/Launcher/Portal/Calendar, notifications,
+ *            published announcements and own-loan permissions) are
+ *            preserved by the partition step. Generic tenant-wide file
+ *            access is excluded from the shareholder role matrix.
  *
  *          · The stale runtime warning about CR-015 is removed.
  *            CR-015 was closed by ShareholderPermissionsSeeder v1.1.0,

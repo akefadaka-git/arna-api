@@ -48,6 +48,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         $this->financeViewer = User::factory()->create();
         $this->financeViewer->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $this->financeViewer->permissions()->attach($permission->id);
+        $this->grantTenantScopedPermission($this->financeViewer, $this->tenant, $permission);
         $this->financeViewer->load('permissions');
 
         $this->app->instance('tenant',$this->tenant);
@@ -126,6 +127,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         $configurator=User::factory()->create();
         $configurator->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $configurator->permissions()->attach($configure->id);
+        $this->grantTenantScopedPermission($configurator, $this->tenant, $configure);
         $configurator->load('permissions');
         Sanctum::actingAs($configurator,['*']);
         $this->withHeaders($headers)
@@ -141,6 +143,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         $approver=User::factory()->create();
         $approver->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $approver->permissions()->attach($approve->id);
+        $this->grantTenantScopedPermission($approver, $this->tenant, $approve);
         $approver->load('permissions');
         Sanctum::actingAs($approver,['*']);
         $this->withHeaders($headers)
@@ -153,6 +156,7 @@ final class GovernancePenaltySettlementAuthorizationTest extends TestCase
         $executor=User::factory()->create();
         $executor->tenants()->attach($this->tenant->id,['joined_at'=>now()]);
         $executor->permissions()->attach($execute->id);
+        $this->grantTenantScopedPermission($executor, $this->tenant, $execute);
         $executor->load('permissions');
         Sanctum::actingAs($executor,['*']);
         $this->withHeaders($headers)

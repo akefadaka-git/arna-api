@@ -835,6 +835,7 @@ final class TenantIsolationTest extends TestCase
         ]);
 
         $this->admin->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantScopedPermission($this->admin, $this->tenantA, $permission);
 
         return $permission;
     }
