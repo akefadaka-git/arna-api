@@ -19,14 +19,25 @@ use Tests\TestCase;
 final class TenantRouteMiddlewareTruthTableTest extends TestCase
 {
     #[Test]
-    public function public_login_and_authenticated_diagnostic_routes_keep_their_intended_boundaries(): void
+    public function public_authentication_and_recovery_routes_have_explicit_limits_without_tenant_authority(): void
     {
-        $login = $this->findRoute('POST', 'api/login');
-        $loginMiddleware = $login->gatherMiddleware();
+        $publicRoutes = [
+            ['POST', 'api/login', 'throttle:5,1'],
+            ['POST', 'api/login/pin', 'throttle:5,1'],
+            ['POST', 'api/login/otp/challenge', 'throttle:3,10'],
+            ['POST', 'api/register', 'throttle:5,1'],
+            ['POST', 'api/password/email', 'throttle:3,1'],
+            ['POST', 'api/password/reset', 'throttle:5,1'],
+            ['POST', 'api/verify-email/resend', 'throttle:3,1'],
+        ];
 
-        $this->assertContains('throttle:5,1', $loginMiddleware);
-        $this->assertNotContains('auth:sanctum', $loginMiddleware);
-        $this->assertNotContains('tenant.membership', $loginMiddleware);
+        foreach ($publicRoutes as [$method, $uri, $limit]) {
+            $middleware = $this->findRoute($method, $uri)->gatherMiddleware();
+
+            $this->assertContains($limit, $middleware, "{$method} {$uri} must have {$limit}.");
+            $this->assertNotContains('auth:sanctum', $middleware, "{$method} {$uri} is a public credential endpoint.");
+            $this->assertNotContains('tenant.membership', $middleware, "{$method} {$uri} must not use caller membership as login authority.");
+        }
 
         $diagnostic = $this->findRoute('GET', 'api/tenant-context');
         $diagnosticMiddleware = $diagnostic->gatherMiddleware();
