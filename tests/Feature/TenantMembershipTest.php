@@ -132,6 +132,29 @@ final class TenantMembershipTest extends TestCase
     }
 
     /**
+     * A revoked membership must remain denied by the HTTP tenant gate.
+     */
+    public function test_revoked_member_is_denied_access(): void
+    {
+        $tenant = Tenant::factory()->create(['slug' => 'revoked-tenant', 'is_active' => true]);
+        $user = User::factory()->create(['is_active' => true]);
+        $user->tenants()->attach($tenant->id, [
+            'status' => TenantMembership::STATUS_REVOKED,
+        ]);
+
+        $this->app['router']->get('/test-membership-revoked', function () {
+            return response()->json(['success' => true]);
+        })->middleware(['auth:sanctum', 'tenant.membership']);
+
+        $response = $this->actingAs($user, 'sanctum')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/test-membership-revoked');
+
+        $response->assertStatus(403);
+        $response->assertJsonPath('error.code', 'TENANT_ACCESS_DENIED');
+    }
+
+    /**
      * Test that a user without any tenant membership is denied access.
      *
      * @return void
