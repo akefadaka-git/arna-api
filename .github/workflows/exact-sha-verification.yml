@@ -200,6 +200,11 @@ jobs:
             composer-php83-${{ runner.os }}-
       - name: Install locked Composer dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
+      - name: Validate W1.1 dashboard OpenAPI and JSON Schema documents
+        run: |
+          php -r '$files = ["arna_core/src/Dashboard/Contracts/dashboard-family-manifest-v1.schema.json", "arna_core/src/Dashboard/Contracts/dashboard-family-discovery-v1.schema.json", "arna_core/src/Dashboard/Contracts/dashboard-family-composition-v1.schema.json", "arna_core/src/Dashboard/Contracts/dashboard-family-runtime-v1.openapi.json"]; foreach ($files as $file) { json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR); echo "valid JSON: $file\\n"; }'
+      - name: Run focused W1.1 dashboard contract tests
+        run: vendor/bin/phpunit --colors=never tests/Unit/Dashboard/DashboardFamilyManifestValidatorTest.php tests/Unit/Dashboard/DashboardRuntimeContractSchemaTest.php
       - name: Run full PHPUnit suite
         run: |
           mkdir -p artifacts
