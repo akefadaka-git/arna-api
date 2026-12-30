@@ -25,7 +25,6 @@ on:
       - "phpunit.xml"
       - "database/migrations/**"
       - "database/seeders/**"
-      - "!.github/workflows/a4-1-api-regression-reconciliation.yml"
       - "!.github/workflows/a5-production-preflight.yml"
       - "!.github/workflows/arna-a3-3-2-document-issuance-mysql.yml"
       - "!.github/workflows/arna-a4-synthetic-backup-restore.yml"
@@ -180,7 +179,7 @@ concurrency:
 jobs:
   classify-changes:
     name: Classify A4.1 pull-request changes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       workflow_only: \${{ steps.classify.outputs.workflow_only }}
     steps:
