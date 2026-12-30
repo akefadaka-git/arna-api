@@ -12,6 +12,7 @@ use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareholderImportDecision;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderImportReviewService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -134,6 +135,7 @@ final class ShareholderImportReviewPersistenceTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         $actor = User::factory()->create(['is_active' => true]);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $this->grantPermission($actor, 'shareholder.import.submit');
 
         try {
@@ -216,6 +218,7 @@ final class ShareholderImportReviewPersistenceTest extends TestCase
 
     private function tenantActor(Tenant $tenant, string $permissionSlug): User
     {
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $actor = User::factory()->create(['is_active' => true]);
 
         DB::table('tenant_memberships')->insert([
@@ -251,10 +254,20 @@ final class ShareholderImportReviewPersistenceTest extends TestCase
             ],
         );
 
-        $actor->permissions()->attach($permission->id, [
+        $actor->permissions()->syncWithoutDetaching([$permission->id => [
             'assigned_at' => now(),
             'assigned_by' => $actor->id,
-        ]);
+        ]]);
+
+        $tenantId = DB::table('tenant_memberships')
+            ->where('user_id', $actor->id)
+            ->where('status', 'active')
+            ->value('tenant_id');
+
+        if ($tenantId !== null) {
+            $tenant = Tenant::query()->findOrFail((int) $tenantId);
+            $this->grantTenantScopedPermission($actor, $tenant, $permission);
+        }
     }
 
     /** @return array<string,mixed> */

@@ -24,6 +24,12 @@ final class AnnualDividendDistributionService
         }
 
         $isHistorical = (bool) ($data['is_historical'] ?? false);
+        $financialYearMatch = [];
+        preg_match('/^\s*(\d{4})\b/', trim((string) ($data['financial_year'] ?? '')), $financialYearMatch);
+        $financialYearNumber = isset($financialYearMatch[1]) ? (int) $financialYearMatch[1] : null;
+        if ($isHistorical && !in_array($financialYearNumber, [2016, 2017, 2018], true)) {
+            throw ValidationException::withMessages(['financial_year' => 'Manual historical dividend imports are restricted to 2016–2018 E.C.']);
+        }
         if ($isHistorical) {
             foreach (['historical_source_category', 'historical_evidence_reference', 'historical_import_reason'] as $required) {
                 if (!isset($data[$required]) || trim((string) $data[$required]) === '') {
@@ -110,6 +116,7 @@ final class AnnualDividendDistributionService
             'resolution_evidence_reference' => trim((string) $data['resolution_evidence_reference']),
             'payment_method' => trim((string) $data['payment_method']),
             'is_historical' => $isHistorical,
+            'dividend_mode' => $isHistorical ? 'historical_manual' : null,
             'historical_timing_exception' => $isHistorical && $paymentDueDate->greaterThan($resolutionDate->addMonths(4)),
             'historical_source_category' => $isHistorical ? (string) $data['historical_source_category'] : null,
             'historical_evidence_reference' => $isHistorical ? trim((string) $data['historical_evidence_reference']) : null,
@@ -303,12 +310,259 @@ final class AnnualDividendDistributionService
         });
     }
 
+    /**
+     * Import individually evidenced historical entitlements. Each source
+     * amount is independent: NULL means unknown and is never derived.
+     *
+     * @param array<int,array<string,mixed>> $entries
+     * @return list<DividendDistributionItem>
+     */
+    public function recordHistoricalEntitlements(int $tenantId, int $distributionId, int $actorId, array $entries): array
+    {
+        if ($entries === []) {
+            throw ValidationException::withMessages(['entries' => 'At least one historical shareholder entitlement is required.']);
+        }
+
+        return DB::transaction(function () use ($tenantId, $distributionId, $actorId, $entries) {
+            $distribution = DividendDistribution::query()
+                ->where('tenant_id', $tenantId)
+                ->lockForUpdate()
+                ->findOrFail($distributionId);
+            if (!$distribution->is_historical
+                || $distribution->dividend_mode !== 'historical_manual'
+                || $distribution->payment_method !== 'reinvestment_only'
+                || !preg_match('/^\s*(2016|2017|2018)(?:\b|$)/', (string) $distribution->financial_year)
+                || $distribution->status !== 'draft'
+                || (int) $distribution->created_by !== $actorId
+                || $distribution->approved_at !== null) {
+                throw ValidationException::withMessages(['distribution' => 'Historical entitlements can be entered only by the maker on an evidenced, draft 2016–2018 E.C. manual distribution.']);
+            }
+
+            $existingKnownGross = (string) $distribution->items()->whereNotNull('gross_amount')->sum('gross_amount');
+            $batchKnownGross = '0.0000';
+            $seen = [];
+            $created = [];
+
+            foreach ($entries as $entry) {
+                $shareholderId = (int) ($entry['shareholder_id'] ?? 0);
+                $sourceReference = trim((string) ($entry['source_reference'] ?? ''));
+                $evidenceReference = trim((string) ($entry['evidence_reference'] ?? ''));
+                $importReason = trim((string) ($entry['import_reason'] ?? ''));
+                if ($shareholderId < 1 || isset($seen[$shareholderId])
+                    || $sourceReference === '' || $evidenceReference === '' || $importReason === '') {
+                    throw ValidationException::withMessages(['entries' => 'Each entry requires a unique shareholder, source reference, documentary evidence and import reason.']);
+                }
+                $seen[$shareholderId] = true;
+
+                $shareholderExists = DB::table('shareholders')
+                    ->where('tenant_id', $tenantId)
+                    ->where('id', $shareholderId)
+                    ->where('is_active', true)
+                    ->whereNull('deleted_at')
+                    ->exists();
+                if (!$shareholderExists) {
+                    throw ValidationException::withMessages(['shareholder_id' => 'Every historical entitlement shareholder must be active and belong to the resolved tenant.']);
+                }
+                if ($distribution->items()->where('shareholder_id', $shareholderId)->exists()) {
+                    throw ValidationException::withMessages(['shareholder_id' => 'A shareholder can have only one original entitlement item per annual distribution.']);
+                }
+
+                $shares = isset($entry['eligible_share_quantity']) && $entry['eligible_share_quantity'] !== ''
+                    ? $this->money((string) $entry['eligible_share_quantity']) : null;
+                $rate = isset($entry['dividend_per_share_rate']) && $entry['dividend_per_share_rate'] !== ''
+                    ? $this->money((string) $entry['dividend_per_share_rate']) : null;
+                $gross = isset($entry['gross_amount']) && $entry['gross_amount'] !== ''
+                    ? $this->money((string) $entry['gross_amount']) : null;
+                $withholding = isset($entry['withholding_amount']) && $entry['withholding_amount'] !== ''
+                    ? $this->money((string) $entry['withholding_amount']) : null;
+                $net = isset($entry['net_amount']) && $entry['net_amount'] !== ''
+                    ? $this->money((string) $entry['net_amount']) : null;
+
+                foreach (['eligible_share_quantity' => $shares, 'dividend_per_share_rate' => $rate,
+                    'gross_amount' => $gross, 'withholding_amount' => $withholding, 'net_amount' => $net] as $field => $value) {
+                    if ($value !== null && bccomp($value, '0.0000', 4) < 0) {
+                        throw ValidationException::withMessages([$field => 'A known historical value cannot be negative.']);
+                    }
+                }
+
+                if ($gross !== null && $withholding !== null && $net !== null
+                    && bccomp(bcadd($withholding, $net, 4), $gross, 4) !== 0) {
+                    throw ValidationException::withMessages(['amounts' => 'When gross, withholding and net are all known, they must reconcile exactly. Unknown values remain NULL.']);
+                }
+
+                if ($gross !== null) {
+                    $batchKnownGross = bcadd($batchKnownGross, $gross, 4);
+                }
+
+                $created[] = DividendDistributionItem::query()->create([
+                    'tenant_id' => $tenantId,
+                    'distribution_id' => $distributionId,
+                    'shareholder_id' => $shareholderId,
+                    'eligible_share_quantity' => $shares,
+                    'weighted_share_quantity' => null,
+                    'gross_amount' => $gross,
+                    'withholding_amount' => $withholding,
+                    'net_amount' => $net,
+                    'historical_original_gross_amount' => $gross,
+                    'historical_dividend_per_share_rate' => $rate,
+                    'historical_source_reference' => $sourceReference,
+                    'historical_evidence_reference' => $evidenceReference,
+                    'historical_import_reason' => $importReason,
+                    'historical_entered_by' => $actorId,
+                ]);
+            }
+
+            $knownGross = bcadd($existingKnownGross, $batchKnownGross, 4);
+            if (bccomp($knownGross, (string) $distribution->declared_amount, 4) > 0) {
+                throw ValidationException::withMessages(['entries' => 'Known historical gross entitlements cannot exceed the declared distribution amount.']);
+            }
+
+            return $created;
+        });
+    }
+
+    public function recordHistoricalItem(
+        int $tenantId,
+        int $distributionId,
+        int $shareholderId,
+        int $actorId,
+        array $data,
+    ): DividendDistributionItem {
+        $data['shareholder_id'] = $shareholderId;
+        return $this->recordHistoricalEntitlements($tenantId, $distributionId, $actorId, [$data])[0];
+    }
+
+    /**
+     * Approve the historical register without creating a payable, wallet credit,
+     * reinvestment or general-ledger journal. Unknown source amounts remain NULL.
+     */
+    public function approveHistoricalEntitlements(int $tenantId, int $distributionId, int $actorId): DividendDistribution
+    {
+        return DB::transaction(function () use ($tenantId, $distributionId, $actorId) {
+            $distribution = DividendDistribution::query()
+                ->where('tenant_id', $tenantId)
+                ->lockForUpdate()
+                ->findOrFail($distributionId);
+            if (!$distribution->is_historical
+                || $distribution->dividend_mode !== 'historical_manual'
+                || $distribution->payment_method !== 'reinvestment_only'
+                || !preg_match('/^\s*(2016|2017|2018)(?:\b|$)/', (string) $distribution->financial_year)
+                || $distribution->status !== 'draft'
+                || (int) $distribution->created_by === $actorId
+                || $distribution->profit_certified_by === null
+                || (int) $distribution->profit_certified_by === $actorId) {
+                throw ValidationException::withMessages(['distribution' => 'A different officer must approve the evidenced 2016–2018 E.C. manual register after profit certification.']);
+            }
+
+            $items = $distribution->items()->lockForUpdate()->orderBy('shareholder_id')->get();
+            if ($items->isEmpty() || $items->contains(fn ($item) =>
+                $item->historical_entered_by === null
+                || (int) $item->historical_entered_by === $actorId
+                || trim((string) $item->historical_source_reference) === ''
+                || trim((string) $item->historical_evidence_reference) === ''
+                || trim((string) $item->historical_import_reason) === ''
+                || $item->historical_approved_at !== null
+            )) {
+                throw new ConflictHttpException('The historical register is empty, previously approved, or fails evidence and maker-checker requirements.');
+            }
+
+            $grossTotal = '0.0000';
+            $eligibleShareTotal = '0.0000';
+            $withholdingTotal = '0.0000';
+            $netTotal = '0.0000';
+            $allGrossKnown = true;
+            $allSharesKnown = true;
+            $allWithholdingKnown = true;
+            $allNetKnown = true;
+            $canonical = [];
+
+            foreach ($items as $item) {
+                if ($item->gross_amount === null || $item->historical_original_gross_amount === null) {
+                    $allGrossKnown = false;
+                } else {
+                    if (bccomp((string) $item->gross_amount, (string) $item->historical_original_gross_amount, 4) !== 0) {
+                        throw new ConflictHttpException('An original manual historical gross amount was altered before approval.');
+                    }
+                    $grossTotal = bcadd($grossTotal, (string) $item->gross_amount, 4);
+                }
+
+                if ($item->eligible_share_quantity === null) {
+                    $allSharesKnown = false;
+                } else {
+                    $eligibleShareTotal = bcadd($eligibleShareTotal, (string) $item->eligible_share_quantity, 4);
+                }
+
+                if ($item->withholding_amount === null) {
+                    $allWithholdingKnown = false;
+                } else {
+                    $withholdingTotal = bcadd($withholdingTotal, (string) $item->withholding_amount, 4);
+                }
+
+                if ($item->net_amount === null) {
+                    $allNetKnown = false;
+                } else {
+                    $netTotal = bcadd($netTotal, (string) $item->net_amount, 4);
+                }
+
+                if ($item->gross_amount !== null && $item->withholding_amount !== null && $item->net_amount !== null
+                    && bccomp(bcadd((string) $item->withholding_amount, (string) $item->net_amount, 4), (string) $item->gross_amount, 4) !== 0) {
+                    throw new ConflictHttpException('A historical item with fully known amounts no longer reconciles.');
+                }
+
+                $canonical[] = [
+                    (int) $item->shareholder_id,
+                    $item->historical_original_gross_amount,
+                    $item->eligible_share_quantity,
+                    $item->historical_dividend_per_share_rate,
+                    $item->withholding_amount,
+                    $item->net_amount,
+                    $item->historical_source_reference,
+                    $item->historical_evidence_reference,
+                    $item->historical_import_reason,
+                    (int) $item->historical_entered_by,
+                ];
+            }
+
+            if ($allGrossKnown && bccomp($grossTotal, (string) $distribution->declared_amount, 4) !== 0) {
+                throw ValidationException::withMessages(['entries' => 'When every historical gross entitlement is known, the register must reconcile exactly to the declared amount.']);
+            }
+            if (!$allGrossKnown && bccomp($grossTotal, (string) $distribution->declared_amount, 4) > 0) {
+                throw ValidationException::withMessages(['entries' => 'Known historical gross entitlements cannot exceed the declared amount when other gross values remain unknown.']);
+            }
+
+            foreach ($items as $item) {
+                $item->forceFill([
+                    'historical_approved_by' => $actorId,
+                    'historical_approved_at' => now(),
+                ])->save();
+            }
+
+            $distribution->forceFill([
+                'status' => 'historical_approved',
+                'approved_by' => $actorId,
+                'approved_at' => now(),
+                'snapshot_row_count' => $items->count(),
+                'eligible_share_quantity' => $allSharesKnown ? $eligibleShareTotal : null,
+                'gross_total' => $allGrossKnown ? $grossTotal : null,
+                'withholding_total' => $allWithholdingKnown ? $withholdingTotal : null,
+                'net_total' => $allNetKnown ? $netTotal : null,
+                'snapshot_sha256' => hash('sha256', json_encode($canonical, JSON_THROW_ON_ERROR)),
+                'snapshot_at' => now(),
+            ])->save();
+
+            return $distribution->fresh('items');
+        });
+    }
+
     public function snapshotAndCalculate(int $tenantId, int $distributionId, int $actorId): DividendDistribution
     {
         return DB::transaction(function () use ($tenantId, $distributionId, $actorId) {
             $d = DividendDistribution::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($distributionId);
             if ($d->status !== 'draft' || (int) $d->created_by !== $actorId) {
                 throw new ConflictHttpException('Only the distribution maker may snapshot a draft distribution.');
+            }
+            if ($d->is_historical) {
+                throw new ConflictHttpException('Historical distributions must be entered as individually evidenced shareholder records; automated pro-rata calculation is prohibited.');
             }
             if ($d->items()->exists()) {
                 throw new ConflictHttpException('A distribution snapshot already exists and is immutable.');
@@ -482,6 +736,9 @@ final class AnnualDividendDistributionService
                 throw ValidationException::withMessages(['distribution' => 'A calculated distribution must be approved by an officer other than its maker.']);
             }
             $items = $d->items()->lockForUpdate()->orderBy('shareholder_id')->get();
+            if ($items->contains(fn ($item) => $item->gross_amount === null || $item->withholding_amount === null || $item->net_amount === null)) {
+                throw new ConflictHttpException('A distribution containing unknown historical monetary amounts cannot be approved or posted.');
+            }
             if ($items->count() !== (int) $d->snapshot_row_count || $items->isEmpty()
                 || $items->contains(fn ($item) => $item->tax_assessment_id === null || $item->tax_rate_bps === null)) {
                 throw new ConflictHttpException('The immutable distribution snapshot is incomplete.');
@@ -569,7 +826,7 @@ final class AnnualDividendDistributionService
                     ->where('tenant_id', $tenantId)->where('legal_entity_id', $d->legal_entity_id)
                     ->where('distribution_reference', $d->distribution_reference)
                     ->orderBy('id')->lockForUpdate()->get([
-                        'id', 'cash_paid_amount', 'penalty_offset_amount', 'reinvested_amount',
+                        'id', 'cash_paid_amount', 'penalty_offset_amount', 'reinvested_amount', 'wallet_credited_amount',
                     ]);
                 $reinvestments = DB::table('finance_dividend_reinvestments')
                     ->where('tenant_id', $tenantId)->where('distribution_id', $d->id)
@@ -588,6 +845,7 @@ final class AnnualDividendDistributionService
                     bccomp((string) $payable->cash_paid_amount, '0.0000', 4) > 0
                     || bccomp((string) $payable->penalty_offset_amount, '0.0000', 4) > 0
                     || bccomp((string) ($payable->reinvested_amount ?? '0.0000'), '0.0000', 4) > 0
+                    || bccomp((string) ($payable->wallet_credited_amount ?? '0.0000'), '0.0000', 4) > 0
                 );
                 $hasReinvestmentLifecycle = $reinvestments->contains(fn ($row) =>
                     in_array((string) $row->status, ['pending', 'approved', 'posted'], true)

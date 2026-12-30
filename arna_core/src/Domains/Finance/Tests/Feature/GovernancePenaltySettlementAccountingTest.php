@@ -71,9 +71,11 @@ final class GovernancePenaltySettlementAccountingTest extends TestCase
             'description_am'=>'Finance report view','description_en'=>'Finance report view','category'=>'finance',
             'scope'=>'tenant','tenant_id'=>null,'application_id'=>null,'is_active'=>true,'is_system'=>true,
         ]);
-        $maker->tenants()->attach($tenant->id,['joined_at'=>now()]);
-        $maker->permissions()->attach($reportPermission->id);
-        $maker->load('permissions');
+        DB::table('tenant_memberships')->insertOrIgnore([
+            'tenant_id'=>$tenant->id,'user_id'=>$maker->id,'status'=>'active',
+            'joined_at'=>now(),'created_at'=>now(),'updated_at'=>now(),
+        ]);
+        $this->grantTenantScopedPermission($maker, $tenant, $reportPermission, $checker);
         $this->app->instance('tenant',$tenant);
         $this->app->instance('arna.tenant',$tenant);
         $this->app->instance('current_tenant',$tenant);

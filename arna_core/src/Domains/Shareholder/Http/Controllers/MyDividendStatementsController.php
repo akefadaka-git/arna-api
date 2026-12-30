@@ -8,6 +8,8 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 
 final class MyDividendStatementsController extends Controller
 {
@@ -17,9 +19,24 @@ final class MyDividendStatementsController extends Controller
         abort_if($tenantId === null, 403, 'A resolved tenant context is required.');
         $userId = (int) $request->user()->getAuthIdentifier();
 
+        $linkedShareholders = Shareholder::query()
+            ->where('tenant_id', (int) $tenantId)
+            ->whereNull('deleted_at')
+            ->where(function ($query) use ($userId): void {
+                $query->where('user_id', $userId)
+                    ->orWhere('representative_user_id', $userId);
+            })
+            ->get();
+
+        $authorizedIds = $linkedShareholders
+            ->filter(static fn (Shareholder $shareholder): bool => Gate::forUser($request->user())->allows('view', $shareholder))
+            ->map(static fn (Shareholder $shareholder): int => (int) $shareholder->getKey())
+            ->values()
+            ->all();
+
         return $this->respond(
             $request,
-            $this->baseQuery((int) $tenantId)->where('s.user_id', $userId)
+            $this->baseQuery((int) $tenantId)->whereIn('s.id', $authorizedIds)
         );
     }
 
@@ -64,13 +81,13 @@ final class MyDividendStatementsController extends Controller
             })
             ->where('i.tenant_id', $tenantId)
             ->whereNull('s.deleted_at')
-            ->whereIn('d.status', ['approved', 'posted', 'partially_paid', 'paid'])
+            ->whereIn('d.status', ['approved', 'posted', 'partially_paid', 'paid', 'historical_approved'])
             ->select([
-                'i.id', 'd.financial_year', 'd.distribution_reference',
+                'i.id', 'i.shareholder_id', 'd.dividend_mode', 'd.is_historical', 'd.payment_method', 'd.financial_year', 'd.distribution_reference',
                 'd.resolution_reference', 'd.declared_on', 'd.payment_due_on',
                 'd.currency', 'i.eligible_share_quantity', 'i.gross_amount',
-                'i.withholding_amount', 'i.net_amount', 'p.cash_paid_amount',
-                'p.penalty_offset_amount', 'p.status as payable_status',
+                'i.withholding_amount', 'i.net_amount', 'i.historical_source_reference', 'i.historical_evidence_reference', 'i.historical_import_reason', 'i.historical_approved_at', 'p.cash_paid_amount',
+                'p.penalty_offset_amount', 'p.wallet_credited_amount', 'p.status as payable_status',
                 'i.tax_rate_bps', 'i.tax_treatment', 't.legal_basis as tax_legal_basis',
                 't.tax_certificate_number', 't.certificate_issued_at', 't.certificate_status',
             ])
@@ -78,7 +95,11 @@ final class MyDividendStatementsController extends Controller
             ->selectRaw("(SELECT COALESCE(SUM(r.share_quantity), 0) FROM finance_dividend_reinvestments r WHERE r.tenant_id = i.tenant_id AND r.distribution_item_id = i.id AND r.status = 'posted' AND r.share_quantity IS NOT NULL) AS reinvested_share_quantity")
             ->selectRaw("(SELECT COALESCE(SUM(r.applied_amount), 0) FROM finance_dividend_reinvestments r WHERE r.tenant_id = i.tenant_id AND r.distribution_item_id = i.id AND r.status = 'posted' AND r.settlement_type = 'subscription_balance') AS subscription_balance_applied_amount")
             ->selectRaw("(SELECT COALESCE(SUM(r.unapplied_amount), 0) FROM finance_dividend_reinvestments r WHERE r.tenant_id = i.tenant_id AND r.distribution_item_id = i.id AND r.status = 'posted') AS reinvestment_unapplied_amount")
-            ->selectRaw("COALESCE(p.net_payable_amount - p.cash_paid_amount - p.penalty_offset_amount - p.reinvested_amount, 0) AS remaining_payable_amount")
+            ->selectRaw("(SELECT COALESCE(SUM(hp.amount), 0) FROM finance_historical_dividend_payments hp WHERE hp.tenant_id = i.tenant_id AND hp.distribution_item_id = i.id AND hp.status = 'approved') AS historical_paid_amount")
+            ->selectRaw("CASE WHEN EXISTS (SELECT 1 FROM finance_historical_dividend_entitlement_adjustments ha WHERE ha.tenant_id = i.tenant_id AND ha.distribution_item_id = i.id AND ha.status = 'approved' AND ha.net_delta IS NULL) THEN NULL ELSE (SELECT COALESCE(SUM(ha.net_delta), 0) FROM finance_historical_dividend_entitlement_adjustments ha WHERE ha.tenant_id = i.tenant_id AND ha.distribution_item_id = i.id AND ha.status = 'approved') END AS historical_adjustment_net_amount")
+            ->selectRaw("(SELECT COALESCE(SUM(ha.gross_delta), 0) FROM finance_historical_dividend_entitlement_adjustments ha WHERE ha.tenant_id = i.tenant_id AND ha.distribution_item_id = i.id AND ha.status = 'approved') AS historical_adjustment_gross_amount")
+            ->selectRaw("CASE WHEN d.is_historical = 1 AND i.gross_amount IS NOT NULL AND (i.net_amount IS NULL OR EXISTS (SELECT 1 FROM finance_historical_dividend_entitlement_adjustments ha WHERE ha.tenant_id = i.tenant_id AND ha.distribution_item_id = i.id AND ha.status = 'approved' AND ha.net_delta IS NULL)) THEN CASE WHEN i.gross_amount + (SELECT COALESCE(SUM(ha.gross_delta), 0) FROM finance_historical_dividend_entitlement_adjustments ha WHERE ha.tenant_id = i.tenant_id AND ha.distribution_item_id = i.id AND ha.status = 'approved') - (SELECT COALESCE(SUM(hp.amount), 0) FROM finance_historical_dividend_payments hp WHERE hp.tenant_id = i.tenant_id AND hp.distribution_item_id = i.id AND hp.status = 'approved') > 0 THEN i.gross_amount + (SELECT COALESCE(SUM(ha.gross_delta), 0) FROM finance_historical_dividend_entitlement_adjustments ha WHERE ha.tenant_id = i.tenant_id AND ha.distribution_item_id = i.id AND ha.status = 'approved') - (SELECT COALESCE(SUM(hp.amount), 0) FROM finance_historical_dividend_payments hp WHERE hp.tenant_id = i.tenant_id AND hp.distribution_item_id = i.id AND hp.status = 'approved') ELSE 0 END ELSE NULL END AS historical_gross_upper_bound_outstanding")
+            ->selectRaw("CASE WHEN d.is_historical = 1 THEN CASE WHEN i.net_amount IS NULL OR EXISTS (SELECT 1 FROM finance_historical_dividend_entitlement_adjustments ha WHERE ha.tenant_id = i.tenant_id AND ha.distribution_item_id = i.id AND ha.status = 'approved' AND ha.net_delta IS NULL) THEN NULL WHEN i.net_amount + (SELECT COALESCE(SUM(ha.net_delta), 0) FROM finance_historical_dividend_entitlement_adjustments ha WHERE ha.tenant_id = i.tenant_id AND ha.distribution_item_id = i.id AND ha.status = 'approved') - (SELECT COALESCE(SUM(hp.amount), 0) FROM finance_historical_dividend_payments hp WHERE hp.tenant_id = i.tenant_id AND hp.distribution_item_id = i.id AND hp.status = 'approved') > 0 THEN i.net_amount + (SELECT COALESCE(SUM(ha.net_delta), 0) FROM finance_historical_dividend_entitlement_adjustments ha WHERE ha.tenant_id = i.tenant_id AND ha.distribution_item_id = i.id AND ha.status = 'approved') - (SELECT COALESCE(SUM(hp.amount), 0) FROM finance_historical_dividend_payments hp WHERE hp.tenant_id = i.tenant_id AND hp.distribution_item_id = i.id AND hp.status = 'approved') ELSE 0 END ELSE COALESCE(p.net_payable_amount - p.cash_paid_amount - p.penalty_offset_amount - p.reinvested_amount - p.wallet_credited_amount, 0) END AS remaining_payable_amount")
             ->orderByDesc('d.declared_on');
     }
 

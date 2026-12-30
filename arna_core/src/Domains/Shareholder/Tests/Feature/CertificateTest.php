@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MaaleArna\Arna\Core\Domains\Shareholder\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
@@ -106,13 +107,13 @@ final class CertificateTest extends TestCase
         // `default_tenant_id` is dropped if the column is guarded, which
         // would leave FormRequest tenant-scoped rules resolving to null.
         $this->admin->forceFill(['default_tenant_id' => $this->tenant->id])->save();
-        $this->admin->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $this->admin->tenants()->attach($this->tenant->id, ['status' => 'active', 'joined_at' => now()]);
 
         $this->userWithoutPermission = User::factory()->create([
             'email' => 'noperm-' . uniqid() . '@example.test',
         ]);
         $this->userWithoutPermission->forceFill(['default_tenant_id' => $this->tenant->id])->save();
-        $this->userWithoutPermission->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $this->userWithoutPermission->tenants()->attach($this->tenant->id, ['status' => 'active', 'joined_at' => now()]);
 
         $this->createShareholderPermission('shareholder.view',   'View shareholders');
         $this->createShareholderPermission('shareholder.update', 'Update shareholders');
@@ -694,6 +695,11 @@ final class CertificateTest extends TestCase
      * Named `createShareholderPermission()` — not `createPermission()` — to
      * avoid a method-name collision with the base Tests\TestCase.
      */
+    private function grantTenantPermission(User $actor, Permission $permission): void
+    {
+        $this->grantTenantScopedPermission($actor, $this->tenant, $permission);
+    }
+
     private function createShareholderPermission(string $slug, string $label): Permission
     {
         $permission = Permission::create([
@@ -711,6 +717,7 @@ final class CertificateTest extends TestCase
         ]);
 
         $this->admin->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantPermission($this->admin, $permission);
 
         return $permission;
     }
@@ -721,7 +728,7 @@ final class CertificateTest extends TestCase
             'email' => 'certificate-owner-' . uniqid() . '@example.test',
         ]);
         $owner->forceFill(['default_tenant_id' => $this->tenant->id])->save();
-        $owner->tenants()->attach($this->tenant->id, ['joined_at' => now()]);
+        $owner->tenants()->attach($this->tenant->id, ['status' => 'active', 'joined_at' => now()]);
         $this->shareholder->forceFill(['user_id' => $owner->id])->save();
 
         $permission = Permission::create([
@@ -738,6 +745,7 @@ final class CertificateTest extends TestCase
             'is_system' => true,
         ]);
         $owner->permissions()->attach($permission->id, ['assigned_at' => now()]);
+        $this->grantTenantPermission($owner, $permission);
         $owner->load('permissions');
 
         $otherShareholder = Shareholder::create([

@@ -40,6 +40,12 @@ enum WalletEntryType: string
     case PaymentReceived = 'payment_received';
 
     /**
+     * A verified dividend payable has been settled into the shareholder wallet.
+     * The Finance settlement record is the immutable source of this credit.
+     */
+    case DividendCredit = 'dividend_credit';
+
+    /**
      * An operator-initiated balance adjustment.
      *
      * Emitted by WalletService::adjust(). Privileged — protected by the
