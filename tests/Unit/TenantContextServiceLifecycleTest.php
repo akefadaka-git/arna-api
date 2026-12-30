@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarNotificationReminderAdapter;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarOrganizationActivityAdapter;
 use MaaleArna\Arna\Core\Calendar\Services\CalendarTaskDeadlineAdapter;
+use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderNotificationDeliveryService;
 use MaaleArna\Arna\Core\Tenancy\Middleware\TenantContextMiddleware;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
@@ -30,11 +31,13 @@ final class TenantContextServiceLifecycleTest extends TestCase
         $deadlineAdapter = app(CalendarTaskDeadlineAdapter::class);
         $notificationAdapter = app(CalendarNotificationReminderAdapter::class);
         $organizationAdapter = app(CalendarOrganizationActivityAdapter::class);
+        $shareholderDelivery = app(ShareholderNotificationDeliveryService::class);
 
         $this->assertSame($context, app(TenantContextService::class));
         $this->assertSame($deadlineAdapter, app(CalendarTaskDeadlineAdapter::class));
         $this->assertSame($notificationAdapter, app(CalendarNotificationReminderAdapter::class));
         $this->assertSame($organizationAdapter, app(CalendarOrganizationActivityAdapter::class));
+        $this->assertSame($shareholderDelivery, app(ShareholderNotificationDeliveryService::class));
         $this->assertSame($tenant->id, $context->setTenantById($tenant->id)?->id);
         $this->assertSame($tenant->id, $context->getTenantId());
 
@@ -58,5 +61,6 @@ final class TenantContextServiceLifecycleTest extends TestCase
         $this->assertNotSame($deadlineAdapter, app(CalendarTaskDeadlineAdapter::class));
         $this->assertNotSame($notificationAdapter, app(CalendarNotificationReminderAdapter::class));
         $this->assertNotSame($organizationAdapter, app(CalendarOrganizationActivityAdapter::class));
+        $this->assertNotSame($shareholderDelivery, app(ShareholderNotificationDeliveryService::class));
     }
 }
