@@ -182,6 +182,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       workflow_only: ${{ steps.classify.outputs.workflow_only }}
+      matrix: ${{ steps.classify.outputs.matrix }}
     steps:
       - name: Check out pull request for path classification
         if: github.event_name == 'pull_request'
@@ -201,41 +202,27 @@ jobs:
           set -euo pipefail
           if [[ "$EVENT_NAME" != "pull_request" ]]; then
             echo "workflow_only=false" >> "$GITHUB_OUTPUT"
+            echo 'matrix={"include":[{"stage":"shareholder-seed","database":"arna_a4_1_shareholder_ci"},{"stage":"finance-coa","database":"arna_a4_1_finance_ci"},{"stage":"governance-concurrency","database":"arna_a4_1_governance_ci"},{"stage":"dashboard-admin-sequence","database":"arna_a4_1_dashboard_admin_ci"},{"stage":"clean-install-seeders","database":"arna_a4_1_clean_install_ci"},{"stage":"finance-ledger-opening-balance","database":"arna_a4_1_finance_ledger_ci"},{"stage":"shareholder-reconciliation-migration","database":"arna_a4_1_shareholder_migration_ci"}]}' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           mapfile -t changed_files < <(git diff --name-only "$BASE_SHA...$HEAD_SHA" | sort)
           if [[ "${#changed_files[@]}" -eq 1 && "${changed_files[0]}" == ".github/workflows/a4-1-api-regression-reconciliation.yml" ]]; then
             echo "workflow_only=true" >> "$GITHUB_OUTPUT"
+            echo 'matrix={"include":[{"stage":"clean-install-seeders","database":"arna_a4_1_clean_install_ci"}]}' >> "$GITHUB_OUTPUT"
           else
             echo "workflow_only=false" >> "$GITHUB_OUTPUT"
+            echo 'matrix={"include":[{"stage":"shareholder-seed","database":"arna_a4_1_shareholder_ci"},{"stage":"finance-coa","database":"arna_a4_1_finance_ci"},{"stage":"governance-concurrency","database":"arna_a4_1_governance_ci"},{"stage":"dashboard-admin-sequence","database":"arna_a4_1_dashboard_admin_ci"},{"stage":"clean-install-seeders","database":"arna_a4_1_clean_install_ci"},{"stage":"finance-ledger-opening-balance","database":"arna_a4_1_finance_ledger_ci"},{"stage":"shareholder-reconciliation-migration","database":"arna_a4_1_shareholder_migration_ci"}]}' >> "$GITHUB_OUTPUT"
           fi
 
   focused-mysql-acceptance:
     needs: classify-changes
-    if: |
-      (github.event_name != 'pull_request' || github.event.pull_request.number != 360) &&
-      (needs.classify-changes.outputs.workflow_only != 'true' || matrix.stage == 'clean-install-seeders')
+    if: github.event_name != 'pull_request' || github.event.pull_request.number != 360
     name: "${{ matrix.stage }} — isolated MySQL 8"
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - stage: shareholder-seed
-            database: arna_a4_1_shareholder_ci
-          - stage: finance-coa
-            database: arna_a4_1_finance_ci
-          - stage: governance-concurrency
-            database: arna_a4_1_governance_ci
-          - stage: dashboard-admin-sequence
-            database: arna_a4_1_dashboard_admin_ci
-          - stage: clean-install-seeders
-            database: arna_a4_1_clean_install_ci
-          - stage: finance-ledger-opening-balance
-            database: arna_a4_1_finance_ledger_ci
-          - stage: shareholder-reconciliation-migration
-            database: arna_a4_1_shareholder_migration_ci
+      matrix: ${{ fromJSON(needs.classify-changes.outputs.matrix) }}
     services:
       mysql:
         image: mysql:8.0.32
