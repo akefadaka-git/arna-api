@@ -20,6 +20,8 @@ use MaaleArna\Arna\Core\Auth\Services\TotpMfaService;
 use MaaleArna\Arna\Core\Auth\Services\DeviceSessionService;
 use MaaleArna\Arna\Core\Auth\Services\AdaptiveStepUpService;
 use MaaleArna\Arna\Core\Exceptions\AuthenticationException;
+use MaaleArna\Arna\Core\Exceptions\TenantException;
+use MaaleArna\Arna\Core\Platform\Contracts\TenantContextResolverInterface;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 
 /**
@@ -77,7 +79,7 @@ final class AuthController extends Controller
 
         try {
             $requestTenantSelector = app(TenantContextResolverInterface::class)->resolve($request);
-        } catch (\\Throwable) {
+        } catch (\Throwable) {
             // An unresolved explicit selector must never be rescued by body input.
             throw TenantException::required();
         }
