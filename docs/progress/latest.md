@@ -10,8 +10,8 @@
 - **Readiness:** selected engineering candidates have passing exact-SHA evidence; production readiness remains BLOCKED / NOT CLEARED.
 - **API main:** `87adbca747f0fc72ebdac35f0b457333f062f550`.
 - **App main:** `749bb1dae400635160b8dd0811e0f3a998ed6da7`.
-- **Material candidate:** API PR #446 (`abefc1ca16a30db090cac9036b47b7c0c4e8a614)) paired with App PR #295 (`3097202dd66f84bc13062b08f1acb65ec190b367)); all six App pair checks pass, but API A4.1 still has one `loan-3` shard timeout.
-- **App A1 Workspace candidate:** PR #296 (`5e81003535463db8288c55a82e6a7f95c7ba69ae)) remains draft with seven passing exact-SHA runs.
+- **Material candidate:** API PR #446 (`abefc1ca16a30db090cac9036b47b7c0c4e8a614) paired with App PR #295 (`3097202dd66f84bc13062b08f1acb65ec190b367); all six App pair checks pass, but API A4.1 still has one `loan-3` shard timeout.
+- **App A1 Workspace candidate:** PR #296 (`5e81003535463db8288c55a82e6a7f95c7ba69ae) remains draft with seven passing exact-SHA runs.
 - **Branch lifecycle:** App PR #293 merged after final-head checks passed; API PR #438 remains open, 17 commits behind current API main, with failing exact-SHA PHPUnit.
 
 ## Immediate next step
