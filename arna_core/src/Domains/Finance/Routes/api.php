@@ -77,6 +77,9 @@ Route::post('/dividend-distributions/{distributionId}/calculate', [$dividendDist
 Route::post('/dividend-distributions/{distributionId}/approve', [$dividendDistributionController, 'approve'])->whereNumber('distributionId')->middleware('auth.permission:finance.entity.manage')->name('dividend-distributions.approve');
 Route::post('/dividend-distributions/{distributionId}/cancel', [$dividendDistributionController, 'cancel'])->whereNumber('distributionId')->middleware('auth.permission:finance.entity.manage')->name('dividend-distributions.cancel');
 $dividendPaymentController = \MaaleArna\Arna\Core\Domains\Finance\Http\Controllers\DividendPaymentController::class;
+Route::get('/dividend-wallet-settlements', [$dividendPaymentController, 'walletSettlements'])->middleware('auth.permission:finance.entity.view')->name('dividend-wallet-settlements.index');
+Route::post('/dividend-wallet-settlements/payables/{payableId}/settle', [$dividendPaymentController, 'settleToWallet'])->whereNumber('payableId')->middleware('auth.permission:finance.journal.post')->name('dividend-wallet-settlements.store');
+Route::post('/dividend-wallet-settlements/{settlementId}/reverse', [$dividendPaymentController, 'reverseWalletSettlement'])->whereNumber('settlementId')->middleware('auth.permission:finance.journal.reverse')->name('dividend-wallet-settlements.reverse');
 Route::get('/dividend-payment-batches', [$dividendPaymentController, 'index'])->middleware('auth.permission:finance.entity.view')->name('dividend-payment-batches.index');
 Route::post('/dividend-payment-batches', [$dividendPaymentController, 'store'])->middleware('auth.permission:finance.entity.manage')->name('dividend-payment-batches.store');
 Route::post('/dividend-payment-batches/{batchId}/approve', [$dividendPaymentController, 'approve'])->whereNumber('batchId')->middleware('auth.permission:finance.entity.manage')->name('dividend-payment-batches.approve');

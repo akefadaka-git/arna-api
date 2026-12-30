@@ -16,6 +16,18 @@ on:
       - ".github/workflows/arna-dividend-lifecycle-mysql.yml"
       - "arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php"
       - "arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php"
+      - "arna_core/src/Domains/Finance/Services/DividendWalletSettlementService.php"
+      - "arna_core/src/Domains/Finance/Http/Controllers/DividendPaymentController.php"
+      - "arna_core/src/Domains/Finance/Routes/api.php"
+      - "arna_core/src/Domains/Finance/Providers/FinanceServiceProvider.php"
+      - "arna_core/src/Domains/Finance/Services/GovernancePenaltySettlementService.php"
+      - "arna_core/src/Domains/Finance/Models/ShareholderDividendPayable.php"
+      - "arna_core/src/Domains/Finance/Models/GovernanceSettlementAccountMapping.php"
+      - "arna_core/src/Domains/Shareholder/Http/Controllers/MyDividendStatementsController.php"
+      - "arna_core/src/Domains/Wallet/**"
+      - "arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php"
+      - "arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php"
+      - "arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php"
       - "arna_core/src/Domains/Finance/Database/Migrations/*dividend*"
       - "tests/Feature/DividendLifecycleMySqlRegressionTest.php"
       - "composer.json"
@@ -35,7 +47,7 @@ jobs:
     timeout-minutes: 40
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.32
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: arna_dividend_lifecycle_test
@@ -89,20 +101,54 @@ jobs:
           tools: composer:v2
           coverage: none
 
+      - name: Assert exact MySQL 8.0.32 server version
+        run: |
+          set -euo pipefail
+          php -r '$pdo = new PDO("mysql:host=".getenv("DB_HOST").";port=".getenv("DB_PORT").";dbname=".getenv("DB_DATABASE"), getenv("DB_USERNAME"), getenv("DB_PASSWORD")); $version = (string) $pdo->query("SELECT VERSION()")->fetchColumn(); echo "MySQL server: {$version}\n"; if (!str_starts_with($version, "8.0.32")) { fwrite(STDERR, "Expected MySQL 8.0.32, got {$version}\n"); exit(1); }'
+
       - name: Validate Composer manifest and lock
         run: composer validate --no-check-publish
 
       - name: Install exact locked dependencies
         run: composer install --prefer-dist --no-interaction --no-progress
 
-      - name: Lint dividend services and regression tests
+      - name: Lint dividend, Wallet and settlement source
         run: |
+          set -euo pipefail
           php -l arna_core/src/Domains/Finance/Services/AnnualDividendDistributionService.php
           php -l arna_core/src/Domains/Finance/Services/DividendReinvestmentService.php
+          php -l arna_core/src/Domains/Finance/Services/DividendWalletSettlementService.php
+          php -l arna_core/src/Domains/Finance/Http/Controllers/DividendPaymentController.php
+          php -l arna_core/src/Domains/Finance/Routes/api.php
+          php -l arna_core/src/Domains/Finance/Providers/FinanceServiceProvider.php
+          php -l arna_core/src/Domains/Finance/Services/GovernancePenaltySettlementService.php
+          php -l arna_core/src/Domains/Finance/Models/ShareholderDividendPayable.php
+          php -l arna_core/src/Domains/Finance/Models/GovernanceSettlementAccountMapping.php
+          php -l arna_core/src/Domains/Shareholder/Http/Controllers/MyDividendStatementsController.php
+          php -l arna_core/src/Domains/Wallet/Services/WalletService.php
+          php -l arna_core/src/Domains/Wallet/Models/WalletEntry.php
+          php -l arna_core/src/Domains/Wallet/Enums/WalletEntryType.php
+          php -l arna_core/src/Domains/Wallet/Events/DividendCredited.php
+          php -l arna_core/src/Domains/Wallet/Listeners/AuditWalletEvent.php
+          php -l arna_core/src/Domains/Wallet/Providers/WalletServiceProvider.php
+          php -l arna_core/src/Domains/Wallet/Database/Migrations/2026_09_11_100060_create_wallet_entries_table.php
+          php -l arna_core/src/Domains/Wallet/Database/Migrations/2026_12_23_150000_add_wallet_entry_idempotency.php
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_12_23_130000_add_historical_dividend_item_evidence.php
+          php -l arna_core/src/Domains/Finance/Database/Migrations/2026_12_23_140000_create_dividend_wallet_settlements.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountSchemaTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php
+          php -l arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php
+          php -l arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php
           php -l tests/Feature/DividendLifecycleMySqlRegressionTest.php
 
       - name: Run every migration on fresh disposable MySQL
-        run: php artisan migrate --force -vvv
+        run: php artisan migrate:fresh --force -vvv
+
+      - name: Verify dividend Wallet API routes are registered
+        run: php artisan route:list --path=dividend-wallet-settlements --except-vendor
+
+      - name: Run historical, Wallet, dividend payment and reinvestment regressions
+        run: php artisan test --compact arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountSchemaTest.php arna_core/src/Domains/Finance/Tests/Feature/HistoricalDividendAmountServiceTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendWalletSettlementServiceTest.php arna_core/src/Domains/Wallet/Tests/Feature/WalletDividendCreditTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendPaymentServiceTest.php arna_core/src/Domains/Finance/Tests/Feature/DividendReinvestmentJournalTest.php
 
       - name: Run cancellation, posting and MySQL lock-order regressions
         env:

@@ -47,9 +47,15 @@ return new class extends Migration
             $table->foreignId('distribution_id')->constrained('finance_dividend_distributions')->restrictOnDelete();
             $table->foreignId('shareholder_id')->constrained('shareholders')->restrictOnDelete();
             $table->decimal('eligible_share_quantity', 20, 4);
-            $table->decimal('gross_amount', 20, 4);
-            $table->decimal('withholding_amount', 20, 4);
-            $table->decimal('net_amount', 20, 4);
+            // Historical source records may not contain a verified monetary amount.
+            // NULL preserves unknown evidence; zero is a real, known amount.
+            $table->decimal('gross_amount', 20, 4)->nullable();
+            // Historical source records may not contain a verified monetary amount.
+            // NULL preserves unknown evidence; zero is a real, known amount.
+            $table->decimal('withholding_amount', 20, 4)->nullable();
+            // Historical source records may not contain a verified monetary amount.
+            // NULL preserves unknown evidence; zero is a real, known amount.
+            $table->decimal('net_amount', 20, 4)->nullable();
             $table->foreignId('payable_id')->nullable()->constrained('finance_shareholder_dividend_payables')->restrictOnDelete();
             $table->timestamps();
             $table->unique(['tenant_id', 'distribution_id', 'shareholder_id'], 'fddi_distribution_shareholder_uq');
