@@ -27,7 +27,7 @@
 | Merged | 183 |
 | Closed, not merged | 44 |
 | Open drafts (subset of open) | 192 |
-| **Total PR records** | **437 |
+| **Total PR records** | **437** |
 
 ## Classification rules and cautions
 1. main is the repository default branch.
