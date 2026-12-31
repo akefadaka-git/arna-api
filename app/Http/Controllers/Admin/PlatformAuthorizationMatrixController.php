@@ -71,9 +71,15 @@ final class PlatformAuthorizationMatrixController extends Controller
 
     public function users(Request $request): JsonResponse
     {
-        $data = $request->validate(['search' => ['nullable', 'string', 'max:150']]);
-        $page = User::query()->where('is_active', true)
-            ->withCount('roles')
+        $data = $request->validate([
+            'search' => ['nullable', 'string', 'max:150'],
+            'status' => ['nullable', 'in:all,active,inactive'],
+        ]);
+        $page = User::query()
+            ->withCount(['roles as role_count', 'memberships as membership_count'])
+            ->withCount(['memberships as active_memberships_count' => fn ($q) => $q->where('status', 'active')])
+            ->when(($data['status'] ?? 'all') === 'active', fn ($q) => $q->where('is_active', true))
+            ->when(($data['status'] ?? 'all') === 'inactive', fn ($q) => $q->where('is_active', false))
             ->when($data['search'] ?? null, fn ($q, string $term) => $q->where(fn ($nested) =>
                 $nested->where('email', 'like', '%'.$term.'%')
                     ->orWhere('username', 'like', '%'.$term.'%')
