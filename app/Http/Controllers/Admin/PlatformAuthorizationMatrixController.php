@@ -56,6 +56,71 @@ final class PlatformAuthorizationMatrixController extends Controller
         return $this->ok($page);
     }
 
+    public function storeRole(Request $request): JsonResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $data = $request->validate([
+            'slug' => ['required', 'string', 'max:100', 'regex:/^custom_[a-z0-9_]{2,90}$/', 'unique:roles,slug'],
+            'name_en' => ['required', 'string', 'max:150'],
+            'name_am' => ['nullable', 'string', 'max:150'],
+            'description_en' => ['nullable', 'string', 'max:255'],
+            'description_am' => ['nullable', 'string', 'max:255'],
+            'reason' => ['required', 'string', 'min:8', 'max:1000'],
+        ]);
+
+        return DB::transaction(function () use ($actor, $data): JsonResponse {
+            $role = Role::query()->create([
+                'slug' => $data['slug'],
+                'name_en' => $data['name_en'],
+                'name_am' => $data['name_am'] ?? null,
+                'description_en' => $data['description_en'] ?? null,
+                'description_am' => $data['description_am'] ?? null,
+                'scope' => 'platform',
+                'tenant_id' => null,
+                'application_id' => null,
+                'is_active' => true,
+            ]);
+            $this->audit($actor, 'authorization.matrix.role_created', $role, [
+                'reason' => $data['reason'],
+                'role' => $role->only(['slug', 'name_en', 'name_am', 'scope']),
+            ]);
+
+            return $this->ok($role, 201);
+        });
+    }
+
+    public function updateRole(Request $request, int $role): JsonResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $data = $request->validate([
+            'name_en' => ['sometimes', 'required', 'string', 'max:150'],
+            'name_am' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'description_en' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'description_am' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'is_active' => ['sometimes', 'boolean'],
+            'reason' => ['required', 'string', 'min:8', 'max:1000'],
+        ]);
+
+        return DB::transaction(function () use ($actor, $role, $data): JsonResponse {
+            $model = $this->platformRole($role, true);
+            abort_unless(str_starts_with($model->slug, 'custom_'), 403, 'Canonical roles are protected from metadata edits in this console.');
+            $before = $model->only(['name_en', 'name_am', 'description_en', 'description_am', 'is_active']);
+            $model->fill(array_intersect_key($data, array_flip([
+                'name_en', 'name_am', 'description_en', 'description_am', 'is_active',
+            ])));
+            $model->save();
+            $this->audit($actor, 'authorization.matrix.role_updated', $model, [
+                'reason' => $data['reason'],
+                'before' => $before,
+                'after' => $model->only(['name_en', 'name_am', 'description_en', 'description_am', 'is_active']),
+            ]);
+
+            return $this->ok($model->refresh());
+        });
+    }
+
     public function showRole(int $role): JsonResponse
     {
         $model = $this->platformRole($role);
