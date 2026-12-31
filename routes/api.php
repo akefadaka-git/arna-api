@@ -1117,7 +1117,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         Route::get('/users', [$matrix, 'users'])->middleware('auth.permission:platform.authorization.matrix.view')->name('users.index');
         Route::post('/users/{user}/roles', [$matrix, 'assignUserRole'])->whereNumber('user')
             ->middleware('auth.permission:platform.authorization.matrix.manage')->name('users.roles.assign');
-        Route::delete('/users/{user}/roles/{role}', [$matrix, 'revokeUserRole'])->whereNumber('user')->whereNumber('role')
+        Route::post('/users/{user}/roles/{role}/revoke', [$matrix, 'revokeUserRole'])->whereNumber('user')->whereNumber('role')
             ->middleware('auth.permission:platform.authorization.matrix.manage')->name('users.roles.revoke');
         Route::get('/roles', [$matrix, 'roles'])->middleware('auth.permission:platform.authorization.matrix.view')->name('roles.index');
         Route::get('/roles/{role}', [$matrix, 'showRole'])->whereNumber('role')
