@@ -96,6 +96,7 @@ final class RolePermissionGrants
             'user.profile.view',
         ],
         'shareholder'     => [
+            ...FinanceRolePermissionGrants::MAP['shareholder'],
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
             'app.portal.access', 'user.profile.view',
             'file.view', 'file.list', 'file.download',
