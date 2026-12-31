@@ -191,6 +191,66 @@ final class PlatformAuthorizationMatrixManagementTest extends TestCase
     }
 
     #[Test]
+    public function user_role_assignment_is_delegation_limited_and_never_self_service(): void
+    {
+        $view = $this->permission('platform.authorization.matrix.view', true);
+        $manage = $this->permission('platform.authorization.matrix.manage', true);
+        $restricted = $this->permission('finance.journal.post');
+        $actor = $this->actorWith([$view->slug, $manage->slug]);
+        $targetUser = User::factory()->create();
+        $role = $this->role('custom_finance_poster');
+        $role->permissions()->attach($restricted->id, ['assigned_at' => now()]);
+
+        Sanctum::actingAs($actor);
+        $this->postJson('/api/admin/platform/users/' . $targetUser->id . '/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Attempt to delegate a permission not held',
+        ])->assertForbidden();
+
+        $this->postJson('/api/admin/platform/users/' . $actor->id . '/roles', [
+            'role_id' => $role->id,
+            'reason' => 'Attempt self role escalation',
+        ])->assertForbidden();
+
+        $this->assertDatabaseMissing('user_has_roles', [
+            'user_id' => $targetUser->id,
+            'role_id' => $role->id,
+        ]);
+    }
+
+    #[Test]
+    public function custom_roles_are_audited_and_canonical_role_metadata_is_protected(): void
+    {
+        $manage = $this->permission('platform.authorization.matrix.manage', true);
+        $actor = $this->actorWith([$manage->slug]);
+
+        Sanctum::actingAs($actor);
+        $response = $this->postJson('/api/admin/platform/roles', [
+            'slug' => 'custom_department_reader',
+            'name_en' => 'Department Reader',
+            'name_am' => 'የዲፓርትመንት አንባቢ',
+            'reason' => 'Create scoped custom role',
+        ])->assertCreated();
+
+        $roleId = (int) $response->json('data.id');
+        $this->assertDatabaseHas('roles', [
+            'id' => $roleId,
+            'slug' => 'custom_department_reader',
+            'scope' => 'platform',
+        ]);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'authorization.matrix.role_created',
+            'resource_id' => (string) $roleId,
+        ]);
+
+        $canonical = $this->role('employee');
+        $this->patchJson('/api/admin/platform/roles/' . $canonical->id, [
+            'name_en' => 'Escalated Employee',
+            'reason' => 'Attempt canonical role mutation',
+        ])->assertForbidden();
+    }
+
+    #[Test]
     public function canonical_seeder_revokes_legacy_executive_and_governance_grants(): void
     {
         $cfo = $this->role('cfo');
