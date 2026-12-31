@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Dashboard\\Security;
+namespace MaaleArna\Arna\Core\Dashboard\Security;
 
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 
 /**
  * Fresh, fail-closed permission checks for family and widget gates.
