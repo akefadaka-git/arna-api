@@ -48,5 +48,13 @@ final class FinancePermissionCatalogue
         ['slug' => 'finance.subledger.view', 'name_am' => 'የፋይናንስ የምንጭ ክስተቶችን ማየት', 'name_en' => 'View Finance Subledger Inbox', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'finance.subledger.ingest', 'name_am' => 'የፋይናንስ የምንጭ ክስተት መቀበል', 'name_en' => 'Ingest Finance Subledger Events', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'finance.integration.view', 'name_am' => 'የፋይናንስ ውህደት ጤና ማየት', 'name_en' => 'View Finance Integration Health', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'finance.personal.dashboard.view', 'name_am' => 'የግል ፋይናንስ ዳሽቦርድ ማየት', 'name_en' => 'View Personal Finance Dashboard', 'category' => 'personal_finance', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'finance.personal.transaction.view_own', 'name_am' => 'የራስን የፋይናንስ ግብይት ማየት', 'name_en' => 'View Own Financial Transactions', 'category' => 'personal_finance', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'finance.personal.transaction.create_own', 'name_am' => 'የግል የፋይናንስ ግብይት መፍጠር', 'name_en' => 'Create Own Financial Transactions', 'category' => 'personal_finance', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'finance.personal.transaction.update_own', 'name_am' => 'የራስን የፋይናንስ ግብይት ማዘመን', 'name_en' => 'Update Own Eligible Financial Transactions', 'category' => 'personal_finance', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'finance.personal.transaction.submit_own', 'name_am' => 'የግል የፋይናንስ ግብይት ማስገባት', 'name_en' => 'Submit Own Eligible Financial Transactions', 'category' => 'personal_finance', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'finance.personal.wallet.view_own', 'name_am' => 'የግል ዋሌት ማየት', 'name_en' => 'View Own Wallet', 'category' => 'personal_finance', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'finance.personal.statement.view_own', 'name_am' => 'የግል የሂሳብ መግለጫ ማየት', 'name_en' => 'View Own Financial Statements', 'category' => 'personal_finance', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'finance.personal.receipt.view_own', 'name_am' => 'የግል ደረሰኝ ማየት', 'name_en' => 'View Own Receipts', 'category' => 'personal_finance', 'scope' => 'tenant', 'is_system' => false],
     ];
 }
