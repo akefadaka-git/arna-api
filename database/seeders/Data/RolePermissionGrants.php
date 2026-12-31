@@ -63,6 +63,43 @@ final class RolePermissionGrants
         'governance.election.committee.audit.view',
     ];
 
+    /**
+     * Tenant-scope expansion must never inherit Finance capabilities. Finance grants
+     * are role-specific and personal Finance remains owner-scoped at the API layer.
+     *
+     * @var array<int, string>
+     */
+    public const SCOPE_WILDCARD_EXCLUSIONS = [
+        'app.finance.access',
+        'finance.entity.view', 'finance.entity.manage',
+        'finance.account.view', 'finance.account.manage',
+        'finance.period.view', 'finance.period.manage',
+        'finance.journal.view', 'finance.journal.create', 'finance.journal.cancel',
+        'finance.journal.post', 'finance.journal.reverse', 'finance.report.view',
+        'finance.document.view', 'finance.dimension.view', 'finance.dimension.manage',
+        'finance.governance_settlement.configure', 'finance.governance_settlement.approve',
+        'finance.governance_settlement.execute', 'finance.ai.view', 'finance.ai.propose',
+        'finance.ai.approve', 'finance.subledger.view', 'finance.subledger.ingest',
+        'finance.integration.view', 'finance.personal.dashboard.view',
+        'finance.personal.transaction.view_own', 'finance.personal.transaction.create_own',
+        'finance.personal.transaction.update_own', 'finance.personal.transaction.submit_own',
+        'finance.personal.wallet.view_own', 'finance.personal.statement.view_own',
+        'finance.personal.receipt.view_own',
+    ];
+
+    /**
+     * Legacy persisted grants that must be actively revoked by the canonical seeder.
+     *
+     * @var array<string, array<int, string>>
+     */
+    public const REVOKED_GRANTS = [
+        'cfo' => ['dashboard.executive.view'],
+        'committee_chair' => ['app.governance.access'],
+        'auditor' => ['audit.view'],
+        'president' => ['app.admin.access'],
+        'ceo' => ['app.admin.access', 'app.hr.access'],
+    ];
+
     public const MAP = [
         'super_admin'     => ['*'],
         'platform_admin'  => [
@@ -111,7 +148,7 @@ final class RolePermissionGrants
         'president'       => [
             ...DocumentsRolePermissionGrants::MAP['president'],
             'app.calendar.access', 'calendar.view', 'task.view', 'task.create', 'task.update',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['president'], 'app.admin.access',
+            'app.portal.access', ...FinanceRolePermissionGrants::MAP['president'],
             'user.profile.view', 'user.list',
             'file.view', 'file.list', 'file.download', 'announcement.view', 'announcement.approve', 'announcement.publish',
             'role.list', 'permission.list', 'dashboard.executive.view',
@@ -124,7 +161,7 @@ final class RolePermissionGrants
             'file.view', 'file.list', 'file.download', 'file.upload', 'file.update', 'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
         ],
         'cashier'         => [...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
-        'cfo'             => [...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.executive.view'],
+        'cfo'             => [...FinanceRolePermissionGrants::MAP['finance_manager']],
         'employee'        => [
             'app.app.access', 'app.launcher.access', 'user.profile.view', 'user.profile.update',
             'task.view', 'task.create', 'task.update', ...FinanceRolePermissionGrants::MAP['employee'],
@@ -138,21 +175,21 @@ final class RolePermissionGrants
             'task.view', 'task.view_all', 'dashboard.executive.view', 'user.profile.view',
         ],
         'auditor'         => [
-            'app.app.access', 'app.launcher.access', 'user.profile.view', 'audit.view',
+            'app.app.access', 'app.launcher.access', 'user.profile.view',
         ],
         'department_head' => [
             'app.app.access', 'app.launcher.access', 'app.calendar.access', 'calendar.view',
             'task.view', 'task.create', 'task.update', 'task.assign', 'organization.management.access',
         ],
         'committee_chair' => [
-            'app.app.access', 'app.launcher.access', 'app.governance.access', 'app.calendar.access',
+            'app.app.access', 'app.launcher.access', 'app.calendar.access',
             'calendar.view', 'task.view', 'user.profile.view',
         ],
         'ceo'             => [
             ...DocumentsRolePermissionGrants::MAP['ceo'],
             'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
             'task.view', 'task.view_all', 'task.create', 'task.update', 'task.assign',
-            'app.portal.access', ...FinanceRolePermissionGrants::MAP['ceo'], 'app.hr.access', 'app.admin.access',
+            'app.portal.access', ...FinanceRolePermissionGrants::MAP['ceo'],
             'user.profile.view', 'user.list', 'user.create', 'user.update',
             'role.list', 'permission.list', 'dashboard.executive.view',
             'file.view', 'file.list', 'file.download', 'file.upload', 'file.update',
