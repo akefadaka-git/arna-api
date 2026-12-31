@@ -21,7 +21,7 @@ final class PlatformAuthorizationMatrixController extends Controller
 
     public function roles(Request $request): JsonResponse
     {
-        $data = $request->validate(['search' => ['nullable', 'string', 'max:150']]);
+        $data = $request->validate(['search' => ['nullable', 'string', 'max:150'], 'per_page' => ['nullable', 'integer', 'min:1', 'max:100']]);
         $page = Role::query()
             ->whereNull('tenant_id')
             ->whereNull('deleted_at')
@@ -31,7 +31,7 @@ final class PlatformAuthorizationMatrixController extends Controller
                     ->orWhere('name_am', 'like', '%'.$term.'%')
                     ->orWhere('slug', 'like', '%'.$term.'%')))
             ->orderBy('scope')->orderBy('name_en')
-            ->paginate(50);
+            ->paginate($data['per_page'] ?? 50);
 
         return $this->ok($page);
     }
@@ -42,6 +42,7 @@ final class PlatformAuthorizationMatrixController extends Controller
             'search' => ['nullable', 'string', 'max:150'],
             'category' => ['nullable', 'string', 'max:100'],
             'scope' => ['nullable', 'in:global,tenant,application'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
         $page = Permission::query()->whereNull('deleted_at')->where('is_active', true)
             ->when($data['search'] ?? null, fn ($q, string $term) => $q->where(fn ($nested) =>
@@ -50,7 +51,7 @@ final class PlatformAuthorizationMatrixController extends Controller
                     ->orWhere('slug', 'like', '%'.$term.'%')))
             ->when($data['category'] ?? null, fn ($q, string $value) => $q->where('category', $value))
             ->when($data['scope'] ?? null, fn ($q, string $value) => $q->where('scope', $value))
-            ->orderBy('category')->orderBy('slug')->paginate(100);
+            ->orderBy('category')->orderBy('slug')->paginate($data['per_page'] ?? 100);
 
         return $this->ok($page);
     }
