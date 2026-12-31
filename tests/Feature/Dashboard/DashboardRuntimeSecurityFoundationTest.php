@@ -54,7 +54,7 @@ final class DashboardRuntimeSecurityFoundationTest extends TestCase
         $user->permissions()->attach($widgetPermission->id, ['assigned_at' => now()]);
 
         $authorizer = $this->authorizer();
-        $context = $this->platformContext();
+        $context = $this->platformContext((int) $user->id);
 
         self::assertFalse($authorizer->allowsWidget($user, $context, $this->manifest(), 'overview.kpi'));
     }
@@ -99,10 +99,10 @@ final class DashboardRuntimeSecurityFoundationTest extends TestCase
         );
     }
 
-    private function platformContext(): DashboardRuntimeContext
+    private function platformContext(int $principalId): DashboardRuntimeContext
     {
         return new DashboardRuntimeContext(
-            principalId: 1,
+            principalId: $principalId,
             tenantId: null,
             legalEntityId: null,
             currencyCode: null,
