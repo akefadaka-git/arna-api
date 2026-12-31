@@ -201,6 +201,27 @@ final class PlatformAuthorizationMatrixController extends Controller
         });
     }
 
+    public function changeSets(): JsonResponse
+    {
+        $rows = DB::table('authorization_matrix_change_sets as changes')
+            ->join('roles', 'roles.id', '=', 'changes.role_id')
+            ->join('users as proposer', 'proposer.id', '=', 'changes.proposed_by')
+            ->leftJoin('users as approver', 'approver.id', '=', 'changes.approved_by')
+            ->leftJoin('users as publisher', 'publisher.id', '=', 'changes.published_by')
+            ->orderByDesc('changes.id')->limit(100)
+            ->get([
+                'changes.id', 'changes.version', 'changes.status', 'changes.reason',
+                'changes.before_permission_ids', 'changes.proposed_permission_ids',
+                'changes.scope_snapshot', 'changes.proposed_by', 'changes.approved_by',
+                'changes.published_by', 'changes.approved_at', 'changes.published_at',
+                'changes.created_at', 'roles.slug as role_slug', 'roles.name_en as role_name',
+                'proposer.email as proposer_email', 'approver.email as approver_email',
+                'publisher.email as publisher_email',
+            ]);
+
+        return $this->ok($rows);
+    }
+
     public function auditTrail(): JsonResponse
     {
         $rows = AuditLog::query()->whereNull('tenant_id')
