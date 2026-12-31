@@ -7,12 +7,11 @@ namespace MaaleArna\\Arna\\Core\\Dashboard\\Security;
 use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
 use MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication;
 use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
 
 /**
  * Fresh, fail-closed permission checks for family and widget gates.
  *
- * Existing tenant permission semantics remain delegated to the central
+ * Tenant permission semantics remain delegated to the central
  * AuthorizationService. Its per-user permission cache is invalidated before
  * each runtime check so a stale cached grant cannot survive a revocation.
  * Platform-scoped checks are evaluated directly against active global grants.
@@ -58,14 +57,18 @@ final class DashboardRuntimePermissionGate
         }
 
         $direct = $user->permissions()
-            ->where('slug', $permissionSlug)
-            ->where('is_active', true)
+            ->where('permissions.slug', $permissionSlug)
+            ->where('permissions.is_active', true)
             ->whereNull('permissions.deleted_at')
             ->whereNull('permissions.tenant_id')
-            ->whereNull('permissions.scope')
-            ->when($applicationId !== null, fn ($query) => $query->where(function ($scope) use ($applicationId): void {
-                $scope->whereNull('permissions.application_id')->orWhere('permissions.application_id', $applicationId);
-            }))
+            ->where(function ($scope) use ($applicationId): void {
+                $scope->where('permissions.scope', 'global');
+                if ($applicationId !== null) {
+                    $scope->orWhere(fn ($application) => $application
+                        ->where('permissions.scope', 'application')
+                        ->where('permissions.application_id', $applicationId));
+                }
+            })
             ->exists();
 
         if ($direct) {
@@ -76,16 +79,20 @@ final class DashboardRuntimePermissionGate
             ->where('roles.is_active', true)
             ->whereNull('roles.deleted_at')
             ->whereNull('roles.tenant_id')
-            ->whereNull('roles.scope')
+            ->where('roles.scope', 'global')
             ->whereHas('permissions', function ($query) use ($permissionSlug, $applicationId): void {
                 $query->where('permissions.slug', $permissionSlug)
                     ->where('permissions.is_active', true)
                     ->whereNull('permissions.deleted_at')
                     ->whereNull('permissions.tenant_id')
-                    ->whereNull('permissions.scope')
-                    ->when($applicationId !== null, fn ($scope) => $scope->where(function ($nested) use ($applicationId): void {
-                        $nested->whereNull('permissions.application_id')->orWhere('permissions.application_id', $applicationId);
-                    }));
+                    ->where(function ($scope) use ($applicationId): void {
+                        $scope->where('permissions.scope', 'global');
+                        if ($applicationId !== null) {
+                            $scope->orWhere(fn ($application) => $application
+                                ->where('permissions.scope', 'application')
+                                ->where('permissions.application_id', $applicationId));
+                        }
+                    });
             })
             ->exists();
     }
