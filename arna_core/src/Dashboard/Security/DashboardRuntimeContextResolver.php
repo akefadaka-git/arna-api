@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Dashboard\\Security;
+namespace MaaleArna\Arna\Core\Dashboard\Security;
 
 use DateTimeImmutable;
-use Illuminate\\Http\\Request;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication;
-use MaaleArna\\Arna\\Core\\Domains\\Finance\\Models\\LegalEntity;
-use MaaleArna\\Arna\\Core\\Exceptions\\AuthenticationException;
-use MaaleArna\\Arna\\Core\\Exceptions\\AuthorizationException;
-use MaaleArna\\Arna\\Core\\Exceptions\\TenantException;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
+use Illuminate\Http\Request;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
+use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
+use MaaleArna\Arna\Core\Exceptions\AuthenticationException;
+use MaaleArna\Arna\Core\Exceptions\AuthorizationException;
+use MaaleArna\Arna\Core\Exceptions\TenantException;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 
 /**
  * Resolves W1.2 context without reading authority-bearing request input.
