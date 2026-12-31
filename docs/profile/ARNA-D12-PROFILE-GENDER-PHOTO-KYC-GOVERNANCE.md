@@ -9,7 +9,7 @@
 1. Gender is optional, purpose-limited, and never inferred from a person's name, photograph, voice, appearance, or other proxy.
 2. Gender is independent of avatar selection. A user may choose any available avatar style regardless of gender, and may use a neutral avatar. Changing gender must not change the avatar.
 3. Profile photos are **public by default**. The profile owner may change photo visibility to **private** at any time. Private is an enforceable access-control state, not a display preference.
-4. A public profile photo exposes only the photo and the minimum profile-photo representation explicitly approved for public display. It does not make other profile fields, gender, contact details, KYC documents, shareholder records, or private files public.
+4. A public profile photo exposes only the photo and the minimum profile-photo representation explicitly approved for public display. It does not make other profile fields, gender, contact details, KYC documents, shareholder records, or private files public. Detailed profile information is visible only to the owner and people with explicit permission for the relevant fields and purpose.
 5. Statutory KYC and identity-document retention remains subject to legal/compliance review. No statutory retention period is approved by this policy.
 6. These decisions supersede any earlier D12 draft statement that profile photos default to private.
 
@@ -85,17 +85,24 @@ Do not copy profile-photo binaries or KYC document contents into Shareholder tab
 - Do not expose gender in shareholder directories, user menus, public profiles, or general-purpose search results.
 - Any staff access to gender requires a separately approved role, purpose, data scope, and audit rule. No blanket administrative access.
 
-## 6. Access control and data scope
+## 6. Detailed profile access control and data scope
 
-- **Owner:** may view and manage own permitted profile attributes, avatar, photo, and photo visibility.
-- **Ordinary tenant member:** may see only the minimum fields approved for the relevant directory or workflow; a public photo may be displayed where that surface is approved. A private photo is denied absent a separate grant.
-- **Tenant administrator / platform administrator:** may manage account and assignment metadata within authority; no automatic access to private photo contents, gender, KYC evidence, or private vault.
-- **HR / registrar / KYC reviewer:** access only fields and evidence necessary for assigned, documented work, with least privilege and audit.
-- **Finance / Governance:** no default access to gender, photo, or KYC evidence; access only where a separately approved workflow requires a narrowly scoped field.
-- **Documents & Files:** enforces object-level ownership, tenant isolation, visibility, recipient grants, lifecycle, and retrieval authorization.
-- **Core Audit:** stores event metadata and evidence references, not photo bytes or KYC document contents.
+**Default rule:** detailed user information is visible to the profile owner and to other people only when they hold an explicit, currently effective permission for the specific information and an authorized purpose. Being a tenant member, manager, administrator, colleague, or platform operator does not by itself grant access to detailed profile data.
 
-All role-platform pairs must define platform entry, feature/action permission, data scope, explicit deny boundaries, assignment/effective dates, and approval/delegation limits.
+- **Profile owner:** may view and manage their own permitted profile details, avatar, photo, visibility setting, and optional attributes.
+- **Explicitly authorized people:** may view only the fields and records covered by their permission, for the approved purpose, within the assigned tenant, department, unit, project, committee, mandate, or other defined data scope. Permissions must be field- and action-specific (view, edit, approve, export, or administer); a view grant does not imply edit or export.
+- **Other ordinary users:** see only the minimum public or workflow-specific information explicitly approved for that surface. Public profile-photo visibility does not grant access to detailed profile information.
+- **Tenant administrators / platform administrators:** may manage account, role, assignment, and configuration metadata within their authority. Administrative status does not automatically grant access to private profile details, gender, KYC evidence, or private files.
+- **HR / registrar / KYC reviewer:** may access only the fields and evidence necessary for an assigned, documented task, within its approved data scope and effective period.
+- **Finance / Governance:** have no default access to detailed profile information, gender, photo, or KYC evidence; a narrowly scoped permission is required where a specific approved workflow needs it.
+- **Documents & Files:** enforces object-level ownership, tenant isolation, classification, photo visibility, recipient grants, lifecycle, and retrieval authorization.
+- **Core Audit:** stores access and change metadata and evidence references, not photo bytes or KYC document contents.
+
+Every access decision must validate the actor, target user, field/document, action, purpose, tenant, assignment or relationship, effective dates, and any approval/delegation boundary. Deny by default when a grant is absent, expired, revoked, ambiguous, or outside scope. Support explicit deny rules and prevent a broad role grant from bypassing a narrower data boundary. Cross-tenant access is denied unless a separately approved, explicit cross-tenant mandate authorizes the exact operation.
+
+Users must be able to understand which profile details are visible to whom and manage their own allowed visibility preferences. Permission grants and revocations must take effect promptly and be auditable. Log actor, target, fields accessed, purpose, permission/grant, tenant, timestamp, and correlation/request ID; do not log sensitive values unnecessarily.
+
+All role-platform pairs must define platform entry, page/feature/action permissions, data scope (own, assigned resource, department/unit, project, committee/mandate, tenant/legal entity, publication audience, or system), explicit allow/deny boundaries, ownership and recipient isolation, approval/delegation limits, and assignment/effective dates.
 
 ## 7. Document reference contract
 
@@ -153,7 +160,7 @@ Enforce encryption in transit and at rest, malware inspection, tenant isolation,
 ## 12. Acceptance gates
 
 1. Gender can remain unset; no inference from any proxy; avatar choice is independent.
-2. A new photo defaults to public and is displayed only on explicitly approved public surfaces.
+2. A new photo defaults to public and is displayed only on explicitly approved public surfaces; this does not grant public access to detailed profile information.
 3. Owner can switch public to private; all public routes, thumbnails, caches, and derived renditions deny access after the defined invalidation window.
 4. Owner can explicitly switch private back to public.
 5. Unauthorized-account and cross-tenant tests prove private-photo isolation.
