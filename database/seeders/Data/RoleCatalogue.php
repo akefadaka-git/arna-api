@@ -14,7 +14,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceRoleCatalogue;
 final class RoleCatalogue
 {
     /**
-     * The twelve platform roles, keyed by slug.
+     * The canonical platform role profiles, keyed by slug.
      *
      * The keys duplicate the 'slug' value inside each row so that the
      * seeder can address a row by slug without scanning. The two are
