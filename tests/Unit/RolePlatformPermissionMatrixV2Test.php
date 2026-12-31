@@ -78,6 +78,14 @@ final class RolePlatformPermissionMatrixV2Test extends TestCase
         self::assertArrayNotHasKey('project_coordinator', RoleCatalogue::ROWS);
         self::assertNotContains('app.governance.access', RolePermissionGrants::MAP['committee']);
         self::assertNotContains('app.governance.access', RolePermissionGrants::MAP['committee_chair']);
+        self::assertNotContains('dashboard.executive.view', RolePermissionGrants::MAP['cfo']);
+        self::assertNotContains('audit.view', RolePermissionGrants::MAP['auditor']);
+        self::assertContains('app.governance.access', RolePermissionGrants::REVOKED_GRANTS['committee_chair']);
+        self::assertContains('dashboard.executive.view', RolePermissionGrants::REVOKED_GRANTS['cfo']);
+        self::assertContains('audit.view', RolePermissionGrants::REVOKED_GRANTS['auditor']);
+        foreach (array_column(FinancePermissionCatalogue::ROWS, 'slug') as $financePermission) {
+            self::assertContains($financePermission, RolePermissionGrants::SCOPE_WILDCARD_EXCLUSIONS, $financePermission);
+        }
         foreach (['shareholder', 'committee', 'board', 'employee'] as $role) {
             self::assertContains('app.finance.access', RolePermissionGrants::MAP[$role]);
         }
