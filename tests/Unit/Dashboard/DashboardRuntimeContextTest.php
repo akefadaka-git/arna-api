@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Unit\\Dashboard;
+namespace Tests\Unit\Dashboard;
 
 use DateTimeImmutable;
 use InvalidArgumentException;
-use MaaleArna\\Arna\\Core\\Dashboard\\Security\\DashboardRuntimeContext;
-use PHPUnit\\Framework\\Attributes\\Test;
-use PHPUnit\\Framework\\TestCase;
+use MaaleArna\Arna\Core\Dashboard\Security\DashboardRuntimeContext;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
 
 final class DashboardRuntimeContextTest extends TestCase
 {
@@ -29,7 +29,7 @@ final class DashboardRuntimeContextTest extends TestCase
         self::assertSame(19, $context->legalEntityId);
         self::assertSame('ETB', $context->currencyCode);
         self::assertSame('finance', $context->applicationSlug);
-        self::assertTrue((new \\ReflectionClass($context))->isReadOnly());
+        self::assertTrue((new \ReflectionClass($context))->isReadOnly());
     }
 
     #[Test]
