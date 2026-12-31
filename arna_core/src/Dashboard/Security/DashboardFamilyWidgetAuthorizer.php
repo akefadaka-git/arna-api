@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Dashboard\\Security;
+namespace MaaleArna\Arna\Core\Dashboard\Security;
 
 use InvalidArgumentException;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Dashboard\\Contracts\\DashboardFamilyManifestValidator;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardFamilyManifestValidator;
 
 /**
  * Independent family-entry and widget-permission gates for W1.1 manifests.
