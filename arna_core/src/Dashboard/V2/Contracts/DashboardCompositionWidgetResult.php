@@ -28,7 +28,7 @@ final readonly class DashboardCompositionWidgetResult
             }
         }
 
-        if (!in_array($this->status, self::STATUSES, true)) {
+        if (! in_array($this->status, self::STATUSES, true)) {
             throw new InvalidArgumentException('Unsupported v2 composition result status.');
         }
 
@@ -36,7 +36,7 @@ final readonly class DashboardCompositionWidgetResult
             throw new InvalidArgumentException('Composition diagnostics contain unsupported fields.');
         }
 
-        if (!isset($this->diagnostics['correlation_id']) || !is_string($this->diagnostics['correlation_id']) || strlen($this->diagnostics['correlation_id']) < 8 || strlen($this->diagnostics['correlation_id']) > 128) {
+        if (! isset($this->diagnostics['correlation_id']) || ! is_string($this->diagnostics['correlation_id']) || strlen($this->diagnostics['correlation_id']) < 8 || strlen($this->diagnostics['correlation_id']) > 128) {
             throw new InvalidArgumentException('Composition diagnostics require an opaque correlation ID.');
         }
 

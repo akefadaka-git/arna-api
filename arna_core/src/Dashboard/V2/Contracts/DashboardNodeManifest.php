@@ -43,11 +43,11 @@ final readonly class DashboardNodeManifest
             }
         }
 
-        if (!preg_match('/^[a-z0-9][a-z0-9-]*$/', $this->ownerApplicationSlug)) {
+        if (! preg_match('/^[a-z0-9][a-z0-9-]*$/', $this->ownerApplicationSlug)) {
             throw new InvalidArgumentException('Owner application slug must be a stable lowercase key.');
         }
 
-        if (!in_array($this->lifecycleState, self::LIFECYCLE_STATES, true)) {
+        if (! in_array($this->lifecycleState, self::LIFECYCLE_STATES, true)) {
             throw new InvalidArgumentException('Unsupported dashboard node lifecycle state.');
         }
 
@@ -60,7 +60,7 @@ final readonly class DashboardNodeManifest
         }
 
         foreach ($this->audienceProfiles as $audience) {
-            if (!is_string($audience) || trim($audience) === '' || strlen($audience) > 80) {
+            if (! is_string($audience) || trim($audience) === '' || strlen($audience) > 80) {
                 throw new InvalidArgumentException('Invalid node audience profile.');
             }
         }
