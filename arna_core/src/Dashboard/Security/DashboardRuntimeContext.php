@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Dashboard\\Security;
+namespace MaaleArna\Arna\Core\Dashboard\Security;
 
 use DateTimeImmutable;
 use InvalidArgumentException;
