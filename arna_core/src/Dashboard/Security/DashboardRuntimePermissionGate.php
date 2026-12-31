@@ -83,7 +83,7 @@ final class DashboardRuntimePermissionGate
             ->where('roles.is_active', true)
             ->whereNull('roles.deleted_at')
             ->whereNull('roles.tenant_id')
-            ->where('roles.scope', 'global')
+            ->where('roles.scope', 'platform')
             ->whereHas('permissions', function ($query) use ($permissionSlug, $applicationId): void {
                 $query->where('permissions.slug', $permissionSlug)
                     ->where('permissions.is_active', true)
@@ -91,9 +91,9 @@ final class DashboardRuntimePermissionGate
                     ->whereNull('permissions.tenant_id')
                     ->where(function ($scope) use ($applicationId): void {
                         $scope->where(function ($global): void {
-                    $global->where('permissions.scope', 'global')
-                        ->whereNull('permissions.application_id');
-                });
+                            $global->where('permissions.scope', 'global')
+                                ->whereNull('permissions.application_id');
+                        });
                         if ($applicationId !== null) {
                             $scope->orWhere(fn ($application) => $application
                                 ->where('permissions.scope', 'application')
