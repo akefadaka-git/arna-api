@@ -92,6 +92,32 @@ final class PlatformAuthorizationMatrixController extends Controller
         return $this->ok($page);
     }
 
+    public function tenants(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'search' => ['nullable', 'string', 'max:150'],
+            'status' => ['nullable', 'in:all,active,inactive'],
+        ]);
+        $query = DB::table('tenants')
+            ->leftJoin('tenant_memberships as memberships', 'memberships.tenant_id', '=', 'tenants.id')
+            ->select([
+                'tenants.id', 'tenants.name_am', 'tenants.name_en', 'tenants.slug',
+                'tenants.domain', 'tenants.is_active',
+            ])
+            ->selectRaw('COUNT(memberships.id) as membership_count')
+            ->selectRaw("SUM(CASE WHEN memberships.status = 'active' THEN 1 ELSE 0 END) as active_memberships_count")
+            ->when(($data['status'] ?? 'all') === 'active', fn ($q) => $q->where('tenants.is_active', true))
+            ->when(($data['status'] ?? 'all') === 'inactive', fn ($q) => $q->where('tenants.is_active', false))
+            ->when($data['search'] ?? null, fn ($q, string $term) => $q->where(fn ($nested) =>
+                $nested->where('tenants.name_en', 'like', '%'.$term.'%')
+                    ->orWhere('tenants.name_am', 'like', '%'.$term.'%')
+                    ->orWhere('tenants.slug', 'like', '%'.$term.'%')))
+            ->groupBy('tenants.id', 'tenants.name_am', 'tenants.name_en', 'tenants.slug', 'tenants.domain', 'tenants.is_active')
+            ->orderBy('tenants.name_en');
+
+        return $this->ok($query->paginate(50));
+    }
+
     public function assignUserRole(Request $request, int $user): JsonResponse
     {
         /** @var User $actor */
