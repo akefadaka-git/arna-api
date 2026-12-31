@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use Database\\Seeders\\Data\\RoleCatalogue;
-use Database\\Seeders\\Data\\RolePermissionGrants;
-use MaaleArna\\Arna\\Core\\Domains\\Finance\\Database\\Seeders\\FinancePermissionCatalogue;
-use MaaleArna\\Arna\\Core\\Domains\\Finance\\Database\\Seeders\\FinanceRolePermissionGrants;
-use PHPUnit\\Framework\\Attributes\\Test;
-use Tests\\TestCase;
+use Database\Seeders\Data\RoleCatalogue;
+use Database\Seeders\Data\RolePermissionGrants;
+use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinancePermissionCatalogue;
+use MaaleArna\Arna\Core\Domains\Finance\Database\Seeders\FinanceRolePermissionGrants;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
 
 final class RolePlatformPermissionMatrixV2Test extends TestCase
 {
