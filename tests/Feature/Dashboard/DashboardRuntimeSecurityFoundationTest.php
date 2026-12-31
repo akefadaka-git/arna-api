@@ -108,7 +108,7 @@ final class DashboardRuntimeSecurityFoundationTest extends TestCase
     }
 
     #[Test]
-    public function platform_gate_rejects_global_role_permission_bound_to_an_application(): void
+    public function platform_gate_rejects_platform_role_with_application_scoped_permission(): void
     {
         $user = User::factory()->create(['is_active' => true]);
         $application = PlatformApplication::factory()->create(['is_active' => true]);
@@ -117,7 +117,7 @@ final class DashboardRuntimeSecurityFoundationTest extends TestCase
         $role = Role::query()->create([
             'name_en' => 'Platform role with invalid application binding',
             'slug' => 'platform-invalid-app-binding',
-            'scope' => 'global',
+            'scope' => 'platform',
             'tenant_id' => null,
             'application_id' => null,
             'is_active' => true,
