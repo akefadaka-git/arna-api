@@ -1115,6 +1115,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
         // Role × platform × permission matrix: read, propose, independently approve, publish and audit.
         $matrix = \App\Http\Controllers\Admin\PlatformAuthorizationMatrixController::class;
         Route::get('/users', [$matrix, 'users'])->middleware('auth.permission:platform.authorization.matrix.view')->name('users.index');
+        Route::get('/tenants', [$matrix, 'tenants'])->middleware('auth.permission:platform.authorization.matrix.view')->name('tenants.index');
         Route::post('/users/{user}/roles', [$matrix, 'assignUserRole'])->whereNumber('user')
             ->middleware('auth.permission:platform.authorization.matrix.manage')->name('users.roles.assign');
         Route::post('/users/{user}/roles/{role}/revoke', [$matrix, 'revokeUserRole'])->whereNumber('user')->whereNumber('role')
