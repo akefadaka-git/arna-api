@@ -123,6 +123,30 @@ final class RolePermissionGrants
             'file.view', 'file.list', 'file.download', 'file.upload', 'file.update', 'file.folder.view', 'file.folder.manage', 'file.tag.view', 'file.tag.manage', 'file.tag.assign', 'file.favorite', 'file.share',
         ],
         'cashier'         => [...FinanceRolePermissionGrants::MAP['cashier'], 'task.view', 'task.create', 'task.update'],
+        'cfo'             => [...FinanceRolePermissionGrants::MAP['finance_manager'], 'dashboard.executive.view'],
+        'employee'        => [
+            'app.app.access', 'app.launcher.access', 'user.profile.view', 'user.profile.update',
+            'task.view', 'task.create', 'task.update', ...FinanceRolePermissionGrants::MAP['employee'],
+        ],
+        'committee'       => [
+            'app.app.access', 'app.launcher.access', 'app.governance.access', 'app.calendar.access',
+            'calendar.view', 'task.view', 'user.profile.view', ...FinanceRolePermissionGrants::MAP['committee'],
+        ],
+        'coo'             => [
+            'app.app.access', 'app.launcher.access', 'app.calendar.access', 'calendar.view',
+            'task.view', 'task.view_all', 'dashboard.executive.view', 'user.profile.view',
+        ],
+        'auditor'         => [
+            'app.app.access', 'app.launcher.access', 'user.profile.view', 'audit.view',
+        ],
+        'department_head' => [
+            'app.app.access', 'app.launcher.access', 'app.calendar.access', 'calendar.view',
+            'task.view', 'task.create', 'task.update', 'task.assign', 'organization.management.access',
+        ],
+        'committee_chair' => [
+            'app.app.access', 'app.launcher.access', 'app.governance.access', 'app.calendar.access',
+            'calendar.view', 'task.view', 'user.profile.view',
+        ],
         'ceo'             => [
             ...DocumentsRolePermissionGrants::MAP['ceo'],
             'app.calendar.access', 'calendar.view', 'calendar.create', 'calendar.update', 'calendar.reserve',
