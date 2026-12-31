@@ -171,6 +171,7 @@ on:
       - main
       - a5/governance-mysql-regression-remediation-20261216
       - feat/admin-scoped-assignment-groups-a31
+      - acceptance/arna-pr458-ci-fixed
 
       - "!composer.json"
       - "!composer.lock"
