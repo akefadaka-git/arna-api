@@ -48,6 +48,11 @@ final class DashboardFamilyWidgetAuthorizer
             return false;
         }
 
+        // Widget access never substitutes for family entry authorization.
+        if (!$this->permissions->allows($user, $context, $validated['entry_permission'])) {
+            return false;
+        }
+
         foreach ($validated['widgets'] as $widget) {
             if ($widget['id'] === $widgetId) {
                 return $this->permissions->allows($user, $context, $widget['permission']);
