@@ -14,6 +14,28 @@ use Tests\TestCase;
 final class RolePlatformPermissionMatrixV2Test extends TestCase
 {
     #[Test]
+    public function platform_matrix_management_is_delegated_without_self_approval(): void
+    {
+        $platformAdmin = RolePermissionGrants::MAP['platform_admin'];
+        self::assertContains('platform.authorization.matrix.view', $platformAdmin);
+        self::assertContains('platform.authorization.matrix.manage', $platformAdmin);
+        self::assertNotContains('platform.authorization.matrix.approve', $platformAdmin);
+
+        $permissionSlugs = array_column(\Database\Seeders\Data\PermissionCatalogue::ROWS, 'slug');
+        foreach ([
+            'platform.authorization.matrix.view',
+            'platform.authorization.matrix.manage',
+            'platform.authorization.matrix.approve',
+        ] as $slug) {
+            self::assertContains($slug, $permissionSlugs);
+        }
+
+        foreach (['cfo', 'committee_chair', 'auditor', 'president', 'ceo'] as $role) {
+            self::assertNotEmpty(RolePermissionGrants::REVOKED_GRANTS[$role] ?? [], $role);
+        }
+    }
+
+    #[Test]
     public function canonical_role_catalogue_contains_the_approved_profiles(): void
     {
         foreach ([
