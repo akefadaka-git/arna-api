@@ -70,6 +70,9 @@ final class RolePermissionGrants
      * @var array<int, string>
      */
     public const SCOPE_WILDCARD_EXCLUSIONS = [
+        'platform.authorization.matrix.view',
+        'platform.authorization.matrix.manage',
+        'platform.authorization.matrix.approve',
         'app.finance.access',
         'finance.entity.view', 'finance.entity.manage',
         'finance.account.view', 'finance.account.manage',
@@ -107,6 +110,8 @@ final class RolePermissionGrants
             'app.admin.access', 'app.app.access', 'app.launcher.access', 'app.calendar.access',
             // Platform administrators are the authorized owners of the corporate public-content lifecycle.
             'public-content.review',
+            'platform.authorization.matrix.view',
+            'platform.authorization.matrix.manage',
         ],
         'tenant_admin'    => [
             'scope:tenant',
