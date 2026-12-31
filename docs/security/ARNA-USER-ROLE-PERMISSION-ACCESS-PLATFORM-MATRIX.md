@@ -368,10 +368,41 @@ These four roles must not receive finance.entity.*, finance.account.*, finance.p
 - Tests enumerate every role/platform allow/deny cell, permission allow/deny groups, cross-tenant isolation, own-record isolation, recipient isolation, mandate/assignment expiry, legal-entity isolation, delegation limits and maker/checker boundaries.
 - Permission vocabulary does not prove route/UI/workflow implementation. Unimplemented features remain unavailable.
 
-### 11.8 Release acceptance
+
+### 11.8 Admin Console authorization matrix management
+
+The existing Admin Identity & Access Console is the operational editor for the canonical role and permission matrix. It is API-backed; it is not a client-side source of authorization truth.
+
+Supported operations:
+- Browse the platform role catalogue and the active permission catalogue, including application-entry permissions, catalogue scope, and policy-derived data-scope labels.
+- Create and edit custom platform roles. Canonical role definitions are protected from metadata edits; the `super_admin` role is immutable.
+- Assign and revoke platform roles for users. Administrators cannot change their own role assignments, assign the protected `super_admin` role, or delegate a role containing permissions they do not hold.
+- Propose role permission grant/revocation changes as numbered change-set versions. The API snapshots the previous and proposed permission IDs and the scope metadata at proposal time.
+- Require a different authorized administrator to approve a proposal. The proposer cannot approve or publish their own proposal.
+- Publish only an approved, non-stale proposal. The API compares the current role grants to the captured before-snapshot and rejects stale proposals instead of overwriting concurrent changes.
+- Record role creation, metadata changes, role assignments/revocations, proposals, approvals and publication in append-only platform audit logs with actor, reason, resource and before/after evidence.
+
+Delegation and protection rules:
+1. The acting administrator may grant only permissions they currently hold; removals do not grant new authority.
+2. System permissions (`is_system=true`) cannot be added or removed through the matrix editor.
+3. `super_admin` cannot be edited or assigned through this console.
+4. Matrix management and approval are separate permissions. `platform_admin` may view and propose; approval is reserved for a separately authorized approver.
+5. User role assignment is a separate audited operation and is not implied by editing a role's permissions.
+6. The API is authoritative for every mutation. UI state, disabled controls, role names and client-supplied actor IDs never authorize an operation.
+
+Data-scope configuration boundary:
+- The editor displays each permission's catalogue scope and policy-derived data-scope class (for example own-record, mandate, department, tenant or global).
+- Data scope is not an arbitrary client-editable string. It remains bound to the domain policy and its server-side query/object checks. A scope is not configurable until the consuming domain provides a validated server-side scope policy and tests for that scope. This prevents a console change from turning an own-record permission into tenant-wide access.
+- The current editor therefore configures role-to-permission grants and custom role metadata, while displaying data scopes as enforced policy metadata. Editable domain scope profiles remain a release blocker where required by the business matrix.
+
+
+### 11.9 Release acceptance
 
 - [ ] Canonical role profiles and legacy alias behavior match this section.
 - [ ] Every role/platform cell has an API allow/deny test.
+- [ ] Admin Identity & Access provides API-backed custom role management, user role assignment, permission matrix proposals, independent approval, stale-version protection, publication and audit history.
+- [ ] Delegation, protected roles/system permissions, data-scope metadata, revocation and audit history have automated regression coverage.
+- [ ] Editable data-scope profiles are implemented only where the consuming domain policy enforces them server-side; unsupported scopes remain immutable.
 - [ ] Every protected route and endpoint maps to a registered permission and scope policy.
 - [ ] Personal Finance for shareholder, committee, Board and employee is own-record only; corporate Finance grants are absent.
 - [ ] Committee and Committee Chair require a valid active mandate.
