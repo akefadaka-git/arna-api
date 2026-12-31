@@ -2,21 +2,21 @@
 
 declare(strict_types=1);
 
-namespace Tests\\Feature\\Dashboard;
+namespace Tests\Feature\Dashboard;
 
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Http\\Request;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Authorization\\Models\\Permission;
-use MaaleArna\\Arna\\Core\\Dashboard\\Contracts\\DashboardFamilyManifestValidator;
-use MaaleArna\\Arna\\Core\\Dashboard\\Security\\DashboardFamilyWidgetAuthorizer;
-use MaaleArna\\Arna\\Core\\Dashboard\\Security\\DashboardRuntimeContext;
-use MaaleArna\\Arna\\Core\\Dashboard\\Security\\DashboardRuntimeContextResolver;
-use MaaleArna\\Arna\\Core\\Dashboard\\Security\\DashboardRuntimePermissionGate;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Tenancy\\Models\\Tenant;
-use PHPUnit\\Framework\\Attributes\\Test;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
+use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardFamilyManifestValidator;
+use MaaleArna\Arna\Core\Dashboard\Security\DashboardFamilyWidgetAuthorizer;
+use MaaleArna\Arna\Core\Dashboard\Security\DashboardRuntimeContext;
+use MaaleArna\Arna\Core\Dashboard\Security\DashboardRuntimeContextResolver;
+use MaaleArna\Arna\Core\Dashboard\Security\DashboardRuntimePermissionGate;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\TestCase;
 
 final class DashboardRuntimeSecurityFoundationTest extends TestCase
 {
@@ -68,7 +68,7 @@ final class DashboardRuntimeSecurityFoundationTest extends TestCase
         $user->permissions()->attach($familyPermission->id, ['assigned_at' => now()]);
 
         $authorizer = $this->authorizer();
-        $context = $this->platformContext();
+        $context = $this->platformContext((int) $user->id);
 
         self::assertTrue($authorizer->allowsFamily($user, $context, $this->manifest()));
         self::assertFalse($authorizer->allowsWidget($user, $context, $this->manifest(), 'overview.kpi'));
@@ -83,7 +83,7 @@ final class DashboardRuntimeSecurityFoundationTest extends TestCase
     {
         $user = User::factory()->create(['is_active' => true]);
         $authorizer = $this->authorizer();
-        $context = $this->platformContext();
+        $context = $this->platformContext((int) $user->id);
         $manifest = $this->manifest();
         $manifest['schema_version'] = '2.0.0';
 
@@ -107,7 +107,7 @@ final class DashboardRuntimeSecurityFoundationTest extends TestCase
             legalEntityId: null,
             currencyCode: null,
             applicationSlug: null,
-            resolvedAt: new \\DateTimeImmutable(),
+            resolvedAt: new \DateTimeImmutable(),
         );
     }
 
