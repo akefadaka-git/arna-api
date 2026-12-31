@@ -7,6 +7,7 @@ namespace MaaleArna\\Arna\\Core\\Dashboard\\Security;
 use DateTimeImmutable;
 use Illuminate\\Http\\Request;
 use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
+use MaaleArna\\Arna\\Core\\Authorization\\Models\\PlatformApplication;
 use MaaleArna\\Arna\\Core\\Domains\\Finance\\Models\\LegalEntity;
 use MaaleArna\\Arna\\Core\\Exceptions\\AuthenticationException;
 use MaaleArna\\Arna\\Core\\Exceptions\\AuthorizationException;
@@ -57,8 +58,20 @@ final class DashboardRuntimeContextResolver
             );
         }
 
-        $legalEntity = $request->attributes->get('arna.dashboard.legal_entity');
-        if ($legalEntity !== null && !$legalEntity instanceof LegalEntity) {
+        if ($applicationSlug !== null && !PlatformApplication::query()
+            ->where('slug', $applicationSlug)
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->exists()) {
+            throw new AuthorizationException(
+                'The trusted application context is unavailable.',
+                'AUTH_CONTEXT_INVALID',
+                403,
+            );
+        }
+
+        $legalEntityAttribute = $request->attributes->get('arna.dashboard.legal_entity');
+        if ($legalEntityAttribute !== null && !$legalEntityAttribute instanceof LegalEntity) {
             throw new AuthorizationException(
                 'The trusted legal-entity context is invalid.',
                 'AUTH_CONTEXT_INVALID',
@@ -68,17 +81,26 @@ final class DashboardRuntimeContextResolver
 
         $legalEntityId = null;
         $currencyCode = null;
-        if ($legalEntity instanceof LegalEntity) {
-            if ($tenantId === null
-                || (int) $legalEntity->tenant_id !== $tenantId
-                || $legalEntity->exists !== true
-                || $legalEntity->status !== 'active'
-                || $legalEntity->base_currency === null) {
+        if ($legalEntityAttribute instanceof LegalEntity) {
+            if ($tenantId === null) {
+                throw TenantException::accessDenied('A legal entity requires an authorized tenant context.');
+            }
+
+            // Treat the trusted middleware's model as an identifier only;
+            // re-read current state to avoid stale/deactivated entity data.
+            $legalEntity = LegalEntity::query()
+                ->whereKey($legalEntityAttribute->getKey())
+                ->where('tenant_id', $tenantId)
+                ->where('status', 'active')
+                ->first(['id', 'tenant_id', 'base_currency']);
+
+            if ($legalEntity === null || !is_string($legalEntity->base_currency)
+                || preg_match('/^[A-Z]{3}$/D', strtoupper($legalEntity->base_currency)) !== 1) {
                 throw TenantException::accessDenied('The legal-entity context is not authorized.');
             }
 
             $legalEntityId = (int) $legalEntity->getKey();
-            $currencyCode = strtoupper((string) $legalEntity->base_currency);
+            $currencyCode = strtoupper($legalEntity->base_currency);
         }
 
         return new DashboardRuntimeContext(
