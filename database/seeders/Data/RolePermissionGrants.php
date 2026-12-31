@@ -130,7 +130,7 @@ final class RolePermissionGrants
             'task.view', 'task.create', 'task.update', ...FinanceRolePermissionGrants::MAP['employee'],
         ],
         'committee'       => [
-            'app.app.access', 'app.launcher.access', 'app.governance.access', 'app.calendar.access',
+            'app.app.access', 'app.launcher.access', 'app.calendar.access',
             'calendar.view', 'task.view', 'user.profile.view', ...FinanceRolePermissionGrants::MAP['committee'],
         ],
         'coo'             => [
