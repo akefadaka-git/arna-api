@@ -69,6 +69,75 @@ final class PlatformAuthorizationMatrixController extends Controller
         ]);
     }
 
+    public function users(Request $request): JsonResponse
+    {
+        $data = $request->validate(['search' => ['nullable', 'string', 'max:150']]);
+        $page = User::query()->where('is_active', true)
+            ->withCount('roles')
+            ->when($data['search'] ?? null, fn ($q, string $term) => $q->where(fn ($nested) =>
+                $nested->where('email', 'like', '%'.$term.'%')
+                    ->orWhere('username', 'like', '%'.$term.'%')
+                    ->orWhere('first_name_en', 'like', '%'.$term.'%')
+                    ->orWhere('first_name_am', 'like', '%'.$term.'%')))
+            ->orderBy('email')->paginate(50);
+
+        return $this->ok($page);
+    }
+
+    public function assignUserRole(Request $request, int $user): JsonResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $data = $request->validate([
+            'role_id' => ['required', 'integer', 'min:1'],
+            'reason' => ['required', 'string', 'min:8', 'max:1000'],
+        ]);
+        abort_unless((int) $actor->id !== $user, 403, 'Administrators cannot assign roles to themselves.');
+
+        return DB::transaction(function () use ($actor, $user, $data): JsonResponse {
+            $target = User::query()->where('is_active', true)->findOrFail($user);
+            $role = $this->platformRole((int) $data['role_id'], true);
+            abort_unless(!in_array($role->slug, self::PROTECTED_ROLE_SLUGS, true), 403, 'The super administrator role cannot be assigned through this console.');
+
+            $rolePermissionIds = $role->permissions()->pluck('permissions.id')->map(fn ($id) => (int) $id);
+            $delegable = $this->effectivePermissionIds($actor);
+            foreach ($rolePermissionIds as $permissionId) {
+                abort_unless(in_array($permissionId, $delegable, true), 403, 'You cannot assign a role containing permissions you do not hold.');
+            }
+
+            $target->roles()->syncWithoutDetaching([
+                $role->id => ['assigned_at' => now(), 'assigned_by' => $actor->id],
+            ]);
+            $this->audit($actor, 'authorization.matrix.user_role_assigned', $role, [
+                'target_user_id' => $target->id,
+                'reason' => $data['reason'],
+            ]);
+
+            return $this->ok(['user_id' => $target->id, 'role_id' => $role->id, 'assigned' => true], 201);
+        });
+    }
+
+    public function revokeUserRole(Request $request, int $user, int $role): JsonResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $data = $request->validate(['reason' => ['required', 'string', 'min:8', 'max:1000']]);
+        abort_unless((int) $actor->id !== $user, 403, 'Administrators cannot change their own role assignments.');
+
+        return DB::transaction(function () use ($actor, $user, $role, $data): JsonResponse {
+            $target = User::query()->findOrFail($user);
+            $roleModel = $this->platformRole($role, true);
+            abort_unless(!in_array($roleModel->slug, self::PROTECTED_ROLE_SLUGS, true), 403, 'The super administrator role cannot be changed through this console.');
+            $target->roles()->detach($roleModel->id);
+            $this->audit($actor, 'authorization.matrix.user_role_revoked', $roleModel, [
+                'target_user_id' => $target->id,
+                'reason' => $data['reason'],
+            ]);
+
+            return $this->ok(['user_id' => $target->id, 'role_id' => $roleModel->id, 'revoked' => true]);
+        });
+    }
+
     public function propose(Request $request): JsonResponse
     {
         /** @var User $actor */
