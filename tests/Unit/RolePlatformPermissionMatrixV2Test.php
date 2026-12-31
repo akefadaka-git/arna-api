@@ -76,5 +76,10 @@ final class RolePlatformPermissionMatrixV2Test extends TestCase
         self::assertArrayNotHasKey('department_coordinator', RoleCatalogue::ROWS);
         self::assertArrayNotHasKey('project_manager', RoleCatalogue::ROWS);
         self::assertArrayNotHasKey('project_coordinator', RoleCatalogue::ROWS);
+        self::assertNotContains('app.governance.access', RolePermissionGrants::MAP['committee']);
+        self::assertNotContains('app.governance.access', RolePermissionGrants::MAP['committee_chair']);
+        foreach (['shareholder', 'committee', 'board', 'employee'] as $role) {
+            self::assertContains('app.finance.access', RolePermissionGrants::MAP[$role]);
+        }
     }
 }
