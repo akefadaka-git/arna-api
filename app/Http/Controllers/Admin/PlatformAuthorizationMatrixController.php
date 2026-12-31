@@ -25,7 +25,7 @@ final class PlatformAuthorizationMatrixController extends Controller
         $page = Role::query()
             ->whereNull('tenant_id')
             ->whereNull('deleted_at')
-            ->withCount('permissions')
+            ->withCount(['permissions', 'users'])
             ->when($data['search'] ?? null, fn ($q, string $term) => $q->where(fn ($nested) =>
                 $nested->where('name_en', 'like', '%'.$term.'%')
                     ->orWhere('name_am', 'like', '%'.$term.'%')
@@ -76,6 +76,7 @@ final class PlatformAuthorizationMatrixController extends Controller
             'status' => ['nullable', 'in:all,active,inactive'],
         ]);
         $page = User::query()
+            ->with(['roles:id,slug,name_en'])
             ->withCount(['roles as role_count', 'memberships as membership_count'])
             ->withCount(['memberships as active_memberships_count' => fn ($q) => $q->where('status', 'active')])
             ->when(($data['status'] ?? 'all') === 'active', fn ($q) => $q->where('is_active', true))
