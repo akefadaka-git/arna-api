@@ -24,7 +24,8 @@ final class DashboardRuntimePermissionGate
 
     public function allows(User $user, DashboardRuntimeContext $context, string $permissionSlug): bool
     {
-        if (!$user->is_active || $user->trashed()
+        if ((int) $user->getAuthIdentifier() !== $context->principalId
+            || !$user->is_active || $user->trashed()
             || preg_match('/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/D', $permissionSlug) !== 1) {
             return false;
         }
