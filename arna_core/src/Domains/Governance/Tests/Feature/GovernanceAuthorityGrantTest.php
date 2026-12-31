@@ -543,6 +543,10 @@ final class GovernanceAuthorityGrantTest extends TestCase
             'reason' => 'Board-authorized document issuance delegation',
         ])->assertCreated();
 
+        // The HTTP middleware clears request-scoped tenant context at termination.
+        // Restore the trusted test tenant before the direct service assertion.
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+
         // Real positive path: tenant RBAC + active membership + exact action grant.
         $this->assertTrue($authorization->allowsGovernedAction(
             $this->grantee,
