@@ -79,6 +79,42 @@ final class RoleCatalogue
             'description_en' => 'Board Secretary — prepares documents and keeps meeting minutes.',
             'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
         ],
+        'employee' => [
+            'slug' => 'employee', 'name_am' => 'ሠራተኛ', 'name_en' => 'Employee',
+            'description_am' => 'የራስ አገልግሎትና በተመደበ ሥራ ላይ የተገደበ መዳረሻ',
+            'description_en' => 'Own self-service and explicitly assigned work only.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
+        'coo' => [
+            'slug' => 'coo', 'name_am' => 'ዋና የሥራ ኦፊሰር', 'name_en' => 'Chief Operating Officer',
+            'description_am' => 'በተመደበ የድርጅት ክፍል የሥራ አፈጻጸም ክትትል',
+            'description_en' => 'Operational oversight only within active assigned organizational scope.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
+        'auditor' => [
+            'slug' => 'auditor', 'name_am' => 'ኦዲተር', 'name_en' => 'Auditor',
+            'description_am' => 'በተመደበ የኦዲት ሥራ ውስጥ በንባብ ብቻ ማስረጃ መዳረሻ',
+            'description_en' => 'Read-only evidence access within an active audit engagement.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
+        'committee' => [
+            'slug' => 'committee', 'name_am' => 'የኮሚቴ አባል', 'name_en' => 'Committee Member',
+            'description_am' => 'በንቁ ሹመትና ሕጋዊ ሥልጣን መሠረት የተገደበ የኮሚቴ መዳረሻ',
+            'description_en' => 'Committee access only under an active appointment and valid mandate.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
+        'department_head' => [
+            'slug' => 'department_head', 'name_am' => 'የዲፓርትመንት ኃላፊ', 'name_en' => 'Department Head',
+            'description_am' => 'በተመደበ ዲፓርትመንት ውስጥ ብቻ የሥራ አመራር',
+            'description_en' => 'Operational leadership within explicitly assigned departments only.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
+        'committee_chair' => [
+            'slug' => 'committee_chair', 'name_am' => 'የኮሚቴ ሰብሳቢ', 'name_en' => 'Committee Chair',
+            'description_am' => 'በንቁ ሹመት ውስጥ በግልጽ የተፈቀደ የሰብሳቢ ሥልጣን',
+            'description_en' => 'Chair-specific authority only within an active committee mandate.',
+            'scope' => 'tenant', 'tenant_bound' => true, 'application_slug' => null,
+        ],
         'ceo' => [
             'slug' => 'ceo', 'name_am' => 'ዋና ሥራ አስፈጻሚ', 'name_en' => 'CEO',
             'description_am' => 'ዋና ሥራ አስፈጻሚ — የድርጅቱን የዕለት ተዕለት ሥራ የሚመራ',
