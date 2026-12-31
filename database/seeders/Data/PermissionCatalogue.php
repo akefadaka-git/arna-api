@@ -127,5 +127,8 @@ final class PermissionCatalogue
             ['slug' => 'integration.webhook.manage', 'name_am' => 'የቴናንት ዌብሁኮችን ማስተዳደር', 'name_en' => 'Manage Tenant Integration Webhooks', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'integration.delivery.view', 'name_am' => 'የቴናንት ውህደት ማድረሻ ታሪክን ማየት', 'name_en' => 'View Tenant Integration Delivery History', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'integration.delivery.retry', 'name_am' => 'የቴናንት ውህደት ማድረሻን እንደገና መጠየቅ', 'name_en' => 'Queue Tenant Integration Delivery Retries', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
-];
+            ['slug' => 'platform.authorization.matrix.view', 'name_am' => 'የሚናና ፈቃድ ማትሪክስ ማየት', 'name_en' => 'View Authorization Matrix', 'category' => 'security', 'scope' => 'global', 'is_system' => true],
+            ['slug' => 'platform.authorization.matrix.manage', 'name_am' => 'የሚናና ፈቃድ ለውጥ ማቅረብ', 'name_en' => 'Propose Authorization Matrix Changes', 'category' => 'security', 'scope' => 'global', 'is_system' => true],
+            ['slug' => 'platform.authorization.matrix.approve', 'name_am' => 'የሚናና ፈቃድ ለውጥ ማጽደቅ', 'name_en' => 'Approve Authorization Matrix Changes', 'category' => 'security', 'scope' => 'global', 'is_system' => true],
+]; 
 }
