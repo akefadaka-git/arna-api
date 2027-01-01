@@ -11,7 +11,6 @@ use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetExecutionAuthorizer;
 use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderContext;
 use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderFailure;
 use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderFailureCode;
-use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderRegistry as ProviderRegistryContract;
 use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderResult;
 use MaaleArna\Arna\Core\Dashboard\Contracts\DashboardWidgetProviderStatus;
 use MaaleArna\Arna\Core\Dashboard\Security\DashboardRuntimeContext;
