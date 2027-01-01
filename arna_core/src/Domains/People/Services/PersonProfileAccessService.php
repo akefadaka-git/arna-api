@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\People\\Services;
+namespace MaaleArna\Arna\Core\Domains\People\Services;
 
 use DomainException;
-use Illuminate\\Support\\Carbon;
-use Illuminate\\Support\\Facades\\DB;
-use MaaleArna\\Arna\\Core\\Auth\\Models\\User;
-use MaaleArna\\Arna\\Core\\Domains\\People\\Models\\Person;
-use MaaleArna\\Arna\\Core\\Domains\\People\\Models\\PersonProfileAccessGrant;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Domains\People\Models\Person;
+use MaaleArna\Arna\Core\Domains\People\Models\PersonProfileAccessGrant;
 
 final class PersonProfileAccessService
 {
@@ -28,7 +28,9 @@ final class PersonProfileAccessService
 
     /**
      * Resolve field access for one exact purpose and one trusted data scope.
-     * Caller-supplied scope IDs must never be treated as authorization context.
+     * This first implementation deliberately supports tenant scope only;
+     * unsupported scope types fail closed until their authoritative
+     * department/project/committee assignment providers are integrated.
      *
      * @return list<string>
      */
@@ -44,7 +46,7 @@ final class PersonProfileAccessService
         if (! $this->actorHasTenantMembership($actor, $tenantId)
             || ! $this->personHasTenantAccess($person, $tenantId)
             || ! in_array($action, self::ACTIONS, true)
-            || $purpose === ''
+            || trim($purpose) === ''
             || $scopeType !== 'tenant'
             || (string) ($scopeId ?? $tenantId) !== (string) $tenantId) {
             return [];
@@ -59,9 +61,9 @@ final class PersonProfileAccessService
             ->where('tenant_id', $tenantId)
             ->where('person_id', $person->getKey())
             ->where('grantee_user_id', $actor->getKey())
-            ->where('purpose', $purpose)
+            ->where('purpose', trim($purpose))
             ->where('action', $action)
-            ->where('scope_type', $scopeType)
+            ->where('scope_type', 'tenant')
             ->where('scope_id', (string) $tenantId)
             ->whereNull('revoked_at')
             ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
@@ -87,13 +89,8 @@ final class PersonProfileAccessService
         string $scopeType = 'tenant',
         ?string $scopeId = null,
     ): bool {
-        if (! in_array($field, self::PROFILE_FIELDS, true)) {
-            return false;
-        }
-
-        return in_array($field, $this->visibleFields(
-            $actor, $person, $tenantId, $purpose, $action, $scopeType, $scopeId,
-        ), true);
+        return in_array($field, self::PROFILE_FIELDS, true)
+            && in_array($field, $this->visibleFields($actor, $person, $tenantId, $purpose, $action, $scopeType, $scopeId), true);
     }
 
     public function grant(
@@ -145,17 +142,20 @@ final class PersonProfileAccessService
 
     public function revoke(
         int $tenantId,
+        Person $person,
         int $grantId,
         User $revoker,
         string $reason,
     ): void {
         $this->assertGrantAuthority($tenantId, $revoker);
+        $this->assertPersonTenantAccess($person, $tenantId);
         if (trim($reason) === '') {
             throw new DomainException('A revocation reason is required.');
         }
 
         $grant = PersonProfileAccessGrant::query()
             ->where('tenant_id', $tenantId)
+            ->where('person_id', $person->getKey())
             ->whereKey($grantId)
             ->whereNull('revoked_at')
             ->firstOrFail();
@@ -211,7 +211,11 @@ final class PersonProfileAccessService
     {
         return $person->status === 'active'
             && ! $person->trashed()
-            && $this->personTenantAccessExists($person, $tenantId);
+            && DB::table('person_tenant_accesses')
+                ->where('person_id', $person->getKey())
+                ->where('tenant_id', $tenantId)
+                ->where('status', 'active')
+                ->exists();
     }
 
     private function assertPersonTenantAccess(Person $person, int $tenantId): void
@@ -219,14 +223,5 @@ final class PersonProfileAccessService
         if (! $this->personHasTenantAccess($person, $tenantId)) {
             throw new DomainException('The Person is not visible in the validated tenant context.');
         }
-    }
-
-    private function personTenantAccessExists(Person $person, int $tenantId): bool
-    {
-        return DB::table('person_tenant_accesses')
-            ->where('person_id', $person->getKey())
-            ->where('tenant_id', $tenantId)
-            ->where('status', 'active')
-            ->exists();
     }
 }
