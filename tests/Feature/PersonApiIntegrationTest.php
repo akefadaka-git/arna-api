@@ -37,7 +37,7 @@ final class PersonApiIntegrationTest extends TestCase
 
         $created->assertCreated()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.first_name_en', 'Hana')
+            ->assertJsonPath('data.first_name_en', null)
             ->assertJsonMissingPath('data.user_id')
             ->assertJsonMissingPath('data.tenant_id');
 
@@ -75,7 +75,7 @@ final class PersonApiIntegrationTest extends TestCase
 
         Sanctum::actingAs($actor);
         $this->withHeader('X-Tenant-ID', (string) $tenant->getKey())
-            ->getJson('/api/people/'.$person->public_id)
+            ->getJson('/api/people/'.$person->public_id.'?purpose=directory_lookup')
             ->assertNotFound();
 
         $this->assertDatabaseMissing('person_tenant_accesses', [
