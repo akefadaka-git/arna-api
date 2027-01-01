@@ -501,7 +501,7 @@ final class PersonController extends Controller
         ]], 201);
     }
 
-    public function revokeProfileAccess(Request $request, int $grantId, PersonProfileAccessService $access): JsonResponse
+    public function revokeProfileAccess(Request $request, string $publicId, int $grantId, PersonProfileAccessService $access): JsonResponse
     {
         $tenantId = arna_tenant_id();
         abort_if($tenantId === null, 400, 'A validated tenant context is required.');
