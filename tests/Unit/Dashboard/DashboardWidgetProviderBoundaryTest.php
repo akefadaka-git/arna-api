@@ -175,6 +175,30 @@ final class DashboardWidgetProviderBoundaryTest extends TestCase
             self::assertSame(DashboardWidgetProviderFailureCode::Failed, $failure->failureCode);
             self::assertSame('Dashboard widget provider failed.', $failure->getMessage());
             self::assertStringNotContainsString('secret SQL', $failure->getMessage());
+            self::assertNull($failure->getPrevious());
+        }
+    }
+
+    #[Test]
+    public function provider_typed_failures_do_not_retain_previous_exceptions(): void
+    {
+        $provider = new DashboardBoundaryFakeProvider('metrics.overview');
+        $provider->failure = new DashboardWidgetProviderFailure(
+            DashboardWidgetProviderFailureCode::Failed,
+            new \\RuntimeException('sensitive provider internals'),
+        );
+        $executor = $this->executor(
+            new DashboardWidgetProviderRegistry([$provider]),
+            new DashboardBoundaryFakeAuthorizer(true),
+        );
+
+        try {
+            $executor->execute(new User(), $this->context(), $this->manifest(), 'overview.kpi');
+            self::fail('Provider failures must be rewrapped at the boundary.');
+        } catch (DashboardWidgetProviderFailure $failure) {
+            self::assertSame(DashboardWidgetProviderFailureCode::Failed, $failure->failureCode);
+            self::assertSame('Dashboard widget provider failed.', $failure->getMessage());
+            self::assertNull($failure->getPrevious());
         }
     }
 
