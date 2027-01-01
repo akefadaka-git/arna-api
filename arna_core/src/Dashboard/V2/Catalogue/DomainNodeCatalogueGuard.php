@@ -11,8 +11,7 @@ final readonly class DomainNodeCatalogueGuard
 {
     public function __construct(
         private VersionedDomainCatalogue $catalogue,
-    ) {
-    }
+    ) {}
 
     public function assertResolvable(DashboardNodeIdentity $node): void
     {
