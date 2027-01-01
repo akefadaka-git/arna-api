@@ -58,7 +58,7 @@ final class DashboardWidgetProviderExecutor
         try {
             $validated = $this->validator->validate($manifest);
         } catch (InvalidArgumentException $exception) {
-            throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::Failed, $exception);
+            throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::Failed);
         }
 
         $widget = null;
@@ -94,9 +94,11 @@ final class DashboardWidgetProviderExecutor
         try {
             $result = $provider->provide($providerContext);
         } catch (DashboardWidgetProviderFailure $failure) {
-            throw $failure;
-        } catch (Throwable $failure) {
-            throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::Failed, $failure);
+            // Preserve only the stable public code; never retain a provider-supplied
+            // previous exception that could expose SQL, credentials, or stack data.
+            throw new DashboardWidgetProviderFailure($failure->failureCode);
+        } catch (Throwable) {
+            throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::Failed);
         }
 
         $elapsedMilliseconds = (hrtime(true) - $startedAt) / 1_000_000;
@@ -112,7 +114,7 @@ final class DashboardWidgetProviderExecutor
         try {
             $safeValue = $this->sanitize($result->value, 0, $nodes);
         } catch (InvalidArgumentException $exception) {
-            throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::Failed, $exception);
+            throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::Failed);
         }
 
         return DashboardWidgetProviderResult::available($safeValue, $result->observedAt);
