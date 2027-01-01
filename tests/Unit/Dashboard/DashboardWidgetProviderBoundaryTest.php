@@ -185,7 +185,7 @@ final class DashboardWidgetProviderBoundaryTest extends TestCase
         $provider = new DashboardBoundaryFakeProvider('metrics.overview');
         $provider->failure = new DashboardWidgetProviderFailure(
             DashboardWidgetProviderFailureCode::Failed,
-            new \\RuntimeException('sensitive provider internals'),
+            new \RuntimeException('sensitive provider internals'),
         );
         $executor = $this->executor(
             new DashboardWidgetProviderRegistry([$provider]),
