@@ -282,13 +282,19 @@ final class PersonIdentityService
         });
     }
 
-    public function updateProfile(int $tenantId, string $publicId, User $actor, array $attributes, string $reason): Person
-    {
+    public function updateProfile(
+        int $tenantId,
+        string $publicId,
+        User $actor,
+        array $attributes,
+        string $reason,
+        PersonProfileAccessService $profileAccess,
+        string $purpose,
+    ): Person {
         $this->assertTenantAccess($tenantId, $actor);
-        $this->assertManagePermission($tenantId, $actor);
         $this->assertReason($reason);
 
-        return DB::transaction(function () use ($tenantId, $publicId, $actor, $attributes, $reason): Person {
+        return DB::transaction(function () use ($tenantId, $publicId, $actor, $attributes, $reason, $profileAccess, $purpose): Person {
             $person = Person::query()->where('public_id', $publicId)->lockForUpdate()->firstOrFail();
             $this->assertPersonTenantAccess($tenantId, $person);
 
@@ -296,10 +302,12 @@ final class PersonIdentityService
                 throw new DomainException('Only an active Person profile can be updated.');
             }
 
-            $fields = [
-                'first_name_am', 'father_name_am', 'grandfather_name_am',
-                'first_name_en', 'father_name_en', 'grandfather_name_en',
-            ];
+            $fields = PersonProfileAccessService::PROFILE_FIELDS;
+            $editableFields = $profileAccess->visibleFields($actor, $person, $tenantId, $purpose, 'edit');
+            if (array_diff(array_keys($attributes), $editableFields) !== []) {
+                throw new DomainException('Explicit field-level edit authorization is required for every changed profile field.');
+            }
+
             $before = $person->only($fields);
             foreach ($fields as $field) {
                 if (array_key_exists($field, $attributes)) {
