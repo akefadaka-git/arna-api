@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\Arna\Core\Dashboard\V2\Validation;
+namespace MaaleArna\\Arna\\Core\\Dashboard\\V2\\Validation;
 
 use InvalidArgumentException;
-use MaaleArna\Arna\Core\Dashboard\V2\Catalogue\DomainNodeCatalogueGuard;
-use MaaleArna\Arna\Core\Dashboard\V2\Contracts\DashboardNodeIdentity;
+use MaaleArna\\Arna\\Core\\Dashboard\\V2\\Catalogue\\DomainNodeCatalogueGuard;
+use MaaleArna\\Arna\\Core\\Dashboard\\V2\\Contracts\\DashboardNodeIdentity;
 
 final readonly class DashboardNodeGraphValidator
 {
@@ -58,6 +58,7 @@ final readonly class DashboardNodeGraphValidator
                 if ($node->parentId !== null) {
                     throw new InvalidArgumentException('Global node must be the graph root.');
                 }
+
                 continue;
             }
 
