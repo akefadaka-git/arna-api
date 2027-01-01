@@ -136,7 +136,6 @@ on:
       - "!tests/Feature/AdminTenantAccessHttpTest.php"
       - "!tests/Feature/ArnaBaselineSeederTest.php"
       - "!tests/Feature/C09/TenantResolutionTest.php"
-      - "!tests/Feature/CalendarHttpAuthorizationTest.php"
       - "!tests/Feature/CalendarOrganizationActivityAdapterTest.php"
       - "!tests/Feature/CommunicationAnnouncementsTest.php"
       - "!tests/Feature/DocumentWorkflowAggregateServiceTest.php"

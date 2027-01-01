@@ -1,18 +1,15 @@
-# ARNA Daily Progress — Latest
+# ARNA OS — Latest Daily Progress
 
-**Report date:** 2026-12-31 08:38:51 +03:00 (Africa/Addis_Ababa)  
-**Full report:** [docs/progress/daily/2026-12-31.md](daily/2026-12-31.md)  
-**Daily report commit:** daaba8d9652bde913c8a47fd79f182a5041cc365  
-**Repositories:** [arna-api](https://github.com/akefadaka-git/arna-api) · [arna-app](https://github.com/akefadaka-git/arna-app)
+**Latest report:** [2027-01-01 daily progress report](daily/2027-01-01.md)  
+**Refreshed:** 2027-01-01 08:26:43 Africa/Addis_Ababa  
+**Report persistence commit:** bd803d0edfba077c8d09cee8a16ccb6b45a2a8c5
 
 ## Current status
 
-- **Overall evidence-based progress:** UNKNOWN; no complete measurable denominator is available.
-- **Readiness:** NOT CLEARED FOR PRODUCTION.
-- **API:** main a7ef609fae3e1f9c4130e997027b137547fc7719; P1.1 PR #462 remains draft. Full PHPUnit fails one Governance authority assertion; A4.1 has 11/14 shards passing and three failed shards.
-- **App:** main 786646cce91b8caaef38a738034e0038b1578b14. PR #296 current SHA 9b624ee5d7dc56aeca0a7ae07c1df6c9b53cdd06 passes its exact-SHA five-platform/browser/W1.1 pair workflow but remains draft and dirty/non-mergeable. PR #299 checks pass but it remains draft and dirty.
-- **Production boundary:** no production DB, migrations, seeders, Wallet posting, Plesk, deployment or release activation was performed.
+- **API P1.1:** NOT ACCEPTED. Candidate [525a7eef6ec74a36ade80748d2592fa4df91cec6](https://github.com/akefadaka-git/arna-api/commit/525a7eef6ec74a36ade80748d2592fa4df91cec6) has full PHPUnit PASS (2,619 tests; 11,333 assertions; 0 failures; 38 skips) and A5 MySQL PASS, but A4.1 is only 13/14. The loan-3 shard timed out and produced invalid/empty JUnit. The targeted remediation check also fails on a stale feature-2 allowlist assertion.
+- **App PR #296:** remains DRAFT and non-mergeable at [1d94409eb031bb59931cc36637aa241ad4e6b9a1](https://github.com/akefadaka-git/arna-app/commit/1d94409eb031bb59931cc36637aa241ad4e6b9a1); no PR-triggered Actions runs were returned for this head.
+- **Governance:** no merge, deployment, production operation, migration, branch update, PR mutation, workflow dispatch or rerun was performed.
 
 ## Immediate next step
 
-Triage API PR #462's GovernanceAuthorityGrantTest failure and feature-2 / feature-4 skip-allowlist mismatches; then require full PHPUnit and all 14 A4.1 shards to pass on the exact candidate before any P1.1 gate decision.
+Keep API P1.1 unaccepted. Obtain narrowly scoped authorization to correct the loan-3 timeout and stale targeted-validator assertion, then require valid exact-SHA 14/14 A4.1 JUnit evidence before accepting the gate.
