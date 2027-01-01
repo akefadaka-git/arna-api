@@ -28,7 +28,23 @@ The effective decision is the intersection of authenticated identity, active ten
 
 A readiness flag controls whether a platform is advertised as an available launcher destination. It is not an authorization grant, deployment assertion, or substitute for route/API verification. Do not advertise unavailable platforms as ready. Public corporate pages remain unauthenticated and must not expose authenticated platform links or private application data.
 
-## 3. Application-entry matrix
+## 3. Administrator catalogue discovery and navigation
+
+The permission `platform.catalogue.discover` grants **metadata-only discovery** of every registered platform/application, including entries that are inactive or not frontend-ready. It does not grant application entry, feature actions, or access to business records.
+
+| Administrator role | Catalogue discovery | Application entry |
+|---|---|---|
+| `super_admin` | All registered entries | All registered entries, subject to readiness, protected actions and audited controls |
+| `platform_admin` | All registered entries | Only explicitly assigned platform/application entries; no implicit Finance, HR, Portal or ARNA AI entry |
+| `tenant_admin` | All registered entries | Entries granted within the active tenant; tenant membership and record scope remain mandatory |
+
+The API launcher returns the complete registered catalogue only when the authenticated user has `platform.catalogue.discover`. Each returned item includes a server-derived `can_access` boolean. It is true only when the application is active, its frontend is ready, and the user holds the matching `app.{slug}.access` permission. Other users receive only launchable entries. The client must render catalogue-only, inactive or not-ready entries as disabled, non-link items.
+
+Discovery exposes catalogue metadata only. It must not expose tenant business data, role assignments, private records, or protected configuration. Every destination remains independently authorized by the API; direct URL navigation and API requests must fail closed without the relevant application, feature/action and data-scope grants.
+
+Discovery is not a blanket application-entry grant. It must never add `app.finance.access`, `app.hr.access`, `app.portal.access` or `app.arna.access` to `platform_admin`. The application-entry matrix below remains authoritative for actual entry.
+
+## 9. Application-entry matrix
 
 **X** = application-entry grant; **—** = no application-entry grant. Page/action and data-scope checks remain mandatory for every X.
 

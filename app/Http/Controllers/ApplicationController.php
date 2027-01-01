@@ -31,17 +31,38 @@ final class ApplicationController extends Controller
                 ->all()
         );
 
+        $canDiscoverCatalogue = isset($permissionSlugs['platform.catalogue.discover']);
+
+        // Catalogue discovery is metadata-only. It deliberately does not
+        // imply entry: every row carries a server-derived can_access flag.
         $applications = PlatformApplication::query()
-            ->where('is_active', true)
-            ->where('is_frontend_ready', true)
             ->orderBy('display_order')
             ->get();
 
-        $launchable = $applications
-            ->filter(function (PlatformApplication $application) use ($permissionSlugs): bool {
-                return isset($permissionSlugs['app.' . $application->slug . '.access']);
+        $catalogue = $applications
+            ->map(function (PlatformApplication $application) use ($permissionSlugs): array {
+                $canAccess = (bool) $application->is_active
+                    && (bool) $application->is_frontend_ready
+                    && isset($permissionSlugs['app.' . $application->slug . '.access']);
+
+                return [
+                    'slug'              => $application->slug,
+                    'name_am'           => $application->name_am,
+                    'name_en'           => $application->name_en,
+                    'description_am'    => $application->description_am,
+                    'description_en'    => $application->description_en,
+                    'domain'            => $application->domain,
+                    'is_active'         => (bool) $application->is_active,
+                    'is_frontend_ready' => (bool) $application->is_frontend_ready,
+                    'icon_key'          => $application->icon_key,
+                    'category'          => $application->category,
+                    'display_order'     => (int) $application->display_order,
+                    'can_access'        => $canAccess,
+                ];
             })
+            ->filter(static fn (array $application): bool => $canDiscoverCatalogue || $application['can_access'])
             ->values();
+
 
         return response()->json([
             'success' => true,
