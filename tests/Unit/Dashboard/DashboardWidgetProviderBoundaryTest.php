@@ -105,6 +105,23 @@ final class DashboardWidgetProviderBoundaryTest extends TestCase
     }
 
     #[Test]
+    public function not_applicable_scope_dimensions_are_not_forwarded_to_providers(): void
+    {
+        $provider = new DashboardBoundaryFakeProvider('metrics.overview');
+        $registry = new DashboardWidgetProviderRegistry([$provider]);
+        $manifest = $this->manifest();
+        $manifest['widgets'][0]['scope']['legal_entity'] = 'not_applicable';
+        $manifest['widgets'][0]['scope']['currency'] = 'not_applicable';
+        $executor = $this->executor($registry, new DashboardBoundaryFakeAuthorizer(true));
+
+        $executor->execute(new User(), $this->context(), $manifest, 'overview.kpi');
+
+        self::assertSame(17, $provider->lastContext->tenantId);
+        self::assertNull($provider->lastContext->legalEntityId);
+        self::assertNull($provider->lastContext->currencyCode);
+    }
+
+    #[Test]
     public function unknown_provider_fails_closed_after_authorization(): void
     {
         $registry = new DashboardWidgetProviderRegistry();
