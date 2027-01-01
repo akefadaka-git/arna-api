@@ -177,7 +177,7 @@ final class RolePermissionGrants
         ],
         'coo'             => [
             'app.app.access', 'app.launcher.access', 'app.calendar.access', 'calendar.view',
-            'task.view', 'task.view_all', 'dashboard.executive.view', 'user.profile.view',
+            'task.view', 'task.view_all', 'user.profile.view',
         ],
         'auditor'         => [
             'app.app.access', 'app.launcher.access', 'user.profile.view',

@@ -101,6 +101,7 @@ final class RolePlatformPermissionMatrixV2Test extends TestCase
         self::assertNotContains('app.governance.access', RolePermissionGrants::MAP['committee']);
         self::assertNotContains('app.governance.access', RolePermissionGrants::MAP['committee_chair']);
         self::assertNotContains('dashboard.executive.view', RolePermissionGrants::MAP['cfo']);
+        self::assertNotContains('dashboard.executive.view', RolePermissionGrants::MAP['coo']);
         self::assertNotContains('audit.view', RolePermissionGrants::MAP['auditor']);
         self::assertContains('app.governance.access', RolePermissionGrants::REVOKED_GRANTS['committee_chair']);
         self::assertContains('dashboard.executive.view', RolePermissionGrants::REVOKED_GRANTS['cfo']);

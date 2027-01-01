@@ -36,17 +36,18 @@ final class PlatformAuthorizationMatrixManagementTest extends TestCase
 
     private function permission(string $slug, bool $system = false, string $scope = 'global'): Permission
     {
-        return Permission::query()->create([
-            'name_am' => $slug,
-            'name_en' => $slug,
-            'slug' => $slug,
-            'category' => 'test',
-            'scope' => $scope,
-            'tenant_id' => null,
-            'application_id' => $slug === 'app.admin.access' ? $this->adminApplication->id : null,
-            'is_active' => true,
-            'is_system' => $system,
-        ]);
+        return Permission::query()->where('slug', $slug)->first()
+            ?? Permission::query()->create([
+                'name_am' => $slug,
+                'name_en' => $slug,
+                'slug' => $slug,
+                'category' => 'test',
+                'scope' => $scope,
+                'tenant_id' => null,
+                'application_id' => $slug === 'app.admin.access' ? $this->adminApplication->id : null,
+                'is_active' => true,
+                'is_system' => $system,
+            ]);
     }
 
     private function role(string $slug): Role
