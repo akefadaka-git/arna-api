@@ -195,10 +195,10 @@ final class PlatformAuthorizationMatrixController extends Controller
 
         return DB::transaction(function () use ($actor, $user, $data): JsonResponse {
             $target = User::query()->where('is_active', true)->findOrFail($user);
-            $role = $this->platformRole((int) $data['role_id'], true);
+            $role = $this->assignablePlatformRole((int) $data['role_id']);
             abort_unless(!in_array($role->slug, self::PROTECTED_ROLE_SLUGS, true), 403, 'The super administrator role cannot be assigned through this console.');
 
-            $rolePermissionIds = $role->permissions()->pluck('permissions.id')->map(fn ($id) => (int) $id);
+            $rolePermissionIds = $role->permissions()->where('permissions.is_active', true)->pluck('permissions.id')->map(fn ($id) => (int) $id);
             $delegable = $this->effectivePermissionIds($actor);
             foreach ($rolePermissionIds as $permissionId) {
                 abort_unless(in_array($permissionId, $delegable, true), 403, 'You cannot assign a role containing permissions you do not hold.');
@@ -401,16 +401,37 @@ final class PlatformAuthorizationMatrixController extends Controller
 
     private function platformRole(int $id, bool $lock = false): Role
     {
-        $query = Role::query()->whereNull('tenant_id')->whereNull('deleted_at')->where('id', $id);
+        $query = Role::query()->where('scope', 'platform')->whereNull('tenant_id')->whereNull('application_id')->whereNull('deleted_at')->where('id', $id);
         if ($lock) $query->lockForUpdate();
         return $query->firstOrFail();
+    }
+
+    private function assignablePlatformRole(int $id): Role
+    {
+        return Role::query()
+            ->where('id', $id)
+            ->where('scope', 'platform')
+            ->whereNull('tenant_id')
+            ->whereNull('application_id')
+            ->whereNull('deleted_at')
+            ->where('is_active', true)
+            ->firstOrFail();
     }
 
     /** @return list<int> */
     private function effectivePermissionIds(User $actor): array
     {
-        $direct = $actor->permissions()->pluck('permissions.id')->map(fn ($id) => (int) $id);
-        $inherited = $actor->roles()->with('permissions:id')->get()
+        $direct = $actor->permissions()
+            ->where('permissions.is_active', true)
+            ->pluck('permissions.id')
+            ->map(fn ($id) => (int) $id);
+        $inherited = $actor->roles()
+            ->where('roles.scope', 'platform')
+            ->whereNull('roles.tenant_id')
+            ->whereNull('roles.application_id')
+            ->where('roles.is_active', true)
+            ->with(['permissions' => fn ($query) => $query->where('permissions.is_active', true)])
+            ->get()
             ->flatMap(fn (Role $role) => $role->permissions->pluck('id')->map(fn ($id) => (int) $id));
         return $direct->merge($inherited)->unique()->values()->all();
     }
