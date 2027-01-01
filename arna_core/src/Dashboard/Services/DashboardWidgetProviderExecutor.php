@@ -76,7 +76,7 @@ final class DashboardWidgetProviderExecutor
         // Provider lookup occurs only after both authorization gates and scope.
         $provider = $this->providers->resolve($widget['provider']);
         if ($provider === null) {
-            throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::Failed);
+            throw new DashboardWidgetProviderFailure(DashboardWidgetProviderFailureCode::NotConfigured);
         }
 
         $providerContext = new DashboardWidgetProviderContext(
@@ -168,8 +168,9 @@ final class DashboardWidgetProviderExecutor
 
         $safe = [];
         foreach ($value as $key => $item) {
-            if (is_string($key) && preg_match('/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/D', $key) !== 1) {
-                throw new InvalidArgumentException('Provider result contains an invalid field name.');
+            if (is_string($key) && (preg_match('/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/D', $key) !== 1
+                || preg_match('/(?:password|secret|token|credential|connection|sql|stack|trace|exception|internal_path)/i', $key) === 1)) {
+                throw new InvalidArgumentException('Provider result contains a disallowed field name.');
             }
             if (!is_int($key) && !is_string($key)) {
                 throw new InvalidArgumentException('Provider result contains an invalid field key.');
