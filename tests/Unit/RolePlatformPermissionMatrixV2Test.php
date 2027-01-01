@@ -38,7 +38,7 @@ final class RolePlatformPermissionMatrixV2Test extends TestCase
     #[Test]
     public function administrator_catalogue_discovery_does_not_grant_application_entry(): void
     {
-        $permissionSlugs = array_column(\\Database\\Seeders\\Data\\PermissionCatalogue::ROWS, 'slug');
+        $permissionSlugs = array_column(\Database\Seeders\Data\PermissionCatalogue::ROWS, 'slug');
         self::assertContains('platform.catalogue.discover', $permissionSlugs);
         self::assertContains('platform.catalogue.discover', RolePermissionGrants::MAP['platform_admin']);
         self::assertContains('platform.catalogue.discover', RolePermissionGrants::MAP['tenant_admin']);
