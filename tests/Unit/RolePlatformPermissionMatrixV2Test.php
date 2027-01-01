@@ -42,6 +42,7 @@ final class RolePlatformPermissionMatrixV2Test extends TestCase
         self::assertContains('platform.catalogue.discover', $permissionSlugs);
         self::assertContains('platform.catalogue.discover', RolePermissionGrants::MAP['platform_admin']);
         self::assertContains('platform.catalogue.discover', RolePermissionGrants::MAP['tenant_admin']);
+        self::assertContains('platform.catalogue.discover', RolePermissionGrants::SCOPE_WILDCARD_EXCLUSIONS);
 
         foreach (['platform_admin', 'tenant_admin'] as $role) {
             self::assertContains('app.governance.access', RolePermissionGrants::MAP[$role]);

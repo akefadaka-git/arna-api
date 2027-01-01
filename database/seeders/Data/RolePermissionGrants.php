@@ -72,6 +72,8 @@ final class RolePermissionGrants
     public const SCOPE_WILDCARD_EXCLUSIONS = [
         'platform.authorization.matrix.view',
         'platform.authorization.matrix.manage',
+        // Discovery is an explicit literal grant, never a scope-wildcard side effect.
+        'platform.catalogue.discover',
         'platform.authorization.matrix.approve',
         'app.finance.access',
         'finance.entity.view', 'finance.entity.manage',
