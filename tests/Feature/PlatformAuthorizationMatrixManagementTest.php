@@ -275,6 +275,63 @@ final class PlatformAuthorizationMatrixManagementTest extends TestCase
         self::assertContains('app.governance.access', RolePermissionGrants::REVOKED_GRANTS['committee_chair']);
     }
 
+    #[Test]
+    public function global_role_assignment_rejects_tenant_application_and_inactive_roles(): void
+    {
+        $view = $this->permission('platform.authorization.matrix.view', true);
+        $manage = $this->permission('platform.authorization.matrix.manage', true);
+        $actor = $this->actorWith([$view->slug, $manage->slug]);
+        $target = User::factory()->create();
+
+        $tenantRole = Role::query()->create([
+            'name_am' => 'Tenant role', 'name_en' => 'Tenant role',
+            'slug' => 'tenant_scoped_assignment_test', 'scope' => 'tenant',
+            'tenant_id' => null, 'application_id' => null, 'is_active' => true,
+        ]);
+        $applicationRole = Role::query()->create([
+            'name_am' => 'Application role', 'name_en' => 'Application role',
+            'slug' => 'application_scoped_assignment_test', 'scope' => 'application',
+            'tenant_id' => null, 'application_id' => $this->adminApplication->id, 'is_active' => true,
+        ]);
+        $inactivePlatformRole = Role::query()->create([
+            'name_am' => 'Inactive platform role', 'name_en' => 'Inactive platform role',
+            'slug' => 'inactive_platform_assignment_test', 'scope' => 'platform',
+            'tenant_id' => null, 'application_id' => null, 'is_active' => false,
+        ]);
+
+        Sanctum::actingAs($actor);
+        foreach ([$tenantRole, $applicationRole, $inactivePlatformRole] as $role) {
+            $this->postJson('/api/admin/platform/users/' . $target->id . '/roles', [
+                'role_id' => $role->id, 'reason' => 'Reject non assignable role',
+            ])->assertNotFound();
+            $this->assertDatabaseMissing('user_has_roles', ['user_id' => $target->id, 'role_id' => $role->id]);
+        }
+    }
+
+    #[Test]
+    public function tenant_and_application_roles_do_not_grant_global_matrix_delegation_authority(): void
+    {
+        $view = $this->permission('platform.authorization.matrix.view', true);
+        $manage = $this->permission('platform.authorization.matrix.manage', true);
+        $restricted = $this->permission('finance.journal.post');
+        $actor = $this->actorWith([$view->slug, $manage->slug]);
+        $tenantRole = Role::query()->create([
+            'name_am' => 'Tenant authority', 'name_en' => 'Tenant authority',
+            'slug' => 'tenant_matrix_authority_test', 'scope' => 'tenant',
+            'tenant_id' => null, 'application_id' => null, 'is_active' => true,
+        ]);
+        $tenantRole->permissions()->attach($restricted->id, ['assigned_at' => now()]);
+        $actor->roles()->attach($tenantRole->id, ['assigned_at' => now(), 'assigned_by' => $actor->id]);
+
+        $target = $this->role('custom_global_finance_poster');
+        $target->permissions()->attach($restricted->id, ['assigned_at' => now()]);
+
+        Sanctum::actingAs($actor);
+        $this->postJson('/api/admin/platform/users/' . User::factory()->create()->id . '/roles', [
+            'role_id' => $target->id, 'reason' => 'Reject tenant-only delegation authority',
+        ])->assertForbidden();
+    }
+
     private function db(): \Illuminate\Database\Connection
     {
         return app('db')->connection();
