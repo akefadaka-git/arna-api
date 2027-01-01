@@ -80,9 +80,13 @@ final class DashboardWidgetProviderExecutor
         }
 
         $providerContext = new DashboardWidgetProviderContext(
-            tenantId: $context->tenantId,
-            legalEntityId: $context->legalEntityId,
-            currencyCode: $context->currencyCode,
+            tenantId: $widget['scope']['tenant'] === 'platform' ? null : $context->tenantId,
+            legalEntityId: $widget['scope']['legal_entity'] === 'not_applicable'
+                ? null
+                : $context->legalEntityId,
+            currencyCode: $widget['scope']['currency'] === 'not_applicable'
+                ? null
+                : $context->currencyCode,
             asOf: $context->resolvedAt,
         );
 
@@ -122,13 +126,11 @@ final class DashboardWidgetProviderExecutor
             return false;
         }
 
-        if (($scope['legal_entity'] === 'required' && $context->legalEntityId === null)
-            || ($scope['legal_entity'] === 'not_applicable' && $context->legalEntityId !== null)) {
+        if ($scope['legal_entity'] === 'required' && $context->legalEntityId === null) {
             return false;
         }
 
-        if (($scope['currency'] === 'required' && $context->currencyCode === null)
-            || ($scope['currency'] === 'not_applicable' && $context->currencyCode !== null)) {
+        if ($scope['currency'] === 'required' && $context->currencyCode === null) {
             return false;
         }
 
