@@ -100,14 +100,19 @@ final class PersonApiIntegrationTest extends TestCase
         $publicId = $created->json('data.public_id');
 
         foreach (['view', 'edit'] as $action) {
-            $this->withHeaders($headers)->postJson('/api/people/'.$publicId.'/profile-access', [
-                'grantee_user_id' => $actor->getKey(),
-                'field_key' => 'first_name_am',
-                'action' => $action,
-                'purpose' => 'profile_correction',
-                'effect' => 'allow',
-                'reason' => 'Authorize profile correction workflow',
-            ])->assertCreated();
+            foreach ([
+                'first_name_am', 'father_name_am', 'grandfather_name_am',
+                'first_name_en', 'father_name_en', 'grandfather_name_en',
+            ] as $field) {
+                $this->withHeaders($headers)->postJson('/api/people/'.$publicId.'/profile-access', [
+                    'grantee_user_id' => $actor->getKey(),
+                    'field_key' => $field,
+                    'action' => $action,
+                    'purpose' => 'profile_correction',
+                    'effect' => 'allow',
+                    'reason' => 'Authorize profile correction workflow',
+                ])->assertCreated();
+            }
         }
 
         $this->withHeaders($headers)->putJson('/api/people/'.$publicId, [
