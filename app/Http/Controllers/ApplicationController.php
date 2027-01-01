@@ -6,7 +6,11 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
+use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 
 /**
  * Returns active, frontend-ready applications accessible to the current user.
@@ -20,30 +24,63 @@ final class ApplicationController extends Controller
     {
 
         $user = $request->user();
-        $user->loadMissing(['permissions', 'roles.permissions']);
+        $tenantId = app(TenantContextService::class)->getTenantId();
 
-        $permissionSlugs = array_flip(
-            $user->permissions
-                ->pluck('slug')
-                ->merge($user->roles->flatMap->permissions->pluck('slug'))
-                ->unique()
-                ->values()
-                ->all()
+        // Resolve only direct grants valid in this tenant plus active global
+        // or current-tenant roles. Never use the unfiltered roles relation:
+        // a role assigned in another tenant must not leak platform entry.
+        $directPermissions = $user->permissions()
+            ->where('permissions.is_active', true)
+            ->whereNull('permissions.deleted_at')
+            ->where(function ($query) use ($tenantId): void {
+                $query->whereNull('permissions.tenant_id');
+                if ($tenantId !== null) {
+                    $query->orWhere('permissions.tenant_id', $tenantId);
+                }
+            })
+            ->get();
+
+        $roles = $user->roles()
+            ->where('roles.is_active', true)
+            ->whereNull('roles.deleted_at')
+            ->where(function ($query) use ($tenantId): void {
+                $query->where(function ($global): void {
+                    $global->whereNull('roles.tenant_id')
+                        ->where('roles.scope', '!=', 'tenant');
+                });
+                if ($tenantId !== null) {
+                    $query->orWhere('roles.tenant_id', $tenantId);
+                }
+            })
+            ->with(['permissions' => static function ($query): void {
+                $query->where('permissions.is_active', true)
+                    ->whereNull('permissions.deleted_at');
+            }])
+            ->get();
+
+        $canDiscoverCatalogue = $this->hasEffectivePermission(
+            'platform.catalogue.discover',
+            null,
+            $tenantId,
+            $directPermissions,
+            $roles,
         );
 
-        $canDiscoverCatalogue = isset($permissionSlugs['platform.catalogue.discover']);
-
-        // Catalogue discovery is metadata-only. It deliberately does not
-        // imply entry: every row carries a server-derived can_access flag.
         $applications = PlatformApplication::query()
             ->orderBy('display_order')
             ->get();
 
         $catalogue = $applications
-            ->map(function (PlatformApplication $application) use ($permissionSlugs): array {
+            ->map(function (PlatformApplication $application) use ($tenantId, $directPermissions, $roles): array {
                 $canAccess = (bool) $application->is_active
                     && (bool) $application->is_frontend_ready
-                    && isset($permissionSlugs['app.' . $application->slug . '.access']);
+                    && $this->hasEffectivePermission(
+                        'app.' . $application->slug . '.access',
+                        $application,
+                        $tenantId,
+                        $directPermissions,
+                        $roles,
+                    );
 
                 return [
                     'slug'              => $application->slug,
@@ -63,10 +100,60 @@ final class ApplicationController extends Controller
             ->filter(static fn (array $application): bool => $canDiscoverCatalogue || $application['can_access'])
             ->values();
 
-
         return response()->json([
             'success' => true,
             'data'    => $catalogue->all(),
         ]);
+    }
+
+    /**
+     * Resolve a permission only from active direct grants or active roles
+     * belonging to the current tenant/global scope. Tenant and application
+     * scoped permissions are checked against server-resolved context.
+     *
+     * @param Collection<int, Permission> $directPermissions
+     * @param Collection<int, Role> $roles
+     */
+    private function hasEffectivePermission(
+        string $slug,
+        ?PlatformApplication $application,
+        int|string|null $tenantId,
+        Collection $directPermissions,
+        Collection $roles,
+    ): bool {
+        $permissionMatches = static function (Permission $permission) use ($slug, $application, $tenantId): bool {
+            if ($permission->slug !== $slug) {
+                return false;
+            }
+
+            if ($permission->tenant_id !== null
+                && ($tenantId === null || (int) $permission->tenant_id !== (int) $tenantId)) {
+                return false;
+            }
+
+            if ($permission->scope === 'tenant' && $tenantId === null) {
+                return false;
+            }
+
+            if ($permission->scope === 'application' && $application === null) {
+                return false;
+            }
+
+            return $permission->application_id === null
+                || ($application !== null && (int) $permission->application_id === (int) $application->id);
+        };
+
+        if ($directPermissions->contains($permissionMatches)) {
+            return true;
+        }
+
+        return $roles->contains(static function (Role $role) use ($application, $permissionMatches): bool {
+            if ($role->application_id !== null
+                && ($application === null || (int) $role->application_id !== (int) $application->id)) {
+                return false;
+            }
+
+            return $role->permissions->contains($permissionMatches);
+        });
     }
 }

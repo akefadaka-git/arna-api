@@ -53,6 +53,24 @@ final class RolePlatformPermissionMatrixV2Test extends TestCase
     }
 
     #[Test]
+    public function launcher_catalogue_uses_active_tenant_role_and_permission_scope(): void
+    {
+        $source = file_get_contents(base_path('app/Http/Controllers/ApplicationController.php'));
+        self::assertIsString($source);
+        foreach ([
+            'TenantContextService::class',
+            "where('roles.tenant_id'",
+            "where('permissions.tenant_id'",
+            "where('roles.is_active', true)",
+            "where('permissions.is_active', true)",
+            'hasEffectivePermission',
+            "'can_access'",
+        ] as $contract) {
+            self::assertStringContainsString($contract, $source, $contract);
+        }
+    }
+
+    #[Test]
     public function canonical_role_catalogue_contains_the_approved_profiles(): void
     {
         foreach ([
