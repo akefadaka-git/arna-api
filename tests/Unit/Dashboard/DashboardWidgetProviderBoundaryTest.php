@@ -115,7 +115,7 @@ final class DashboardWidgetProviderBoundaryTest extends TestCase
             $executor->execute(new User(), $this->context(), $this->manifest(), 'overview.kpi');
             self::fail('An unregistered provider must fail closed.');
         } catch (DashboardWidgetProviderFailure $failure) {
-            self::assertSame(DashboardWidgetProviderFailureCode::Failed, $failure->failureCode);
+            self::assertSame(DashboardWidgetProviderFailureCode::NotConfigured, $failure->failureCode);
             self::assertSame(1, $authorization->calls);
         }
     }
@@ -158,6 +158,24 @@ final class DashboardWidgetProviderBoundaryTest extends TestCase
             self::assertSame(DashboardWidgetProviderFailureCode::Failed, $failure->failureCode);
             self::assertSame('Dashboard widget provider failed.', $failure->getMessage());
             self::assertStringNotContainsString('secret SQL', $failure->getMessage());
+        }
+    }
+
+    #[Test]
+    public function provider_values_cannot_expose_secret_bearing_fields(): void
+    {
+        $provider = new DashboardBoundaryFakeProvider('metrics.overview');
+        $provider->value = ['access_token' => 'never-return-this'];
+        $executor = $this->executor(
+            new DashboardWidgetProviderRegistry([$provider]),
+            new DashboardBoundaryFakeAuthorizer(true),
+        );
+
+        try {
+            $executor->execute(new User(), $this->context(), $this->manifest(), 'overview.kpi');
+            self::fail('Secret-bearing fields must not cross the provider response boundary.');
+        } catch (DashboardWidgetProviderFailure $failure) {
+            self::assertSame(DashboardWidgetProviderFailureCode::Failed, $failure->failureCode);
         }
     }
 
