@@ -44,7 +44,7 @@ Discovery exposes catalogue metadata only. It must not expose tenant business da
 
 Discovery is not a blanket application-entry grant. It must never add `app.finance.access`, `app.hr.access`, `app.portal.access` or `app.arna.access` to `platform_admin`. The application-entry matrix below remains authoritative for actual entry.
 
-## 9. Application-entry matrix
+## 4. Application-entry matrix
 
 **X** = application-entry grant; **—** = no application-entry grant. Page/action and data-scope checks remain mandatory for every X.
 
@@ -74,7 +74,7 @@ The canonical `cfo` role is now registered. Existing `finance_manager` assignmen
 
 **Board restriction is mandatory:** Board receives Workspace, Launcher, Shareholder Portal, Calendar, Governance and Board-specific Finance application entry only. Board must not receive Administration, HR or ARNA AI application-entry grants. Finance entry does not grant ledger, account, report, payment or unrestricted financial-data permissions.
 
-## 4. Role-specific page, action and data boundaries
+## 5. Role-specific page, action and data boundaries
 
 | Role | Required boundary |
 |---|---|
@@ -94,7 +94,7 @@ The canonical `cfo` role is now registered. Existing `finance_manager` assignmen
 | Platform Admin | Explicit platform operations only; no automatic tenant-business access or Finance/HR/AI privilege. |
 | Super Admin | System-level authority only through audited, explicit system permissions and controlled break-glass procedures; all actions remain attributable and logged. |
 
-## 5. Domain-specific controls
+## 6. Domain-specific controls
 
 ### Governance
 - Every Governance route and API action requires its dedicated `governance.*` permission and tenant/record scope.
@@ -125,7 +125,7 @@ The canonical `cfo` role is now registered. Existing `finance_manager` assignmen
 - Administration's launcher tile requires `app.admin.access`; individual modules require their own page/action permissions. A blanket Admin parent guard must not override explicitly authorized module access.
 - HR and AI permissions do not make an unimplemented platform ready or deployed. Keep unavailable entries out of the launcher until paired API, route, tests and deployment evidence exist.
 
-## 6. Enforcement and reconciliation requirements
+## 7. Enforcement and reconciliation requirements
 
 1. Maintain one permission catalogue and stable role slugs; domain seeders own their domain grants.
 2. Role reconciliation must be idempotent, preserve grants owned by other domain seeders, and dispatch permission-cache invalidation when grants change.
@@ -136,7 +136,7 @@ The canonical `cfo` role is now registered. Existing `finance_manager` assignmen
 7. API and App paired workflows must pin immutable exact SHAs. The pair is accepted only when both workflows verify the same matrix revision and exact counterpart SHA.
 8. Changes to this contract require synchronized API/App updates in the same integration cycle. Do not maintain divergent role matrices.
 
-## 7. Explicit product gaps — do not bypass with broader grants
+## 8. Explicit product gaps — do not bypass with broader grants
 
 - Shareholder-published Finance reports and shareholder-visible Governance publications need dedicated server-side publication/audience contracts.
 - Owner/shared document retrieval needs an owner-or-recipient-scoped API and matching UI.
@@ -144,7 +144,7 @@ The canonical `cfo` role is now registered. Existing `finance_manager` assignmen
 - Organization and Projects grants must not be invented until those domains are registered with route/API contracts.
 - HR and ARNA AI launcher readiness must remain false until paired implementations are verified.
 
-## 8. Release acceptance checklist
+## 9. Release acceptance checklist
 
 - [ ] API role catalogue, application seeder, domain seeders and permission cache match this contract.
 - [ ] API route/middleware/policy map proves every protected endpoint has feature and data-scope enforcement.
@@ -158,7 +158,7 @@ The canonical `cfo` role is now registered. Existing `finance_manager` assignmen
 **No production migration, seeding, merge to main or deployment is authorized by this document.**
 
 
-## 9. Expanded role and permission matrices (A3 extension)
+## 10. Expanded role and permission matrices (A3 extension)
 
 The following role definitions are added to the catalogue. A role is a reusable job/authority profile, not proof that the holder occupies a position. The API remains authoritative. New application-entry rows are deliberately narrow; domain grants remain subject to active assignments and scope.
 
@@ -215,7 +215,7 @@ A user may hold multiple concurrent scoped assignments (for example employee + d
 
 Do not create global roles for every department title or project duty. Reuse role profiles and bind them to specific resources through assignment records.
 
-## 10. Organization, department, coordinator and project management model
+## 11. Organization, department, coordinator and project management model
 
 **Owner decision (2026-12-19):** the 12 functional departments and codes 01–12 in `docs/standards/arna-entity-department-document-type-code-register.md` are approved for Maale Arna Share Company. This is catalogue approval, not automatic activation. Create operational OrganizationUnit records only after tenant/legal-entity binding and parent structure are verified.
 
@@ -261,7 +261,7 @@ The current A3 surface does **not** yet implement project task execution, milest
 
 ---
 
-## 11. Binding authorization contract v2.0 — complete role × platform × permission × scope matrix
+## 12. Binding authorization contract v2.0 — complete role × platform × permission × scope matrix
 
 This section controls wherever an earlier section conflicts with it. It applies to API authorization, App navigation/route guards, role/permission seeders, and contract tests. It does not declare an unimplemented platform or workflow production-ready.
 

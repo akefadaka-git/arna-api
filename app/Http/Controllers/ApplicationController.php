@@ -66,19 +66,7 @@ final class ApplicationController extends Controller
 
         return response()->json([
             'success' => true,
-            'data'    => $launchable->map(static fn (PlatformApplication $application): array => [
-                'slug'              => $application->slug,
-                'name_am'           => $application->name_am,
-                'name_en'           => $application->name_en,
-                'description_am'    => $application->description_am,
-                'description_en'    => $application->description_en,
-                'domain'            => $application->domain,
-                'is_active'         => $application->is_active,
-                'is_frontend_ready' => $application->is_frontend_ready,
-                'icon_key'          => $application->icon_key,
-                'category'          => $application->category,
-                'display_order'     => $application->display_order,
-            ])->all(),
+            'data'    => $catalogue->all(),
         ]);
     }
 }
