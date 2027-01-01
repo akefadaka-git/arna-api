@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Dashboard\\V2\\Contracts;
+namespace MaaleArna\Arna\Core\Dashboard\V2\Contracts;
 
 use InvalidArgumentException;
 
