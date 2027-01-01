@@ -37,7 +37,10 @@ final class PersonController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $people->getCollection()->map(fn (Person $person): array => self::present(\n                $person,\n                $profileAccess->visibleFields($request->user(), $person, (int) $tenantId, $purpose),\n            ))->values(),
+            'data' => $people->getCollection()->map(fn (Person $person): array => self::present(
+                $person,
+                $profileAccess->visibleFields($request->user(), $person, (int) $tenantId, $purpose),
+            ))->values(),
             'meta' => [
                 'current_page' => $people->currentPage(),
                 'per_page' => $people->perPage(),
@@ -102,7 +105,10 @@ final class PersonController extends Controller
             abort(403, 'The caller is not authorized to update this Person in the tenant.');
         }
 
-        return response()->json(['success' => true, 'data' => self::present(\n            $person,\n            $profileAccess->visibleFields($request->user(), $person, (int) $tenantId, $purpose),\n        )]);
+        return response()->json(['success' => true, 'data' => self::present(
+            $person,
+            $profileAccess->visibleFields($request->user(), $person, (int) $tenantId, $purpose),
+        )]);
     }
 
     public function show(Request $request, string $publicId, PersonProfileAccessService $profileAccess): JsonResponse
@@ -488,8 +494,8 @@ final class PersonController extends Controller
                 $attributes['action'],
                 $attributes['purpose'],
                 $attributes['effect'],
-                isset($attributes['starts_at']) ? \\Illuminate\\Support\\Carbon::parse($attributes['starts_at']) : null,
-                isset($attributes['ends_at']) ? \\Illuminate\\Support\\Carbon::parse($attributes['ends_at']) : null,
+                isset($attributes['starts_at']) ? \Illuminate\Support\Carbon::parse($attributes['starts_at']) : null,
+                isset($attributes['ends_at']) ? \Illuminate\Support\Carbon::parse($attributes['ends_at']) : null,
                 $attributes['reason'],
             );
         } catch (DomainException $exception) {
