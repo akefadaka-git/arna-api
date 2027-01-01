@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Domains\People\Services\PersonIdentityService;
+use MaaleArna\Arna\Core\Domains\People\Services\PersonProfileAccessService;
 
 final class PersonController extends Controller
 {
@@ -19,10 +20,11 @@ final class PersonController extends Controller
      * List only profiles explicitly visible in the middleware-validated tenant.
      * Never accept tenant_id from the body or query as an authority source.
      */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, PersonProfileAccessService $profileAccess): JsonResponse
     {
         $tenantId = arna_tenant_id();
         abort_if($tenantId === null, 400, 'A validated tenant context is required.');
+        $purpose = (string) $request->validate(['purpose' => ['required', 'string', 'min:3', 'max:120']])['purpose'];
         Gate::authorize('viewAny', Person::class);
 
         $people = Person::query()
@@ -67,7 +69,7 @@ final class PersonController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => self::present($person),
+            'data' => self::present($person, []),
         ], 201);
     }
 
@@ -84,13 +86,18 @@ final class PersonController extends Controller
             'father_name_en' => ['sometimes', 'nullable', 'string', 'max:120'],
             'grandfather_name_en' => ['sometimes', 'nullable', 'string', 'max:120'],
             'reason' => ['required', 'string', 'min:8', 'max:1000'],
+            'purpose' => ['required', 'string', 'min:3', 'max:120'],
         ]);
 
         $reason = $attributes['reason'];
-        unset($attributes['reason']);
+        $purpose = $attributes['purpose'];
+        unset($attributes['reason'], $attributes['purpose']);
+        $person = $this->visiblePerson($publicId, (int) $tenantId);
+        $editableFields = $profileAccess->visibleFields($request->user(), $person, (int) $tenantId, $purpose, 'edit');
+        abort_if(array_diff(array_keys($attributes), $editableFields) !== [], 403, 'One or more profile fields are not authorized for editing.');
 
         try {
-            $person = $identities->updateProfile((int) $tenantId, $publicId, $request->user(), $attributes, $reason);
+            $person = $identities->updateProfile((int) $tenantId, $publicId, $request->user(), $attributes, $reason, $profileAccess, $purpose);
         } catch (DomainException $exception) {
             abort(403, 'The caller is not authorized to update this Person in the tenant.');
         }
@@ -102,6 +109,7 @@ final class PersonController extends Controller
     {
         $tenantId = arna_tenant_id();
         abort_if($tenantId === null, 400, 'A validated tenant context is required.');
+        $purpose = (string) $request->validate(['purpose' => ['required', 'string', 'min:3', 'max:120']])['purpose'];
 
         $person = Person::query()
             ->where('public_id', $publicId)
@@ -114,7 +122,7 @@ final class PersonController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => self::present($person),
+            'data' => self::present($person, $profileAccess->visibleFields($request->user(), $person, (int) $tenantId, $purpose)),
         ]);
     }
 
@@ -506,9 +514,10 @@ final class PersonController extends Controller
         $tenantId = arna_tenant_id();
         abort_if($tenantId === null, 400, 'A validated tenant context is required.');
         $attributes = $request->validate(['reason' => ['required', 'string', 'min:8', 'max:1000']]);
+        $person = $this->visiblePerson($publicId, (int) $tenantId);
 
         try {
-            $access->revoke((int) $tenantId, $grantId, $request->user(), $attributes['reason']);
+            $access->revoke((int) $tenantId, $person, $grantId, $request->user(), $attributes['reason']);
         } catch (DomainException $exception) {
             abort(403, 'The caller is not authorized to revoke this profile-field grant.');
         }
