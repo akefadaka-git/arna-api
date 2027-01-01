@@ -42,7 +42,7 @@ final readonly class DomainNodeCatalogueGuard
             throw new UnexpectedValueException('Domain catalogue resolution failed closed.');
         }
 
-        if (! $resolved) {
+        if ($resolved === false) {
             throw new UnexpectedValueException('Domain node does not resolve in the approved catalogue version.');
         }
     }

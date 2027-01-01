@@ -40,7 +40,7 @@ final readonly class DashboardCompositionWidgetResult
             throw new InvalidArgumentException('Composition diagnostics require an opaque correlation ID.');
         }
 
-        if (isset($this->diagnostics['error_code']) && $this->diagnostics['error_code'] !== null && (!is_string($this->diagnostics['error_code']) || strlen($this->diagnostics['error_code']) > 80)) {
+        if (isset($this->diagnostics['error_code']) && $this->diagnostics['error_code'] !== null && (! is_string($this->diagnostics['error_code']) || strlen($this->diagnostics['error_code']) > 80)) {
             throw new InvalidArgumentException('Composition diagnostics error code is invalid.');
         }
 

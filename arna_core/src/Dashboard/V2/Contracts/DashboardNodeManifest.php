@@ -51,7 +51,7 @@ final readonly class DashboardNodeManifest
             throw new InvalidArgumentException('Unsupported dashboard node lifecycle state.');
         }
 
-        if (!in_array($this->childrenDiscovery, ['allowed', 'denied'], true)) {
+        if (! in_array($this->childrenDiscovery, ['allowed', 'denied'], true)) {
             throw new InvalidArgumentException('Unsupported children discovery policy.');
         }
 
@@ -87,7 +87,7 @@ final readonly class DashboardNodeManifest
         }
 
         foreach ($this->tags as $tag) {
-            if (!is_string($tag) || trim($tag) === '' || strlen($tag) > 60) {
+            if (! is_string($tag) || trim($tag) === '' || strlen($tag) > 60) {
                 throw new InvalidArgumentException('Invalid dashboard tag.');
             }
         }
