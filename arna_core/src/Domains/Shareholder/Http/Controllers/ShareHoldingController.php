@@ -21,6 +21,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Domains\Shareholder\Repositories\ShareholderRepository;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareHoldingService;
+use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderReadAuditService;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Notifications\Services\NotificationService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
@@ -204,6 +205,7 @@ final class ShareHoldingController extends Controller
         private readonly ShareHoldingService $shareHoldingService,
         private readonly ShareholderRepository $shareholderRepository,
         private readonly NotificationService $notifications,
+        private readonly ShareholderReadAuditService $readAudit,
     ) {
     }
 
@@ -298,6 +300,15 @@ final class ShareHoldingController extends Controller
             ->orderBy('id', 'desc')
             ->get();
 
+        $this->readAudit->record(
+            $request,
+            $tenantId,
+            'shareholding.list',
+            'share_holding_collection',
+            (string) $shareholder->getKey(),
+            $holdings->count(),
+        );
+
         return response()->json([
             'success' => true,
             'data'    => ShareHoldingResource::collection($holdings)->resolve(),
@@ -336,6 +347,15 @@ final class ShareHoldingController extends Controller
         Gate::authorize('view', $shareHolding);
 
         $shareHolding->loadMissing(['shareholder', 'shareClass', 'entries']);
+
+        $this->readAudit->record(
+            $request,
+            $tenantId,
+            'shareholding.detail',
+            'share_holding',
+            (string) $shareHolding->getKey(),
+            1,
+        );
 
         return response()->json([
             'success' => true,
