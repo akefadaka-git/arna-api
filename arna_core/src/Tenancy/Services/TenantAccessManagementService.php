@@ -177,14 +177,15 @@ final class TenantAccessManagementService
             ->where('tenant_id', $tenantId)->where('user_id', $user->id)
             ->where('id', $assignmentId)->where('status', 'active')->first();
         abort_if($assignment === null, 404);
+        $roleId = (int) $assignment->role_id;
 
-        DB::transaction(function () use ($assignmentId, $actorId, $tenantId, $userId, $reason): void {
+        DB::transaction(function () use ($assignmentId, $actorId, $tenantId, $userId, $reason, $roleId): void {
             DB::table('tenant_user_role_assignments')->where('tenant_id', $tenantId)
                 ->where('id', $assignmentId)->where('status', 'active')
                 ->update(['status' => 'revoked', 'revoked_by' => $actorId, 'revoked_at' => now(), 'reason' => $reason, 'updated_at' => now()]);
             $event = app(SecurityEventService::class)->log(
                 'tenant.user_role_assignment.revoked',
-                ['tenant_id' => $tenantId, 'user_id' => $userId, 'actor_user_id' => $actorId, 'assignment_id' => $assignmentId, 'role_id' => (int) $assignment->role_id, 'reason' => $reason],
+                ['tenant_id' => $tenantId, 'user_id' => $userId, 'actor_user_id' => $actorId, 'assignment_id' => $assignmentId, 'role_id' => $roleId, 'reason' => $reason],
                 'warning',
                 'A direct tenant user-role assignment was revoked.',
             );
@@ -213,7 +214,7 @@ final class TenantAccessManagementService
                 ->update(['status' => 'revoked', 'revoked_by' => $actorId, 'revoked_at' => now(), 'reason' => $reason, 'updated_at' => now()]);
             $event = app(SecurityEventService::class)->log(
                 'tenant.user_permission_assignment.revoked',
-                ['tenant_id' => $tenantId, 'user_id' => $userId, 'actor_user_id' => $actorId, 'assignment_id' => $assignmentId, 'permission_id' => (int) $assignment->permission_id, 'reason' => $reason],
+                ['tenant_id' => $tenantId, 'user_id' => $userId, 'actor_user_id' => $actorId, 'assignment_id' => $assignmentId, 'permission_id' => $permissionId, 'reason' => $reason],
                 'warning',
                 'A direct tenant user-permission assignment was revoked.',
             );
