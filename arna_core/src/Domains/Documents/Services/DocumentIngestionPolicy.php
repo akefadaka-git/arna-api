@@ -2,17 +2,16 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Documents\\Services;
+namespace MaaleArna\Arna\Core\Domains\Documents\Services;
 
 use InvalidArgumentException;
-use MaaleArna\\Arna\\Core\\Domains\\FileManagement\\Models\\File;
+use MaaleArna\Arna\Core\Domains\FileManagement\Models\File;
 
 /**
  * Fail-closed admission policy for source files entering Document Intelligence.
  *
- * This policy validates canonical File Management metadata only. It does not
- * trust extensions as proof of file contents; format-specific extractors must
- * independently validate the binary container before parsing it.
+ * Metadata admission is not content validation. Extractors must independently
+ * validate the binary container before parsing it.
  */
 final class DocumentIngestionPolicy
 {
@@ -37,9 +36,7 @@ final class DocumentIngestionPolicy
         'image/tiff' => ['tif', 'tiff'],
     ];
 
-    /**
-     * @return array{file_id:int,tenant_id:int,version:int,format:string,extractor:string,mime_type:string,size:int}
-     */
+    /** @return array{file_id:int,tenant_id:int,version:int,format:string,extractor:string,mime_type:string,size:int} */
     public function inspect(File $file, int $tenantId): array
     {
         if ($tenantId < 1 || (int) $file->tenant_id !== $tenantId) {
@@ -50,17 +47,15 @@ final class DocumentIngestionPolicy
             throw new InvalidArgumentException('A persisted source file version is required.');
         }
 
-        if (! is_string($file->path) || trim($file->path) === ''
-            || str_contains($file->path, "\0")
-            || str_starts_with($file->path, '/')
-            || preg_match('~(^|[\\\\/])\\.\\.([\\\\/]|$)~', $file->path) === 1) {
+        $path = $file->path;
+        if (! is_string($path) || trim($path) === '' || str_contains($path, "\0")
+            || str_starts_with($path, '/') || preg_match('~(^|[\\\\/])\.\.([\\\\/]|$)~', $path) === 1) {
             throw new InvalidArgumentException('The source file storage path is invalid.');
         }
 
         $mime = strtolower(trim((string) $file->mime_type));
         $extension = strtolower(ltrim((string) $file->extension, '.'));
         $format = self::FORMATS[$mime] ?? null;
-
         if ($format === null || ! in_array($extension, self::EXTENSIONS[$mime], true)) {
             throw new InvalidArgumentException('The source file format is not supported or its metadata is inconsistent.');
         }
