@@ -139,7 +139,7 @@ final class TenantMembershipService
         // lifecycle state and its security event have committed.
         $member = User::query()->find($userId);
         if ($member !== null) {
-            app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class)
+            app(AuthorizationService::class)
                 ->clearUserCache($member);
         }
     }
