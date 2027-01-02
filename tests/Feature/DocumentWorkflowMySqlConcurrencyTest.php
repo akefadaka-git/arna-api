@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use PHPUnit\Framework\Attributes\Group;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,7 @@ use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\TestCase;
 
+#[Group('isolated-mysql-concurrency')]
 final class DocumentWorkflowMySqlConcurrencyTest extends TestCase
 {
     public function test_two_independent_mysql_sessions_can_issue_one_workflow_only_once(): void

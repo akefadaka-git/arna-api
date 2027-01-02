@@ -10,10 +10,12 @@ use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Domains\Finance\Services\AnnualDividendDistributionService;
 use MaaleArna\Arna\Core\Domains\Finance\Services\DividendReinvestmentService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\TestCase;
 
+#[Group('isolated-finance-mysql')]
 final class DividendLifecycleMySqlRegressionTest extends TestCase
 {
     use RefreshDatabase;

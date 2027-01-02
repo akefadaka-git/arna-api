@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace MaaleArna\Arna\Core\Domains\Governance\Tests\Feature;
 
+use PHPUnit\Framework\Attributes\Group;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceOnlineVotingTestService;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Tests\TestCase;
 
+#[Group('isolated-mysql-concurrency')]
 final class GovernanceOnlineVotingConcurrencyTest extends TestCase
 {
     private int $tenantId;
