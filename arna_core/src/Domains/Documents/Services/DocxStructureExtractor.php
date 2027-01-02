@@ -17,6 +17,7 @@ final class DocxStructureExtractor
     private const DOCUMENT_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
     private const MAX_ENTRIES = 256;
     private const MAX_XML_BYTES = 8388608;
+    private const MAIN_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
 
     /** @return array{format:string,text:string,blocks:list<array<string,mixed>>,language_hint:string} */
     public function extract(\MaaleArna\Arna\Core\Domains\FileManagement\Models\File $file, int $tenantId): array
@@ -118,6 +119,22 @@ final class DocxStructureExtractor
             if (! isset($seen['[Content_Types].xml'], $seen['word/document.xml'])) {
                 throw new InvalidArgumentException('The DOCX package is missing required OOXML parts.');
             }
+            $typesXml = $zip->getFromName('[Content_Types].xml');
+            if (! is_string($typesXml) || $typesXml === '' || strlen($typesXml) > 1048576
+                || stripos($typesXml, '<!DOCTYPE') !== false || stripos($typesXml, '<!ENTITY') !== false) {
+                throw new InvalidArgumentException('The DOCX content-type manifest is invalid.');
+            }
+            $typesDocument = new DOMDocument();
+            if (! $typesDocument->loadXML($typesXml, LIBXML_NONET | LIBXML_NOBLANKS | LIBXML_COMPACT)) {
+                throw new InvalidArgumentException('The DOCX content-type manifest is malformed.');
+            }
+            $typesXPath = new DOMXPath($typesDocument);
+            $typesXPath->registerNamespace('ct', 'http://schemas.openxmlformats.org/package/2006/content-types');
+            $mainType = $typesXPath->query('/ct:Types/ct:Override[@PartName="/word/document.xml"]/@ContentType')->item(0);
+            if ($mainType?->nodeValue !== self::MAIN_CONTENT_TYPE) {
+                throw new InvalidArgumentException('The DOCX package does not declare a valid main document part.');
+            }
+
             $xml = $zip->getFromName('word/document.xml');
             if (! is_string($xml) || $xml === '' || strlen($xml) > self::MAX_XML_BYTES
                 || stripos($xml, '<!DOCTYPE') !== false || stripos($xml, '<!ENTITY') !== false) {
@@ -135,6 +152,10 @@ final class DocxStructureExtractor
                 libxml_use_internal_errors($previous);
             }
 
+            if ($document->documentElement?->localName !== 'document'
+                || $document->documentElement?->namespaceURI !== 'http://schemas.openxmlformats.org/wordprocessingml/2006/main') {
+                throw new InvalidArgumentException('The DOCX main document root element is invalid.');
+            }
             $xpath = new DOMXPath($document);
             $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
             $body = $xpath->query('/w:document/w:body')->item(0);
