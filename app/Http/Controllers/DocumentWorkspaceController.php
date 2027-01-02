@@ -138,6 +138,11 @@ final class DocumentWorkspaceController extends Controller
             ->where('author_user_id', $request->user()->getKey())
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')->toString()))
             ->orderByDesc('updated_at')->paginate($this->perPage($request));
+        $items->getCollection()->transform(function (DocumentWorkflowAggregate $workflow): array {
+            $revision = (int) DB::table('document_content_revisions')->where('tenant_id', $this->tenantId())
+                ->where('workflow_id', $workflow->getKey())->max('revision');
+            return $this->workflowPayload($workflow, $revision);
+        });
 
         return response()->json(['success' => true, 'data' => $items]);
     }
@@ -283,10 +288,11 @@ final class DocumentWorkspaceController extends Controller
             ->where('workflow_id', $workflowId)->where('revision', $data['expected_content_revision'])->first();
         abort_if($revision === null, 409, 'The selected content revision is no longer available.');
         $file = DB::table('files')->where('tenant_id', $tenantId)->where('id', $data['file_id'])
-            ->where('version', $data['file_version'])->whereNull('deleted_at')->where('is_public', false)->first();
+            ->where('version', $data['file_version'])->where('user_id', $request->user()->getKey())
+            ->where('status', 'published')->whereNull('deleted_at')->where('is_public', false)->first();
         abort_if($file === null, 422, 'Submission requires a private, current tenant File Management version.');
 
-        DB::transaction(function () use ($request, $workflow, $workflowId, $data, $revision, $file, $tenantId): void {
+        DB::transaction(function () use ($request, $workflowId, $data, $revision, $file, $tenantId): void {
             $fresh = DocumentWorkflowAggregate::query()->where('tenant_id', $tenantId)->whereKey($workflowId)->lockForUpdate()->firstOrFail();
             abort_unless($fresh->status === 'draft' && (int) $fresh->author_user_id === (int) $request->user()->getKey(), 409);
             $latest = (int) DB::table('document_content_revisions')->where('tenant_id', $tenantId)->where('workflow_id', $workflowId)->max('revision');
@@ -395,10 +401,19 @@ final class DocumentWorkspaceController extends Controller
 
     private function templatePayload(object $template): array
     {
-        $payload = (array) $template;
-        $payload['field_schema'] = json_decode((string) $template->field_schema, true, 512, JSON_THROW_ON_ERROR);
-        $payload['layout'] = json_decode((string) ($template->layout ?? '{}'), true, 512, JSON_THROW_ON_ERROR);
-        return $payload;
+        return [
+            'id' => (int) $template->id,
+            'uuid' => $template->uuid,
+            'legal_entity_id' => $template->legal_entity_id === null ? null : (int) $template->legal_entity_id,
+            'document_type_number' => $template->document_type_number,
+            'template_key' => $template->template_key,
+            'version' => (int) $template->version,
+            'name_am' => $template->name_am,
+            'name_en' => $template->name_en,
+            'status' => $template->status,
+            'field_schema' => json_decode((string) $template->field_schema, true, 512, JSON_THROW_ON_ERROR),
+            'layout' => json_decode((string) ($template->layout ?? '{}'), true, 512, JSON_THROW_ON_ERROR),
+        ];
     }
 
     private function tenantId(): int
