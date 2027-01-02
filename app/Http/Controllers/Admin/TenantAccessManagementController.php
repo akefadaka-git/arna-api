@@ -197,6 +197,22 @@ final class TenantAccessManagementController extends Controller
         return $this->ok($this->service->roleDetail($role));
     }
 
+    public function syncRolePermissions(Request $request, int $role): JsonResponse
+    {
+        $data = $request->validate([
+            'permission_ids' => ['present', 'array', 'max:500'],
+            'permission_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'reason' => ['required', 'string', 'min:3', 'max:2000'],
+        ]);
+
+        return $this->ok($this->service->syncRolePermissions(
+            $role,
+            $data['permission_ids'],
+            (int) $request->user()->id,
+            $data['reason'],
+        ));
+    }
+
     public function effectiveAccess(int $user): JsonResponse
     {
         return $this->ok($this->service->effectiveAccess($user));

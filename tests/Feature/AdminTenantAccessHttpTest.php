@@ -807,4 +807,76 @@ final class AdminTenantAccessHttpTest extends TestCase
         ]);
     }
 
+
+    #[Test]
+    public function tenant_admin_can_replace_a_tenant_roles_permission_set_and_audit_the_change(): void
+    {
+        $oldPermission = Permission::query()->create([
+            'name_en'=>'Old Role Permission','slug'=>'old-role-permission-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $newPermission = Permission::query()->create([
+            'name_en'=>'New Role Permission','slug'=>'new-role-permission-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $role = Role::query()->create([
+            'name_en'=>'Editable Tenant Role','slug'=>'editable-tenant-role-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $role->permissions()->attach($oldPermission->id,['assigned_at'=>now()]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->putJson('/api/admin/tenant-access/roles/'.$role->id.'/permissions', [
+                'permission_ids'=>[$newPermission->id],
+                'reason'=>'Align role permissions with the approved tenant scope',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.permissions.0.id', $newPermission->id)
+            ->assertJsonMissing(['slug'=>$oldPermission->slug]);
+
+        $this->assertDatabaseMissing('role_has_permissions', [
+            'role_id'=>$role->id,'permission_id'=>$oldPermission->id,
+        ]);
+        $this->assertDatabaseHas('role_has_permissions', [
+            'role_id'=>$role->id,'permission_id'=>$newPermission->id,
+        ]);
+        $this->assertDatabaseHas('security_events', [
+            'event_type'=>'tenant.role.permissions_changed',
+            'tenant_id'=>$this->tenantA->id,
+            'user_id'=>$this->admin->id,
+        ]);
+    }
+
+    #[Test]
+    public function tenant_role_permission_editor_rejects_foreign_tenant_permissions_without_mutation(): void
+    {
+        $existing = Permission::query()->create([
+            'name_en'=>'Existing Tenant Permission','slug'=>'existing-tenant-permission-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $foreign = Permission::query()->create([
+            'name_en'=>'Foreign Tenant Permission','slug'=>'foreign-tenant-permission-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantB->id,'is_active'=>true,
+        ]);
+        $role = Role::query()->create([
+            'name_en'=>'Tenant Role Boundary','slug'=>'tenant-role-boundary-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $role->permissions()->attach($existing->id,['assigned_at'=>now()]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->putJson('/api/admin/tenant-access/roles/'.$role->id.'/permissions', [
+                'permission_ids'=>[$foreign->id],
+                'reason'=>'Attempt cross-tenant permission assignment',
+            ])
+            ->assertNotFound();
+
+        $this->assertDatabaseHas('role_has_permissions', [
+            'role_id'=>$role->id,'permission_id'=>$existing->id,
+        ]);
+        $this->assertDatabaseMissing('role_has_permissions', [
+            'role_id'=>$role->id,'permission_id'=>$foreign->id,
+        ]);
+    }
+
 }

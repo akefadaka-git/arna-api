@@ -322,6 +322,45 @@ final class TenantAccessManagementService
         return $query->orderBy('name_en')->paginate(50)->toArray();
     }
 
+    public function syncRolePermissions(int $roleId, array $permissionIds, int $actorId, string $reason): array
+    {
+        $role = $this->role($roleId);
+        $tenantId = $this->tenantId();
+        $ids = collect($permissionIds)->map(fn ($id) => (int) $id)->unique()->values();
+
+        $permissions = Permission::query()
+            ->whereIn('id', $ids)
+            ->where('scope', 'tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->get();
+
+        abort_unless($permissions->count() === $ids->count(), 404, 'One or more permissions are outside this tenant or inactive.');
+
+        DB::transaction(function () use ($role, $permissions, $actorId, $tenantId, $reason): void {
+            $role->syncPermissions($permissions->all());
+            $event = app(\\MaaleArna\\Arna\\Core\\Security\\Services\\SecurityEventService::class)->log(
+                'tenant.role.permissions_changed',
+                [
+                    'tenant_id' => $tenantId,
+                    'user_id' => $actorId,
+                    'actor_user_id' => $actorId,
+                    'role_id' => (int) $role->id,
+                    'permission_ids' => $permissions->pluck('id')->map(fn ($id) => (int) $id)->all(),
+                    'reason' => $reason,
+                ],
+                'warning',
+                'Tenant role permissions were changed.',
+            );
+
+            if ($event === null) {
+                throw new \\RuntimeException('Role permission changes were rolled back because the security event could not be persisted.');
+            }
+        });
+
+        return $this->roleDetail($roleId);
+    }
+
     public function roleDetail(int $id): array
     {
         $role = $this->role($id);
