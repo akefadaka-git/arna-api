@@ -62,6 +62,7 @@ final class DocumentWorkspaceController extends Controller
             ->when($request->filled('document_type_number'), fn ($q) => $q->where('document_type_number', $request->string('document_type_number')->toString()))
             ->orderBy('name_am')->paginate($this->perPage($request));
 
+        $items->getCollection()->transform(fn ($template) => $this->templatePayload($template));
         return response()->json(['success' => true, 'data' => $items]);
     }
 
@@ -108,7 +109,7 @@ final class DocumentWorkspaceController extends Controller
             'updated_at' => now(),
         ]);
 
-        return response()->json(['success' => true, 'data' => DB::table('document_templates')->where('id', $id)->first()], 201);
+        return response()->json(['success' => true, 'data' => $this->templatePayload(DB::table('document_templates')->where('id', $id)->first())], 201);
     }
 
     public function publishTemplate(Request $request, int $templateId): JsonResponse
@@ -127,7 +128,7 @@ final class DocumentWorkspaceController extends Controller
             'updated_at' => now(),
         ]);
 
-        return response()->json(['success' => true, 'data' => DB::table('document_templates')->where('id', $templateId)->first()]);
+        return response()->json(['success' => true, 'data' => $this->templatePayload(DB::table('document_templates')->where('id', $templateId)->first())]);
     }
 
     public function index(Request $request): JsonResponse
@@ -387,6 +388,14 @@ final class DocumentWorkspaceController extends Controller
             throw ValidationException::withMessages(['content' => 'Document content must not exceed 256 KiB.']);
         }
         return $normalized;
+    }
+
+    private function templatePayload(object $template): array
+    {
+        $payload = (array) $template;
+        $payload['field_schema'] = json_decode((string) $template->field_schema, true, 512, JSON_THROW_ON_ERROR);
+        $payload['layout'] = json_decode((string) ($template->layout ?? '{}'), true, 512, JSON_THROW_ON_ERROR);
+        return $payload;
     }
 
     private function tenantId(): int
