@@ -8,6 +8,8 @@ on:
       - ".github/workflows/arna-ai-a3-7-verification.yml"
       - "app/Http/Controllers/AI/**"
       - "arna_core/src/AI/**"
+      - "arna_core/src/Domains/Documents/**"
+      - "tests/Unit/Domains/Documents/**"
       - "routes/api.php"
       - "docs/ai/**"
       - "tests/Feature/AI/**"
