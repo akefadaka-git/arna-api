@@ -18,7 +18,7 @@ final class DocumentsWorkflowAuthorizationCatalogueTest extends TestCase
     {
         $catalogue = collect(PermissionCatalogue::ROWS)->keyBy('slug');
 
-        $this->assertCount(13, DocumentsPermissionCatalogue::ROWS);
+        $this->assertCount(14, DocumentsPermissionCatalogue::ROWS);
         foreach (DocumentsPermissionCatalogue::ROWS as $row) {
             $this->assertSame('documents', $row['category']);
             $this->assertSame('tenant', $row['scope']);
