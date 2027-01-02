@@ -8,7 +8,9 @@ use Illuminate\Support\ServiceProvider;
 use MaaleArna\Arna\Core\AI\Contracts\DomainEvidenceSourceContract;
 use MaaleArna\Arna\Core\AI\Contracts\ModelGatewayContract;
 use MaaleArna\Arna\Core\AI\Contracts\ModelTransportContract;
+use MaaleArna\Arna\Core\AI\Contracts\OcrWorkerContract;
 use MaaleArna\Arna\Core\AI\Contracts\ToolPermissionContract;
+use MaaleArna\Arna\Core\AI\Services\UnavailableOcrWorker;
 use MaaleArna\Arna\Core\Domains\Documents\Services\DocumentIngestionPolicy;
 use MaaleArna\Arna\Core\AI\Registry\AgentDefinition;
 use MaaleArna\Arna\Core\AI\Registry\AgentRegistry;
@@ -28,10 +30,10 @@ final class AIServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(self::CONFIG_PATH, 'arna_ai');
         $this->app->singleton(DocumentIngestionPolicy::class);
 
-        // A provider-neutral orchestration boundary is available, but its
-        // transport remains an unavailable stub: no provider is selected.
+        // Both outbound model execution and OCR remain disabled by default.
         $this->app->singleton(ModelTransportContract::class, UnavailableModelTransport::class);
         $this->app->singleton(ModelGatewayContract::class, ProviderNeutralModelGateway::class);
+        $this->app->singleton(OcrWorkerContract::class, UnavailableOcrWorker::class);
         $this->app->singleton(ToolPermissionContract::class, PeopleWorkforceToolPermission::class);
         $this->app->singleton(DomainEvidenceSourceContract::class, PeopleWorkforceEvidenceSource::class);
         $this->app->singleton(ModelExecutionPolicy::class);
