@@ -11,9 +11,9 @@ final readonly class DashboardNodeManifest
     public const LIFECYCLE_STATES = ['draft', 'active', 'suspended', 'retired'];
 
     /**
-     * @param list<string>                  $audienceProfiles
+     * @param list<string> $audienceProfiles
      * @param list<DashboardWidgetManifest> $widgets
-     * @param list<string>                  $tags
+     * @param list<string> $tags
      */
     public function __construct(
         public DashboardNodeIdentity $identity,
