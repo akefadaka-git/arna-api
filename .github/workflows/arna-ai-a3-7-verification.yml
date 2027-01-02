@@ -199,3 +199,26 @@ jobs:
           python -m unittest discover -s worker/ocr -p 'test_*.py' -v
       - name: Validate isolated worker image build
         run: docker build --pull -f worker/ocr/Dockerfile -t arna-ocr:"$TARGET_SHA" .
+      - name: Run live PDF and image OCR inside a restricted container
+        env:
+          ARNA_OCR_SMOKE_SECRET: arna-ocr-ci-smoke-secret-32-bytes-minimum
+        run: |
+          set -euo pipefail
+          secret="$ARNA_OCR_SMOKE_SECRET"
+          docker run -d --name arna-ocr-live --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
+            --memory=512m --cpus=1 --pids-limit=64 --cap-drop=ALL \
+            --security-opt=no-new-privileges \
+            -e ARNA_OCR_SHARED_SECRET="$secret" \
+            -p 127.0.0.1:18080:8080 arna-ocr:"$TARGET_SHA"
+          cleanup() { docker rm -f arna-ocr-live >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          healthy=0
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18080/health >/dev/null; then healthy=1; break; fi
+            sleep 2
+          done
+          test "$healthy" = 1
+          docker exec arna-ocr-live convert -size 1200x300 xc:white -font DejaVu-Sans -fill black -pointsize 120 -gravity center -annotate +0+0 "HELLO WORLD" /tmp/arna-ocr-smoke.png
+          docker cp arna-ocr-live:/tmp/arna-ocr-smoke.png "$RUNNER_TEMP/arna-ocr-smoke.png"
+          ARNA_OCR_SMOKE_SECRET="$secret" python worker/ocr/live_smoke.py --endpoint http://127.0.0.1:18080 --image "$RUNNER_TEMP/arna-ocr-smoke.png"

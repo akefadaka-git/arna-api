@@ -2,7 +2,7 @@ FROM python:3.12-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    tesseract-ocr tesseract-ocr-amh tesseract-ocr-eng poppler-utils imagemagick \
+    tesseract-ocr tesseract-ocr-amh tesseract-ocr-eng poppler-utils imagemagick fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin ocr
 WORKDIR /opt/arna-ocr
