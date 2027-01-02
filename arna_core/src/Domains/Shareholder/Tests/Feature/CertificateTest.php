@@ -644,6 +644,22 @@ final class CertificateTest extends TestCase
         );
     }
 
+    public function test_get_public_verification_route_returns_minimal_status_for_qr_destination(): void
+    {
+        $this->makeCertificate($this->shareholder, 'CERT-QR-001');
+
+        $response = $this->getJson('/api/public/document-verifications/verify?reference=CERT-QR-001');
+
+        $response->assertStatus(200);
+        $response->assertJsonPath('success', true);
+        $response->assertJsonPath('data.reference', 'CERT-QR-001');
+        $response->assertJsonPath('data.status', 'verified');
+        $response->assertJsonPath('data.documentType', 'Share certificate');
+        $response->assertJsonMissingPath('data.shareholder');
+        $response->assertJsonMissingPath('data.shareholder_id');
+        $response->assertJsonMissingPath('data.tenant_id');
+    }
+
     // =========================================================================
     // Fixtures
     // =========================================================================
