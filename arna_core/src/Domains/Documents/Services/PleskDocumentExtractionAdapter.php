@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Documents\\Services;
+namespace MaaleArna\Arna\Core\Domains\Documents\Services;
 
-use Illuminate\\Support\\Facades\\Storage;
+use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
-use MaaleArna\\Arna\\Core\\Domains\\FileManagement\\Models\\File;
+use MaaleArna\Arna\Core\Domains\FileManagement\Models\File;
 use RuntimeException;
 
 /**

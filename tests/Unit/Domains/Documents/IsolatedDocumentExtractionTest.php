@@ -10,6 +10,7 @@ use MaaleArna\Arna\Core\AI\Services\AuthenticatedOcrWorker;
 use MaaleArna\Arna\Core\AI\Data\OcrExtractionResult;
 use MaaleArna\Arna\Core\AI\Contracts\OcrWorkerContract;
 use MaaleArna\Arna\Core\Domains\Documents\Services\DocxStructureExtractor;
+use MaaleArna\Arna\Core\Domains\Documents\Services\PleskDocumentExtractionAdapter;
 use MaaleArna\Arna\Core\Domains\FileManagement\Models\File;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
@@ -128,4 +129,55 @@ final class IsolatedDocumentExtractionTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         new OcrExtractionResult('text', [['page' => 1, 'text' => 'x', 'confidence' => 1.2]], ['amh'], 'worker-1');
     }
+
+    #[Test]
+    public function plesk_adapter_extracts_docx_in_php_and_binds_the_source_digest(): void
+    {
+        $xml = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Amharic document</w:t></w:r></w:p></w:body></w:document>';
+        $bytes = $this->package($xml);
+        $result = app(PleskDocumentExtractionAdapter::class)->extract($this->source($bytes), 41);
+
+        self::assertSame('completed', $result['status']);
+        self::assertSame('php_native', $result['mode']);
+        self::assertSame(hash('sha256', $bytes), $result['source']['sha256']);
+        self::assertSame(812, $result['source']['file_id']);
+        self::assertSame(41, $result['source']['tenant_id']);
+        self::assertSame('Amharic document', $result['text']);
+    }
+
+    #[Test]
+    public function plesk_adapter_returns_a_bounded_browser_ocr_handoff_for_pdf(): void
+    {
+        $bytes = "%PDF-1.7\n% test fixture";
+        $file = $this->source($bytes, [
+            'original_name' => 'source.pdf',
+            'mime_type' => 'application/pdf',
+            'extension' => 'pdf',
+        ]);
+        $result = app(PleskDocumentExtractionAdapter::class)->extract($file, 41);
+
+        self::assertSame('browser_ocr_required', $result['status']);
+        self::assertSame('browser', $result['mode']);
+        self::assertSame(hash('sha256', $bytes), $result['source']['sha256']);
+        self::assertSame(['amh', 'eng'], $result['browser']['languages']);
+        self::assertSame(20, $result['browser']['max_pages']);
+        self::assertSame(200, $result['browser']['dpi']);
+        self::assertSame('arna.document-extraction.v1', $result['browser']['result_schema']);
+    }
+
+    #[Test]
+    public function plesk_adapter_rejects_storage_bytes_that_differ_from_admitted_metadata(): void
+    {
+        $bytes = "%PDF-1.7\n% test fixture";
+        $file = $this->source($bytes, [
+            'original_name' => 'source.pdf',
+            'mime_type' => 'application/pdf',
+            'extension' => 'pdf',
+            'size' => strlen($bytes) + 1,
+        ]);
+
+        $this->expectException(InvalidArgumentException::class);
+        app(PleskDocumentExtractionAdapter::class)->extract($file, 41);
+    }
+
 }
