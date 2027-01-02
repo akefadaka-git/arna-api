@@ -107,7 +107,15 @@ final class FinanceGeneralLedgerTest extends TestCase
         $second = $service->createDraft((int) $tenant->id, (int) $user->id, $header, $lines);
 
         $this->assertSame($first->id, $second->id);
-        $this->assertDatabaseCount('journal_entries', 1);
+        $this->assertSame(
+            1,
+            JournalEntry::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('legal_entity_id', $entity->id)
+                ->where('idempotency_key', 'same-request-key')
+                ->count(),
+            'The identical idempotency request must persist exactly one journal for its tenant and legal entity.'
+        );
     }
 
     #[Test]
