@@ -83,6 +83,6 @@ final class PublicCertificateVerificationController
                 'documentType' => 'Share certificate',
                 'issuedAt' => $status === 'verified' ? $issuedAt : null,
             ],
-        ]);
+        ])->header('Cache-Control', 'no-store, private');
     }
 }
