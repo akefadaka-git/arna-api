@@ -26,6 +26,7 @@ final class ArnaCoreSeeder extends Seeder
     {
         // Establish tenant, application, permission and role dependencies first.
         $this->call(ArnaBaselineSeeder::class);
+        $this->call(DomainCatalogueSeeder::class);
 
         // Establish the authoritative legal-entity root before identity or finance initialization.
         $this->call(LegalEntityBootstrapSeeder::class);

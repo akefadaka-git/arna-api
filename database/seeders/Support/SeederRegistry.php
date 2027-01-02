@@ -220,7 +220,15 @@ final class SeederRegistry
                 ['permissions.slug'], 'Upserts permission definitions only; does not assign election committee authority.', 'medium',
                 'Idempotent slug-based upserts.', 'Explicit approval required before enabling or assigning election committee authority.', $baseline
             ),
-            \Database\Seeders\LegalEntityBootstrapSeeder::class => self::entry(
+            \Database\Seeders\DomainCatalogueSeeder::class => self::entry(
+                'platform', 'Registers the frozen D01-D30 business-domain catalogue and separate platform capability inventory.',
+                ['business_domains', 'platform_capabilities'], [], 'domain_reference', 'reference_only',
+                ['business_domains.domain_code', 'business_domains.slug', 'platform_capabilities.capability_key'],
+                'Transactional idempotent upserts of architecture reference records only.', 'low',
+                'Repeatable catalogue reconciliation; no tenant, identity, role, permission or business transaction writes.',
+                'No per-run approval; catalogue version or ownership changes require an approved architecture change.', $baseline
+            ),
+\Database\Seeders\LegalEntityBootstrapSeeder::class => self::entry(
                 'finance', 'Creates the confirmed legal entity on first install without inventing registration data or configuring Finance policy.',
                 ['legal_entities', 'finance_entity_profiles', 'finance_audit_entries'], [
                     \Database\Seeders\TenantSeeder::class,
@@ -235,9 +243,10 @@ final class SeederRegistry
                     'users', 'shareholders', 'tenant_memberships', 'tenant_user', 'user_has_tenants',
                     'user_has_roles', 'role_user', 'user_has_permissions', 'permission_user',
                     'role_has_permissions', 'personal_access_tokens', 'shareholder_number_reservations',
-                    'shareholder_legacy_aliases',
+                    'shareholder_legacy_aliases', 'business_domains', 'platform_capabilities',
                 ], [
                     \Database\Seeders\ArnaBaselineSeeder::class,
+                    \Database\Seeders\DomainCatalogueSeeder::class,
                     \Database\Seeders\LegalEntityBootstrapSeeder::class,
                     \Database\Seeders\AdminUserSeeder::class,
                     \Database\Seeders\ShareholderSeeder::class,
@@ -320,6 +329,9 @@ final class SeederRegistry
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\ProxyRolePermissionsSeeder::class => ['database/migrations/2026_09_07_000007_create_role_has_permissions_table.php'],
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceRolesSeeder::class => ['database/migrations/2026_09_07_000007_create_role_has_permissions_table.php'],
             \MaaleArna\Arna\Core\Domains\Governance\Database\Seeders\GovernanceElectionCommitteePermissionsSeeder::class => ['database/migrations/2026_09_07_000006_create_permissions_table.php'],
+            \Database\Seeders\DomainCatalogueSeeder::class => [
+                'database/migrations/2026_12_20_000001_create_platform_domain_foundation_tables.php',
+            ],
             \Database\Seeders\LegalEntityBootstrapSeeder::class => [
                 'arna_core/src/Domains/Finance/Database/Migrations/2026_10_28_000003_create_financial_ledger_foundation.php',
                 'arna_core/src/Domains/Finance/Database/Migrations/2026_11_29_160000_create_finance_entity_profiles.php',
@@ -336,6 +348,7 @@ final class SeederRegistry
                 'database/migrations/2026_09_09_000014_create_personal_access_tokens_table.php',
                 'arna_core/src/Domains/Shareholder/Database/Migrations/2026_09_11_000002_create_shareholders_table.php',
                 'arna_core/src/Domains/Shareholder/Database/Migrations/2026_10_21_000001_reconcile_existing_shareholder_numbers.php',
+                'database/migrations/2026_12_20_000001_create_platform_domain_foundation_tables.php',
             ],
             \Database\Seeders\AdminUserSeeder::class => [
                 'database/migrations/2026_09_07_000002_create_users_table.php',
