@@ -333,6 +333,7 @@ final class DocumentWorkspaceController extends Controller
             'id' => (int) $workflow->id,
             'uuid' => $workflow->uuid,
             'title' => $workflow->title,
+            'author_name' => $workflow->author?->name,
             'document_type_number' => $workflow->document_type_number,
             'status' => $workflow->status,
             'workflow_revision' => (int) $workflow->revision,
