@@ -169,6 +169,64 @@ final class TenantAccessManagementService
         return $record;
     }
 
+    public function revokeUserRoleAssignment(int $userId, int $assignmentId, int $actorId, string $reason): void
+    {
+        $user = $this->tenantUser($userId);
+        $tenantId = $this->tenantId();
+        $assignment = DB::table('tenant_user_role_assignments')
+            ->where('tenant_id', $tenantId)->where('user_id', $user->id)
+            ->where('id', $assignmentId)->where('status', 'active')->first();
+        abort_if($assignment === null, 404);
+        $roleId = (int) $assignment->role_id;
+
+        DB::transaction(function () use ($assignmentId, $actorId, $tenantId, $userId, $reason, $roleId): void {
+            DB::table('tenant_user_role_assignments')->where('tenant_id', $tenantId)
+                ->where('id', $assignmentId)->where('status', 'active')
+                ->update(['status' => 'revoked', 'revoked_by' => $actorId, 'revoked_at' => now(), 'reason' => $reason, 'updated_at' => now()]);
+            $event = app(SecurityEventService::class)->log(
+                'tenant.user_role_assignment.revoked',
+                ['tenant_id' => $tenantId, 'user_id' => $userId, 'actor_user_id' => $actorId, 'assignment_id' => $assignmentId, 'role_id' => $roleId, 'reason' => $reason],
+                'warning',
+                'A direct tenant user-role assignment was revoked.',
+            );
+            if ($event === null) {
+                throw new RuntimeException('The role assignment was not revoked because the security event could not be persisted.');
+            }
+        });
+
+        $this->clearUserCaches([$userId]);
+    }
+
+    public function revokeUserPermissionAssignment(int $userId, int $assignmentId, int $actorId, string $reason): void
+    {
+        $user = $this->tenantUser($userId);
+        $tenantId = $this->tenantId();
+        $assignment = DB::table('scoped_permission_assignments')
+            ->where('tenant_id', $tenantId)->where('subject_type', 'user')
+            ->where('subject_id', $user->id)->where('id', $assignmentId)
+            ->where('status', 'active')->first();
+        abort_if($assignment === null, 404);
+        $permissionId = (int) $assignment->permission_id;
+
+        DB::transaction(function () use ($assignmentId, $actorId, $tenantId, $userId, $reason, $permissionId): void {
+            DB::table('scoped_permission_assignments')->where('tenant_id', $tenantId)
+                ->where('subject_type', 'user')->where('subject_id', $userId)
+                ->where('id', $assignmentId)->where('status', 'active')
+                ->update(['status' => 'revoked', 'revoked_by' => $actorId, 'revoked_at' => now(), 'reason' => $reason, 'updated_at' => now()]);
+            $event = app(SecurityEventService::class)->log(
+                'tenant.user_permission_assignment.revoked',
+                ['tenant_id' => $tenantId, 'user_id' => $userId, 'actor_user_id' => $actorId, 'assignment_id' => $assignmentId, 'permission_id' => $permissionId, 'reason' => $reason],
+                'warning',
+                'A direct tenant user-permission assignment was revoked.',
+            );
+            if ($event === null) {
+                throw new RuntimeException('The permission assignment was not revoked because the security event could not be persisted.');
+            }
+        });
+
+        $this->clearUserCaches([$userId]);
+    }
+
     public function assignUserRole(int $userId, int $roleId, int $actorId, array $data): array
     {
         $user = $this->tenantUser($userId);
@@ -361,6 +419,57 @@ final class TenantAccessManagementService
         return $query->orderBy('name_en')->paginate(50)->toArray();
     }
 
+    public function createRole(array $data, int $actorId): array
+    {
+        $tenantId = $this->tenantId();
+        $role = DB::transaction(function () use ($data, $actorId, $tenantId): Role {
+            $role = Role::query()->create([
+                'name_en' => $data['name_en'],
+                'name_am' => $data['name_am'] ?? null,
+                'slug' => $data['slug'],
+                'description_en' => $data['description_en'] ?? null,
+                'description_am' => $data['description_am'] ?? null,
+                'scope' => 'tenant',
+                'tenant_id' => $tenantId,
+                'application_id' => null,
+                'is_active' => true,
+            ]);
+            $event = app(SecurityEventService::class)->log(
+                'tenant.role.created',
+                ['tenant_id' => $tenantId, 'user_id' => $actorId, 'actor_user_id' => $actorId, 'role_id' => (int) $role->id, 'role_slug' => $role->slug, 'reason' => $data['reason']],
+                'warning',
+                'A tenant-scoped role was created.',
+            );
+            if ($event === null) {
+                throw new RuntimeException('The role was not created because the security event could not be persisted.');
+            }
+            return $role;
+        });
+
+        return $this->roleDetail((int) $role->id);
+    }
+
+    public function updateRole(int $roleId, array $data, int $actorId): array
+    {
+        $role = $this->role($roleId);
+        $tenantId = $this->tenantId();
+        DB::transaction(function () use ($role, $data, $actorId, $tenantId, $roleId): void {
+            $role->fill(array_intersect_key($data, array_flip(['name_en', 'name_am', 'description_en', 'description_am'])));
+            $role->save();
+            $event = app(SecurityEventService::class)->log(
+                'tenant.role.metadata_updated',
+                ['tenant_id' => $tenantId, 'user_id' => $actorId, 'actor_user_id' => $actorId, 'role_id' => $roleId, 'reason' => $data['reason']],
+                'warning',
+                'Tenant role metadata was updated.',
+            );
+            if ($event === null) {
+                throw new RuntimeException('The role metadata was not updated because the security event could not be persisted.');
+            }
+        });
+
+        return $this->roleDetail($roleId);
+    }
+
     public function syncRolePermissions(int $roleId, array $permissionIds, int $actorId, string $reason): array
     {
         $role = $this->role($roleId);
@@ -451,12 +560,12 @@ final class TenantAccessManagementService
             ->where('tm.status', 'active')->where('group_user.is_active', true)->whereNull('group_user.deleted_at')->where('g.is_active', true)->whereNull('g.deleted_at')->get(['g.id', 'g.slug']);
         $direct = $this->effectiveQuery(DB::table('tenant_user_role_assignments')->where('tenant_id', $tenantId)->where('user_id', $user->id))->get();
         foreach ($direct as $row) {
-            $roles[] = ['source_type' => 'user', 'role_id' => $row->role_id];
+            $roles[] = ['source_type' => 'user', 'assignment_id' => (int) $row->id, 'role_id' => (int) $row->role_id];
         }
         $groupIds = $groups->pluck('id')->all();
         if ($groupIds) {
             foreach ($this->effectiveQuery(DB::table('tenant_group_role_assignments')->where('tenant_id', $tenantId)->whereIn('group_id', $groupIds))->get() as $row) {
-                $roles[] = ['source_type' => 'group', 'role_id' => $row->role_id];
+                $roles[] = ['source_type' => 'group', 'assignment_id' => (int) $row->id, 'role_id' => (int) $row->role_id];
             }
         }
         $policies = $this->effectiveQuery(DB::table('tenant_policy_assignments')->where('tenant_id', $tenantId))->get();
@@ -468,11 +577,11 @@ final class TenantAccessManagementService
             }
         }
         foreach ($this->effectiveQuery(DB::table('scoped_permission_assignments')->where('tenant_id', $tenantId)->where('subject_type', 'user')->where('subject_id', $user->id))->get() as $row) {
-            $permissions[] = ['source_type' => 'user', 'permission_id' => $row->permission_id];
+            $permissions[] = ['source_type' => 'user', 'assignment_id' => (int) $row->id, 'permission_id' => (int) $row->permission_id];
         }
         if ($groupIds) {
             foreach ($this->effectiveQuery(DB::table('scoped_permission_assignments')->where('tenant_id', $tenantId)->where('subject_type', 'group')->whereIn('subject_id', $groupIds))->get() as $row) {
-                $permissions[] = ['source_type' => 'group', 'permission_id' => $row->permission_id];
+                $permissions[] = ['source_type' => 'group', 'assignment_id' => (int) $row->id, 'permission_id' => (int) $row->permission_id];
             }
         }
         $roles = array_values(array_filter($roles, fn ($r) => Role::query()

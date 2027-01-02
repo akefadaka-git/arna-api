@@ -915,4 +915,102 @@ final class AdminTenantAccessHttpTest extends TestCase
             ->assertJsonPath('data.effective_permissions', []);
     }
 
+
+    #[Test]
+    public function tenant_admin_can_revoke_individual_direct_user_role_and_permission_assignments_with_audit(): void
+    {
+        $permission = Permission::query()->create([
+            'name_en'=>'Revocable Direct Permission','slug'=>'revocable-direct-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $role = Role::query()->create([
+            'name_en'=>'Revocable Direct Role','slug'=>'revocable-role-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $role->permissions()->attach($permission->id,['assigned_at'=>now()]);
+
+        $roleAssignment = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id'=>$role->id,'reason'=>'Grant direct role for revocation test',
+        ])->assertCreated();
+        $roleAssignmentId = (int) $roleAssignment->json('data.id');
+
+        $permissionAssignment = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permissions', [
+            'permission_id'=>$permission->id,'scope_type'=>'tenant','reason'=>'Grant direct permission for revocation test',
+        ])->assertCreated();
+        $permissionAssignmentId = (int) $permissionAssignment->json('data.id');
+
+        $this->withHeaders($this->tenantHeaders())->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/effective-access')
+            ->assertOk()
+            ->assertJsonFragment(['source_type'=>'user','assignment_id'=>$roleAssignmentId])
+            ->assertJsonFragment(['source_type'=>'user','assignment_id'=>$permissionAssignmentId]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/role-assignments/'.$roleAssignmentId.'/revoke', [
+            'reason'=>'Remove direct role after access review',
+        ])->assertOk();
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permission-assignments/'.$permissionAssignmentId.'/revoke', [
+            'reason'=>'Remove direct permission after access review',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('tenant_user_role_assignments', [
+            'id'=>$roleAssignmentId,'tenant_id'=>$this->tenantA->id,'user_id'=>$this->member->id,
+            'status'=>'revoked','revoked_by'=>$this->admin->id,'reason'=>'Remove direct role after access review',
+        ]);
+        $this->assertDatabaseHas('scoped_permission_assignments', [
+            'id'=>$permissionAssignmentId,'tenant_id'=>$this->tenantA->id,'subject_type'=>'user',
+            'subject_id'=>$this->member->id,'status'=>'revoked','revoked_by'=>$this->admin->id,
+            'reason'=>'Remove direct permission after access review',
+        ]);
+        $this->assertDatabaseHas('security_events',['event_type'=>'tenant.user_role_assignment.revoked','tenant_id'=>$this->tenantA->id]);
+        $this->assertDatabaseHas('security_events',['event_type'=>'tenant.user_permission_assignment.revoked','tenant_id'=>$this->tenantA->id]);
+    }
+
+    #[Test]
+    public function tenant_admin_can_create_and_update_tenant_role_metadata_without_creating_permission_slugs(): void
+    {
+        $created = $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/roles', [
+            'name_en'=>'Regional Auditor','name_am'=>'የክልል ኦዲተር',
+            'slug'=>'regional-auditor-'.bin2hex(random_bytes(3)),
+            'description_en'=>'Reviews tenant-scoped activity.',
+            'reason'=>'Create a tenant-specific auditor role',
+        ])->assertCreated();
+        $roleId = (int) $created->json('data.id');
+        $this->assertDatabaseHas('roles', [
+            'id'=>$roleId,'tenant_id'=>$this->tenantA->id,'scope'=>'tenant',
+            'name_en'=>'Regional Auditor','name_am'=>'የክልል ኦዲተር',
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())->patchJson('/api/admin/tenant-access/roles/'.$roleId, [
+            'name_en'=>'Senior Regional Auditor',
+            'description_en'=>'Reviews and reports tenant-scoped activity.',
+            'reason'=>'Update the role title and description',
+        ])->assertOk()->assertJsonPath('data.name_en','Senior Regional Auditor');
+
+        $this->assertDatabaseHas('roles',['id'=>$roleId,'name_en'=>'Senior Regional Auditor']);
+        $this->assertDatabaseHas('security_events',['event_type'=>'tenant.role.created','tenant_id'=>$this->tenantA->id]);
+        $this->assertDatabaseHas('security_events',['event_type'=>'tenant.role.metadata_updated','tenant_id'=>$this->tenantA->id]);
+    }
+
+    #[Test]
+    public function direct_assignment_revocation_cannot_target_another_tenant_or_another_user(): void
+    {
+        $foreignUser = User::factory()->create(['is_active'=>true]);
+        DB::table('tenant_memberships')->insert([
+            'tenant_id'=>$this->tenantB->id,'user_id'=>$foreignUser->id,'status'=>'active',
+            'created_at'=>now(),'updated_at'=>now(),
+        ]);
+        $role = Role::query()->create([
+            'name_en'=>'Foreign Assignment Role','slug'=>'foreign-assignment-role-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantB->id,'is_active'=>true,
+        ]);
+        $foreignAssignment = DB::table('tenant_user_role_assignments')->insertGetId([
+            'tenant_id'=>$this->tenantB->id,'user_id'=>$foreignUser->id,'role_id'=>$role->id,
+            'status'=>'active','assigned_by'=>$this->admin->id,'created_at'=>now(),'updated_at'=>now(),
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/role-assignments/'.$foreignAssignment.'/revoke', [
+            'reason'=>'Must not revoke another tenant assignment',
+        ])->assertNotFound();
+        $this->assertDatabaseHas('tenant_user_role_assignments',['id'=>$foreignAssignment,'status'=>'active']);
+    }
+
 }
