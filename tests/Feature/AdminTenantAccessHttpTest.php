@@ -454,15 +454,18 @@ final class AdminTenantAccessHttpTest extends TestCase
             'grandfather_name_en' => 'BaselineMember',
         ])->save();
 
+        // Use a per-test marker so unrelated seeded users or Faker output
+        // cannot become accidental matches for these search assertions.
+        $searchMarker = bin2hex(random_bytes(6));
         $searchable = User::factory()->create([
             'is_active' => true,
-            'first_name_am' => 'ሚካኤል',
-            'father_name_am' => 'ዳካ',
-            'grandfather_name_am' => 'ገብረ',
-            'first_name_en' => 'Michael',
-            'father_name_en' => 'Daka',
-            'grandfather_name_en' => 'Gebre',
-            'email' => 'michael.daka@example.test',
+            'first_name_am' => 'ሚካኤል'.$searchMarker,
+            'father_name_am' => 'ዳካ'.$searchMarker,
+            'grandfather_name_am' => 'ገብረ'.$searchMarker,
+            'first_name_en' => 'Michael'.$searchMarker,
+            'father_name_en' => 'Daka'.$searchMarker,
+            'grandfather_name_en' => 'Gebre'.$searchMarker,
+            'email' => 'michael.daka.'.$searchMarker.'@example.test',
         ]);
         DB::table('tenant_memberships')->insert([
             'tenant_id' => $this->tenantA->id,
@@ -474,8 +477,8 @@ final class AdminTenantAccessHttpTest extends TestCase
 
         $foreign = User::factory()->create([
             'is_active' => true,
-            'first_name_am' => 'ሚካኤል',
-            'first_name_en' => 'Michael',
+            'first_name_am' => 'ሚካኤል'.$searchMarker,
+            'first_name_en' => 'Michael'.$searchMarker,
         ]);
         DB::table('tenant_memberships')->insert([
             'tenant_id' => $this->tenantB->id,
@@ -485,7 +488,15 @@ final class AdminTenantAccessHttpTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        foreach (['ሚካኤል', 'ዳካ', 'ገብረ', 'Michael', 'Daka', 'Gebre', 'michael.daka@example.test'] as $term) {
+        foreach ([
+            'ሚካኤል'.$searchMarker,
+            'ዳካ'.$searchMarker,
+            'ገብረ'.$searchMarker,
+            'Michael'.$searchMarker,
+            'Daka'.$searchMarker,
+            'Gebre'.$searchMarker,
+            'michael.daka.'.$searchMarker.'@example.test',
+        ] as $term) {
             $response = $this->withHeaders($this->tenantHeaders())
                 ->getJson('/api/admin/tenant-access/users?search='.rawurlencode($term))
                 ->assertOk()
