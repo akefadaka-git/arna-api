@@ -219,6 +219,6 @@ jobs:
             sleep 2
           done
           test "$healthy" = 1
-          docker exec arna-ocr-live convert -size 1200x300 xc:white -font DejaVu-Sans -fill black -pointsize 120 -gravity center -annotate +0+0 "HELLO WORLD" /tmp/arna-ocr-smoke.png
+          docker exec arna-ocr-live convert -size 1200x300 xc:white -font /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf -fill black -pointsize 120 -gravity center -annotate +0+0 "HELLO WORLD" /tmp/arna-ocr-smoke.png
           docker cp arna-ocr-live:/tmp/arna-ocr-smoke.png "$RUNNER_TEMP/arna-ocr-smoke.png"
           ARNA_OCR_SMOKE_SECRET="$secret" python worker/ocr/live_smoke.py --endpoint http://127.0.0.1:18080 --image "$RUNNER_TEMP/arna-ocr-smoke.png"
