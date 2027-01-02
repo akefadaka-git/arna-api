@@ -21,6 +21,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Enums\CertificateStatus;
  * @property int                   $shareholder_id
  * @property int                   $share_class_id
  * @property int|null              $share_holding_id
+ * @property string|null           $certified_quantity  Issuance-time DECIMAL(20,4) snapshot.
  * @property string|null           $certificate_number
  * @property string                $status
  * @property Carbon|null $issued_at
@@ -84,6 +85,7 @@ final class ShareCertificate extends Model
         'shareholder_id',
         'share_class_id',
         'share_holding_id',
+        'certified_quantity',
         'certificate_number',
         'status',
         'issued_at',
@@ -113,6 +115,7 @@ final class ShareCertificate extends Model
         'shareholder_id'   => 'integer',
         'share_class_id'   => 'integer',
         'share_holding_id' => 'integer',
+        'certified_quantity' => 'decimal:4',
         'status'           => CertificateStatus::class,
         'issued_at'        => 'datetime',
         'cancelled_at'     => 'datetime',

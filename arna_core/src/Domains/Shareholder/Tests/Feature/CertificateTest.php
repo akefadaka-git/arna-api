@@ -405,11 +405,27 @@ final class CertificateTest extends TestCase
         $response->assertJsonPath('data.shareholder_id', $this->shareholder->id);
         $response->assertJsonPath('data.share_class_id', $this->shareClass->id);
         $response->assertJsonPath('data.share_holding_id', $holding->id);
+        $response->assertJsonPath('data.certified_quantity', '145.0000');
 
         $this->assertDatabaseHas('share_certificates', [
             'certificate_number' => 'CERT-100',
             'status'             => 'issued',
+            'certified_quantity' => '145.0000',
         ]);
+
+        // A later ledger movement must not rewrite what this certificate attests to.
+        $holding->current_quantity = '99.0000';
+        $holding->save();
+
+        $this->actingAsAdminInTenant();
+        $show = $this->withHeaders([
+            'X-Tenant-ID' => (string) $this->tenant->id,
+        ])->getJson(route('api.shareholders.certificates.show', [
+            'certificate' => $response->json('data.id'),
+        ]));
+
+        $show->assertStatus(200);
+        $show->assertJsonPath('data.certified_quantity', '145.0000');
     }
 
     public function test_store_creates_certificate_for_pair(): void
@@ -434,6 +450,10 @@ final class CertificateTest extends TestCase
         $response->assertStatus(201);
         $response->assertJsonPath('success', true);
         $response->assertJsonPath('data.status', 'issued');
+        $this->assertMatchesRegularExpression(
+            '/^SHC-' . now()->format('Y') . '-[0-9A-HJKMNP-TV-Z]{26}$/',
+            (string) $response->json('data.certificate_number'),
+        );
         // The service auto-created a holding for the pair.
         $this->assertSame(
             1,
@@ -626,6 +646,23 @@ final class CertificateTest extends TestCase
             $response->json('error.code'),
             ['RESOURCE_NOT_FOUND', 'ROUTE_NOT_FOUND'],
         );
+    }
+
+    public function test_get_public_verification_route_returns_minimal_status_for_qr_destination(): void
+    {
+        $this->makeCertificate($this->shareholder, 'CERT-QR-001');
+
+        $response = $this->getJson('/api/public/document-verifications/verify?reference=CERT-QR-001');
+
+        $response->assertStatus(200);
+        $response->assertJsonPath('success', true);
+        $response->assertJsonPath('data.reference', 'CERT-QR-001');
+        $response->assertJsonPath('data.status', 'verified');
+        $response->assertJsonPath('data.documentType', 'Share certificate');
+        $response->assertHeader('Cache-Control', 'no-store, private');
+        $response->assertJsonMissingPath('data.shareholder');
+        $response->assertJsonMissingPath('data.shareholder_id');
+        $response->assertJsonMissingPath('data.tenant_id');
     }
 
     // =========================================================================

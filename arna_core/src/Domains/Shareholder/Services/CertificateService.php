@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Domains\Shareholder\Services;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Domains\Shareholder\Enums\CertificateStatus;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\CertificateIssued;
@@ -34,8 +35,11 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
  *
  *   - Does not write to `share_holdings.current_quantity`.
  *   - Does not write to `share_holding_entries`.
- *   - Reads `ShareHolding.current_quantity` only if a future feature needs
- *     a snapshot value; it does not in Phase 2A.
+ *   - Captures `ShareHolding.current_quantity` into the immutable
+ *     `certified_quantity` decimal column at issuance.
+ *   - Carries that same snapshot forward when replacing a certificate.
+ *   - Never substitutes a later current balance for a historical
+ *     certificate's certified quantity.
  *
  * The consequence is that a certificate can be issued, cancelled, or
  * replaced without any change to the ledger or the projection. Conversely,
@@ -183,6 +187,11 @@ final class CertificateService
         $this->assertPersisted($shareClass, 'share_class');
         $this->assertPersisted($holding, 'share_holding');
         $this->assertHoldingMatchesShareholderAndClass($holding, $shareholder, $shareClass);
+
+        // Every newly issued certificate receives a unique reference. The
+        // ULID suffix is collision-resistant and the database UNIQUE index
+        // remains the final concurrency guard.
+        $certificateNumber ??= 'SHC-' . Carbon::now()->format('Y') . '-' . strtoupper((string) Str::ulid());
         $this->assertCertificateNumberIsAvailable($certificateNumber);
 
         $defaultStatus = (string) config(
@@ -239,6 +248,7 @@ final class CertificateService
                 'shareholder_id'     => $shareholder->id,
                 'share_class_id'     => $shareClass->id,
                 'share_holding_id'   => $holding->id,
+                'certified_quantity' => $holding->quantityString(),
                 'certificate_number' => $certificateNumber,
                 'status'             => CertificateStatus::Issued->value,
                 'issued_at'          => Carbon::now(),
@@ -408,6 +418,7 @@ final class CertificateService
             ]);
         }
 
+        $newCertificateNumber ??= 'SHC-' . Carbon::now()->format('Y') . '-' . strtoupper((string) Str::ulid());
         $this->assertCertificateNumberIsAvailable($newCertificateNumber, $original->id);
 
         return DB::transaction(function () use (
@@ -423,6 +434,7 @@ final class CertificateService
                 'shareholder_id'     => $original->shareholder_id,
                 'share_class_id'     => $original->share_class_id,
                 'share_holding_id'   => $original->share_holding_id,
+                'certified_quantity' => $original->certified_quantity,
                 'certificate_number' => $newCertificateNumber,
                 'status'             => CertificateStatus::Issued->value,
                 'issued_at'          => Carbon::now(),
