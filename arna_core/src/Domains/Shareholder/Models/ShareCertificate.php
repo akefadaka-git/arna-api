@@ -115,6 +115,7 @@ final class ShareCertificate extends Model
         'shareholder_id'   => 'integer',
         'share_class_id'   => 'integer',
         'share_holding_id' => 'integer',
+        'certified_quantity' => 'decimal:4',
         'status'           => CertificateStatus::class,
         'issued_at'        => 'datetime',
         'cancelled_at'     => 'datetime',
