@@ -1,0 +1,30 @@
+{
+  "widget_id": "finance.summary",
+  "provider_key": "finance.read-model",
+  "provider_contract_version": "1.0.0",
+  "status": "ok",
+  "generated_at": "2026-12-30T12:00:00+03:00",
+  "data": {
+    "currency": "ETB",
+    "amount": 1250.5
+  },
+  "lineage": {
+    "source": "finance.read-model",
+    "source_revision": "rev-42",
+    "watermark": "wm-42",
+    "calculation_version": "1.0.0",
+    "observed_at": "2026-12-30T11:59:00+03:00",
+    "coverage_start": null,
+    "coverage_end": null
+  },
+  "diagnostics": {
+    "correlation_id": "opaque-correlation-123"
+  },
+  "freshness": {
+    "max_age_seconds": 300,
+    "observed_at": "2026-12-30T11:59:00+03:00",
+    "is_stale": false,
+    "age_seconds": 60,
+    "fresh_until": "2026-12-30T12:04:00+03:00"
+  }
+}

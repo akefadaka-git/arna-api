@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.maalearna.com.et/schemas/dashboard/v2/composition-result.schema.json",
+  "title": "ARNA UDME v2 Composition Widget Result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "widget_id",
+    "provider_key",
+    "provider_contract_version",
+    "status",
+    "generated_at",
+    "data",
+    "lineage",
+    "freshness",
+    "diagnostics"
+  ],
+  "properties": {
+    "widget_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "provider_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "provider_contract_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "empty",
+        "partial",
+        "stale",
+        "unavailable",
+        "timeout",
+        "error",
+        "forbidden"
+      ]
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "lineage": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "$ref": "lineage.schema.json"
+    },
+    "diagnostics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "correlation_id"
+      ],
+      "properties": {
+        "correlation_id": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128
+        },
+        "error_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 80
+        }
+      }
+    },
+    "freshness": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "$ref": "freshness.schema.json"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "forbidden"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "null"
+          },
+          "lineage": {
+            "type": "null"
+          },
+          "freshness": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

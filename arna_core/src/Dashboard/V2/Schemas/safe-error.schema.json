@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.maalearna.com.et/schemas/dashboard/v2/safe-error.schema.json",
+  "title": "ARNA UDME v2 Safe Error",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "code",
+    "correlation_id"
+  ],
+  "properties": {
+    "code": {
+      "enum": [
+        "UNAUTHENTICATED",
+        "ACCESS_DENIED",
+        "NOT_FOUND",
+        "INVALID_REQUEST",
+        "UNSUPPORTED_VERSION",
+        "RATE_LIMITED",
+        "SERVICE_UNAVAILABLE",
+        "INTERNAL_ERROR"
+      ]
+    },
+    "correlation_id": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128
+    },
+    "message_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    }
+  }
+}

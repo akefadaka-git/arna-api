@@ -35,6 +35,18 @@ final class DashboardNodeIdentityTest extends TestCase
         self::assertSame('finance', $node->ownerDomainKey);
     }
 
+    public function test_node_id_prefix_must_match_node_type(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new DashboardNodeIdentity('global:main', 'platform');
+    }
+
+    public function test_domain_node_id_must_equal_the_stable_owner_domain_key(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        new DashboardNodeIdentity('domain:arna-business-domains:1.0.0:finance', 'domain', 'app:finance', 'arna-business-domains', '1.0.0', 'finance');
+    }
+
     public function test_domain_node_rejects_missing_catalogue_metadata(): void
     {
         $this->expectException(InvalidArgumentException::class);

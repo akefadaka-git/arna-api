@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.maalearna.com.et/schemas/dashboard/v2/freshness.schema.json",
+  "title": "ARNA UDME v2 Freshness Evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "max_age_seconds",
+    "observed_at",
+    "is_stale",
+    "age_seconds",
+    "fresh_until"
+  ],
+  "properties": {
+    "max_age_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 31536000
+    },
+    "observed_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "is_stale": {
+      "type": "boolean"
+    },
+    "age_seconds": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "fresh_until": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "is_stale": {
+            "const": true
+          }
+        },
+        "required": [
+          "is_stale"
+        ]
+      },
+      "then": {
+        "properties": {
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "age_seconds": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  ]
+}

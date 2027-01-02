@@ -1,0 +1,31 @@
+{
+  "node": {
+    "node_id": "app:finance",
+    "node_type": "application",
+    "parent_node_id": "platform:main",
+    "label_key": "dashboard.application.finance",
+    "owner_application_slug": "finance",
+    "audience_profiles": [
+      "admin"
+    ],
+    "entry_permission": "platform.applications.read",
+    "lifecycle_state": "active",
+    "manifest_version": "1.0.0",
+    "children_discovery": "allowed",
+    "widgets": []
+  },
+  "children": [],
+  "registry_revision": "registry-42",
+  "effective_context": {
+    "application": "admin",
+    "audience": "platform",
+    "tenant": null,
+    "legal_entity": null,
+    "domain": null,
+    "resource": null,
+    "node_id": "app:finance",
+    "scope": [
+      "application"
+    ]
+  }
+}

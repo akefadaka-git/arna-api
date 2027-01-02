@@ -69,7 +69,7 @@ Canonical initial identities:
 - `executive:main` (DB02)
 - `platform:main` (DB08)
 - `app:<registered-app-slug>`
-- `domain:<catalogue-id>:<catalogue-version>:<owner-domain-key>`
+- `domain:<stable-canonical-domain-key>`
 - `department:<stable-org-unit-id>`
 - `functional:<stable-server-owned-function-key>`
 
@@ -95,7 +95,7 @@ Required only when `node_type=domain`:
 - `domain_catalogue_version: string`
 - `owner_domain_key: string`
 
-Domain-only fields MUST be absent for non-domain nodes. A domain node is invalid unless all three fields resolve in the exact owner-approved catalogue version. No fallback to D01–D30, directory roots, table groups or inferred names is allowed.
+Domain-only fields MUST be absent for non-domain nodes. The `node_id` is exactly `domain:<stable-canonical-domain-key>`; `domain_catalogue_id`, `domain_catalogue_version`, and `owner_domain_key` remain separate required metadata fields and are not concatenated into the node ID. The `owner_domain_key` must equal the stable canonical key encoded in `node_id`. A domain node is invalid unless all three metadata fields resolve in the exact owner-approved catalogue version. No fallback to D01–D30, directory roots, table groups or inferred names is allowed. This aligns with the frozen `ARNA-UDM-CONTRACT-2.0.0.md` and existing `DashboardNodeIdentity` tests.
 
 Optional presentation-only fields include `icon_key`, `layout_profile`, `tags`, `sort_order`, and `dashboard_family_id`. Dashboard family IDs (DB01–DB30) identify dashboard/presentation arrangements, not business domains.
 

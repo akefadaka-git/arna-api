@@ -1,0 +1,15 @@
+{
+  "nodes": [
+    {
+      "node_id": "app:finance",
+      "node_type": "application",
+      "parent_node_id": "platform:main",
+      "label_key": "dashboard.application.finance",
+      "localized_label": "Finance",
+      "lifecycle_state": "active",
+      "has_children": false
+    }
+  ],
+  "registry_revision": "registry-42",
+  "next_cursor": null
+}

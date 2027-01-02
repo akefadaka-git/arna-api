@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.maalearna.com.et/schemas/dashboard/v2/layout-constraints.schema.json",
+  "title": "ARNA UDME v2 Widget Layout Constraints",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "min_columns",
+    "max_columns",
+    "min_rows",
+    "max_rows"
+  ],
+  "properties": {
+    "min_columns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12
+    },
+    "max_columns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12
+    },
+    "min_rows": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 24
+    },
+    "max_rows": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 24
+    }
+  }
+}

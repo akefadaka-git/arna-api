@@ -1,0 +1,9 @@
+{
+  "widget_ids": [
+    "finance.summary"
+  ],
+  "filters": {
+    "period": "quarter"
+  },
+  "client_context_version": "context-2"
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.maalearna.com.et/schemas/dashboard/v2/discovery.schema.json",
+  "title": "ARNA UDME v2 Discovery Payload",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "nodes",
+    "registry_revision",
+    "next_cursor"
+  ],
+  "properties": {
+    "nodes": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "$ref": "node-summary.schema.json"
+      }
+    },
+    "registry_revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 512
+    }
+  }
+}

@@ -1,0 +1,326 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.maalearna.com.et/schemas/dashboard/v2/node-manifest.schema.json",
+  "title": "ARNA UDME v2 Node Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "node_id",
+    "node_type",
+    "parent_node_id",
+    "label_key",
+    "owner_application_slug",
+    "audience_profiles",
+    "entry_permission",
+    "lifecycle_state",
+    "manifest_version",
+    "children_discovery",
+    "widgets"
+  ],
+  "properties": {
+    "node_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 160,
+      "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "node_type": {
+      "enum": [
+        "global",
+        "executive",
+        "platform",
+        "application",
+        "domain",
+        "department",
+        "functional"
+      ]
+    },
+    "parent_node_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 160
+    },
+    "label_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "description_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "owner_application_slug": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "audience_profiles": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      }
+    },
+    "entry_permission": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "lifecycle_state": {
+      "enum": [
+        "draft",
+        "active",
+        "suspended",
+        "retired"
+      ]
+    },
+    "manifest_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "children_discovery": {
+      "enum": [
+        "allowed",
+        "denied"
+      ]
+    },
+    "widgets": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "$ref": "widget-manifest.schema.json"
+      }
+    },
+    "domain_catalogue_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "domain_catalogue_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "owner_domain_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$"
+    },
+    "dashboard_family_id": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "route_name": {
+      "type": "string",
+      "maxLength": 160
+    },
+    "icon_key": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "layout_profile": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "maxLength": 60
+      }
+    },
+    "sort_order": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "node_type": {
+            "const": "domain"
+          }
+        },
+        "required": [
+          "node_type"
+        ]
+      },
+      "then": {
+        "required": [
+          "domain_catalogue_id",
+          "domain_catalogue_version",
+          "owner_domain_key"
+        ],
+        "properties": {
+          "node_id": {
+            "pattern": "^domain:[a-z0-9][a-z0-9._-]*$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "node_type": {
+            "not": {
+              "const": "domain"
+            }
+          }
+        },
+        "required": [
+          "node_type"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "domain_catalogue_id"
+              ]
+            },
+            {
+              "required": [
+                "domain_catalogue_version"
+              ]
+            },
+            {
+              "required": [
+                "owner_domain_key"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "node_type": {
+            "const": "global"
+          }
+        },
+        "required": [
+          "node_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "node_id": {
+            "pattern": "^global:[A-Za-z0-9][A-Za-z0-9._:-]*$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "node_type": {
+            "const": "executive"
+          }
+        },
+        "required": [
+          "node_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "node_id": {
+            "pattern": "^executive:[A-Za-z0-9][A-Za-z0-9._:-]*$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "node_type": {
+            "const": "platform"
+          }
+        },
+        "required": [
+          "node_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "node_id": {
+            "pattern": "^platform:[A-Za-z0-9][A-Za-z0-9._:-]*$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "node_type": {
+            "const": "application"
+          }
+        },
+        "required": [
+          "node_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "node_id": {
+            "pattern": "^app:[A-Za-z0-9][A-Za-z0-9._:-]*$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "node_type": {
+            "const": "department"
+          }
+        },
+        "required": [
+          "node_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "node_id": {
+            "pattern": "^department:[A-Za-z0-9][A-Za-z0-9._:-]*$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "node_type": {
+            "const": "functional"
+          }
+        },
+        "required": [
+          "node_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "node_id": {
+            "pattern": "^functional:[A-Za-z0-9][A-Za-z0-9._:-]*$"
+          }
+        }
+      }
+    }
+  ]
+}

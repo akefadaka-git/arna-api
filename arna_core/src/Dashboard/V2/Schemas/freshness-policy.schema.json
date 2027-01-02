@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://api.maalearna.com.et/schemas/dashboard/v2/freshness-policy.schema.json",
+  "title": "ARNA UDME v2 Widget Freshness Policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "max_age_seconds",
+    "refresh_hint_seconds",
+    "source_timestamp_field"
+  ],
+  "properties": {
+    "max_age_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 31536000
+    },
+    "refresh_hint_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400
+    },
+    "source_timestamp_field": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 160
+    }
+  }
+}

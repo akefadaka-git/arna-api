@@ -1,0 +1,9 @@
+{
+  "widget_ids": [
+    "finance.summary"
+  ],
+  "filters": {
+    "tenant_id": "tenant-123"
+  },
+  "client_context_version": "context-2"
+}

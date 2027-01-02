@@ -36,6 +36,19 @@ final class DomainNodeCatalogueGuardTest extends TestCase
         (new DomainNodeCatalogueGuard($catalogue))->assertResolvable($this->domainNode());
     }
 
+    public function test_catalogue_lookup_exception_fails_closed_without_leaking_details(): void
+    {
+        $catalogue = $this->createMock(VersionedDomainCatalogue::class);
+        $catalogue->expects(self::once())->method('contains')->willThrowException(new \RuntimeException('private catalogue backend detail'));
+
+        try {
+            (new DomainNodeCatalogueGuard($catalogue))->assertResolvable($this->domainNode());
+            self::fail('Catalogue lookup exception was not rejected.');
+        } catch (UnexpectedValueException $exception) {
+            self::assertSame('Domain catalogue resolution failed closed.', $exception->getMessage());
+        }
+    }
+
     public function test_non_domain_node_does_not_query_domain_catalogue(): void
     {
         $catalogue = $this->createMock(VersionedDomainCatalogue::class);
