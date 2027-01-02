@@ -7,6 +7,7 @@ namespace MaaleArna\Arna\Core\Domains\Shareholder\Services;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use MaaleArna\Arna\Core\Domains\Shareholder\Enums\CertificateStatus;
 use MaaleArna\Arna\Core\Domains\Shareholder\Events\CertificateIssued;
@@ -186,6 +187,11 @@ final class CertificateService
         $this->assertPersisted($shareClass, 'share_class');
         $this->assertPersisted($holding, 'share_holding');
         $this->assertHoldingMatchesShareholderAndClass($holding, $shareholder, $shareClass);
+
+        // Every newly issued certificate receives a unique reference. The
+        // ULID suffix is collision-resistant and the database UNIQUE index
+        // remains the final concurrency guard.
+        $certificateNumber ??= 'SHC-' . Carbon::now()->format('Y') . '-' . strtoupper((string) Str::ulid());
         $this->assertCertificateNumberIsAvailable($certificateNumber);
 
         $defaultStatus = (string) config(
@@ -412,6 +418,7 @@ final class CertificateService
             ]);
         }
 
+        $newCertificateNumber ??= 'SHC-' . Carbon::now()->format('Y') . '-' . strtoupper((string) Str::ulid());
         $this->assertCertificateNumberIsAvailable($newCertificateNumber, $original->id);
 
         return DB::transaction(function () use (
