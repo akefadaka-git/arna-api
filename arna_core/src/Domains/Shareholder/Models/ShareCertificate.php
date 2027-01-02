@@ -84,6 +84,7 @@ final class ShareCertificate extends Model
         'shareholder_id',
         'share_class_id',
         'share_holding_id',
+        'certified_quantity',
         'certificate_number',
         'status',
         'issued_at',
