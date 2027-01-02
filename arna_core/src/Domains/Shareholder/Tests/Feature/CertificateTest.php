@@ -405,11 +405,27 @@ final class CertificateTest extends TestCase
         $response->assertJsonPath('data.shareholder_id', $this->shareholder->id);
         $response->assertJsonPath('data.share_class_id', $this->shareClass->id);
         $response->assertJsonPath('data.share_holding_id', $holding->id);
+        $response->assertJsonPath('data.certified_quantity', '145.0000');
 
         $this->assertDatabaseHas('share_certificates', [
             'certificate_number' => 'CERT-100',
             'status'             => 'issued',
+            'certified_quantity' => '145.0000',
         ]);
+
+        // A later ledger movement must not rewrite what this certificate attests to.
+        $holding->current_quantity = '99.0000';
+        $holding->save();
+
+        $this->actingAsAdminInTenant();
+        $show = $this->withHeaders([
+            'X-Tenant-ID' => (string) $this->tenant->id,
+        ])->getJson(route('api.shareholders.certificates.show', [
+            'certificate' => $response->json('data.id'),
+        ]));
+
+        $show->assertStatus(200);
+        $show->assertJsonPath('data.certified_quantity', '145.0000');
     }
 
     public function test_store_creates_certificate_for_pair(): void
