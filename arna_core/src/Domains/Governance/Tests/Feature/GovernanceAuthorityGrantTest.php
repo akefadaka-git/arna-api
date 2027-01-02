@@ -20,6 +20,7 @@ use MaaleArna\Arna\Core\Domains\Governance\Services\GovernanceActingAssignmentSe
 use MaaleArna\Arna\Core\Domains\People\Models\Person;
 use MaaleArna\Arna\Core\Domains\People\Models\PersonTenantAccess;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use Tests\TestCase;
 
 final class GovernanceAuthorityGrantTest extends TestCase
@@ -425,6 +426,8 @@ final class GovernanceAuthorityGrantTest extends TestCase
             ->assertJsonPath('data.end_date', CarbonImmutable::parse($start)->toISOString())
             ->assertJsonPath('data.ended_reason', 'Substantive appointment concluded');
 
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+
         $successor = $seats->occupy(
             $this->administrator,
             (int) $this->tenant->id,
@@ -484,6 +487,8 @@ final class GovernanceAuthorityGrantTest extends TestCase
             'reason' => 'Board-authorized document approval delegation',
         ])->assertCreated();
 
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
+
         $authorization = app(DocumentWorkflowAuthorizationService::class);
         $this->assertTrue($authorization->allowsGovernedAction(
             $this->grantee,
@@ -537,6 +542,10 @@ final class GovernanceAuthorityGrantTest extends TestCase
             'effective_from' => CarbonImmutable::today()->toDateString(),
             'reason' => 'Board-authorized document issuance delegation',
         ])->assertCreated();
+
+        // The HTTP middleware clears request-scoped tenant context at termination.
+        // Restore the trusted test tenant before the direct service assertion.
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
 
         // Real positive path: tenant RBAC + active membership + exact action grant.
         $this->assertTrue($authorization->allowsGovernedAction(
@@ -645,6 +654,8 @@ final class GovernanceAuthorityGrantTest extends TestCase
             'effective_until' => $end->toDateString(),
             'reason' => 'Action-bound grant within the acting assignment',
         ])->assertCreated();
+
+        app(TenantContextService::class)->setTenantById((int) $this->tenant->id);
 
         $authorization = app(DocumentWorkflowAuthorizationService::class);
         $this->assertTrue($authorization->allowsGovernedAction(

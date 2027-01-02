@@ -100,9 +100,9 @@ final class CoreServiceProvider extends ServiceProvider
     /**
      * Register Core container bindings.
      *
-     * All bindings are intentionally non-contextual singletons (or contracts
-     * bound to concrete classes) so the Core behaves consistently regardless
-     * of which entry point (HTTP, CLI, queue worker) boots the framework.
+     * Request/job context services and their dependent adapters are scoped
+     * together, so each framework lifecycle receives one consistent context
+     * without retaining mutable tenant state in long-lived workers.
      *
      * @return void
      */
@@ -116,8 +116,9 @@ final class CoreServiceProvider extends ServiceProvider
             RequestTenantResolver::class
         );
 
-        // The tenant context must be consistent across the request lifecycle.
-        $this->app->singleton(
+        // One shared context per request/job lifecycle; Laravel flushes it
+        // before the next lifecycle, while middleware clears it at boundaries.
+        $this->app->scoped(
             TenantContextService::class,
             static fn(): TenantContextService => new TenantContextService()
         );
@@ -133,12 +134,11 @@ final class CoreServiceProvider extends ServiceProvider
         $this->app->alias(AuthorizationService::class, 'arna.authorization');
 
         // --- Calendar dashboard projections --------------------------------
-        // CalendarService accepts these adapters as optional dependencies.
-        // Bind them explicitly so Laravel resolves the concrete adapters
-        // instead of silently selecting the constructor's null defaults.
-        $this->app->singleton(CalendarTaskDeadlineAdapter::class);
-        $this->app->singleton(CalendarNotificationReminderAdapter::class);
-        $this->app->singleton(CalendarOrganizationActivityAdapter::class);
+        // These adapters capture TenantContextService, so their lifetimes
+        // must match the request/job-scoped context rather than outlive it.
+        $this->app->scoped(CalendarTaskDeadlineAdapter::class);
+        $this->app->scoped(CalendarNotificationReminderAdapter::class);
+        $this->app->scoped(CalendarOrganizationActivityAdapter::class);
 
         // --- Security --------------------------------------------------------
 

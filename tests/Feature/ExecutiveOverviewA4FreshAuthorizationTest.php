@@ -15,6 +15,7 @@ use MaaleArna\Arna\Core\Domains\Finance\Contracts\FinancialReportContract;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LegalEntity;
 use MaaleArna\Arna\Core\Domains\Finance\Models\LedgerAccount;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -121,6 +122,7 @@ final class ExecutiveOverviewA4FreshAuthorizationTest extends TestCase
             $tenant->id
         );
         Cache::put($staleKey, true, 300);
+        app(TenantContextService::class)->setTenantById((int) $tenant->id);
         $this->assertTrue($authorization->hasPermission(
             'finance.report.view',
             $user,

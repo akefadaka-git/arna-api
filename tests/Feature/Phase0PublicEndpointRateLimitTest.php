@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\Test;
@@ -11,6 +12,8 @@ use Tests\TestCase;
 
 final class Phase0PublicEndpointRateLimitTest extends TestCase
 {
+    use RefreshDatabase;
+
     /**
      * Public account endpoints must have explicit route-level limits.
      *
@@ -44,16 +47,16 @@ final class Phase0PublicEndpointRateLimitTest extends TestCase
     }
 
     /**
-     * These are intentionally malformed payloads: validation/controller work
-     * should not succeed, while the route middleware must still return 429
-     * once the endpoint-specific limit is exhausted.
+     * The recovery endpoint intentionally returns a neutral success response
+     * for an unknown identifier; route middleware must still return 429 once
+     * the endpoint-specific limit is exhausted.
      */
     #[Test]
     public function repeated_http_requests_are_rejected_with_429_after_each_limit(): void
     {
         $cases = [
             ['/api/register', [], 5],
-            ['/api/password/email', ['email' => 'not-an-email'], 3],
+            ['/api/password/email', ['identifier' => 'unknown-recovery-identifier'], 3],
             ['/api/password/reset', [], 5],
             ['/api/verify-email/resend', [], 3],
         ];
@@ -72,4 +75,29 @@ final class Phase0PublicEndpointRateLimitTest extends TestCase
             $response->assertStatus(429);
         }
     }
+    /**
+     * Password-recovery throttling must preserve the canonical 429 headers.
+     */
+    #[Test]
+    public function password_reset_request_429_exposes_retry_and_limit_headers(): void
+    {
+        $ip = '198.51.100.53';
+
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
+            $this->withServerVariables(['REMOTE_ADDR' => $ip])
+                ->postJson('/api/password/email', ['identifier' => 'unknown-recovery-identifier'])
+                ->assertOk();
+        }
+
+        $response = $this->withServerVariables(['REMOTE_ADDR' => $ip])
+            ->postJson('/api/password/email', ['identifier' => 'unknown-recovery-identifier']);
+
+        $response->assertStatus(429);
+        $response->assertJsonPath('success', false);
+        $response->assertJsonPath('error.code', 'TOO_MANY_REQUESTS');
+        $this->assertGreaterThan(0, (int) $response->headers->get('Retry-After'));
+        $this->assertSame('3', $response->headers->get('X-RateLimit-Limit'));
+        $this->assertSame('0', $response->headers->get('X-RateLimit-Remaining'));
+    }
+
 }
