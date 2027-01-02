@@ -657,6 +657,16 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
 
 Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.membership'])->group(static function (): void {
 
+    // Plesk-compatible browser OCR: all source access remains tenant- and ACL-scoped.
+    Route::prefix('/ai/documents/{file}/ocr')->whereNumber('file')->name('api.ai.documents.ocr.')
+        ->middleware(['auth.permission:file.view', 'throttle:20,1'])
+        ->group(static function (): void {
+            $controller = \\App\\Http\\Controllers\\AI\\BrowserOcrController::class;
+            Route::post('/handoff', [$controller, 'issue'])->middleware('throttle:10,1')->name('handoff');
+            Route::get('/source', [$controller, 'source'])->middleware('throttle:30,1')->name('source');
+            Route::post('/results', [$controller, 'submit'])->middleware('throttle:10,1')->name('results');
+        });
+
     // ARNA AI conversations: persistence only; provider execution remains disabled.
     Route::prefix('/ai/conversations')->name('api.ai.conversations.')
         ->middleware('auth.permission:ai.conversation.use')

@@ -93,6 +93,28 @@ final class BrowserOcrHandoffServiceTest extends TestCase
         ]));
     }
 
+
+    #[Test]
+    public function it_authorizes_private_source_retrieval_without_consuming_the_handoff(): void
+    {
+        $service = new BrowserOcrHandoffService();
+        $source = $this->source();
+        $handoff = $service->issue($source, 7);
+        $service->assertIssued($handoff['token'], 7, $source);
+        $accepted = $service->consume($handoff['token'], 7, $source, $this->ocrResult($source));
+        self::assertSame('completed', $accepted['status']);
+    }
+
+    #[Test]
+    public function it_rejects_source_retrieval_after_the_source_version_changes(): void
+    {
+        $service = new BrowserOcrHandoffService();
+        $source = $this->source();
+        $handoff = $service->issue($source, 7);
+        $this->expectException(InvalidArgumentException::class);
+        $service->assertIssued($handoff['token'], 7, $this->source(['version' => 4]));
+    }
+
     #[Test]
     public function it_rejects_expired_handoffs(): void
     {

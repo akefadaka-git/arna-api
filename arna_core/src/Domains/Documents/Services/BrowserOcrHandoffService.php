@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\Arna\Core\Domains\Documents\Services;
+namespace MaaleArna\\Arna\\Core\\Domains\\Documents\\Services;
 
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
+use Illuminate\\Support\\Facades\\Cache;
+use Illuminate\\Support\\Str;
 use InvalidArgumentException;
 
 final class BrowserOcrHandoffService
@@ -34,6 +34,22 @@ final class BrowserOcrHandoffService
         ];
     }
 
+    /** Verify a handoff without consuming it; used for private source retrieval. */
+    public function assertIssued(string $token, int $userId, array $currentSource): void
+    {
+        if ($token === '' || strlen($token) > 128 || $userId < 1) {
+            throw new InvalidArgumentException('The browser OCR handoff is invalid.');
+        }
+        $this->assertSource($currentSource);
+        $handoff = Cache::get($this->key($token));
+        if (! is_array($handoff) || ! isset($handoff['source'], $handoff['user_id'], $handoff['expires_at'])
+            || (int) $handoff['expires_at'] < now()->timestamp
+            || (int) $handoff['user_id'] !== $userId
+            || ! $this->sameSource($handoff['source'], $currentSource)) {
+            throw new InvalidArgumentException('The browser OCR handoff is expired or does not match this source.');
+        }
+    }
+
     /** @param array<string,mixed> $currentSource @param array<string,mixed> $result */
     public function consume(string $token, int $userId, array $currentSource, array $result): array
     {
@@ -42,18 +58,13 @@ final class BrowserOcrHandoffService
         }
         $this->assertSource($currentSource);
         $this->assertResult($result, $currentSource);
-
-        // Pull consumes the bearer token once; the cache key stores only its hash.
         $handoff = Cache::pull($this->key($token));
         if (! is_array($handoff) || ! isset($handoff['source'], $handoff['user_id'], $handoff['expires_at'])) {
             throw new InvalidArgumentException('The browser OCR handoff is expired, unknown, or already used.');
         }
-
-        $expected = hash('sha256', json_encode($handoff['source'], JSON_THROW_ON_ERROR));
-        $actual = hash('sha256', json_encode($currentSource, JSON_THROW_ON_ERROR));
         if ((int) $handoff['expires_at'] < now()->timestamp
             || (int) $handoff['user_id'] !== $userId
-            || ! hash_equals($expected, $actual)) {
+            || ! $this->sameSource($handoff['source'], $currentSource)) {
             throw new InvalidArgumentException('The browser OCR handoff does not match the authenticated source.');
         }
 
@@ -64,6 +75,20 @@ final class BrowserOcrHandoffService
         ];
     }
 
+    private function sameSource(mixed $expected, array $actual): bool
+    {
+        if (! is_array($expected)) {
+            return false;
+        }
+        foreach (['file_id', 'tenant_id', 'version', 'mime_type', 'size', 'sha256'] as $field) {
+            if (! array_key_exists($field, $expected) || ! array_key_exists($field, $actual)
+                || $expected[$field] !== $actual[$field]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private function assertSource(array $source): void
     {
         foreach (['file_id', 'tenant_id', 'version', 'size'] as $field) {
@@ -72,7 +97,7 @@ final class BrowserOcrHandoffService
             }
         }
         if (! isset($source['mime_type']) || ! in_array($source['mime_type'], [
-            'application/pdf', 'image/jpeg', 'image/png', 'image/tiff',
+            'application/pdf', 'image/jpeg', 'image/png',
         ], true) || ! isset($source['sha256']) || preg_match('/^[a-f0-9]{64}$/', $source['sha256']) !== 1) {
             throw new InvalidArgumentException('The browser OCR source format or digest is invalid.');
         }
@@ -85,6 +110,7 @@ final class BrowserOcrHandoffService
             || ! is_string($result['text'] ?? null)
             || strlen($result['text']) > self::MAX_TEXT_BYTES
             || ! is_array($result['pages'] ?? null)
+            || $result['pages'] === []
             || count($result['pages']) > self::MAX_PAGES
             || ! is_array($result['languages'] ?? null)
             || $result['languages'] === []
@@ -95,15 +121,20 @@ final class BrowserOcrHandoffService
         }
 
         $previousPage = 0;
+        $pageText = [];
         foreach ($result['pages'] as $page) {
             if (! is_array($page) || ! is_int($page['page'] ?? null)
-                || $page['page'] <= $previousPage || $page['page'] > self::MAX_PAGES
+                || $page['page'] !== $previousPage + 1 || $page['page'] > self::MAX_PAGES
                 || ! is_string($page['text'] ?? null)
                 || ! is_numeric($page['confidence'] ?? null)
                 || (float) $page['confidence'] < 0 || (float) $page['confidence'] > 1) {
                 throw new InvalidArgumentException('The browser OCR page result is malformed.');
             }
             $previousPage = $page['page'];
+            $pageText[] = $page['text'];
+        }
+        if (trim(implode("\\n", $pageText)) !== trim($result['text'])) {
+            throw new InvalidArgumentException('The aggregate OCR text does not match the ordered page results.');
         }
     }
 
