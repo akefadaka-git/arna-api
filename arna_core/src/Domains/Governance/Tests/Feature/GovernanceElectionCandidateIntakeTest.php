@@ -1092,6 +1092,75 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         );
         $user->permissions()->attach($permission->id, ['assigned_at' => now()]);
     }
+    public function test_form02_authenticated_http_receipt_update_persists_and_readback_is_permission_scoped(): void
+    {
+        $nominator = $this->makeUser('form02-http-nominator');
+        $nominatorPerson = $this->makePerson($nominator);
+        $shareholderId = $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+        $candidatePerson = $this->makePerson($this->makeUser('form02-http-candidate'));
+        $submission = app(GovernanceElectionCandidateService::class)->submitNomination(
+            (int) $this->tenant->id,
+            $this->electionId,
+            $this->manager,
+            (int) $candidatePerson->id,
+            'form02-http-receipt-001',
+            null,
+            $shareholderId,
+        );
+
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+        $payload = [
+            'committee_status' => 'received',
+            'committee_remarks' => 'Original application and required documents received.',
+            'committee_signature' => 'Election Committee Secretary',
+            'committee_signed_date' => '2026-12-20',
+        ];
+        $updated = $this->withHeaders($headers)->actingAs($this->manager, 'sanctum')
+            ->patchJson('/api/governance/elections/' . $this->electionId . '/nominations/' . $submission->id . '/committee-status', $payload);
+
+        $updated->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.id', (int) $submission->id)
+            ->assertJsonPath('data.application_number', $submission->application_number)
+            ->assertJsonPath('data.committee_status', 'received')
+            ->assertJsonPath('data.committee_received_by_name', $this->manager->full_name ?? $this->manager->name)
+            ->assertJsonPath('data.committee_signature', 'Election Committee Secretary')
+            ->assertJsonPath('data.committee_signed_date', '2026-12-20');
+
+        $stored = DB::table('governance_election_nomination_submissions')
+            ->where('tenant_id', $this->tenant->id)
+            ->where('election_id', $this->electionId)
+            ->where('id', $submission->id)
+            ->first();
+        $this->assertSame('received', $stored->committee_status);
+        $this->assertNotNull($stored->committee_received_at);
+        $this->assertSame((int) $this->manager->id, (int) $stored->committee_received_by_user_id);
+        $this->assertSame('Election Committee Secretary', $stored->committee_signature);
+        $this->assertSame('2026-12-20', $stored->committee_signed_date);
+        $this->assertSame('Original application and required documents received.', $stored->committee_remarks);
+
+        $readBack = $this->withHeaders($headers)->actingAs($this->manager, 'sanctum')
+            ->getJson('/api/governance/elections/' . $this->electionId . '/candidates');
+        $readBack->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.0.nominations.0.application_number', $submission->application_number)
+            ->assertJsonPath('data.0.nominations.0.committee_status', 'received')
+            ->assertJsonPath('data.0.nominations.0.committee_received_by_name', $this->manager->full_name ?? $this->manager->name)
+            ->assertJsonPath('data.0.nominations.0.committee_signature', 'Election Committee Secretary')
+            ->assertJsonPath('data.0.nominations.0.committee_signed_date', '2026-12-20');
+
+        $viewer = $this->makeUser('form02-http-readonly');
+        $this->grant($viewer, 'governance.election.view');
+        $forbidden = $this->withHeaders($headers)->actingAs($viewer, 'sanctum')
+            ->patchJson('/api/governance/elections/' . $this->electionId . '/nominations/' . $submission->id . '/committee-status', [
+                ...$payload,
+                'committee_status' => 'not_accepted',
+            ]);
+        $forbidden->assertForbidden();
+        $this->assertSame('received', DB::table('governance_election_nomination_submissions')
+            ->where('id', $submission->id)->value('committee_status'));
+    }
+
     public function test_form02_records_not_accepted_receipt_only_after_committee_action_and_exposes_nominator_identity(): void
     {
         $nominator = $this->makeUser('form02-nominator');
