@@ -17,14 +17,14 @@ final class DocumentIngestionPolicy
 {
     /** @var array<string, array{format:string,extractor:string}> */
     private const FORMATS = [
-        'application/pdf' => ['format' => 'pdf', 'extractor' => 'isolated_ocr'],
+        'application/pdf' => ['format' => 'pdf', 'extractor' => 'browser_ocr'],
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => [
             'format' => 'docx',
             'extractor' => 'native_document',
         ],
-        'image/jpeg' => ['format' => 'image', 'extractor' => 'isolated_ocr'],
-        'image/png' => ['format' => 'image', 'extractor' => 'isolated_ocr'],
-        'image/tiff' => ['format' => 'image', 'extractor' => 'isolated_ocr'],
+        'image/jpeg' => ['format' => 'image', 'extractor' => 'browser_ocr'],
+        'image/png' => ['format' => 'image', 'extractor' => 'browser_ocr'],
+        'image/tiff' => ['format' => 'image', 'extractor' => 'browser_ocr'],
     ];
 
     /** @var array<string, list<string>> */

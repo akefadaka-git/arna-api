@@ -47,17 +47,17 @@ final class DocumentIngestionPolicyTest extends TestCase
     }
 
     #[Test]
-    public function it_routes_pdf_and_images_to_the_isolated_ocr_boundary(): void
+    public function it_routes_pdf_and_images_to_the_browser_ocr_boundary(): void
     {
         $policy = new DocumentIngestionPolicy();
 
-        self::assertSame('isolated_ocr', $policy->inspect($this->source([
+        self::assertSame('browser_ocr', $policy->inspect($this->source([
             'original_name' => 'scan.pdf',
             'mime_type' => 'application/pdf',
             'extension' => 'pdf',
         ]), 41)['extractor']);
 
-        self::assertSame('isolated_ocr', $policy->inspect($this->source([
+        self::assertSame('browser_ocr', $policy->inspect($this->source([
             'original_name' => 'scan.png',
             'mime_type' => 'image/png',
             'extension' => 'png',
