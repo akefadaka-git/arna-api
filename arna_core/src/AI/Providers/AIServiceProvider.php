@@ -9,6 +9,7 @@ use MaaleArna\Arna\Core\AI\Contracts\DomainEvidenceSourceContract;
 use MaaleArna\Arna\Core\AI\Contracts\ModelGatewayContract;
 use MaaleArna\Arna\Core\AI\Contracts\ModelTransportContract;
 use MaaleArna\Arna\Core\AI\Contracts\ToolPermissionContract;
+use MaaleArna\Arna\Core\Domains\Documents\Services\DocumentIngestionPolicy;
 use MaaleArna\Arna\Core\AI\Registry\AgentDefinition;
 use MaaleArna\Arna\Core\AI\Registry\AgentRegistry;
 use MaaleArna\Arna\Core\AI\Services\ModelExecutionPolicy;
@@ -25,6 +26,7 @@ final class AIServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->mergeConfigFrom(self::CONFIG_PATH, 'arna_ai');
+        $this->app->singleton(DocumentIngestionPolicy::class);
 
         // A provider-neutral orchestration boundary is available, but its
         // transport remains an unavailable stub: no provider is selected.
