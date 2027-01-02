@@ -41,7 +41,7 @@ def authenticate(headers, body):
         raise Rejected("stale request")
     if not re.fullmatch(r"[a-f0-9]{32}", values["Nonce"]):
         raise Rejected("invalid nonce")
-    if any(not re.fullmatch(r"[0-9]{1,12}", values[key]) for key in ("Tenant", "File", "Version")):
+    if any(not re.fullmatch(r"[0-9]{1,12}", values[key]) or int(values[key]) < 1 for key in ("Tenant", "File", "Version")):
         raise Rejected("invalid immutable source reference")
     if values["Mime"] not in ALLOWED or not hmac.compare_digest(values["SHA256"], hashlib.sha256(body).hexdigest()):
         raise Rejected("source digest or media type mismatch")
@@ -150,6 +150,10 @@ def extract(body, meta, languages, limits):
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "ArnaOCR/1"
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(10)
 
     def do_GET(self):
         if self.path == "/health":

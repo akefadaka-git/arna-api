@@ -36,8 +36,9 @@ class OcrWorkerIntegrationTest(unittest.TestCase):
         meta, langs, limits = worker.authenticate(self.headers(self.signed_headers(body, "application/pdf")), body)
         info = type("Result", (), {"stdout": "Pages:          2\n"})()
         empty = type("Result", (), {"stdout": ""})()
+        dimensions = type("Result", (), {"stdout": "100 100\n"})()
         tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n5\t1\t1\t1\t1\t1\t0\t0\t1\t1\t92.0\tAmharic\n"
-        with patch.object(worker, "run", side_effect=[info, empty, empty, type("Result", (), {"stdout": tsv})(), empty, type("Result", (), {"stdout": tsv})()]):
+        with patch.object(worker, "run", side_effect=[info, empty, dimensions, type("Result", (), {"stdout": tsv})(), dimensions, type("Result", (), {"stdout": tsv})()]):
             with patch.object(worker, "tempfile") as fake_tempfile:
                 import tempfile
                 from contextlib import contextmanager
