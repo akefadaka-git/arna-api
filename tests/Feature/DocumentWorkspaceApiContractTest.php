@@ -32,7 +32,7 @@ final class DocumentWorkspaceApiContractTest extends TestCase
         foreach ($expected as $name => $permission) {
             $route = Route::getRoutes()->getByName($name);
             self::assertNotNull($route, "Missing route {$name}.");
-            $middleware = $route->gatherMiddleware();
+            $middleware = $route->middleware();
             self::assertContains('tenant.membership', $middleware, "{$name} must be tenant scoped.");
             self::assertContains($permission, $middleware, "{$name} must have its action-specific permission.");
         }
@@ -54,7 +54,7 @@ final class DocumentWorkspaceApiContractTest extends TestCase
 
         self::assertTrue(Schema::hasTable('document_content_submissions'));
         self::assertTrue(Schema::hasColumns('document_content_submissions', [
-            'tenant_id', 'workflow_id', 'content_revision_id', 'file_id',
+            'tenant_id', 'workflow_id', 'content_revision_id', 'submission_sequence', 'file_id',
             'file_version', 'file_sha256', 'content_sha256', 'submitted_by', 'submitted_at',
         ]));
     }

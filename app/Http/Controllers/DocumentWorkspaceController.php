@@ -304,10 +304,13 @@ final class DocumentWorkspaceController extends Controller
                 ['submitted_file_id' => (int) $file->id, 'submitted_file_version' => (int) $file->version],
             );
 
+            $submissionSequence = (int) DB::table('document_content_submissions')->where('tenant_id', $tenantId)
+                ->where('workflow_id', $workflowId)->max('submission_sequence') + 1;
             DB::table('document_content_submissions')->insert([
                 'tenant_id' => $tenantId,
                 'workflow_id' => $workflowId,
                 'content_revision_id' => $revision->id,
+                'submission_sequence' => $submissionSequence,
                 'file_id' => $file->id,
                 'file_version' => $file->version,
                 'file_sha256' => $updated->submitted_file_sha256,

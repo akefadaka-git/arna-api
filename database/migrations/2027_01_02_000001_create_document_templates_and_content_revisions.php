@@ -63,6 +63,7 @@ return new class extends Migration
             $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
             $table->unsignedBigInteger('workflow_id');
             $table->unsignedBigInteger('content_revision_id');
+            $table->unsignedSmallInteger('submission_sequence')->default(1);
             $table->unsignedBigInteger('file_id');
             $table->unsignedInteger('file_version');
             $table->char('file_sha256', 64);
@@ -70,7 +71,7 @@ return new class extends Migration
             $table->foreignId('submitted_by')->constrained('users')->restrictOnDelete();
             $table->timestamp('submitted_at');
 
-            $table->unique(['tenant_id', 'workflow_id', 'content_revision_id'], 'doc_content_submission_revision_unique');
+            $table->unique(['tenant_id', 'workflow_id', 'submission_sequence'], 'doc_content_submission_sequence_unique');
             $table->foreign(['tenant_id', 'workflow_id'], 'doc_content_submission_workflow_fk')
                 ->references(['tenant_id', 'id'])->on('document_workflow_aggregates')->restrictOnDelete();
             $table->foreign(['tenant_id', 'content_revision_id'], 'doc_content_submission_revision_fk')
