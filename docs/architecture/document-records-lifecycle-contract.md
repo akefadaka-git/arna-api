@@ -1,3 +1,7 @@
+> **Current-main reconciliation — 2027-01-02:** This document is a historical lifecycle proposal and its original “missing implementation” findings are not current. Current API main `cdbb52d56538409b0c022f87e3e524925bcb575f` contains the formal `documents` model, tenant-scoped `DocumentWorkflowAggregate` and append-only `DocumentWorkflowEvent`, transactional workflow service, Ethiopian numbering allocator, immutable file-version evidence and signing-evidence foundations, plus Finance issued-document linking. The current aggregate still lacks a distinct `verified` transition, and the inspected current-main tree has no Documents HTTP controller/route module exposing the workflow. Approval/signing authority remains fail-closed under `docs/governance/document-approval-authority-matrix.md`; Finance authority must not be inferred from Governance grants. The reconciled implementation baseline, complete API/App gap inventory and phased acceptance criteria are now controlled by [ARNA-DOCUMENT-DOMAIN-IMPLEMENTATION-SPEC-001-v1.0.0](ARNA-DOCUMENT-DOMAIN-IMPLEMENTATION-SPEC-001-v1.0.0.md). Read the remainder of this document as historical design input where it conflicts with that current-main reconciliation.
+
+---
+
 # ARNA Document & Records Lifecycle — Implementation Contract
 
 **Status:** Draft implementation contract; Owner decisions required before lifecycle mutations are enabled.
