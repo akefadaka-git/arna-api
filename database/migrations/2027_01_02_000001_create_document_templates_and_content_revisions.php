@@ -51,6 +51,7 @@ return new class extends Migration
             $table->timestamp('created_at');
 
             $table->unique(['tenant_id', 'workflow_id', 'revision'], 'doc_content_revision_unique');
+            $table->unique(['tenant_id', 'id'], 'doc_content_revision_tenant_id_unique');
             $table->foreign(['tenant_id', 'workflow_id'], 'doc_content_workflow_fk')
                 ->references(['tenant_id', 'id'])->on('document_workflow_aggregates')->restrictOnDelete();
             $table->foreign(['tenant_id', 'template_id'], 'doc_content_template_fk')
