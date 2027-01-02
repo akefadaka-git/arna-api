@@ -206,8 +206,9 @@ final class TenantAccessManagementService
             ->where('subject_id', $user->id)->where('id', $assignmentId)
             ->where('status', 'active')->first();
         abort_if($assignment === null, 404);
+        $permissionId = (int) $assignment->permission_id;
 
-        DB::transaction(function () use ($assignmentId, $actorId, $tenantId, $userId, $reason): void {
+        DB::transaction(function () use ($assignmentId, $actorId, $tenantId, $userId, $reason, $permissionId): void {
             DB::table('scoped_permission_assignments')->where('tenant_id', $tenantId)
                 ->where('subject_type', 'user')->where('subject_id', $userId)
                 ->where('id', $assignmentId)->where('status', 'active')
