@@ -76,8 +76,8 @@ return new class extends Migration
                 ->references(['tenant_id', 'id'])->on('document_workflow_aggregates')->restrictOnDelete();
             $table->foreign(['tenant_id', 'content_revision_id'], 'doc_content_submission_revision_fk')
                 ->references(['tenant_id', 'id'])->on('document_content_revisions')->restrictOnDelete();
-            $table->foreign(['tenant_id', 'file_id'], 'doc_content_submission_file_fk')
-                ->references(['tenant_id', 'id'])->on('files')->restrictOnDelete();
+            $table->foreign('file_id', 'doc_content_submission_file_fk')
+                ->references('id')->on('files')->restrictOnDelete();
         });
 
         if (DB::getDriverName() === 'mysql') {
@@ -87,6 +87,7 @@ return new class extends Migration
             DB::unprepared("CREATE TRIGGER document_content_revisions_no_delete BEFORE DELETE ON document_content_revisions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Document content revisions are immutable'");
             DB::unprepared("CREATE TRIGGER document_content_submissions_no_update BEFORE UPDATE ON document_content_submissions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Document content submissions are immutable'");
             DB::unprepared("CREATE TRIGGER document_content_submissions_no_delete BEFORE DELETE ON document_content_submissions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Document content submissions are immutable'");
+            DB::unprepared("CREATE TRIGGER document_content_submission_file_tenant_guard BEFORE INSERT ON document_content_submissions FOR EACH ROW BEGIN IF NOT EXISTS (SELECT 1 FROM files WHERE id = NEW.file_id AND tenant_id = NEW.tenant_id) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Submission file must belong to the same tenant'; END IF; END");
         } elseif (DB::getDriverName() === 'sqlite') {
             DB::unprepared("CREATE TRIGGER document_templates_published_no_update BEFORE UPDATE ON document_templates WHEN OLD.status = 'published' BEGIN SELECT RAISE(ABORT, 'Published document templates are immutable'); END");
             DB::unprepared("CREATE TRIGGER document_templates_published_no_delete BEFORE DELETE ON document_templates WHEN OLD.status = 'published' BEGIN SELECT RAISE(ABORT, 'Published document templates are immutable'); END");
@@ -94,6 +95,7 @@ return new class extends Migration
             DB::unprepared("CREATE TRIGGER document_content_revisions_no_delete BEFORE DELETE ON document_content_revisions BEGIN SELECT RAISE(ABORT, 'Document content revisions are immutable'); END");
             DB::unprepared("CREATE TRIGGER document_content_submissions_no_update BEFORE UPDATE ON document_content_submissions BEGIN SELECT RAISE(ABORT, 'Document content submissions are immutable'); END");
             DB::unprepared("CREATE TRIGGER document_content_submissions_no_delete BEFORE DELETE ON document_content_submissions BEGIN SELECT RAISE(ABORT, 'Document content submissions are immutable'); END");
+            DB::unprepared("CREATE TRIGGER document_content_submission_file_tenant_guard BEFORE INSERT ON document_content_submissions WHEN NOT EXISTS (SELECT 1 FROM files WHERE id = NEW.file_id AND tenant_id = NEW.tenant_id) BEGIN SELECT RAISE(ABORT, 'Submission file must belong to the same tenant'); END");
         }
     }
 
@@ -107,6 +109,7 @@ return new class extends Migration
                 'document_content_revisions_no_delete',
                 'document_content_submissions_no_update',
                 'document_content_submissions_no_delete',
+                'document_content_submission_file_tenant_guard',
             ] as $trigger) {
                 DB::unprepared('DROP TRIGGER IF EXISTS '.$trigger);
             }
