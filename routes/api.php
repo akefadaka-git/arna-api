@@ -791,7 +791,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
 
     // Formal Documents workspace. Every route inherits authenticated tenant membership;
     // each operation has a separate server-side permission and author/data-scope check.
-    $documents = \\App\\Http\\Controllers\\DocumentWorkspaceController::class;
+    $documents = \App\Http\Controllers\DocumentWorkspaceController::class;
     Route::prefix('/documents')->name('api.documents.')->group(static function () use ($documents): void {
         Route::get('/categories', [$documents, 'categories'])->middleware('auth.permission:documents.view')->name('categories');
         Route::get('/issuers', [$documents, 'issuers'])->middleware('auth.permission:documents.create')->name('issuers');
