@@ -328,11 +328,10 @@ final class ShareCertificateResource extends JsonResource
     /**
      * Compose the minimal summary of the linked share holding.
      *
-     * Exposes the current quantity as a decimal string; that is the value
-     * the certificate attests to at the moment of the request. It is the
-     * CURRENT quantity of the holding, which may have changed since the
-     * certificate was issued — the certificate records what was certified
-     * at issue time, not the current balance.
+     * Exposes the live holding balance for comparison only. This value may
+     * differ from the immutable top-level `certified_quantity` captured at
+     * issuance. Certificate renderers MUST use `certified_quantity` and
+     * MUST NOT substitute this current balance for historical evidence.
      *
      * @param ShareHolding|null $holding
      * @return array<string, mixed>|null
