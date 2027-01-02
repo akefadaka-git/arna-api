@@ -228,12 +228,6 @@ final class TenantResolutionTest extends TestCase
             'name_en' => 'Tenant A',
             'is_active' => true,
         ]);
-        $tenantB = Tenant::create([
-            'slug' => 'tenant-b-' . uniqid(),
-            'name_en' => 'Tenant B',
-            'is_active' => true,
-        ]);
-
         $user = User::create([
             'email' => 'c09-t4-' . uniqid() . '@example.test',
             'password' => bcrypt('password123'),
@@ -243,18 +237,15 @@ final class TenantResolutionTest extends TestCase
             'locale' => 'am',
         ]);
 
-        // The user is a legitimate member of both tenants so the login
-        // service accepts the body tenant_id (B) as a valid attempt
-        // target and does not reject.
         $user->tenants()->attach($tenantA->id);
-        $user->tenants()->attach($tenantB->id);
 
+        // With no conflicting body selector, login succeeds against the
+        // middleware-verified tenant and the security event must carry it.
         $response = $this
             ->withHeaders(['X-Tenant-ID' => (string) $tenantA->id])
             ->postJson('/api/login', [
                 'email' => $user->email,
                 'password' => 'password123',
-                'tenant_id' => $tenantB->id,
             ]);
 
         $response->assertOk();
@@ -269,7 +260,7 @@ final class TenantResolutionTest extends TestCase
         $this->assertEquals(
             $tenantA->id,
             (int) $event->tenant_id,
-            'The security event tenant must be the header-verified tenant A, not the body tenant B.'
+            'The security event tenant must be the header-verified tenant.'
         );
     }
 

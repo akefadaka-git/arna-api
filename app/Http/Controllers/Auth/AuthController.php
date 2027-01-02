@@ -20,6 +20,8 @@ use MaaleArna\Arna\Core\Auth\Services\TotpMfaService;
 use MaaleArna\Arna\Core\Auth\Services\DeviceSessionService;
 use MaaleArna\Arna\Core\Auth\Services\AdaptiveStepUpService;
 use MaaleArna\Arna\Core\Exceptions\AuthenticationException;
+use MaaleArna\Arna\Core\Exceptions\TenantException;
+use MaaleArna\Arna\Core\Platform\Contracts\TenantContextResolverInterface;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 
 /**
@@ -66,14 +68,39 @@ final class AuthController extends Controller
             'app_version' => ['sometimes', 'string', 'max:40'],
         ]);
 
-        // Resolve the requested tenant; membership is verified before token issuance.
+        // A tenant established by request middleware is authoritative. A
+        // body selector may be used only when the request carried no tenant
+        // selector at all (for example, a native client on the API host).
         $trustedTenantId = function_exists('arna_tenant_id') ? arna_tenant_id() : null;
         $trustedTenantId = is_numeric($trustedTenantId) && (int) $trustedTenantId > 0
             ? (int) $trustedTenantId
             : null;
         $bodyTenantId = isset($validated['tenant_id']) ? (int) $validated['tenant_id'] : null;
-        // The verified request context remains authoritative for security-event attribution.
-        $requestedTenantId = $bodyTenantId ?? $trustedTenantId;
+
+        try {
+            $requestTenantSelector = app(TenantContextResolverInterface::class)->resolve($request);
+        } catch (\Throwable) {
+            // An unresolved explicit selector must never be rescued by body input.
+            throw TenantException::required();
+        }
+
+        if ($trustedTenantId !== null) {
+            if ($bodyTenantId !== null && $bodyTenantId !== $trustedTenantId) {
+                throw TenantException::mismatch((string) $trustedTenantId, (string) $bodyTenantId);
+            }
+
+            $requestedTenantId = $trustedTenantId;
+        } elseif ($requestTenantSelector !== null) {
+            // A header or tenant subdomain was supplied but did not resolve to
+            // an active tenant in middleware. Fail closed instead of falling
+            // back to a caller-controlled tenant_id.
+            throw TenantException::required();
+        } else {
+            // No trusted request selector exists; preserve the explicit
+            // tenant choice used by native clients and validate membership
+            // in LoginIdentifierResolver and AuthenticationService.
+            $requestedTenantId = $bodyTenantId;
+        }
 
         $resolution = $this->identifierResolver->resolve($validated['email'], $requestedTenantId);
 
