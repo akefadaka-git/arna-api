@@ -42,7 +42,7 @@ final class IsolatedDocumentExtractionTest extends TestCase
         $path = tempnam(sys_get_temp_dir(), 'arna-docx-test-');
         $zip = new ZipArchive();
         $zip->open($path, ZipArchive::OVERWRITE);
-        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+        $zip->addFromString('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
         $zip->addFromString('word/document.xml', $documentXml);
         foreach ($extra as $name => $content) {
             $zip->addFromString($name, $content);
