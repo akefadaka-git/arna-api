@@ -24,7 +24,6 @@ final class DocumentIngestionPolicy
         ],
         'image/jpeg' => ['format' => 'image', 'extractor' => 'browser_ocr'],
         'image/png' => ['format' => 'image', 'extractor' => 'browser_ocr'],
-        'image/tiff' => ['format' => 'image', 'extractor' => 'browser_ocr'],
     ];
 
     /** @var array<string, list<string>> */
@@ -33,7 +32,6 @@ final class DocumentIngestionPolicy
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => ['docx'],
         'image/jpeg' => ['jpg', 'jpeg'],
         'image/png' => ['png'],
-        'image/tiff' => ['tif', 'tiff'],
     ];
 
     /** @return array{file_id:int,tenant_id:int,version:int,format:string,extractor:string,mime_type:string,size:int} */

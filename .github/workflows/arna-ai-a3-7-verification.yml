@@ -185,7 +185,7 @@ jobs:
 
   browser-ocr-e2e:
     name: Local PDF.js and Tesseract.js browser OCR acceptance
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Check out exact target SHA
@@ -219,5 +219,6 @@ jobs:
             test-results/
             public/vendor/arna-ocr/assets-manifest.json
             public/build/manifest.json
+            package-lock.json
           if-no-files-found: warn
           retention-days: 14

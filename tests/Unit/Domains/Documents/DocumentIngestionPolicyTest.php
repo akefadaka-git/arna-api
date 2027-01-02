@@ -93,6 +93,13 @@ final class DocumentIngestionPolicyTest extends TestCase
             self::assertTrue(true);
         }
 
+        try {
+            $policy->inspect($this->source(['mime_type' => 'image/tiff', 'extension' => 'tiff']), 41);
+            self::fail('TIFF must not be admitted until the browser runtime supports it.');
+        } catch (InvalidArgumentException) {
+            self::assertTrue(true);
+        }
+
         $this->expectException(InvalidArgumentException::class);
         $policy->inspect($this->source(['size' => 0]), 41);
     }
