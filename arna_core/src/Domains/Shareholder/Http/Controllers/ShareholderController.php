@@ -16,6 +16,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Http\Resources\ShareholderResource;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Domains\Shareholder\Repositories\ShareholderRepository;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderService;
+use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderReadAuditService;
 
 /**
  * ShareholderController
@@ -166,6 +167,7 @@ final class ShareholderController extends Controller
     public function __construct(
         private readonly ShareholderRepository $repository,
         private readonly ShareholderService $service,
+        private readonly ShareholderReadAuditService $readAudit,
     ) {
     }
 
@@ -203,6 +205,15 @@ final class ShareholderController extends Controller
             filters: $filters,
             perPage: $perPage,
             with: ['user', 'representative'],
+        );
+
+        $this->readAudit->record(
+            $request,
+            $tenantId,
+            'shareholder.register.list',
+            'shareholder_register',
+            $tenantId,
+            count($paginator->items()),
         );
 
         return response()->json([
@@ -244,6 +255,15 @@ final class ShareholderController extends Controller
         Gate::authorize('view', $shareholder);
 
         $shareholder->loadMissing(['user', 'representative']);
+
+        $this->readAudit->record(
+            $request,
+            $tenantId,
+            'shareholder.register.detail',
+            'shareholder',
+            (string) $shareholder->getKey(),
+            1,
+        );
 
         return response()->json([
             'success' => true,
