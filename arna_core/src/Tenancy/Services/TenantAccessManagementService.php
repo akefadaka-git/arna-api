@@ -6,6 +6,8 @@ namespace MaaleArna\Arna\Core\Tenancy\Services;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
+use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
