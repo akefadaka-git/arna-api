@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +38,12 @@ final class DocumentWorkspaceController extends Controller
         $tenantId = $this->tenantId();
         $items = DB::table('document_templates')->where('tenant_id', $tenantId)
             ->where(function ($query) use ($request): void {
+                if ($request->filled('legal_entity_id')) {
+                    $query->whereNull('legal_entity_id')->orWhere('legal_entity_id', $request->integer('legal_entity_id'));
+                } else {
+                    $query->whereNull('legal_entity_id');
+                }
+            })->where(function ($query) use ($request): void {
                 $query->where('status', 'published')->orWhere('created_by', $request->user()->getKey());
             })
             ->when($request->filled('document_type_number'), fn ($q) => $q->where('document_type_number', $request->string('document_type_number')->toString()))
@@ -138,7 +143,10 @@ final class DocumentWorkspaceController extends Controller
         if (! empty($data['template_id'])) {
             $template = DB::table('document_templates')->where('tenant_id', $this->tenantId())
                 ->where('id', $data['template_id'])->where('status', 'published')
-                ->where('document_type_number', $data['document_type_number'])->first();
+                ->where('document_type_number', $data['document_type_number'])
+                ->where(function ($query) use ($data): void {
+                    $query->whereNull('legal_entity_id')->orWhere('legal_entity_id', $data['legal_entity_id']);
+                })->first();
             abort_if($template === null, 422, 'A published tenant template for this document type is required.');
         }
 
@@ -226,8 +234,9 @@ final class DocumentWorkspaceController extends Controller
     public function preview(Request $request, int $workflowId): JsonResponse
     {
         $workflow = $this->ownedWorkflow($request, $workflowId);
-        $submission = DB::table('document_content_submissions')->where('tenant_id', $this->tenantId())
-            ->where('workflow_id', $workflowId)->orderByDesc('submitted_at')->first();
+        $submission = $workflow->status === 'draft' ? null : DB::table('document_content_submissions')
+            ->where('tenant_id', $this->tenantId())->where('workflow_id', $workflowId)
+            ->orderByDesc('submitted_at')->first();
         $revision = $submission
             ? DB::table('document_content_revisions')->where('tenant_id', $this->tenantId())->where('id', $submission->content_revision_id)->first()
             : DB::table('document_content_revisions')->where('tenant_id', $this->tenantId())->where('workflow_id', $workflowId)->orderByDesc('revision')->first();
