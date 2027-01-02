@@ -7,6 +7,8 @@ namespace MaaleArna\Arna\Core\Domains\Shareholder\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
+use MaaleArna\Arna\Core\Audit\Models\AuditLog;
+use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderReadAuditService;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareCertificate;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareClass;
@@ -543,6 +545,91 @@ final class TenantIsolationTest extends TestCase
             $body,
             'tenantB shareholder name must not leak into a rejected request response.',
         );
+    }
+
+
+    // =========================================================================
+    // P0-06 — authorized sensitive reads are audited without payload leakage
+    // =========================================================================
+
+    public function test_authorized_shareholder_holding_and_certificate_reads_are_audited(): void
+    {
+        $this->shareholderA->forceFill(['user_id' => $this->admin->id])->save();
+        Sanctum::actingAs($this->admin, ['*']);
+
+        $headers = [
+            'X-Tenant-ID' => (string) $this->tenantA->id,
+            'X-Request-ID' => 'p0-06-read-audit-request',
+        ];
+
+        $this->withHeaders($headers)->getJson(route('api.shareholders.index'))->assertOk();
+        $this->withHeaders($headers)->getJson(route('api.shareholders.show', [
+            'shareholder' => $this->shareholderA->id,
+        ]))->assertOk();
+        $this->withHeaders($headers)->getJson(route('api.shareholders.holdings.index', [
+            'shareholder_id' => $this->shareholderA->id,
+        ]))->assertOk();
+        $this->withHeaders($headers)->getJson(route('api.shareholders.holdings.show', [
+            'shareHolding' => $this->holdingA->id,
+        ]))->assertOk();
+        $this->withHeaders($headers)->getJson(route('api.shareholders.certificates.index', [
+            'shareholder_id' => $this->shareholderA->id,
+        ]))->assertOk();
+        $this->withHeaders($headers)->getJson(route('api.shareholders.certificates.show', [
+            'certificate' => $this->certificateA->id,
+        ]))->assertOk();
+
+        $this->assertDatabaseCount('audit_logs', 6);
+
+        $rows = AuditLog::query()->get()->keyBy('action');
+        $expected = [
+            'shareholder.register.list' => ['shareholder_register', (string) $this->tenantA->id, 1],
+            'shareholder.register.detail' => ['shareholder', (string) $this->shareholderA->id, 1],
+            'shareholding.list' => ['share_holding_collection', (string) $this->shareholderA->id, 1],
+            'shareholding.detail' => ['share_holding', (string) $this->holdingA->id, 1],
+            'certificate.list' => ['share_certificate_collection', (string) $this->shareholderA->id, 1],
+            'certificate.detail' => ['share_certificate', (string) $this->certificateA->id, 1],
+        ];
+
+        foreach ($expected as $action => [$resourceType, $resourceId, $resultCount]) {
+            $this->assertTrue($rows->has($action), "Missing audit action: {$action}");
+            $row = $rows->get($action);
+            $this->assertSame($this->admin->id, (int) $row->user_id);
+            $this->assertSame($this->tenantA->id, (int) $row->tenant_id);
+            $this->assertSame('p0-06-read-audit-request', $row->request_id);
+            $this->assertSame($resourceType, $row->resource_type);
+            $this->assertSame($resourceId, (string) $row->resource_id);
+            $this->assertSame(['result_count' => $resultCount], $row->metadata);
+            $this->assertNull($row->ip_address);
+            $this->assertNull($row->user_agent);
+            $this->assertNull($row->old_values);
+            $this->assertNull($row->new_values);
+        }
+
+        // The self-service identity endpoint is deliberately outside this
+        // audit scope and must not create a seventh row.
+        $this->withHeaders($headers)->getJson(route('api.shareholders.me'))->assertOk();
+        $this->assertDatabaseCount('audit_logs', 6);
+    }
+
+    public function test_sensitive_read_remains_available_when_ordinary_audit_persistence_fails(): void
+    {
+        $this->app->instance(
+            ShareholderReadAuditService::class,
+            new ShareholderReadAuditService(static function (array $attributes): void {
+                throw new \\RuntimeException('simulated audit store outage');
+            }),
+        );
+
+        Sanctum::actingAs($this->admin, ['*']);
+
+        $response = $this->withHeaders([
+            'X-Tenant-ID' => (string) $this->tenantA->id,
+            'X-Request-ID' => 'p0-06-best-effort',
+        ])->getJson(route('api.shareholders.index'));
+
+        $response->assertOk();
+        $this->assertDatabaseCount('audit_logs', 0);
     }
 
     // =========================================================================
