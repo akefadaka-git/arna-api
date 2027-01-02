@@ -28,5 +28,6 @@ final class DocumentsPermissionCatalogue
         ['slug' => 'documents.withdraw', 'name_am' => 'ሰነድ ማንሳት', 'name_en' => 'Withdraw Documents', 'category' => 'documents', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'documents.revoke', 'name_am' => 'የተሰጠ ሰነድ መሻር', 'name_en' => 'Revoke Issued Documents', 'category' => 'documents', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'documents.supersede', 'name_am' => 'ሰነድን በአዲስ ሰነድ መተካት', 'name_en' => 'Supersede Issued Documents', 'category' => 'documents', 'scope' => 'tenant', 'is_system' => false],
+        ['slug' => 'documents.templates.manage', 'name_am' => 'የሰነድ አብነቶችን ማስተዳደር', 'name_en' => 'Manage Document Templates', 'category' => 'documents', 'scope' => 'tenant', 'is_system' => false],
     ];
 }
