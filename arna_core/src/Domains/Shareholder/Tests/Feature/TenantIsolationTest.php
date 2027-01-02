@@ -617,7 +617,7 @@ final class TenantIsolationTest extends TestCase
         $this->app->instance(
             ShareholderReadAuditService::class,
             new ShareholderReadAuditService(static function (array $attributes): void {
-                throw new \\RuntimeException('simulated audit store outage');
+                throw new \RuntimeException('simulated audit store outage');
             }),
         );
 
