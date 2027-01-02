@@ -25,4 +25,4 @@ The shareholder /me identity endpoint, global reference data and search filters 
 
 ShareholderReadAuditService writes directly to the existing append-only audit_logs table rather than using the legacy AuditService, whose generic behavior adds request IP/user-agent and has an audit feature-flag short circuit. The dedicated writer deliberately limits persisted attributes to this approved scope.
 
-Tests assert all six successful list/detail surfaces, actor/tenant/request/resource/count fields, absence of response payload and request metadata, /me exclusion, and best-effort behavior when the audit writer fails.
+Tests assert all six successful list/detail surfaces, actor/tenant/request/resource/count fields, absence of response payload and request metadata, /me exclusion, best-effort behavior when the audit writer fails, and no success-audit rows for denied or cross-tenant reads. The existing TenantMembershipLifecycleTest also verifies rollback when a required security event cannot be persisted; the current TenantAccessManagementService role-permission mutation applies the same transactional fail-closed check.
