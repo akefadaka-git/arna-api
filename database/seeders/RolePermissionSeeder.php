@@ -79,6 +79,16 @@ final class RolePermissionSeeder extends Seeder
             }
 
             $roles[$roleSlug]->permissions()->syncWithoutDetaching($permissionIds);
+
+            // Remove explicitly identified legacy grants; never detach permissions
+            // owned by unrelated domain seeders or outside this revocation list.
+            $revokedIds = array_values(array_filter(array_map(
+                static fn (string $slug): ?int => isset($permissions[$slug]) ? (int) $permissions[$slug]->id : null,
+                RolePermissionGrants::REVOKED_GRANTS[$roleSlug] ?? [],
+            )));
+            if ($revokedIds !== []) {
+                $roles[$roleSlug]->permissions()->detach($revokedIds);
+            }
         }
     }
 
@@ -146,6 +156,7 @@ final class RolePermissionSeeder extends Seeder
                     if (
                         $permission->scope === $scope
                         && !in_array($permission->slug, RolePermissionGrants::WILDCARD_EXCLUSIONS, true)
+                        && !in_array($permission->slug, RolePermissionGrants::SCOPE_WILDCARD_EXCLUSIONS, true)
                     ) {
                         $ids[] = (int) $permission->id;
                     }

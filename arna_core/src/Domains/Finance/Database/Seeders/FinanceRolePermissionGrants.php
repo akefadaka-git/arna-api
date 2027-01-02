@@ -14,6 +14,17 @@ namespace MaaleArna\Arna\Core\Domains\Finance\Database\Seeders;
 final class FinanceRolePermissionGrants
 {
     /** @var array<string, list<string>> */
+    private const PERSONAL_ONLY = [
+        'finance.personal.dashboard.view',
+        'finance.personal.transaction.view_own',
+        'finance.personal.transaction.create_own',
+        'finance.personal.transaction.update_own',
+        'finance.personal.transaction.submit_own',
+        'finance.personal.wallet.view_own',
+        'finance.personal.statement.view_own',
+        'finance.personal.receipt.view_own',
+    ];
+
     public const MAP = [
         'tenant_admin' => ['app.finance.access'],
         'manager' => ['app.finance.access'],
@@ -37,7 +48,10 @@ final class FinanceRolePermissionGrants
             'finance.governance_settlement.approve',
             'finance.governance_settlement.execute',
         ],
-        'board' => ['app.finance.access'],
+        'board' => ['app.finance.access', ...self::PERSONAL_ONLY],
+        'shareholder' => ['app.finance.access', ...self::PERSONAL_ONLY],
+        'committee' => ['app.finance.access', ...self::PERSONAL_ONLY],
+        'employee' => ['app.finance.access', ...self::PERSONAL_ONLY],
         'president' => ['app.finance.access'],
         'cashier' => [
             'app.finance.access', 'user.profile.view',

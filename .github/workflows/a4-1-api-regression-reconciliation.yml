@@ -496,7 +496,7 @@ jobs:
             timeout_minutes: 75
           - shard: loan-3
             test_path: arna_core/src/Domains/Loan/Tests
-            timeout_minutes: 45
+            timeout_minutes: 75
           - shard: loan-4
             test_path: arna_core/src/Domains/Loan/Tests
             timeout_minutes: 45

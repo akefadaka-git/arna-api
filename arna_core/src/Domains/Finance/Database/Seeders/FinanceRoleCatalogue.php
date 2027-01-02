@@ -21,6 +21,16 @@ final class FinanceRoleCatalogue
             'tenant_bound' => true,
             'application_slug' => 'finance',
         ],
+        'cfo' => [
+            'slug' => 'cfo',
+            'name_am' => 'ዋና የፋይናንስ ኃላፊ',
+            'name_en' => 'Chief Financial Officer',
+            'description_am' => 'በተመደበለት ሕጋዊ አካል ውስጥ በተለየ ፈቃድ የፋይናንስ ሥራዎችን የሚመራ',
+            'description_en' => 'Finance authority is limited to explicit grants and assigned legal entities.',
+            'scope' => 'application',
+            'tenant_bound' => true,
+            'application_slug' => 'finance',
+        ],
         'cashier' => [
             'slug' => 'cashier',
             'name_am' => 'ገንዘብ ያዥ',

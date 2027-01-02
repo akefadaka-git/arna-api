@@ -48,6 +48,7 @@ final class PermissionCatalogue
         ['slug' => 'app.arna.access',     'name_am' => 'ዓርና መድረስ',                 'name_en' => 'Access ARNA',     'category' => 'app_access', 'scope' => 'application', 'is_system' => false],
         ['slug' => 'app.app.access',      'name_am' => 'ዓርና ወርክስፔስ መድረስ',        'name_en' => 'Access App',      'category' => 'app_access', 'scope' => 'application', 'is_system' => false],
         ['slug' => 'app.launcher.access', 'name_am' => 'የአፕሊኬሽን መክፈቻ መድረስ',      'name_en' => 'Access Launcher', 'category' => 'app_access', 'scope' => 'application', 'is_system' => false],
+        ['slug' => 'platform.catalogue.discover', 'name_am' => 'የፕላትፎርም ካታሎግ ማየት', 'name_en' => 'Discover Platform Catalogue', 'category' => 'platform_access', 'scope' => 'global', 'is_system' => true],
         ['slug' => 'app.calendar.access', 'name_am' => 'የቀን መቁጠሪያ መተግበሪያ መድረስ', 'name_en' => 'Access Calendar Application', 'category' => 'app_access', 'scope' => 'application', 'is_system' => false],
         ['slug' => 'file.upload',        'name_am' => 'ፋይል መስቀል',              'name_en' => 'Upload Files',         'category' => 'file', 'scope' => 'tenant', 'is_system' => false],
         ['slug' => 'file.download',      'name_am' => 'ፋይል ማውረድ',              'name_en' => 'Download Files',       'category' => 'file', 'scope' => 'tenant', 'is_system' => false],
@@ -127,5 +128,8 @@ final class PermissionCatalogue
             ['slug' => 'integration.webhook.manage', 'name_am' => 'የቴናንት ዌብሁኮችን ማስተዳደር', 'name_en' => 'Manage Tenant Integration Webhooks', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'integration.delivery.view', 'name_am' => 'የቴናንት ውህደት ማድረሻ ታሪክን ማየት', 'name_en' => 'View Tenant Integration Delivery History', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
             ['slug' => 'integration.delivery.retry', 'name_am' => 'የቴናንት ውህደት ማድረሻን እንደገና መጠየቅ', 'name_en' => 'Queue Tenant Integration Delivery Retries', 'category' => 'integration', 'scope' => 'tenant', 'is_system' => false],
-];
+            ['slug' => 'platform.authorization.matrix.view', 'name_am' => 'የሚናና ፈቃድ ማትሪክስ ማየት', 'name_en' => 'View Authorization Matrix', 'category' => 'security', 'scope' => 'global', 'is_system' => true],
+            ['slug' => 'platform.authorization.matrix.manage', 'name_am' => 'የሚናና ፈቃድ ለውጥ ማቅረብ', 'name_en' => 'Propose Authorization Matrix Changes', 'category' => 'security', 'scope' => 'global', 'is_system' => true],
+            ['slug' => 'platform.authorization.matrix.approve', 'name_am' => 'የሚናና ፈቃድ ለውጥ ማጽደቅ', 'name_en' => 'Approve Authorization Matrix Changes', 'category' => 'security', 'scope' => 'global', 'is_system' => true],
+]; 
 }

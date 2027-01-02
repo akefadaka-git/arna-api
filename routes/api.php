@@ -1111,6 +1111,32 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'auth.permissio
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.deliveries.read')->name('integrations.deliveries.show');
         Route::post('/integrations/deliveries/{id}/retry', [\App\Http\Controllers\Admin\PlatformIntegrationOperationsController::class, 'retryDelivery'])
             ->whereNumber('id')->middleware('auth.permission:platform.integrations.deliveries.retry')->name('integrations.deliveries.retry');
+
+        // Role × platform × permission matrix: read, propose, independently approve, publish and audit.
+        $matrix = \App\Http\Controllers\Admin\PlatformAuthorizationMatrixController::class;
+        Route::get('/users', [$matrix, 'users'])->middleware('auth.permission:platform.authorization.matrix.view')->name('users.index');
+        Route::get('/tenants', [$matrix, 'tenants'])->middleware('auth.permission:platform.authorization.matrix.view')->name('tenants.index');
+        Route::post('/users/{user}/roles', [$matrix, 'assignUserRole'])->whereNumber('user')
+            ->middleware('auth.permission:platform.authorization.matrix.manage')->name('users.roles.assign');
+        Route::post('/users/{user}/roles/{role}/revoke', [$matrix, 'revokeUserRole'])->whereNumber('user')->whereNumber('role')
+            ->middleware('auth.permission:platform.authorization.matrix.manage')->name('users.roles.revoke');
+        Route::post('/roles', [$matrix, 'storeRole'])->middleware('auth.permission:platform.authorization.matrix.manage')->name('roles.store');
+        Route::patch('/roles/{role}', [$matrix, 'updateRole'])->whereNumber('role')
+            ->middleware('auth.permission:platform.authorization.matrix.manage')->name('roles.update');
+        Route::get('/roles', [$matrix, 'roles'])->middleware('auth.permission:platform.authorization.matrix.view')->name('roles.index');
+        Route::get('/roles/{role}', [$matrix, 'showRole'])->whereNumber('role')
+            ->middleware('auth.permission:platform.authorization.matrix.view')->name('roles.show');
+        Route::get('/permissions', [$matrix, 'permissions'])->middleware('auth.permission:platform.authorization.matrix.view')->name('permissions.index');
+        Route::get('/authorization-matrix/change-sets', [$matrix, 'changeSets'])
+            ->middleware('auth.permission:platform.authorization.matrix.view')->name('authorization-matrix.change-sets.index');
+        Route::get('/authorization-matrix/audit', [$matrix, 'auditTrail'])
+            ->middleware('auth.permission:platform.authorization.matrix.view')->name('authorization-matrix.audit');
+        Route::post('/authorization-matrix/proposals', [$matrix, 'propose'])
+            ->middleware('auth.permission:platform.authorization.matrix.manage')->name('authorization-matrix.proposals.store');
+        Route::post('/authorization-matrix/proposals/{changeSet}/approve', [$matrix, 'approve'])->whereNumber('changeSet')
+            ->middleware('auth.permission:platform.authorization.matrix.approve')->name('authorization-matrix.proposals.approve');
+        Route::post('/authorization-matrix/proposals/{changeSet}/publish', [$matrix, 'publish'])->whereNumber('changeSet')
+            ->middleware('auth.permission:platform.authorization.matrix.approve')->name('authorization-matrix.proposals.publish');
     });
 
 // Tenant-scoped Administration monitoring and notification delivery operations.
