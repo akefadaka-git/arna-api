@@ -6,6 +6,7 @@ namespace Tests\Unit\Domains\Documents;
 
 use InvalidArgumentException;
 use MaaleArna\Arna\Core\AI\Data\OcrExtractionRequest;
+use MaaleArna\Arna\Core\AI\Services\AuthenticatedOcrWorker;
 use MaaleArna\Arna\Core\AI\Data\OcrExtractionResult;
 use MaaleArna\Arna\Core\AI\Contracts\OcrWorkerContract;
 use MaaleArna\Arna\Core\Domains\Documents\Services\DocxStructureExtractor;
@@ -106,6 +107,19 @@ final class IsolatedDocumentExtractionTest extends TestCase
         $request = new OcrExtractionRequest(812, 41, 3, 'image/png', 'req-125');
         $this->expectException(ServiceUnavailableHttpException::class);
         $worker->extract($request);
+    }
+
+    #[Test]
+    public function authenticated_worker_rejects_non_tls_endpoints_before_source_lookup(): void
+    {
+        config([
+            'arna_ai.documents.ocr.worker_enabled' => true,
+            'arna_ai.documents.ocr.endpoint' => 'http://ocr.internal',
+            'arna_ai.documents.ocr.shared_secret' => str_repeat('s', 40),
+        ]);
+        $request = new OcrExtractionRequest(812, 41, 3, 'application/pdf', 'req-126');
+        $this->expectException(ServiceUnavailableHttpException::class);
+        (new AuthenticatedOcrWorker())->extract($request);
     }
 
     #[Test]
