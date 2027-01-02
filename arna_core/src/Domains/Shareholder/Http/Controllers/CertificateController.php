@@ -20,6 +20,7 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
 use MaaleArna\Arna\Core\Domains\Shareholder\Models\ShareHolding;
 use MaaleArna\Arna\Core\Domains\Shareholder\Repositories\ShareholderRepository;
 use MaaleArna\Arna\Core\Domains\Shareholder\Services\CertificateService;
+use MaaleArna\Arna\Core\Domains\Shareholder\Services\ShareholderReadAuditService;
 
 /**
  * CertificateController
@@ -203,6 +204,7 @@ final class CertificateController extends Controller
     public function __construct(
         private readonly CertificateService $certificateService,
         private readonly ShareholderRepository $shareholderRepository,
+        private readonly ShareholderReadAuditService $readAudit,
     ) {
     }
 
@@ -278,6 +280,15 @@ final class CertificateController extends Controller
             ->orderBy('id', 'desc')
             ->get();
 
+        $this->readAudit->record(
+            $request,
+            $tenantId,
+            'certificate.list',
+            'share_certificate_collection',
+            (string) $shareholder->getKey(),
+            $certificates->count(),
+        );
+
         return response()->json([
             'success' => true,
             'data'    => ShareCertificateResource::collection($certificates)->resolve(),
@@ -316,6 +327,15 @@ final class CertificateController extends Controller
         Gate::authorize('view', $certificate);
 
         $certificate->loadMissing(['shareholder', 'shareClass', 'shareHolding', 'replacedBy']);
+
+        $this->readAudit->record(
+            $request,
+            $tenantId,
+            'certificate.detail',
+            'share_certificate',
+            (string) $certificate->getKey(),
+            1,
+        );
 
         return response()->json([
             'success' => true,
