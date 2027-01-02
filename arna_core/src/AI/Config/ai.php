@@ -8,7 +8,6 @@ return [
         'max_input_tokens' => (int) env('ARNA_AI_MAX_INPUT_TOKENS', 2048),
         'max_output_tokens' => (int) env('ARNA_AI_MAX_OUTPUT_TOKENS', 2048),
         'monthly_budget_etb' => (float) env('ARNA_AI_MONTHLY_BUDGET_ETB', 0),
-        // Approval is a code-controlled release gate, not an environment toggle.
         'approved_budget_etb' => 0.0,
     ],
     'provider' => [
@@ -17,8 +16,6 @@ return [
         'egress_enabled' => false,
     ],
     'documents' => [
-        // Ingestion is deliberately disabled until the isolated extractors and
-        // their malware-scanning/runtime controls have passed release validation.
         'ingestion_enabled' => (bool) env('ARNA_AI_DOCUMENT_INGESTION_ENABLED', false),
         'max_source_bytes' => (int) env('ARNA_AI_DOCUMENT_MAX_SOURCE_BYTES', 26214400),
         'languages' => ['amh', 'eng'],
@@ -29,6 +26,18 @@ return [
             'image/jpeg',
             'image/png',
             'image/tiff',
+        ],
+        'ocr' => [
+            'worker_enabled' => false,
+            'max_pages' => 20,
+            'dpi' => 200,
+            'timeout_seconds' => 45,
+            'allowed_languages' => ['amh', 'eng'],
+        ],
+        'docx' => [
+            'max_zip_entries' => 256,
+            'max_xml_bytes' => 8388608,
+            'max_expanded_bytes' => 209715200,
         ],
     ],
 ];
