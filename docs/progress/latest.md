@@ -184,3 +184,10 @@ The assessment samples at most 100 PRs, 100 workflow runs and 30 commits per rep
 ## Next action
 
 Review failed/cancelled workflow evidence and the highest-risk open PRs; record any accepted milestone changes in the scorecard through the normal Owner approval process.
+
+
+---
+
+## Refresh pointer — 2027-01-02 08:38 Africa/Addis_Ababa
+
+Latest report: [2027-01-02 daily report](https://github.com/akefadaka-git/arna-api/blob/main/docs/progress/daily/2027-01-02.md). API main: `88ea4bc97260be8427badef7686a046f01230b20`; App main: `f24a7e0147383fa67a4d40aae24dfe07845a3b5d`. API P1.1 PR #462 remains open/draft at `525a7eef6ec74a36ade80748d2592fa4df91cec6`, 25 ahead/11 behind main. A4.1 remains 13/14 because loan-3 has no valid JUnit after timeout; targeted remediation still fails its stale Feature-2 allowlist assertion. No source changes or workflow reruns were performed. **Immediate next step:** retain P1.1 as NOT ACCEPTED until separately authorized corrections and exact-SHA 14/14 valid A4.1 JUnit evidence are available.
