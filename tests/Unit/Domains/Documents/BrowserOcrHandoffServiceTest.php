@@ -20,7 +20,7 @@ final class BrowserOcrHandoffServiceTest extends TestCase
         ], $changes);
     }
 
-    private function result(array $source, array $changes = []): array
+    private function ocrResult(array $source, array $changes = []): array
     {
         return array_merge([
             'schema' => 'arna.document-extraction.v1', 'source' => $source,
@@ -43,12 +43,12 @@ final class BrowserOcrHandoffServiceTest extends TestCase
         $source = $this->source();
         $handoff = $service->issue($source, 7);
         self::assertSame($source, $handoff['source']);
-        $accepted = $service->consume($handoff['token'], 7, $source, $this->result($source));
+        $accepted = $service->consume($handoff['token'], 7, $source, $this->ocrResult($source));
         self::assertSame('completed', $accepted['status']);
         self::assertSame('browser_ocr', $accepted['mode']);
 
         $this->expectException(InvalidArgumentException::class);
-        $service->consume($handoff['token'], 7, $source, $this->result($source));
+        $service->consume($handoff['token'], 7, $source, $this->ocrResult($source));
     }
 
     #[Test]
@@ -59,7 +59,7 @@ final class BrowserOcrHandoffServiceTest extends TestCase
         $handoff = $service->issue($source, 7);
         $other = $this->source(['tenant_id' => 42]);
         try {
-            $service->consume($handoff['token'], 7, $other, $this->result($other));
+            $service->consume($handoff['token'], 7, $other, $this->ocrResult($other));
             self::fail('Cross-tenant substitution must fail.');
         } catch (InvalidArgumentException) {
             self::assertTrue(true);
@@ -67,7 +67,7 @@ final class BrowserOcrHandoffServiceTest extends TestCase
 
         $handoff = $service->issue($source, 7);
         $this->expectException(InvalidArgumentException::class);
-        $service->consume($handoff['token'], 8, $source, $this->result($source));
+        $service->consume($handoff['token'], 8, $source, $this->ocrResult($source));
     }
 
     #[Test]
@@ -78,7 +78,7 @@ final class BrowserOcrHandoffServiceTest extends TestCase
         $handoff = $service->issue($source, 7);
         $tampered = $this->source(['sha256' => str_repeat('b', 64)]);
         $this->expectException(InvalidArgumentException::class);
-        $service->consume($handoff['token'], 7, $tampered, $this->result($tampered));
+        $service->consume($handoff['token'], 7, $tampered, $this->ocrResult($tampered));
     }
 
     #[Test]
@@ -88,7 +88,7 @@ final class BrowserOcrHandoffServiceTest extends TestCase
         $source = $this->source();
         $handoff = $service->issue($source, 7);
         $this->expectException(InvalidArgumentException::class);
-        $service->consume($handoff['token'], 7, $source, $this->result($source, [
+        $service->consume($handoff['token'], 7, $source, $this->ocrResult($source, [
             'pages' => [['page' => 2, 'text' => 'x', 'confidence' => 1.5]],
         ]));
     }
@@ -104,6 +104,6 @@ final class BrowserOcrHandoffServiceTest extends TestCase
         ], now()->addMinute());
 
         $this->expectException(InvalidArgumentException::class);
-        $service->consume($handoff['token'], 7, $source, $this->result($source));
+        $service->consume($handoff['token'], 7, $source, $this->ocrResult($source));
     }
 }
