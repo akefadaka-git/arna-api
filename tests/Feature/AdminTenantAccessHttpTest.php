@@ -10,6 +10,7 @@ use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
@@ -811,6 +812,15 @@ final class AdminTenantAccessHttpTest extends TestCase
     #[Test]
     public function tenant_admin_can_replace_a_tenant_roles_permission_set_and_audit_the_change(): void
     {
+        $application = PlatformApplication::factory()->create(['is_active' => true]);
+        $applicationPermission = Permission::query()->create([
+            'name_en'=>'Preserved Application Entry Permission',
+            'slug'=>'preserved-application-entry-'.bin2hex(random_bytes(3)),
+            'scope'=>'application',
+            'tenant_id'=>null,
+            'application_id'=>$application->id,
+            'is_active'=>true,
+        ]);
         $oldPermission = Permission::query()->create([
             'name_en'=>'Old Role Permission','slug'=>'old-role-permission-'.bin2hex(random_bytes(3)),
             'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
@@ -824,6 +834,7 @@ final class AdminTenantAccessHttpTest extends TestCase
             'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
         ]);
         $role->permissions()->attach($oldPermission->id,['assigned_at'=>now()]);
+        $role->permissions()->attach($applicationPermission->id,['assigned_at'=>now()]);
 
         $this->withHeaders($this->tenantHeaders())
             ->putJson('/api/admin/tenant-access/roles/'.$role->id.'/permissions', [
@@ -839,6 +850,9 @@ final class AdminTenantAccessHttpTest extends TestCase
         ]);
         $this->assertDatabaseHas('role_has_permissions', [
             'role_id'=>$role->id,'permission_id'=>$newPermission->id,
+        ]);
+        $this->assertDatabaseHas('role_has_permissions', [
+            'role_id'=>$role->id,'permission_id'=>$applicationPermission->id,
         ]);
         $this->assertDatabaseHas('security_events', [
             'event_type'=>'tenant.role.permissions_changed',

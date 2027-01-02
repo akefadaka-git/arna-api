@@ -376,8 +376,26 @@ final class TenantAccessManagementService
 
         abort_unless($permissions->count() === $ids->count(), 404, 'One or more permissions are outside this tenant or inactive.');
 
-        DB::transaction(function () use ($role, $permissions, $actorId, $tenantId, $reason): void {
-            $role->syncPermissions($permissions->all());
+        // The editor owns tenant-scope grants only. Preserve valid application
+        // entry grants already attached to the role; replacing the tenant set
+        // must never silently remove cross-application navigation authority.
+        $applicationPermissionIds = $role->permissions()
+            ->where('permissions.scope', 'application')
+            ->where('permissions.is_active', true)
+            ->whereNull('permissions.tenant_id')
+            ->whereNotNull('permissions.application_id')
+            ->pluck('permissions.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+        $syncPermissionIds = $permissions->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->merge($applicationPermissionIds)
+            ->unique()
+            ->values()
+            ->all();
+
+        DB::transaction(function () use ($role, $syncPermissionIds, $actorId, $tenantId, $reason): void {
+            $role->syncPermissions($syncPermissionIds);
             $event = app(SecurityEventService::class)->log(
                 'tenant.role.permissions_changed',
                 [
@@ -385,7 +403,7 @@ final class TenantAccessManagementService
                     'user_id' => $actorId,
                     'actor_user_id' => $actorId,
                     'role_id' => (int) $role->id,
-                    'permission_ids' => $permissions->pluck('id')->map(fn ($id) => (int) $id)->all(),
+                    'permission_ids' => $syncPermissionIds,
                     'reason' => $reason,
                 ],
                 'warning',
