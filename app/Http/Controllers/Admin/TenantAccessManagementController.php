@@ -115,6 +115,16 @@ final class TenantAccessManagementController extends Controller
         return $this->ok($this->service->assignPermission('group', $group, (int) $data['permission_id'], (int) $request->user()->id, $data), 201);
     }
 
+    public function memberships(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'search' => ['nullable', 'string', 'max:150'],
+            'status' => ['nullable', 'string', 'in:all,active,suspended,revoked'],
+        ]);
+
+        return $this->ok($this->service->memberships($data['search'] ?? null, $data['status'] ?? 'all'));
+    }
+
     public function users(Request $request): JsonResponse
     {
         $data = $request->validate([

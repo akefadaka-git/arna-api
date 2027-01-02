@@ -293,6 +293,43 @@ final class TenantAccessManagementService
         $query->orWhereRaw("LOWER($column) LIKE ? ESCAPE '!'", ['%'.$escaped.'%']);
     }
 
+    public function memberships(?string $search, ?string $status): array
+    {
+        $tenantId = $this->tenantId();
+        $query = User::query()
+            ->select([
+                'users.id',
+                'users.first_name_am',
+                'users.first_name_en',
+                'users.father_name_am',
+                'users.father_name_en',
+                'users.grandfather_name_am',
+                'users.grandfather_name_en',
+                'users.username',
+                'users.email',
+                'users.is_active',
+                'tm.status as membership_status',
+                'tm.joined_at',
+            ])
+            ->join('tenant_memberships as tm', 'tm.user_id', '=', 'users.id')
+            ->where('tm.tenant_id', $tenantId)
+            ->where('users.is_active', true)
+            ->whereNull('users.deleted_at');
+
+        if ($status !== null && $status !== 'all') {
+            $query->where('tm.status', $status);
+        }
+        if ($search !== null && $search !== '') {
+            $query->where(function ($q) use ($search): void {
+                foreach (['users.first_name_am', 'users.father_name_am', 'users.grandfather_name_am', 'users.first_name_en', 'users.father_name_en', 'users.grandfather_name_en', 'users.email', 'users.username'] as $column) {
+                    $this->like($column, $search, $q);
+                }
+            });
+        }
+
+        return $query->orderBy('users.id')->paginate(50)->toArray();
+    }
+
     public function users(?string $search): array
     {
         $tenantId = $this->tenantId();
@@ -457,8 +494,31 @@ final class TenantAccessManagementService
      */
     public function effectiveAccess(int $userId): array
     {
-        $snapshot = $this->assignments($userId);
         $tenantId = $this->tenantId();
+        $membership = DB::table('tenant_memberships as tm')
+            ->join('users as u', 'u.id', '=', 'tm.user_id')
+            ->where('tm.tenant_id', $tenantId)
+            ->where('tm.user_id', $userId)
+            ->where('u.is_active', true)
+            ->whereNull('u.deleted_at')
+            ->first(['tm.status as membership_status']);
+
+        abort_if($membership === null, 404);
+
+        if ($membership->membership_status !== 'active') {
+            $inactiveUser = User::query()->findOrFail($userId);
+            return [
+                'user' => ['id' => (int) $inactiveUser->id, 'name' => $inactiveUser->name, 'email' => $inactiveUser->email],
+                'membership_status' => $membership->membership_status,
+                'groups' => [],
+                'role_assignments' => [],
+                'effective_permissions' => [],
+                'evaluated_at' => Carbon::now()->toIso8601String(),
+                'scope' => ['type' => 'tenant', 'tenant_id' => $tenantId],
+            ];
+        }
+
+        $snapshot = $this->assignments($userId);
 
         $roleIds = collect($snapshot['roles'])->pluck('role_id')->map(fn ($id) => (int) $id)->unique()->values();
         $permissionIds = collect($snapshot['permissions'])->pluck('permission_id')->map(fn ($id) => (int) $id)->unique()->values();
@@ -521,6 +581,7 @@ final class TenantAccessManagementService
                 'name' => $snapshot['user']->name,
                 'email' => $snapshot['user']->email,
             ],
+            'membership_status' => 'active',
             'groups' => $snapshot['groups']->values()->all(),
             'role_assignments' => $roleAssignments,
             'effective_permissions' => $effectivePermissions,

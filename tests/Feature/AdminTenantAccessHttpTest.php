@@ -879,4 +879,26 @@ final class AdminTenantAccessHttpTest extends TestCase
         ]);
     }
 
+
+    #[Test]
+    public function suspended_and_revoked_members_remain_visible_for_lifecycle_management_but_have_no_effective_access(): void
+    {
+        $base = '/api/admin/tenant-access/users/'.$this->member->id.'/membership';
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/suspend', [
+            'reason'=>'Temporary suspension for access review',
+        ])->assertOk();
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/memberships?status=suspended')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.id', $this->member->id)
+            ->assertJsonPath('data.data.0.membership_status', 'suspended');
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/effective-access')
+            ->assertOk()
+            ->assertJsonPath('data.membership_status', 'suspended')
+            ->assertJsonPath('data.effective_permissions', []);
+    }
+
 }

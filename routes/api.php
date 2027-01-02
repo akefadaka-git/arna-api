@@ -1231,6 +1231,9 @@ Route::middleware([
             ->whereNumber('assignment')
             ->middleware('auth.permission:platform.access.assignments.manage')
             ->name('group-role-assignments.destroy');
+        Route::get('/memberships', [$controller, 'memberships'])
+            ->middleware('auth.permission:platform.access.assignments.read')
+            ->name('memberships.index');
         Route::get('/users', [$controller, 'users'])
             ->middleware('auth.permission:platform.access.assignments.read')
             ->name('users.index');
