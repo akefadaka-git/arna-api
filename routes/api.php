@@ -1271,11 +1271,11 @@ Route::middleware([
             ->whereNumber('user')
             ->middleware('auth.permission:platform.access.overrides.manage')
             ->name('users.roles.store');
-        Route::delete('/users/{user}/role-assignments/{assignment}', [$controller, 'revokeUserRoleAssignment'])
+        Route::post('/users/{user}/role-assignments/{assignment}/revoke', [$controller, 'revokeUserRoleAssignment'])
             ->whereNumber('user')->whereNumber('assignment')
             ->middleware('auth.permission:platform.access.overrides.manage')
             ->name('users.role-assignments.destroy');
-        Route::delete('/users/{user}/permission-assignments/{assignment}', [$controller, 'revokeUserPermissionAssignment'])
+        Route::post('/users/{user}/permission-assignments/{assignment}/revoke', [$controller, 'revokeUserPermissionAssignment'])
             ->whereNumber('user')->whereNumber('assignment')
             ->middleware('auth.permission:platform.access.overrides.manage')
             ->name('users.permission-assignments.destroy');

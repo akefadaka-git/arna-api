@@ -944,10 +944,10 @@ final class AdminTenantAccessHttpTest extends TestCase
             ->assertJsonFragment(['source_type'=>'user','assignment_id'=>$roleAssignmentId])
             ->assertJsonFragment(['source_type'=>'user','assignment_id'=>$permissionAssignmentId]);
 
-        $this->withHeaders($this->tenantHeaders())->deleteJson('/api/admin/tenant-access/users/'.$this->member->id.'/role-assignments/'.$roleAssignmentId, [
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/role-assignments/'.$roleAssignmentId.'/revoke', [
             'reason'=>'Remove direct role after access review',
         ])->assertOk();
-        $this->withHeaders($this->tenantHeaders())->deleteJson('/api/admin/tenant-access/users/'.$this->member->id.'/permission-assignments/'.$permissionAssignmentId, [
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/permission-assignments/'.$permissionAssignmentId.'/revoke', [
             'reason'=>'Remove direct permission after access review',
         ])->assertOk();
 
@@ -1007,7 +1007,7 @@ final class AdminTenantAccessHttpTest extends TestCase
             'status'=>'active','assigned_by'=>$this->admin->id,'created_at'=>now(),'updated_at'=>now(),
         ]);
 
-        $this->withHeaders($this->tenantHeaders())->deleteJson('/api/admin/tenant-access/users/'.$this->member->id.'/role-assignments/'.$foreignAssignment, [
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/role-assignments/'.$foreignAssignment.'/revoke', [
             'reason'=>'Must not revoke another tenant assignment',
         ])->assertNotFound();
         $this->assertDatabaseHas('tenant_user_role_assignments',['id'=>$foreignAssignment,'status'=>'active']);
