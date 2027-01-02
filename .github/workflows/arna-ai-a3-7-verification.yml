@@ -10,9 +10,10 @@ on:
       - "arna_core/src/AI/**"
       - "arna_core/src/Domains/Documents/**"
       - "tests/Unit/Domains/Documents/**"
+      - "tests/Feature/AI/**"
+      - "worker/ocr/**"
       - "routes/api.php"
       - "docs/ai/**"
-      - "tests/Feature/AI/**"
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
@@ -127,7 +128,7 @@ jobs:
             -e 's#<env name="DB_USERNAME"[^>]*/>#<env name="DB_USERNAME" value="arna_ci" force="true"/>#' \
             -e 's#<env name="DB_PASSWORD"[^>]*/>#<env name="DB_PASSWORD" value="arna_ci_password" force="true"/>#' \
             phpunit.mysql.xml
-          vendor/bin/phpunit --configuration phpunit.mysql.xml --colors=never --log-junit artifacts/a3-7-mysql-junit.xml tests/Feature/AI/ConversationEvidenceApiTest.php tests/Feature/AI/ConversationApiTest.php tests/Feature/AI/PeopleWorkforceEvidenceTest.php
+          vendor/bin/phpunit --configuration phpunit.mysql.xml --colors=never --log-junit artifacts/a3-7-mysql-junit.xml tests/Feature/AI/ConversationEvidenceApiTest.php tests/Feature/AI/ConversationApiTest.php tests/Feature/AI/PeopleWorkforceEvidenceTest.php tests/Unit/Domains/Documents/IsolatedDocumentExtractionTest.php
       - name: Upload MySQL evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -175,3 +176,26 @@ jobs:
           path: artifacts/
           if-no-files-found: warn
           retention-days: 14
+
+  isolated-ocr-worker:
+    name: Isolated OCR worker PDF/image integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out exact target SHA
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+      - name: Assert exact checkout
+        run: test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run authenticated PDF and image worker integration tests
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s worker/ocr -p 'test_*.py' -v
+      - name: Validate isolated worker image build
+        run: docker build --pull -f worker/ocr/Dockerfile -t arna-ocr:"$TARGET_SHA" .

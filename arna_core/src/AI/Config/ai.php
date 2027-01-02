@@ -28,7 +28,9 @@ return [
             'image/tiff',
         ],
         'ocr' => [
-            'worker_enabled' => false,
+            'worker_enabled' => (bool) env('ARNA_AI_OCR_WORKER_ENABLED', false),
+            'endpoint' => env('ARNA_AI_OCR_WORKER_ENDPOINT'),
+            'shared_secret' => env('ARNA_AI_OCR_WORKER_SECRET'),
             'max_pages' => 20,
             'dpi' => 200,
             'timeout_seconds' => 45,

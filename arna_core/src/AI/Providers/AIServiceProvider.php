@@ -10,6 +10,7 @@ use MaaleArna\Arna\Core\AI\Contracts\ModelGatewayContract;
 use MaaleArna\Arna\Core\AI\Contracts\ModelTransportContract;
 use MaaleArna\Arna\Core\AI\Contracts\OcrWorkerContract;
 use MaaleArna\Arna\Core\AI\Contracts\ToolPermissionContract;
+use MaaleArna\Arna\Core\AI\Services\AuthenticatedOcrWorker;
 use MaaleArna\Arna\Core\AI\Services\UnavailableOcrWorker;
 use MaaleArna\Arna\Core\Domains\Documents\Services\DocumentIngestionPolicy;
 use MaaleArna\Arna\Core\AI\Registry\AgentDefinition;
@@ -29,11 +30,13 @@ final class AIServiceProvider extends ServiceProvider
     {
         $this->mergeConfigFrom(self::CONFIG_PATH, 'arna_ai');
         $this->app->singleton(DocumentIngestionPolicy::class);
-
-        // Both outbound model execution and OCR remain disabled by default.
         $this->app->singleton(ModelTransportContract::class, UnavailableModelTransport::class);
         $this->app->singleton(ModelGatewayContract::class, ProviderNeutralModelGateway::class);
-        $this->app->singleton(OcrWorkerContract::class, UnavailableOcrWorker::class);
+        $this->app->singleton(OcrWorkerContract::class, function ($app): OcrWorkerContract {
+            return (bool) $app['config']->get('arna_ai.documents.ocr.worker_enabled', false)
+                ? $app->make(AuthenticatedOcrWorker::class)
+                : $app->make(UnavailableOcrWorker::class);
+        });
         $this->app->singleton(ToolPermissionContract::class, PeopleWorkforceToolPermission::class);
         $this->app->singleton(DomainEvidenceSourceContract::class, PeopleWorkforceEvidenceSource::class);
         $this->app->singleton(ModelExecutionPolicy::class);
