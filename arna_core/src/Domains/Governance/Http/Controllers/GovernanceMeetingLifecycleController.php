@@ -60,6 +60,7 @@ final class GovernanceMeetingLifecycleController extends Controller
             $action,
             (int) $data['expected_version'],
             $data['reason'] ?? null,
+            $request->header('Idempotency-Key'),
         );
 
         return response()->json(['success' => true, 'data' => $record]);

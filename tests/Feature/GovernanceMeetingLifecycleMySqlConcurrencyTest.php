@@ -186,8 +186,10 @@ final class GovernanceMeetingLifecycleMySqlConcurrencyTest extends TestCase
                 $results,
             );
             $this->assertSame([0, 0], $exitCodes, 'Both MySQL workers must finish without infrastructure errors.');
-            $this->assertCount(1, array_filter($outcomes, static fn (string $value): bool => $value === 'success'));
-            $this->assertCount(1, array_filter($outcomes, static fn (string $value): bool => $value === 'conflict'));
+            // Identical concurrent requests share the deterministic idempotency key:
+            // one transition commits and the other is acknowledged as a replay.
+            $this->assertCount(2, array_filter($outcomes, static fn (string $value): bool => $value === 'success'));
+            $this->assertCount(0, array_filter($outcomes, static fn (string $value): bool => $value === 'conflict'));
             $this->assertDatabaseHas('governance_meetings', [
                 'id' => $meetingId,
                 'tenant_id' => $tenant->getKey(),
@@ -198,6 +200,12 @@ final class GovernanceMeetingLifecycleMySqlConcurrencyTest extends TestCase
                 ->where('tenant_id', $tenant->getKey())
                 ->where('meeting_id', $meetingId)
                 ->where('action', 'meeting.start')
+                ->count());
+            $this->assertSame(1, DB::table('governance_record_events')
+                ->where('tenant_id', $tenant->getKey())
+                ->where('record_type', 'meeting')
+                ->where('record_id', $meetingId)
+                ->where('event_type', 'meeting.lifecycle.start')
                 ->count());
         } finally {
             foreach ($children as $pid) {
