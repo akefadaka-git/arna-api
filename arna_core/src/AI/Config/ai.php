@@ -16,4 +16,19 @@ return [
         'name' => null,
         'egress_enabled' => false,
     ],
+    'documents' => [
+        // Ingestion is deliberately disabled until the isolated extractors and
+        // their malware-scanning/runtime controls have passed release validation.
+        'ingestion_enabled' => (bool) env('ARNA_AI_DOCUMENT_INGESTION_ENABLED', false),
+        'max_source_bytes' => (int) env('ARNA_AI_DOCUMENT_MAX_SOURCE_BYTES', 26214400),
+        'languages' => ['amh', 'eng'],
+        'default_language_order' => 'amh+eng',
+        'supported_mime_types' => [
+            'application/pdf',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'image/jpeg',
+            'image/png',
+            'image/tiff',
+        ],
+    ],
 ];
