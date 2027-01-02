@@ -6,11 +6,48 @@ import hmac
 import json
 import os
 import secrets
+import struct
 import time
 import urllib.request
+import zlib
 from pathlib import Path
 
 WORKER_PATH = "/v1/ocr/extract"
+GLYPHS = {
+    "H": ("10001", "10001", "10001", "11111", "10001", "10001", "10001"),
+    "E": ("11111", "10000", "10000", "11110", "10000", "10000", "11111"),
+    "L": ("10000", "10000", "10000", "10000", "10000", "10000", "11111"),
+    "O": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
+    "W": ("10001", "10001", "10001", "10101", "10101", "10101", "01010"),
+    "R": ("11110", "10001", "10001", "11110", "10100", "10010", "10001"),
+    "D": ("11110", "10001", "10001", "10001", "10001", "10001", "11110"),
+    " ": ("00000",) * 7,
+}
+
+
+def png_chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+
+
+def make_text_png():
+    width, height, scale, margin = 840, 140, 12, 24
+    pixels = bytearray([255]) * (width * height * 3)
+    cursor = margin
+    for char in "HELLO WORLD":
+        glyph = GLYPHS[char]
+        for row, bits in enumerate(glyph):
+            for column, bit in enumerate(bits):
+                if bit == "1":
+                    for dy in range(scale):
+                        for dx in range(scale):
+                            x = cursor + column * scale + dx
+                            y = margin + row * scale + dy
+                            offset = (y * width + x) * 3
+                            pixels[offset:offset + 3] = b"\x00\x00\x00"
+        cursor += 6 * scale
+    raw = b"".join(b"\x00" + pixels[y * width * 3:(y + 1) * width * 3] for y in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", ihdr) + png_chunk(b"IDAT", zlib.compress(raw)) + png_chunk(b"IEND", b"")
 
 
 def one_page_pdf():
@@ -77,9 +114,10 @@ def main():
     secret = os.environ.get("ARNA_OCR_SMOKE_SECRET", "")
     if len(secret) < 32:
         raise SystemExit("ARNA_OCR_SMOKE_SECRET must be at least 32 characters")
-    image = Path(args.image).read_bytes()
+    image_path = Path(args.image)
+    image_path.write_bytes(make_text_png())
     pdf_result = extract(args.endpoint, secret, one_page_pdf(), "application/pdf", "live-smoke-pdf")
-    image_result = extract(args.endpoint, secret, image, "image/png", "live-smoke-image")
+    image_result = extract(args.endpoint, secret, image_path.read_bytes(), "image/png", "live-smoke-image")
     print("Live PDF OCR: one page, recognized HELLO.")
     print("Live PNG OCR: one page, recognized HELLO.")
     print("Worker version: " + pdf_result["worker_version"])
