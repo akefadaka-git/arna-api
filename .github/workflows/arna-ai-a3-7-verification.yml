@@ -17,6 +17,12 @@ on:
       - "composer.json"
       - "composer.lock"
       - "phpunit.xml"
+      - "package.json"
+      - "package-lock.json"
+      - "resources/js/**"
+      - "scripts/copy-ocr-assets.mjs"
+      - "tests/browser/**"
+      - "playwright.config.js"
   workflow_dispatch:
     inputs:
       target_sha:
@@ -177,10 +183,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  isolated-ocr-worker:
-    name: Isolated OCR worker PDF/image integration tests
+  browser-ocr-e2e:
+    name: Local PDF.js and Tesseract.js browser OCR acceptance
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Check out exact target SHA
         uses: actions/checkout@v4
@@ -189,34 +195,29 @@ jobs:
           persist-credentials: false
       - name: Assert exact checkout
         run: test "$(git rev-parse HEAD)" = "$TARGET_SHA"
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
-      - name: Run authenticated PDF and image worker integration tests
-        run: |
-          set -euo pipefail
-          python -m unittest discover -s worker/ocr -p 'test_*.py' -v
-      - name: Validate isolated worker image build
-        run: docker build --pull -f worker/ocr/Dockerfile -t arna-ocr:"$TARGET_SHA" .
-      - name: Run live PDF and image OCR inside a restricted container
-        env:
-          ARNA_OCR_SMOKE_SECRET: arna-ocr-ci-smoke-secret-32-bytes-minimum
-        run: |
-          set -euo pipefail
-          secret="$ARNA_OCR_SMOKE_SECRET"
-          docker run -d --name arna-ocr-live --read-only \
-            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
-            --memory=512m --cpus=1 --pids-limit=64 --cap-drop=ALL \
-            --security-opt=no-new-privileges \
-            -e ARNA_OCR_SHARED_SECRET="$secret" \
-            -p 127.0.0.1:18080:8080 arna-ocr:"$TARGET_SHA"
-          cleanup() { docker rm -f arna-ocr-live >/dev/null 2>&1 || true; }
-          trap cleanup EXIT
-          healthy=0
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:18080/health >/dev/null; then healthy=1; break; fi
-            sleep 2
-          done
-          test "$healthy" = 1
-          ARNA_OCR_SMOKE_SECRET="$secret" python worker/ocr/live_smoke.py --endpoint http://127.0.0.1:18080 --image "$RUNNER_TEMP/arna-ocr-smoke.png"
+          node-version: "22"
+          cache: npm
+      - name: Install browser OCR dependencies
+        run: npm install --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Build Plesk-local OCR workers, WASM and language data
+        run: npm run build
+      - name: Run real browser PDF/image OCR and failure tests
+        run: npm run test:browser
+      - name: Upload browser OCR evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arna-ai-a3-7-browser-ocr-${{ env.TARGET_SHA }}
+          path: |
+            artifacts/browser-ocr-junit.xml
+            playwright-report/
+            test-results/
+            public/vendor/arna-ocr/assets-manifest.json
+            public/build/manifest.json
+          if-no-files-found: warn
+          retention-days: 14
