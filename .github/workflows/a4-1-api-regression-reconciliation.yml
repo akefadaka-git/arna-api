@@ -124,7 +124,6 @@ on:
       - "!docs/validation/R1-TENANT-ACCESS-PERSISTENCE-CONTRACT-001.md"
       - "!routes/api.php"
       - "!tests/Feature/AdminAuditSecurityTest.php"
-      - "!tests/Feature/AdminTenantAccessHttpTest.php"
       - "!tests/Feature/ArnaBaselineSeederTest.php"
       - "!tests/Feature/C09/TenantResolutionTest.php"
       - "!tests/Feature/CalendarHttpAuthorizationTest.php"
@@ -167,7 +166,6 @@ on:
       - "!tests/Feature/TenantAuthorizationSeederContractTest.php"
       - "!tests/Feature/TenantFeatureRegistryTest.php"
       - "!tests/Feature/TenantAuthorizationSettingsBoundaryTest.php"
-      - "!.github/a4-1-skip-allowlist.txt"
 
 permissions:
   contents: read
