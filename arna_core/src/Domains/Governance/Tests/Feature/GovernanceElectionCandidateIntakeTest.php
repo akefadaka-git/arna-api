@@ -494,6 +494,9 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $committeeUser = $this->makeUser('committee-reviewer');
         $committeePerson = $this->makePerson($committeeUser);
         $this->grant($committeeUser, 'governance.election.committee.decide');
+        $this->grant($committeeUser, 'governance.election.view');
+        $this->grant($committeeUser, 'file.view');
+        $this->grant($committeeUser, 'file.download');
         DB::table('governance_election_committee_members')->insert([
             'tenant_id' => $this->tenant->id,
             'election_id' => $this->electionId,
@@ -513,7 +516,10 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         ]);
 
         // A committee member who submitted this candidate's nomination must recuse.
+        // Grant evidence-read permissions so the test reaches the recusal guard rather than failing earlier in file authorization.
         $this->grant($nominator, 'governance.election.committee.decide');
+        $this->grant($nominator, 'file.view');
+        $this->grant($nominator, 'file.download');
         DB::table('governance_election_committee_members')->insert([
             'tenant_id' => $this->tenant->id,
             'election_id' => $this->electionId,
@@ -1242,6 +1248,119 @@ final class GovernanceElectionCandidateIntakeTest extends TestCase
         $this->assertSame('received', $recorded->committee_status);
         $this->assertNotSame($legacyReceivedAt, (string) $recorded->committee_received_at);
         $this->assertSame((int) $this->manager->id, (int) $recorded->committee_received_by_user_id);
+    }
+
+
+    public function test_form03_http_decision_is_authorized_persisted_and_read_back_with_version_guard(): void
+    {
+        $nominator = $this->makeUser('form03-http-nominator');
+        $nominatorPerson = $this->makePerson($nominator);
+        $this->makeShareholder($nominator, $nominatorPerson, 'individual');
+        $candidateAccount = $this->makeUser('form03-http-candidate');
+        $candidatePerson = $this->makePerson($candidateAccount);
+
+        Auth::login($nominator);
+        $submission = app(GovernanceElectionCandidateService::class)->submitNomination(
+            (int) $this->tenant->id, $this->electionId, $nominator,
+            (int) $candidatePerson->id, 'form03-http-nomination-001', 'Candidate nomination.',
+        );
+
+        Auth::login($candidateAccount);
+        $candidate = app(GovernanceElectionCandidateService::class)->recordConsent(
+            (int) $this->tenant->id, $this->electionId, (int) $submission->candidate_id,
+            $candidateAccount, 'direct',
+        );
+
+        $file = File::query()->create([
+            'user_id' => $this->manager->id,
+            'tenant_id' => $this->tenant->id,
+            'original_name' => 'form03-http-qualification.pdf',
+            'name' => 'form03-http-qualification-' . uniqid() . '.pdf',
+            'mime_type' => 'application/pdf',
+            'extension' => 'pdf',
+            'size' => 128,
+            'path' => 'tenant_' . $this->tenant->id . '/form03-http-qualification.pdf',
+            'disk' => 'local',
+            'version' => 1,
+            'status' => 'published',
+            'is_public' => false,
+        ]);
+        // attachEvidence resolves the file through the authenticated FileService actor.
+        // Use the manager who owns the evidence rather than the preceding candidate account.
+        Auth::login($this->manager);
+        $evidence = app(GovernanceElectionCandidateService::class)->attachEvidence(
+            (int) $this->tenant->id, $this->electionId, (int) $candidate->id,
+            $this->manager, (int) $file->id, 'qualification',
+        );
+
+        $committeeUser = $this->makeUser('form03-http-committee-reviewer');
+        $committeePerson = $this->makePerson($committeeUser);
+        $this->grant($committeeUser, 'governance.election.committee.decide');
+        $this->grant($committeeUser, 'governance.election.view');
+        $this->grant($committeeUser, 'file.view');
+        $this->grant($committeeUser, 'file.download');
+        DB::table('governance_election_committee_members')->insert([
+            'tenant_id' => $this->tenant->id,
+            'election_id' => $this->electionId,
+            'person_id' => $committeePerson->id,
+            'user_id' => $committeeUser->id,
+            'member_role' => 'committee_member',
+            'ex_officio' => false,
+            'status' => 'active',
+            'appointed_at' => now(),
+            'appointed_by' => $this->manager->id,
+            'recused_at' => null,
+            'recusal_scope' => null,
+            'appointment_reference' => 'GA-RESOLUTION-FORM03-HTTP',
+            'appointment_evidence_id' => $this->authorityEvidenceId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $headers = ['X-Tenant-ID' => (string) $this->tenant->id];
+        $endpoint = '/api/governance/elections/' . $this->electionId
+            . '/candidates/' . $candidate->id . '/eligibility-decision';
+        $payload = [
+            'expected_version' => (int) $candidate->version,
+            'outcome' => 'eligible',
+            'rationale' => 'Verified against the applicable approved legal and bylaw sources.',
+            'evidence_ids' => [(int) $evidence->id],
+        ];
+
+        $denied = $this->withHeaders($headers)->actingAs($this->manager, 'sanctum')
+            ->postJson($endpoint, $payload);
+        $denied->assertForbidden();
+        $this->assertSame(0, DB::table('governance_election_candidate_decisions')
+            ->where('candidate_id', $candidate->id)->count());
+
+        $response = $this->withHeaders($headers)->actingAs($committeeUser, 'sanctum')
+            ->postJson($endpoint, $payload);
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.status', 'eligible')
+            ->assertJsonPath('data.version', (int) $candidate->version + 1);
+
+        $stored = DB::table('governance_election_candidate_decisions')
+            ->where('tenant_id', $this->tenant->id)
+            ->where('election_id', $this->electionId)
+            ->where('candidate_id', $candidate->id)
+            ->sole();
+        $this->assertSame('eligible', $stored->outcome);
+        $this->assertSame((int) $committeeUser->id, (int) $stored->decided_by);
+        $this->assertSame((int) $candidate->version + 1, (int) $stored->aggregate_version);
+        $this->assertSame([(int) $evidence->id], json_decode($stored->evidence_references, true, flags: JSON_THROW_ON_ERROR));
+
+        $readBack = $this->withHeaders($headers)->actingAs($committeeUser, 'sanctum')
+            ->getJson('/api/governance/elections/' . $this->electionId . '/candidates');
+        $readBack->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.0.status', 'eligible');
+
+        $stale = $this->withHeaders($headers)->actingAs($committeeUser, 'sanctum')
+            ->postJson($endpoint, $payload);
+        $stale->assertStatus(409);
+        $this->assertSame(1, DB::table('governance_election_candidate_decisions')
+            ->where('candidate_id', $candidate->id)->count());
     }
 
 }
