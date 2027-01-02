@@ -731,6 +731,13 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
         Route::get('/{publicId}', [PersonController::class, 'show'])
             ->whereUuid('publicId')
             ->name('show');
+        Route::post('/{publicId}/profile-access', [PersonController::class, 'grantProfileAccess'])
+            ->whereUuid('publicId')
+            ->name('profile-access.grant');
+        Route::delete('/{publicId}/profile-access/{grantId}', [PersonController::class, 'revokeProfileAccess'])
+            ->whereUuid('publicId')
+            ->whereNumber('grantId')
+            ->name('profile-access.revoke');
         Route::get('/{publicId}/documents', [PersonController::class, 'documents'])
             ->whereUuid('publicId')
             ->middleware('auth.permission:people.manage')
@@ -785,7 +792,6 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
             ->name('account.unlink');
         Route::put('/{publicId}', [PersonController::class, 'update'])
             ->whereUuid('publicId')
-            ->middleware('auth.permission:people.manage')
             ->name('update');
     });
 

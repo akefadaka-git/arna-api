@@ -37,14 +37,27 @@ final class PersonApiIntegrationTest extends TestCase
 
         $created->assertCreated()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.first_name_en', 'Hana')
+            ->assertJsonPath('data.first_name_en', null)
             ->assertJsonMissingPath('data.user_id')
             ->assertJsonMissingPath('data.tenant_id');
 
         $publicId = $created->json('data.public_id');
-        $this->withHeaders($headers)->getJson('/api/people/'.$publicId)
+        $this->assertNull($created->json('data.first_name_en'), 'A creator receives no implicit detailed-profile read grant.');
+
+        $this->withHeaders($headers)->postJson('/api/people/'.$publicId.'/profile-access', [
+            'grantee_user_id' => $actor->getKey(),
+            'field_key' => 'first_name_en',
+            'action' => 'view',
+            'purpose' => 'directory_lookup',
+            'effect' => 'allow',
+            'reason' => 'Explicitly authorize directory name visibility',
+        ])->assertCreated();
+
+        $this->withHeaders($headers)->getJson('/api/people/'.$publicId.'?purpose=directory_lookup')
             ->assertOk()
-            ->assertJsonPath('data.public_id', $publicId);
+            ->assertJsonPath('data.public_id', $publicId)
+            ->assertJsonPath('data.first_name_en', 'Hana')
+            ->assertJsonPath('data.first_name_am', null);
 
         $this->assertDatabaseHas('person_tenant_accesses', [
             'person_id' => Person::query()->where('public_id', $publicId)->value('id'),
@@ -62,7 +75,7 @@ final class PersonApiIntegrationTest extends TestCase
 
         Sanctum::actingAs($actor);
         $this->withHeader('X-Tenant-ID', (string) $tenant->getKey())
-            ->getJson('/api/people/'.$person->public_id)
+            ->getJson('/api/people/'.$person->public_id.'?purpose=directory_lookup')
             ->assertNotFound();
 
         $this->assertDatabaseMissing('person_tenant_accesses', [
@@ -86,8 +99,25 @@ final class PersonApiIntegrationTest extends TestCase
         ])->assertCreated();
         $publicId = $created->json('data.public_id');
 
+        foreach (['view', 'edit'] as $action) {
+            foreach ([
+                'first_name_am', 'father_name_am', 'grandfather_name_am',
+                'first_name_en', 'father_name_en', 'grandfather_name_en',
+            ] as $field) {
+                $this->withHeaders($headers)->postJson('/api/people/'.$publicId.'/profile-access', [
+                    'grantee_user_id' => $actor->getKey(),
+                    'field_key' => $field,
+                    'action' => $action,
+                    'purpose' => 'profile_correction',
+                    'effect' => 'allow',
+                    'reason' => 'Authorize profile correction workflow',
+                ])->assertCreated();
+            }
+        }
+
         $this->withHeaders($headers)->putJson('/api/people/'.$publicId, [
             'first_name_am' => 'ሀና አዲስ',
+            'purpose' => 'profile_correction',
             'reason' => 'Corrected the registered Amharic name',
         ])->assertOk()
             ->assertJsonPath('data.first_name_am', 'ሀና አዲስ')
@@ -551,6 +581,15 @@ final class PersonApiIntegrationTest extends TestCase
             'is_active' => true,
             'is_system' => false,
         ]);
+        $grantPermission = Permission::query()->create([
+            'name_en' => 'Grant Person Profile Field Access',
+            'slug' => 'people.profile.grant',
+            'category' => 'user',
+            'scope' => 'tenant',
+            'tenant_id' => null,
+            'is_active' => true,
+            'is_system' => false,
+        ]);
         $role = Role::query()->create([
             'name_en' => 'Tenant People Manager',
             'slug' => 'tenant-people-manager-'.$tenant->getKey(),
@@ -559,6 +598,7 @@ final class PersonApiIntegrationTest extends TestCase
             'is_active' => true,
         ]);
         $role->permissions()->attach($permission->getKey(), ['assigned_at' => now()]);
+        $role->permissions()->attach($grantPermission->getKey(), ['assigned_at' => now()]);
         $actor->roles()->attach($role->getKey(), ['assigned_at' => now()]);
 
         return [$tenant, $actor];
