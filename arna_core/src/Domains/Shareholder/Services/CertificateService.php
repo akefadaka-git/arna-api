@@ -34,8 +34,11 @@ use MaaleArna\Arna\Core\Domains\Shareholder\Models\Shareholder;
  *
  *   - Does not write to `share_holdings.current_quantity`.
  *   - Does not write to `share_holding_entries`.
- *   - Reads `ShareHolding.current_quantity` only if a future feature needs
- *     a snapshot value; it does not in Phase 2A.
+ *   - Captures `ShareHolding.current_quantity` into the immutable
+ *     `certified_quantity` decimal column at issuance.
+ *   - Carries that same snapshot forward when replacing a certificate.
+ *   - Never substitutes a later current balance for a historical
+ *     certificate's certified quantity.
  *
  * The consequence is that a certificate can be issued, cancelled, or
  * replaced without any change to the ledger or the projection. Conversely,
