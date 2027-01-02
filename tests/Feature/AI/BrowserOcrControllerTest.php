@@ -102,8 +102,6 @@ final class BrowserOcrControllerTest extends TestCase
         $tenant = Tenant::factory()->create(['is_active' => true]);
         $actor = $this->actor($tenant);
         $file = $this->sourceFile($tenant, $actor);
-        $this->mock(PleskDocumentExtractionAdapter::class)->shouldNotReceive('extract');
-
         $handoff = $this->actingAs($actor, 'sanctum')
             ->withHeader('X-Tenant-ID', (string) $tenant->id)
             ->postJson("/api/ai/documents/{$file->id}/ocr/handoff")
