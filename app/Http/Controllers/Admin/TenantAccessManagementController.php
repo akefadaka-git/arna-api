@@ -8,10 +8,16 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantAccessManagementService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantMembershipService;
 
 final class TenantAccessManagementController extends Controller
 {
-    public function __construct(\n        private readonly TenantAccessManagementService $service,\n        private readonly TenantContextService $tenantContext,\n        private readonly TenantMembershipService $memberships,\n    ) {}
+    public function __construct(
+        private readonly TenantAccessManagementService $service,
+        private readonly TenantContextService $tenantContext,
+        private readonly TenantMembershipService $memberships,
+    ) {}
 
     private function ok(mixed $data, int $status = 200): JsonResponse
     {
