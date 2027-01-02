@@ -1271,6 +1271,14 @@ Route::middleware([
             ->whereNumber('user')
             ->middleware('auth.permission:platform.access.overrides.manage')
             ->name('users.roles.store');
+        Route::delete('/users/{user}/role-assignments/{assignment}', [$controller, 'revokeUserRoleAssignment'])
+            ->whereNumber('user')->whereNumber('assignment')
+            ->middleware('auth.permission:platform.access.overrides.manage')
+            ->name('users.role-assignments.destroy');
+        Route::delete('/users/{user}/permission-assignments/{assignment}', [$controller, 'revokeUserPermissionAssignment'])
+            ->whereNumber('user')->whereNumber('assignment')
+            ->middleware('auth.permission:platform.access.overrides.manage')
+            ->name('users.permission-assignments.destroy');
         Route::post('/users/{user}/permissions', [$controller, 'addUserPermission'])
             ->whereNumber('user')
             ->middleware('auth.permission:platform.access.overrides.manage')
@@ -1281,6 +1289,13 @@ Route::middleware([
         Route::post('/policies/permissions', [$controller, 'policyPermission'])
             ->middleware('auth.permission:platform.access.overrides.manage')
             ->name('policies.permissions.store');
+        Route::post('/roles', [$controller, 'storeRole'])
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('roles.store');
+        Route::patch('/roles/{role}', [$controller, 'updateRole'])
+            ->whereNumber('role')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('roles.update');
         Route::get('/roles', [$controller, 'roles'])
             ->middleware('auth.permission:platform.access.assignments.read')
             ->name('roles.index');

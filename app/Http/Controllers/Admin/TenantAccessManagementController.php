@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantAccessManagementService;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantMembershipService;
@@ -156,6 +157,28 @@ final class TenantAccessManagementController extends Controller
         return $this->ok($this->service->assignUserRole($user, (int) $data['role_id'], (int) $request->user()->id, $data), 201);
     }
 
+    public function revokeUserRoleAssignment(Request $request, int $user, int $assignment): JsonResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:2000'],
+        ]);
+
+        $this->service->revokeUserRoleAssignment($user, $assignment, (int) $request->user()->id, $data['reason']);
+
+        return $this->ok(['revoked' => true]);
+    }
+
+    public function revokeUserPermissionAssignment(Request $request, int $user, int $assignment): JsonResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:2000'],
+        ]);
+
+        $this->service->revokeUserPermissionAssignment($user, $assignment, (int) $request->user()->id, $data['reason']);
+
+        return $this->ok(['revoked' => true]);
+    }
+
     public function addUserPermission(Request $request, int $user): JsonResponse
     {
         $data = $request->validate([
@@ -205,6 +228,33 @@ final class TenantAccessManagementController extends Controller
     public function showRole(int $role): JsonResponse
     {
         return $this->ok($this->service->roleDetail($role));
+    }
+
+    public function storeRole(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name_en' => ['required', 'string', 'max:150'],
+            'name_am' => ['nullable', 'string', 'max:150'],
+            'slug' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('roles', 'slug')],
+            'description_en' => ['nullable', 'string', 'max:2000'],
+            'description_am' => ['nullable', 'string', 'max:2000'],
+            'reason' => ['required', 'string', 'min:3', 'max:2000'],
+        ]);
+
+        return $this->ok($this->service->createRole($data, (int) $request->user()->id), 201);
+    }
+
+    public function updateRole(Request $request, int $role): JsonResponse
+    {
+        $data = $request->validate([
+            'name_en' => ['sometimes', 'required', 'string', 'max:150'],
+            'name_am' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'description_en' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'description_am' => ['sometimes', 'nullable', 'string', 'max:2000'],
+            'reason' => ['required', 'string', 'min:3', 'max:2000'],
+        ]);
+
+        return $this->ok($this->service->updateRole($role, $data, (int) $request->user()->id));
     }
 
     public function syncRolePermissions(Request $request, int $role): JsonResponse
