@@ -408,4 +408,83 @@ final class TenantAccessManagementService
         $permissions = array_values(array_filter($permissions, fn ($p) => in_array((int) $p['permission_id'], $valid, true)));
         return ['user' => $user, 'groups' => $groups, 'roles' => $roles, 'permissions' => $permissions];
     }
+
+    /**
+     * Explain the tenant-scoped access currently contributed by active,
+     * effective assignments. This is an inspection projection, not a new
+     * authorization decision; protected actions still use AuthorizationService.
+     */
+    public function effectiveAccess(int $userId): array
+    {
+        $snapshot = $this->assignments($userId);
+        $tenantId = $this->tenantId();
+
+        $roleIds = collect($snapshot['roles'])->pluck('role_id')->map(fn ($id) => (int) $id)->unique()->values();
+        $permissionIds = collect($snapshot['permissions'])->pluck('permission_id')->map(fn ($id) => (int) $id)->unique()->values();
+
+        $roleMap = Role::query()
+            ->where('scope', 'tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->whereIn('id', $roleIds)
+            ->get(['id', 'slug', 'name_am', 'name_en', 'scope', 'tenant_id'])
+            ->keyBy('id');
+
+        $permissionMap = Permission::query()
+            ->where('scope', 'tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->whereIn('id', $permissionIds)
+            ->get(['id', 'slug', 'name_am', 'name_en', 'category', 'scope', 'tenant_id', 'is_system'])
+            ->keyBy('id');
+
+        $roleAssignments = collect($snapshot['roles'])->map(function (array $assignment) use ($roleMap): ?array {
+            $role = $roleMap->get((int) $assignment['role_id']);
+            if ($role === null) {
+                return null;
+            }
+
+            return [
+                ...$assignment,
+                'role' => [
+                    'id' => (int) $role->id,
+                    'slug' => $role->slug,
+                    'name_am' => $role->name_am,
+                    'name_en' => $role->name_en,
+                ],
+            ];
+        })->filter()->values()->all();
+
+        $effectivePermissions = collect($snapshot['permissions'])
+            ->groupBy(fn (array $source) => (int) $source['permission_id'])
+            ->map(function ($sources, int|string $permissionId) use ($permissionMap): ?array {
+                $permission = $permissionMap->get((int) $permissionId);
+                if ($permission === null) {
+                    return null;
+                }
+
+                return [
+                    'id' => (int) $permission->id,
+                    'slug' => $permission->slug,
+                    'name_am' => $permission->name_am,
+                    'name_en' => $permission->name_en,
+                    'category' => $permission->category,
+                    'scope' => $permission->scope,
+                    'sources' => $sources->values()->all(),
+                ];
+            })->filter()->values()->all();
+
+        return [
+            'user' => [
+                'id' => (int) $snapshot['user']->id,
+                'name' => $snapshot['user']->name,
+                'email' => $snapshot['user']->email,
+            ],
+            'groups' => $snapshot['groups']->values()->all(),
+            'role_assignments' => $roleAssignments,
+            'effective_permissions' => $effectivePermissions,
+            'evaluated_at' => Carbon::now()->toIso8601String(),
+            'scope' => ['type' => 'tenant', 'tenant_id' => $tenantId],
+        ];
+    }
 }

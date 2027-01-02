@@ -1245,6 +1245,25 @@ Route::middleware([
                 'auth.permission:platform.access.audit.read',
             ])
             ->name('users.assignments');
+        Route::get('/users/{user}/effective-access', [$controller, 'effectiveAccess'])
+            ->whereNumber('user')
+            ->middleware([
+                'auth.permission:platform.access.assignments.read',
+                'auth.permission:platform.access.audit.read',
+            ])
+            ->name('users.effective-access');
+        Route::post('/users/{user}/membership/suspend', [$controller, 'suspendMembership'])
+            ->whereNumber('user')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('users.membership.suspend');
+        Route::post('/users/{user}/membership/reactivate', [$controller, 'reactivateMembership'])
+            ->whereNumber('user')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('users.membership.reactivate');
+        Route::post('/users/{user}/membership/revoke', [$controller, 'revokeMembership'])
+            ->whereNumber('user')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('users.membership.revoke');
         Route::post('/users/{user}/roles', [$controller, 'addUserRole'])
             ->whereNumber('user')
             ->middleware('auth.permission:platform.access.overrides.manage')

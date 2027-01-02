@@ -132,5 +132,14 @@ final class TenantMembershipService
                 );
             }
         });
+
+        // Membership changes alter the authorization input. Clear the
+        // affected user's cached permission snapshot only after the
+        // lifecycle state and its security event have committed.
+        $member = User::query()->find($userId);
+        if ($member !== null) {
+            app(\\MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService::class)
+                ->clearUserCache($member);
+        }
     }
 }

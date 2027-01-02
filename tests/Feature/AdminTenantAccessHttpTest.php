@@ -733,4 +733,78 @@ final class AdminTenantAccessHttpTest extends TestCase
     }
 
 
+
+    #[Test]
+    public function tenant_admin_can_inspect_effective_access_with_permission_provenance(): void
+    {
+        $permission = Permission::query()->create([
+            'name_en'=>'HTTP Effective Permission','slug'=>'http-effective-permission-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $role = Role::query()->create([
+            'name_en'=>'HTTP Effective Role','slug'=>'http-effective-role-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $role->permissions()->attach($permission->id,['assigned_at'=>now()]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id'=>$role->id,'reason'=>'Assign role for effective access inspection',
+        ])->assertCreated();
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/effective-access')
+            ->assertOk()
+            ->assertJsonPath('data.scope.tenant_id', $this->tenantA->id)
+            ->assertJsonPath('data.effective_permissions.0.slug', $permission->slug)
+            ->assertJsonPath('data.effective_permissions.0.sources.0.source_type', 'role')
+            ->assertJsonPath('data.role_assignments.0.role.slug', $role->slug);
+    }
+
+    #[Test]
+    public function tenant_admin_can_suspend_reactivate_and_revoke_membership_with_reason(): void
+    {
+        $base = '/api/admin/tenant-access/users/'.$this->member->id.'/membership';
+
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/suspend', [
+            'reason'=>'Temporary access suspension',
+        ])->assertOk()->assertJsonPath('data.status', 'suspended');
+        $this->assertDatabaseHas('tenant_memberships', [
+            'tenant_id'=>$this->tenantA->id,'user_id'=>$this->member->id,'status'=>'suspended',
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/reactivate', [
+            'reason'=>'Suspension review completed',
+        ])->assertOk()->assertJsonPath('data.status', 'active');
+        $this->assertDatabaseHas('tenant_memberships', [
+            'tenant_id'=>$this->tenantA->id,'user_id'=>$this->member->id,'status'=>'active',
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/revoke', [
+            'reason'=>'Membership ended by tenant authority',
+        ])->assertOk()->assertJsonPath('data.status', 'revoked');
+        $this->assertDatabaseHas('tenant_memberships', [
+            'tenant_id'=>$this->tenantA->id,'user_id'=>$this->member->id,'status'=>'revoked',
+        ]);
+    }
+
+    #[Test]
+    public function membership_lifecycle_requires_a_reason_and_does_not_reactivate_revoked_members(): void
+    {
+        $base = '/api/admin/tenant-access/users/'.$this->member->id.'/membership';
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/suspend', [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reason']);
+
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/revoke', [
+            'reason'=>'Membership ended',
+        ])->assertOk();
+
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/reactivate', [
+            'reason'=>'Invalid resurrection attempt',
+        ])->assertServerError();
+
+        $this->assertDatabaseHas('tenant_memberships', [
+            'tenant_id'=>$this->tenantA->id,'user_id'=>$this->member->id,'status'=>'revoked',
+        ]);
+    }
+
 }

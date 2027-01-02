@@ -11,7 +11,7 @@ use MaaleArna\Arna\Core\Tenancy\Services\TenantAccessManagementService;
 
 final class TenantAccessManagementController extends Controller
 {
-    public function __construct(private readonly TenantAccessManagementService $service) {}
+    public function __construct(\n        private readonly TenantAccessManagementService $service,\n        private readonly TenantContextService $tenantContext,\n        private readonly TenantMembershipService $memberships,\n    ) {}
 
     private function ok(mixed $data, int $status = 200): JsonResponse
     {
@@ -189,6 +189,46 @@ final class TenantAccessManagementController extends Controller
     public function showRole(int $role): JsonResponse
     {
         return $this->ok($this->service->roleDetail($role));
+    }
+
+    public function effectiveAccess(int $user): JsonResponse
+    {
+        return $this->ok($this->service->effectiveAccess($user));
+    }
+
+    private function transitionMembership(Request $request, int $user, string $transition): JsonResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:2000'],
+        ]);
+
+        $tenantId = (int) $this->tenantContext->requireTenant()->id;
+        $actorId = (int) $request->user()->id;
+        $reason = $data['reason'];
+
+        match ($transition) {
+            'suspend' => $this->memberships->suspend($tenantId, $user, $actorId, $reason),
+            'reactivate' => $this->memberships->reactivate($tenantId, $user, $actorId, $reason),
+            'revoke' => $this->memberships->revoke($tenantId, $user, $actorId, $reason),
+            default => abort(404),
+        };
+
+        return $this->ok(['user_id' => $user, 'status' => $transition === 'reactivate' ? 'active' : ($transition === 'suspend' ? 'suspended' : 'revoked')]);
+    }
+
+    public function suspendMembership(Request $request, int $user): JsonResponse
+    {
+        return $this->transitionMembership($request, $user, 'suspend');
+    }
+
+    public function reactivateMembership(Request $request, int $user): JsonResponse
+    {
+        return $this->transitionMembership($request, $user, 'reactivate');
+    }
+
+    public function revokeMembership(Request $request, int $user): JsonResponse
+    {
+        return $this->transitionMembership($request, $user, 'revoke');
     }
 
     public function permissions(Request $request): JsonResponse
