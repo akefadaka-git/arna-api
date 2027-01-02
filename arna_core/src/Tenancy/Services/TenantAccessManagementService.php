@@ -391,7 +391,11 @@ final class TenantAccessManagementService
     public function users(?string $search): array
     {
         $tenantId = $this->tenantId();
-        $query = User::query()->select('users.*')->join('tenant_memberships as tm', fn ($join) => $join->on('tm.user_id', '=', 'users.id')->where('tm.tenant_id', '=', $tenantId)->where('tm.status', '=', 'active'))->where('users.is_active', true);
+        // Membership is an existence condition, not a row source: a join can
+        // duplicate users if legacy data contains more than one active row.
+        $query = User::query()
+            ->where('users.is_active', true)
+            ->whereHas('activeTenants', fn ($tenantQuery) => $tenantQuery->where('tenants.id', $tenantId));
         if ($search !== null && $search !== '') {
             $query->where(function ($q) use ($search): void {
                 foreach (['users.first_name_am', 'users.father_name_am', 'users.grandfather_name_am', 'users.first_name_en', 'users.father_name_en', 'users.grandfather_name_en', 'users.email'] as $column) {
