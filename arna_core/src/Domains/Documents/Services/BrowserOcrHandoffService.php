@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace MaaleArna\\Arna\\Core\\Domains\\Documents\\Services;
+namespace MaaleArna\Arna\Core\Domains\Documents\Services;
 
-use Illuminate\\Support\\Facades\\Cache;
-use Illuminate\\Support\\Str;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 final class BrowserOcrHandoffService
@@ -133,7 +133,7 @@ final class BrowserOcrHandoffService
             $previousPage = $page['page'];
             $pageText[] = $page['text'];
         }
-        if (trim(implode("\\n", $pageText)) !== trim($result['text'])) {
+        if (trim(implode("\n", $pageText)) !== trim($result['text'])) {
             throw new InvalidArgumentException('The aggregate OCR text does not match the ordered page results.');
         }
     }

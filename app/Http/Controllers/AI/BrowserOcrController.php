@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace App\\Http\\Controllers\\AI;
+namespace App\Http\Controllers\AI;
 
-use App\\Http\\Controllers\\Controller;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Storage;
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
-use MaaleArna\\Arna\\Core\\Authorization\\Services\\AuthorizationService;
-use MaaleArna\\Arna\\Core\\Domains\\Documents\\Services\\BrowserOcrHandoffService;
-use MaaleArna\\Arna\\Core\\Domains\\Documents\\Services\\PleskDocumentExtractionAdapter;
-use MaaleArna\\Arna\\Core\\Domains\\FileManagement\\Models\\File;
-use Symfony\\Component\\HttpFoundation\\StreamedResponse;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
+use MaaleArna\Arna\Core\Domains\Documents\Services\BrowserOcrHandoffService;
+use MaaleArna\Arna\Core\Domains\Documents\Services\PleskDocumentExtractionAdapter;
+use MaaleArna\Arna\Core\Domains\FileManagement\Models\File;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class BrowserOcrController extends Controller
 {
