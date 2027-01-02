@@ -794,7 +794,7 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
     $documents = \App\Http\Controllers\DocumentWorkspaceController::class;
     Route::prefix('/documents')->name('api.documents.')->group(static function () use ($documents): void {
         Route::get('/categories', [$documents, 'categories'])->middleware('auth.permission:documents.view')->name('categories');
-        Route::get('/issuers', [$documents, 'issuers'])->middleware('auth.permission:documents.create')->name('issuers');
+        Route::get('/issuers', [$documents, 'issuers'])->middleware('auth.permission:documents.view')->name('issuers');
         Route::get('/templates', [$documents, 'templates'])->middleware('auth.permission:documents.view')->name('templates.index');
         Route::post('/templates', [$documents, 'createTemplate'])->middleware('auth.permission:documents.templates.manage')->name('templates.store');
         Route::post('/templates/{templateId}/publish', [$documents, 'publishTemplate'])->whereNumber('templateId')->middleware('auth.permission:documents.templates.manage')->name('templates.publish');

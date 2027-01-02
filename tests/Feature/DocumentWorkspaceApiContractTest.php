@@ -17,7 +17,7 @@ final class DocumentWorkspaceApiContractTest extends TestCase
     {
         $expected = [
             'api.documents.categories' => 'auth.permission:documents.view',
-            'api.documents.issuers' => 'auth.permission:documents.create',
+            'api.documents.issuers' => 'auth.permission:documents.view',
             'api.documents.templates.index' => 'auth.permission:documents.view',
             'api.documents.templates.store' => 'auth.permission:documents.templates.manage',
             'api.documents.templates.publish' => 'auth.permission:documents.templates.manage',
