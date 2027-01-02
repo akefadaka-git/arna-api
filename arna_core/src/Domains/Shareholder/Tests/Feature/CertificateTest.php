@@ -450,6 +450,10 @@ final class CertificateTest extends TestCase
         $response->assertStatus(201);
         $response->assertJsonPath('success', true);
         $response->assertJsonPath('data.status', 'issued');
+        $this->assertMatchesRegularExpression(
+            '/^SHC-' . now()->format('Y') . '-[0-9A-HJKMNP-TV-Z]{26}$/',
+            (string) $response->json('data.certificate_number'),
+        );
         // The service auto-created a holding for the pair.
         $this->assertSame(
             1,
