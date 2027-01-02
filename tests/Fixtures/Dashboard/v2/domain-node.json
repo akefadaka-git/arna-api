@@ -1,8 +1,0 @@
-{
-  "id": "domain:finance",
-  "type": "domain",
-  "parentId": "app:finance",
-  "domainCatalogueId": "arna-business-domains",
-  "domainCatalogueVersion": "1.0.0",
-  "ownerDomainKey": "finance"
-}
