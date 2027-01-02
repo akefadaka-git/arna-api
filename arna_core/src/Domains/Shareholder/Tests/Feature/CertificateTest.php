@@ -659,6 +659,7 @@ final class CertificateTest extends TestCase
         $response->assertJsonPath('data.reference', 'CERT-QR-001');
         $response->assertJsonPath('data.status', 'verified');
         $response->assertJsonPath('data.documentType', 'Share certificate');
+        $response->assertHeader('Cache-Control', 'no-store, private');
         $response->assertJsonMissingPath('data.shareholder');
         $response->assertJsonMissingPath('data.shareholder_id');
         $response->assertJsonMissingPath('data.tenant_id');
