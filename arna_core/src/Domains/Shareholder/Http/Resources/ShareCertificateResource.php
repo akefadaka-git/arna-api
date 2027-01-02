@@ -198,6 +198,7 @@ final class ShareCertificateResource extends JsonResource
             'shareholder_id'     => $certificate->shareholder_id,
             'share_class_id'     => $certificate->share_class_id,
             'share_holding_id'   => $certificate->share_holding_id,
+            'certified_quantity' => $certificate->certified_quantity,
             'certificate_number' => $certificate->certificate_number,
 
             // -----------------------------------------------------------------
