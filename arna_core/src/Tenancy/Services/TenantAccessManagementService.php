@@ -339,7 +339,7 @@ final class TenantAccessManagementService
 
         DB::transaction(function () use ($role, $permissions, $actorId, $tenantId, $reason): void {
             $role->syncPermissions($permissions->all());
-            $event = app(\\MaaleArna\\Arna\\Core\\Security\\Services\\SecurityEventService::class)->log(
+            $event = app(SecurityEventService::class)->log(
                 'tenant.role.permissions_changed',
                 [
                     'tenant_id' => $tenantId,
@@ -354,7 +354,7 @@ final class TenantAccessManagementService
             );
 
             if ($event === null) {
-                throw new \\RuntimeException('Role permission changes were rolled back because the security event could not be persisted.');
+                throw new RuntimeException('Role permission changes were rolled back because the security event could not be persisted.');
             }
         });
 
