@@ -789,6 +789,23 @@ Route::middleware(['auth:sanctum', RequirePasswordChange::class, 'tenant.members
             ->name('update');
     });
 
+    // Formal Documents workspace. Every route inherits authenticated tenant membership;
+    // each operation has a separate server-side permission and author/data-scope check.
+    $documents = \App\Http\Controllers\DocumentWorkspaceController::class;
+    Route::prefix('/documents')->name('api.documents.')->group(static function () use ($documents): void {
+        Route::get('/categories', [$documents, 'categories'])->middleware('auth.permission:documents.view')->name('categories');
+        Route::get('/issuers', [$documents, 'issuers'])->middleware('auth.permission:documents.view')->name('issuers');
+        Route::get('/templates', [$documents, 'templates'])->middleware('auth.permission:documents.view')->name('templates.index');
+        Route::post('/templates', [$documents, 'createTemplate'])->middleware('auth.permission:documents.templates.manage')->name('templates.store');
+        Route::post('/templates/{templateId}/publish', [$documents, 'publishTemplate'])->whereNumber('templateId')->middleware('auth.permission:documents.templates.manage')->name('templates.publish');
+        Route::get('/workflows', [$documents, 'index'])->middleware('auth.permission:documents.view')->name('workflows.index');
+        Route::post('/workflows', [$documents, 'store'])->middleware('auth.permission:documents.create')->name('workflows.store');
+        Route::get('/workflows/{workflowId}', [$documents, 'show'])->whereNumber('workflowId')->middleware('auth.permission:documents.view')->name('workflows.show');
+        Route::put('/workflows/{workflowId}/content', [$documents, 'updateContent'])->whereNumber('workflowId')->middleware('auth.permission:documents.update')->name('workflows.content.update');
+        Route::get('/workflows/{workflowId}/preview', [$documents, 'preview'])->whereNumber('workflowId')->middleware('auth.permission:documents.view')->name('workflows.preview');
+        Route::post('/workflows/{workflowId}/submit', [$documents, 'submit'])->whereNumber('workflowId')->middleware('auth.permission:documents.submit')->name('workflows.submit');
+    });
+
     // File Management
     // -------------------------------------------------------------------------
 
