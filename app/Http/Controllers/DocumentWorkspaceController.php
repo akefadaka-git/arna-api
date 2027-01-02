@@ -33,6 +33,19 @@ final class DocumentWorkspaceController extends Controller
         return response()->json(['success' => true, 'data' => $rows]);
     }
 
+    public function issuers(): JsonResponse
+    {
+        $tenantId = $this->tenantId();
+        $entities = DB::table('legal_entities')->where('tenant_id', $tenantId)
+            ->where('status', 'active')->orderBy('name_en')
+            ->get(['id', 'code', 'name_am', 'name_en']);
+        $units = DB::table('organization_units')->where('tenant_id', $tenantId)
+            ->where('status', 'active')->whereNull('deleted_at')->orderBy('name_en')
+            ->get(['id', 'legal_entity_id', 'code', 'name_am', 'name_en', 'unit_type']);
+
+        return response()->json(['success' => true, 'data' => ['legal_entities' => $entities, 'organization_units' => $units]]);
+    }
+
     public function templates(Request $request): JsonResponse
     {
         $tenantId = $this->tenantId();
