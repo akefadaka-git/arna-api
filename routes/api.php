@@ -196,6 +196,14 @@ Route::post(
 )->middleware('throttle:10,1')
  ->name('api.public.document-verifications.verify');
 
+// Read-only GET form is suitable for a QR code's direct browser destination.
+// It returns the same minimal, privacy-preserving status payload as POST.
+Route::get(
+    '/public/document-verifications/verify',
+    [PublicCertificateVerificationController::class, 'verify']
+)->middleware('throttle:10,1')
+ ->name('api.public.document-verifications.verify.get');
+
 // -----------------------------------------------------------------------------
 // Authentication
 // -----------------------------------------------------------------------------
