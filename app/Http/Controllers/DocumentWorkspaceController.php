@@ -142,26 +142,29 @@ final class DocumentWorkspaceController extends Controller
             abort_if($template === null, 422, 'A published tenant template for this document type is required.');
         }
 
-        $workflow = $this->workflows->createDraft(
-            $request->user(),
-            $this->tenantId(),
-            (int) $data['legal_entity_id'],
-            (int) $data['organization_unit_id'],
-            $data['document_type_number'],
-            $data['title'],
-        );
-
-        DB::table('document_content_revisions')->insert([
+        $workflow = DB::transaction(function () use ($request, $data, $content, $template): DocumentWorkflowAggregate {
+            $workflow = $this->workflows->createDraft(
+                $request->user(),
+                $this->tenantId(),
+                (int) $data['legal_entity_id'],
+                (int) $data['organization_unit_id'],
+                $data['document_type_number'],
+                $data['title'],
+            );
+            $serialized = json_encode($content, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            DB::table('document_content_revisions')->insert([
             'tenant_id' => $this->tenantId(),
             'workflow_id' => $workflow->getKey(),
             'revision' => 1,
             'template_id' => $template?->id,
             'template_version' => $template?->version,
-            'content' => json_encode($content, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
-            'content_sha256' => hash('sha256', json_encode($content, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)),
+            'content' => $serialized,
+            'content_sha256' => hash('sha256', $serialized),
             'created_by' => $request->user()->getKey(),
             'created_at' => now(),
-        ]);
+            ]);
+            return $workflow;
+        });
 
         return response()->json(['success' => true, 'data' => $this->workflowPayload($workflow->fresh(), 1)], 201);
     }
@@ -199,12 +202,16 @@ final class DocumentWorkspaceController extends Controller
                 $locked->title = $data['title'];
                 $locked->save();
             }
+            $previous = DB::table('document_content_revisions')->where('tenant_id', $this->tenantId())
+                ->where('workflow_id', $workflowId)->where('revision', $latest)->first();
             $next = $latest + 1;
             $serialized = json_encode($content, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
             DB::table('document_content_revisions')->insert([
                 'tenant_id' => $this->tenantId(),
                 'workflow_id' => $workflowId,
                 'revision' => $next,
+                'template_id' => $previous?->template_id,
+                'template_version' => $previous?->template_version,
                 'content' => $serialized,
                 'content_sha256' => hash('sha256', $serialized),
                 'created_by' => $request->user()->getKey(),
@@ -220,7 +227,7 @@ final class DocumentWorkspaceController extends Controller
     {
         $workflow = $this->ownedWorkflow($request, $workflowId);
         $submission = DB::table('document_content_submissions')->where('tenant_id', $this->tenantId())
-            ->where('workflow_id', $workflowId)->first();
+            ->where('workflow_id', $workflowId)->orderByDesc('submitted_at')->first();
         $revision = $submission
             ? DB::table('document_content_revisions')->where('tenant_id', $this->tenantId())->where('id', $submission->content_revision_id)->first()
             : DB::table('document_content_revisions')->where('tenant_id', $this->tenantId())->where('workflow_id', $workflowId)->orderByDesc('revision')->first();
