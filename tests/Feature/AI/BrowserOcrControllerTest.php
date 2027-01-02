@@ -70,7 +70,7 @@ final class BrowserOcrControllerTest extends TestCase
         ]);
     }
 
-    private function result(array $source): array
+    private function buildResultPayload(array $source): array
     {
         return [
             'schema' => 'arna.document-extraction.v1',
@@ -131,7 +131,7 @@ final class BrowserOcrControllerTest extends TestCase
             ->assertCreated()
             ->json('data');
 
-        $payload = ['handoff_token' => $handoff['handoff_token'], 'result' => $this->result($handoff['source'])];
+        $payload = ['handoff_token' => $handoff['handoff_token'], 'result' => $this->buildResultPayload($handoff['source'])];
         $this->postJson("/api/ai/documents/{$file->id}/ocr/results", $payload)
             ->assertOk()
             ->assertJsonPath('data.status', 'completed')
