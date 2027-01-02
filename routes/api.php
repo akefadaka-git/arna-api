@@ -1231,6 +1231,9 @@ Route::middleware([
             ->whereNumber('assignment')
             ->middleware('auth.permission:platform.access.assignments.manage')
             ->name('group-role-assignments.destroy');
+        Route::get('/memberships', [$controller, 'memberships'])
+            ->middleware('auth.permission:platform.access.assignments.read')
+            ->name('memberships.index');
         Route::get('/users', [$controller, 'users'])
             ->middleware('auth.permission:platform.access.assignments.read')
             ->name('users.index');
@@ -1245,6 +1248,25 @@ Route::middleware([
                 'auth.permission:platform.access.audit.read',
             ])
             ->name('users.assignments');
+        Route::get('/users/{user}/effective-access', [$controller, 'effectiveAccess'])
+            ->whereNumber('user')
+            ->middleware([
+                'auth.permission:platform.access.assignments.read',
+                'auth.permission:platform.access.audit.read',
+            ])
+            ->name('users.effective-access');
+        Route::post('/users/{user}/membership/suspend', [$controller, 'suspendMembership'])
+            ->whereNumber('user')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('users.membership.suspend');
+        Route::post('/users/{user}/membership/reactivate', [$controller, 'reactivateMembership'])
+            ->whereNumber('user')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('users.membership.reactivate');
+        Route::post('/users/{user}/membership/revoke', [$controller, 'revokeMembership'])
+            ->whereNumber('user')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('users.membership.revoke');
         Route::post('/users/{user}/roles', [$controller, 'addUserRole'])
             ->whereNumber('user')
             ->middleware('auth.permission:platform.access.overrides.manage')
@@ -1266,6 +1288,10 @@ Route::middleware([
             ->whereNumber('role')
             ->middleware('auth.permission:platform.access.assignments.read')
             ->name('roles.show');
+        Route::put('/roles/{role}/permissions', [$controller, 'syncRolePermissions'])
+            ->whereNumber('role')
+            ->middleware('auth.permission:platform.access.assignments.manage')
+            ->name('roles.permissions.sync');
         Route::get('/permissions', [$controller, 'permissions'])
             ->middleware('auth.permission:platform.access.assignments.read')
             ->name('permissions.index');

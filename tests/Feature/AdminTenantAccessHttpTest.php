@@ -10,6 +10,7 @@ use Laravel\Sanctum\Sanctum;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
+use MaaleArna\Arna\Core\Authorization\Models\PlatformApplication;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantGroup;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
@@ -732,5 +733,186 @@ final class AdminTenantAccessHttpTest extends TestCase
         $response->assertJsonMissing(['slug' => 'deleted-effective-group']);
     }
 
+
+
+    #[Test]
+    public function tenant_admin_can_inspect_effective_access_with_permission_provenance(): void
+    {
+        $permission = Permission::query()->create([
+            'name_en'=>'HTTP Effective Permission','slug'=>'http-effective-permission-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $role = Role::query()->create([
+            'name_en'=>'HTTP Effective Role','slug'=>'http-effective-role-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $role->permissions()->attach($permission->id,['assigned_at'=>now()]);
+        $this->withHeaders($this->tenantHeaders())->postJson('/api/admin/tenant-access/users/'.$this->member->id.'/roles', [
+            'role_id'=>$role->id,'reason'=>'Assign role for effective access inspection',
+        ])->assertCreated();
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/effective-access')
+            ->assertOk()
+            ->assertJsonPath('data.scope.tenant_id', $this->tenantA->id)
+            ->assertJsonPath('data.effective_permissions.0.slug', $permission->slug)
+            ->assertJsonPath('data.effective_permissions.0.sources.0.source_type', 'role')
+            ->assertJsonPath('data.role_assignments.0.role.slug', $role->slug);
+    }
+
+    #[Test]
+    public function tenant_admin_can_suspend_reactivate_and_revoke_membership_with_reason(): void
+    {
+        $base = '/api/admin/tenant-access/users/'.$this->member->id.'/membership';
+
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/suspend', [
+            'reason'=>'Temporary access suspension',
+        ])->assertOk()->assertJsonPath('data.status', 'suspended');
+        $this->assertDatabaseHas('tenant_memberships', [
+            'tenant_id'=>$this->tenantA->id,'user_id'=>$this->member->id,'status'=>'suspended',
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/reactivate', [
+            'reason'=>'Suspension review completed',
+        ])->assertOk()->assertJsonPath('data.status', 'active');
+        $this->assertDatabaseHas('tenant_memberships', [
+            'tenant_id'=>$this->tenantA->id,'user_id'=>$this->member->id,'status'=>'active',
+        ]);
+
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/revoke', [
+            'reason'=>'Membership ended by tenant authority',
+        ])->assertOk()->assertJsonPath('data.status', 'revoked');
+        $this->assertDatabaseHas('tenant_memberships', [
+            'tenant_id'=>$this->tenantA->id,'user_id'=>$this->member->id,'status'=>'revoked',
+        ]);
+    }
+
+    #[Test]
+    public function membership_lifecycle_requires_a_reason_and_does_not_reactivate_revoked_members(): void
+    {
+        $base = '/api/admin/tenant-access/users/'.$this->member->id.'/membership';
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/suspend', [])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['reason']);
+
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/revoke', [
+            'reason'=>'Membership ended',
+        ])->assertOk();
+
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/reactivate', [
+            'reason'=>'Invalid resurrection attempt',
+        ])->assertServerError();
+
+        $this->assertDatabaseHas('tenant_memberships', [
+            'tenant_id'=>$this->tenantA->id,'user_id'=>$this->member->id,'status'=>'revoked',
+        ]);
+    }
+
+
+    #[Test]
+    public function tenant_admin_can_replace_a_tenant_roles_permission_set_and_audit_the_change(): void
+    {
+        $application = PlatformApplication::factory()->create(['is_active' => true]);
+        $applicationPermission = Permission::query()->create([
+            'name_en'=>'Preserved Application Entry Permission',
+            'slug'=>'preserved-application-entry-'.bin2hex(random_bytes(3)),
+            'scope'=>'application',
+            'tenant_id'=>null,
+            'application_id'=>$application->id,
+            'is_active'=>true,
+        ]);
+        $oldPermission = Permission::query()->create([
+            'name_en'=>'Old Role Permission','slug'=>'old-role-permission-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $newPermission = Permission::query()->create([
+            'name_en'=>'New Role Permission','slug'=>'new-role-permission-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $role = Role::query()->create([
+            'name_en'=>'Editable Tenant Role','slug'=>'editable-tenant-role-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $role->permissions()->attach($oldPermission->id,['assigned_at'=>now()]);
+        $role->permissions()->attach($applicationPermission->id,['assigned_at'=>now()]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->putJson('/api/admin/tenant-access/roles/'.$role->id.'/permissions', [
+                'permission_ids'=>[$newPermission->id],
+                'reason'=>'Align role permissions with the approved tenant scope',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.permissions.0.id', $newPermission->id)
+            ->assertJsonMissing(['slug'=>$oldPermission->slug]);
+
+        $this->assertDatabaseMissing('role_has_permissions', [
+            'role_id'=>$role->id,'permission_id'=>$oldPermission->id,
+        ]);
+        $this->assertDatabaseHas('role_has_permissions', [
+            'role_id'=>$role->id,'permission_id'=>$newPermission->id,
+        ]);
+        $this->assertDatabaseHas('role_has_permissions', [
+            'role_id'=>$role->id,'permission_id'=>$applicationPermission->id,
+        ]);
+        $this->assertDatabaseHas('security_events', [
+            'event_type'=>'tenant.role.permissions_changed',
+            'tenant_id'=>$this->tenantA->id,
+            'user_id'=>$this->admin->id,
+        ]);
+    }
+
+    #[Test]
+    public function tenant_role_permission_editor_rejects_foreign_tenant_permissions_without_mutation(): void
+    {
+        $existing = Permission::query()->create([
+            'name_en'=>'Existing Tenant Permission','slug'=>'existing-tenant-permission-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $foreign = Permission::query()->create([
+            'name_en'=>'Foreign Tenant Permission','slug'=>'foreign-tenant-permission-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantB->id,'is_active'=>true,
+        ]);
+        $role = Role::query()->create([
+            'name_en'=>'Tenant Role Boundary','slug'=>'tenant-role-boundary-'.bin2hex(random_bytes(3)),
+            'scope'=>'tenant','tenant_id'=>$this->tenantA->id,'is_active'=>true,
+        ]);
+        $role->permissions()->attach($existing->id,['assigned_at'=>now()]);
+
+        $this->withHeaders($this->tenantHeaders())
+            ->putJson('/api/admin/tenant-access/roles/'.$role->id.'/permissions', [
+                'permission_ids'=>[$foreign->id],
+                'reason'=>'Attempt cross-tenant permission assignment',
+            ])
+            ->assertNotFound();
+
+        $this->assertDatabaseHas('role_has_permissions', [
+            'role_id'=>$role->id,'permission_id'=>$existing->id,
+        ]);
+        $this->assertDatabaseMissing('role_has_permissions', [
+            'role_id'=>$role->id,'permission_id'=>$foreign->id,
+        ]);
+    }
+
+
+    #[Test]
+    public function suspended_and_revoked_members_remain_visible_for_lifecycle_management_but_have_no_effective_access(): void
+    {
+        $base = '/api/admin/tenant-access/users/'.$this->member->id.'/membership';
+        $this->withHeaders($this->tenantHeaders())->postJson($base.'/suspend', [
+            'reason'=>'Temporary suspension for access review',
+        ])->assertOk();
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/memberships?status=suspended')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.id', $this->member->id)
+            ->assertJsonPath('data.data.0.membership_status', 'suspended');
+
+        $this->withHeaders($this->tenantHeaders())
+            ->getJson('/api/admin/tenant-access/users/'.$this->member->id.'/effective-access')
+            ->assertOk()
+            ->assertJsonPath('data.membership_status', 'suspended')
+            ->assertJsonPath('data.effective_permissions', []);
+    }
 
 }

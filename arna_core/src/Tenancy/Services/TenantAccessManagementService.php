@@ -6,6 +6,8 @@ namespace MaaleArna\Arna\Core\Tenancy\Services;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
+use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
@@ -291,6 +293,43 @@ final class TenantAccessManagementService
         $query->orWhereRaw("LOWER($column) LIKE ? ESCAPE '!'", ['%'.$escaped.'%']);
     }
 
+    public function memberships(?string $search, ?string $status): array
+    {
+        $tenantId = $this->tenantId();
+        $query = User::query()
+            ->select([
+                'users.id',
+                'users.first_name_am',
+                'users.first_name_en',
+                'users.father_name_am',
+                'users.father_name_en',
+                'users.grandfather_name_am',
+                'users.grandfather_name_en',
+                'users.username',
+                'users.email',
+                'users.is_active',
+                'tm.status as membership_status',
+                'tm.joined_at',
+            ])
+            ->join('tenant_memberships as tm', 'tm.user_id', '=', 'users.id')
+            ->where('tm.tenant_id', $tenantId)
+            ->where('users.is_active', true)
+            ->whereNull('users.deleted_at');
+
+        if ($status !== null && $status !== 'all') {
+            $query->where('tm.status', $status);
+        }
+        if ($search !== null && $search !== '') {
+            $query->where(function ($q) use ($search): void {
+                foreach (['users.first_name_am', 'users.father_name_am', 'users.grandfather_name_am', 'users.first_name_en', 'users.father_name_en', 'users.grandfather_name_en', 'users.email', 'users.username'] as $column) {
+                    $this->like($column, $search, $q);
+                }
+            });
+        }
+
+        return $query->orderBy('users.id')->paginate(50)->toArray();
+    }
+
     public function users(?string $search): array
     {
         $tenantId = $this->tenantId();
@@ -320,6 +359,63 @@ final class TenantAccessManagementService
             });
         }
         return $query->orderBy('name_en')->paginate(50)->toArray();
+    }
+
+    public function syncRolePermissions(int $roleId, array $permissionIds, int $actorId, string $reason): array
+    {
+        $role = $this->role($roleId);
+        $tenantId = $this->tenantId();
+        $ids = collect($permissionIds)->map(fn ($id) => (int) $id)->unique()->values();
+
+        $permissions = Permission::query()
+            ->whereIn('id', $ids)
+            ->where('scope', 'tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->get();
+
+        abort_unless($permissions->count() === $ids->count(), 404, 'One or more permissions are outside this tenant or inactive.');
+
+        // The editor owns tenant-scope grants only. Preserve valid application
+        // entry grants already attached to the role; replacing the tenant set
+        // must never silently remove cross-application navigation authority.
+        $applicationPermissionIds = $role->permissions()
+            ->where('permissions.scope', 'application')
+            ->where('permissions.is_active', true)
+            ->whereNull('permissions.tenant_id')
+            ->whereNotNull('permissions.application_id')
+            ->pluck('permissions.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+        $syncPermissionIds = $permissions->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->merge($applicationPermissionIds)
+            ->unique()
+            ->values()
+            ->all();
+
+        DB::transaction(function () use ($role, $syncPermissionIds, $actorId, $tenantId, $reason): void {
+            $role->syncPermissions($syncPermissionIds);
+            $event = app(SecurityEventService::class)->log(
+                'tenant.role.permissions_changed',
+                [
+                    'tenant_id' => $tenantId,
+                    'user_id' => $actorId,
+                    'actor_user_id' => $actorId,
+                    'role_id' => (int) $role->id,
+                    'permission_ids' => $syncPermissionIds,
+                    'reason' => $reason,
+                ],
+                'warning',
+                'Tenant role permissions were changed.',
+            );
+
+            if ($event === null) {
+                throw new RuntimeException('Role permission changes were rolled back because the security event could not be persisted.');
+            }
+        });
+
+        return $this->roleDetail($roleId);
     }
 
     public function roleDetail(int $id): array
@@ -407,5 +503,108 @@ final class TenantAccessManagementService
         $valid = Permission::query()->where('scope', 'tenant')->where('tenant_id', $tenantId)->where('is_active', true)->pluck('id')->map(fn ($id) => (int) $id)->all();
         $permissions = array_values(array_filter($permissions, fn ($p) => in_array((int) $p['permission_id'], $valid, true)));
         return ['user' => $user, 'groups' => $groups, 'roles' => $roles, 'permissions' => $permissions];
+    }
+
+    /**
+     * Explain the tenant-scoped access currently contributed by active,
+     * effective assignments. This is an inspection projection, not a new
+     * authorization decision; protected actions still use AuthorizationService.
+     */
+    public function effectiveAccess(int $userId): array
+    {
+        $tenantId = $this->tenantId();
+        $membership = DB::table('tenant_memberships as tm')
+            ->join('users as u', 'u.id', '=', 'tm.user_id')
+            ->where('tm.tenant_id', $tenantId)
+            ->where('tm.user_id', $userId)
+            ->where('u.is_active', true)
+            ->whereNull('u.deleted_at')
+            ->first(['tm.status as membership_status']);
+
+        abort_if($membership === null, 404);
+
+        if ($membership->membership_status !== 'active') {
+            $inactiveUser = User::query()->findOrFail($userId);
+            return [
+                'user' => ['id' => (int) $inactiveUser->id, 'name' => $inactiveUser->name, 'email' => $inactiveUser->email],
+                'membership_status' => $membership->membership_status,
+                'groups' => [],
+                'role_assignments' => [],
+                'effective_permissions' => [],
+                'evaluated_at' => Carbon::now()->toIso8601String(),
+                'scope' => ['type' => 'tenant', 'tenant_id' => $tenantId],
+            ];
+        }
+
+        $snapshot = $this->assignments($userId);
+
+        $roleIds = collect($snapshot['roles'])->pluck('role_id')->map(fn ($id) => (int) $id)->unique()->values();
+        $permissionIds = collect($snapshot['permissions'])->pluck('permission_id')->map(fn ($id) => (int) $id)->unique()->values();
+
+        $roleMap = Role::query()
+            ->where('scope', 'tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->whereIn('id', $roleIds)
+            ->get(['id', 'slug', 'name_am', 'name_en', 'scope', 'tenant_id'])
+            ->keyBy('id');
+
+        $permissionMap = Permission::query()
+            ->where('scope', 'tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->whereIn('id', $permissionIds)
+            ->get(['id', 'slug', 'name_am', 'name_en', 'category', 'scope', 'tenant_id', 'is_system'])
+            ->keyBy('id');
+
+        $roleAssignments = collect($snapshot['roles'])->map(function (array $assignment) use ($roleMap): ?array {
+            $role = $roleMap->get((int) $assignment['role_id']);
+            if ($role === null) {
+                return null;
+            }
+
+            return [
+                ...$assignment,
+                'role' => [
+                    'id' => (int) $role->id,
+                    'slug' => $role->slug,
+                    'name_am' => $role->name_am,
+                    'name_en' => $role->name_en,
+                ],
+            ];
+        })->filter()->values()->all();
+
+        $effectivePermissions = collect($snapshot['permissions'])
+            ->groupBy(fn (array $source) => (int) $source['permission_id'])
+            ->map(function ($sources, int|string $permissionId) use ($permissionMap): ?array {
+                $permission = $permissionMap->get((int) $permissionId);
+                if ($permission === null) {
+                    return null;
+                }
+
+                return [
+                    'id' => (int) $permission->id,
+                    'slug' => $permission->slug,
+                    'name_am' => $permission->name_am,
+                    'name_en' => $permission->name_en,
+                    'category' => $permission->category,
+                    'scope' => $permission->scope,
+                    'sources' => $sources->values()->all(),
+                ];
+            })->filter()->values()->all();
+
+        return [
+            'user' => [
+                'id' => (int) $snapshot['user']->id,
+                'name' => $snapshot['user']->name,
+                'email' => $snapshot['user']->email,
+            ],
+            'membership_status' => 'active',
+            'groups' => $snapshot['groups']->values()->all(),
+            'role_assignments' => $roleAssignments,
+            'effective_permissions' => $effectivePermissions,
+            'evaluated_at' => Carbon::now()->toIso8601String(),
+            'scope' => ['type' => 'tenant', 'tenant_id' => $tenantId],
+        ];
     }
 }

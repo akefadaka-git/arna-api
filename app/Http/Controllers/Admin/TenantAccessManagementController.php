@@ -8,10 +8,16 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use MaaleArna\Arna\Core\Tenancy\Services\TenantAccessManagementService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantContextService;
+use MaaleArna\Arna\Core\Tenancy\Services\TenantMembershipService;
 
 final class TenantAccessManagementController extends Controller
 {
-    public function __construct(private readonly TenantAccessManagementService $service) {}
+    public function __construct(
+        private readonly TenantAccessManagementService $service,
+        private readonly TenantContextService $tenantContext,
+        private readonly TenantMembershipService $memberships,
+    ) {}
 
     private function ok(mixed $data, int $status = 200): JsonResponse
     {
@@ -109,6 +115,16 @@ final class TenantAccessManagementController extends Controller
         return $this->ok($this->service->assignPermission('group', $group, (int) $data['permission_id'], (int) $request->user()->id, $data), 201);
     }
 
+    public function memberships(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'search' => ['nullable', 'string', 'max:150'],
+            'status' => ['nullable', 'string', 'in:all,active,suspended,revoked'],
+        ]);
+
+        return $this->ok($this->service->memberships($data['search'] ?? null, $data['status'] ?? 'all'));
+    }
+
     public function users(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -189,6 +205,69 @@ final class TenantAccessManagementController extends Controller
     public function showRole(int $role): JsonResponse
     {
         return $this->ok($this->service->roleDetail($role));
+    }
+
+    public function syncRolePermissions(Request $request, int $role): JsonResponse
+    {
+        $data = $request->validate([
+            'permission_ids' => ['present', 'array', 'max:500'],
+            'permission_ids.*' => ['required', 'integer', 'min:1', 'distinct'],
+            'reason' => ['required', 'string', 'min:3', 'max:2000'],
+        ]);
+
+        return $this->ok($this->service->syncRolePermissions(
+            $role,
+            $data['permission_ids'],
+            (int) $request->user()->id,
+            $data['reason'],
+        ));
+    }
+
+    public function effectiveAccess(int $user): JsonResponse
+    {
+        return $this->ok($this->service->effectiveAccess($user));
+    }
+
+    private function transitionMembership(Request $request, int $user, string $transition): JsonResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:2000'],
+        ]);
+
+        $tenantId = (int) $this->tenantContext->requireTenant()->id;
+        $actorId = (int) $request->user()->id;
+        $reason = $data['reason'];
+
+        switch ($transition) {
+            case 'suspend':
+                $this->memberships->suspend($tenantId, $user, $actorId, $reason);
+                break;
+            case 'reactivate':
+                $this->memberships->reactivate($tenantId, $user, $actorId, $reason);
+                break;
+            case 'revoke':
+                $this->memberships->revoke($tenantId, $user, $actorId, $reason);
+                break;
+            default:
+                abort(404);
+        }
+
+        return $this->ok(['user_id' => $user, 'status' => $transition === 'reactivate' ? 'active' : ($transition === 'suspend' ? 'suspended' : 'revoked')]);
+    }
+
+    public function suspendMembership(Request $request, int $user): JsonResponse
+    {
+        return $this->transitionMembership($request, $user, 'suspend');
+    }
+
+    public function reactivateMembership(Request $request, int $user): JsonResponse
+    {
+        return $this->transitionMembership($request, $user, 'reactivate');
+    }
+
+    public function revokeMembership(Request $request, int $user): JsonResponse
+    {
+        return $this->transitionMembership($request, $user, 'revoke');
     }
 
     public function permissions(Request $request): JsonResponse

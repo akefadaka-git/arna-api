@@ -8,6 +8,7 @@ use DomainException;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use RuntimeException;
 
@@ -132,5 +133,14 @@ final class TenantMembershipService
                 );
             }
         });
+
+        // Membership changes alter the authorization input. Clear the
+        // affected user's cached permission snapshot only after the
+        // lifecycle state and its security event have committed.
+        $member = User::query()->find($userId);
+        if ($member !== null) {
+            app(AuthorizationService::class)
+                ->clearUserCache($member);
+        }
     }
 }
