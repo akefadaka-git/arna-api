@@ -292,41 +292,21 @@ final class DocumentWorkspaceController extends Controller
             ->where('status', 'published')->whereNull('deleted_at')->where('is_public', false)->first();
         abort_if($file === null, 422, 'Submission requires a private, current tenant File Management version.');
 
-        DB::transaction(function () use ($request, $workflowId, $data, $revision, $file, $tenantId): void {
-            $fresh = DocumentWorkflowAggregate::query()->where('tenant_id', $tenantId)->whereKey($workflowId)->lockForUpdate()->firstOrFail();
-            abort_unless($fresh->status === 'draft' && (int) $fresh->author_user_id === (int) $request->user()->getKey(), 409);
-            $latest = (int) DB::table('document_content_revisions')->where('tenant_id', $tenantId)->where('workflow_id', $workflowId)->max('revision');
-            if ($latest !== (int) $data['expected_content_revision']) {
-                throw new ConflictHttpException('Save or reload the latest content revision before submitting.');
-            }
+        $updated = $this->workflows->transition(
+            $request->user(),
+            $tenantId,
+            $workflowId,
+            'submit',
+            (int) $data['expected_workflow_revision'],
+            null,
+            [
+                'submitted_file_id' => (int) $file->id,
+                'submitted_file_version' => (int) $file->version,
+                'content_revision_id' => (int) $revision->id,
+            ],
+        );
 
-            $updated = $this->workflows->transition(
-                $request->user(),
-                $tenantId,
-                $workflowId,
-                'submit',
-                (int) $data['expected_workflow_revision'],
-                null,
-                ['submitted_file_id' => (int) $file->id, 'submitted_file_version' => (int) $file->version],
-            );
-
-            $submissionSequence = (int) DB::table('document_content_submissions')->where('tenant_id', $tenantId)
-                ->where('workflow_id', $workflowId)->max('submission_sequence') + 1;
-            DB::table('document_content_submissions')->insert([
-                'tenant_id' => $tenantId,
-                'workflow_id' => $workflowId,
-                'content_revision_id' => $revision->id,
-                'submission_sequence' => $submissionSequence,
-                'file_id' => $file->id,
-                'file_version' => $file->version,
-                'file_sha256' => $updated->submitted_file_sha256,
-                'content_sha256' => $revision->content_sha256,
-                'submitted_by' => $request->user()->getKey(),
-                'submitted_at' => now(),
-            ]);
-        });
-
-        return response()->json(['success' => true, 'data' => $this->workflowPayload($workflow->fresh(), (int) $data['expected_content_revision'])]);
+        return response()->json(['success' => true, 'data' => $this->workflowPayload($updated, (int) $data['expected_content_revision'])]);
     }
 
     private function ownedWorkflow(Request $request, int $workflowId): DocumentWorkflowAggregate

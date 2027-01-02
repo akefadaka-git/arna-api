@@ -113,7 +113,7 @@ final class DocumentWorkflowAggregateService
     }
 
     /**
-     * @param array{submitted_file_id?:int,submitted_file_version?:int,signature_evidence?:array{key_id:string,signature:string,signed_at:string},replaces_document_id?:int,replacement_document_id?:int} $evidence
+     * @param array{submitted_file_id?:int,submitted_file_version?:int,content_revision_id?:int,signature_evidence?:array{key_id:string,signature:string,signed_at:string},replaces_document_id?:int,replacement_document_id?:int} $evidence
      */
     public function transition(
         User $actor,
@@ -268,6 +268,47 @@ final class DocumentWorkflowAggregateService
                     'submitted_file_evidence_id' => $evidenceVersionId,
                     'capture_intent_id' => (int) $preparedCapture['intent_id'],
                 ];
+
+                // The content snapshot is committed with the workflow transition.
+                // Do not wrap this service call in a controller transaction:
+                // captureLifecycle->prepare must durably commit its CAPTURED intent
+                // before this transaction so filesystem evidence can be reconciled.
+                if (isset($evidence['content_revision_id'])) {
+                    $contentRevisionId = (int) $evidence['content_revision_id'];
+                    $contentRevision = DB::table('document_content_revisions')
+                        ->where('tenant_id', $tenantId)
+                        ->where('workflow_id', $workflowId)
+                        ->where('id', $contentRevisionId)
+                        ->lockForUpdate()
+                        ->first();
+                    $latestContentRevisionId = (int) DB::table('document_content_revisions')
+                        ->where('tenant_id', $tenantId)
+                        ->where('workflow_id', $workflowId)
+                        ->max('id');
+                    if ($contentRevision === null || (int) $contentRevision->id !== $latestContentRevisionId) {
+                        throw new ConflictHttpException('The submitted content revision is not the latest immutable revision.');
+                    }
+
+                    $submissionSequence = (int) DB::table('document_content_submissions')
+                        ->where('tenant_id', $tenantId)
+                        ->where('workflow_id', $workflowId)
+                        ->max('submission_sequence') + 1;
+                    DB::table('document_content_submissions')->insert([
+                        'tenant_id' => $tenantId,
+                        'workflow_id' => $workflowId,
+                        'content_revision_id' => $contentRevisionId,
+                        'submission_sequence' => $submissionSequence,
+                        'file_id' => $fileId,
+                        'file_version' => $fileVersion,
+                        'file_sha256' => $fileSha256,
+                        'content_sha256' => $contentRevision->content_sha256,
+                        'submitted_by' => $actor->getKey(),
+                        'submitted_at' => $now,
+                    ]);
+                    $metadata['content_revision_id'] = $contentRevisionId;
+                    $metadata['content_sha256'] = $contentRevision->content_sha256;
+                    $metadata['submission_sequence'] = $submissionSequence;
+                }
             }
 
             if ($action === 'issue') {
