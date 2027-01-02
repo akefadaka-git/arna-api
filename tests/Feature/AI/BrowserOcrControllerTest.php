@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\Storage;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Authorization\Models\Permission;
 use MaaleArna\Arna\Core\Authorization\Models\Role;
-use MaaleArna\Arna\Core\Domains\Documents\Services\PleskDocumentExtractionAdapter;
 use MaaleArna\Arna\Core\Domains\FileManagement\Models\File;
 use MaaleArna\Arna\Core\Tenancy\Models\Tenant;
 use PHPUnit\Framework\Attributes\Test;
@@ -53,6 +52,7 @@ final class BrowserOcrControllerTest extends TestCase
 
     private function sourceFile(Tenant $tenant, User $user, string $path = 'tenant/source.pdf'): File
     {
+        Storage::fake('local');
         Storage::disk('local')->put($path, "%PDF-1.4\nARNA OCR fixture\n%%EOF");
         return File::query()->create([
             'user_id' => $user->id,
