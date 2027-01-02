@@ -632,6 +632,32 @@ final class TenantIsolationTest extends TestCase
         $this->assertDatabaseCount('audit_logs', 0);
     }
 
+
+    public function test_failed_cross_tenant_and_unauthorized_reads_do_not_create_audit_events(): void
+    {
+        Sanctum::actingAs($this->admin, ['*']);
+
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson(route('api.shareholders.show', ['shareholder' => $this->shareholderB->id]))
+            ->assertNotFound();
+
+        $unauthorized = User::factory()->create([
+            'email' => 'iso-read-denied-' . uniqid() . '@example.test',
+        ]);
+        $unauthorized->forceFill(['default_tenant_id' => $this->tenantA->id])->save();
+        $unauthorized->tenants()->attach($this->tenantA->id, [
+            'status' => 'active',
+            'joined_at' => now(),
+        ]);
+
+        Sanctum::actingAs($unauthorized, ['*']);
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson(route('api.shareholders.index'))
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('audit_logs', 0);
+    }
+
     // =========================================================================
     // Helpers
     // =========================================================================
