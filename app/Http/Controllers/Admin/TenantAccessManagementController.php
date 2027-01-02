@@ -212,12 +212,19 @@ final class TenantAccessManagementController extends Controller
         $actorId = (int) $request->user()->id;
         $reason = $data['reason'];
 
-        match ($transition) {
-            'suspend' => $this->memberships->suspend($tenantId, $user, $actorId, $reason),
-            'reactivate' => $this->memberships->reactivate($tenantId, $user, $actorId, $reason),
-            'revoke' => $this->memberships->revoke($tenantId, $user, $actorId, $reason),
-            default => abort(404),
-        };
+        switch ($transition) {
+            case 'suspend':
+                $this->memberships->suspend($tenantId, $user, $actorId, $reason);
+                break;
+            case 'reactivate':
+                $this->memberships->reactivate($tenantId, $user, $actorId, $reason);
+                break;
+            case 'revoke':
+                $this->memberships->revoke($tenantId, $user, $actorId, $reason);
+                break;
+            default:
+                abort(404);
+        }
 
         return $this->ok(['user_id' => $user, 'status' => $transition === 'reactivate' ? 'active' : ($transition === 'suspend' ? 'suspended' : 'revoked')]);
     }
