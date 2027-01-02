@@ -8,6 +8,7 @@ use DomainException;
 use Illuminate\Support\Facades\DB;
 use MaaleArna\Arna\Core\Auth\Models\User;
 use MaaleArna\Arna\Core\Security\Services\SecurityEventService;
+use MaaleArna\Arna\Core\Authorization\Services\AuthorizationService;
 use MaaleArna\Arna\Core\Tenancy\Models\TenantMembership;
 use RuntimeException;
 
